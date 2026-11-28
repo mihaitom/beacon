@@ -445,7 +445,9 @@ async def get_album(params: dict, media: JellyfinClient) -> dict:
         ParentId=album_id,
         IncludeItemTypes="Audio",
         Recursive="true",
-        SortBy="IndexNumber",
+        # Disc first: IndexNumber alone interleaves the discs of a multi-disc
+        # album, in no fixed order between tracks that share a number.
+        SortBy="ParentIndexNumber,IndexNumber,SortName",
         Fields=_SONG_LIST_FIELDS,
     )
     album = _map_album(item)
