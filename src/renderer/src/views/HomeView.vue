@@ -17,8 +17,11 @@
       :loading="heroLoading"
       :can-start-radio="heroCanStartRadio"
       :radio-loading="heroRadioLoading"
+      :can-start-discovery="heroCanStartDiscovery"
+      :discovery-loading="heroDiscoveryLoading"
       @play="onHeroPlay"
       @song-radio="onHeroSongRadio"
+      @discovery-radio="onHeroDiscoveryRadio"
     />
 
     <!-- Frequently played used to have a shelf of its own here, and on any

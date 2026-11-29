@@ -4,6 +4,7 @@ import { useAudioMuseStore } from '@/stores/audiomuse'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { getSonicMoods, getSonicThemes, sonicMix } from '@/services/connect/audiomuse'
+import { playDiscoveryRadio } from '@/services/playback/sonicActions'
 import { shuffled } from '@/services/shuffle'
 import type { Song } from '@/types/library'
 
@@ -45,6 +46,7 @@ export const sonicHomeShelvesMixin = defineComponent({
       sonicThemes: [] as string[],
       // The tile whose mix is being fetched (homeMixKey()), for its spinner.
       homeMixLoading: null as string | null,
+      heroDiscoveryLoading: false,
     }
   },
   computed: {
@@ -68,6 +70,11 @@ export const sonicHomeShelvesMixin = defineComponent({
         ...this.sonicMoods.map((item) => ({ kind: 'mood' as const, item })),
         ...this.sonicThemes.map((item) => ({ kind: 'theme' as const, item })),
       ]
+    },
+    /** The hero's Discovery Radio, beside its Song Radio: only for a song
+     * from the library, the only kind AudioMuse has analysed. */
+    heroCanStartDiscovery(): boolean {
+      return this.audiomuseAvailable && usePlaybackStore().currentSongInLibrary
     },
     soundsLikeYouReady(): boolean {
       return this.audiomuseAvailable && this.mostPlayed.length > 0
@@ -130,6 +137,16 @@ export const sonicHomeShelvesMixin = defineComponent({
       } catch (error) {
         // AudioMuse without its lyrics analysis has no themes to offer.
         console.warn('[home] AudioMuse themes failed:', error)
+      }
+    },
+    async onHeroDiscoveryRadio() {
+      const song = usePlaybackStore().currentSong
+      if (!song || this.heroDiscoveryLoading) return
+      this.heroDiscoveryLoading = true
+      try {
+        await playDiscoveryRadio(song)
+      } finally {
+        this.heroDiscoveryLoading = false
       }
     },
     async playHomeMix(kind: HomeMixKind, item: string) {

@@ -42,6 +42,9 @@ type HomeVm = {
   homeMixTiles: { kind: string; item: string }[]
   playHomeMix(kind: 'mood' | 'theme', item: string): Promise<void>
   homeMixPlaying: string | null
+  heroCanStartDiscovery: boolean
+  heroDiscoveryLoading: boolean
+  onHeroDiscoveryRadio(): Promise<void>
 }
 
 describe("Home's AudioMuse rows", () => {
@@ -155,5 +158,52 @@ describe("Home's AudioMuse rows", () => {
 
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
     emitter.off('toast', toast)
+  })
+
+  describe("the hero's Discovery Radio", () => {
+    it('is offered for a library song only while AudioMuse answers', () => {
+      const vm = mountHome().vm as unknown as HomeVm
+      usePlaybackStore().setQueue([makeSong('seed')], 0)
+      expect(vm.heroCanStartDiscovery).toBe(false)
+
+      audiomuseAnswers()
+      expect(vm.heroCanStartDiscovery).toBe(true)
+    })
+
+    it('starts from the song that is playing, with a spinner while it waits', async () => {
+      audiomuseAnswers()
+      const playback = usePlaybackStore()
+      playback.setQueue([makeSong('seed')], 0)
+      let finish!: () => void
+      const discovery = vi
+        .spyOn(playback, 'startDiscoveryRadio')
+        .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+      const vm = mountHome().vm as unknown as HomeVm
+
+      const started = vm.onHeroDiscoveryRadio()
+      expect(vm.heroDiscoveryLoading).toBe(true)
+      finish()
+      await started
+
+      expect(discovery).toHaveBeenCalledWith(expect.objectContaining({ id: 'seed' }))
+      expect(vm.heroDiscoveryLoading).toBe(false)
+    })
+
+    it('says so when AudioMuse finds nothing', async () => {
+      audiomuseAnswers()
+      const playback = usePlaybackStore()
+      playback.setQueue([makeSong('seed')], 0)
+      vi.spyOn(playback, 'startDiscoveryRadio').mockRejectedValue(new Error('empty'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const toast = vi.fn()
+      emitter.on('toast', toast)
+      const vm = mountHome().vm as unknown as HomeVm
+
+      await vm.onHeroDiscoveryRadio()
+
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+      expect(vm.heroDiscoveryLoading).toBe(false)
+      emitter.off('toast', toast)
+    })
   })
 })

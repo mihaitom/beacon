@@ -11,7 +11,7 @@ order: 5
 
 - **Autoplay** carries on from the last few songs in the queue and steers away from the ones you skipped.
 - **Song Radio** and **Artist Radio** pick by sound, on Navidrome, Jellyfin and Plex alike.
-- In every song menu, **Discovery Radio** plays songs that sound related but sit further out in your library, and **Path to this song** plays a short bridge of songs from the one playing over to the one you picked.
+- In every song menu, **Discovery Radio** plays songs that sound related but sit further out in your library (also on Home, next to Song Radio for the song that is playing), and **Path to this song** plays a short bridge of songs from the one playing over to the one you picked.
 - **Search** also finds songs by how they sound ("calm piano") and by what their lyrics are about ("leaving home"), in two sections under the ordinary results.
 - **Home** gets a "Sounds like you" shelf blended from your most played songs, and **Moods & themes**: one tile per mood (happy, relaxed, party, ...) and per lyric theme (on the road, in love, looking back, ...), each a fresh mix of 50 songs on every click.
 - The **playlist builder** on the Playlists page gets AudioMuse as a source: a playlist by mood, by what the lyrics are about, by a description of how it should sound, of songs that sound like one of yours (or are related further out), a path of any length from one song to another, or "Sounds like you". It picks straight from your library, so nothing is missing from the result.
