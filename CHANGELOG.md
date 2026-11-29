@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+**A note on Last.fm:** your whole Last.fm listening history can now be brought into the Stats page, but only until 1 December 2026. From then on, Last.fm needs a Last.fm Pro subscription for this, so if you want your history in Beacon, import it before then. Scrobbling itself stays free. Whether Beacon keeps its other Last.fm features after that is not decided yet.
+
 ### Added
 
 - AudioMuse-AI can be connected under Settings > Services: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf from your most played songs, favouring what you played lately, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
