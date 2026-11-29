@@ -234,6 +234,18 @@ export const castMenuMixin = defineComponent({
         this.reportCastError()
       }
     },
+    /** Forgets the AirPlay pairing; the device then offers Pair again. */
+    async unpair(entry: DeviceEntry) {
+      if (this.busyKey) return
+      this.busyKey = this.key(entry)
+      try {
+        await this.connectStore.unpair(entry.device.name)
+      } catch (error) {
+        this.connectStore.setError(error)
+      } finally {
+        this.busyKey = null
+      }
+    },
     /** One speaker stops; the rest keep playing. The last one hands back
      * to this device, same as "Stop all". */
     async remove(target: ConnectDeviceRef) {

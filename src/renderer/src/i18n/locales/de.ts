@@ -466,6 +466,8 @@ export default {
     inUseByUnknown: 'Belegt von jemand anderem',
     takeOver: 'Übernehmen',
     pair: 'Koppeln',
+    unpair: 'Kopplung mit {name} aufheben',
+    unpairConfirm: 'Entkoppeln?',
     apiUnreachable:
       'Connect-Backend nicht erreichbar. Läuft es und stimmt die URL in den Einstellungen?',
     authError: 'Connect-Session nicht authentifiziert. Bitte neu anmelden.',
@@ -968,11 +970,6 @@ export default {
       'Verwirft, was dieser Browser lokal gespeichert hat - Bibliotheksdaten, Cover, Künstlerfotos, Sender-Logos und Songtexte. Bei Bedarf wird alles beim nächsten Aufruf neu geladen. Betroffen ist nur dieses Gerät: Das Connect-Backend behält seinen eigenen Cache, andere Geräte und Konten bleiben unberührt. Löst keinen Bibliotheks-Scan aus.',
     clearCache: 'Zwischenspeicher leeren',
     cacheCleared: 'Zwischenspeicher geleert.',
-    resetAirplayHint:
-      'Gespeicherte AirPlay-Kopplungen (HomePod, Apple TV, …) vergessen - hilfreich, wenn sich ein Gerät nicht mehr verbinden lässt. Jedes Gerät muss danach neu gekoppelt werden.',
-    resetAirplay: 'AirPlay-Kopplungen zurücksetzen',
-    airplayReset: 'AirPlay-Kopplungen zurückgesetzt.',
-    airplayResetFailed: 'AirPlay-Kopplungen konnten nicht zurückgesetzt werden.',
     lastfmTitle: 'Last.fm',
     lastfmWhat:
       'Erlaubt allen, die dieses Beacon nutzen, Playlists aus Last.fm-Charts, einem Genre, einem Künstler oder der eigenen Hörhistorie zu bauen. Seit dem 1. Dezember 2026 beantwortet Last.fm diese Anfragen nur noch für einen Key, dessen Konto ein Last.fm-Pro-Abo hat.',

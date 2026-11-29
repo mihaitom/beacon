@@ -470,6 +470,8 @@ export default {
     inUseByUnknown: 'En uso por otra persona',
     takeOver: 'Tomar el control',
     pair: 'Emparejar',
+    unpair: 'Olvidar el emparejamiento con {name}',
+    unpairConfirm: '¿Desemparejar?',
     apiUnreachable:
       'El backend de Connect no está disponible. ¿Está en ejecución y es correcta la URL en Ajustes?',
     authError: 'La sesión de Connect no está autenticada. Vuelve a iniciar sesión.',
@@ -973,11 +975,6 @@ export default {
       'Descarta lo que este navegador guarda en local: datos de biblioteca, carátulas, fotos de artistas, logotipos de emisoras y letras. Todo se vuelve a cargar la próxima vez que se necesite. Solo afecta a este dispositivo: el backend de Connect conserva su propia caché, así que otros dispositivos y cuentas no se tocan. No provoca un escaneo de biblioteca.',
     clearCache: 'Borrar caché',
     cacheCleared: 'Caché borrada.',
-    resetAirplayHint:
-      'Olvida los emparejamientos de AirPlay guardados (HomePod, Apple TV, …) - útil cuando un dispositivo deja de conectarse. Cada dispositivo deberá emparejarse de nuevo después.',
-    resetAirplay: 'Restablecer emparejamientos de AirPlay',
-    airplayReset: 'Emparejamientos de AirPlay restablecidos.',
-    airplayResetFailed: 'No se pudieron restablecer los emparejamientos de AirPlay.',
     lastfmTitle: 'Last.fm',
     lastfmWhat:
       'Permite a cualquiera que use este Beacon crear listas a partir de las listas de éxitos de Last.fm, de un género, un artista o su propio historial. Desde el 1 de diciembre de 2026, Last.fm solo responde a estas peticiones con una clave cuya cuenta tenga una suscripción a Last.fm Pro.',

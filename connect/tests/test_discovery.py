@@ -33,9 +33,30 @@ def test_discover_returns_all_four_device_types(client, default_session):
     assert r.status_code == 200
     body = r.json()
     assert body["sonos"] == [_unclaimed(d) for d in sonos]
-    assert body["airplay"] == [_unclaimed(d) for d in airplay]
+    assert body["airplay"] == [{**_unclaimed(d), "paired": False} for d in airplay]
     assert body["chromecast"] == [_unclaimed(d) for d in chromecast]
     assert body["dlna"] == [_unclaimed(d) for d in dlna]
+
+
+def test_discover_says_which_airplay_devices_are_paired(client, default_session):
+    airplay = [
+        {"name": "HomePod", "address": "10.0.0.2", "model": "X", "needs_pairing": True},
+        {"name": "Apple TV", "address": "10.0.0.5", "model": "Y", "needs_pairing": True},
+    ]
+    with (
+        patch("routes.discovery.discover_sonos", new=AsyncMock(return_value=[])),
+        patch("routes.discovery.discover_airplay", new=AsyncMock(return_value=airplay)),
+        patch("routes.discovery.discover_chromecast", new=AsyncMock(return_value=[])),
+        patch("routes.discovery.discover_dlna", new=AsyncMock(return_value=[])),
+        patch("routes.discovery.credentials.list_paired", return_value=["HomePod"]),
+    ):
+        body = client.get("/discover").json()
+
+    by_name = {d["name"]: d for d in body["airplay"]}
+    assert by_name["HomePod"]["paired"] is True
+    assert by_name["HomePod"]["needs_pairing"] is False
+    assert by_name["Apple TV"]["paired"] is False
+    assert by_name["Apple TV"]["needs_pairing"] is True
 
 
 def test_discover_all_coalesces_concurrent_callers():

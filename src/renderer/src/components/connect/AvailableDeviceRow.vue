@@ -51,6 +51,28 @@
     >
       {{ $t('connect.pair') }}
     </v-btn>
+    <!-- Two steps: forgetting a pairing means entering the PIN on the
+       - device again, so a stray tap must not do it. -->
+    <v-btn
+      v-else-if="unpairable && confirmingUnpair"
+      size="small"
+      variant="tonal"
+      color="error"
+      class="available__action"
+      @click="confirmUnpair"
+    >
+      {{ $t('connect.unpairConfirm') }}
+    </v-btn>
+    <v-btn
+      v-else-if="unpairable"
+      size="small"
+      variant="text"
+      icon="mdi-link-variant-off"
+      class="available__action available__unpair"
+      :aria-label="$t('connect.unpair', { name: device.name })"
+      :title="$t('connect.unpair', { name: device.name })"
+      @click="askUnpair"
+    />
   </div>
 </template>
 
@@ -65,6 +87,9 @@ export const TYPE_ICONS: Record<string, string> = {
   dlna: 'mdi-television-classic',
   sonos: 'mdi-speaker-wireless',
 }
+
+/** How long the confirm button waits for its second tap. */
+const UNPAIR_CONFIRM_MS = 4000
 
 export default {
   name: 'AvailableDeviceRow',
@@ -83,7 +108,13 @@ export default {
       default: false,
     },
   },
-  emits: ['add', 'take-over', 'pair'],
+  emits: ['add', 'take-over', 'pair', 'unpair'],
+  data() {
+    return {
+      confirmingUnpair: false,
+      confirmTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
+  },
   computed: {
     typeIcon(): string {
       return TYPE_ICONS[this.type] ?? 'mdi-speaker'
@@ -95,9 +126,31 @@ export default {
     needsPairing(): boolean {
       return this.type === 'airplay' && !!this.device.needs_pairing
     },
+    /** A pairing is shared by everyone using this Beacon, so forgetting
+     * it is for whoever manages the installation (connect checks too). */
+    unpairable(): boolean {
+      return this.type === 'airplay' && !!this.device.paired && useAuthStore().managesInstallation
+    },
     /** Added through its own button instead of a click on the row. */
     blocked(): boolean {
       return this.claimedByOther || this.needsPairing
+    },
+  },
+  beforeUnmount() {
+    clearTimeout(this.confirmTimer)
+  },
+  methods: {
+    askUnpair(): void {
+      this.confirmingUnpair = true
+      clearTimeout(this.confirmTimer)
+      this.confirmTimer = setTimeout(() => {
+        this.confirmingUnpair = false
+      }, UNPAIR_CONFIRM_MS)
+    },
+    confirmUnpair(): void {
+      clearTimeout(this.confirmTimer)
+      this.confirmingUnpair = false
+      this.$emit('unpair')
     },
   },
 }
@@ -190,5 +243,9 @@ export default {
 .available__action {
   flex: none;
   margin-right: 6px;
+}
+
+.available__unpair {
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 </style>

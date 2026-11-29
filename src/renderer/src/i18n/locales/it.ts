@@ -466,6 +466,8 @@ export default {
     inUseByUnknown: 'In uso da qualcun altro',
     takeOver: 'Subentra',
     pair: 'Associa',
+    unpair: "Dimentica l'associazione con {name}",
+    unpairConfirm: 'Dissociare?',
     apiUnreachable:
       "Il backend Connect non è raggiungibile. È in esecuzione e l'URL nelle Impostazioni è corretto?",
     authError: "La sessione Connect non è autenticata. Effettua di nuovo l'accesso.",
@@ -968,11 +970,6 @@ export default {
       'Elimina ciò che questo browser tiene in locale: dati della libreria, copertine, foto degli artisti, loghi delle stazioni e testi. Tutto verrà ricaricato la prossima volta che serve. Riguarda solo questo dispositivo: il backend Connect mantiene la propria cache, quindi altri dispositivi e account non vengono toccati. Non avvia una scansione della libreria.',
     clearCache: 'Svuota cache',
     cacheCleared: 'Cache svuotata.',
-    resetAirplayHint:
-      'Dimentica le associazioni AirPlay salvate (HomePod, Apple TV, …): utile quando un dispositivo smette di connettersi. In seguito ogni dispositivo dovrà essere associato di nuovo.',
-    resetAirplay: 'Reimposta associazioni AirPlay',
-    airplayReset: 'Associazioni AirPlay reimpostate.',
-    airplayResetFailed: 'Impossibile reimpostare le associazioni AirPlay.',
     lastfmTitle: 'Last.fm',
     lastfmWhat:
       'Permette a chiunque usi questo Beacon di creare playlist dalle classifiche di Last.fm, da un genere, un artista o dalla propria cronologia. Dal 1° dicembre 2026 Last.fm risponde a queste richieste solo per una chiave il cui account ha un abbonamento Last.fm Pro.',

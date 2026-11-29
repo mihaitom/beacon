@@ -466,6 +466,8 @@ export default {
     inUseByUnknown: 'In use by someone else',
     takeOver: 'Take over',
     pair: 'Pair',
+    unpair: 'Forget the pairing with {name}',
+    unpairConfirm: 'Unpair?',
     apiUnreachable:
       'Connect backend unreachable. Is it running and is the URL in Settings correct?',
     authError: 'Connect session not authenticated. Please log in again.',
@@ -960,11 +962,6 @@ export default {
       "Discard what this browser has stored locally - library data, cover art, artist photos, station logos and lyrics. Everything reloads fresh the next time it's needed. Only this device is affected: the Connect backend keeps its own cache, so other devices and accounts are left alone. Doesn't trigger a library scan.",
     clearCache: 'Clear cache',
     cacheCleared: 'Cache cleared.',
-    resetAirplayHint:
-      'Forget saved AirPlay pairings (HomePod, Apple TV, …) - useful when a device stops connecting. Each device needs pairing again afterward.',
-    resetAirplay: 'Reset AirPlay pairings',
-    airplayReset: 'AirPlay pairings reset.',
-    airplayResetFailed: "Couldn't reset AirPlay pairings.",
     lastfmTitle: 'Last.fm',
     lastfmWhat:
       'Lets anyone using this Beacon build playlists from Last.fm charts, a genre, an artist, or their own listening history. Since 1 December 2026 Last.fm only answers these requests for a key whose account has a Last.fm Pro subscription.',

@@ -602,3 +602,36 @@ async def test_reap_stale_pairings_calls_reap_once_after_the_interval():
             pass
 
     reap_once_mock.assert_awaited_once()
+
+
+def test_unpair_forgets_the_pairing(client, default_session, monkeypatch):
+    forgotten = []
+    monkeypatch.setattr(
+        routes_pairing.credentials, "delete", lambda name: forgotten.append(name) or True
+    )
+
+    resp = client.delete("/pair/airplay/HomePod")
+
+    assert resp.status_code == 200
+    assert forgotten == ["HomePod"]
+
+
+def test_unpair_of_a_device_that_was_not_paired_is_a_404(client, default_session, monkeypatch):
+    monkeypatch.setattr(routes_pairing.credentials, "delete", lambda name: False)
+
+    assert client.delete("/pair/airplay/HomePod").status_code == 404
+
+
+def test_on_a_server_only_an_admin_may_unpair(client, default_session, monkeypatch):
+    forgotten = []
+    monkeypatch.setattr(routes_pairing, "_HOSTED", True)
+    monkeypatch.setattr(
+        routes_pairing.credentials, "delete", lambda name: forgotten.append(name) or True
+    )
+
+    default_session.account_is_admin = False
+    assert client.delete("/pair/airplay/HomePod").status_code == 403
+    assert forgotten == []
+
+    default_session.account_is_admin = True
+    assert client.delete("/pair/airplay/HomePod").status_code == 200

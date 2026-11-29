@@ -56,6 +56,8 @@ export interface DiscoveredDevice {
   address?: string
   model?: string
   needs_pairing?: boolean
+  /** Beacon holds a pairing for it, which the picker can forget. */
+  paired?: boolean
   // DLNA-only.
   location?: string
   // Sonos-only.

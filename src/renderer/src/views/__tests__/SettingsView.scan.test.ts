@@ -84,7 +84,7 @@ describe('SettingsView recommendations toggle placement', () => {
 })
 
 /** What is shared by everyone using this Beacon - the log level, the API
- * keys, AudioMuse, the AirPlay pairings - sits in the tabs it belongs to
+ * keys, AudioMuse - sits in the tabs it belongs to
  * rather than in one admin-only tab, so each of them has to keep itself out
  * of a non-admin's way on a shared web/Docker deployment. */
 describe('SettingsView installation-wide settings', () => {
@@ -109,7 +109,6 @@ describe('SettingsView installation-wide settings', () => {
     i18n.global.t('settings.logLevel'),
     i18n.global.t('settings.apiKeysTitle'),
     i18n.global.t('settings.audiomuseTitle'),
-    i18n.global.t('settings.resetAirplay'),
   ]
 
   it('shows them to an admin', () => {

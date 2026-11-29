@@ -157,6 +157,7 @@
                 @add="add(entry)"
                 @take-over="takeOver(entry)"
                 @pair="openPairing(entry.device.name)"
+                @unpair="unpair(entry)"
               />
             </div>
           </template>

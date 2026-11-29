@@ -54,28 +54,11 @@
         />
         <p class="setting__hint">{{ $t('settings.castRadioDirectlyHint') }}</p>
       </div>
-
-      <!-- Installation-wide: the pairings live in connect, not in this
-         - browser, so resetting them affects everyone using this Beacon. -->
-      <div v-if="authStore.managesInstallation" class="setting">
-        <p class="setting__description">{{ $t('settings.resetAirplayHint') }}</p>
-        <v-btn
-          variant="tonal"
-          rounded="pill"
-          prepend-icon="mdi-cast-off"
-          :loading="resettingAirplay"
-          @click="resetAirplayPairings"
-        >
-          {{ $t('settings.resetAirplay') }}
-        </v-btn>
-      </div>
     </div>
   </section>
 </template>
 
 <script lang="ts">
-import { useAuthStore } from '@/stores/auth'
-import { useConnectStore } from '@/stores/connect'
 import { usePlaybackStore } from '@/stores/playback'
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import {
@@ -87,25 +70,14 @@ import {
 import QualityTips from './QualityTips.vue'
 
 /**
- * What only concerns casting: the quality ceiling for cast targets,
+ * What only concerns casting: the quality ceiling for cast targets, and
  * whether radio goes straight from the station or through Beacon's own
- * relay, and the AirPlay pairings.
+ * relay. AirPlay pairings are forgotten in the cast menu itself.
  */
 export default {
   name: 'CastingSection',
   components: { QualityTips },
-  data() {
-    return {
-      resettingAirplay: false,
-    }
-  },
   computed: {
-    authStore() {
-      return useAuthStore()
-    },
-    connectStore() {
-      return useConnectStore()
-    },
     playbackStore() {
       return usePlaybackStore()
     },
@@ -134,26 +106,6 @@ export default {
         title: this.$t('settings.qualityBitrateItem', { value }),
         value,
       }))
-    },
-    async resetAirplayPairings() {
-      this.resettingAirplay = true
-      try {
-        await this.connectStore.unpairAll()
-        this.$emitter.emit('toast', {
-          level: 'success',
-          title: this.$t('settings.resetAirplay'),
-          message: this.$t('settings.airplayReset'),
-        })
-      } catch (error) {
-        this.$emitter.emit('toast', {
-          level: 'error',
-          title: this.$t('settings.resetAirplay'),
-          message: this.$t('settings.airplayResetFailed'),
-        })
-        console.error('[settings] Failed to reset AirPlay pairings:', error)
-      } finally {
-        this.resettingAirplay = false
-      }
     },
   },
 }
