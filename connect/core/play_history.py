@@ -24,6 +24,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import NamedTuple
 
 from core.paths import data_dir
@@ -567,6 +568,10 @@ def count_unsent(account: Account) -> int:
         ).fetchone()[0]
 
 
+# A log holds far fewer distinct names than plays, and normalising every play
+# afresh was nearly all of a Stats page's wait: 6 s for 200k plays, under 2 s
+# cached. Bounded so an endless stream of new names cannot grow it forever.
+@lru_cache(maxsize=1 << 16)
 def _name_key(value: str) -> str:
     return normalize(value) or value.casefold().strip()
 

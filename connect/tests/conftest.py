@@ -1,13 +1,16 @@
 """Shared fixtures for Connect API tests."""
 
 import asyncio
+import atexit
 import os
+import shutil
 import tempfile
 
 # Before anything imports a module that resolves its data path at import
 # time: a test run must never read or write the developer's real data
 # directory (core/paths.py), whatever their environment or .env says.
 os.environ["CONNECT_DATA_DIR"] = tempfile.mkdtemp(prefix="connect-tests-")
+atexit.register(shutil.rmtree, os.environ["CONNECT_DATA_DIR"], ignore_errors=True)
 
 import ipaddress
 import socket
