@@ -4,28 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.14.0] - 2026-11-29
 
-**A note on Last.fm:** your whole Last.fm listening history can now be brought into the Stats page, but only until 1 December 2026. From then on, Last.fm needs a Last.fm Pro subscription for this, so if you want your history in Beacon, import it before then. Scrobbling itself stays free. Whether Beacon keeps its other Last.fm features after that is not decided yet.
+**Import your Last.fm history by 30 November:** this release brings your whole Last.fm listening history into the Stats page, and it comes out early because there are only days left to do it. From 1 December 2026, Last.fm needs a Last.fm Pro subscription for this. Scrobbling itself stays free. Whether Beacon keeps its other Last.fm features after that is not decided yet.
 
 ### Added
 
-- AudioMuse-AI can be connected under Settings > Services: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf from your most played songs, favouring what you played lately, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
-- The Stats page brings in your whole listening history instead of only the past year: from Last.fm by itself, from ListenBrainz by uploading the export you download there. Fetching the past year again by ListenBrainz name keeps everything older, and a desktop app connected to a server can now start an import too, which then runs on the server
-- The listening year on the Stats page can show any earlier calendar year, picked next to its heading, with the favourite hours of that year beside it
-- The Stats page shows what was played today below the listening year, and any other day after clicking it in the calendar: a timeline of covers split into listening sessions, with the time, song, artist, album, genre and length of each play, plus the day's play count and listening time
-- The web version notices when the server has been updated while it was open and offers a reload in a card above the player bar that names the new version, instead of carrying on with the old version until a page fails to load
+- AudioMuse-AI can be connected under Settings > Services, and Beacon then picks songs by how they sound: Autoplay that steers away from what you skipped, Song and Artist Radio on Navidrome, Jellyfin and Plex alike, a Discovery Radio, a path from the playing song over to another one, search by sound or by what the lyrics are about, mood and lyrics mixes and a "Sounds like you" shelf on Home, the playlist builder, and similar artists on artist pages. A new help page explains setting it up and what it sends
+- The Stats page brings in your whole listening history instead of only the past year, from Last.fm directly or from a ListenBrainz export, and a desktop app connected to a server can start the import there too
+- Below the listening year, the Stats page shows what was played today, or on any day picked in the calendar, as a timeline of covers split into listening sessions
+- The listening year can show any earlier calendar year, with that year's favourite hours beside it
+- The web version notices when the server has been updated while it was open and offers a reload naming the new version, instead of carrying on until a page fails to load
 
 ### Changed
 
-- Settings are sorted into clearer tabs: General, Playback, Casting, Library, Services, Connections, System and About Beacon. Everything about casting is in one place now, everything Beacon looks up online (artist images, recommendations, lyrics) can be switched off in one place, there is no "Advanced" catch-all any more, and the tab you are on stays in the address, so a link can open it directly. On a phone, Settings opens as a list of these, each a page of its own, instead of a strip of tabs too long for the screen
+- Settings are sorted into clearer tabs: General, Playback, Casting, Library, Services, Connections, System and About Beacon. There is no "Advanced" catch-all any more, everything Beacon looks up online can be switched off in one place, a link can open a tab directly, and on a phone each tab is a page of its own
+- Settings and the help point out that Last.fm needs a Last.fm Pro subscription from 1 December 2026, and no longer recommend it over ListenBrainz for the playlist builder
+- The Stats page opens several times faster with a long listening history, and charts for a week, month or year show up almost at once
 - AirPlay pairings are forgotten one device at a time, from a button next to the device in the cast menu, instead of all at once in Settings. On a server, only an administrator can do it
-- Settings and the help point out that Last.fm, since 1 December 2026, needs a Last.fm Pro subscription on the account the installation's key belongs to, and no longer recommend it over ListenBrainz for the playlist builder
-- Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
-- Home's most played songs get a fourth column on an ultrawide monitor, 20 songs instead of 15
-- The charts on the Stats page show the top ten instead of the top eight
 - The queue shows the repeat mode: with "repeat one" the playing song carries the repeat symbol instead of the speaker, with "repeat all" a line after the last song says the queue starts over
-- The Stats page opens several times faster with a long listening history, such as years imported from Last.fm or ListenBrainz, and charts for a week, month or year show up almost at once
+- Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
+- Home's most played songs get a fourth column on ultrawide monitors, and the Stats charts show the top ten instead of the top eight
 
 ### Removed
 
@@ -33,12 +32,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
-- Repeat on a speaker keeps going: "repeat all" starts the queue over instead of stopping on its first song, both repeat modes now carry on with the app closed or the phone locked, and "repeat one" no longer removes the songs after the current one from the queue (reported by [@jolny](https://github.com/jolny), [#107](https://github.com/mihaitom/beacon/issues/107))
-- Reloading the app or restarting it in the middle of a song no longer counts that song a second time, neither on the media server nor in the Stats page
+- Repeat on a speaker keeps going, also with the app closed or the phone locked: "repeat all" starts the queue over instead of stopping on its first song, and "repeat one" no longer removes the songs after the current one from the queue (reported by [@jolny](https://github.com/jolny), [#107](https://github.com/mihaitom/beacon/issues/107))
 - Playing a multi-disc album from Jellyfin queues the discs one after the other, instead of mixing their tracks together (reported by [@jolny](https://github.com/jolny), [#105](https://github.com/mihaitom/beacon/issues/105))
-- Milkdrop in Firefox and Safari no longer stays blurry after a busy moment or on a demanding preset: the picture works its way back to full sharpness while the graphics card keeps up
-- The calendar of the listening year no longer prints two month names over each other at its left edge
-- Pointing at the days of the listening year shows their tooltip and highlight right away instead of trailing behind the mouse
+- Reloading or restarting the app in the middle of a song no longer counts that song a second time, neither on the media server nor in the Stats page
+- Records filled and hours milestones passed are celebrated on the Stats page even after an import or after connecting a desktop app to the server in between
+- Milkdrop in Firefox and Safari gets sharp again after a busy moment or on a demanding preset, instead of staying blurry
+- In Remote Control, the page behind an open menu no longer scrolls along when you swipe on the menu
+- The calendar of the listening year no longer prints two month names over each other at its left edge, and its tooltip follows the mouse right away instead of trailing behind it
 
 ## [1.13.0] - 2026-11-27
 
