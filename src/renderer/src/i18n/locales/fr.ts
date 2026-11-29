@@ -1903,7 +1903,7 @@ export default {
     peakHour: 'Surtout vers {hour}',
     dayTip: '{date} : {n} écoute | {date} : {n} écoutes',
     dayNothing: '{date} : aucune écoute',
-    dayClose: 'Fermer la journée',
+    dayToday: "Aujourd'hui",
     dayEmpty: "Rien d'écouté ce jour-là.",
     dayPlays: '{n} écoute | {n} écoutes',
     dayMinutes: '{m} min',

@@ -1894,7 +1894,7 @@ export default {
     peakHour: 'Am meisten gegen {hour}',
     dayTip: '{date}: {n} Wiedergabe | {date}: {n} Wiedergaben',
     dayNothing: '{date}: nichts gehört',
-    dayClose: 'Tag schließen',
+    dayToday: 'Heute',
     dayEmpty: 'An diesem Tag lief nichts.',
     dayPlays: '{n} Wiedergabe | {n} Wiedergaben',
     dayMinutes: '{m} Min.',

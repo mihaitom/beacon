@@ -113,21 +113,38 @@ describe('the Stats page', () => {
     expect(root.querySelector('.stats-record')!.getBoundingClientRect().width).toBeGreaterThan(600)
   })
 
-  // Beside the charts the day fills the column under the year: a long day
-  // scrolls inside it instead of stretching the charts, a short one leaves
-  // no hole under them.
+  // On an ultrawide the day is a third column as tall as the row: a long
+  // day scrolls inside it instead of stretching the charts, a short one
+  // leaves no gap beside them.
+  // Between a wide screen and an ultrawide the day takes the right-hand
+  // column beside the charts and the year, and a long one stays inside it.
   it.each([3, 300])(
-    'lines the day up with the charts on an ultrawide (%i plays)',
+    'keeps the day beside the charts and the year at 2560px (%i plays)',
     async (plays) => {
-      const root = await mountPage(3440, plays)
+      const root = await mountPage(2560, plays)
       await vi.waitFor(() => expect(root.querySelector('.stats-day__card')).not.toBeNull())
       const charts = root.querySelector('.stats-charts')!.getBoundingClientRect()
+      const year = root.querySelector('.stats-year__section')!.getBoundingClientRect()
       const day = root.querySelector('.stats-page__day')!.getBoundingClientRect()
+      const scroll = root.querySelector('.stats-day__scroll')!.getBoundingClientRect()
       expect(day.left).toBeGreaterThan(charts.right)
-      expect(Math.abs(day.bottom - charts.bottom)).toBeLessThan(2)
-      expect(charts.height).toBeLessThan(1600)
+      expect(Math.abs(day.top - charts.top)).toBeLessThan(2)
+      expect(Math.abs(day.bottom - year.bottom)).toBeLessThan(2)
+      expect(scroll.bottom).toBeLessThanOrEqual(day.bottom + 1)
     },
   )
+
+  it.each([3, 300])('stands the day beside the year on an ultrawide (%i plays)', async (plays) => {
+    const root = await mountPage(3440, plays)
+    await vi.waitFor(() => expect(root.querySelector('.stats-day__card')).not.toBeNull())
+    const charts = root.querySelector('.stats-charts')!.getBoundingClientRect()
+    const year = root.querySelector('.stats-year__section')!.getBoundingClientRect()
+    const day = root.querySelector('.stats-page__day')!.getBoundingClientRect()
+    expect(day.left).toBeGreaterThan(year.right)
+    expect(Math.abs(day.top - charts.top)).toBeLessThan(2)
+    expect(Math.abs(day.bottom - charts.bottom)).toBeLessThan(2)
+    expect(charts.height).toBeLessThan(1600)
+  })
 
   it('opens today at its latest play', async () => {
     const root = await mountPage(1440, 60)

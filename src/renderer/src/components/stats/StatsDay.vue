@@ -1,88 +1,96 @@
 <template>
-  <div class="beacon-panel stats-day">
-    <div class="stats-day__head">
-      <div class="stats-day__heading">
-        <h3 class="eyebrow-label panel-title">{{ dateLabel }}</h3>
-        <p v-if="!loading && plays.length" class="text-body-medium text-medium-emphasis">
-          {{ summaryLine }}
-        </p>
-      </div>
-      <v-btn
-        icon="mdi-close"
-        variant="text"
-        size="small"
-        :aria-label="$t('stats.dayClose')"
-        @click="$emit('close')"
-      />
-    </div>
+  <!-- A section like the charts and the year beside or above it, so that
+     - on a wide screen the three stand in a row under titles of their own. -->
+  <section class="stats-day">
+    <h2 class="section-title stats-day__title-row">{{ title }}</h2>
 
-    <div v-if="loading" class="stats-day__loading">
-      <v-progress-circular indeterminate size="28" color="primary" />
-    </div>
-    <p v-else-if="!plays.length" class="text-body-medium text-medium-emphasis">
-      {{ $t('stats.dayEmpty') }}
-    </p>
-    <div v-else ref="scroll" class="stats-day__scroll">
-      <!-- The same timeline the radio's title log is (RadioTitleLog.vue),
+    <div class="beacon-panel stats-day__panel">
+      <div class="stats-day__body">
+        <!-- The day at a glance above its plays: when in it the music was. -->
+        <div v-if="!loading && plays.length">
+          <p class="text-body-medium text-medium-emphasis">{{ summaryLine }}</p>
+          <div class="stats-day__hours" aria-hidden="true">
+            <div class="stats-day__bars">
+              <div v-for="(count, hour) in hours" :key="hour" class="stats-day__bar">
+                <span v-if="count" :style="{ height: `${(count / maxHour) * 100}%` }" />
+              </div>
+            </div>
+            <div class="stats-day__axis text-medium-emphasis">
+              <span v-for="hour in AXIS_HOURS" :key="hour" :style="{ gridColumnStart: hour + 1 }">
+                {{ hour }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div v-if="loading" class="stats-day__loading">
+          <v-progress-circular indeterminate size="28" color="primary" />
+        </div>
+        <p v-else-if="!plays.length" class="text-body-medium text-medium-emphasis">
+          {{ $t('stats.dayEmpty') }}
+        </p>
+        <div v-else ref="scroll" class="stats-day__scroll">
+          <!-- The same timeline the radio's title log is (RadioTitleLog.vue),
          - with the cover as the dot: a day of records on one thread, read
          - from morning down to night. -->
-      <v-timeline
-        class="stats-day__timeline"
-        align="center"
-        side="end"
-        density="compact"
-        truncate-line="both"
-        line-thickness="1"
-      >
-        <template v-for="session in sessions" :key="session.key">
-          <v-timeline-item hide-dot class="stats-day__session">
-            <div class="stats-day__session-label text-body-small text-medium-emphasis">
-              <span>{{ spanLabel(session.plays) }}</span>
-              <span>{{ playsLabel(session.plays.length) }}</span>
-            </div>
-          </v-timeline-item>
-          <v-timeline-item v-for="play in session.plays" :key="play.id" size="small">
-            <template #icon>
-              <cover-art :cover-art-id="play.coverArtId" :size="COVER_SIZE" />
-            </template>
-            <div
-              class="stats-day__card"
-              :class="{ 'stats-day__card--linked': play.albumId }"
-              @contextmenu="openMenu($event, play)"
-            >
-              <!-- Over the card rather than around it: the artist names in
+          <v-timeline
+            class="stats-day__timeline"
+            align="center"
+            side="end"
+            density="compact"
+            truncate-line="both"
+            line-thickness="1"
+          >
+            <template v-for="session in sessions" :key="session.key">
+              <v-timeline-item hide-dot class="stats-day__session">
+                <div class="stats-day__session-label text-body-small text-medium-emphasis">
+                  <span>{{ spanLabel(session.plays) }}</span>
+                  <span>{{ playsLabel(session.plays.length) }}</span>
+                </div>
+              </v-timeline-item>
+              <v-timeline-item v-for="play in session.plays" :key="play.id" size="small">
+                <template #icon>
+                  <cover-art :cover-art-id="play.coverArtId" :size="COVER_SIZE" />
+                </template>
+                <div
+                  class="stats-day__card"
+                  :class="{ 'stats-day__card--linked': play.albumId }"
+                  @contextmenu="openMenu($event, play)"
+                >
+                  <!-- Over the card rather than around it: the artist names in
                  - it are links of their own, and a link cannot hold another. -->
-              <router-link
-                v-if="play.albumId"
-                :to="`/albums/${play.albumId}`"
-                :aria-label="play.title"
-                class="stats-day__stretch"
-              />
-              <span class="stats-day__time">{{ timeLabel(play.time) }}</span>
-              <span class="stats-day__text">
-                <span class="stats-day__title">{{ play.title }}</span>
-                <span class="stats-day__line text-body-small text-medium-emphasis">
-                  <artist-credit :credit="play.artist" :artist-id="play.artistId" />
-                  <template v-if="play.album"> – {{ play.album }}</template>
-                </span>
-              </span>
-              <span class="stats-day__meta text-body-small text-medium-emphasis">
-                <span v-if="play.duration">{{ durationLabel(play.duration) }}</span>
-                <span v-if="play.source !== 'beacon'" class="stats-day__extra">
-                  {{ sourceName(play.source) }}
-                </span>
-                <span v-else-if="play.genre" class="stats-day__extra">{{ play.genre }}</span>
-              </span>
-            </div>
-          </v-timeline-item>
-        </template>
-      </v-timeline>
-      <p v-if="more" class="text-body-small text-medium-emphasis stats-day__more">
-        {{ $t('stats.dayMore', { n: formatNumber(plays.length) }) }}
-      </p>
+                  <router-link
+                    v-if="play.albumId"
+                    :to="`/albums/${play.albumId}`"
+                    :aria-label="play.title"
+                    class="stats-day__stretch"
+                  />
+                  <span class="stats-day__time">{{ timeLabel(play.time) }}</span>
+                  <span class="stats-day__text">
+                    <span class="stats-day__title">{{ play.title }}</span>
+                    <span class="stats-day__line text-body-small text-medium-emphasis">
+                      <artist-credit :credit="play.artist" :artist-id="play.artistId" />
+                      <template v-if="play.album"> – {{ play.album }}</template>
+                    </span>
+                  </span>
+                  <span class="stats-day__meta text-body-small text-medium-emphasis">
+                    <span v-if="play.duration">{{ durationLabel(play.duration) }}</span>
+                    <span v-if="play.source !== 'beacon'" class="stats-day__extra">
+                      {{ sourceName(play.source) }}
+                    </span>
+                    <span v-else-if="play.genre" class="stats-day__extra">{{ play.genre }}</span>
+                  </span>
+                </div>
+              </v-timeline-item>
+            </template>
+          </v-timeline>
+          <p v-if="more" class="text-body-small text-medium-emphasis stats-day__more">
+            {{ $t('stats.dayMore', { n: formatNumber(plays.length) }) }}
+          </p>
+        </div>
+      </div>
     </div>
     <song-context-menu v-if="menuSong" ref="songMenu" :song="menuSong" />
-  </div>
+  </section>
 </template>
 
 <script lang="ts">
@@ -123,6 +131,7 @@ interface Session {
 const SESSION_GAP_MS = 20 * 60 * 1000
 // Kept equal to --stats-day-cover in the styles.
 const COVER_SIZE = 36
+const AXIS_HOURS = [0, 6, 12, 18]
 
 const SOURCE_NAMES: Record<ImportSource, string> = {
   lastfm: 'Last.fm',
@@ -140,12 +149,12 @@ export default {
     /** The day had more plays than are listed. */
     more: { type: Boolean, default: false },
   },
-  emits: ['close'],
   data() {
-    return { COVER_SIZE, menuSong: null as Song | null }
+    return { COVER_SIZE, AXIS_HOURS, menuSong: null as Song | null }
   },
   computed: {
-    dateLabel(): string {
+    title(): string {
+      if (this.isToday) return this.$t('stats.dayToday')
       return new Intl.DateTimeFormat(this.$i18n.locale, { dateStyle: 'full' }).format(this.date)
     },
     /** Runs of plays with no long silence between them. */
@@ -174,6 +183,15 @@ export default {
         this.date.getMonth() === now.getMonth() &&
         this.date.getDate() === now.getDate()
       )
+    },
+    /** Plays per hour of this day, midnight first. */
+    hours(): number[] {
+      const hours = Array.from({ length: 24 }, () => 0)
+      for (const play of this.plays) hours[play.time.getHours()]! += 1
+      return hours
+    },
+    maxHour(): number {
+      return Math.max(1, ...this.hours)
     },
     listeningMinutes(): number {
       return Math.round(this.plays.reduce((sum, play) => sum + play.duration, 0) / 60)
@@ -249,17 +267,60 @@ export default {
   flex-direction: column;
 }
 
-.stats-day__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 4px;
+.stats-day__title-row {
+  margin-bottom: 16px;
 }
 
-.stats-day__heading {
-  flex: 1;
+.stats-day__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stats-day__hours {
+  margin: 16px 0 8px;
+}
+
+.stats-day__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 64px;
+}
+
+.stats-day__bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
   min-width: 0;
+  height: 100%;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.stats-day__bar span {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: rgba(var(--v-theme-primary), 0.55);
+}
+
+/* The same 24 columns as the bars, so a label stands under its own hour. */
+.stats-day__axis {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  column-gap: 3px;
+  margin-top: 5px;
+  white-space: nowrap;
+  font-size: 0.74rem;
+}
+
+/* Grows with the section, so a wide page can make it as tall as its row. */
+.stats-day__panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* On a phone the page itself scrolls through the day. Anywhere wider a busy

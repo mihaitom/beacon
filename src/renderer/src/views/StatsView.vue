@@ -84,7 +84,6 @@
           :plays="dayPlays"
           :loading="dayLoading"
           :more="dayPlaysRaw?.more ?? false"
-          @close="selectedDay = null"
         />
       </div>
 
@@ -264,7 +263,7 @@ export default {
       periodCharts: null as PlayHistoryCharts | null,
       periodLoading: false,
       /** The listening-year day whose plays are listed: today until
-       * another is clicked, none once closed. */
+       * another is clicked. */
       selectedDay: null as Date | null,
       dayPlaysRaw: null as PlayHistoryPlays | null,
       dayLoading: false,
@@ -1043,33 +1042,49 @@ export default {
   gap: 48px;
 }
 
-/* The day's plays belong to the year above them, closer than a section. */
-.stats-page__day {
-  margin-top: -32px;
-}
-
 /* Side by side once one column would only stretch: a chart's bars and a
- * year's days had grown to absurd lengths on an ultrawide. The charts take
- * the left column's full height, the year and the day share the right one,
- * and the day fills what the year leaves, scrolling inside it. Sized to
- * nothing of its own (contain: size), a long day cannot pull the charts out
- * to its length, and a short one leaves no hole under them. */
+ * year's days had grown to absurd lengths on an ultrawide. With a day open
+ * it takes the right-hand column whole, the charts and the year stacked
+ * beside it, each at a width it reads well at. The day takes the height
+ * the two make and scrolls inside it (contain: size gives it none of its
+ * own), so a busy day cannot stretch them and a quiet one leaves no gap. */
 @container stats-page (min-width: 2000px) {
   .stats-page__columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto 1fr;
-    row-gap: 16px;
   }
 
-  .stats-page__columns > :first-child {
-    grid-row: 1 / span 2;
+  .stats-page__columns:has(> .stats-page__day) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .stats-page__columns:has(> .stats-page__day) > :not(.stats-page__day) {
+    grid-column: 1;
   }
 
   .stats-page__day {
     --stats-day-max-height: none;
+    grid-row: 1 / span 2;
+    grid-column: 2;
     contain: size;
-    min-height: 360px;
-    margin-top: 0;
+    min-height: 420px;
+  }
+}
+
+/* Room for three: the charts, the year, the day, from the overview to the
+ * detail. Not sooner - a third of a narrower page leaves the year's weeks a
+ * few pixels each. */
+@container stats-page (min-width: 2900px) {
+  /* Weighted by what each needs: the charts set their number one beside
+   * the list only from 760px (StatsCharts.vue), and a day's cards read
+   * fine narrower than a year of weeks does. */
+  .stats-page__columns:has(> .stats-page__day) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.85fr);
+  }
+
+  .stats-page__columns:has(> .stats-page__day) > :not(.stats-page__day),
+  .stats-page__day {
+    grid-row: auto;
+    grid-column: auto;
   }
 }
 

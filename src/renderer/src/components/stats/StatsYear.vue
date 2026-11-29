@@ -56,7 +56,7 @@
                   { 'stats-year__day--selected': isSelected(day) },
                 ]"
                 :data-tip="dayTip(day)"
-                @click="toggleDay(day)"
+                @click="$emit('select-day', day.date)"
               />
               <div v-else class="stats-year__day stats-year__day--future" />
             </template>
@@ -69,7 +69,7 @@
         </div>
       </div>
 
-      <div>
+      <div class="stats-year__daytime">
         <p class="stats-year__peak">{{ $t('stats.peakHour', { hour: hourName(peakHour) }) }}</p>
         <div class="stats-year__hours">
           <div
@@ -201,10 +201,6 @@ export default {
     isSelected(day: YearDay): boolean {
       return this.selectedDay?.getTime() === day.date.getTime()
     },
-    /** A second click on the same day closes its list again. */
-    toggleDay(day: YearDay): void {
-      this.$emit('select-day', this.isSelected(day) ? null : day.date)
-    },
     dayTip(day: YearDay): string {
       const date = new Intl.DateTimeFormat(this.$i18n.locale, {
         day: 'numeric',
@@ -246,10 +242,22 @@ export default {
   gap: 28px;
 }
 
+/* The two small figures side by side, the streak and the hours, and the
+ * calendar under them across the whole panel, where its weeks have room. */
 @container (min-width: 1100px) {
   .stats-year {
-    grid-template-columns: 180px minmax(0, 1fr) 240px;
-    align-items: start;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .stats-year__daytime {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .stats-year__calendar {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
@@ -280,20 +288,6 @@ export default {
 @container (max-width: 620px) {
   .stats-year__week--older {
     display: none;
-  }
-}
-
-/* Beside the charts it has height to spare and too little width for three
- * columns, which left a year of days the size of a stamp. */
-@container stats-page (min-width: 2000px) {
-  .stats-year {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .stats-year__calendar {
-    grid-row: 2;
-    grid-column: 1 / -1;
   }
 }
 

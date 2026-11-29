@@ -1878,7 +1878,7 @@ export default {
     peakHour: 'Most around {hour}',
     dayTip: '{date}: {n} play | {date}: {n} plays',
     dayNothing: '{date}: nothing played',
-    dayClose: 'Close day',
+    dayToday: 'Today',
     dayEmpty: 'Nothing played that day.',
     dayPlays: '{n} play | {n} plays',
     dayMinutes: '{m} min',

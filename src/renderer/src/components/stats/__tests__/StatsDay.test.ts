@@ -91,10 +91,4 @@ describe('StatsDay', () => {
       ['c'],
     ])
   })
-
-  it('asks to be closed', async () => {
-    const wrapper = mountDay({ plays: [] })
-    await wrapper.find('button').trigger('click')
-    expect(wrapper.emitted('close')).toHaveLength(1)
-  })
 })
