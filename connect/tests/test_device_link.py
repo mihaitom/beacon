@@ -3,6 +3,7 @@ server's side (core/device_keys.py, routes/device_link.py) and the desktop's
 (core/server_link.py, routes/server_link.py and the routes it hooks into)."""
 
 import asyncio
+import io
 import json
 import os
 import sqlite3
@@ -10,6 +11,7 @@ import stat
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -31,6 +33,7 @@ from core import (
     milkdrop_presets,
     now_playing,
     play_history,
+    play_history_import,
     server_link,
 )
 from core import session as session_module
@@ -489,6 +492,7 @@ class FakeServer:
             "top": {"songs": [], "artists": [], "albums": [], "genres": []},
         }
         self.plays: dict = {"items": [], "more": False}
+        self.import_status: dict = {"status": "done", "source": "lastfm"}
         # Spelled differently from ALICE on purpose: the same person to a
         # server that does not care about case.
         self.username = "Alice"
@@ -516,6 +520,10 @@ class FakeServer:
             return httpx.Response(200, json=self.settings)
         if path == "/summary":
             return httpx.Response(200, json=self.summary)
+        if path == "/import" and request.method == "GET":
+            return httpx.Response(200, json=self.import_status)
+        if path.startswith("/import"):
+            return httpx.Response(200, json={"status": "running", "source": "listenbrainz"})
         if path == "/charts":
             return httpx.Response(200, json=self.charts)
         if path == "/plays":
@@ -1032,15 +1040,83 @@ def test_pairing_does_not_push_old_milestones(server):
     assert server.sent("PUT", "/milestones") == []
 
 
-def test_import_is_refused_while_paired(client, signed_in, paired):
-    response = client.post("/play-history/import", json={"source": "listenbrainz", "username": "a"})
-    assert response.status_code == 409
-    assert client.get("/play-history/import").json()["paired"] is True
+def test_a_paired_desktop_shows_the_servers_import(client, signed_in, paired):
+    answer = client.get("/play-history/import").json()
+    assert answer == {"status": "done", "source": "lastfm"}
 
 
-def test_an_export_upload_is_refused_while_paired(client, signed_in, paired):
-    response = client.post("/play-history/import/listenbrainz-export", content=b"x")
-    assert response.status_code == 409
+def test_a_paired_desktop_has_the_server_fetch(client, signed_in, paired):
+    body = {"source": "listenbrainz", "username": "a", "again": True}
+    with patch.object(play_history_import, "start") as local:
+        answer = client.post("/play-history/import", json=body).json()
+    assert paired.sent("POST", "/import") == [body]
+    assert answer["status"] == "running"
+    local.assert_not_called()
+
+
+def test_a_paired_desktop_hands_an_export_on_to_the_server(client, signed_in, paired):
+    response = client.post(
+        "/play-history/import/listenbrainz-export",
+        content=b"zip bytes",
+        headers={"Content-Type": "application/zip"},
+    )
+    assert response.json()["status"] == "running"
+    [sent] = [r for r in paired.requests if r.url.path.endswith("/import/listenbrainz-export")]
+    assert sent.content == b"zip bytes"
+    assert sent.headers["Content-Type"] == "application/zip"
+    assert sent.headers[server_link.KEY_HEADER] == "the-key"
+    assert not play_history_import.is_running(ALICE)
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def test_an_import_says_so_when_the_server_is_away(client, signed_in, paired):
+    paired.fail = httpx.ConnectError("down")
+    assert client.get("/play-history/import").status_code == 502
+    response = client.post("/play-history/import/listenbrainz-export", content=b"zip")
+    assert response.status_code == 502
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def _export(*stamps: int) -> bytes:
+    lines = [
+        json.dumps({"listened_at": float(ts), "track_metadata": {"track_name": "T"}})
+        for ts in stamps
+    ]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("listens/2026/5.jsonl", "\n".join(lines))
+    return buffer.getvalue()
+
+
+def test_the_server_imports_an_export_for_the_keys_account(public):
+    key = key_for()
+    response = public.post(
+        "/device-link/import/listenbrainz-export", content=_export(5, 6), headers=auth(key)
+    )
+    assert response.status_code == 200
+    for _ in range(200):
+        state = public.get("/device-link/import", headers=auth(key)).json()
+        if state["status"] != "running":
+            break
+        time.sleep(0.01)
+    assert state == {"status": "done", "source": "listenbrainz"}
+    assert play_history.summary(ALICE)["timestamps"] == [5, 6]
+    assert play_history.summary(BOB)["total"] == 0
+
+
+def test_the_server_starts_a_fetch_for_the_keys_account(public):
+    with patch.object(play_history_import, "start") as start:
+        body = {"source": "listenbrainz", "username": "a"}
+        assert (
+            public.post("/device-link/import", json=body, headers=auth(key_for())).status_code
+            == 200
+        )
+    assert start.call_args.args[0] == ALICE
+
+
+def test_the_server_import_needs_a_key(public):
+    assert public.get("/device-link/import").status_code == 401
+    assert public.post("/device-link/import/listenbrainz-export", content=b"x").status_code == 401
 
 
 # ── settings ─────────────────────────────────────────────────────────────

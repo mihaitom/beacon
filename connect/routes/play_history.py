@@ -200,22 +200,20 @@ def put_milestones(
     return {"status": "ok"}
 
 
-@router.get("/import")
-async def get_import(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
-    if account is None:
-        return {"status": "none"}
+# ── importing ────────────────────────────────────────────────────────────
+#
+# The local_* helpers do the work on the log kept here. A desktop paired with
+# a server passes all three on instead (core/server_link.py), since the page
+# shows the server's log; the server runs the same helpers for it from
+# routes/device_link.py.
+
+
+async def local_import_status(account: Account) -> dict:
     saved = await asyncio.to_thread(play_history.import_state, account)
-    status = play_history_import.status(account, saved)
-    # The server's log is the one being read, so an import belongs there.
-    return {**status, "paired": await asyncio.to_thread(server_link.is_linked, account)}
+    return play_history_import.status(account, saved)
 
 
-@router.post("/import")
-async def start_import(
-    req: ImportRequest, session: SessionState = Depends(require_authenticated_session)
-) -> dict:
-    account = await _importable(session)
+async def local_start_import(account: Account, req: ImportRequest) -> dict:
     if req.source == "lastfm" and not lastfm.is_configured():
         raise HTTPException(status_code=409, detail="No Last.fm API key configured")
     saved = await asyncio.to_thread(play_history.import_state, account)
@@ -223,24 +221,9 @@ async def start_import(
     return play_history_import.status(account, saved)
 
 
-async def _importable(session: SessionState) -> Account:
-    account = _own(session)
-    if account is None:
-        raise HTTPException(status_code=409, detail="This account has no play history")
-    if await asyncio.to_thread(server_link.is_linked, account):
-        raise HTTPException(status_code=409, detail="Paired with a server: import there")
-    return account
-
-
-@router.post("/import/listenbrainz-export")
-async def upload_listenbrainz_export(
-    request: Request, session: SessionState = Depends(require_authenticated_session)
-) -> dict:
-    """The archive a listener downloaded from ListenBrainz, as the raw body.
-    Written to a file first: it can be larger than is worth holding in memory."""
-    account = await _importable(session)
-    if play_history_import.is_running(account):
-        raise HTTPException(status_code=409, detail="An import is already running")
+async def receive_export(request: Request) -> str:
+    """The raw body written to a file, its path returned: an export can be
+    larger than is worth holding in memory. The caller removes the file."""
     os.makedirs(play_history._DIR, exist_ok=True)
     handle, path = tempfile.mkstemp(dir=play_history._DIR, suffix=".zip")
     try:
@@ -254,6 +237,64 @@ async def upload_listenbrainz_export(
     except BaseException:
         os.remove(path)
         raise
-    play_history_import.start_export(account, path)
-    saved = await asyncio.to_thread(play_history.import_state, account)
-    return play_history_import.status(account, saved)
+    return path
+
+
+async def local_upload_export(account: Account, request: Request) -> dict:
+    if play_history_import.is_running(account):
+        raise HTTPException(status_code=409, detail="An import is already running")
+    # Removed by the import once it has been read.
+    play_history_import.start_export(account, await receive_export(request))
+    return await local_import_status(account)
+
+
+def _forwarded(call, *args) -> dict:
+    """A paired desktop's answer from its server."""
+    try:
+        return call(*args)
+    except server_link.LinkError as e:
+        raise HTTPException(status_code=502, detail=f"Server: {e.state}") from e
+
+
+def _account_with_log(session: SessionState) -> Account:
+    account = _own(session)
+    if account is None:
+        raise HTTPException(status_code=409, detail="This account has no play history")
+    return account
+
+
+@router.get("/import")
+async def get_import(session: SessionState = Depends(require_authenticated_session)) -> dict:
+    account = _own(session)
+    if account is None:
+        return {"status": "none"}
+    if await asyncio.to_thread(server_link.is_linked, account):
+        return await asyncio.to_thread(_forwarded, server_link.import_status_on_server)
+    return await local_import_status(account)
+
+
+@router.post("/import")
+async def start_import(
+    req: ImportRequest, session: SessionState = Depends(require_authenticated_session)
+) -> dict:
+    account = _account_with_log(session)
+    if await asyncio.to_thread(server_link.is_linked, account):
+        return await asyncio.to_thread(
+            _forwarded, server_link.start_import_on_server, req.model_dump()
+        )
+    return await local_start_import(account, req)
+
+
+@router.post("/import/listenbrainz-export")
+async def upload_listenbrainz_export(
+    request: Request, session: SessionState = Depends(require_authenticated_session)
+) -> dict:
+    """The archive a listener downloaded from ListenBrainz, as the raw body."""
+    account = _account_with_log(session)
+    if not await asyncio.to_thread(server_link.is_linked, account):
+        return await local_upload_export(account, request)
+    path = await receive_export(request)
+    try:
+        return await asyncio.to_thread(_forwarded, server_link.upload_export_to_server, path)
+    finally:
+        await asyncio.to_thread(os.remove, path)

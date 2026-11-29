@@ -1192,12 +1192,14 @@ describe('StatsView export upload', () => {
     expect(year(wrapper).props('importStatus')).toMatchObject({ status: 'running' })
   })
 
-  it('leaves the upload to the server while paired', async () => {
-    vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none', paired: true })
+  it('offers nothing while the import cannot be asked about', async () => {
+    // A paired desktop whose server is away answers the status with an error.
+    vi.mocked(playHistory.getImportStatus).mockRejectedValue(new Error('502'))
     const wrapper = mountView([])
     await flushPromises()
 
     expect(year(wrapper).props('canUpload')).toBe(false)
+    expect(year(wrapper).props('options')).toEqual([])
   })
 })
 

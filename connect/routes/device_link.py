@@ -55,7 +55,16 @@ from routes.lyrics import auto_for_party
 from routes.lyrics_offsets import OffsetsPatch
 from routes.milkdrop_presets import PRESET_ID_PATTERN, PresetRow
 from routes.now_playing import NowPlayingReport, accept
-from routes.play_history import Listen, Milestones, Period, _own
+from routes.play_history import (
+    ImportRequest,
+    Listen,
+    Milestones,
+    Period,
+    _own,
+    local_import_status,
+    local_start_import,
+    local_upload_export,
+)
 from routes.player_commands import LIBRARY_COMMANDS, TRANSPORT_COMMANDS
 from routes.radio import radio_favicon
 
@@ -940,6 +949,24 @@ async def post_listens(request: Request, owner: KeyOwner = _syncing) -> dict:
         batch.backfill,
     )
     return {"stored": stored}
+
+
+# A paired desktop's imports, which run here: it shows this server's log.
+
+
+@router.get("/import")
+async def get_import(owner: KeyOwner = _syncing) -> dict:
+    return await local_import_status(owner.account)
+
+
+@router.post("/import")
+async def start_import(req: ImportRequest, owner: KeyOwner = _syncing) -> dict:
+    return await local_start_import(owner.account, req)
+
+
+@router.post("/import/listenbrainz-export")
+async def upload_listenbrainz_export(request: Request, owner: KeyOwner = _syncing) -> dict:
+    return await local_upload_export(owner.account, request)
 
 
 @router.get("/summary")

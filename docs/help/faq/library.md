@@ -31,4 +31,4 @@ From ListenBrainz, a name brings in only the past year. ListenBrainz asks apps n
 
 Whichever comes in last replaces the imported history, except for the plays Beacon recorded itself, which always stay. Fetching the past year again by ListenBrainz name only replaces that year and keeps everything older.
 
-While a desktop app is connected to a server, importing happens on the server, see [Desktop app and Beacon server](../guides/desktop-and-server.md).
+A desktop app connected to a server hands the import on to the server, whose history the Stats page shows, see [Desktop app and Beacon server](../guides/desktop-and-server.md).

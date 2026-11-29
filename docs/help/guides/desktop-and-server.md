@@ -103,5 +103,7 @@ server has stays there: plays from other devices or imported on the server,
 and settings, themes and lyrics corrections last changed there. Revoking the key on
 the server stops the desktop app from sending, and it says so in Settings.
 
-While connected, importing from Last.fm or ListenBrainz happens on the server,
-since that is the history being shown.
+While connected, an import started on the desktop's Stats page runs on the
+server, since that is the history being shown: fetching from Last.fm or
+ListenBrainz, and a ListenBrainz export uploaded there, which the desktop
+app hands on.

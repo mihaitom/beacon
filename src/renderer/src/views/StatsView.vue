@@ -640,11 +640,11 @@ export default {
       })
     },
     canUploadExport(): boolean {
-      return this.isOwnView && !!this.importStatus && !this.importStatus.paired
+      return this.isOwnView && !!this.importStatus
     },
     offeredImports(): ImportOption[] {
-      // While paired the server's log is the one shown, so it imports there.
-      if (!this.isOwnView || !this.importStatus || this.importStatus.paired) return []
+      // A paired desktop's connect passes the import on to the server.
+      if (!this.isOwnView || !this.importStatus) return []
       const action = importAction(this.importStatus.status, this.importChoices)
       return action === 'choose' || action === 'retry' || action === 'again'
         ? this.importChoices

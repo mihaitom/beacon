@@ -23,6 +23,7 @@ import os
 import socket
 import threading
 import time
+from typing import BinaryIO
 from urllib.parse import urlsplit
 
 import httpx
@@ -216,13 +217,22 @@ def _call(
     path: str,
     body: dict | None = None,
     timeout: httpx.Timeout = _TIMEOUT,
+    upload: BinaryIO | None = None,
 ) -> dict:
-    """Raises LinkError saying what stands in the way."""
+    """Raises LinkError saying what stands in the way. `upload` is sent as
+    the raw body instead of `body` as JSON."""
+    headers = {KEY_HEADER: key}
+    if upload is not None:
+        headers["Content-Type"] = "application/zip"
     # Redirects are not followed: with forward auth, one is the login page.
     try:
         with httpx.Client(transport=_transport, timeout=timeout, follow_redirects=False) as client:
             response = client.request(
-                method, f"{url}/device-link{path}", headers={KEY_HEADER: key}, json=body
+                method,
+                f"{url}/device-link{path}",
+                headers=headers,
+                json=body if upload is None else None,
+                content=upload,
             )
     # UnicodeError: a host name that is not valid IDNA gets past httpx's own check.
     except (httpx.InvalidURL, UnicodeError) as e:
@@ -491,6 +501,45 @@ def plays_for(account: Account, since: int, until: int) -> dict | None:
         return None
     _note_answered()
     return play_history.with_unsent_plays(account, remote, since, until)
+
+
+# A ListenBrainz export goes out whole before the server answers, over
+# whatever line the desktop has to it.
+_UPLOAD_TIMEOUT = httpx.Timeout(300.0, connect=3.0)
+
+
+def _linked() -> dict:
+    link = _read()
+    if link is None:
+        raise LinkError(UNREACHABLE)
+    return link
+
+
+def import_status_on_server() -> dict:
+    """The import of the paired account, which runs on the server: the Stats
+    page reads its log. Raises LinkError."""
+    link = _linked()
+    return _call(link["url"], link["key"], "GET", "/import")
+
+
+def start_import_on_server(request: dict) -> dict:
+    """Has the server fetch from Last.fm or ListenBrainz. Raises LinkError."""
+    link = _linked()
+    return _call(link["url"], link["key"], "POST", "/import", request)
+
+
+def upload_export_to_server(path: str) -> dict:
+    """Hands a ListenBrainz export on to the server. Raises LinkError."""
+    link = _linked()
+    with open(path, "rb") as file:
+        return _call(
+            link["url"],
+            link["key"],
+            "POST",
+            "/import/listenbrainz-export",
+            timeout=_UPLOAD_TIMEOUT,
+            upload=file,
+        )
 
 
 def note_lyrics_offsets(account: Account, offsets: dict[str, float]) -> None:

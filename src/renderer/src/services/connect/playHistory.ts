@@ -69,8 +69,6 @@ export interface PlayHistoryImportStatus {
   source?: ImportSource
   fetched?: number
   error?: 'not_found' | 'unavailable' | 'not_an_export'
-  /** This desktop is paired with a server, and imports belong there. */
-  paired?: boolean
 }
 
 export function recordListen(song: Song): Promise<unknown> {
