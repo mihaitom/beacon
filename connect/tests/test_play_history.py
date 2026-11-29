@@ -119,14 +119,14 @@ def test_an_unreadable_log_is_an_empty_summary():
 def test_every_listen_has_its_own_id():
     play_history.record(ALICE, listen("a"), now=NOW)
     play_history.record(ALICE, listen("b"), now=NOW + 1)
-    ids = {row["id"] for row in play_history._read_listens(ALICE)}
+    ids = {row["id"] for row in play_history.history_page(ALICE)["items"]}
     assert len(ids) == 2 and all(ids)
 
 
 def test_a_play_keeps_everything_it_was_recorded_with():
     details = {"album": "Album", "album_id": "a1", "genre": "Pop", "duration": 180.5}
     play_history.record(ALICE, listen("a", **details), now=NOW)
-    stored = play_history._read_listens(ALICE)[0]
+    stored = play_history.history_page(ALICE)["items"][0]
     assert {key: stored[key] for key in details} == details
     assert stored["title"] == "Title a"
 

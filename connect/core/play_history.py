@@ -689,15 +689,22 @@ def history_page(
     }
 
 
-def _read_listens(account: Account) -> list[dict]:
-    """Oldest first. An unreadable database reads as an empty log: a page of
-    statistics is no reason to fail."""
+# What the summary and the charts read of a play. Only these: with years
+# imported, every column more is a noticeable part of the Stats page's wait.
+_STATS_FIELDS = ("ts", "source", *_TEXT_FIELDS)
+
+
+def _read_listens(account: Account, since: float | None = None) -> list[dict]:
+    """Oldest first, from `since` on if given. An unreadable database reads as
+    an empty log: a page of statistics is no reason to fail."""
+    window, params = ("", account) if since is None else (" AND ts >= ?", (*account, since))
     try:
         with _lock, _database() as conn:
             rows = conn.execute(
-                "SELECT listens.* FROM listens JOIN accounts ON accounts.id = account_id"
-                f" WHERE {_FIND_ACCOUNT} ORDER BY ts",
-                account,
+                f"SELECT {', '.join(_STATS_FIELDS)} FROM listens"
+                f" JOIN accounts ON accounts.id = account_id WHERE {_FIND_ACCOUNT}{window}"
+                " ORDER BY ts",
+                params,
             ).fetchall()
     except (OSError, sqlite3.Error) as e:
         logger.warning(f"[play-history] reading the log failed: {e}")
@@ -756,11 +763,8 @@ def period_charts(account: Account, period: str, now: float | None = None) -> di
     the first would make the charts jump for no musical reason. An unknown
     period falls back to all-time rather than returning nothing."""
     now = time.time() if now is None else now
-    listens = _read_listens(account)
     days = PERIOD_DAYS.get(period)
-    if days is not None:
-        since = now - days * _DAY_SECONDS
-        listens = [entry for entry in listens if entry["ts"] >= since]
+    listens = _read_listens(account, None if days is None else now - days * _DAY_SECONDS)
     return {"period": period, "total": len(listens), "top": _charts(listens)}
 
 
