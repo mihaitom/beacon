@@ -9,7 +9,7 @@ The path avoids "log" and "track", which ad-blocker lists match on.
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from core import cast_permissions, lastfm, play_history, play_history_import, server_link
@@ -151,6 +151,32 @@ def get_charts(
         if from_server is not None:
             return from_server
     return play_history.period_charts(account, period)
+
+
+# A calendar day, with room for the 25-hour one a clock change makes.
+_MAX_WINDOW_SECONDS = 2 * 86_400
+
+
+@router.get("/plays")
+def get_plays(
+    since: int = Query(ge=0),
+    until: int = Query(ge=0),
+    username: str | None = None,
+    session: SessionState = Depends(require_authenticated_session),
+) -> dict:
+    """The plays of one day of the listening year, in the order played.
+    Readable exactly like the summary: own account, or another one for a
+    server administrator."""
+    if not 0 < until - since <= _MAX_WINDOW_SECONDS:
+        raise HTTPException(status_code=422, detail="The window has to be one day at most")
+    account = _readable_account(session, username)
+    if account is None:
+        return {"items": [], "more": False}
+    if username is None:
+        from_server = server_link.plays_for(account, since, until)
+        if from_server is not None:
+            return from_server
+    return play_history.plays_between(account, since, until)
 
 
 @router.get("/accounts")

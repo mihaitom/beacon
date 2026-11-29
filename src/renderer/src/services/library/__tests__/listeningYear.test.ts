@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildYear, playsByHour, streaks } from '../listeningYear'
+import { buildYear, dayBounds, playsByHour, streaks } from '../listeningYear'
 
 const at = (y: number, m: number, d: number, h = 12): number =>
   new Date(y, m - 1, d, h).getTime() / 1000
@@ -96,5 +96,26 @@ describe('playsByHour', () => {
     expect(hours[7]).toBe(2)
     expect(hours[23]).toBe(1)
     expect(hours).toHaveLength(24)
+  })
+})
+
+describe('dayBounds', () => {
+  it('runs from local midnight to the next one', () => {
+    const { since, until } = dayBounds(new Date(2026, 10, 8, 15, 30))
+    expect(since).toBe(new Date(2026, 10, 8).getTime() / 1000)
+    expect(until).toBe(new Date(2026, 10, 9).getTime() / 1000)
+  })
+
+  it('keeps a play just before midnight in its own day', () => {
+    const { since, until } = dayBounds(new Date(2026, 10, 7))
+    const lateEvening = at(2026, 11, 7, 23)
+    expect(lateEvening >= since && lateEvening < until).toBe(true)
+  })
+
+  // In a DST zone this day is 23 hours long; counting 86400 seconds from
+  // midnight would take the first hour of the next one along.
+  it('follows the calendar across a daylight saving change', () => {
+    const { until } = dayBounds(new Date(2026, 2, 29))
+    expect(until).toBe(new Date(2026, 2, 30).getTime() / 1000)
   })
 })

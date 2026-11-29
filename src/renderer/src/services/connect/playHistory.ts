@@ -40,6 +40,30 @@ export interface PlayHistorySummary {
   milestones?: SeenMilestones | null
 }
 
+/** One play as the log holds it. Imported ones know names only. */
+export interface PlayHistoryPlay {
+  id: string
+  /** UTC seconds: when the play counted, which is partway into the song. */
+  ts: number
+  source: 'beacon' | ImportSource
+  song_id: string
+  title: string
+  artist: string
+  artist_id: string
+  album: string
+  album_id: string
+  cover_art_id: string
+  genre: string
+  duration: number
+}
+
+export interface PlayHistoryPlays {
+  /** In the order played. */
+  items: PlayHistoryPlay[]
+  /** More than connect lists for one window. */
+  more: boolean
+}
+
 export interface PlayHistoryImportStatus {
   status: 'none' | 'running' | 'done' | 'failed'
   source?: ImportSource
@@ -78,6 +102,18 @@ export function getPlayHistoryCharts(
   const params = new URLSearchParams({ period })
   if (username !== undefined) params.set('username', username)
   return fetchConnect<PlayHistoryCharts>(`/play-history/charts?${params.toString()}`)
+}
+
+/** The plays from `since` up to `until` (UTC seconds): one day of the
+ * listening year, its bounds in the listener's own time zone. */
+export function getPlayHistoryPlays(
+  since: number,
+  until: number,
+  username?: string,
+): Promise<PlayHistoryPlays> {
+  const params = new URLSearchParams({ since: String(since), until: String(until) })
+  if (username !== undefined) params.set('username', username)
+  return fetchConnect<PlayHistoryPlays>(`/play-history/plays?${params.toString()}`)
 }
 
 export async function getPlayHistoryAccounts(): Promise<string[]> {

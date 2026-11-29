@@ -957,6 +957,19 @@ def get_charts(period: Period = "all_time", owner: KeyOwner = _syncing) -> dict:
     return play_history.period_charts(owner.account, period)
 
 
+@router.get("/plays")
+def get_plays(
+    since: int = Query(ge=0),
+    until: int = Query(ge=0),
+    owner: KeyOwner = _syncing,
+) -> dict:
+    """One day's plays for a paired desktop's Stats page. Private to the
+    desktop app like /charts; an app of one's own has /v1/history."""
+    if until <= since:
+        raise HTTPException(status_code=422, detail="until has to come after since")
+    return play_history.plays_between(owner.account, since, until)
+
+
 @router.put("/milestones")
 async def put_milestones(request: Request, owner: KeyOwner = _syncing) -> dict:
     seen = await _parsed(request, Milestones, _MAX_MILESTONES_BODY)

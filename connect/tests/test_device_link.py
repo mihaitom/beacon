@@ -488,6 +488,7 @@ class FakeServer:
             "total": 1,
             "top": {"songs": [], "artists": [], "albums": [], "genres": []},
         }
+        self.plays: dict = {"items": [], "more": False}
         # Spelled differently from ALICE on purpose: the same person to a
         # server that does not care about case.
         self.username = "Alice"
@@ -517,6 +518,8 @@ class FakeServer:
             return httpx.Response(200, json=self.summary)
         if path == "/charts":
             return httpx.Response(200, json=self.charts)
+        if path == "/plays":
+            return httpx.Response(200, json=self.plays)
         if path == "/api-keys":
             return httpx.Response(200, json={"keys": self.api_keys, "urls": self.api_urls})
         if path == "/external-sources":
@@ -617,6 +620,22 @@ def test_a_pairing_file_of_the_wrong_shape_counts_as_not_paired(broken):
     assert server_link.send_once() is True
 
 
+def test_plays_are_the_keys_account_over_the_window(public):
+    play_history.receive_listens(
+        ALICE,
+        [row(id_="a" * 32, ts=NOW + 10), row(id_="b" * 32, ts=NOW + DAY)],
+        now=NOW,
+    )
+    play_history.receive_listens(BOB, [row(id_="c" * 32, ts=NOW + 20)], now=NOW)
+    key = key_for()
+    answer = public.get(
+        f"/device-link/plays?since={NOW}&until={NOW + DAY}", headers=auth(key)
+    ).json()
+    assert [item["id"] for item in answer["items"]] == ["a" * 32]
+    backwards = public.get(f"/device-link/plays?since={NOW}&until={NOW}", headers=auth(key))
+    assert backwards.status_code == 422
+
+
 def test_a_setting_changed_with_no_list_of_pending_ones_is_kept(server):
     server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     link = server_link._read()
@@ -633,9 +652,10 @@ def test_a_setting_changed_with_no_list_of_pending_ones_is_kept(server):
         lambda: server_link.summary_for(ALICE),
         lambda: server_link.pull_lyrics_offsets(ALICE),
         lambda: server_link.charts_for(ALICE, "week"),
+        lambda: server_link.plays_for(ALICE, NOW, NOW + DAY),
         lambda: server_link.pull_milkdrop_presets(ALICE) or True,
     ],
-    ids=["settings", "summary", "lyrics offsets", "charts", "milkdrop presets"],
+    ids=["settings", "summary", "lyrics offsets", "charts", "plays", "milkdrop presets"],
 )
 def test_a_pull_that_gets_through_ends_the_unreachable_state(paired, pull):
     paired.fail = httpx.ConnectError("down")
@@ -930,6 +950,41 @@ def test_unsent_plays_outside_the_window_do_not_count(paired):
     answer = server_link.charts_for(ALICE, "week")
     assert answer["period"] == "week"
     assert answer["total"] == 4
+
+
+def test_plays_are_the_servers_plus_what_is_unsent(paired):
+    paired.plays = {
+        "items": [{"id": "x" * 32, "ts": NOW + 20, "title": "From the server", "source": "beacon"}],
+        "more": False,
+    }
+    play(song_id="early", now=NOW + 5)
+    play(song_id="tomorrow", now=NOW + DAY)
+    answer = server_link.plays_for(ALICE, NOW, NOW + DAY)
+    assert [item.get("song_id") or item["title"] for item in answer["items"]] == [
+        "early",
+        "From the server",
+    ]
+    assert answer["items"][0]["source"] == "beacon"
+    request = paired.requests[-1]
+    assert request.url.params["since"] == str(NOW)
+    assert request.url.params["until"] == str(NOW + DAY)
+
+
+def test_a_play_the_server_already_has_is_listed_once(paired):
+    play(song_id="s1", now=NOW + 5)
+    unsent = play_history.unsent_listens(ALICE, limit=-1)[0]
+    paired.plays = {"items": [{**unsent, "source": "beacon"}], "more": False}
+    assert len(server_link.plays_for(ALICE, NOW, NOW + DAY)["items"]) == 1
+
+
+def test_plays_fall_back_when_the_server_is_away(paired):
+    paired.fail = httpx.ConnectError("down")
+    assert server_link.plays_for(ALICE, NOW, NOW + DAY) is None
+
+
+def test_plays_are_local_for_another_account(paired):
+    assert server_link.plays_for(BOB, NOW, NOW + DAY) is None
+    assert paired.requests == []
 
 
 def test_charts_fall_back_when_the_server_is_away(paired):

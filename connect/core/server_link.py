@@ -478,6 +478,21 @@ def charts_for(account: Account, period: str) -> dict | None:
     return play_history.with_unsent_charts(account, remote, period)
 
 
+def plays_for(account: Account, since: int, until: int) -> dict | None:
+    """One window's plays from the server, with this desktop's unsent ones
+    among them, or None when the local log has to answer."""
+    link = _read()
+    if link is None or _account_of(link) != account:
+        return None
+    try:
+        remote = _call(link["url"], link["key"], "GET", f"/plays?since={since}&until={until}")
+    except LinkError as e:
+        _note(e.state)
+        return None
+    _note_answered()
+    return play_history.with_unsent_plays(account, remote, since, until)
+
+
 def note_lyrics_offsets(account: Account, offsets: dict[str, float]) -> None:
     with _lock:
         link = _read()

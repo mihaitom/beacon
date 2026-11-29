@@ -700,6 +700,32 @@ def _read_listens(account: Account) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+# A day with more plays than this is a party left running, and nobody
+# scrolls past the first thousand of it.
+MAX_PLAYS_LISTED = 1000
+_PLAY_FIELDS = (*_HISTORY_FIELDS, "cover_art_id")
+
+
+def plays_between(account: Account, since: int, until: int) -> dict:
+    """Every play from `since` up to but not including `until`, in the order
+    played, for the Stats page's look at one day. The bounds come from the
+    browser: only it knows where the listener's day begins."""
+    try:
+        with _lock, _database() as conn:
+            rows = conn.execute(
+                "SELECT listens.* FROM listens JOIN accounts ON accounts.id = account_id"
+                f" WHERE {_FIND_ACCOUNT} AND ts >= ? AND ts < ? ORDER BY ts LIMIT ?",
+                (*account, since, until, MAX_PLAYS_LISTED + 1),
+            ).fetchall()
+    except (OSError, sqlite3.Error) as e:
+        logger.warning(f"[play-history] reading the log failed: {e}")
+        rows = []
+    return {
+        "items": [{field: row[field] for field in _PLAY_FIELDS} for row in rows[:MAX_PLAYS_LISTED]],
+        "more": len(rows) > MAX_PLAYS_LISTED,
+    }
+
+
 def summary(account: Account, now: float | None = None) -> dict:
     """Timestamps rather than days: only the browser knows the listener's
     time zone."""
@@ -788,3 +814,17 @@ def with_unsent_charts(
         "total": server.get("total", 0) + len(unsent),
         "top": {name: _merged_top(top.get(name, []), items) for name, items in charts.items()},
     }
+
+
+def with_unsent_plays(account: Account, server: dict, since: int, until: int) -> dict:
+    """The server's plays of a window plus this desktop's not yet received
+    ones. A listen keeps its id across machines, so one the server already
+    has but not acknowledged yet is not listed twice."""
+    items = list(server.get("items") or [])
+    known = {item.get("id") for item in items}
+    for entry in unsent_listens(account, limit=-1):
+        if since <= entry["ts"] < until and entry["id"] not in known:
+            items.append({**entry, "source": _OWN_SOURCE})
+    items.sort(key=lambda item: item.get("ts", 0))
+    more = bool(server.get("more")) or len(items) > MAX_PLAYS_LISTED
+    return {"items": items[:MAX_PLAYS_LISTED], "more": more}

@@ -46,6 +46,7 @@ vi.mock('@/services/connect/playHistory', () => ({
   recordListen: vi.fn(),
   getPlayHistorySummary: vi.fn(),
   getPlayHistoryCharts: vi.fn(),
+  getPlayHistoryPlays: vi.fn(),
   getPlayHistoryAccounts: vi.fn(),
   saveMilestones: vi.fn(),
   getImportStatus: vi.fn(),
@@ -117,6 +118,7 @@ beforeEach(() => {
   vi.mocked(playHistory.getPlayHistoryAccounts).mockResolvedValue([])
   vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'done' })
   vi.mocked(playHistory.saveMilestones).mockResolvedValue({})
+  vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
   useLastfmStore().configured = true
 })
 
@@ -423,6 +425,132 @@ describe('StatsView chart period', () => {
     const populated = mountView([])
     await flushPromises()
     expect((populated.vm as unknown as PeriodVm).periodAvailable).toBe(true)
+  })
+})
+
+describe('StatsView day of the listening year', () => {
+  type DayVm = {
+    selectedDay: Date | null
+    dayLoading: boolean
+    dayPlays: import('@/components/stats/StatsDay.vue').DayPlay[]
+  }
+
+  function play(over: Partial<playHistory.PlayHistoryPlay> = {}): playHistory.PlayHistoryPlay {
+    return {
+      id: 'p1',
+      ts: new Date(2026, 10, 8, 21, 15).getTime() / 1000,
+      source: 'beacon',
+      song_id: '',
+      title: 'Song',
+      artist: 'Artist',
+      artist_id: '',
+      album: '',
+      album_id: '',
+      cover_art_id: '',
+      genre: '',
+      duration: 0,
+      ...over,
+    }
+  }
+
+  it("asks for the clicked day's plays from local midnight to midnight", async () => {
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await flushPromises()
+
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenCalledWith(
+      new Date(2026, 10, 8).getTime() / 1000,
+      new Date(2026, 10, 9).getTime() / 1000,
+      undefined,
+    )
+  })
+
+  it('fills an imported play in from the library', async () => {
+    const song = makeSong('lib', {
+      title: 'Song',
+      artist: 'Artist',
+      album: 'Record',
+      albumId: 'alb',
+      coverArtId: 'cov',
+      duration: 200,
+    })
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({
+      items: [play({ source: 'lastfm' }), play({ id: 'p2', title: 'Unknown', artist: 'Nobody' })],
+      more: false,
+    })
+    const wrapper = mountView([song])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await flushPromises()
+
+    const [found, missing] = (wrapper.vm as unknown as DayVm).dayPlays
+    expect(found).toMatchObject({
+      albumId: 'alb',
+      coverArtId: 'cov',
+      album: 'Record',
+      duration: 200,
+      source: 'lastfm',
+    })
+    expect(found?.song?.id).toBe('lib')
+    expect(missing?.song).toBeUndefined()
+    expect(missing?.albumId).toBeUndefined()
+  })
+
+  it('drops a late answer for a day no longer chosen', async () => {
+    let answer: (value: playHistory.PlayHistoryPlays) => void = () => {}
+    vi.mocked(playHistory.getPlayHistoryPlays).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 9) })
+    await flushPromises()
+
+    answer({ items: [play()], more: false })
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as DayVm
+    expect(vm.dayPlays).toEqual([])
+    expect(vm.dayLoading).toBe(false)
+  })
+
+  it("lists today's plays without a click", async () => {
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await flushPromises()
+
+    const today = new Date()
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    expect((wrapper.vm as unknown as DayVm).selectedDay).toEqual(midnight)
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenCalledWith(
+      midnight.getTime() / 1000,
+      expect.any(Number),
+      undefined,
+    )
+  })
+
+  it('goes back to today when another account is picked', async () => {
+    const auth = useAuthStore()
+    auth.username = 'me'
+    auth.isAdmin = true
+    vi.mocked(playHistory.getPlayHistoryAccounts).mockResolvedValue(['bob'])
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await flushPromises()
+    await wrapper.setData({ selectedDay: new Date(2020, 10, 8) })
+    await wrapper.setData({ viewedAccount: 'bob' })
+    await flushPromises()
+
+    const today = new Date()
+    expect((wrapper.vm as unknown as DayVm).selectedDay).toEqual(
+      new Date(today.getFullYear(), today.getMonth(), today.getDate()),
+    )
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenLastCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      'bob',
+    )
   })
 })
 

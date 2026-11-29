@@ -72,7 +72,12 @@
           :today="today"
           :import-status="isOwnView ? importStatus : null"
           :options="offeredImports"
+          :selected-day="selectedDay"
+          :day-plays="dayPlays"
+          :day-loading="dayLoading"
+          :day-more="dayPlaysRaw?.more ?? false"
           @start-import="beginImport"
+          @select-day="selectedDay = $event"
         />
       </div>
 
@@ -106,9 +111,10 @@ import StatsCharts, { type ChartItem, type ChartKind } from '@/components/stats/
 import StatsCollection from '@/components/stats/StatsCollection.vue'
 import StatsHero from '@/components/stats/StatsHero.vue'
 import StatsMoment from '@/components/stats/StatsMoment.vue'
+import type { DayPlay } from '@/components/stats/StatsDay.vue'
 import StatsYear from '@/components/stats/StatsYear.vue'
 import { chartMovement } from '@/services/library/chartMovement'
-import { streaks } from '@/services/library/listeningYear'
+import { dayBounds, streaks } from '@/services/library/listeningYear'
 import { STACK_COVERS } from '@/services/library/stackCovers'
 import {
   importAction,
@@ -130,10 +136,12 @@ import {
   getImportStatus,
   getPlayHistoryAccounts,
   getPlayHistoryCharts,
+  getPlayHistoryPlays,
   getPlayHistorySummary,
   saveMilestones,
   startImport,
   type PlayHistoryCharts,
+  type PlayHistoryPlays,
   type PlayHistoryImportStatus,
   type PlayHistoryPeriod,
   type PlayHistorySummary,
@@ -247,6 +255,11 @@ export default {
       chartPeriod: 'all_time' as PlayHistoryPeriod,
       periodCharts: null as PlayHistoryCharts | null,
       periodLoading: false,
+      /** The listening-year day whose plays are listed: today until
+       * another is clicked, none once closed. */
+      selectedDay: null as Date | null,
+      dayPlaysRaw: null as PlayHistoryPlays | null,
+      dayLoading: false,
       accounts: [] as string[],
       importStatus: null as PlayHistoryImportStatus | null,
       lastfmConfigured: false,
@@ -423,6 +436,32 @@ export default {
     },
     albumsById(): Map<string, Album> {
       return new Map(this.libraryStore.albums.map((a) => [a.id, a]))
+    },
+    songsById(): Map<string, Song> {
+      return new Map(this.songs.map((song) => [song.id, song]))
+    },
+    /** The day's plays with what the library knows about them: an imported
+     * one carries names only, so its cover and links are looked up. */
+    dayPlays(): DayPlay[] {
+      return (this.dayPlaysRaw?.items ?? []).map((play) => {
+        const song =
+          (play.song_id ? this.songsById.get(play.song_id) : undefined) ??
+          this.libraryNames.song(play.artist, play.title)
+        return {
+          id: play.id,
+          time: new Date(play.ts * 1000),
+          title: play.title,
+          artist: play.artist,
+          artistId: play.artist_id || song?.artistId,
+          album: play.album || song?.album || '',
+          albumId: play.album_id || song?.albumId,
+          coverArtId: play.cover_art_id || song?.coverArtId || null,
+          genre: play.genre || song?.genre || '',
+          duration: play.duration || song?.duration || 0,
+          source: play.source,
+          song,
+        }
+      })
     },
     libraryNames(): LibraryNames {
       return new LibraryNames(this.songs, this.libraryStore.artists)
@@ -609,6 +648,7 @@ export default {
     },
     viewedAccount(name: string | null): void {
       this.otherHistory = null
+      this.selectedDay = this.startOfToday()
       // Not the previous account's charts either.
       this.periodCharts = null
       if (name !== null) void this.loadOther(name)
@@ -617,8 +657,12 @@ export default {
     chartPeriod(): void {
       void this.loadPeriodCharts()
     },
+    selectedDay(): void {
+      void this.loadDayPlays()
+    },
   },
   created() {
+    this.selectedDay = this.startOfToday()
     this.libraryStore.fetchAllSongs()
     this.libraryStore.fetchStarred()
     // For the artists' own artwork, see artistsById. A no-op once loaded.
@@ -686,6 +730,33 @@ export default {
         if (this.chartPeriod === period && this.viewedAccount === account) {
           this.periodLoading = false
         }
+      }
+    },
+    /** Midnight, as the listening year's days are dated. */
+    startOfToday(): Date {
+      const today = this.today
+      return new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    },
+    /** Like the period charts: an answer for a day or account the reader
+     * has since left is dropped. */
+    async loadDayPlays(): Promise<void> {
+      const day = this.selectedDay
+      const account = this.viewedAccount
+      this.dayPlaysRaw = null
+      if (!day) {
+        this.dayLoading = false
+        return
+      }
+      const current = (): boolean => this.selectedDay === day && this.viewedAccount === account
+      this.dayLoading = true
+      try {
+        const { since, until } = dayBounds(day)
+        const plays = await getPlayHistoryPlays(since, until, account ?? undefined)
+        if (current()) this.dayPlaysRaw = plays
+      } catch {
+        // An empty list is the answer: nothing that day, or no answer.
+      } finally {
+        if (current()) this.dayLoading = false
       }
     },
     checkMilestones(): void {
@@ -969,6 +1040,9 @@ export default {
 @container stats-page (min-width: 2000px) {
   .stats-page__columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Each as tall as itself: the day under the year would otherwise pull
+     * the charts out to its length. */
+    align-items: start;
   }
 }
 

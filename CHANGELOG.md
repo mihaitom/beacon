@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - AudioMuse-AI can be connected under Settings > Services: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
+- The Stats page shows what was played today below the listening year, and any other day after clicking it in the calendar: a timeline of covers split into listening sessions, with the time, song, artist, album, genre and length of each play, plus the day's play count and listening time
 - The web version notices when the server has been updated while it was open and offers a reload, instead of carrying on with the old version until a page fails to load
 
 ### Changed
@@ -24,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Reloading the app or restarting it in the middle of a song no longer counts that song a second time, neither on the media server nor in the Stats page
 - Playing a multi-disc album from Jellyfin queues the discs one after the other, instead of mixing their tracks together (reported by [@jolny](https://github.com/jolny), [#105](https://github.com/mihaitom/beacon/issues/105))
 - Milkdrop in Firefox and Safari no longer stays blurry after a busy moment or on a demanding preset: the picture works its way back to full sharpness while the graphics card keeps up
 

@@ -379,6 +379,9 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // live 2026-09-05 as a restored-but-not-started station showing a
     // running time it had never played for.
     this.localPosition = saved.radioStation ? 0 : saved.localPosition
+    // The same play-through goes on after a reload, at the same position:
+    // already past the scrobble threshold, it would otherwise count again.
+    runtime.scrobbledSongId = saved.countedSongId ?? null
     markQueueRestored()
   },
 
@@ -416,6 +419,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       replayGainMode: this.replayGainMode,
       // Never the preview's: a reload is back on the queue's song.
       localPosition: this.preview ? this.preview.resumeAt : this.localPosition,
+      countedSongId: runtime.scrobbledSongId,
     })
     // Not just this.isPlaying — resumeLocalPlayback() (the only reader of
     // this) needs to know whether *local* playback specifically was

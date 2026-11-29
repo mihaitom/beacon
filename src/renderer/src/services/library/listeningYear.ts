@@ -124,3 +124,12 @@ export function playsByHour(timestamps: number[]): number[] {
   }
   return hours
 }
+
+/** Where a calendar day begins and ends in UTC seconds, for asking connect
+ * about it. Midnight to midnight here, so a clock change makes it 23 or 25
+ * hours long. */
+export function dayBounds(date: Date): { since: number; until: number } {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+  return { since: start.getTime() / 1000, until: end.getTime() / 1000 }
+}

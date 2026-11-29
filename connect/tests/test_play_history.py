@@ -268,6 +268,39 @@ def test_period_charts_all_time_counts_everything():
     assert play_history.period_charts(ALICE, "all_time", now=NOW)["total"] == 1
 
 
+def test_plays_between_lists_one_window_in_the_order_played():
+    play_history.record(ALICE, listen("before"), now=NOW - 1)
+    play_history.record(ALICE, listen("late", album_id="al", cover_art_id="c"), now=NOW + 50)
+    play_history.record(ALICE, listen("early"), now=NOW)
+    play_history.record(ALICE, listen("after"), now=NOW + 100)
+    play_history.record(BOB, listen("bobs"), now=NOW + 10)
+
+    answer = play_history.plays_between(ALICE, NOW, NOW + 100)
+    assert [item["song_id"] for item in answer["items"]] == ["early", "late"]
+    assert answer["more"] is False
+    late = answer["items"][1]
+    assert late["ts"] == NOW + 50
+    assert late["source"] == "beacon"
+    assert late["cover_art_id"] == "c"
+    assert late["album_id"] == "al"
+
+
+def test_plays_between_include_imported_plays():
+    play_history.replace_imported(ALICE, "lastfm", [imported(NOW + 5, title="Scrobbled")])
+    items = play_history.plays_between(ALICE, NOW, NOW + DAY)["items"]
+    assert [(item["title"], item["source"]) for item in items] == [("Scrobbled", "lastfm")]
+
+
+def test_plays_between_stop_at_the_cap_and_say_so():
+    play_history.replace_imported(
+        ALICE, "lastfm", [imported(NOW + i, title=f"T{i}") for i in range(5)]
+    )
+    with patch.object(play_history, "MAX_PLAYS_LISTED", 3):
+        answer = play_history.plays_between(ALICE, NOW, NOW + DAY)
+    assert [item["title"] for item in answer["items"]] == ["T0", "T1", "T2"]
+    assert answer["more"] is True
+
+
 # ── milestones ───────────────────────────────────────────────────────────
 
 
@@ -639,6 +672,40 @@ def test_an_admin_reads_another_accounts_charts(client, signed_in):
         response = client.get("/play-history/charts", params={"username": "bob", "period": "month"})
     assert response.status_code == 200
     assert response.json()["top"]["songs"][0]["label"] == "Bobs song"
+
+
+def test_plays_are_read_for_a_day(client, signed_in):
+    play_history.record(ALICE, listen("in"), now=NOW + 10)
+    play_history.record(ALICE, listen("out"), now=NOW + DAY)
+    body = client.get("/play-history/plays", params={"since": NOW, "until": NOW + DAY}).json()
+    assert [item["song_id"] for item in body["items"]] == ["in"]
+
+
+@pytest.mark.parametrize("until", [NOW, NOW - 1, NOW + 3 * DAY])
+def test_a_window_that_is_not_a_day_is_refused(client, signed_in, until):
+    response = client.get("/play-history/plays", params={"since": NOW, "until": until})
+    assert response.status_code == 422
+
+
+def test_a_listener_cannot_read_another_accounts_plays(client, signed_in):
+    play_history.record(BOB, listen(), now=NOW)
+    params = {"since": NOW, "until": NOW + DAY, "username": "bob"}
+    assert client.get("/play-history/plays", params=params).status_code == 403
+
+
+def test_an_admin_reads_another_accounts_plays(client, signed_in):
+    signed_in.account_is_admin = True
+    play_history.record(BOB, listen("b", title="Bobs song"), now=NOW)
+    params = {"since": NOW, "until": NOW + DAY, "username": "bob"}
+    with patch("core.cast_permissions.known_accounts", return_value=["alice", "bob"]):
+        body = client.get("/play-history/plays", params=params).json()
+    assert [item["title"] for item in body["items"]] == ["Bobs song"]
+
+
+def test_a_session_without_a_name_gets_no_plays(client, signed_in):
+    signed_in.account_username = ""
+    body = client.get("/play-history/plays", params={"since": NOW, "until": NOW + DAY}).json()
+    assert body == {"items": [], "more": False}
 
 
 def test_an_admin_reads_another_account_on_their_server(client, signed_in):

@@ -51,8 +51,12 @@
               <div
                 v-if="day"
                 class="stats-year__day"
-                :class="`stats-year__day--${day.level}`"
+                :class="[
+                  `stats-year__day--${day.level}`,
+                  { 'stats-year__day--selected': isSelected(day) },
+                ]"
                 :data-tip="dayTip(day)"
+                @click="toggleDay(day)"
               />
               <div v-else class="stats-year__day stats-year__day--future" />
             </template>
@@ -86,6 +90,15 @@
       </div>
     </stats-tips>
 
+    <stats-day
+      v-if="selectedDay && timestamps.length"
+      :date="selectedDay"
+      :plays="dayPlays"
+      :loading="dayLoading"
+      :more="dayMore"
+      @close="$emit('select-day', null)"
+    />
+
     <div v-if="importOffer && imported" class="stats-year__notice stats-year__notice--again">
       <span class="text-body-small text-medium-emphasis">{{ importAgainText }}</span>
       <v-btn
@@ -112,6 +125,7 @@ import {
 } from '@/services/library/listeningYear'
 import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
+import StatsDay, { type DayPlay } from './StatsDay.vue'
 import StatsTips from './StatsTips.vue'
 
 // Weeks that still fit on a phone; the rest are hidden by a container query.
@@ -125,7 +139,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
 
 export default {
   name: 'StatsYear',
-  components: { StatsTips },
+  components: { StatsDay, StatsTips },
   props: {
     timestamps: { type: Array as PropType<number[]>, required: true },
     streak: { type: Object as PropType<{ current: number; longest: number }>, required: true },
@@ -136,8 +150,13 @@ export default {
     },
     /** Profiles to offer: two to choose from, or the ones to try again. */
     options: { type: Array as PropType<ImportOption[]>, default: () => [] },
+    /** The day whose plays are listed under the calendar, if any. */
+    selectedDay: { type: Date as PropType<Date | null>, default: null },
+    dayPlays: { type: Array as PropType<DayPlay[]>, default: () => [] },
+    dayLoading: { type: Boolean, default: false },
+    dayMore: { type: Boolean, default: false },
   },
-  emits: ['start-import'],
+  emits: ['start-import', 'select-day'],
   data() {
     return { axisHours: [0, 6, 12, 18], olderThan: WEEKS - NARROW_WEEKS }
   },
@@ -191,6 +210,13 @@ export default {
       return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' }).format(
         new Date(2000, 0, 1, hour),
       )
+    },
+    isSelected(day: YearDay): boolean {
+      return this.selectedDay?.getTime() === day.date.getTime()
+    },
+    /** A second click on the same day closes its list again. */
+    toggleDay(day: YearDay): void {
+      this.$emit('select-day', this.isSelected(day) ? null : day.date)
     },
     dayTip(day: YearDay): string {
       const date = new Intl.DateTimeFormat(this.$i18n.locale, {
@@ -296,6 +322,15 @@ export default {
 .stats-year__day {
   aspect-ratio: 1;
   border-radius: 2.5px;
+}
+
+.stats-year__day:not(.stats-year__day--future) {
+  cursor: pointer;
+}
+
+.stats-year__day--selected {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: 1px;
 }
 
 .stats-year__day--future {

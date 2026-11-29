@@ -30,6 +30,10 @@ export interface PersistedPlaybackState {
   volume: number
   replayGainMode: ReplayGainMode
   localPosition: number
+  /** The current song's id once this play-through has been counted, so a
+   * reload that picks it up mid-song does not count it a second time.
+   * Absent in snapshots from before it was kept. */
+  countedSongId?: string | null
 }
 
 export function loadPersisted(): PersistedPlaybackState | null {
