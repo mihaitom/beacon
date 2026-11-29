@@ -16,38 +16,44 @@
         />
         <p class="setting__hint">{{ $t('settings.fanartEnabledHint') }}</p>
       </div>
-      <!-- The name behind the personalized "Recommended for you" shelf on
-         - Home, and the default the playlist builder starts from. A public
-         - name, not a credential. Not gated on the toggle above: the
-         - builder's own history and recommendation sources need it whether
-         - or not the shelf is on. -->
+
+      <!-- Discover's seed artists come out of the library, but are looked
+         - up outside it (see the hint), which is what puts this here. -->
       <div class="setting">
-        <p class="setting__description">{{ $t('settings.listenbrainzHint') }}</p>
-        <v-text-field
-          v-model="listenbrainzUsername"
-          :label="$t('settings.listenbrainzUsername')"
-          variant="solo-filled"
-          autocomplete="off"
-          spellcheck="false"
+        <v-switch
+          :model-value="recommendationsStore.enabled"
+          color="primary"
+          density="compact"
           hide-details
-          @change="saveListenbrainzUsername"
-          @keyup.enter="saveListenbrainzUsername"
+          :label="$t('settings.recommendations')"
+          @update:model-value="recommendationsStore.setEnabled(!!$event)"
         />
+        <p class="setting__hint">{{ $t('settings.recommendationsHint') }}</p>
       </div>
 
-      <!-- Only with an application key: without one nothing can read it. -->
-      <div v-if="lastfmStore.configured" class="setting">
-        <p class="setting__description">{{ $t('settings.lastfmUsernameHint') }}</p>
-        <v-text-field
-          v-model="lastfmUsername"
-          :label="$t('settings.lastfmUsername')"
+      <!-- An opt-out: see stores/lyricsProviders.ts on why every provider
+         - is selected by default. Empty is a deliberate state (fully opted
+         - out), not an error, so the hint explains it instead. -->
+      <div class="setting">
+        <p class="setting__description">{{ $t('settings.lyricsProvidersHint') }}</p>
+        <v-select
+          :model-value="lyricsProvidersStore.enabled"
+          :items="lyricProviders"
+          :label="$t('settings.lyricsProvidersTitle')"
           variant="solo-filled"
-          autocomplete="off"
-          spellcheck="false"
+          multiple
+          chips
+          closable-chips
           hide-details
-          @change="saveLastfmUsername"
-          @keyup.enter="saveLastfmUsername"
+          @update:model-value="lyricsProvidersStore.setEnabled($event)"
         />
+        <p class="setting__hint">
+          {{
+            lyricsProvidersStore.enabled.length === 0
+              ? $t('settings.lyricsProvidersEmptyHint')
+              : $t('settings.lyricsProvidersActiveHint')
+          }}
+        </p>
       </div>
     </div>
   </section>
@@ -55,49 +61,28 @@
 
 <script lang="ts">
 import { useFanartStore } from '@/stores/fanart'
-import { useLastfmStore } from '@/stores/lastfm'
-import { useListenbrainzStore } from '@/stores/listenbrainz'
+import { LYRIC_PROVIDERS, useLyricsProvidersStore } from '@/stores/lyricsProviders'
+import { useRecommendationsStore } from '@/stores/recommendations'
 
 /**
- * What this account uses outside services for: artist images from
- * Fanart.tv, and its names on ListenBrainz and Last.fm, which Home's
- * shelves, the playlist builder and the Stats import read.
+ * What Beacon may look up outside the library and the media server, each
+ * an opt-out: artist images from Fanart.tv, Discover's similar artists, and
+ * which lyrics services a song's title and artist go to.
  */
 export default {
   name: 'ServicesSection',
-  data() {
-    return {
-      // Draft of the store's value, saved on blur/enter rather than on
-      // every keystroke — the store syncs to the account on each set.
-      listenbrainzUsername: '',
-      lastfmUsername: '',
-    }
-  },
-  created() {
-    this.listenbrainzUsername = this.listenbrainzStore.username
-    this.lastfmUsername = this.lastfmStore.username
-    void this.lastfmStore.checkConfigured()
-  },
   computed: {
     fanartStore() {
       return useFanartStore()
     },
-    lastfmStore() {
-      return useLastfmStore()
+    recommendationsStore() {
+      return useRecommendationsStore()
     },
-    listenbrainzStore() {
-      return useListenbrainzStore()
+    lyricsProvidersStore() {
+      return useLyricsProvidersStore()
     },
-  },
-  methods: {
-    /** Stores the name for the whole account (stores/listenbrainz.ts syncs
-     * it to the account). An empty value clears it, which simply hides the
-     * shelf again. */
-    saveListenbrainzUsername(): void {
-      this.listenbrainzStore.setUsername(this.listenbrainzUsername ?? '')
-    },
-    saveLastfmUsername(): void {
-      this.lastfmStore.setUsername(this.lastfmUsername ?? '')
+    lyricProviders() {
+      return LYRIC_PROVIDERS
     },
   },
 }

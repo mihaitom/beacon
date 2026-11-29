@@ -23,7 +23,7 @@ Two separate things were wrong with that.
 ## 1. The reference point was late (fixed)
 
 `radio_is_buffering()` counted from `st.clock.start()`. In `/play-url` that
-line runs *after* `await target.play(...)` has returned, and the device opens
+line runs _after_ `await target.play(...)` has returned, and the device opens
 its own connection to the relay inside that call. So the window started
 after the device had already been buffering for the tail of the dispatch,
 and the bar stayed up for that long on top of the device's real buffer.
@@ -43,7 +43,7 @@ This only holds up if the relay feeds a late-joining subscriber at exactly
 subscribed to the way the cast path does (`burst=False`) after a delay
 standing in for the dispatch. Delivered audio seconds against wall clock:
 
-| Device connects | Wall 5s | Delivered | Lead |
+| Device connects | Wall 5s | Delivered | Lead   |
 | --------------- | ------- | --------- | ------ |
 | +0.0s           | 5.04s   | 4.13s     | -0.91s |
 | +0.5s           | 5.04s   | 4.57s     | -0.47s |

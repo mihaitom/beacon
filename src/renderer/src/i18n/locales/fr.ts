@@ -1103,7 +1103,7 @@ export default {
     deviceKeysCopy: 'Copier la clé',
     deviceKeysShownTitle: 'Clé pour {name}',
     deviceKeysOnce:
-      "Affichée uniquement maintenant. Saisissez-la dans l'application de bureau, sous Compte > Serveur Beacon ; si vous la perdez, créez-en une autre.",
+      "Affichée uniquement maintenant. Saisissez-la dans l'application de bureau, sous Connexions > Serveur Beacon ; si vous la perdez, créez-en une autre.",
     deviceKeysOnceApp:
       'Affichée uniquement maintenant. Saisissez-la dans votre application ; si vous la perdez, créez-en une autre.',
     deviceKeysEmpty: 'Aucune app ni aucun appareil connecté pour le moment.',
@@ -1139,7 +1139,8 @@ export default {
     tabGeneral: 'Général',
     tabServices: 'Services',
     servicesTitle: 'Services en ligne',
-    tabAccount: 'Compte et appareils',
+    tabConnections: 'Connexions',
+    profilesTitle: 'Tes profils',
     tabSystem: 'Système',
     logLevel: 'Niveau de journalisation',
     logLevelHint:
@@ -1166,7 +1167,6 @@ export default {
     lyricsProvidersTitle: 'Fournisseurs de paroles',
     lyricsProvidersHint:
       "Les paroles enregistrées dans le fichier lui-même sont toujours essayées en premier et ne quittent jamais votre serveur. Tous les fournisseurs ci-dessous sont activés par défaut - décochez ceux auxquels vous préférez que Beacon n'envoie pas le titre et l'artiste d'un morceau.",
-    lyricsProviders: 'Fournisseurs tiers',
     lyricsProvidersEmptyHint:
       'Aucun fournisseur sélectionné - seules les paroles enregistrées dans le fichier lui-même sont affichées.',
     lyricsProvidersActiveHint:
@@ -1572,10 +1572,10 @@ export default {
     ownServer:
       'Absents de cette liste : votre serveur multimédia (Navidrome, Jellyfin, Plex), vos enceintes et la télécommande sur téléphone. Ce sont les vôtres, et Beacon leur parle directement. Ton serveur Beacon conserve un historique de ce que tu écoutes et quand pour la page Statistiques. Les administrateurs de ton serveur multimédia peuvent le consulter.',
     optOut: {
-      lyrics: 'Désactivable dans Paroles',
-      recommendations: 'Désactivable dans Recommandations',
-      recommendationsPartial: 'Partiellement désactivable sous Recommandations',
-      fanart: 'Désactivable dans les réglages',
+      lyrics: 'Désactivable dans Paramètres > Services',
+      recommendations: 'Désactivable dans Paramètres > Services',
+      recommendationsPartial: 'Partiellement désactivable dans Paramètres > Services',
+      fanart: 'Désactivable dans Paramètres > Services',
     },
     disabled: 'Désactivé pour le moment, jamais contacté',
     services: {

@@ -7,19 +7,19 @@ Found 2026-08-22 while checking which cast targets the interruption handling
 Whether a target benefits from any of this depends on **who fetches the
 bytes**:
 
-| target | model | covered |
-|---|---|---|
-| Sonos | pulls `/stream` for the track's duration | yes |
-| DLNA | same, via UPnP AVTransport | yes |
-| Chromecast | receiver fetches the URL itself | yes |
-| AirPlay | downloads the whole track into memory, then plays from the buffer | **no** |
+| target     | model                                                             | covered |
+| ---------- | ----------------------------------------------------------------- | ------- |
+| Sonos      | pulls `/stream` for the track's duration                          | yes     |
+| DLNA       | same, via UPnP AVTransport                                        | yes     |
+| Chromecast | receiver fetches the URL itself                                   | yes     |
+| AirPlay    | downloads the whole track into memory, then plays from the buffer | **no**  |
 
 The first three share one code path, so the interruption handling reached
 them for free - it lives in `stream_with_completion`, not in anything
 Sonos-specific.
 
 AirPlay does not. Its `/stream` connection is opened for the download and
-closed *normally* when that finishes, so there is no cancellation to detect,
+closed _normally_ when that finishes, so there is no cancellation to detect,
 and playback then runs with no connection open at all. A device dying
 mid-track surfaces only here:
 
@@ -45,7 +45,7 @@ needs no new channel to the device, only a way back into the session:
 broadcast needs a callback or an explicit session handle passed in at
 construction.
 
-Worth noting for whoever builds it: this signal is *less* ambiguous than the
+Worth noting for whoever builds it: this signal is _less_ ambiguous than the
 one the pull-based targets give. A clean FIN cannot be told apart from
 somebody pressing stop, which is why Beacon refuses to auto-resume there. A
 failed push is a genuine error.
@@ -68,7 +68,7 @@ reconnect turns up.
 AirPlay device fail. Every existing `AirPlayDelivery` test drove the happy
 path or an explicit `stop()`; the `except` branch that logged the
 disconnect had no coverage at all, so nothing ever asked what it did
-*besides* log.
+_besides_ log.
 
 **Still not per-device.** The callback marks the whole session interrupted.
 For a single-target AirPlay cast those are the same thing; for a
@@ -83,7 +83,7 @@ into a `BytesIO`) - over 100MB per target for an 80-minute mix. That was a
 deliberate workaround for a hardcoded 10s timeout in pyatv, and the
 workaround turned out to be unnecessary: the timeout lives in
 `PatchedIceCastClient.read()`, which only serves the path pyatv takes for a
-*URL string*. `open_source()` sends anything that is neither a string nor an
+_URL string_. `open_source()` sends anything that is neither a string nor an
 `io.BufferedIOBase` to `StreamReaderWrapper`, which just awaits
 `source.read(n)` with no timeout anywhere.
 

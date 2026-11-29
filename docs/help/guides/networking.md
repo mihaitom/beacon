@@ -36,7 +36,7 @@ every time is almost always the network.
 
 **Beacon's port** is `PORT`, 7071 by default, in Docker. The desktop app
 picks a free port on every start, unless you set one under Settings →
-Account & devices → Apps and devices → Fixed port. A firewall rule for the desktop app
+Connections → Apps and devices → Fixed port. A firewall rule for the desktop app
 is best made for the program rather than for a port.
 
 The two rows in bold are the ones that get forgotten: they are connections

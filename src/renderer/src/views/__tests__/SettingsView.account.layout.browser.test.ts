@@ -25,7 +25,7 @@ import SettingsView from '../SettingsView.vue'
 const vuetify = createVuetify({ components, directives })
 const wrappers: VueWrapper[] = []
 
-/** On the Account tab: an inactive tab is not laid out, and a strip that
+/** On the General tab, where the account is: an inactive tab is not laid out, and a strip that
  * measures 0x0 would pass every comparison below without being checked. */
 async function mountSettings() {
   const wrapper = mount(SettingsView, {
@@ -37,7 +37,7 @@ async function mountSettings() {
     },
   })
   wrappers.push(wrapper)
-  ;(wrapper.vm as unknown as { tab: string }).tab = 'account'
+  ;(wrapper.vm as unknown as { tab: string }).tab = 'general'
   await wrapper.vm.$nextTick()
   expect(wrapper.get('.account-strip').element.getBoundingClientRect().width).toBeGreaterThan(0)
   return wrapper

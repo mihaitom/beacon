@@ -30,12 +30,10 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-/** The recommendations toggle lives in the Library section, because its
- * seed artists come out of the library. That section also carries the
- * scan/refresh control, which not every account has — a non-admin
- * Navidrome account gets neither (capabilitiesFor()'s isAdmin) — so the
- * section as a whole must not be gated on those, or the toggle silently
- * disappears along with them. */
+/** The recommendations toggle sends artist names to outside services, so it
+ * sits with the other outside lookups. The library scan, which not every
+ * account has — a non-admin Navidrome account gets neither scan nor
+ * refresh (capabilitiesFor()'s isAdmin) — must not take it away with it. */
 describe('SettingsView recommendations toggle placement', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -72,16 +70,16 @@ describe('SettingsView recommendations toggle placement', () => {
     expect(wrapper.text()).toContain(label())
   })
 
-  it('keeps it in the library section, out of the diagnostics one', () => {
+  it('keeps it with the other outside lookups, not with the library scan', () => {
     const wrapper = mountWith(true, 'subsonic')
     const sections = wrapper.findAll('section')
-    const diagnostics = sections.find((s) =>
-      s.text().includes(i18n.global.t('settings.diagnosticsTitle')),
-    )
     const library = sections.find((s) => s.text().includes(i18n.global.t('settings.libraryTitle')))
+    const services = sections.find((s) =>
+      s.text().includes(i18n.global.t('settings.servicesTitle')),
+    )
 
-    expect(diagnostics?.text()).not.toContain(label())
-    expect(library?.text()).toContain(label())
+    expect(library?.text()).not.toContain(label())
+    expect(services?.text()).toContain(label())
   })
 })
 
@@ -131,7 +129,7 @@ describe('SettingsView installation-wide settings', () => {
 
     expect(text).toContain(i18n.global.t('settings.castQuality'))
     expect(text).toContain(i18n.global.t('settings.clearCache'))
-    expect(text).toContain(i18n.global.t('settings.lyricsProviders'))
+    expect(text).toContain(i18n.global.t('settings.lyricsProvidersTitle'))
   })
 
   it('shows them in the desktop app whatever the admin flag says', () => {

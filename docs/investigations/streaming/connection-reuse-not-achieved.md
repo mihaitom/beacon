@@ -7,7 +7,7 @@ overrun the host's DNS resolver hard enough to break playback (see
 **Cause:** two separate versions of the same mistake. The media adapters
 called `httpx.get()`/`httpx.post()`, the module-level convenience functions,
 which build a client, resolve DNS, do a TLS handshake, make one request and
-discard all of it - 13 call sites. And `routes/proxy.py`, which *had* been
+discard all of it - 13 call sites. And `routes/proxy.py`, which _had_ been
 migrated to a shared client and carried a long comment explaining why,
 constructed it with httpx's defaults: at most 20 of up to 100 connections kept
 alive, expiring after 5s. A library view scrolling past hundreds of covers

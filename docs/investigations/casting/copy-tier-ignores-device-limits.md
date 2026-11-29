@@ -5,7 +5,7 @@ Root-caused 2026-08-22, fixed 2026-08-24.
 **Symptom:** a 24-bit/96 kHz FLAC stopped playback 1.1s after it started.
 
 **Cause:** `resolve_output_format()` picked the stream-copy tier purely on the
-source *codec*. Sample rate and bit depth were never looked at, so a FLAC was
+source _codec_. Sample rate and bit depth were never looked at, so a FLAC was
 handed to the renderer untouched whatever its format. Sonos supports FLAC only
 up to 24-bit/48 kHz, and said so itself through UPnP eventing:
 
@@ -39,11 +39,11 @@ status ever seen in this investigation.
   `AirPlayDelivery` 44100 Hz / 16 bit (lower priority to verify live -
   AirPlay is a secondary target for this project).
 - `core/state.py`: new `audio_capability_limits(delivery)` returns the most
-  *restrictive* `(max_sample_rate_hz, max_bit_depth)` across every delivery
+  _restrictive_ `(max_sample_rate_hz, max_bit_depth)` across every delivery
   currently active - the min across a `DeliveryManager`'s members, so a
   multi-target cast is bounded by whichever device is least capable.
 - `core/streamer.py`: `_probe_source()` now returns a `SourceInfo(codec,
-  sample_rate, bit_depth)` instead of a bare codec string, parsed from the
+sample_rate, bit_depth)` instead of a bare codec string, parsed from the
   same ffmpeg stderr line (bounded to that line only, so an embedded-cover
   video stream can't contaminate the audio stream's own sample rate/bit
   depth). `resolve_output_format()` gained `max_sample_rate`/`max_bit_depth`
@@ -70,7 +70,7 @@ for the information it had, which was incomplete by design, not by omission.
 The new tests (`tests/test_streamer.py`, `tests/test_state.py`) cover: a
 source within the limit still uses copy, a source over either limit gets
 resampled (rate only, bit depth only, both), a source is never upsampled
-toward a *higher* limit, an undetected sample rate is left alone rather than
+toward a _higher_ limit, an undetected sample rate is left alone rather than
 guessed at, `None` limits (no caller declared any) leave high-res sources
 untouched, the resample tier ignores ReplayGain the same way the plain
 lossless-reencode tier already does, and `audio_capability_limits()` itself

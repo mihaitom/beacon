@@ -1087,7 +1087,7 @@ export default {
     deviceKeysCopy: 'Copy key',
     deviceKeysShownTitle: 'Key for {name}',
     deviceKeysOnce:
-      'Shown only now. In the desktop app, enter it under Account > Beacon server; if you lose it, create a new one.',
+      'Shown only now. In the desktop app, enter it under Connections > Beacon server; if you lose it, create a new one.',
     deviceKeysOnceApp: 'Shown only now. Give it to your app; if you lose it, create a new one.',
     deviceKeysEmpty: 'No app or device connected yet.',
     deviceKeysRevoke: 'Revoke',
@@ -1122,7 +1122,8 @@ export default {
     tabGeneral: 'General',
     tabServices: 'Services',
     servicesTitle: 'Online services',
-    tabAccount: 'Account & devices',
+    tabConnections: 'Connections',
+    profilesTitle: 'Your profiles',
     tabSystem: 'System',
     logLevel: 'Log level',
     logLevelHint:
@@ -1149,7 +1150,6 @@ export default {
     lyricsProvidersTitle: 'Lyrics providers',
     lyricsProvidersHint:
       "Lyrics stored with the song file itself are always tried first and never leave your server. Every provider below is enabled by default - deselect any you'd rather Beacon not send a song's title and artist to.",
-    lyricsProviders: 'Third-party providers',
     lyricsProvidersEmptyHint:
       'No providers selected - only lyrics stored in the file itself are shown.',
     lyricsProvidersActiveHint:
@@ -1550,10 +1550,10 @@ export default {
     ownServer:
       'Not on this list: your media server (Navidrome, Jellyfin, Plex), your speakers, and the phone remote. Those are your own, and Beacon talks to them directly. Your Beacon server keeps a record of what you play and when for the Stats page. Administrators of your media server can view it.',
     optOut: {
-      lyrics: 'Can be switched off under Lyrics',
-      recommendations: 'Can be switched off under Recommendations',
-      recommendationsPartial: 'Partly switchable under Recommendations',
-      fanart: 'Can be switched off in Settings',
+      lyrics: 'Can be switched off under Settings > Services',
+      recommendations: 'Can be switched off under Settings > Services',
+      recommendationsPartial: 'Partly switchable under Settings > Services',
+      fanart: 'Can be switched off under Settings > Services',
     },
     disabled: 'Currently switched off, not contacted',
     services: {

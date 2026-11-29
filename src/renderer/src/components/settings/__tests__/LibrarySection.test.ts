@@ -159,3 +159,27 @@ describe('LibrarySection scan button', () => {
     expect(wrapper.text()).not.toContain(i18n.global.t('settings.scanningPlain'))
   })
 })
+
+/** Without the scan and the refresh there is nothing left, and an empty
+ * "Library" heading would be all a non-admin Navidrome account sees. */
+describe('LibrarySection without anything to offer', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('leaves itself out for a non-admin Navidrome account', () => {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.isAdmin = false
+
+    expect(mountSection().find('section').exists()).toBe(false)
+  })
+
+  it('shows Jellyfin its refresh whatever the admin flag says', () => {
+    const auth = useAuthStore()
+    auth.serverType = 'jellyfin'
+    auth.isAdmin = false
+
+    expect(mountSection().text()).toContain(i18n.global.t('settings.refreshLibrary'))
+  })
+})

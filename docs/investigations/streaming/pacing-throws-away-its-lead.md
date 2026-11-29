@@ -9,12 +9,12 @@ permanently shortens the device's buffer for the rest of that track.
 
 This was a regression introduced by the fix documented in
 [Pacing used the container bitrate, not the audio bitrate](pacing-uses-container-bitrate.md).
-The hand-rolled throttle it replaced caught up *incidentally*: it slept only
+The hand-rolled throttle it replaced caught up _incidentally_: it slept only
 while already more than `LOOKAHEAD_SECONDS` ahead, so falling behind simply
 meant it stopped sleeping and ran flat out until the lead was restored.
 
 **Fix:** `-readrate_catchup 2` in `core/streamer.py`'s `_READRATE_ARGS`.
 
 **Lesson:** when replacing hand-written logic with a library or tool feature,
-enumerate what the old code did *accidentally*. Behaviour nobody wrote down is
+enumerate what the old code did _accidentally_. Behaviour nobody wrote down is
 still behaviour something depended on.

@@ -1099,7 +1099,7 @@ export default {
     deviceKeysCopy: 'Schlüssel kopieren',
     deviceKeysShownTitle: 'Schlüssel für {name}',
     deviceKeysOnce:
-      'Wird nur jetzt angezeigt. Trage ihn in der Desktop-App unter Konto > Beacon-Server ein. Geht er verloren, erstelle einen neuen.',
+      'Wird nur jetzt angezeigt. Trage ihn in der Desktop-App unter Verbindungen > Beacon-Server ein. Geht er verloren, erstelle einen neuen.',
     deviceKeysOnceApp:
       'Wird nur jetzt angezeigt. Trage ihn in deiner App ein. Geht er verloren, erstelle einen neuen.',
     deviceKeysEmpty: 'Noch keine App und kein Gerät verbunden.',
@@ -1134,7 +1134,8 @@ export default {
     tabGeneral: 'Allgemein',
     tabServices: 'Dienste',
     servicesTitle: 'Online-Dienste',
-    tabAccount: 'Konto & Geräte',
+    tabConnections: 'Verbindungen',
+    profilesTitle: 'Deine Profile',
     tabSystem: 'System',
     logLevel: 'Log-Level',
     logLevelHint:
@@ -1161,7 +1162,6 @@ export default {
     lyricsProvidersTitle: 'Songtext-Anbieter',
     lyricsProvidersHint:
       'Songtexte, die in der Datei selbst stecken, werden immer zuerst versucht und verlassen deinen Server nie. Alle Anbieter unten sind standardmäßig aktiv - wähle die ab, an die Beacon Titel und Künstler eines Songs nicht senden soll.',
-    lyricsProviders: 'Externe Anbieter',
     lyricsProvidersEmptyHint:
       'Kein Anbieter ausgewählt - es werden nur Songtexte aus der Datei selbst angezeigt.',
     lyricsProvidersActiveHint:
@@ -1565,10 +1565,10 @@ export default {
     ownServer:
       'Nicht in dieser Liste: dein Medienserver (Navidrome, Jellyfin, Plex), deine Lautsprecher und die Telefon-Fernbedienung. Das sind deine eigenen Geräte, und Beacon spricht mit ihnen direkt. Dein Beacon-Server führt für die Statistikseite ein Protokoll darüber, was du wann hörst. Administratoren deines Medienservers können es einsehen.',
     optOut: {
-      lyrics: 'Abschaltbar unter Songtexte',
-      recommendations: 'Abschaltbar unter Empfehlungen',
-      recommendationsPartial: 'Teilweise abschaltbar unter Empfehlungen',
-      fanart: 'Abschaltbar über Einstellungen',
+      lyrics: 'Abschaltbar unter Einstellungen > Dienste',
+      recommendations: 'Abschaltbar unter Einstellungen > Dienste',
+      recommendationsPartial: 'Teilweise abschaltbar unter Einstellungen > Dienste',
+      fanart: 'Abschaltbar unter Einstellungen > Dienste',
     },
     disabled: 'Derzeit abgeschaltet, wird nicht kontaktiert',
     services: {

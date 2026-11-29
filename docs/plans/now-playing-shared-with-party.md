@@ -18,7 +18,7 @@ Done:
   `PartyGuestApp` renders the presentation with a `GuestSkipButton` in the
   toolbar slot. `GuestNowPlaying.vue` and its tests are gone.
 
-Store isolation: the presentation no longer *imports* the host's
+Store isolation: the presentation no longer _imports_ the host's
 store-reading leaves. It gets the component itself through the source
 (`cover`, `titleLogComponent`, `lyricsCandidateComponent`,
 `debugOverlayComponent`): `hostSource.ts` hands it `CoverArt`,

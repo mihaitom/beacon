@@ -50,12 +50,12 @@ server.
 ## Connecting
 
 1. Open Beacon on the server in a browser, signed in with your account, and
-   go to Settings > Account & devices > Apps and devices.
+   go to Settings > Connections > Apps and devices.
 2. Choose **New key**, give it a name, decide whether this device also gets the server's
    Last.fm and Fanart keys and the external sources' tokens, and create it. The
    key is shown once, and changing those decisions takes a new key.
 3. In the desktop app, signed in with the same account, go to Settings >
-   Account > Beacon server and enter the server's address and the key.
+   Connections > Beacon server and enter the server's address and the key.
 
 The first time, plays already on the computer are sent over, and the server's
 settings replace the desktop app's wherever the server has one. A setting only

@@ -15,7 +15,7 @@ installing it. This page is the Beacon side of it.
 
 ## Setting it up
 
-In Beacon, **Settings > Account & devices > Apps and devices**, on the desktop app or
+In Beacon, **Settings > Connections > Apps and devices**, on the desktop app or
 in a browser on the server:
 
 1. **New key**, **Own app**, with **Steer playback** switched on, and

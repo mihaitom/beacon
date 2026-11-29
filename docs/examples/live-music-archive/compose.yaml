@@ -11,4 +11,4 @@ services:
       # in Beacon under Settings > Library > External sources.
       TOKEN: change-me
     ports:
-      - "8801:8801"
+      - '8801:8801'

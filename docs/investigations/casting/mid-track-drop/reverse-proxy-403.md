@@ -6,7 +6,7 @@ entry builds on - this file is the specific mechanism, root-caused after
 three days of elimination.
 
 **And it is ours after all** - though not where anyone looked for three days.
-Beacon's *request volume* knocks over an authorisation middleware in the
+Beacon's _request volume_ knocks over an authorisation middleware in the
 reverse proxy that its own media fetches depend on; the middleware then
 denies everything, both casting streams lose their source in the same
 instant, and each speaker stops once its buffer runs out. Reproduced
@@ -24,7 +24,7 @@ as a cause, whatever remains interesting about it for other reasons.
 identical symptom** - see the
 [test-suite Sonos-discovery leak](test-suite-sonos-leak.md).
 This root cause is not in doubt - it was reproduced deliberately and on
-demand - but it was never established as the *only* thing dropping casts, and
+demand - but it was never established as the _only_ thing dropping casts, and
 the leaking test existed since before this investigation even started. Some
 of the drops attributed to this entry in "A day of elimination" and "The
 controlled comparison" below were plausibly the other cause instead. Not
@@ -39,7 +39,7 @@ grace period and playback is over. Timing is not reproducible.
 
 **The chain, start to finish:**
 
-1. The backend is configured with the media server's *public* URL, so every
+1. The backend is configured with the media server's _public_ URL, so every
    server-side fetch - audio, cover art, metadata - leaves the host, crosses
    a reverse proxy on another machine, and comes back. A client request that
    the app then proxies onward therefore crosses that proxy **twice**.
@@ -54,7 +54,7 @@ grace period and playback is over. Timing is not reproducible.
    such denials in one hour**, each preceded by
    `An error occurred while checking IP … context deadline exceeded`.
 5. From that moment every request through the proxy is denied - including the
-   backend's own media fetches for the *currently casting* streams.
+   backend's own media fetches for the _currently casting_ streams.
 6. Both casting rooms lose their source in the same instant. Each keeps
    playing until its buffer runs out: room B stopped 16 s later, room A 28 s
    later.
@@ -75,7 +75,7 @@ time nothing was known that could cut both sources at once.
 **Why it took three days.** Every local instrument said "healthy", and each
 said so correctly:
 
-- The app's own snapshot shows `blocked_for≈0` - because a stalled *source*
+- The app's own snapshot shows `blocked_for≈0` - because a stalled _source_
   leaves nothing to hand to the device, which looks identical to a healthy
   stream. This value was read the wrong way round for two days.
 - The device reports `TransportState=STOPPED` with `TransportStatus` **OK**,
@@ -104,7 +104,7 @@ improvements.**
    outage's 142/s peak — but only in bursts that now end when the scroll
    does, where the outage sustained it for minutes.
 
-   A queue alone still only limits *how many start*; what had already
+   A queue alone still only limits _how many start_; what had already
    started ran to the end whether or not anyone was still looking at it. So
    the component no longer lets `<v-img src>` own the request at all: it
    fetches the image itself under an `AbortController` and hands the result
@@ -121,7 +121,7 @@ improvements.**
    the proxy this is protecting, and they appear a handful at a time rather
    than by the screenful. `SubsonicClient.isProxyUrl()` draws the line.
 
-   **Wrong about radio favicons, corrected 2026-09-03.** They are *not* on
+   **Wrong about radio favicons, corrected 2026-09-03.** They are _not_ on
    a foreign host: they come through this backend's own `/radio-favicon`,
    which exists precisely so a station never sees the user's IP. So they do
    cross the proxy, and a radio list is a screenful of them rather than a
@@ -129,9 +129,10 @@ improvements.**
    [the radio-logo entry](../../radio/station-logos-get-the-household-banned.md).
 
    Note what none of this is: the settle
-   delay added the same day decides *which* covers load, not how many at a
+   delay added the same day decides _which_ covers load, not how many at a
    time, and on its own it did not prevent the outage — the reproduction at
    21:37 ran against a build that already had it.
+
 2. **Generate fewer requests in the background.** The player polls each
    active device's volume every 4 s, and every open device list polls its
    own, because the status stream carries no volume field. A batched
@@ -144,7 +145,7 @@ improvements.**
    deployment configuration: the app has to behave when it is unset, which
    is what point 1 is for.
 4. **Make the middleware fail open, or exempt LAN clients.** An
-   authorisation layer whose *failure mode* is to deny an entire household's
+   authorisation layer whose _failure mode_ is to deny an entire household's
    music is the wrong trade-off for a home network. Infrastructure, not
    application — but it is what turns a burst of requests into an outage
    instead of a slow page.
@@ -152,7 +153,7 @@ improvements.**
 **Why the test suite could never have caught this:** nothing here is wrong in
 isolation. The request rate is legitimate, each request is correct, the
 backend's fetches are correct, and the proxy's behaviour is a deliberate
-security choice. The defect only exists in the *combination*, at a scale that
+security choice. The defect only exists in the _combination_, at a scale that
 appears when a person scrolls a large library while music is casting.
 
 ## A day of elimination (2026-08-23)
@@ -198,25 +199,25 @@ healthy when the speaker pulled the plug. The source had delivered 17.9 MB in
 
 It also re-interprets a value that had been read the wrong way round for two
 days: `blocked_for` in `DisconnectSnapshot` measures how long the connection
-was blocked *handing a chunk to the device*. A stalled **source** produces
+was blocked _handing a chunk to the device_. A stalled **source** produces
 nothing to hand over, so it reads ~0 - identical to a perfectly healthy
 stream. `blocked_for≈0` therefore never was evidence against source
 starvation. The millisecond ordering is what actually settles it.
 
 ### What is ruled out, and by what
 
-| Candidate | Ruled out by |
-|---|---|
-| Beacon's delivery path (format, pacing, `/stream`) | Room B stops the same way with no Beacon in its path |
-| Any transport command from the LAN | Full-day SOAPACTION capture: no `Stop` at any event; nearest command is that track's own dispatch, 55-86 s earlier |
-| Cloud control (voice assistants, remote apps, the speaker vendor's cloud) | Every speaker and both voice assistants had their internet access blocked at the router from 15:00 on. Event 2 happened anyway |
-| WiFi association loss, DFS channel change | The router logs 5 GHz de/registrations for other devices that day; the speakers never appear. They held their link through both events |
-| Group/topology change | Topology broadcasts follow the stops by 18-29 s; they are consequence, not cause |
-| The specific file or the copy tier | The track both events happened on played four more times on repeat afterwards without a single abort |
-| Our own multicast load | Deliberate stress: 183 SSDP searches/min for seven minutes, versus a 23-30/min baseline. Nothing happened |
-| Client activity in the app | Seven separate stimuli over 2.5 hours (see the protocol below), none of them produced an event |
-| Reverse proxy, media server, rate limiter | The millisecond ordering above; and the rate limiter was never even reached (peak 142 req/s against an average of 100/burst 400 - and no 429 in the logs) |
-| The idle-session reaper | Fixed the same day, twice (see [Fixed](../../README.md)); both fixes verified in the field afterwards |
+| Candidate                                                                 | Ruled out by                                                                                                                                              |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beacon's delivery path (format, pacing, `/stream`)                        | Room B stops the same way with no Beacon in its path                                                                                                      |
+| Any transport command from the LAN                                        | Full-day SOAPACTION capture: no `Stop` at any event; nearest command is that track's own dispatch, 55-86 s earlier                                        |
+| Cloud control (voice assistants, remote apps, the speaker vendor's cloud) | Every speaker and both voice assistants had their internet access blocked at the router from 15:00 on. Event 2 happened anyway                            |
+| WiFi association loss, DFS channel change                                 | The router logs 5 GHz de/registrations for other devices that day; the speakers never appear. They held their link through both events                    |
+| Group/topology change                                                     | Topology broadcasts follow the stops by 18-29 s; they are consequence, not cause                                                                          |
+| The specific file or the copy tier                                        | The track both events happened on played four more times on repeat afterwards without a single abort                                                      |
+| Our own multicast load                                                    | Deliberate stress: 183 SSDP searches/min for seven minutes, versus a 23-30/min baseline. Nothing happened                                                 |
+| Client activity in the app                                                | Seven separate stimuli over 2.5 hours (see the protocol below), none of them produced an event                                                            |
+| Reverse proxy, media server, rate limiter                                 | The millisecond ordering above; and the rate limiter was never even reached (peak 142 req/s against an average of 100/burst 400 - and no 429 in the logs) |
+| The idle-session reaper                                                   | Fixed the same day, twice (see [Fixed](../../README.md)); both fixes verified in the field afterwards                                                     |
 
 ### The stimulus protocol, and its complete lack of results
 
@@ -224,17 +225,17 @@ With both rooms playing and the household cut off from the internet, each
 step was applied with at least fifteen minutes between them and the exact
 time recorded:
 
-| Step | Stimulus | Result |
-|---|---|---|
-| Baseline | no client connected anywhere | 44 min quiet |
-| 2 | phone woken, browser open, app not opened | 24 min quiet |
-| 3 | login on the casting instance, same URL as the event | 15 min quiet |
-| 3.5 | login with the other URL spelling, creating a second session | 20 min quiet |
-| 3.6 | login on the second instance, same account | quiet |
-| 3.7 | cold login in a private window, visualizer open, device picker open | quiet |
-| 3.8 | second account, device picker open | quiet |
-| 4 | two device pickers open at once, 183 SSDP searches/min | quiet |
-| 5 | heavy library scrolling, 142 requests/s, ~1300 requests | quiet |
+| Step     | Stimulus                                                            | Result       |
+| -------- | ------------------------------------------------------------------- | ------------ |
+| Baseline | no client connected anywhere                                        | 44 min quiet |
+| 2        | phone woken, browser open, app not opened                           | 24 min quiet |
+| 3        | login on the casting instance, same URL as the event                | 15 min quiet |
+| 3.5      | login with the other URL spelling, creating a second session        | 20 min quiet |
+| 3.6      | login on the second instance, same account                          | quiet        |
+| 3.7      | cold login in a private window, visualizer open, device picker open | quiet        |
+| 3.8      | second account, device picker open                                  | quiet        |
+| 4        | two device pickers open at once, 183 SSDP searches/min              | quiet        |
+| 5        | heavy library scrolling, 142 requests/s, ~1300 requests             | quiet        |
 
 The one pattern that survives the day is temporal and weak: both genuine
 events followed a period of user interaction (a login five minutes before,
@@ -263,7 +264,7 @@ Worth fixing on their own merits, and worth knowing when reading timings:
 
 - **Every server-side media fetch leaves the host and comes back.** The
   backend is configured with the media server's public URL, which resolves to
-  a reverse proxy on a *different* machine. Each request therefore crosses
+  a reverse proxy on a _different_ machine. Each request therefore crosses
   the network twice and passes the proxy's middleware chain. Measured: 106 ms
   to first byte via the public route versus 0.5 ms locally, a factor of 200.
   `NAVIDROME_INTERNAL_URL` exists precisely for this and was not set.
@@ -365,7 +366,7 @@ is a decisive experiment rather than a suggestive one: ~4 drops expected,
 observing none puts it at roughly p = 0.02.
 
 **"Outside Beacon" is broader than "in the Sonos system".** The controlled
-comparison excludes *application logic* - two code bases cannot share a bug at
+comparison excludes _application logic_ - two code bases cannot share a bug at
 the same instant. It does not exclude anything the two processes have in
 common, and that list is longer than it first appears: the same host and NIC,
 the same network, the same ffmpeg copy output from the same library, the same
@@ -402,20 +403,20 @@ Re-testing this needs the capture to have been running well before the drop.
 
 ## Telling the fixes apart
 
-Because none of the fixes was *shown* to be the cause, "no drops any more" on
+Because none of the fixes was _shown_ to be the cause, "no drops any more" on
 its own cannot say which one mattered, or whether any did. Every intermediate
 image is still on the build host as a dangling image, tagged only by build
 time, which makes a bisection possible:
 
-| image | built (local time) | first contains |
-|---|---|---|
-| `53885ca2e407` | 01:48 | nothing - the build all five drops happened under |
-| `155c47b76e8d` | 09:30 | `-readrate` pacing, event-loop stall detector |
-| `a791772007cb` | 10:23 | disconnect-snapshot fix |
-| `ff04bcba4b82` | 10:37 | `-readrate_catchup`, waveform vectorization |
-| `0afc784b2ff4` | 12:18 | UPnP transport eventing |
-| `99567880ed6a` | 13:52 | device-picker apply model |
-| `be97f060553e` | 14:45 | HTTP connection pooling |
+| image          | built (local time) | first contains                                    |
+| -------------- | ------------------ | ------------------------------------------------- |
+| `53885ca2e407` | 01:48              | nothing - the build all five drops happened under |
+| `155c47b76e8d` | 09:30              | `-readrate` pacing, event-loop stall detector     |
+| `a791772007cb` | 10:23              | disconnect-snapshot fix                           |
+| `ff04bcba4b82` | 10:37              | `-readrate_catchup`, waveform vectorization       |
+| `0afc784b2ff4` | 12:18              | UPnP transport eventing                           |
+| `99567880ed6a` | 13:52              | device-picker apply model                         |
+| `be97f060553e` | 14:45              | HTTP connection pooling                           |
 
 The comparison currently running: the pre-fix image serves one room while the
 current build serves another, simultaneously, on separate ports. Everything

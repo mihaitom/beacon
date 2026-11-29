@@ -32,21 +32,22 @@ one not, in the same log window:
    supersede check is for, and neither is stale.
 
    The gesture behind it: fast repeated clicking on the track list, which
-   fires *two* `dblclick` events (clicks 1+2 and 3+4), and the list starts a
+   fires _two_ `dblclick` events (clicks 1+2 and 3+4), and the list starts a
    track on `dblclick` (`SongRow.vue`). Not a second code path -
    `playSongList()` calls `startCurrent()` exactly once - and not a single
    double-click either, which fires once. Worth stating, because "two /play
    for one track" reads like a bug in the dispatch chain, and it is not.
+
 2. **Each accepted `/play` bumps `clock.play_generation`.** The device,
    already being fed, did not reopen its connection — so the stream generator
-   that kept delivering bytes carried the *older* generation while the clock
+   that kept delivering bytes carried the _older_ generation while the clock
    had moved on.
 3. **At the end, that generator declined to say so.** `_advance_or_end()`
    (`routes/stream.py`) opens with
    `st.is_streaming and not st.clock.is_paused and st.clock.play_generation
-   == my_generation` and returns silently otherwise. That guard is right —
+== my_generation` and returns silently otherwise. That guard is right —
    it stops a superseded stream from declaring the end of a track that is no
-   longer playing — but here the superseded stream *was* the one playing.
+   longer playing — but here the superseded stream _was_ the one playing.
    Note what is missing from the second block above: no `FFmpeg done early`,
    no `Track finished`, no `Analysis stopped`.
 4. **`st.track_ended` therefore stayed false**, so `ended` never appeared in
@@ -70,7 +71,7 @@ one not, in the same log window:
   and unwinds the queue index with it.
 - **The backstop** (`routes/playback.py`): `_finish_orphaned_track()`, called
   from the resync loop, closes out a track when the wall clock is more than
-  `ORPHANED_TRACK_GRACE_SECONDS` (20s) past its duration *and* no stream
+  `ORPHANED_TRACK_GRACE_SECONDS` (20s) past its duration _and_ no stream
   connection is open. Both together cannot describe a track that is still
   playing. This is deliberately not a fix for the double dispatch: it is the
   answer to "nobody reported the end", whatever the reason, and it is what
@@ -83,7 +84,7 @@ the backstop lives outside it.
 
 **Why tests missed it:** the two-`/play`-for-one-song case had no test at
 either end. The frontend's own guards around `startCurrent()` were built for
-a *different* song taking over (`startCurrentGuard`) and for a stale SSE tick
+a _different_ song taking over (`startCurrentGuard`) and for a stale SSE tick
 landing mid-dispatch (`localSongChangeGuard`) — both correct, and both blind
 to the same song being dispatched twice. On the backend, every test of
 `_advance_or_end()` supplied a matching generation, so the early return was

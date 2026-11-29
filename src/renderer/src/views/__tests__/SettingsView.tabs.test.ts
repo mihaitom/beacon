@@ -8,6 +8,8 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
+import { useExternalSourceStore } from '@/stores/externalSource'
 import { useUpdateStore } from '@/stores/update'
 import SettingsView from '../SettingsView.vue'
 
@@ -44,7 +46,7 @@ async function mountAt(path: string) {
   await router.push(path)
   await flushPromises()
   const view = () => wrapper.findComponent(SettingsView).vm as unknown as { tab: string }
-  return { router, view }
+  return { router, view, wrapper }
 }
 
 describe('SettingsView tabs in the address', () => {
@@ -77,9 +79,9 @@ describe('SettingsView tabs in the address', () => {
   it('follows the address when it changes while the page is open', async () => {
     const { router, view } = await mountAt('/settings/general')
 
-    await router.push('/settings/library')
+    await router.push('/settings/services')
 
-    expect(view().tab).toBe('library')
+    expect(view().tab).toBe('services')
   })
 
   it('opens About while it has an update nobody has seen', async () => {
@@ -91,5 +93,53 @@ describe('SettingsView tabs in the address', () => {
 
     expect(view().tab).toBe('about')
     expect(update.unseen).toBe(false)
+  })
+})
+
+/** A non-admin Navidrome account can neither scan nor refresh, and may not
+ * set up external sources: the Library tab would be empty. */
+describe('SettingsView Library tab', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  function asNavidromeUser(isAdmin: boolean) {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.isAdmin = isAdmin
+  }
+
+  const libraryTab = (wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper']) =>
+    wrapper.findAll('.v-tab').some((tab) => tab.text() === i18n.global.t('settings.libraryTitle'))
+
+  it('is not offered when there is nothing in it', async () => {
+    asNavidromeUser(false)
+
+    expect(libraryTab((await mountAt('/settings')).wrapper)).toBe(false)
+  })
+
+  it('is offered to an account that may set up external sources', async () => {
+    asNavidromeUser(false)
+    const { wrapper } = await mountAt('/settings')
+
+    useExternalSourceStore().mayConfigure = true
+    await flushPromises()
+
+    expect(libraryTab(wrapper)).toBe(true)
+  })
+
+  it('is offered to an account that can scan', async () => {
+    asNavidromeUser(true)
+
+    expect(libraryTab((await mountAt('/settings')).wrapper)).toBe(true)
+  })
+
+  it('opens General for a link to it while it is not offered', async () => {
+    asNavidromeUser(false)
+
+    const { view } = await mountAt('/settings/library')
+
+    expect(view().tab).toBe('general')
   })
 })

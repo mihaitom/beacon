@@ -22,7 +22,7 @@ from (see core/streamer.py), only two orders of magnitude larger.
 - Not the host: a second instance on the same machine, idle, running the same
   detector (`core/loop_health.py`), logged nothing in that window. CPU
   starvation would have shown in both.
-- Not device discovery, which was the *other* stall found the same evening
+- Not device discovery, which was the _other_ stall found the same evening
   (1.71s, fixed - see delivery/lazy_import.py): no scan ran here.
 
 **The trigger is known**, which is the most useful thing about this entry:
@@ -65,7 +65,7 @@ demand, with nothing to maintain, for a stall seen exactly once.
 
 **Closed 2026-08-26, on the trigger rather than the frame.** The specific
 line in our own process that blocked for 19.47s was never isolated - the
-three theories above were only *ruled out*, not replaced with a positive
+three theories above were only _ruled out_, not replaced with a positive
 one. What closes this is the trigger side instead: no repeat since
 2026-08-23 despite ordinary multi-room use, consistent with this needing the
 same rare combination (an active cast plus another room being started/

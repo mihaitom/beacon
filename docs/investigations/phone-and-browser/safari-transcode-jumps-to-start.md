@@ -73,13 +73,13 @@ prototype on the phone (iOS 18.7), one continuous ffmpeg whose fragmented-MP4
 output is split at its fragments, every variant played "from 0:00" across the
 segment joins without a click and "from 3:50" to a clean `ended`:
 
-| Segments | iOS 18.7 | Chromium 152 (Electron 44) |
-| --- | --- | --- |
-| aac in fMP4 | plays | plays |
-| flac in fMP4 | plays | plays |
-| opus in fMP4 | plays (although `canPlayType` says no) | plays |
-| mp3 in fMP4 | "Media failed to decode" | CHUNK_DEMUXER_ERROR_APPEND_FAILED |
-| mp3 as packed audio (frames + ID3 timestamp) | plays | CHUNK_DEMUXER_ERROR_APPEND_FAILED |
+| Segments                                     | iOS 18.7                               | Chromium 152 (Electron 44)        |
+| -------------------------------------------- | -------------------------------------- | --------------------------------- |
+| aac in fMP4                                  | plays                                  | plays                             |
+| flac in fMP4                                 | plays                                  | plays                             |
+| opus in fMP4                                 | plays (although `canPlayType` says no) | plays                             |
+| mp3 in fMP4                                  | "Media failed to decode"               | CHUNK_DEMUXER_ERROR_APPEND_FAILED |
+| mp3 as packed audio (frames + ID3 timestamp) | plays                                  | CHUNK_DEMUXER_ERROR_APPEND_FAILED |
 
 Safari fetched every segment as fast as the encode produced them.
 
@@ -132,7 +132,7 @@ itself was right.
   `navigator.mediaSession.setPositionState()` with the element's own
   `currentTime` whenever the element's position changes
   (`MediaElementSession::clientCharacteristicsChanged` in WebKit's source). A
-  seek fetched a new playlist that *began* at the target second, so the
+  seek fetched a new playlist that _began_ at the target second, so the
   element's clock was at 0:00 there.
 - **Ruled out: moving the segments' timestamps onto the song's own** (`tfdt`
   in fMP4, the ID3 timestamp for packed mp3). Did not change the element's

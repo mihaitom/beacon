@@ -17,7 +17,7 @@ only way out from the UI was a hard reload plus skipping to the next track.
 
 1. The device gave up on the stalled connection and re-requested the URL.
 2. `routes/stream.py` served it `offset = clock.resume_offset`, which the
-   *first* connection of that dispatch had already consumed and reset to 0.
+   _first_ connection of that dispatch had already consumed and reset to 0.
    So the speaker got the track from 0:00 while the session's clock stood at
    59s. The `TEMPORARY` diagnostic block in that file existed to find out
    whether this case was real; it was, and this was its first full capture.
@@ -59,6 +59,6 @@ threshold value can separate them).
 
 **Why the test suite didn't catch it:** the reconnect path was covered -
 there is a test for `is_streaming` being revived by a bare reconnect - but
-none asserted *which position* a reconnect is served from. The offset was
+none asserted _which position_ a reconnect is served from. The offset was
 treated as an input to a connection rather than as behaviour worth pinning,
 so the code and its tests shared the same blind spot.

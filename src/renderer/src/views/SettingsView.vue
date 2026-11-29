@@ -1,8 +1,8 @@
 <template>
   <!-- Title above, then one tab per group of settings. Each group lives in
    - components/settings/ and the page is little more than the order of
-   - them. Every tab is there for everyone; a section only one kind of
-   - account may change hides itself, or is left out below.
+   - them. A section only one kind of account may change hides itself, or
+   - is left out below; a tab with nothing left in it is not offered.
    -
    - Where the page has room the tab bar turns into a column of its own on
    - the left, so the settings get the width a desktop window has instead
@@ -13,6 +13,8 @@
     <div class="settings-layout" :class="{ 'settings-layout--wide': wide }">
       <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
 
+      <!-- v-tabs is mandatory: a tab this account is not offered (a link to
+         - Library with nothing in it) falls back to the first one. -->
       <v-tabs
         v-model="tab"
         color="primary"
@@ -38,6 +40,7 @@
          - nothing shows twice. -->
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
+          <account-section />
           <language-section />
           <appearance-section />
         </v-tabs-window-item>
@@ -58,15 +61,14 @@
 
         <v-tabs-window-item value="services" eager>
           <services-section />
-          <lyrics-providers-section />
+          <profiles-section />
           <!-- Installation-wide; left out rather than hidden so they do not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
           <api-keys-section v-if="authStore.managesInstallation" />
         </v-tabs-window-item>
 
-        <v-tabs-window-item value="account" eager>
-          <account-section />
+        <v-tabs-window-item value="connections" eager>
           <server-link-section />
           <device-keys-section />
         </v-tabs-window-item>
@@ -86,6 +88,8 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
+import { useExternalSourceStore } from '@/stores/externalSource'
+import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useUpdateStore } from '@/stores/update'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
@@ -99,8 +103,8 @@ import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
-import LyricsProvidersSection from '@/components/settings/LyricsProvidersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
+import ProfilesSection from '@/components/settings/ProfilesSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
 import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
@@ -110,12 +114,12 @@ import StorageSection from '@/components/settings/StorageSection.vue'
 const WIDE_LAYOUT_MIN_WIDTH = 880
 
 const TABS = [
-  { value: 'general', label: 'settings.tabGeneral', icon: 'mdi-tune-variant' },
+  { value: 'general', label: 'settings.tabGeneral', icon: 'mdi-account-circle-outline' },
   { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
   { value: 'casting', label: 'settings.castingTitle', icon: 'mdi-cast' },
   { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
   { value: 'services', label: 'settings.tabServices', icon: 'mdi-web' },
-  { value: 'account', label: 'settings.tabAccount', icon: 'mdi-account-circle-outline' },
+  { value: 'connections', label: 'settings.tabConnections', icon: 'mdi-lan-connect' },
   { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
   { value: 'about', label: 'settings.about', icon: 'mdi-information-outline' },
 ] as const
@@ -148,8 +152,8 @@ export default {
     ExternalSourceSection,
     LanguageSection,
     LibrarySection,
-    LyricsProvidersSection,
     PlaybackSection,
+    ProfilesSection,
     ServerLinkSection,
     ServicesSection,
     StorageSection,
@@ -162,11 +166,16 @@ export default {
     }
   },
   computed: {
-    tabs() {
-      return TABS
+    tabs(): (typeof TABS)[number][] {
+      return TABS.filter((entry) => entry.value !== 'library' || this.libraryVisible)
     },
     authStore() {
       return useAuthStore()
+    },
+    /** The scan is the server admin's, external sources whoever may set
+     * them up; a non-admin Navidrome account may have neither. */
+    libraryVisible(): boolean {
+      return libraryHasSettings(this.authStore) || useExternalSourceStore().mayConfigure
     },
   },
   watch: {
@@ -221,7 +230,7 @@ export default {
 }
 
 /* The tab bar as a column beside the settings. It stays in view while a
- * long tab (Services, Account) scrolls, so switching never means scrolling
+ * long tab (Services, Connections) scrolls, so switching never means scrolling
  * back up first. */
 .settings-layout--wide {
   display: grid;

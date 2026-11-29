@@ -113,7 +113,7 @@ describe('SettingsView layout', () => {
     // Its badge, two lines of text and a logout button are what run out of
     // width first, well before the panel itself is tight.
     await mountSettings(390, 800)
-    await showTab('account')
+    await showTab('general')
 
     const strip = document.querySelector('.account-strip')!
     const panel = strip.closest('.beacon-panel')!.getBoundingClientRect()

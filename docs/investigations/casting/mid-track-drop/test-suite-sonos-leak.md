@@ -30,7 +30,7 @@ immediately - twice, independently.
 
 `tests/test_playback.py`'s `/resume` regression test,
 `test_resume_then_resync_does_not_corrupt_position_offset_after_deep_pause`,
-used a *real production room's name* (rooms are anonymized to "room A"/"room
+used a _real production room's name_ (rooms are anonymized to "room A"/"room
 B" etc. throughout this log, same as elsewhere) for its `active_delivery`,
 and only mocked `.play()`:
 
@@ -65,7 +65,7 @@ the rest of that test run).
 
 Cross-referencing every `pytest` invocation's timestamp that evening against
 the drop log: four of the five mid-track drops that evening started 6-35s
-after the start of a *full* `pytest -q` run (which takes ~35-45s), squarely
+after the start of a _full_ `pytest -q` run (which takes ~35-45s), squarely
 inside its execution window; the fifth lines up with the same test suite run
 manually by the listener. See the table in
 [the shared symptom file](symptom-and-ruled-out-theories.md) (rows 12-14) for the
@@ -108,14 +108,14 @@ present throughout "A day of elimination" and "The controlled comparison"
 test suite repeatedly against a live cast on the same LAN. See
 [the reverse-proxy 403 file](reverse-proxy-403.md) for the full
 caveat - that root cause is not in doubt, but it was never established as the
-*only* thing dropping casts in that window.
+_only_ thing dropping casts in that window.
 
 **A related but distinct pre-existing note:** [the shared symptom file's
 "Open lead - Beacon re-runs SSDP discovery every 8 seconds"](symptom-and-ruled-out-theories.md)
 documents the same `_get_device()`/`soco.discover()` mechanism causing load
-during a *legitimate* cast session - a performance concern, not a leak, since
+during a _legitimate_ cast session - a performance concern, not a leak, since
 a real session is supposed to be able to reach its own device. This entry is
-about *test* code reaching a real device it was never supposed to touch at
+about _test_ code reaching a real device it was never supposed to touch at
 all - related root mechanism, different bug.
 
 ## The fix
@@ -139,8 +139,8 @@ already patches `soco.discover` or `SonosDelivery._get_device` itself, which
 shadows this default for its own scope - full suite (1228 tests) still
 passes unchanged.
 
-**Why the test suite didn't catch itself:** there was no test *of the test
-suite's* network isolation - nothing asserted that `soco.discover()` was
+**Why the test suite didn't catch itself:** there was no test _of the test
+suite's_ network isolation - nothing asserted that `soco.discover()` was
 never reachable un-mocked. The specific leaking test was itself thoroughly
 tested from the application's point of view (the `/resume` regression it
 covers is real and correct); the gap was one level up; from the test

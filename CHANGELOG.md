@@ -13,13 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- Settings are sorted into clearer tabs: General, Playback, Casting, Library, Services, Account & devices, System and About Beacon. Everything about casting is in one place now, there is no "Advanced" catch-all any more, and the tab you are on stays in the address, so a link can open it directly
+- Settings are sorted into clearer tabs: General, Playback, Casting, Library, Services, Connections, System and About Beacon. Everything about casting is in one place now, everything Beacon looks up online (artist images, recommendations, lyrics) can be switched off in one place, there is no "Advanced" catch-all any more, and the tab you are on stays in the address, so a link can open it directly
 - Settings and the help point out that Last.fm, since 1 December 2026, needs a Last.fm Pro subscription on the account the installation's key belongs to, and no longer recommend it over ListenBrainz for the playlist builder
 - Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
 
 ### Removed
 
-- The old Home automation key, announced in 1.12.0, is gone. Home Assistant asks an integration still set up with it for a new key from Settings > Account & devices > Apps and devices, and keeps its entities
+- The old Home automation key, announced in 1.12.0, is gone. Home Assistant asks an integration still set up with it for a new key from Settings > Connections > Apps and devices, and keeps its entities
 
 ### Fixed
 

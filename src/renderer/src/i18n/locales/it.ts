@@ -1097,7 +1097,7 @@ export default {
     deviceKeysCopy: 'Copia chiave',
     deviceKeysShownTitle: 'Chiave per {name}',
     deviceKeysOnce:
-      "Mostrata solo ora. Inseriscila nell'app desktop, in Account > Server Beacon; se la perdi, creane un'altra.",
+      "Mostrata solo ora. Inseriscila nell'app desktop, in Connessioni > Server Beacon; se la perdi, creane un'altra.",
     deviceKeysOnceApp:
       "Mostrata solo ora. Inseriscila nella tua app; se la perdi, creane un'altra.",
     deviceKeysEmpty: 'Nessuna app né dispositivo ancora connesso.',
@@ -1132,7 +1132,8 @@ export default {
     tabGeneral: 'Generale',
     tabServices: 'Servizi',
     servicesTitle: 'Servizi online',
-    tabAccount: 'Account e dispositivi',
+    tabConnections: 'Connessioni',
+    profilesTitle: 'I tuoi profili',
     tabSystem: 'Sistema',
     logLevel: 'Livello di log',
     logLevelHint:
@@ -1159,7 +1160,6 @@ export default {
     lyricsProvidersTitle: 'Provider di testi',
     lyricsProvidersHint:
       'I testi salvati nel file stesso vengono sempre provati per primi e non lasciano mai il tuo server. Tutti i fornitori qui sotto sono attivi per impostazione predefinita - deseleziona quelli a cui preferisci che Beacon non invii titolo e artista di un brano.',
-    lyricsProviders: 'Provider di terze parti',
     lyricsProvidersEmptyHint:
       'Nessun provider selezionato - vengono mostrati solo i testi salvati nel file stesso.',
     lyricsProvidersActiveHint:
@@ -1563,10 +1563,10 @@ export default {
     ownServer:
       'Non in questo elenco: il tuo server multimediale (Navidrome, Jellyfin, Plex), i tuoi altoparlanti e il telecomando sul telefono. Sono tuoi, e Beacon ci parla direttamente. Il tuo server Beacon tiene un registro di cosa ascolti e quando per la pagina delle statistiche. Gli amministratori del tuo server multimediale possono consultarlo.',
     optOut: {
-      lyrics: 'Disattivabile in Testi',
-      recommendations: 'Disattivabile in Consigli',
-      recommendationsPartial: 'Parzialmente disattivabile in Consigli',
-      fanart: 'Disattivabile nelle impostazioni',
+      lyrics: 'Disattivabile in Impostazioni > Servizi',
+      recommendations: 'Disattivabile in Impostazioni > Servizi',
+      recommendationsPartial: 'Disattivabile in parte in Impostazioni > Servizi',
+      fanart: 'Disattivabile in Impostazioni > Servizi',
     },
     disabled: 'Al momento disattivato, non viene contattato',
     services: {

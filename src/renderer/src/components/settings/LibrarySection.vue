@@ -1,11 +1,7 @@
 <template>
-  <!-- The section itself is unconditional, only what's inside it isn't:
-   - the recommendations toggle at the bottom applies to every server and
-   - every account, while the scan/refresh above it does not (a
-   - non-admin Navidrome account has neither — see
-   - services/capabilities.ts's libraryScan). Gating the whole <section>
-   - on those, as it used to be, would take the toggle away with them. -->
-  <section class="settings-section">
+  <!-- A non-admin Navidrome account has neither the scan nor the refresh
+     - (services/capabilities.ts's libraryScan), and then nothing to show. -->
+  <section v-if="hasContent" class="settings-section">
     <h2 class="section-title">{{ $t('settings.libraryTitle') }}</h2>
     <div class="beacon-panel">
       <div v-if="authStore.capabilities.libraryScan" class="setting">
@@ -85,21 +81,6 @@
           {{ refreshProgressLabel }}
         </p>
       </div>
-
-      <!-- Discover's seed artists come out of the library itself, which is
-       - what puts this here: an everyday setting with a visible effect on
-       - Home (see HomeView.vue). -->
-      <div class="setting">
-        <v-switch
-          :model-value="recommendationsStore.enabled"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="$t('settings.recommendations')"
-          @update:model-value="recommendationsStore.setEnabled(!!$event)"
-        />
-        <p class="setting__hint">{{ $t('settings.recommendationsHint') }}</p>
-      </div>
     </div>
   </section>
 </template>
@@ -107,12 +88,11 @@
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
-import { useRecommendationsStore } from '@/stores/recommendations'
+import { libraryHasSettings } from './libraryHasSettings'
 
 /**
  * The library itself: forcing the server (or, on Jellyfin, Beacon's own
- * cache) to look for changes, and the toggle that decides whether Discover
- * seeds its recommendations from what is in there.
+ * cache) to look for changes.
  *
  * The scan belongs to the library store rather than this component — it
  * outlives the page (see its startScan()), so these controls only read and
@@ -133,14 +113,14 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
-    recommendationsStore() {
-      return useRecommendationsStore()
-    },
     /** What to call the media server in the text next to the scan button.
      * All three server types show that button (it is gated on being an
      * admin, not on which server it is), and it used to tell a Plex or
      * Jellyfin admin that Navidrome was about to scan their files. Same
      * three names the login screen offers. */
+    hasContent(): boolean {
+      return libraryHasSettings(this.authStore)
+    },
     serverName(): string {
       if (this.authStore.serverType === 'jellyfin') return this.$t('auth.serverTypeJellyfin')
       if (this.authStore.serverType === 'plex') return this.$t('auth.serverTypePlex')

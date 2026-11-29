@@ -48,14 +48,14 @@ A small HTTP server on the development machine serving connect's own
 `stream_tracks()` output, dispatched over UPnP exactly as `delivery/sonos.py`
 does, then reading `get_current_transport_info()` once a second:
 
-| source                    | Era 100 | Beam + satellites |
-| ------------------------- | ------- | ----------------- |
-| 48 kHz/24-bit stereo, empty STREAMINFO | plays | plays |
-| 48 kHz/24-bit stereo, full STREAMINFO  | plays | -     |
-| 48 kHz/16-bit stereo, empty STREAMINFO | plays | -     |
-| 96 kHz/24-bit **5.0**, resampled to 48 kHz | refused | refused |
-| 44.1 kHz/16-bit **5.0**, stream-copied     | -       | refused |
-| 96 kHz/24-bit 5.0, resampled **and** `-ac 2` | plays | -    |
+| source                                       | Era 100 | Beam + satellites |
+| -------------------------------------------- | ------- | ----------------- |
+| 48 kHz/24-bit stereo, empty STREAMINFO       | plays   | plays             |
+| 48 kHz/24-bit stereo, full STREAMINFO        | plays   | -                 |
+| 48 kHz/16-bit stereo, empty STREAMINFO       | plays   | -                 |
+| 96 kHz/24-bit **5.0**, resampled to 48 kHz   | refused | refused           |
+| 44.1 kHz/16-bit **5.0**, stream-copied       | -       | refused           |
+| 96 kHz/24-bit 5.0, resampled **and** `-ac 2` | plays   | -                 |
 
 The fifth row is the one that widened the fix: a multichannel source was
 already silent on the plain copy tier, with no resampling involved at all,
@@ -66,12 +66,12 @@ so this is not a fault in the resampled tier specifically.
 Measured on a phone 2026-09-13 against the released 1.3.0, and the answer
 splits three ways:
 
-| setting  | what the browser got | result |
-| -------- | -------------------- | ------ |
-| Original | 5-channel FLAC, untouched | plays |
-| MP3      | stereo (libmp3lame has no surround mode, so ffmpeg folds it) | plays |
-| AAC      | 5.0 ADTS | plays |
-| Opus     | 5.0 Ogg  | **silent** |
+| setting  | what the browser got                                         | result     |
+| -------- | ------------------------------------------------------------ | ---------- |
+| Original | 5-channel FLAC, untouched                                    | plays      |
+| MP3      | stereo (libmp3lame has no surround mode, so ffmpeg folds it) | plays      |
+| AAC      | 5.0 ADTS                                                     | plays      |
+| Opus     | 5.0 Ogg                                                      | **silent** |
 
 `routes/local_stream.py` called `lossy_encode_args()` with no channel count,
 so aac and opus both kept the surround they were handed. Only Opus actually
@@ -80,7 +80,7 @@ failed on it.
 Worth separating from the cast side, because the reasoning is different and
 mostly is not about decoding at all. There is no device here declaring a
 limit; the argument is the listener's. Every one of those settings exists to
-make the stream *smaller*, and spreading a deliberately capped bitrate over
+make the stream _smaller_, and spreading a deliberately capped bitrate over
 five channels spends it on channels the phone folds together anyway - so AAC
 "working" was still the setting failing at its one job. The lossy branch
 therefore always folds to stereo (`_LOCAL_MAX_CHANNELS`), which fixes silence
@@ -110,25 +110,25 @@ How much depends on the layout and on nothing else: the scaling is a fixed
 property of the mix matrix, so the same figure applies to quiet and loud
 material alike. Measured on decorrelated pink noise, mean volume:
 
-| layout | default `-ac 2` | `-rematrix_maxval 1000` | attenuation |
-| ------ | --------------- | ----------------------- | ----------- |
-| quad (4 ch) | -23.1 dB | -18.4 dB | -4.7 dB |
-| 5.0 (5 ch)  | -24.9 dB | -17.2 dB | -7.7 dB |
-| 5.1 (6 ch)  | -24.9 dB | -17.3 dB | -7.6 dB |
-| 7.1 (8 ch)  | -26.2 dB | -16.3 dB | -9.9 dB |
+| layout      | default `-ac 2` | `-rematrix_maxval 1000` | attenuation |
+| ----------- | --------------- | ----------------------- | ----------- |
+| quad (4 ch) | -23.1 dB        | -18.4 dB                | -4.7 dB     |
+| 5.0 (5 ch)  | -24.9 dB        | -17.2 dB                | -7.7 dB     |
+| 5.1 (6 ch)  | -24.9 dB        | -17.3 dB                | -7.6 dB     |
+| 7.1 (8 ch)  | -26.2 dB        | -16.3 dB                | -9.9 dB     |
 
 Note what these two columns are: ffmpeg's normalised downmix against the
-*unnormalised* one, not the source against the fold. The first framing is
+_unnormalised_ one, not the source against the fold. The first framing is
 the one that matters, because a browser folding the same file for itself
 does not apply the normalisation - which is exactly why "Original" and AAC
 sounded right on the phone while MP3 did not.
 
 Undoing it was measured rather than dismissed, on peak level:
 
-| source | default | full level |
-| ------ | ------- | ---------- |
-| 5.0, all channels identical, loud (pathological) | -1.9 dBFS | **0.0 dBFS** |
-| 5.0, decorrelated channels (a real mix) | -11.5 dBFS | -3.8 dBFS |
+| source                                           | default    | full level   |
+| ------------------------------------------------ | ---------- | ------------ |
+| 5.0, all channels identical, loud (pathological) | -1.9 dBFS  | **0.0 dBFS** |
+| 5.0, decorrelated channels (a real mix)          | -11.5 dBFS | -3.8 dBFS    |
 
 So full level is safe for material that is actually a surround mix, and
 lands exactly on the clipping point for material that is not. Left at

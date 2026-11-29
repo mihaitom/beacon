@@ -16,7 +16,7 @@ track equally.
    a mid-wait recalibration is picked up. That loop broke out at
    `remaining <= 0.5`, and its caller skipped the wait entirely for
    `wait <= 0.5`. Whatever is left at that moment is audio the device is
-   *still playing*, and what follows the break is `_advance_or_end()`, which
+   _still playing_, and what follows the break is `_advance_or_end()`, which
    hands the device a new URI - cutting the current track off mid-note. The
    0.5 looks like a "close enough" guard but is a straight subtraction from
    every track's tail.
@@ -43,7 +43,7 @@ to the wrong number, and then cut off early anyway.
 - `_probe_source()` (core/streamer.py) now also reads the container's
   `Duration: HH:MM:SS.ff` line - hundredths of a second, measured off the
   file itself - into `SourceInfo.duration`, carried on `OutputFormat.
-  source_duration` through every tier including the fallbacks (how long the
+source_duration` through every tier including the fallbacks (how long the
   audio is doesn't depend on which encoder handles it). No extra work: that
   probe already runs for every dispatch to pick the output format.
 - `_playback_duration()` prefers the measured length, falling back to the

@@ -1102,7 +1102,7 @@ export default {
     deviceKeysCopy: 'Copiar clave',
     deviceKeysShownTitle: 'Clave para {name}',
     deviceKeysOnce:
-      'Solo se muestra ahora. Introdúcela en la aplicación de escritorio, en Cuenta > Servidor de Beacon; si la pierdes, crea otra.',
+      'Solo se muestra ahora. Introdúcela en la aplicación de escritorio, en Conexiones > Servidor de Beacon; si la pierdes, crea otra.',
     deviceKeysOnceApp:
       'Solo se muestra ahora. Introdúcela en tu aplicación; si la pierdes, crea otra.',
     deviceKeysEmpty: 'Todavía no hay ninguna app ni dispositivo conectado.',
@@ -1140,7 +1140,8 @@ export default {
     tabGeneral: 'General',
     tabServices: 'Servicios',
     servicesTitle: 'Servicios en línea',
-    tabAccount: 'Cuenta y dispositivos',
+    tabConnections: 'Conexiones',
+    profilesTitle: 'Tus perfiles',
     tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
     logLevelHint:
@@ -1167,7 +1168,6 @@ export default {
     lyricsProvidersTitle: 'Proveedores de letras',
     lyricsProvidersHint:
       'Las letras guardadas en el propio archivo se intentan siempre primero y nunca salen de tu servidor. Todos los proveedores de abajo están activados por defecto - desmarca aquellos a los que prefieras que Beacon no envíe el título y el artista de una canción.',
-    lyricsProviders: 'Proveedores externos',
     lyricsProvidersEmptyHint:
       'Ningún proveedor seleccionado - solo se muestran las letras guardadas en el propio archivo.',
     lyricsProvidersActiveHint:
@@ -1570,10 +1570,10 @@ export default {
     ownServer:
       'No están en esta lista: tu servidor multimedia (Navidrome, Jellyfin, Plex), tus altavoces y el mando del teléfono. Son tuyos, y Beacon habla con ellos directamente. Tu servidor Beacon guarda un registro de qué escuchas y cuándo para la página de estadísticas. Los administradores de tu servidor multimedia pueden verlo.',
     optOut: {
-      lyrics: 'Se puede desactivar en Letras',
-      recommendations: 'Se puede desactivar en Recomendaciones',
-      recommendationsPartial: 'Parcialmente desactivable en Recomendaciones',
-      fanart: 'Se puede desactivar en Ajustes',
+      lyrics: 'Se puede desactivar en Ajustes > Servicios',
+      recommendations: 'Se puede desactivar en Ajustes > Servicios',
+      recommendationsPartial: 'Se puede desactivar en parte en Ajustes > Servicios',
+      fanart: 'Se puede desactivar en Ajustes > Servicios',
     },
     disabled: 'Desactivado por ahora, no se contacta',
     services: {

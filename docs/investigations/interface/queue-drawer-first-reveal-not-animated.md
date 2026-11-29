@@ -17,8 +17,8 @@ entrance for that one case.
 Vue's `applyTranslation()` in `@vue/runtime-dom` has no guard against an
 element that is still mid-enter when the list re-renders: `.queue-move-move`
 lands on top of `.queue-move-enter-*` and the two fight over `transform`.
-Unfixed as of the current beta. Everything below is about *what triggers a
-second render* in this component, since that is the half we can influence.
+Unfixed as of the current beta. Everything below is about _what triggers a
+second render_ in this component, since that is the half we can influence.
 
 ## What was measured on 2026-09-07
 

@@ -375,7 +375,6 @@ Not heard yet; a blind A/B round on a few of the twelve would confirm it.
 
 Ideas for later, none of them a fault.
 
-
 Decided against for now: **both songs meeting halfway** (the listener's
 idea - stretching only the outgoing song was for hiding WSOLA's grain on
 a song fading out; halfway, 8 % apart would cost each song 4 %). After

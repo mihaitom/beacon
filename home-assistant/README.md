@@ -81,7 +81,7 @@ computer`: a server has no computer of its own to play on.
 
 ## 1. Create a key in Beacon
 
-In Beacon, open **Settings > Account & devices > Apps and devices**, in the desktop
+In Beacon, open **Settings > Connections > Apps and devices**, in the desktop
 app or in a browser on the server, signed in with the account Home
 Assistant should steer.
 

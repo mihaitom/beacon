@@ -68,7 +68,7 @@ So the end state matches Plex rather than v12: "add to playlist" for a song
 already in it does nothing, and an undo cannot restore a second copy. The
 removal-by-position path itself is unambiguous on 10.9 and works.
 
-A playlist that *did* hold a duplicate - written by v12, or by something
+A playlist that _did_ hold a duplicate - written by v12, or by something
 else against the same database - would be editable copy by copy on 10.9,
 since its entry ids differ. Not worth building for: the app cannot produce
 that state through 10.9.
@@ -94,8 +94,8 @@ one copy short, with a 200.
 - **Undo on a playlist without duplicates works on both bridges**, contents
   and order. Driven by hand through `create_playlist(playlistId=..., songId=[...])`
   - remove the middle track, send the complete original list back, re-list:
-  identical to the start on Jellyfin and on Plex. This is the path
-  `restorePlaylistSongs()` uses and nothing else exercised it before.
+    identical to the start on Jellyfin and on Plex. This is the path
+    `restorePlaylistSongs()` uses and nothing else exercised it before.
 - **Multi-position removal** resolves every position against one listing
   before deleting anything, on both bridges, so the order the positions
   arrive in does not matter. Verified live in both directions.
@@ -155,10 +155,10 @@ and each entry is new afterwards (its "date added" is lost).
 The three measurements a rebuild needs were taken on 2026-09-12, against both
 generations, so that part is no longer in the way:
 
-| | 10.9.11 | 12.0.0 |
-| --- | --- | --- |
-| `ids=a,b,a` in one add | collapses to one `a` | two entries for `a` |
-| order of a multi-id add | preserved | preserved |
+|                              | 10.9.11                     | 12.0.0                      |
+| ---------------------------- | --------------------------- | --------------------------- |
+| `ids=a,b,a` in one add       | collapses to one `a`        | two entries for `a`         |
+| order of a multi-id add      | preserved                   | preserved                   |
 | DELETE naming every entry id | empties it, playlist stands | empties it, playlist stands |
 
 A rebuild is therefore expressible on v12: the survivors can be re-added in
@@ -166,7 +166,7 @@ one call, in order, and the playlist can be emptied first. What stopped it is
 unchanged - it is still not atomic, and it still costs every entry's "date
 added".
 
-One wart to know about: the two `xfail(strict=True)` cases below turn *any*
+One wart to know about: the two `xfail(strict=True)` cases below turn _any_
 failure into an expected one, so they stay quiet when the reason is an
 unreachable or re-authenticating server rather than the duplicate handling
 (which is how the v12 401s were missed for a while on 2026-09-12). The rest of

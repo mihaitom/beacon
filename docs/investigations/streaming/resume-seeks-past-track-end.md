@@ -1,13 +1,13 @@
 # Resuming an old interruption seeked past the track's own end (RESOLVED 2026-08-24)
 
-**Scope, to be explicit about it:** this is a fix to the *recovery path* -
+**Scope, to be explicit about it:** this is a fix to the _recovery path_ -
 what happens after a device has already dropped and someone asks Beacon to
 pick it back up. It does not touch, and does not explain, why the device
 dropped in the first place - that's the still-open
 [Auto-advance onto a still-playing device drops the next track silently](../casting/mid-track-drop/auto-advance-onto-playing-device.md)
 entry (and the larger
 [Cast device drops mid-track](../casting/mid-track-drop/symptom-and-ruled-out-theories.md) investigation
-elsewhere in this log). Before this fix, an interruption's *recovery* was
+elsewhere in this log). Before this fix, an interruption's _recovery_ was
 silently broken on top of the interruption itself; now the recovery works,
 the interruption does not.
 
@@ -31,7 +31,7 @@ the whole chain (dispatch, SetAVTransportURI, Play) reports success while
 delivering nothing.
 
 **Fix:** `_mark_disconnected_if_not_reconnected()` now captures
-`compute_position()` (duration-clamped) *before* flipping `is_streaming`,
+`compute_position()` (duration-clamped) _before_ flipping `is_streaming`,
 then calls `clock.pause()` with it - the same freeze `/pause` already uses,
 reusing a primitive that was already correct rather than inventing a second
 notion of "stopped". `_resume_after_interruption()` now calls `clock.resume()`

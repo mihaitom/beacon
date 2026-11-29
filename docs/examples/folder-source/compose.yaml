@@ -19,4 +19,4 @@ services:
       TOKEN: change-me
       RESCAN_MINUTES: 30
     ports:
-      - "8800:8800"
+      - '8800:8800'
