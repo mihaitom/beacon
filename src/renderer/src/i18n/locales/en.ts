@@ -1141,7 +1141,7 @@ export default {
     listenbrainzUsername: 'ListenBrainz username',
     lastfmUsername: 'Last.fm username',
     lastfmUsernameHint:
-      'Your public Last.fm name. The Stats page can fill your listening year from it, and the playlist builder starts from it. No password needed.',
+      'Your public Last.fm name. The Stats page can fill in your listening history from it, and the playlist builder starts from it. No password needed.',
     listenbrainzHint:
       'Your public ListenBrainz name. It fills the "Recommended for you" shelf on Home and is offered as the default in the playlist builder. No password needed.',
     lyricsProvidersTitle: 'Lyrics providers',
@@ -1646,7 +1646,7 @@ export default {
         purpose:
           "Fetching charts, a genre's or artist's top tracks, or your own listening history, for the playlist builder on the Playlists page.",
         sends:
-          'What you asked for - a country, a genre, an artist name - and, for your own most played, the Last.fm username you entered. Nothing about your library is sent; the matching happens on your own device. To fill the listening year on the Stats page, your public listens of the past year are also read once.',
+          'What you asked for - a country, a genre, an artist name - and, for your own most played, the Last.fm username you entered. Nothing about your library is sent; the matching happens on your own device. To fill in the listening history on the Stats page, your whole public history is also read once.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -1869,11 +1869,18 @@ export default {
     periodAllTime: 'All time',
     yearTitle: 'Your listening year',
     yearEmpty: 'Your listening year starts with the next song.',
-    importRunning: 'Fetching your year from {source}, {n} so far.',
-    importAgain: 'Your year came from {source}. Fetch it again from:',
-    importChoose: 'Fill in your past year from:',
+    yearPicker: 'Year',
+    yearRecent: 'Last 12 months',
+    importRunning: 'Fetching your history from {source}, {n} so far.',
+    importAgain: 'Your history came from {source}. Fetch it again from:',
+    importChoose: 'Fill in your history from:',
     importNotFound: "{source} doesn't know this profile, or it is private. Try again:",
     importFailed: "{source} couldn't be reached. Try again:",
+    exportHint:
+      'Your whole history from ListenBrainz: download your export there and upload it here.',
+    exportOpen: 'Export on ListenBrainz',
+    exportUpload: 'Upload export',
+    exportWrong: "That wasn't a ListenBrainz export. Use the ZIP file from the export page:",
     streakRecord: 'day in a row, your record: {record} | days in a row, your record: {record}',
     less: 'Less',
     more: 'More',

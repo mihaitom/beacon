@@ -1159,7 +1159,7 @@ export default {
     listenbrainzUsername: 'Usuario de ListenBrainz',
     lastfmUsername: 'Nombre de usuario de Last.fm',
     lastfmUsernameHint:
-      'Tu nombre público de Last.fm. La página de estadísticas puede rellenar tu año de escucha con él, y el generador de listas parte de él. No hace falta contraseña.',
+      'Tu nombre público de Last.fm. La página de estadísticas puede completar tu historial de escucha con él, y el generador de listas parte de él. No hace falta contraseña.',
     listenbrainzHint:
       'Tu nombre público de ListenBrainz. Rellena la estantería «Recomendado para ti» en Inicio y se ofrece como valor predeterminado en el generador de listas. No hace falta contraseña.',
     lyricsProvidersTitle: 'Proveedores de letras',
@@ -1666,7 +1666,7 @@ export default {
         purpose:
           'Obtener listas de éxitos, el top de un género o artista, o tu propio historial de escucha, para el generador de listas en la página Listas.',
         sends:
-          'Lo que has pedido: un país, un género, un nombre de artista y, para tus más escuchadas, el usuario de Last.fm que has introducido. No se envía nada de tu biblioteca; la comparación ocurre en tu dispositivo. Para completar el año de escucha de la página de estadísticas, también se leen una vez tus escuchas públicas del último año.',
+          'Lo que has pedido: un país, un género, un nombre de artista y, para tus más escuchadas, el usuario de Last.fm que has introducido. No se envía nada de tu biblioteca; la comparación ocurre en tu dispositivo. Para completar el historial de la página de estadísticas, también se lee una vez todo tu historial público.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -1893,11 +1893,18 @@ export default {
     periodAllTime: 'Desde siempre',
     yearTitle: 'Tu año de escucha',
     yearEmpty: 'Tu año de escucha empieza con la próxima canción.',
-    importRunning: 'Obteniendo tu año desde {source}, {n} hasta ahora.',
-    importAgain: 'Tu año viene de {source}. Volver a traerlo de:',
-    importChoose: 'Completar tu último año desde:',
+    yearPicker: 'Año',
+    yearRecent: 'Últimos 12 meses',
+    importRunning: 'Obteniendo tu historial desde {source}, {n} hasta ahora.',
+    importAgain: 'Tu historial viene de {source}. Volver a traerlo de:',
+    importChoose: 'Completar tu historial desde:',
     importNotFound: '{source} no conoce este perfil o es privado. Volver a intentarlo:',
     importFailed: 'No se ha podido conectar con {source}. Volver a intentarlo:',
+    exportHint: 'Todo tu historial de ListenBrainz: descarga allí tu exportación y súbela aquí.',
+    exportOpen: 'Exportar en ListenBrainz',
+    exportUpload: 'Subir exportación',
+    exportWrong:
+      'Eso no era una exportación de ListenBrainz. Usa el archivo ZIP de la página de exportación:',
     streakRecord: 'día seguido, tu récord: {record} | días seguidos, tu récord: {record}',
     less: 'Menos',
     more: 'Más',

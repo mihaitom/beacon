@@ -409,18 +409,31 @@ def record(account: Account, listen: dict, now: float | None = None) -> bool:
     return True
 
 
-def replace_imported(account: Account, source: str, listens: list[dict]) -> int:
+def replace_imported(
+    account: Account, source: str, listens: list[dict], since: int | None = None
+) -> int:
     """Stores an import, keeping only what is older than Beacon's first own
     entry. Decided here, at the moment of writing, so that plays logged while
-    the import ran cannot be counted twice. Returns how many were kept."""
+    the import ran cannot be counted twice. Returns how many were kept.
+
+    An import covering only the time from `since` on replaces only that time:
+    fetching a year again must not throw away the whole history an earlier
+    import brought."""
     with _lock, _database() as conn:
         account_id = _account_id(conn, account)
         cutoff = conn.execute(
             "SELECT MIN(ts) FROM listens WHERE account_id = ? AND source = ?",
             (account_id, _OWN_SOURCE),
         ).fetchone()[0]
-        kept = [entry for entry in listens if cutoff is None or entry["ts"] < cutoff]
-        _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
+        kept = [
+            entry
+            for entry in listens
+            if (cutoff is None or entry["ts"] < cutoff) and (since is None or entry["ts"] >= since)
+        ]
+        if since is None:
+            _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
+        else:
+            _delete_listens(conn, account_id, "source != ? AND ts >= ?", (_OWN_SOURCE, since))
         _insert_listens(conn, account_id, ({**entry, "source": source} for entry in kept))
         _write_account_field(conn, account_id, "import_state", {"status": "done", "source": source})
         _forget_streak(conn, account_id)

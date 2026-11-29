@@ -7,9 +7,11 @@ The path avoids "log" and "track", which ad-blocker lists match on.
 """
 
 import asyncio
+import os
+import tempfile
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from core import cast_permissions, lastfm, play_history, play_history_import, server_link
@@ -20,6 +22,8 @@ from core.session import SessionState, require_authenticated_session
 router = APIRouter(prefix="/play-history", dependencies=[Depends(require_token)])
 
 _MAX_TEXT = 2000
+# A ListenBrainz export of a decade of daily listening is tens of megabytes.
+_MAX_EXPORT_BYTES = 512 * 1024 * 1024
 
 # Matches core/play_history.py's PERIOD_DAYS, plus the one window that is
 # not a number of days. Validated here so a typo comes back as a 422 naming
@@ -211,13 +215,45 @@ async def get_import(session: SessionState = Depends(require_authenticated_sessi
 async def start_import(
     req: ImportRequest, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
+    account = await _importable(session)
+    if req.source == "lastfm" and not lastfm.is_configured():
+        raise HTTPException(status_code=409, detail="No Last.fm API key configured")
+    saved = await asyncio.to_thread(play_history.import_state, account)
+    play_history_import.start(account, req.source, req.username, saved, again=req.again)
+    return play_history_import.status(account, saved)
+
+
+async def _importable(session: SessionState) -> Account:
     account = _own(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account has no play history")
     if await asyncio.to_thread(server_link.is_linked, account):
         raise HTTPException(status_code=409, detail="Paired with a server: import there")
-    if req.source == "lastfm" and not lastfm.is_configured():
-        raise HTTPException(status_code=409, detail="No Last.fm API key configured")
+    return account
+
+
+@router.post("/import/listenbrainz-export")
+async def upload_listenbrainz_export(
+    request: Request, session: SessionState = Depends(require_authenticated_session)
+) -> dict:
+    """The archive a listener downloaded from ListenBrainz, as the raw body.
+    Written to a file first: it can be larger than is worth holding in memory."""
+    account = await _importable(session)
+    if play_history_import.is_running(account):
+        raise HTTPException(status_code=409, detail="An import is already running")
+    os.makedirs(play_history._DIR, exist_ok=True)
+    handle, path = tempfile.mkstemp(dir=play_history._DIR, suffix=".zip")
+    try:
+        size = 0
+        with os.fdopen(handle, "wb") as file:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > _MAX_EXPORT_BYTES:
+                    raise HTTPException(status_code=413, detail="Larger than any export")
+                await asyncio.to_thread(file.write, chunk)
+    except BaseException:
+        os.remove(path)
+        raise
+    play_history_import.start_export(account, path)
     saved = await asyncio.to_thread(play_history.import_state, account)
-    play_history_import.start(account, req.source, req.username, saved, again=req.again)
     return play_history_import.status(account, saved)

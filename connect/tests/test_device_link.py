@@ -1038,6 +1038,11 @@ def test_import_is_refused_while_paired(client, signed_in, paired):
     assert client.get("/play-history/import").json()["paired"] is True
 
 
+def test_an_export_upload_is_refused_while_paired(client, signed_in, paired):
+    response = client.post("/play-history/import/listenbrainz-export", content=b"x")
+    assert response.status_code == 409
+
+
 # ── settings ─────────────────────────────────────────────────────────────
 
 

@@ -46,10 +46,11 @@ _TIMEOUT = 15.0
 _MAX_LIMIT = 1000
 
 # user.getRecentTracks' own maximum, how long to wait between its pages, and
-# a stop for a response that never reports its last page.
+# a stop for a response that never reports its last page: two million
+# scrobbles, more than a lifetime of listening.
 _HISTORY_PAGE = 200
 _HISTORY_PACING = 1.1
-_MAX_HISTORY_PAGES = 2000
+_MAX_HISTORY_PAGES = 10_000
 
 # How many track.search hits the similar-tracks fallback weighs. Enough to
 # contain the widely-scrobbled version of a song without pulling a page of
@@ -160,8 +161,10 @@ async def get_recent_listens(username: str, since: int, until: int, on_page) -> 
     listens: list[dict] = []
     page = 1
     while page <= _MAX_HISTORY_PAGES:
-        params = {"user": username, "limit": _HISTORY_PAGE, "page": page}
-        data = await _get("user.getRecentTracks", **params, **{"from": since, "to": until})
+        params = {"user": username, "limit": _HISTORY_PAGE, "page": page, "to": until}
+        if since > 0:
+            params["from"] = since
+        data = await _get("user.getRecentTracks", **params)
         root = data.get("recenttracks")
         listens += [listen for listen in map(_to_listen, _track_list(root)) if listen is not None]
         on_page(len(listens))

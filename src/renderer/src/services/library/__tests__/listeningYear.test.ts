@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildYear, dayBounds, playsByHour, streaks } from '../listeningYear'
+import {
+  buildCalendarYear,
+  buildYear,
+  dayBounds,
+  listenedYears,
+  playsByHour,
+  playsShown,
+  streaks,
+} from '../listeningYear'
 
 const at = (y: number, m: number, d: number, h = 12): number =>
   new Date(y, m - 1, d, h).getTime() / 1000
@@ -117,5 +125,53 @@ describe('dayBounds', () => {
   it('follows the calendar across a daylight saving change', () => {
     const { until } = dayBounds(new Date(2026, 2, 29))
     expect(until).toBe(new Date(2026, 2, 30).getTime() / 1000)
+  })
+})
+
+describe('buildCalendarYear', () => {
+  const today = new Date(2026, 10, 8, 15)
+  const shownDays = (weeks: ReturnType<typeof buildCalendarYear>) =>
+    weeks.flatMap((week) => week.days).filter((day) => day !== null)
+
+  it('runs from the first of January to the last of December', () => {
+    const days = shownDays(buildCalendarYear([], 2019, today))
+    expect(days[0]?.date).toEqual(new Date(2019, 0, 1))
+    expect(days[days.length - 1]?.date).toEqual(new Date(2019, 11, 31))
+    expect(days).toHaveLength(365)
+  })
+
+  it('leaves the days of the year before empty and names January first', () => {
+    // 1 January 2019 was a Tuesday.
+    const [first] = buildCalendarYear([], 2019, today)
+    expect(first?.days[0]).toBeNull()
+    expect(first?.month).toBe(0)
+  })
+
+  it('counts only the plays of that year', () => {
+    const plays = [at(2018, 12, 31), at(2019, 3, 4), at(2019, 3, 4), at(2020, 1, 1)]
+    const days = shownDays(buildCalendarYear(plays, 2019, today))
+    expect(days.reduce((sum, day) => sum + day.count, 0)).toBe(2)
+    expect(days.find((day) => day.count > 0)?.date).toEqual(new Date(2019, 2, 4))
+  })
+
+  it('keeps the current year as wide as a whole one, its future empty', () => {
+    const weeks = buildCalendarYear([], 2026, today)
+    const days = shownDays(weeks)
+    expect(days[days.length - 1]?.date).toEqual(new Date(2026, 10, 8))
+    expect(weeks.length).toBe(buildCalendarYear([], 2025, today).length)
+  })
+})
+
+describe('listenedYears', () => {
+  it('lists each year with a play once, newest first', () => {
+    expect(listenedYears([at(2019, 5, 1), at(2024, 1, 1), at(2019, 6, 1)])).toEqual([2024, 2019])
+  })
+})
+
+describe('playsShown', () => {
+  it('keeps the plays inside the days a calendar shows', () => {
+    const plays = [at(2018, 12, 31, 23), at(2019, 1, 1, 0), at(2019, 12, 31, 23), at(2020, 1, 1)]
+    const weeks = buildCalendarYear(plays, 2019, new Date(2026, 0, 1))
+    expect(playsShown(plays, weeks)).toEqual([at(2019, 1, 1, 0), at(2019, 12, 31, 23)])
   })
 })

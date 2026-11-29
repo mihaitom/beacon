@@ -51,6 +51,7 @@ vi.mock('@/services/connect/playHistory', () => ({
   saveMilestones: vi.fn(),
   getImportStatus: vi.fn(),
   startImport: vi.fn(),
+  uploadListenbrainzExport: vi.fn(),
 }))
 
 function summary(
@@ -1162,6 +1163,41 @@ describe('StatsView import', () => {
 
     expect(playHistory.startImport).not.toHaveBeenCalled()
     expect(offered(wrapper)).toHaveLength(1)
+  })
+})
+
+describe('StatsView export upload', () => {
+  function year(wrapper: VueWrapper) {
+    return wrapper.findComponent({ name: 'StatsYear' })
+  }
+
+  it('offers the upload even without a profile, and hands the file to connect', async () => {
+    useListenbrainzStore().username = ''
+    useLastfmStore().username = ''
+    vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
+    vi.mocked(playHistory.uploadListenbrainzExport).mockResolvedValue({
+      status: 'running',
+      source: 'listenbrainz',
+      fetched: 0,
+    })
+    const wrapper = mountView([])
+    await flushPromises()
+    expect(year(wrapper).props('canUpload')).toBe(true)
+
+    const file = new File(['zip'], 'export.zip', { type: 'application/zip' })
+    year(wrapper).vm.$emit('upload-export', file)
+    await flushPromises()
+
+    expect(playHistory.uploadListenbrainzExport).toHaveBeenCalledWith(file)
+    expect(year(wrapper).props('importStatus')).toMatchObject({ status: 'running' })
+  })
+
+  it('leaves the upload to the server while paired', async () => {
+    vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none', paired: true })
+    const wrapper = mountView([])
+    await flushPromises()
+
+    expect(year(wrapper).props('canUpload')).toBe(false)
   })
 })
 

@@ -1,6 +1,23 @@
 <template>
   <section class="stats-year__section">
-    <h2 class="section-title stats-year__heading">{{ $t('stats.yearTitle') }}</h2>
+    <div class="stats-year__head">
+      <h2 class="section-title">{{ $t('stats.yearTitle') }}</h2>
+      <!-- Same flat pill as the charts' period, see base.css. -->
+      <div v-if="hasOlderYears" class="library-filter">
+        <v-select
+          v-model="shownYear"
+          :items="yearChoices"
+          :aria-label="$t('stats.yearPicker')"
+          prepend-inner-icon="mdi-calendar-blank-outline"
+          density="compact"
+          variant="solo-filled"
+          rounded="pill"
+          flat
+          hide-details
+          class="stats-year__picker"
+        />
+      </div>
+    </div>
     <p v-if="importing" class="text-body-medium text-medium-emphasis stats-year__notice">
       <v-progress-circular indeterminate size="16" width="2" color="primary" />
       {{
@@ -44,7 +61,7 @@
             v-for="(week, index) in year"
             :key="index"
             class="stats-year__week"
-            :class="{ 'stats-year__week--older': index < olderThan }"
+            :class="{ 'stats-year__week--older': index < year.length - NARROW_WEEKS }"
           >
             <span class="stats-year__month">{{ monthName(week.month) }}</span>
             <template v-for="(day, dayIndex) in week.days" :key="dayIndex">
@@ -103,14 +120,48 @@
         {{ sourceName(option.source) }}
       </v-btn>
     </div>
+
+    <div v-if="canUpload && !importing" class="stats-year__notice stats-year__notice--export">
+      <span class="text-body-small text-medium-emphasis">{{ exportText }}</span>
+      <v-btn
+        variant="text"
+        color="primary"
+        size="small"
+        href="https://listenbrainz.org/settings/export/"
+        target="_blank"
+        rel="noopener noreferrer"
+        append-icon="mdi-open-in-new"
+      >
+        {{ $t('stats.exportOpen') }}
+      </v-btn>
+      <v-btn
+        variant="text"
+        color="primary"
+        size="small"
+        prepend-icon="mdi-upload"
+        @click="pickExport"
+      >
+        {{ $t('stats.exportUpload') }}
+      </v-btn>
+      <input
+        ref="exportFile"
+        type="file"
+        accept=".zip,application/zip"
+        class="stats-year__file"
+        @change="onExportPicked"
+      />
+    </div>
   </section>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import {
+  buildCalendarYear,
   buildYear,
+  listenedYears,
   playsByHour,
+  playsShown,
   type YearDay,
   type YearWeek,
 } from '@/services/library/listeningYear'
@@ -121,6 +172,9 @@ import StatsTips from './StatsTips.vue'
 // Weeks that still fit on a phone; the rest are hidden by a container query.
 const NARROW_WEEKS = 22
 const WEEKS = 53
+
+const RECENT = 'recent'
+type YearChoice = typeof RECENT | number
 
 const SOURCE_NAMES: Record<ImportSource, string> = {
   lastfm: 'Last.fm',
@@ -142,17 +196,42 @@ export default {
     options: { type: Array as PropType<ImportOption[]>, default: () => [] },
     /** The day whose plays the page lists, marked in the calendar. */
     selectedDay: { type: Date as PropType<Date | null>, default: null },
+    /** Whether a ListenBrainz export may be uploaded here. */
+    canUpload: { type: Boolean, default: false },
   },
-  emits: ['start-import', 'select-day'],
+  emits: ['start-import', 'select-day', 'upload-export'],
   data() {
-    return { axisHours: [0, 6, 12, 18], olderThan: WEEKS - NARROW_WEEKS }
+    return {
+      axisHours: [0, 6, 12, 18],
+      NARROW_WEEKS,
+      shownYear: RECENT as YearChoice,
+    }
   },
   computed: {
-    year(): YearWeek[] {
-      return buildYear(this.timestamps, this.today, WEEKS)
+    /** The past 53 weeks, then every calendar year with a play. A clock
+     * that ran ahead can leave plays dated later than today, never shown. */
+    yearChoices(): { title: string; value: YearChoice }[] {
+      const years = listenedYears(this.timestamps).filter(
+        (year) => year <= this.today.getFullYear(),
+      )
+      return [
+        { title: this.$t('stats.yearRecent'), value: RECENT },
+        ...years.map((year) => ({ title: String(year), value: year })),
+      ]
     },
+    /** This year alone is what the recent weeks already show. */
+    hasOlderYears(): boolean {
+      const thisYear = this.today.getFullYear()
+      return this.yearChoices.some((choice) => choice.value !== RECENT && choice.value < thisYear)
+    },
+    year(): YearWeek[] {
+      return this.shownYear === RECENT
+        ? buildYear(this.timestamps, this.today, WEEKS)
+        : buildCalendarYear(this.timestamps, this.shownYear, this.today)
+    },
+    /** The hours follow the calendar shown, not the whole history. */
     hours(): number[] {
-      return playsByHour(this.timestamps)
+      return playsByHour(playsShown(this.timestamps, this.year))
     },
     maxHour(): number {
       return Math.max(1, ...this.hours)
@@ -172,15 +251,38 @@ export default {
     importAgainText(): string {
       return this.$t('stats.importAgain', { source: this.sourceName(this.importStatus?.source) })
     },
+    exportText(): string {
+      return this.importStatus?.error === 'not_an_export'
+        ? this.$t('stats.exportWrong')
+        : this.$t('stats.exportHint')
+    },
     importOfferText(): string {
-      if (this.importStatus?.status !== 'failed') return this.$t('stats.importChoose')
+      if (this.importStatus?.status !== 'failed' || this.importStatus.error === 'not_an_export') {
+        return this.$t('stats.importChoose')
+      }
       const source = this.sourceName(this.importStatus.source)
       return this.importStatus.error === 'not_found'
         ? this.$t('stats.importNotFound', { source })
         : this.$t('stats.importFailed', { source })
     },
   },
+  watch: {
+    // Another account, or an import that replaced the history.
+    yearChoices(choices: { value: YearChoice }[]): void {
+      if (!choices.some((choice) => choice.value === this.shownYear)) this.shownYear = RECENT
+    },
+  },
   methods: {
+    pickExport(): void {
+      ;(this.$refs.exportFile as HTMLInputElement).click()
+    },
+    onExportPicked(event: Event): void {
+      const input = event.target as HTMLInputElement
+      const [file] = input.files ?? []
+      // Cleared, so the same file can be picked again after a failure.
+      input.value = ''
+      if (file) this.$emit('upload-export', file)
+    },
     sourceName(source: ImportSource | undefined): string {
       return source ? SOURCE_NAMES[source] : ''
     },
@@ -205,6 +307,8 @@ export default {
       const date = new Intl.DateTimeFormat(this.$i18n.locale, {
         day: 'numeric',
         month: 'short',
+        // Only an older year needs naming; the recent weeks speak for themselves.
+        year: this.shownYear === RECENT ? undefined : 'numeric',
       }).format(day.date)
       return day.count
         ? this.$t('stats.dayTip', { date, n: this.formatNumber(day.count) }, day.count)
@@ -215,8 +319,22 @@ export default {
 </script>
 
 <style scoped>
-.stats-year__heading {
+.stats-year__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
   margin-bottom: 16px;
+}
+
+.stats-year__picker {
+  flex: 0 1 auto;
+  min-width: 180px;
+}
+
+.stats-year__file {
+  display: none;
 }
 
 .stats-year__notice {
@@ -395,7 +513,8 @@ export default {
   white-space: nowrap;
   font-size: 0.74rem;
 }
-.stats-year__notice--again {
+.stats-year__notice--again,
+.stats-year__notice--export {
   margin-top: 10px;
   margin-bottom: 0;
 }

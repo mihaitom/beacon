@@ -1153,7 +1153,7 @@ export default {
     listenbrainzUsername: 'ListenBrainz-Benutzername',
     lastfmUsername: 'Last.fm-Benutzername',
     lastfmUsernameHint:
-      'Dein öffentlicher Last.fm-Name. Die Stats-Seite kann daraus dein Hörjahr füllen, und der Playlist-Baukasten startet damit. Kein Passwort nötig.',
+      'Dein öffentlicher Last.fm-Name. Die Stats-Seite kann daraus dein Hörprotokoll nachtragen, und der Playlist-Baukasten startet damit. Kein Passwort nötig.',
     listenbrainzHint:
       'Dein öffentlicher ListenBrainz-Name. Er füllt den Shelf „Für dich empfohlen“ auf Home und steht im Playlist-Baukasten als Vorauswahl. Kein Passwort nötig.',
     lyricsProvidersTitle: 'Songtext-Anbieter',
@@ -1661,7 +1661,7 @@ export default {
         purpose:
           'Charts, Top-Titel eines Genres oder Künstlers oder deine eigene Hörhistorie abrufen - für den Playlist-Baukasten auf der Playlists-Seite.',
         sends:
-          'Wonach du gefragt hast - ein Land, ein Genre, ein Künstlername - und bei den eigenen meistgehörten Titeln den eingegebenen Last.fm-Benutzernamen. Nichts über deine Bibliothek: der Abgleich passiert auf deinem Gerät. Für das Hörjahr auf der Statistikseite wird außerdem einmalig dein öffentliches Hörprotokoll des letzten Jahres gelesen.',
+          'Wonach du gefragt hast - ein Land, ein Genre, ein Künstlername - und bei den eigenen meistgehörten Titeln den eingegebenen Last.fm-Benutzernamen. Nichts über deine Bibliothek: der Abgleich passiert auf deinem Gerät. Für die Statistikseite wird außerdem einmalig dein ganzes öffentliches Hörprotokoll gelesen.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -1885,11 +1885,18 @@ export default {
     periodAllTime: 'Gesamte Zeit',
     yearTitle: 'Dein Hörjahr',
     yearEmpty: 'Dein Hörjahr beginnt mit dem nächsten Song.',
-    importRunning: 'Hörjahr wird von {source} geholt, {n} bisher.',
-    importAgain: 'Dein Jahr stammt von {source}. Neu holen von:',
-    importChoose: 'Dein letztes Jahr nachtragen von:',
+    yearPicker: 'Jahr',
+    yearRecent: 'Letzte 12 Monate',
+    importRunning: 'Hörprotokoll wird von {source} geholt, {n} bisher.',
+    importAgain: 'Dein Hörprotokoll stammt von {source}. Neu holen von:',
+    importChoose: 'Dein Hörprotokoll nachtragen von:',
     importNotFound: '{source} kennt dieses Profil nicht, oder es ist privat. Nochmal versuchen:',
     importFailed: '{source} war gerade nicht erreichbar. Nochmal versuchen:',
+    exportHint:
+      'Dein ganzes Hörprotokoll von ListenBrainz: Export dort herunterladen und hier hochladen.',
+    exportOpen: 'Export bei ListenBrainz',
+    exportUpload: 'Export hochladen',
+    exportWrong: 'Das war kein ListenBrainz-Export. Nimm die ZIP-Datei von der Export-Seite:',
     streakRecord: 'Tag in Serie, dein Rekord: {record} | Tage in Serie, dein Rekord: {record}',
     less: 'Weniger',
     more: 'Mehr',

@@ -73,7 +73,9 @@
           :import-status="isOwnView ? importStatus : null"
           :options="offeredImports"
           :selected-day="selectedDay"
+          :can-upload="canUploadExport"
           @start-import="beginImport"
+          @upload-export="uploadExport"
           @select-day="selectedDay = $event"
         />
 
@@ -146,6 +148,7 @@ import {
   getPlayHistorySummary,
   saveMilestones,
   startImport,
+  uploadListenbrainzExport,
   type PlayHistoryCharts,
   type PlayHistoryPlays,
   type PlayHistoryImportStatus,
@@ -636,6 +639,9 @@ export default {
         listenbrainzName: useListenbrainzStore().username,
       })
     },
+    canUploadExport(): boolean {
+      return this.isOwnView && !!this.importStatus && !this.importStatus.paired
+    },
     offeredImports(): ImportOption[] {
       // While paired the server's log is the one shown, so it imports there.
       if (!this.isOwnView || !this.importStatus || this.importStatus.paired) return []
@@ -854,6 +860,15 @@ export default {
         if (this.importStatus.status === 'running') this.pollImport()
       } catch {
         // connect refused it (no key any more): the offer stays as it was.
+      }
+    },
+    async uploadExport(file: File): Promise<void> {
+      try {
+        this.importStatus = await uploadListenbrainzExport(file)
+        if (this.importStatus.status === 'running') this.pollImport()
+      } catch {
+        // Refused (an import already running) or connect away: what is shown
+        // stays, and the next poll or visit says how things stand.
       }
     },
     pollImport(): void {

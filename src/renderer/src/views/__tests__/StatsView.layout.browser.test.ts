@@ -24,6 +24,7 @@ vi.mock('@/services/connect/playHistory', () => ({
   saveMilestones: vi.fn().mockResolvedValue({}),
   getImportStatus: vi.fn().mockResolvedValue({ status: 'done' }),
   startImport: vi.fn(),
+  uploadListenbrainzExport: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })

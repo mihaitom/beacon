@@ -68,7 +68,7 @@ export interface PlayHistoryImportStatus {
   status: 'none' | 'running' | 'done' | 'failed'
   source?: ImportSource
   fetched?: number
-  error?: 'not_found' | 'unavailable'
+  error?: 'not_found' | 'unavailable' | 'not_an_export'
   /** This desktop is paired with a server, and imports belong there. */
   paired?: boolean
 }
@@ -136,5 +136,14 @@ export function startImport(
   return fetchConnect<PlayHistoryImportStatus>('/play-history/import', {
     method: 'POST',
     body: { source, username, again },
+  })
+}
+
+/** The archive a listener downloaded from ListenBrainz's export page: their
+ * whole history, read on connect in the background like any import. */
+export function uploadListenbrainzExport(file: Blob): Promise<PlayHistoryImportStatus> {
+  return fetchConnect<PlayHistoryImportStatus>('/play-history/import/listenbrainz-export', {
+    method: 'POST',
+    file,
   })
 }

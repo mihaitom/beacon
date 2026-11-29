@@ -22,3 +22,13 @@ Because Navidrome keeps a smart playlist's rules only in its own API, not in the
 ## Why are the rules of some smart playlists read-only?
 
 They come from an `.nsp` file in your library. Navidrome reads that file again at the next library scan and would overwrite whatever was changed in Beacon, so the editor shows those rules without letting them be changed. Edit the file instead.
+
+## How do I get my whole listening history onto the Stats page?
+
+From Last.fm, Beacon reads the whole public history of the name set up in Settings by itself. A long one takes a while: Last.fm hands out 200 scrobbles at a time, so 100,000 take around a quarter of an hour. The Stats page shows how far it has got.
+
+From ListenBrainz, a name brings in only the past year. ListenBrainz asks apps not to read a whole history that way and offers an export instead: open the export page on ListenBrainz (the Stats page links to it), request an export, download the ZIP file once it is ready, and upload it under the listening year on the Stats page. A history ListenBrainz imported from Last.fm for you comes along in that export.
+
+Whichever comes in last replaces the imported history, except for the plays Beacon recorded itself, which always stay. Fetching the past year again by ListenBrainz name only replaces that year and keeps everything older.
+
+While a desktop app is connected to a server, importing happens on the server, see [Desktop app and Beacon server](../guides/desktop-and-server.md).

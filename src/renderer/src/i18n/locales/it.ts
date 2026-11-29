@@ -1151,7 +1151,7 @@ export default {
     listenbrainzUsername: 'Nome utente ListenBrainz',
     lastfmUsername: 'Nome utente Last.fm',
     lastfmUsernameHint:
-      'Il tuo nome pubblico su Last.fm. La pagina Statistiche può riempire il tuo anno di ascolti con questo nome, e il generatore di playlist parte da lì. Nessuna password richiesta.',
+      'Il tuo nome pubblico su Last.fm. La pagina Statistiche può completare la tua cronologia di ascolti con questo nome, e il generatore di playlist parte da lì. Nessuna password richiesta.',
     listenbrainzHint:
       'Il tuo nome pubblico su ListenBrainz. Riempie la sezione «Consigliati per te» nella Home e viene proposto come predefinito nel generatore di playlist. Nessuna password richiesta.',
     lyricsProvidersTitle: 'Provider di testi',
@@ -1660,7 +1660,7 @@ export default {
         purpose:
           'Recuperare classifiche, i top brani di un genere o di un artista, o la tua cronologia di ascolto, per il generatore di playlist nella pagina Playlist.',
         sends:
-          "Quello che hai chiesto - un paese, un genere, il nome di un artista - e, per i tuoi più ascoltati, il nome utente Last.fm inserito. Nulla della tua libreria viene inviato: il confronto avviene sul tuo dispositivo. Per completare l'anno di ascolti nella pagina delle statistiche, i tuoi ascolti pubblici dell'ultimo anno vengono anche letti una volta.",
+          'Quello che hai chiesto - un paese, un genere, il nome di un artista - e, per i tuoi più ascoltati, il nome utente Last.fm inserito. Nulla della tua libreria viene inviato: il confronto avviene sul tuo dispositivo. Per completare la cronologia nella pagina delle statistiche, tutta la tua cronologia pubblica viene anche letta una volta.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -1883,11 +1883,19 @@ export default {
     periodAllTime: 'Sempre',
     yearTitle: 'Il tuo anno di ascolti',
     yearEmpty: 'Il tuo anno di ascolti inizia con il prossimo brano.',
-    importRunning: 'Recupero del tuo anno da {source}, {n} finora.',
-    importAgain: 'Il tuo anno viene da {source}. Recuperalo di nuovo da:',
-    importChoose: "Completa l'ultimo anno da:",
+    yearPicker: 'Anno',
+    yearRecent: 'Ultimi 12 mesi',
+    importRunning: 'Recupero della tua cronologia da {source}, {n} finora.',
+    importAgain: 'La tua cronologia viene da {source}. Recuperala di nuovo da:',
+    importChoose: 'Completa la tua cronologia da:',
     importNotFound: '{source} non conosce questo profilo, oppure è privato. Riprova:',
     importFailed: 'Impossibile raggiungere {source}. Riprova:',
+    exportHint:
+      'Tutta la tua cronologia di ListenBrainz: scarica lì la tua esportazione e caricala qui.',
+    exportOpen: 'Esporta su ListenBrainz',
+    exportUpload: 'Carica esportazione',
+    exportWrong:
+      "Non era un'esportazione di ListenBrainz. Usa il file ZIP della pagina di esportazione:",
     streakRecord:
       'giorno di fila, il tuo record: {record} | giorni di fila, il tuo record: {record}',
     less: 'Meno',
