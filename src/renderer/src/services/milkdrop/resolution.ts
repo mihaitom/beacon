@@ -3,9 +3,10 @@ import type { MilkdropVisualizer } from 'butterchurn'
 /** Draws a preset in fewer pixels while the GPU cannot keep up, and in
  * more again once it can. Measured with the GPU's own clock where WebGL
  * offers one (EXT_disjoint_timer_query_webgl2: Chromium, so the desktop
- * app); elsewhere only by frames arriving late, which says when to come
- * down but never how much room there is - there the picture stays down
- * until the next preset. */
+ * app); elsewhere (Firefox, Safari) only by frames arriving late, which
+ * says when to come down but never how much room there is - there the
+ * scale feels its way up after a while of frames on time, and stays below
+ * the first step up that made them late. */
 
 // Of a frame's 16.7 ms at 60 steps a second: above this the GPU is near
 // its end (the rest of the page and the compositor need it too), below
@@ -29,11 +30,18 @@ const SAMPLES = 60
 const OVERLOAD = 2
 const QUICK_SAMPLES = 5
 
+// Without the GPU's clock: on-time frames for this long before a step up.
+// Long enough that a step that turns out too much (and the stutter until
+// it is taken back) comes rarely, short enough that a preset of a minute
+// or two still reaches full size from the demanding start.
+const PROBE_AFTER_MS = 8000
+
 const STEP_DOWN = 0.8
 const STEP_UP = 1.15
 export const MIN_SCALE = 0.35
 /** Where a preset marked demanding starts: a quarter of the pixels. One
- * that a card can afford climbs back to full size within seconds. */
+ * that a card can afford climbs back to full size - within seconds with
+ * the GPU's clock, in steps of PROBE_AFTER_MS without it. */
 export const DEMANDING_SCALE = 0.5
 
 function median(values: number[]): number {
@@ -65,6 +73,12 @@ export class RenderScale {
   private gpuMs: number[] = []
   private frameMs: number[] = []
   private lastFrameAt: number | null = null
+  /** Without the GPU's clock: how long frames have been on time since the
+   * last change, the scale a step up made too slow (it is not tried again
+   * for this preset), and whether the last change was such a step. */
+  private onTimeMs = 0
+  private ceiling = 1
+  private probing = false
 
   constructor(visualizer: MilkdropVisualizer) {
     this.gl = (visualizer as unknown as RendererInternals).renderer?.gl ?? null
@@ -117,6 +131,9 @@ export class RenderScale {
     this.overloaded = false
     this.gpuMs = []
     this.frameMs = []
+    this.onTimeMs = 0
+    this.ceiling = 1
+    this.probing = false
     let next = this.scale
     if (demanding) next = Math.min(this.scale, DEMANDING_SCALE)
     else if (!this.timer) next = 1
@@ -141,10 +158,18 @@ export class RenderScale {
       next = this.scale * STEP_DOWN
     } else if (this.timer && took < FAST_GPU_MS) {
       next = this.scale * STEP_UP
+    } else if (!this.timer) {
+      this.onTimeMs += samples.reduce((sum, ms) => sum + ms, 0)
+      if (this.onTimeMs >= PROBE_AFTER_MS) next = this.scale * STEP_UP
     }
     this.gpuMs = []
     this.frameMs = []
-    next = Math.min(1, Math.max(MIN_SCALE, next))
+    next = Math.min(this.ceiling, 1, Math.max(MIN_SCALE, next))
+    if (!this.timer) {
+      if (next < this.scale && this.probing) this.ceiling = next
+      if (next !== this.scale) this.onTimeMs = 0
+      this.probing = next > this.scale
+    }
     if (next === this.scale) return null
     this.scale = next
     return next

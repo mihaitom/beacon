@@ -12,7 +12,7 @@ On a server image, from Home Assistant 2026.9.3:
 - Set up by hand against a server address, and from the mDNS discovery of a
   server (through nginx on `WEB_PORT`).
 - An entry made with the old integration key went through the repair and kept
-  its entity ids.
+  its entity ids. (The repair is gone with the key; see the reauth below.)
 - Starting a playlist on a server speaker from Home Assistant, after picking
   the speaker while idle; with cast permissions open to admins only.
 - `/device-link/` through nginx: the first `/player/events` line arrives at
@@ -40,6 +40,11 @@ On a server and on the desktop app, with a key that has "Steer playback" and
   watch: its queue has to match connect's, not snap back.
 - The same with transitions (mix) on: shuffle has to keep the song the mix
   has already lined up next.
+- Repeat with no window open, transitions off, on every speaker type
+  (connect repeats by itself since #107): `repeat all` past the last song,
+  `repeat one` at the end of a song. The replay hands the speaker the same
+  URL it is already playing, so watch for one that answers that with
+  silence.
 - A speaker another listener holds: `devices` and `play_*` with `devices`
   answer 409 `device_in_use` on both players, and that listener keeps
   playing. On the desktop no takeover dialog may appear.
@@ -55,6 +60,11 @@ On a server and on the desktop app, with a key that has "Steer playback" and
 
 In Home Assistant:
 
+- An entry still on the retired Home automation key (set up with
+  integration 0.2) goes into reauth on start, not into an error; the
+  reauth with a device key keeps its entity ids, and the 0.2 repair issue
+  is gone afterwards. Entering the old key again answers with the
+  `old_key` message.
 - A fresh setup from the mDNS discovery of the desktop app.
 - On a server no `This computer` in the speaker select (needs an image with
   `/me`'s `player` field).

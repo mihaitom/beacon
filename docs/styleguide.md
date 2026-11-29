@@ -132,6 +132,13 @@ its milestone moments (disc, tape reel, cassette) are objects, not interface. Vi
 colours on every theme, and only the grooves' markings use the accent. The
 full records on the shelf below it are objects too, in the metal of their tier.
 
+The mood and theme tiles on Home (`MixTiles.vue`) are the other: each keeps two
+hues of its own on every theme, because the colour names the mood rather than
+marking anything in the interface. They tint the surface and the mood's
+symbol; the label stays the theme's text colour, so it reads on light and
+dark themes alike. They move only for a reason - hover, a mix loading, and
+the bars of the mood that is playing, which stop while it is paused.
+
 ## Type
 
 | Class            | Face                                      | Where                                                |
@@ -248,21 +255,38 @@ than the same heading at a smaller size.
 ### Settings tabs
 
 The Settings page groups its sections into tabs (`views/SettingsView.vue`):
-Account (with About), Appearance, Playback (with Lyrics providers), Library,
-Casting and Advanced. Casting and Advanced are the conditional tabs - Casting is the
-web/Docker admin's alone, and Advanced holds the installation-wide settings
-and housekeeping (log level, API keys, AirPlay pairings, clearing this
-device's cache), so on the shared web/Docker build it is a server
-administrator's. The desktop app runs a single-user backend of its own and
-always shows it, whatever the media account's admin flag says. Every panel
-stays mounted (`eager` on the `v-tabs-window-item`), because each section
-loads its own state when created and unmounting it on a switch would
-re-fetch that on every visit and lose a half-filled form.
+General (account, language, appearance), Playback, Casting, Library,
+Services (what Beacon looks up outside, and the keys and names it needs),
+Connections (the Beacon server, apps and devices), System and About Beacon. A tab is named after what its
+settings are about, never after who may change them: there is no
+"Advanced" tab to collect whatever is left over. The tab is part of the
+address (`/settings/casting`), so a link or a help page can open the right
+one; without one, Settings opens on General, or on About while it has an
+update notice nobody has seen.
 
-The Advanced tab is what keeps setup out of everyone else's way; there is no
-separate "show advanced features" switch. A section with nothing to show for
-this account hides itself (the log level does, for a non-admin) rather than
-rendering an empty panel.
+What only an administrator may change sits in the tab it belongs to and
+keeps itself out of everyone else's way, and a tab left with nothing in it
+for this account is not offered (Library, for a Navidrome account that may
+neither scan nor set up external sources):
+a section with nothing to show for this account hides itself (the log
+level, the casting permissions) or is left out by the page (the API keys
+and AudioMuse, `managesInstallation` in the auth store). On the desktop
+app, which runs a single-user backend of its own, that is always shown,
+whatever the media account's admin flag says. There is no separate "show
+advanced features" switch. Every panel stays mounted (`eager` on the
+`v-tabs-window-item`), because each section loads its own state when
+created and unmounting it on a switch would re-fetch that on every visit
+and lose a half-filled form.
+
+In the phone shell there is no tab bar: eight tabs in a strip show two and a
+half of them, cut off mid-word, and say nothing about what else there is.
+`/settings` is a list of the tabs instead, grouped the way a phone's own
+settings are (how Beacon plays; what it reaches outside; the app itself),
+each row with its icon in the cast sheet's small tile. A row opens the tab
+as a page (`/settings/casting`) under the same "Settings" title with a back
+chevron; the sections name what is on it. The list marks About with the
+update dot rather than jumping there, since a phone has no tab bar to show
+where it went.
 
 Where the page itself is at least 880px wide (200px tab column, 40px gap,
 the narrow layout's 640px), the bar becomes a vertical, sticky column on the
@@ -549,7 +573,8 @@ on a panel's 2% fill at the tile radius, two rows of as many as fit across.
 The whole tile plays; the name still opens the album. Its most played songs
 are `SongCard` with `row` - the album row's geometry with a rank in front and
 the play count behind - five to a column, two columns once the section is
-760px wide and a third from 1500px, where two only stretched each line.
+760px wide, a third from 1500px and a fourth from 2600px (an ultrawide;
+a 2560px monitor stays at three), where fewer only stretched each line.
 Ranked down the first column and on into the next. A song table there
 brought column headings and sorting to a list that is only ever read.
 

@@ -43,6 +43,17 @@ describe('QueueRow', () => {
     expect(other.get('.queue-row__index').text()).toBe('1')
   })
 
+  it('marks the playing song as repeating while repeat-one is on', async () => {
+    const current = mountRow(1)
+    const other = mountRow(0)
+    usePlaybackStore().repeatMode = 'one'
+    await current.vm.$nextTick()
+
+    expect(current.find('.mdi-repeat-once').exists()).toBe(true)
+    expect(current.find('.mdi-volume-high').exists()).toBe(false)
+    expect(other.find('.mdi-repeat-once').exists()).toBe(false)
+  })
+
   // The queue survives a radio station now, so its position is still worth
   // marking while one plays — but nothing in that row is audible, and a
   // speaker icon there would say otherwise.

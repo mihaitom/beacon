@@ -16,17 +16,6 @@
           {{ $t('settings.logout') }}
         </v-btn>
       </div>
-
-      <div class="setting">
-        <v-select
-          v-model="locale"
-          :items="localeOptions"
-          :label="$t('settings.language')"
-          variant="solo-filled"
-          hide-details
-          @update:model-value="onLocaleChange"
-        />
-      </div>
     </div>
   </section>
 </template>
@@ -36,10 +25,8 @@ import { useAuthStore } from '@/stores/auth'
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
-import { getLocale, type SupportedLocale } from '@/i18n'
-import { setLocale } from '@/services/localeSetting'
 /**
- * Who is signed in, where, and in which language. The badge echoes
+ * Who is signed in, and where. The badge echoes
  * ServerLoginView's lit server mark - the same signal that confirmed which
  * server you signed into now confirms who you are on it.
  */
@@ -50,7 +37,6 @@ export default {
     return {
       serverUrl: '',
       username: '',
-      locale: getLocale(),
     }
   },
   created() {
@@ -61,20 +47,8 @@ export default {
     authStore() {
       return useAuthStore()
     },
-    localeOptions() {
-      return [
-        { title: 'Deutsch', value: 'de' },
-        { title: 'English', value: 'en' },
-        { title: 'Español', value: 'es' },
-        { title: 'Français', value: 'fr' },
-        { title: 'Italiano', value: 'it' },
-      ]
-    },
   },
   methods: {
-    onLocaleChange(value: SupportedLocale) {
-      setLocale(value)
-    },
     async logout() {
       await this.authStore.logout()
       this.$router.push('/login')

@@ -217,6 +217,10 @@
             @dragend="onDragEnd"
             @menu="openMenu"
           />
+          <div v-if="repeatsFromStart" key="repeats-from-start" class="queue-repeat-note">
+            <v-icon icon="mdi-repeat" size="16" />
+            <span class="text-body-small">{{ $t('queue.repeatsFromStart') }}</span>
+          </div>
         </transition-group>
 
         <v-virtual-scroll
@@ -241,6 +245,11 @@
             />
           </template>
         </v-virtual-scroll>
+        <!-- No slot after the last virtual row: below the list instead. -->
+        <div v-if="virtualizeQueue && repeatsFromStart" class="queue-repeat-note">
+          <v-icon icon="mdi-repeat" size="16" />
+          <span class="text-body-small">{{ $t('queue.repeatsFromStart') }}</span>
+        </div>
       </template>
 
       <empty-state
@@ -292,6 +301,14 @@
           <template #prepend><v-icon icon="mdi-radio-tower" size="small" /></template>
           <v-list-item-title>{{ $t('library.songRadio') }}</v-list-item-title>
         </v-list-item>
+        <v-list-item v-if="audiomuse.available" @click="menuDiscoveryRadio">
+          <template #prepend><v-icon icon="mdi-compass-outline" size="small" /></template>
+          <v-list-item-title>{{ $t('library.discoveryRadio') }}</v-list-item-title>
+        </v-list-item>
+        <v-list-item v-if="canPathTo(menuSong)" @click="menuPathTo">
+          <template #prepend><v-icon icon="mdi-map-marker-path" size="small" /></template>
+          <v-list-item-title>{{ $t('library.pathTo') }}</v-list-item-title>
+        </v-list-item>
 
         <context-menu-section :label="$t('library.menuLibrary')" />
         <rating-item v-if="menuSong" :item="menuSong" />
@@ -341,6 +358,8 @@ import AddToPlaylistSubmenu from '@/components/library/AddToPlaylistSubmenu.vue'
 import RatingItem from '@/components/library/RatingItem.vue'
 import CreatePlaylistDialog from '@/components/library/CreatePlaylistDialog.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useAudioMuseStore } from '@/stores/audiomuse'
+import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import {
   canSaveServerQueue,
   loadServerQueue,
@@ -531,6 +550,9 @@ export default {
     playbackStore() {
       return usePlaybackStore()
     },
+    repeatsFromStart(): boolean {
+      return this.playbackStore.repeatMode === 'all' && !this.playbackStore.radioStation
+    },
     drawersStore() {
       return useDrawersStore()
     },
@@ -539,6 +561,9 @@ export default {
     },
     authStore() {
       return useAuthStore()
+    },
+    audiomuse() {
+      return useAudioMuseStore()
     },
     virtualizeQueue(): boolean {
       return this.playbackStore.queue.length > QUEUE_VIRTUALIZE_THRESHOLD
@@ -861,6 +886,7 @@ export default {
     openMenu(index: number, event: MouseEvent) {
       this.menuSong = this.playbackStore.queue[index] ?? null
       ;(this.$refs.menu as { open: (event: MouseEvent) => void } | undefined)?.open(event)
+      void this.audiomuse.ensure()
       // Loaded now, so the playlist submenu has them by the time it opens
       // (see SongRow.vue's openMenu).
       if (this.libraryStore.playlists.length === 0) void this.libraryStore.fetchPlaylists()
@@ -892,6 +918,13 @@ export default {
         })
         console.error('[song-radio]', error)
       }
+    },
+    canPathTo,
+    menuPathTo() {
+      if (this.menuSong) void playPathTo(this.menuSong)
+    },
+    menuDiscoveryRadio() {
+      if (this.menuSong) void playDiscoveryRadio(this.menuSong)
     },
     menuCreatePlaylist() {
       if (!this.menuSong) return
@@ -1006,6 +1039,16 @@ export default {
 .queue-virtual-scroll {
   flex: 1;
   min-height: 0;
+}
+
+/* Under repeat-all: where the queue goes after its last song. */
+.queue-repeat-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 16px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .queue-scroll {

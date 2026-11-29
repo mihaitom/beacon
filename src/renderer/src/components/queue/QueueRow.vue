@@ -22,7 +22,14 @@
        - stands while a radio station plays over the top of it, but a
        - speaker icon there would be claiming this song is what you are
        - hearing. -->
-      <v-icon v-if="audible" icon="mdi-volume-high" size="14" color="primary" />
+      <v-icon
+        v-if="audible && repeatingOne"
+        icon="mdi-repeat-once"
+        :title="$t('player.repeatOne')"
+        size="16"
+        color="primary"
+      />
+      <v-icon v-else-if="audible" icon="mdi-volume-high" size="14" color="primary" />
       <!-- A song the mix has settled on stays put - see the playback
          - store's lockedNextIndex. -->
       <v-icon
@@ -143,6 +150,9 @@ export default {
      * discarding it (see the playback store's currentSong). */
     audible() {
       return this.isCurrent && this.playbackStore.radioStation == null
+    },
+    repeatingOne(): boolean {
+      return this.playbackStore.repeatMode === 'one'
     },
     wishedBy(): string | null {
       return usePartyStore().requestAt(this.index)?.guestName ?? null

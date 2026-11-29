@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import { useConnectStore } from '../connect'
+import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
+import type { SubsonicClient } from '@/services/subsonic/client'
 import { getAudioEngine } from '@/services/audioEngine'
 import { makeSong, makeStatus } from './fixtures'
 
@@ -11,6 +13,10 @@ vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
 vi.mock('@/services/mediaSession', () => ({
   initMediaSession: vi.fn(),
   reassertActionHandlers: vi.fn(),
+}))
+vi.mock('@/services/connect/playHistory', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/connect/playHistory')>()),
+  recordListen: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@/services/connect/radioMetadata', () => ({
   startRadioMetadataWatch: vi.fn(),
@@ -74,5 +80,30 @@ describe('the connect status subscription', () => {
 
     expect(playback.localPosition).toBe(42)
     expect(playback.isPlaying).toBe(true)
+  })
+
+  it('counts a song connect started over by itself as another listen', async () => {
+    // Under repeat-one connect replays the song with no word from the app:
+    // the same id again, and only song_starts says it is a new play.
+    mount(AppLike)
+    const playback = usePlaybackStore()
+    const connect = useConnectStore()
+    const scrobble = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      scrobble,
+    } as unknown as SubsonicClient)
+    playback.setQueue([makeSong('a', { duration: 300 })], 0)
+    const tick = (songStarts: number, elapsed: number) => {
+      connect.status = { ...castingStatus(0, elapsed), song_starts: songStarts }
+    }
+
+    tick(7, 200)
+    tick(7, 210)
+    await Promise.resolve()
+    expect(scrobble.mock.calls.filter(([, submission]) => submission)).toHaveLength(1)
+
+    tick(8, 220)
+    await Promise.resolve()
+    expect(scrobble.mock.calls.filter(([, submission]) => submission)).toHaveLength(2)
   })
 })

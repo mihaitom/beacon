@@ -110,6 +110,16 @@
               >
                 {{ $t('library.songRadio') }}
               </v-btn>
+              <v-btn
+                v-if="canStartDiscovery"
+                prepend-icon="mdi-compass-outline"
+                rounded="pill"
+                color="primary"
+                :loading="discoveryLoading"
+                @click="$emit('discovery-radio')"
+              >
+                {{ $t('library.discoveryRadio') }}
+              </v-btn>
             </div>
           </div>
         </div>
@@ -196,8 +206,11 @@ export default {
     // the button or doesn't.
     canStartRadio: { type: Boolean, default: false },
     radioLoading: { type: Boolean, default: false },
+    // Same division of labour for Discovery Radio, which needs AudioMuse.
+    canStartDiscovery: { type: Boolean, default: false },
+    discoveryLoading: { type: Boolean, default: false },
   },
-  emits: ['play', 'song-radio'],
+  emits: ['play', 'song-radio', 'discovery-radio'],
   data() {
     return {
       backdrop: createBackdropLayers(),

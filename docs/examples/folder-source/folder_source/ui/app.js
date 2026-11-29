@@ -28,16 +28,17 @@ const ICONS = {
   queue: '<path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm16-1v-3h-2v3h-3v2h3v3h2v-3h3v-2z"/>',
   album:
     '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9m0-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/>',
-  artist: '<path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8m0 10c4.42 0 8 1.79 8 4v2H4v-2c0-2.21 3.58-4 8-4"/>',
+  artist:
+    '<path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8m0 10c4.42 0 8 1.79 8 4v2H4v-2c0-2.21 3.58-4 8-4"/>',
   // Material Design Icons' folder-outline and folder-open, as Beacon has them.
-  folder: '<path d="M20 18H4V8h16m0-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"/>',
+  folder:
+    '<path d="M20 18H4V8h16m0-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"/>',
   folderOpen:
     '<path d="M19 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 2h7a2 2 0 0 1 2 2H4v10l2.14-8h17.07l-2.28 8.5c-.23.87-1.01 1.5-1.93 1.5"/>',
 }
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`
 
-const esc = (text) =>
-  String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 async function api(path, options) {
   const response = await fetch(`api/${path}`, options)
@@ -152,7 +153,10 @@ const artistAlbums = (name) => state.albums.filter((a) => (a.artist || 'Unknown 
 async function playArtist(name, mode) {
   const albums = artistAlbums(name).sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
   const rows = (await Promise.all(albums.map((a) => albumRows(a.id)))).flatMap((a) => a.tracks)
-  await playRows(rows, { mode, label: mode === 'now' ? `Playing ${name}` : playedLabel(name, mode) })
+  await playRows(rows, {
+    mode,
+    label: mode === 'now' ? `Playing ${name}` : playedLabel(name, mode),
+  })
 }
 
 async function albumRows(albumId) {
@@ -392,7 +396,10 @@ const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
 
 /** The same as the server's letter(): "Ärzte" under A, digits under #. */
 function letterOf(text) {
-  const first = String(text || '').normalize('NFD').charAt(0).toUpperCase()
+  const first = String(text || '')
+    .normalize('NFD')
+    .charAt(0)
+    .toUpperCase()
   return first >= 'A' && first <= 'Z' ? first : '#'
 }
 
@@ -418,7 +425,8 @@ new ResizeObserver(([entry]) => {
 function mountIndex(firsts) {
   azIndex = { firsts, order: Object.entries(firsts).sort((a, b) => a[1] - b[1]) }
   azBar.innerHTML = LETTERS.map(
-    (letter) => `<span data-letter="${letter}" class="${letter in firsts ? '' : 'none'}">${letter}</span>`,
+    (letter) =>
+      `<span data-letter="${letter}" class="${letter in firsts ? '' : 'none'}">${letter}</span>`,
   ).join('')
   azBar.hidden = false
   document.body.classList.add('has-az')
@@ -483,7 +491,8 @@ let letterFrame = 0
 window.addEventListener(
   'scroll',
   () => {
-    if (azIndex && !letterFrame) letterFrame = requestAnimationFrame(() => ((letterFrame = 0), markLetter()))
+    if (azIndex && !letterFrame)
+      letterFrame = requestAnimationFrame(() => ((letterFrame = 0), markLetter()))
   },
   { passive: true },
 )
@@ -504,7 +513,9 @@ function albumQuality(tracks) {
   if (formats.size !== 1 || !tracks[0].format) return ''
   const first = tracks[0]
   if (first.bitDepth && first.sampleRate) {
-    const same = tracks.every((t) => t.bitDepth === first.bitDepth && t.sampleRate === first.sampleRate)
+    const same = tracks.every(
+      (t) => t.bitDepth === first.bitDepth && t.sampleRate === first.sampleRate,
+    )
     if (same) return `${first.format} · ${first.bitDepth} bit / ${first.sampleRate / 1000} kHz`
   }
   const rates = tracks.map((t) => t.bitrate).filter(Boolean)
@@ -520,7 +531,8 @@ function trackHead(full) {
   const columns = full
     ? ['#', '', 'Title', 'Album', 'Year', 'Format', 'Time', '']
     : ['#', 'Title', 'Format', 'Time', '']
-  const align = (label) => (['#', 'Year', 'Format', 'Time'].includes(label) ? ' style="text-align:right"' : '')
+  const align = (label) =>
+    ['#', 'Year', 'Format', 'Time'].includes(label) ? ' style="text-align:right"' : ''
   return `<div class="row row--head ${full ? 'row--full' : 'row--album'}" aria-hidden="true">${columns
     .map((label) => `<span${align(label)}>${label}</span>`)
     .join('')}</div>`
@@ -534,7 +546,8 @@ function trackRows(rows, { full = false, albumArtist = '' } = {}) {
     .map((row, i) => {
       let heading = ''
       const disc = row.disc || 1
-      if (!full && discs.size > 1 && disc !== lastDisc) heading = `<div class="disc">Disc ${disc}</div>`
+      if (!full && discs.size > 1 && disc !== lastDisc)
+        heading = `<div class="disc">Disc ${disc}</div>`
       lastDisc = disc
       const number = full ? i + 1 : (row.track ?? i + 1)
       const showArtist = full || (row.artist && row.artist !== albumArtist)
@@ -547,7 +560,9 @@ function trackRows(rows, { full = false, albumArtist = '' } = {}) {
 function trackRow(row, i, number, { full = false, showArtist = true } = {}) {
   const sub = [
     showArtist && row.artist ? esc(row.artist) : '',
-    full && row.album ? `<span class="sub-album">${row.artist ? ' · ' : ''}${esc(row.album)}</span>` : '',
+    full && row.album
+      ? `<span class="sub-album">${row.artist ? ' · ' : ''}${esc(row.album)}</span>`
+      : '',
   ].join('')
   const album = row.albumId
     ? `<a class="col-album" href="${link(`/album/${row.albumId}`)}">${esc(row.album)}</a>`
@@ -584,7 +599,10 @@ function albumTile(album) {
 
 function sortSelect(list, labels, current) {
   const options = Object.entries(labels)
-    .map(([key, label]) => `<option value="${key}" ${key === current ? 'selected' : ''}>${label}</option>`)
+    .map(
+      ([key, label]) =>
+        `<option value="${key}" ${key === current ? 'selected' : ''}>${label}</option>`,
+    )
     .join('')
   return `<select class="sort-select" data-sort-select="${list}" aria-label="Sort by">${options}</select>`
 }
@@ -640,7 +658,10 @@ function renderAlbums() {
   const top = newest.length
     ? `${feature(newest[0])}
        <div class="section-head"><h2>Recently added</h2></div>
-       <div class="shelf">${newest.slice(1, SHELF_SIZE + 1).map(albumTile).join('')}</div>`
+       <div class="shelf">${newest
+         .slice(1, SHELF_SIZE + 1)
+         .map(albumTile)
+         .join('')}</div>`
     : ''
   const heading = top ? '<h2>All albums</h2>' : '<h1>Albums</h1>'
   view.innerHTML = `${top}
@@ -655,7 +676,8 @@ const folderStatus = () => state.status?.folders.find((f) => f.key === state.fol
 const totalSongs = () => state.status.folders.reduce((sum, f) => sum + f.songs, 0)
 
 function emptyLibrary() {
-  if (state.status?.scanning) return `<div id="scan-progress" class="scan-card">${scanProgress()}</div>`
+  if (state.status?.scanning)
+    return `<div id="scan-progress" class="scan-card">${scanProgress()}</div>`
   return '<div class="empty">No music found in this folder yet.</div>'
 }
 
@@ -671,7 +693,8 @@ function timeLeft(progress) {
     return ''
   }
   const now = Date.now()
-  if (!readingSince || progress.read < readingSince.read) readingSince = { at: now, read: progress.read }
+  if (!readingSince || progress.read < readingSince.read)
+    readingSince = { at: now, read: progress.read }
   const seconds = (now - readingSince.at) / 1000
   const done = progress.read - readingSince.read
   // A few seconds in, the rate means something.
@@ -756,7 +779,14 @@ const SONGS_PAGE = 200
 
 const SONG_SORTS = { title: 'Title', artist: 'Artist', album: 'Album', added: 'Recently added' }
 
-const songs = { sort: 'title', total: 0, rows: [], letters: null, loading: new Set(), generation: 0 }
+const songs = {
+  sort: 'title',
+  total: 0,
+  rows: [],
+  letters: null,
+  loading: new Set(),
+  generation: 0,
+}
 
 function resetSongs() {
   songs.rows = []
@@ -771,7 +801,9 @@ async function loadSongPage(page) {
   const generation = songs.generation
   let result
   try {
-    result = await folderApi(`songs?sort=${songs.sort}&offset=${page * SONGS_PAGE}&limit=${SONGS_PAGE}`)
+    result = await folderApi(
+      `songs?sort=${songs.sort}&offset=${page * SONGS_PAGE}&limit=${SONGS_PAGE}`,
+    )
   } finally {
     // Loaded rows are not asked for again; a failed page is, when it next shows.
     if (generation === songs.generation) songs.loading.delete(page)
@@ -817,7 +849,9 @@ async function renderSongs() {
   if (!songs.total) return
   const list = view.querySelector('.songs')
   // The headings' number column has to be as wide as the rows'.
-  view.querySelector('.song-table').style.setProperty('--num-width', `${String(songs.total).length + 0.5}ch`)
+  view
+    .querySelector('.song-table')
+    .style.setProperty('--num-width', `${String(songs.total).length + 0.5}ch`)
   const indexes = Array.from({ length: songs.total }, (_, i) => i)
   mountVirtual(list, indexes, { renderItem: songRow })
   if (songs.letters && Object.keys(songs.letters).length) mountIndex(songs.letters)
@@ -886,7 +920,8 @@ async function renderSearch() {
          <button class="pill ghost" data-play-results>${icon('play')} Play all</button></div>
        ${trackRows(result.tracks, { full: true })}`
     : ''
-  view.innerHTML = albums || songs ? albums + songs : `<div class="empty">Nothing found for “${esc(query)}”.</div>`
+  view.innerHTML =
+    albums || songs ? albums + songs : `<div class="empty">Nothing found for “${esc(query)}”.</div>`
   markPlaying()
 }
 
@@ -916,7 +951,9 @@ function renderFolders(section) {
     .map((f) => {
       const active = f.key === state.folder
       const songs = state.status?.folders.find((s) => s.key === f.key)?.songs
-      const size = songs ? `<span class="songs" title="${plural(songs, 'song')}">${count(songs)}</span>` : ''
+      const size = songs
+        ? `<span class="songs" title="${plural(songs, 'song')}">${count(songs)}</span>`
+        : ''
       return `<a href="#/${f.key}${SECTIONS[section]}" class="${active ? 'active' : ''}"${active ? ' aria-current="page"' : ''}>
         ${icon(active ? 'folderOpen' : 'folder')}<span>${esc(f.name)}</span>${size}</a>`
     })
@@ -980,7 +1017,11 @@ function songMenu(row) {
       'Navigation',
       [
         row.albumId && !onAlbum && ['album', 'Go to album', () => go(`/album/${row.albumId}`)],
-        album?.artist && ['artist', 'Go to artist', () => go(`/artist/${encodeURIComponent(album.artist)}`)],
+        album?.artist && [
+          'artist',
+          'Go to artist',
+          () => go(`/artist/${encodeURIComponent(album.artist)}`),
+        ],
       ],
     ],
   ]
@@ -1001,7 +1042,11 @@ function albumMenu(albumId) {
       'Navigation',
       [
         ['album', 'Go to album', () => go(`/album/${albumId}`)],
-        album?.artist && ['artist', 'Go to artist', () => go(`/artist/${encodeURIComponent(album.artist)}`)],
+        album?.artist && [
+          'artist',
+          'Go to artist',
+          () => go(`/artist/${encodeURIComponent(album.artist)}`),
+        ],
       ],
     ],
   ]

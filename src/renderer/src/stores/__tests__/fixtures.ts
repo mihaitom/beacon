@@ -58,6 +58,7 @@ export function makeStatus(overrides: Partial<ConnectStatus> = {}): ConnectStatu
     preview: null,
     elapsed: 0,
     ended: false,
+    song_starts: 1,
     paused: false,
     radio: null,
     radio_buffering: false,

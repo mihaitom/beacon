@@ -2,14 +2,15 @@
 
 import asyncio
 import logging
+import os
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from core.auth import require_token
-from core.session import require_authenticated_session
+from core.session import SessionState, require_authenticated_session
 from delivery import credentials
 
 logger = logging.getLogger("connect.pairing")
@@ -17,6 +18,10 @@ router = APIRouter(
     prefix="/pair/airplay",
     dependencies=[Depends(require_token), Depends(require_authenticated_session)],
 )
+
+# A pairing is the whole installation's: on a server, forgetting one is an
+# administrator's call, the same rule as the external sources.
+_HOSTED = bool(os.getenv("BEACON_HOSTED"))
 
 # Active pairing sessions: device_name → (pyatv pairing object, started_at)
 _sessions: dict[str, tuple[object, float]] = {}
@@ -267,7 +272,9 @@ async def finish_pairing(req: FinishRequest):
 
 
 @router.delete("/{name}")
-async def unpair(name: str):
+async def unpair(name: str, session: SessionState = Depends(require_authenticated_session)):
+    if _HOSTED and not session.account_is_admin:
+        raise HTTPException(status_code=403, detail="Server administrator rights required")
     deleted = credentials.delete(name)
     if not deleted:
         return JSONResponse({"error": f"'{name}' was not paired."}, status_code=404)

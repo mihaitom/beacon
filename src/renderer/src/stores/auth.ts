@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
+import { useAudioMuseStore } from './audiomuse'
 import { loginErrorMessage } from '@/services/connect/errorMessage'
 import {
   postJellyfinLogin,
@@ -117,6 +118,14 @@ export const useAuthStore = defineStore('auth', {
         state.health?.session_server_software ?? null,
       )
     },
+    /** Whether this session may change what is shared by everyone using
+     * this Beacon: the API keys, AudioMuse, forgetting an AirPlay pairing. On the
+     * web/Docker build that is a server administrator's; the desktop app
+     * runs its own single-user backend, so there it is always yes, whatever
+     * the media account's own admin flag says. */
+    managesInstallation(state): boolean {
+      return !!window.api || state.isAdmin === true
+    },
   },
 
   actions: {
@@ -171,6 +180,11 @@ export const useAuthStore = defineStore('auth', {
 
       this.health = await getHealth()
       this.authenticated = true
+      // Asked now rather than when a song menu first opens, so its
+      // AudioMuse entry is there from the start instead of appearing in an
+      // open menu. Not awaited: nothing about logging in depends on it.
+      useAudioMuseStore().reset()
+      void useAudioMuseStore().ensure()
       await this.resolveAdminRole()
     },
 

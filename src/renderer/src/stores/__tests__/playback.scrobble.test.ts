@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
+import { runtime } from '../playback/shared'
 import { getAudioEngine } from '@/services/audioEngine'
 import { recordListen } from '@/services/connect/playHistory'
 import type { SubsonicClient } from '@/services/subsonic/client'
@@ -270,5 +271,63 @@ describe('scrobbling', () => {
     playback.checkScrobbleThreshold()
 
     expect(submissions(client)).toHaveLength(0)
+  })
+
+  describe('across a reload', () => {
+    /** A reload mid-song picks the same play-through up at the same
+     * position, past the threshold. Counted again, every reload during a
+     * song showed up as a repeat in the Stats page's day view and a second
+     * play on the media server. */
+    function reloadInto(song: ReturnType<typeof makeSong>): ReturnType<typeof usePlaybackStore> {
+      usePlaybackStore().persistNow()
+      // A real reload starts the module over as well as the store.
+      runtime.scrobbledSongId = null
+      setActivePinia(createPinia())
+      const client = stubClient()
+      const playback = usePlaybackStore()
+      playback.restoreFromStorage()
+      expect(playback.currentSong?.id).toBe(song.id)
+      reloaded = client
+      return playback
+    }
+    let reloaded: { scrobble: ReturnType<typeof vi.fn> }
+
+    beforeEach(() => {
+      localStorage.clear()
+      vi.mocked(recordListen).mockClear()
+    })
+
+    it('does not count a play-through that was counted before the reload', () => {
+      stubClient()
+      const song = uniqueSong({ duration: 200 })
+      const playback = usePlaybackStore()
+      playback.setQueue([song], 0)
+      playback.localPosition = 120
+      playback.checkScrobbleThreshold()
+      expect(recordListen).toHaveBeenCalledTimes(1)
+
+      const after = reloadInto(song)
+      after.localPosition = 130
+      after.checkScrobbleThreshold()
+
+      expect(recordListen).toHaveBeenCalledTimes(1)
+      expect(submissions(reloaded)).toEqual([])
+    })
+
+    it('still counts one that had not reached the threshold yet', () => {
+      stubClient()
+      const song = uniqueSong({ duration: 200 })
+      const playback = usePlaybackStore()
+      playback.setQueue([song], 0)
+      playback.localPosition = 30
+      playback.checkScrobbleThreshold()
+
+      const after = reloadInto(song)
+      after.localPosition = 120
+      after.checkScrobbleThreshold()
+
+      expect(recordListen).toHaveBeenCalledTimes(1)
+      expect(submissions(reloaded)).toHaveLength(1)
+    })
   })
 })

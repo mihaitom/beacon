@@ -1,8 +1,7 @@
 """core/mdns.py — announces this Beacon on the LAN for home automation
 
-Advertised as `_beacon._tcp` while something exists that can use it - the
-retired integration key (core/integration_key.py), or a device key allowed
-to steer playback - and withdrawn once neither does: a laptop has no
+Advertised as `_beacon._tcp` while a device key allowed to steer playback
+exists, and withdrawn once none does: a laptop has no
 business advertising itself on every network it joins otherwise. The record
 carries the port, so an integration that follows it keeps working when the
 desktop app had to fall back to another one.
@@ -12,8 +11,8 @@ page is opened at, rather than its own. The container runs in the host's
 network anyway, which its speaker discovery needs.
 
 TXT properties: `id` (stable across restarts, for telling instances apart),
-`version`, `api`, where the device-link API lives, and `path`, where the
-retired one does. See docs/help/faq/apps-and-api.md.
+`version` and `api`, where the device-link API lives. See
+docs/help/faq/apps-and-api.md.
 """
 
 import asyncio
@@ -24,7 +23,7 @@ import socket
 from zeroconf import IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
-from core import device_keys, integration_key, server_link
+from core import device_keys, server_link
 from core.client_id import stable_id
 from core.state import PORT, get_local_ip
 from lyrics.shared import CONNECT_VERSION
@@ -32,7 +31,6 @@ from lyrics.shared import CONNECT_VERSION
 logger = logging.getLogger("connect.mdns")
 
 SERVICE_TYPE = "_beacon._tcp.local."
-API_PATH = "/remote/"
 DEVICE_LINK_PATH = "/device-link/v1/"
 # How often the announcement is checked against the machine's address, so a
 # laptop that moved networks is not left advertising its old one.
@@ -69,7 +67,6 @@ def _build_info(address: str) -> AsyncServiceInfo:
             "id": ident,
             "version": CONNECT_VERSION,
             "api": DEVICE_LINK_PATH,
-            "path": API_PATH,
         },
     )
 
@@ -95,10 +92,8 @@ async def _unregister() -> None:
 
 def steered_from_outside() -> bool:
     """Whether something outside may steer this player through the window:
-    an integration key, or on a desktop app a key with the control right.
-    The window keeps the remote relay running for it (routes/remote.py)."""
-    if integration_key.is_set():
-        return True
+    on a desktop app, a key with the control right. The window keeps the
+    remote relay running for it (routes/remote.py)."""
     # AVAILABLE: this is a desktop app.
     return server_link.AVAILABLE and device_keys.any_key_has_scope(device_keys.CONTROL)
 

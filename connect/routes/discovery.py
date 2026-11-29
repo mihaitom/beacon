@@ -193,6 +193,8 @@ def _annotate_claims(discovered: dict, session: SessionState, permitted: bool) -
                 entry["needs_pairing"] = (
                     device.get("needs_pairing", False) and device["name"] not in paired
                 )
+                # What the picker offers to forget (its unpair button).
+                entry["paired"] = device["name"] in paired
             annotated[group_type].append(entry)
     return annotated
 

@@ -55,7 +55,7 @@ not something that reproduces on every auto-advance.
 
 **Also encountered while chasing this, and worth separating out**: a
 genuinely unrelated, expected event initially looked like a second instance
-of the same thing — a device the *user* paused directly (not through
+of the same thing — a device the _user_ paused directly (not through
 Beacon) shows up identically in the log to an unexplained drop (clean FIN,
 `TransportStatus` unchanged, resync reads the frozen position as an
 "external position change"). That ambiguity is deliberate/already documented
@@ -116,8 +116,8 @@ uses elsewhere: rows 12-14 in
 [the shared symptom file's drops table](symptom-and-ruled-out-theories.md) each show
 an exact `pytest -q` start time and how many seconds before the drop it
 began; this entry's own pytest-timing check never got that same treatment,
-just the bare assertion above. Once actually looked at the same way, *all
-six* room-A incidents that evening - this one at 20:31 plus the five
+just the bare assertion above. Once actually looked at the same way, _all
+six_ room-A incidents that evening - this one at 20:31 plus the five
 mid-track drops at 21:14-23:00 - coincided with a backend test run, not five
 of six.
 

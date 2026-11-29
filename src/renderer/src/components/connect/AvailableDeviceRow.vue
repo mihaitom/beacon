@@ -28,8 +28,6 @@
           {{ device.in_use_by_song }}
         </span>
       </span>
-      <v-progress-circular v-if="busy" indeterminate size="16" width="2" color="primary" />
-      <v-icon v-else-if="!blocked" icon="mdi-plus" size="18" class="available__add" />
     </button>
     <v-btn
       v-if="claimedByOther"
@@ -51,6 +49,41 @@
     >
       {{ $t('connect.pair') }}
     </v-btn>
+    <!-- Two steps: forgetting a pairing means entering the PIN on the
+       - device again, so a stray tap must not do it. -->
+    <v-btn
+      v-else-if="unpairable && confirmingUnpair"
+      size="small"
+      variant="tonal"
+      color="error"
+      class="available__action"
+      @click="confirmUnpair"
+    >
+      {{ $t('connect.unpairConfirm') }}
+    </v-btn>
+    <v-btn
+      v-else-if="unpairable"
+      size="small"
+      variant="text"
+      icon="mdi-link-variant-off"
+      class="available__action available__unpair"
+      :aria-label="$t('connect.unpair', { name: device.name })"
+      :title="$t('connect.unpair', { name: device.name })"
+      @click="askUnpair"
+    />
+    <!-- Outside the row's button, so it is always the last thing in the row
+       - and every + in the list lines up, unpair button or not. A second
+       - way to click the same add, hidden from assistive tech: the row's
+       - button already says it. -->
+    <span
+      v-if="busy || !blocked"
+      class="available__end"
+      aria-hidden="true"
+      @click="!busy && $emit('add')"
+    >
+      <v-progress-circular v-if="busy" indeterminate size="16" width="2" color="primary" />
+      <v-icon v-else icon="mdi-plus" size="18" class="available__add" />
+    </span>
   </div>
 </template>
 
@@ -65,6 +98,9 @@ export const TYPE_ICONS: Record<string, string> = {
   dlna: 'mdi-television-classic',
   sonos: 'mdi-speaker-wireless',
 }
+
+/** How long the confirm button waits for its second tap. */
+const UNPAIR_CONFIRM_MS = 4000
 
 export default {
   name: 'AvailableDeviceRow',
@@ -83,7 +119,13 @@ export default {
       default: false,
     },
   },
-  emits: ['add', 'take-over', 'pair'],
+  emits: ['add', 'take-over', 'pair', 'unpair'],
+  data() {
+    return {
+      confirmingUnpair: false,
+      confirmTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
+  },
   computed: {
     typeIcon(): string {
       return TYPE_ICONS[this.type] ?? 'mdi-speaker'
@@ -95,9 +137,31 @@ export default {
     needsPairing(): boolean {
       return this.type === 'airplay' && !!this.device.needs_pairing
     },
+    /** A pairing is shared by everyone using this Beacon, so forgetting
+     * it is for whoever manages the installation (connect checks too). */
+    unpairable(): boolean {
+      return this.type === 'airplay' && !!this.device.paired && useAuthStore().managesInstallation
+    },
     /** Added through its own button instead of a click on the row. */
     blocked(): boolean {
       return this.claimedByOther || this.needsPairing
+    },
+  },
+  beforeUnmount() {
+    clearTimeout(this.confirmTimer)
+  },
+  methods: {
+    askUnpair(): void {
+      this.confirmingUnpair = true
+      clearTimeout(this.confirmTimer)
+      this.confirmTimer = setTimeout(() => {
+        this.confirmingUnpair = false
+      }, UNPAIR_CONFIRM_MS)
+    },
+    confirmUnpair(): void {
+      clearTimeout(this.confirmTimer)
+      this.confirmingUnpair = false
+      this.$emit('unpair')
     },
   },
 }
@@ -170,6 +234,14 @@ export default {
   text-overflow: ellipsis;
 }
 
+.available__end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-right: 8px;
+  cursor: pointer;
+}
+
 .available__add {
   color: rgb(var(--v-theme-primary));
   opacity: 0;
@@ -177,7 +249,7 @@ export default {
 }
 
 .available:hover .available__add,
-.available__main:focus-visible .available__add {
+.available__main:focus-visible ~ .available__end .available__add {
   opacity: 1;
 }
 
@@ -190,5 +262,9 @@ export default {
 .available__action {
   flex: none;
   margin-right: 6px;
+}
+
+.available__unpair {
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 </style>

@@ -30,12 +30,10 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-/** The recommendations toggle lives in the Library section, because its
- * seed artists come out of the library. That section also carries the
- * scan/refresh control, which not every account has — a non-admin
- * Navidrome account gets neither (capabilitiesFor()'s isAdmin) — so the
- * section as a whole must not be gated on those, or the toggle silently
- * disappears along with them. */
+/** The recommendations toggle sends artist names to outside services, so it
+ * sits with the other outside lookups. The library scan, which not every
+ * account has — a non-admin Navidrome account gets neither scan nor
+ * refresh (capabilitiesFor()'s isAdmin) — must not take it away with it. */
 describe('SettingsView recommendations toggle placement', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -72,24 +70,24 @@ describe('SettingsView recommendations toggle placement', () => {
     expect(wrapper.text()).toContain(label())
   })
 
-  it('keeps it out of the advanced section, which is the log level alone', () => {
+  it('keeps it with the other outside lookups, not with the library scan', () => {
     const wrapper = mountWith(true, 'subsonic')
     const sections = wrapper.findAll('section')
-    const advanced = sections.find((s) =>
-      s.text().includes(i18n.global.t('settings.advancedTitle')),
-    )
     const library = sections.find((s) => s.text().includes(i18n.global.t('settings.libraryTitle')))
+    const services = sections.find((s) =>
+      s.text().includes(i18n.global.t('settings.servicesTitle')),
+    )
 
-    expect(advanced?.text()).not.toContain(label())
-    expect(library?.text()).toContain(label())
+    expect(library?.text()).not.toContain(label())
+    expect(services?.text()).toContain(label())
   })
 })
 
-/** The Advanced section is the log-level dropdown and nothing else — for a
- * non-admin account (capabilities.logLevelControl) it has to disappear
- * entirely, not just lose its control, or they'd see an empty "Advanced"
- * heading. */
-describe('SettingsView log level gating', () => {
+/** What is shared by everyone using this Beacon - the log level, the API
+ * keys, AudioMuse - sits in the tabs it belongs to
+ * rather than in one admin-only tab, so each of them has to keep itself out
+ * of a non-admin's way on a shared web/Docker deployment. */
+describe('SettingsView installation-wide settings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -107,24 +105,33 @@ describe('SettingsView log level gating', () => {
     })
   }
 
-  it('shows the log level control to an admin', () => {
-    const wrapper = mountWith(true)
+  const installationWide = () => [
+    i18n.global.t('settings.logLevel'),
+    i18n.global.t('settings.apiKeysTitle'),
+    i18n.global.t('settings.audiomuseTitle'),
+  ]
 
-    expect(wrapper.text()).toContain(i18n.global.t('settings.logLevel'))
+  it('shows them to an admin', () => {
+    const text = mountWith(true).text()
+
+    for (const label of installationWide()) expect(text).toContain(label)
   })
 
-  it('hides the whole Advanced tab from a non-admin in the web build', () => {
-    // The tab is the installation-wide settings — log level, AirPlay
-    // pairings, API keys, cache clearing — so on a shared web/Docker
-    // deployment it is admin-only, not just the log-level control inside
-    // it.
-    const wrapper = mountWith(false)
+  it('hides every one of them from a non-admin in the web build', () => {
+    const text = mountWith(false).text()
 
-    expect(wrapper.text()).not.toContain(i18n.global.t('settings.logLevel'))
-    expect(wrapper.text()).not.toContain(i18n.global.t('settings.advancedTitle'))
+    for (const label of installationWide()) expect(text).not.toContain(label)
   })
 
-  it('shows the Advanced tab in the desktop app whatever the admin flag says', () => {
+  it('keeps what is per user in front of a non-admin', () => {
+    const text = mountWith(false).text()
+
+    expect(text).toContain(i18n.global.t('settings.castQuality'))
+    expect(text).toContain(i18n.global.t('settings.clearCache'))
+    expect(text).toContain(i18n.global.t('settings.lyricsProvidersTitle'))
+  })
+
+  it('shows them in the desktop app whatever the admin flag says', () => {
     // The desktop build runs its own single-user backend — there is nobody
     // to keep these settings from, so the media account's own admin flag
     // must not hide them.
@@ -132,9 +139,9 @@ describe('SettingsView log level gating', () => {
       appConfig: { getConnectPort: vi.fn(neverAnswers) },
     } as unknown as typeof window.api
     try {
-      const wrapper = mountWith(false)
+      const text = mountWith(false).text()
 
-      expect(wrapper.text()).toContain(i18n.global.t('settings.advancedTitle'))
+      for (const label of installationWide().slice(1)) expect(text).toContain(label)
     } finally {
       window.api = undefined as unknown as typeof window.api
     }

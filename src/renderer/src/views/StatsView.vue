@@ -72,7 +72,21 @@
           :today="today"
           :import-status="isOwnView ? importStatus : null"
           :options="offeredImports"
+          :selected-day="selectedDay"
+          :can-upload="canUploadExport"
+          :uploading="uploadingExport"
           @start-import="beginImport"
+          @upload-export="uploadExport"
+          @select-day="selectedDay = $event"
+        />
+
+        <stats-day
+          v-if="selectedDay && history?.timestamps.length"
+          class="stats-page__day"
+          :date="selectedDay"
+          :plays="dayPlays"
+          :loading="dayLoading"
+          :more="dayPlaysRaw?.more ?? false"
         />
       </div>
 
@@ -106,9 +120,10 @@ import StatsCharts, { type ChartItem, type ChartKind } from '@/components/stats/
 import StatsCollection from '@/components/stats/StatsCollection.vue'
 import StatsHero from '@/components/stats/StatsHero.vue'
 import StatsMoment from '@/components/stats/StatsMoment.vue'
+import StatsDay, { type DayPlay } from '@/components/stats/StatsDay.vue'
 import StatsYear from '@/components/stats/StatsYear.vue'
 import { chartMovement } from '@/services/library/chartMovement'
-import { streaks } from '@/services/library/listeningYear'
+import { dayBounds, streaks } from '@/services/library/listeningYear'
 import { STACK_COVERS } from '@/services/library/stackCovers'
 import {
   importAction,
@@ -130,10 +145,13 @@ import {
   getImportStatus,
   getPlayHistoryAccounts,
   getPlayHistoryCharts,
+  getPlayHistoryPlays,
   getPlayHistorySummary,
   saveMilestones,
   startImport,
+  uploadListenbrainzExport,
   type PlayHistoryCharts,
+  type PlayHistoryPlays,
   type PlayHistoryImportStatus,
   type PlayHistoryPeriod,
   type PlayHistorySummary,
@@ -143,7 +161,7 @@ import { pollingAllowed } from '@/services/connect/pollGate'
 import type { Album, Artist, Song } from '@/types/library'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
-const TOP_N = 8
+const TOP_N = 10
 const TOP_FORMATS = 3
 const DAY_SECONDS = 86_400
 // Comparing against "before the last 30 days" says nothing until the log
@@ -229,6 +247,7 @@ export default {
     StatsCollection,
     StatsHero,
     StatsMoment,
+    StatsDay,
     StatsYear,
   },
   data() {
@@ -247,8 +266,14 @@ export default {
       chartPeriod: 'all_time' as PlayHistoryPeriod,
       periodCharts: null as PlayHistoryCharts | null,
       periodLoading: false,
+      /** The listening-year day whose plays are listed: today until
+       * another is clicked. */
+      selectedDay: null as Date | null,
+      dayPlaysRaw: null as PlayHistoryPlays | null,
+      dayLoading: false,
       accounts: [] as string[],
       importStatus: null as PlayHistoryImportStatus | null,
+      uploadingExport: false,
       lastfmConfigured: false,
       moment: null as Moment | null,
       /** What the moment on screen will have made seen, once it has landed. */
@@ -424,6 +449,32 @@ export default {
     albumsById(): Map<string, Album> {
       return new Map(this.libraryStore.albums.map((a) => [a.id, a]))
     },
+    songsById(): Map<string, Song> {
+      return new Map(this.songs.map((song) => [song.id, song]))
+    },
+    /** The day's plays with what the library knows about them: an imported
+     * one carries names only, so its cover and links are looked up. */
+    dayPlays(): DayPlay[] {
+      return (this.dayPlaysRaw?.items ?? []).map((play) => {
+        const song =
+          (play.song_id ? this.songsById.get(play.song_id) : undefined) ??
+          this.libraryNames.song(play.artist, play.title)
+        return {
+          id: play.id,
+          time: new Date(play.ts * 1000),
+          title: play.title,
+          artist: play.artist,
+          artistId: play.artist_id || song?.artistId,
+          album: play.album || song?.album || '',
+          albumId: play.album_id || song?.albumId,
+          coverArtId: play.cover_art_id || song?.coverArtId || null,
+          genre: play.genre || song?.genre || '',
+          duration: play.duration || song?.duration || 0,
+          source: play.source,
+          song,
+        }
+      })
+    },
     libraryNames(): LibraryNames {
       return new LibraryNames(this.songs, this.libraryStore.artists)
     },
@@ -590,9 +641,12 @@ export default {
         listenbrainzName: useListenbrainzStore().username,
       })
     },
+    canUploadExport(): boolean {
+      return this.isOwnView && !!this.importStatus
+    },
     offeredImports(): ImportOption[] {
-      // While paired the server's log is the one shown, so it imports there.
-      if (!this.isOwnView || !this.importStatus || this.importStatus.paired) return []
+      // A paired desktop's connect passes the import on to the server.
+      if (!this.isOwnView || !this.importStatus) return []
       const action = importAction(this.importStatus.status, this.importChoices)
       return action === 'choose' || action === 'retry' || action === 'again'
         ? this.importChoices
@@ -609,6 +663,7 @@ export default {
     },
     viewedAccount(name: string | null): void {
       this.otherHistory = null
+      this.selectedDay = this.startOfToday()
       // Not the previous account's charts either.
       this.periodCharts = null
       if (name !== null) void this.loadOther(name)
@@ -617,8 +672,12 @@ export default {
     chartPeriod(): void {
       void this.loadPeriodCharts()
     },
+    selectedDay(): void {
+      void this.loadDayPlays()
+    },
   },
   created() {
+    this.selectedDay = this.startOfToday()
     this.libraryStore.fetchAllSongs()
     this.libraryStore.fetchStarred()
     // For the artists' own artwork, see artistsById. A no-op once loaded.
@@ -686,6 +745,33 @@ export default {
         if (this.chartPeriod === period && this.viewedAccount === account) {
           this.periodLoading = false
         }
+      }
+    },
+    /** Midnight, as the listening year's days are dated. */
+    startOfToday(): Date {
+      const today = this.today
+      return new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    },
+    /** Like the period charts: an answer for a day or account the reader
+     * has since left is dropped. */
+    async loadDayPlays(): Promise<void> {
+      const day = this.selectedDay
+      const account = this.viewedAccount
+      this.dayPlaysRaw = null
+      if (!day) {
+        this.dayLoading = false
+        return
+      }
+      const current = (): boolean => this.selectedDay === day && this.viewedAccount === account
+      this.dayLoading = true
+      try {
+        const { since, until } = dayBounds(day)
+        const plays = await getPlayHistoryPlays(since, until, account ?? undefined)
+        if (current()) this.dayPlaysRaw = plays
+      } catch {
+        // An empty list is the answer: nothing that day, or no answer.
+      } finally {
+        if (current()) this.dayLoading = false
       }
     },
     checkMilestones(): void {
@@ -776,6 +862,18 @@ export default {
         if (this.importStatus.status === 'running') this.pollImport()
       } catch {
         // connect refused it (no key any more): the offer stays as it was.
+      }
+    },
+    async uploadExport(file: File): Promise<void> {
+      this.uploadingExport = true
+      try {
+        this.importStatus = await uploadListenbrainzExport(file)
+        if (this.importStatus.status === 'running') this.pollImport()
+      } catch {
+        // Refused (an import already running) or connect away: what is shown
+        // stays, and the next poll or visit says how things stand.
+      } finally {
+        this.uploadingExport = false
       }
     },
     pollImport(): void {
@@ -965,10 +1063,48 @@ export default {
 }
 
 /* Side by side once one column would only stretch: a chart's bars and a
- * year's days had grown to absurd lengths on an ultrawide. */
+ * year's days had grown to absurd lengths on an ultrawide. With a day open
+ * it takes the right-hand column whole, the charts and the year stacked
+ * beside it, each at a width it reads well at. The day takes the height
+ * the two make and scrolls inside it (contain: size gives it none of its
+ * own), so a busy day cannot stretch them and a quiet one leaves no gap. */
 @container stats-page (min-width: 2000px) {
   .stats-page__columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-page__columns:has(> .stats-page__day) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .stats-page__columns:has(> .stats-page__day) > :not(.stats-page__day) {
+    grid-column: 1;
+  }
+
+  .stats-page__day {
+    --stats-day-max-height: none;
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    contain: size;
+    min-height: 420px;
+  }
+}
+
+/* Room for three: the charts, the year, the day, from the overview to the
+ * detail. Not sooner - a third of a narrower page leaves the year's weeks a
+ * few pixels each. */
+@container stats-page (min-width: 2900px) {
+  /* Weighted by what each needs: the charts set their number one beside
+   * the list only from 760px (StatsCharts.vue), and a day's cards read
+   * fine narrower than a year of weeks does. */
+  .stats-page__columns:has(> .stats-page__day) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.85fr);
+  }
+
+  .stats-page__columns:has(> .stats-page__day) > :not(.stats-page__day),
+  .stats-page__day {
+    grid-row: auto;
+    grid-column: auto;
   }
 }
 

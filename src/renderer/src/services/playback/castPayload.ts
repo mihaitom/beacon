@@ -32,17 +32,9 @@ export function buildCastQualityPayload(castQuality: StreamQuality): {
 /** The full queue (history included) + current index, plus the standing
  * shuffle/repeat/originalQueue preferences — everything
  * connectPlayback.play()/updateQueue() need to both drive connect's own
- * auto-advance and broadcast the same queue/now-playing/toggle-state to
- * every other client sharing this session (see
- * services/connect/playback.ts's own comments). fullQueue is truncated
- * to history+current (nothing after) under repeat-one: connect would
- * otherwise auto-advance straight past the very song the user asked to
- * loop, which only this renderer's own repeat-mode logic
- * (advanceOnSongEnd() below) knows to keep replaying instead — other
- * clients briefly not seeing "upcoming" while repeat-one is active is
- * an acceptable trade for that. Repeat-all's wraparound past the end of
- * the full list is a similar renderer-only case, left alone here — see
- * this store's own advanceOnSongEnd(). */
+ * auto-advance, repeat included, and broadcast the same queue/now-playing/
+ * toggle-state to every other client sharing this session (see
+ * services/connect/playback.ts's own comments). */
 export function buildCastQueuePayload(state: {
   queue: Song[]
   originalQueue: Song[]
@@ -58,11 +50,6 @@ export function buildCastQueuePayload(state: {
   autoplayEnabled: boolean
   autoplayBatchSize: number
 } {
-  const upToCurrent = state.queue.slice(0, state.currentIndex + 1)
-  // A mix (transitions on) loops the song by itself, gaplessly, and so is
-  // given the whole queue - see connect/routes/mix_cast.py's next_item().
-  const truncate = state.repeatMode === 'one' && !useTransitionsStore().enabled
-  const songs = truncate ? upToCurrent : state.queue
   // Told to connect alongside shuffle/repeatMode (not read back from
   // status the way those are — see adoptCastQueue()) purely so
   // routes/stream.py's own fallback top-up (maybeAutoplay()'s backend-
@@ -71,7 +58,7 @@ export function buildCastQueuePayload(state: {
   // separate sync channel for it.
   const autoplay = useAutoplayStore()
   return {
-    fullQueue: songs.map((t) => t.id),
+    fullQueue: state.queue.map((t) => t.id),
     queueIndex: state.currentIndex,
     originalQueue: state.originalQueue.map((t) => t.id),
     shuffle: state.shuffle,

@@ -15,7 +15,7 @@ Sonos, Chromecast and DLNA pull the audio from Beacon over HTTP, so Beacon decid
 
 The rule is **change as little as possible, and never in a way that makes the stream bigger and worse.** For each track, the first of these that applies wins:
 
-1. **A quality limit you set**, if the track is above it. Settings -> Playback caps what gets sent. Being a cap is the whole point: a 128kbps file under a "MP3 320" limit is left alone, because re-encoding it would lose quality _and_ produce a larger stream. Only a track above the limit is brought down to it.
+1. **A quality limit you set**, if the track is above it. Settings -> Casting caps what gets sent. Being a cap is the whole point: a 128kbps file under a "MP3 320" limit is left alone, because re-encoding it would lose quality _and_ produce a larger stream. Only a track above the limit is brought down to it.
 2. **Sent as it is**, if the speaker plays that format. Nothing is decoded or re-encoded and nothing is lost - a 320kbps MP3 arrives as exactly that MP3.
 3. **Repacked to FLAC**, if the track is lossless but in a wrapper the speaker will not open. Every bit is kept, only the container changes.
 4. **Re-encoded to 192kbps MP3**, when none of the above fits. The last resort, and the one format every device here plays.

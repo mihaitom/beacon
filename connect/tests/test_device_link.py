@@ -3,6 +3,7 @@ server's side (core/device_keys.py, routes/device_link.py) and the desktop's
 (core/server_link.py, routes/server_link.py and the routes it hooks into)."""
 
 import asyncio
+import io
 import json
 import os
 import sqlite3
@@ -10,6 +11,7 @@ import stat
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -23,6 +25,7 @@ from starlette.requests import ClientDisconnect
 from core import (
     account_settings,
     api_keys,
+    audiomuse,
     device_keys,
     external_source,
     lyrics_offsets,
@@ -30,6 +33,7 @@ from core import (
     milkdrop_presets,
     now_playing,
     play_history,
+    play_history_import,
     server_link,
 )
 from core import session as session_module
@@ -63,8 +67,11 @@ def _isolated(tmp_path, monkeypatch):
     api_keys._cache.clear()
     monkeypatch.delenv("LASTFM_API_KEY", raising=False)
     monkeypatch.delenv("FANART_API_KEY", raising=False)
+    monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
+    monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     with (
         patch.object(api_keys, "_DATA_DIR", str(tmp_path / "keys")),
+        patch.object(audiomuse, "_DATA_DIR", str(tmp_path / "keys")),
         patch.object(play_history, "_DIR", str(tmp_path / "history")),
         patch.object(account_settings, "_PATH", str(tmp_path / "settings.json")),
     ):
@@ -468,6 +475,7 @@ class FakeServer:
         # from before they were shared.
         self.presets: dict[str, dict] | None = {}
         self.api_keys: dict = {}
+        self.api_urls: dict = {}
         self.sources: dict | None = {"sources": [], "removed": {}}
         self.summary: dict = {
             "available": True,
@@ -483,6 +491,8 @@ class FakeServer:
             "total": 1,
             "top": {"songs": [], "artists": [], "albums": [], "genres": []},
         }
+        self.plays: dict = {"items": [], "more": False}
+        self.import_status: dict = {"status": "done", "source": "lastfm"}
         # Spelled differently from ALICE on purpose: the same person to a
         # server that does not care about case.
         self.username = "Alice"
@@ -510,10 +520,16 @@ class FakeServer:
             return httpx.Response(200, json=self.settings)
         if path == "/summary":
             return httpx.Response(200, json=self.summary)
+        if path == "/import" and request.method == "GET":
+            return httpx.Response(200, json=self.import_status)
+        if path.startswith("/import"):
+            return httpx.Response(200, json={"status": "running", "source": "listenbrainz"})
         if path == "/charts":
             return httpx.Response(200, json=self.charts)
+        if path == "/plays":
+            return httpx.Response(200, json=self.plays)
         if path == "/api-keys":
-            return httpx.Response(200, json={"keys": self.api_keys})
+            return httpx.Response(200, json={"keys": self.api_keys, "urls": self.api_urls})
         if path == "/external-sources":
             if self.sources is None:
                 return httpx.Response(404, json={"detail": "Not Found"})
@@ -612,6 +628,22 @@ def test_a_pairing_file_of_the_wrong_shape_counts_as_not_paired(broken):
     assert server_link.send_once() is True
 
 
+def test_plays_are_the_keys_account_over_the_window(public):
+    play_history.receive_listens(
+        ALICE,
+        [row(id_="a" * 32, ts=NOW + 10), row(id_="b" * 32, ts=NOW + DAY)],
+        now=NOW,
+    )
+    play_history.receive_listens(BOB, [row(id_="c" * 32, ts=NOW + 20)], now=NOW)
+    key = key_for()
+    answer = public.get(
+        f"/device-link/plays?since={NOW}&until={NOW + DAY}", headers=auth(key)
+    ).json()
+    assert [item["id"] for item in answer["items"]] == ["a" * 32]
+    backwards = public.get(f"/device-link/plays?since={NOW}&until={NOW}", headers=auth(key))
+    assert backwards.status_code == 422
+
+
 def test_a_setting_changed_with_no_list_of_pending_ones_is_kept(server):
     server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     link = server_link._read()
@@ -628,9 +660,10 @@ def test_a_setting_changed_with_no_list_of_pending_ones_is_kept(server):
         lambda: server_link.summary_for(ALICE),
         lambda: server_link.pull_lyrics_offsets(ALICE),
         lambda: server_link.charts_for(ALICE, "week"),
+        lambda: server_link.plays_for(ALICE, NOW, NOW + DAY),
         lambda: server_link.pull_milkdrop_presets(ALICE) or True,
     ],
-    ids=["settings", "summary", "lyrics offsets", "charts", "milkdrop presets"],
+    ids=["settings", "summary", "lyrics offsets", "charts", "plays", "milkdrop presets"],
 )
 def test_a_pull_that_gets_through_ends_the_unreachable_state(paired, pull):
     paired.fail = httpx.ConnectError("down")
@@ -927,6 +960,41 @@ def test_unsent_plays_outside_the_window_do_not_count(paired):
     assert answer["total"] == 4
 
 
+def test_plays_are_the_servers_plus_what_is_unsent(paired):
+    paired.plays = {
+        "items": [{"id": "x" * 32, "ts": NOW + 20, "title": "From the server", "source": "beacon"}],
+        "more": False,
+    }
+    play(song_id="early", now=NOW + 5)
+    play(song_id="tomorrow", now=NOW + DAY)
+    answer = server_link.plays_for(ALICE, NOW, NOW + DAY)
+    assert [item.get("song_id") or item["title"] for item in answer["items"]] == [
+        "early",
+        "From the server",
+    ]
+    assert answer["items"][0]["source"] == "beacon"
+    request = paired.requests[-1]
+    assert request.url.params["since"] == str(NOW)
+    assert request.url.params["until"] == str(NOW + DAY)
+
+
+def test_a_play_the_server_already_has_is_listed_once(paired):
+    play(song_id="s1", now=NOW + 5)
+    unsent = play_history.unsent_listens(ALICE, limit=-1)[0]
+    paired.plays = {"items": [{**unsent, "source": "beacon"}], "more": False}
+    assert len(server_link.plays_for(ALICE, NOW, NOW + DAY)["items"]) == 1
+
+
+def test_plays_fall_back_when_the_server_is_away(paired):
+    paired.fail = httpx.ConnectError("down")
+    assert server_link.plays_for(ALICE, NOW, NOW + DAY) is None
+
+
+def test_plays_are_local_for_another_account(paired):
+    assert server_link.plays_for(BOB, NOW, NOW + DAY) is None
+    assert paired.requests == []
+
+
 def test_charts_fall_back_when_the_server_is_away(paired):
     paired.fail = httpx.ConnectError("down")
     assert server_link.charts_for(ALICE, "week") is None
@@ -972,10 +1040,83 @@ def test_pairing_does_not_push_old_milestones(server):
     assert server.sent("PUT", "/milestones") == []
 
 
-def test_import_is_refused_while_paired(client, signed_in, paired):
-    response = client.post("/play-history/import", json={"source": "listenbrainz", "username": "a"})
-    assert response.status_code == 409
-    assert client.get("/play-history/import").json()["paired"] is True
+def test_a_paired_desktop_shows_the_servers_import(client, signed_in, paired):
+    answer = client.get("/play-history/import").json()
+    assert answer == {"status": "done", "source": "lastfm"}
+
+
+def test_a_paired_desktop_has_the_server_fetch(client, signed_in, paired):
+    body = {"source": "listenbrainz", "username": "a", "again": True}
+    with patch.object(play_history_import, "start") as local:
+        answer = client.post("/play-history/import", json=body).json()
+    assert paired.sent("POST", "/import") == [body]
+    assert answer["status"] == "running"
+    local.assert_not_called()
+
+
+def test_a_paired_desktop_hands_an_export_on_to_the_server(client, signed_in, paired):
+    response = client.post(
+        "/play-history/import/listenbrainz-export",
+        content=b"zip bytes",
+        headers={"Content-Type": "application/zip"},
+    )
+    assert response.json()["status"] == "running"
+    [sent] = [r for r in paired.requests if r.url.path.endswith("/import/listenbrainz-export")]
+    assert sent.content == b"zip bytes"
+    assert sent.headers["Content-Type"] == "application/zip"
+    assert sent.headers[server_link.KEY_HEADER] == "the-key"
+    assert not play_history_import.is_running(ALICE)
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def test_an_import_says_so_when_the_server_is_away(client, signed_in, paired):
+    paired.fail = httpx.ConnectError("down")
+    assert client.get("/play-history/import").status_code == 502
+    response = client.post("/play-history/import/listenbrainz-export", content=b"zip")
+    assert response.status_code == 502
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def _export(*stamps: int) -> bytes:
+    lines = [
+        json.dumps({"listened_at": float(ts), "track_metadata": {"track_name": "T"}})
+        for ts in stamps
+    ]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("listens/2026/5.jsonl", "\n".join(lines))
+    return buffer.getvalue()
+
+
+def test_the_server_imports_an_export_for_the_keys_account(public):
+    key = key_for()
+    response = public.post(
+        "/device-link/import/listenbrainz-export", content=_export(5, 6), headers=auth(key)
+    )
+    assert response.status_code == 200
+    for _ in range(200):
+        state = public.get("/device-link/import", headers=auth(key)).json()
+        if state["status"] != "running":
+            break
+        time.sleep(0.01)
+    assert state == {"status": "done", "source": "listenbrainz"}
+    assert play_history.summary(ALICE)["timestamps"] == [5, 6]
+    assert play_history.summary(BOB)["total"] == 0
+
+
+def test_the_server_starts_a_fetch_for_the_keys_account(public):
+    with patch.object(play_history_import, "start") as start:
+        body = {"source": "listenbrainz", "username": "a"}
+        assert (
+            public.post("/device-link/import", json=body, headers=auth(key_for())).status_code
+            == 200
+        )
+    assert start.call_args.args[0] == ALICE
+
+
+def test_the_server_import_needs_a_key(public):
+    assert public.get("/device-link/import").status_code == 401
+    assert public.post("/device-link/import/listenbrainz-export", content=b"x").status_code == 401
 
 
 # ── settings ─────────────────────────────────────────────────────────────
@@ -1261,7 +1402,18 @@ def sharing_key() -> str:
 def test_a_device_confirmed_for_it_gets_the_installations_keys(public):
     api_keys.set("lastfm", "lastfm-secret")
     answer = public.get("/device-link/api-keys", headers=auth(sharing_key())).json()
-    assert answer == {"keys": {"lastfm": "lastfm-secret", "fanart": ""}}
+    assert answer == {
+        "keys": {"lastfm": "lastfm-secret", "fanart": "", "audiomuse": ""},
+        "urls": {"audiomuse": ""},
+    }
+
+
+def test_audiomuse_is_lent_with_its_address(public):
+    audiomuse.set_url("http://audiomuse.local:8000")
+    api_keys.set("audiomuse", "am-token")
+    answer = public.get("/device-link/api-keys", headers=auth(sharing_key())).json()
+    assert answer["keys"]["audiomuse"] == "am-token"
+    assert answer["urls"] == {"audiomuse": "http://audiomuse.local:8000"}
 
 
 def test_a_device_without_that_confirmation_does_not(public):
@@ -1304,6 +1456,36 @@ def test_the_desktop_uses_the_servers_key(paired):
         "fromEnvironment": False,
         "fromServer": True,
     }
+
+
+def test_the_desktop_uses_the_servers_audiomuse_until_unpaired(paired):
+    paired.api_keys = {"audiomuse": "from-server"}
+    paired.api_urls = {"audiomuse": "http://audiomuse.local:8000"}
+    server_link.send_once(now=NOW)
+    assert audiomuse.is_configured() is True
+    assert audiomuse.settings_status()["urlFromServer"] is True
+    server_link.unpair()
+    assert audiomuse.base_url() == ""
+
+
+def test_a_new_lent_audiomuse_token_is_checked_afresh(paired):
+    paired.api_keys = {"audiomuse": "first"}
+    paired.api_urls = {"audiomuse": "http://audiomuse.local:8000"}
+    server_link.send_once(now=NOW)
+    audiomuse._status_cache = audiomuse._Cached({"available": True}, float("inf"))
+
+    paired.api_keys = {"audiomuse": "second"}
+    server_link.send_once(now=NOW + 3600)
+
+    assert audiomuse._status_cache is None
+
+
+def test_an_older_server_without_addresses_lends_no_audiomuse_address(paired):
+    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_urls = None
+    server_link.send_once(now=NOW)
+    assert api_keys.get("lastfm") == "from-server"
+    assert audiomuse.base_url() == ""
 
 
 def test_a_key_entered_here_stays_in_charge(paired):

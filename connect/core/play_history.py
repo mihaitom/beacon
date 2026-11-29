@@ -24,6 +24,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import NamedTuple
 
 from core.paths import data_dir
@@ -164,7 +165,7 @@ _FIND_ACCOUNT = "server_type = ? AND server_url = ? AND username = ?"
 # twice in a row.
 _SAME_PLAY_SECONDS = 60
 
-_TOP_N = 8
+_TOP_N = 10
 _RECENT_DAYS = 30
 _DAY_SECONDS = 24 * 60 * 60
 
@@ -408,18 +409,31 @@ def record(account: Account, listen: dict, now: float | None = None) -> bool:
     return True
 
 
-def replace_imported(account: Account, source: str, listens: list[dict]) -> int:
+def replace_imported(
+    account: Account, source: str, listens: list[dict], since: int | None = None
+) -> int:
     """Stores an import, keeping only what is older than Beacon's first own
     entry. Decided here, at the moment of writing, so that plays logged while
-    the import ran cannot be counted twice. Returns how many were kept."""
+    the import ran cannot be counted twice. Returns how many were kept.
+
+    An import covering only the time from `since` on replaces only that time:
+    fetching a year again must not throw away the whole history an earlier
+    import brought."""
     with _lock, _database() as conn:
         account_id = _account_id(conn, account)
         cutoff = conn.execute(
             "SELECT MIN(ts) FROM listens WHERE account_id = ? AND source = ?",
             (account_id, _OWN_SOURCE),
         ).fetchone()[0]
-        kept = [entry for entry in listens if cutoff is None or entry["ts"] < cutoff]
-        _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
+        kept = [
+            entry
+            for entry in listens
+            if (cutoff is None or entry["ts"] < cutoff) and (since is None or entry["ts"] >= since)
+        ]
+        if since is None:
+            _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
+        else:
+            _delete_listens(conn, account_id, "source != ? AND ts >= ?", (_OWN_SOURCE, since))
         _insert_listens(conn, account_id, ({**entry, "source": source} for entry in kept))
         _write_account_field(conn, account_id, "import_state", {"status": "done", "source": source})
         _forget_streak(conn, account_id)
@@ -567,6 +581,10 @@ def count_unsent(account: Account) -> int:
         ).fetchone()[0]
 
 
+# A log holds far fewer distinct names than plays, and normalising every play
+# afresh was nearly all of a Stats page's wait: 6 s for 200k plays, under 2 s
+# cached. Bounded so an endless stream of new names cannot grow it forever.
+@lru_cache(maxsize=1 << 16)
 def _name_key(value: str) -> str:
     return normalize(value) or value.casefold().strip()
 
@@ -684,20 +702,53 @@ def history_page(
     }
 
 
-def _read_listens(account: Account) -> list[dict]:
-    """Oldest first. An unreadable database reads as an empty log: a page of
-    statistics is no reason to fail."""
+# What the summary and the charts read of a play. Only these: with years
+# imported, every column more is a noticeable part of the Stats page's wait.
+_STATS_FIELDS = ("ts", "source", *_TEXT_FIELDS)
+
+
+def _read_listens(account: Account, since: float | None = None) -> list[dict]:
+    """Oldest first, from `since` on if given. An unreadable database reads as
+    an empty log: a page of statistics is no reason to fail."""
+    window, params = ("", account) if since is None else (" AND ts >= ?", (*account, since))
     try:
         with _lock, _database() as conn:
             rows = conn.execute(
-                "SELECT listens.* FROM listens JOIN accounts ON accounts.id = account_id"
-                f" WHERE {_FIND_ACCOUNT} ORDER BY ts",
-                account,
+                f"SELECT {', '.join(_STATS_FIELDS)} FROM listens"
+                f" JOIN accounts ON accounts.id = account_id WHERE {_FIND_ACCOUNT}{window}"
+                " ORDER BY ts",
+                params,
             ).fetchall()
     except (OSError, sqlite3.Error) as e:
         logger.warning(f"[play-history] reading the log failed: {e}")
         return []
     return [dict(row) for row in rows]
+
+
+# A day with more plays than this is a party left running, and nobody
+# scrolls past the first thousand of it.
+MAX_PLAYS_LISTED = 1000
+_PLAY_FIELDS = (*_HISTORY_FIELDS, "cover_art_id")
+
+
+def plays_between(account: Account, since: int, until: int) -> dict:
+    """Every play from `since` up to but not including `until`, in the order
+    played, for the Stats page's look at one day. The bounds come from the
+    browser: only it knows where the listener's day begins."""
+    try:
+        with _lock, _database() as conn:
+            rows = conn.execute(
+                "SELECT listens.* FROM listens JOIN accounts ON accounts.id = account_id"
+                f" WHERE {_FIND_ACCOUNT} AND ts >= ? AND ts < ? ORDER BY ts LIMIT ?",
+                (*account, since, until, MAX_PLAYS_LISTED + 1),
+            ).fetchall()
+    except (OSError, sqlite3.Error) as e:
+        logger.warning(f"[play-history] reading the log failed: {e}")
+        rows = []
+    return {
+        "items": [{field: row[field] for field in _PLAY_FIELDS} for row in rows[:MAX_PLAYS_LISTED]],
+        "more": len(rows) > MAX_PLAYS_LISTED,
+    }
 
 
 def summary(account: Account, now: float | None = None) -> dict:
@@ -725,11 +776,8 @@ def period_charts(account: Account, period: str, now: float | None = None) -> di
     the first would make the charts jump for no musical reason. An unknown
     period falls back to all-time rather than returning nothing."""
     now = time.time() if now is None else now
-    listens = _read_listens(account)
     days = PERIOD_DAYS.get(period)
-    if days is not None:
-        since = now - days * _DAY_SECONDS
-        listens = [entry for entry in listens if entry["ts"] >= since]
+    listens = _read_listens(account, None if days is None else now - days * _DAY_SECONDS)
     return {"period": period, "total": len(listens), "top": _charts(listens)}
 
 
@@ -788,3 +836,17 @@ def with_unsent_charts(
         "total": server.get("total", 0) + len(unsent),
         "top": {name: _merged_top(top.get(name, []), items) for name, items in charts.items()},
     }
+
+
+def with_unsent_plays(account: Account, server: dict, since: int, until: int) -> dict:
+    """The server's plays of a window plus this desktop's not yet received
+    ones. A listen keeps its id across machines, so one the server already
+    has but not acknowledged yet is not listed twice."""
+    items = list(server.get("items") or [])
+    known = {item.get("id") for item in items}
+    for entry in unsent_listens(account, limit=-1):
+        if since <= entry["ts"] < until and entry["id"] not in known:
+            items.append({**entry, "source": _OWN_SOURCE})
+    items.sort(key=lambda item: item.get("ts", 0))
+    more = bool(server.get("more")) or len(items) > MAX_PLAYS_LISTED
+    return {"items": items[:MAX_PLAYS_LISTED], "more": more}

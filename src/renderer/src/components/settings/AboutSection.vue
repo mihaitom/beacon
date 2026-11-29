@@ -97,6 +97,11 @@ import PrivacyDialog from './PrivacyDialog.vue'
 export default {
   name: 'AboutSection',
   components: { PrivacyDialog },
+  props: {
+    /** Whether this tab is the one in front. Every Settings tab stays
+     * mounted, so being mounted says nothing about being seen. */
+    shown: { type: Boolean, default: true },
+  },
   // Composition API escape hatch just for useIsMobileWeb() - everything
   // else stays Options API, same idiom as App.vue's identical use of it.
   setup() {
@@ -118,6 +123,11 @@ export default {
     ffmpegFound(): boolean {
       return this.authStore.health?.ffmpeg ?? true
     },
+    /** Watched rather than checked once: the update check may only answer
+     * while this page is already open. */
+    seenVersion(): string | null {
+      return this.shown ? this.updateStore.latestVersion : null
+    },
     // The desktop app downloads the update on its own and installs it on the
     // next quit (src/main/index.ts) - nothing for anyone to do there. The
     // web build has no such mechanism, so "available" is all it can say.
@@ -129,13 +139,11 @@ export default {
     },
   },
   watch: {
-    // Settings opens on the tab this notice is on, so being mounted means
-    // it is in front of someone - which is what puts the dot on the
-    // settings button out. Watched rather than done once: the check may
-    // only answer while this page is already open.
-    'updateStore.latestVersion': {
-      handler() {
-        this.updateStore.markSeen()
+    // The notice in front of someone is what puts the dot on the settings
+    // button out.
+    seenVersion: {
+      handler(version: string | null) {
+        if (version) this.updateStore.markSeen()
       },
       immediate: true,
     },

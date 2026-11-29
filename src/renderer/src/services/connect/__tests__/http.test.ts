@@ -41,6 +41,17 @@ describe('fetchConnect', () => {
     expect((init!.headers as Record<string, string>)['X-Connect-Session']).toBeUndefined()
   })
 
+  it('sends a file as it is, with its own content type', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+    const file = new Blob(['zip bytes'], { type: 'application/zip' })
+
+    await fetchConnect('/upload', { method: 'POST', file })
+
+    const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect(init!.body).toBe(file)
+    expect((init!.headers as Record<string, string>)['Content-Type']).toBe('application/zip')
+  })
+
   it('wraps a network failure in ConnectApiError instead of letting it propagate raw', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
 

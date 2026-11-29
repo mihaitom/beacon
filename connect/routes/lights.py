@@ -1,6 +1,6 @@
 """routes/lights.py — the lights dialog's Hue setup and preview, and local playback reports.
 
-Instance-wide like the log level and the integration key: the lights
+Instance-wide like the log level and the API keys: the lights
 belong to the house this connect runs in, so CONNECT_TOKEN is the gate,
 not an account.
 """

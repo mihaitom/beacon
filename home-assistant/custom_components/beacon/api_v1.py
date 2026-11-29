@@ -2,9 +2,9 @@
 Beacon repo), with a key that has the control right, and the library right
 for the media browser.
 
-It answers in the shape the entities already read, the one of the older home
-automation API (api.py): an entry made before the switch keeps working, and
-no entity has to know which of the two its entry uses.
+It answers in the shape of Beacon's retired home automation API, which the
+entities were written against; keeping that shape kept them unchanged when
+the old API went.
 """
 
 import asyncio

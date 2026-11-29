@@ -10,7 +10,7 @@ import { page } from 'vitest/browser'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { h } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { createRouter, createMemoryHistory } from 'vue-router'
+import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -26,6 +26,7 @@ import '@mdi/font/css/materialdesignicons.css'
 // declarations are invalid at computed-value time and drop out whole, so
 // every border measures 0px and the divider assertion below would pass no
 // matter what the rule said.
+import { emitter } from '@/emitter'
 import { applyLocale, getLocale, i18n, SUPPORTED_LOCALES } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
@@ -36,17 +37,27 @@ const vuetify = createVuetify({ components, directives })
 
 let currentWrapper: VueWrapper | null = null
 
-async function mountSettings(width: number, height = 900) {
+let router: Router
+
+/** Opened on General: on a phone (below 960px, the phone shell's
+ * breakpoint) Settings without a tab in the address is the list of tabs.
+ * `pageWidth` narrows the page inside a desktop window, the way the desktop
+ * shell's sidebar and queue do. */
+async function mountSettings(
+  width: number,
+  height = 900,
+  { path = '/settings/general', pageWidth }: { path?: string; pageWidth?: number } = {},
+) {
   if (currentWrapper) {
     currentWrapper.unmount()
     currentWrapper = null
   }
   await page.viewport(width, height)
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: { template: '<div />' } }],
+    routes: [{ path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } }],
   })
-  await router.push('/')
+  await router.push(path)
   await router.isReady()
   setActivePinia(createPinia())
   const auth = useAuthStore()
@@ -61,8 +72,23 @@ async function mountSettings(width: number, height = 900) {
   // the runtime template compiler, same reason PlayerBar's own layout test
   // builds its wrapper this way.
   const wrapper = mount(
-    { render: () => h(components.VApp, null, { default: () => h(SettingsView) }) },
-    { attachTo: document.body, global: { plugins: [vuetify, i18n, router] } },
+    {
+      render: () =>
+        h(components.VApp, null, {
+          default: () =>
+            pageWidth
+              ? h('div', { style: { width: `${pageWidth}px` } }, h(SettingsView))
+              : h(SettingsView),
+        }),
+    },
+    {
+      attachTo: document.body,
+      global: {
+        plugins: [vuetify, i18n, router],
+        // The real bus main.ts installs; the sections subscribe to sync events.
+        mocks: { $emitter: emitter },
+      },
+    },
   )
   currentWrapper = wrapper
   await wrapper.vm.$nextTick()
@@ -80,8 +106,7 @@ function rects(selector: string): DOMRect[] {
  * active one is laid out — an inactive tab's controls measure 0x0, so a
  * layout assertion has to select its tab first. */
 async function showTab(name: string): Promise<void> {
-  const vm = currentWrapper!.findComponent(SettingsView).vm as unknown as { tab: string }
-  vm.tab = name
+  await router.push({ name: 'settings', params: { tab: name } })
   await currentWrapper!.vm.$nextTick()
 }
 
@@ -105,11 +130,13 @@ describe('SettingsView layout', () => {
     // Its badge, two lines of text and a logout button are what run out of
     // width first, well before the panel itself is tight.
     await mountSettings(390, 800)
+    await showTab('general')
 
-    const [panel] = rects('.beacon-panel')
-    const [strip] = rects('.account-strip')
-    expect(strip!.right).toBeLessThanOrEqual(panel!.right + 1)
-    expect(strip!.left).toBeGreaterThanOrEqual(panel!.left - 1)
+    const strip = document.querySelector('.account-strip')!
+    const panel = strip.closest('.beacon-panel')!.getBoundingClientRect()
+    expect(strip.getBoundingClientRect().width).toBeGreaterThan(0)
+    expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(panel.right + 1)
+    expect(strip.getBoundingClientRect().left).toBeGreaterThanOrEqual(panel.left - 1)
   })
 
   it('keeps the external sources actions on one line', async () => {
@@ -164,17 +191,16 @@ describe('SettingsView layout', () => {
   })
 
   /** The separator is what gives the page its rhythm; it must appear
-   * between two blocks and never above the topmost one in a panel.
-   *
-   * "Block", not "setting": the account panel opens with the account strip,
-   * which is not a .setting, and the setting under it is a second block
-   * however the markup names it. Reading this as "never above the first
-   * .setting" is what left account and language sharing an edge — the one
-   * place in the page where the rhythm visibly broke. */
+   * between two blocks and never above the topmost one in a panel. "Block",
+   * not "setting": a .setting under something else in its panel still gets
+   * the line above it. */
   it('draws a divider between blocks but never above the topmost in a panel', async () => {
     await mountSettings(1200)
-    // Not the list panels, whose rows draw their own lines.
-    const panels = [...document.querySelectorAll('.beacon-panel:not(.beacon-panel--flush)')]
+    // Not the list panels, whose rows draw their own lines, nor one that
+    // holds no setting at all (the account strip on its own).
+    const panels = [...document.querySelectorAll('.beacon-panel:not(.beacon-panel--flush)')].filter(
+      (panel) => panel.querySelector(':scope > .setting'),
+    )
 
     for (const panel of panels) {
       const settings = [...panel.querySelectorAll(':scope > .setting')]
@@ -184,12 +210,6 @@ describe('SettingsView layout', () => {
         expect(getComputedStyle(later).borderTopWidth).toBe('1px')
       }
     }
-
-    // Guards this guard too: the exception is only worth spelling out if a
-    // panel actually opens with something that is not a .setting.
-    expect(
-      panels.some((panel) => panel.firstElementChild !== panel.querySelector(':scope > .setting')),
-    ).toBe(true)
 
     // Guards the guard: a panel holding a single setting could never fail
     // the "between" half above, so at least one must actually have
@@ -209,9 +229,26 @@ describe('SettingsView layout', () => {
     expect(widePanel!.left).toBeGreaterThanOrEqual(wideTabs!.right)
     expect(widePanel!.top).toBeLessThan(wideTabs!.bottom)
 
-    await mountSettings(390, 800)
+    // A narrow page in a desktop window: the shell's sidebar and queue
+    // took the rest.
+    await mountSettings(1400, 900, { pageWidth: 700 })
     const [narrowTabs] = rects('.settings-tabs')
     const [narrowPanel] = rects('.beacon-panel')
     expect(narrowPanel!.top).toBeGreaterThanOrEqual(narrowTabs!.bottom)
+  })
+
+  /** A phone has no tab bar: the tabs are a list, every one of them in
+   * full rather than two and a half of them cut off at the edge. */
+  it('lists the tabs on a phone, each row whole', async () => {
+    await mountSettings(360, 800, { path: '/settings' })
+
+    expect(rects('.settings-tabs')).toHaveLength(0)
+    const labels = [...document.querySelectorAll<HTMLElement>('.settings-list__label')]
+    expect(labels.length).toBeGreaterThan(5)
+    for (const label of labels) {
+      expect(label.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    }
+    for (const row of rects('.settings-list__row')) expect(row.right).toBeLessThanOrEqual(360)
   })
 })

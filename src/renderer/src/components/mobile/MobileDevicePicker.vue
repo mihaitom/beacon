@@ -157,6 +157,7 @@
                 @add="add(entry)"
                 @take-over="takeOver(entry)"
                 @pair="openPairing(entry.device.name)"
+                @unpair="unpair(entry)"
               />
             </div>
           </template>
@@ -537,6 +538,11 @@ export default {
  * size it inherits. Both come out as a 35px tile. */
 .cast-sheet__available :deep(svg.available__icon) {
   font-size: 19px;
+}
+
+/* The main button's own end padding, now that the + sits after it. */
+.cast-sheet__available :deep(.available__end) {
+  margin-right: 12px;
 }
 
 .cast-sheet__available :deep(.available__add) {

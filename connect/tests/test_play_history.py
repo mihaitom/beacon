@@ -3,9 +3,12 @@ routes/play_history.py."""
 
 import asyncio
 import json
+import os
 import sqlite3
 import threading
 import time
+import zipfile
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -119,14 +122,14 @@ def test_an_unreadable_log_is_an_empty_summary():
 def test_every_listen_has_its_own_id():
     play_history.record(ALICE, listen("a"), now=NOW)
     play_history.record(ALICE, listen("b"), now=NOW + 1)
-    ids = {row["id"] for row in play_history._read_listens(ALICE)}
+    ids = {row["id"] for row in play_history.history_page(ALICE)["items"]}
     assert len(ids) == 2 and all(ids)
 
 
 def test_a_play_keeps_everything_it_was_recorded_with():
     details = {"album": "Album", "album_id": "a1", "genre": "Pop", "duration": 180.5}
     play_history.record(ALICE, listen("a", **details), now=NOW)
-    stored = play_history._read_listens(ALICE)[0]
+    stored = play_history.history_page(ALICE)["items"][0]
     assert {key: stored[key] for key in details} == details
     assert stored["title"] == "Title a"
 
@@ -266,6 +269,39 @@ def test_period_charts_include_a_play_exactly_on_the_cutoff():
 def test_period_charts_all_time_counts_everything():
     play_history.record(ALICE, listen(), now=NOW - 400 * DAY)
     assert play_history.period_charts(ALICE, "all_time", now=NOW)["total"] == 1
+
+
+def test_plays_between_lists_one_window_in_the_order_played():
+    play_history.record(ALICE, listen("before"), now=NOW - 1)
+    play_history.record(ALICE, listen("late", album_id="al", cover_art_id="c"), now=NOW + 50)
+    play_history.record(ALICE, listen("early"), now=NOW)
+    play_history.record(ALICE, listen("after"), now=NOW + 100)
+    play_history.record(BOB, listen("bobs"), now=NOW + 10)
+
+    answer = play_history.plays_between(ALICE, NOW, NOW + 100)
+    assert [item["song_id"] for item in answer["items"]] == ["early", "late"]
+    assert answer["more"] is False
+    late = answer["items"][1]
+    assert late["ts"] == NOW + 50
+    assert late["source"] == "beacon"
+    assert late["cover_art_id"] == "c"
+    assert late["album_id"] == "al"
+
+
+def test_plays_between_include_imported_plays():
+    play_history.replace_imported(ALICE, "lastfm", [imported(NOW + 5, title="Scrobbled")])
+    items = play_history.plays_between(ALICE, NOW, NOW + DAY)["items"]
+    assert [(item["title"], item["source"]) for item in items] == [("Scrobbled", "lastfm")]
+
+
+def test_plays_between_stop_at_the_cap_and_say_so():
+    play_history.replace_imported(
+        ALICE, "lastfm", [imported(NOW + i, title=f"T{i}") for i in range(5)]
+    )
+    with patch.object(play_history, "MAX_PLAYS_LISTED", 3):
+        answer = play_history.plays_between(ALICE, NOW, NOW + DAY)
+    assert [item["title"] for item in answer["items"]] == ["T0", "T1", "T2"]
+    assert answer["more"] is True
 
 
 # ── milestones ───────────────────────────────────────────────────────────
@@ -641,6 +677,40 @@ def test_an_admin_reads_another_accounts_charts(client, signed_in):
     assert response.json()["top"]["songs"][0]["label"] == "Bobs song"
 
 
+def test_plays_are_read_for_a_day(client, signed_in):
+    play_history.record(ALICE, listen("in"), now=NOW + 10)
+    play_history.record(ALICE, listen("out"), now=NOW + DAY)
+    body = client.get("/play-history/plays", params={"since": NOW, "until": NOW + DAY}).json()
+    assert [item["song_id"] for item in body["items"]] == ["in"]
+
+
+@pytest.mark.parametrize("until", [NOW, NOW - 1, NOW + 3 * DAY])
+def test_a_window_that_is_not_a_day_is_refused(client, signed_in, until):
+    response = client.get("/play-history/plays", params={"since": NOW, "until": until})
+    assert response.status_code == 422
+
+
+def test_a_listener_cannot_read_another_accounts_plays(client, signed_in):
+    play_history.record(BOB, listen(), now=NOW)
+    params = {"since": NOW, "until": NOW + DAY, "username": "bob"}
+    assert client.get("/play-history/plays", params=params).status_code == 403
+
+
+def test_an_admin_reads_another_accounts_plays(client, signed_in):
+    signed_in.account_is_admin = True
+    play_history.record(BOB, listen("b", title="Bobs song"), now=NOW)
+    params = {"since": NOW, "until": NOW + DAY, "username": "bob"}
+    with patch("core.cast_permissions.known_accounts", return_value=["alice", "bob"]):
+        body = client.get("/play-history/plays", params=params).json()
+    assert [item["title"] for item in body["items"]] == ["Bobs song"]
+
+
+def test_a_session_without_a_name_gets_no_plays(client, signed_in):
+    signed_in.account_username = ""
+    body = client.get("/play-history/plays", params={"since": NOW, "until": NOW + DAY}).json()
+    assert body == {"items": [], "more": False}
+
+
 def test_an_admin_reads_another_account_on_their_server(client, signed_in):
     signed_in.account_is_admin = True
     play_history.record(BOB, listen())
@@ -705,7 +775,9 @@ def test_the_route_passes_on_a_request_to_import_again(client, signed_in):
 
 
 def test_import_runs_for_the_sessions_account(client, signed_in):
-    with patch.object(listenbrainz, "get_listens", AsyncMock(return_value=[imported(5)])):
+    with patch.object(
+        listenbrainz, "get_listens", AsyncMock(return_value=[imported(int(time.time()))])
+    ):
         response = client.post(
             "/play-history/import", json={"source": "listenbrainz", "username": "x"}
         )
@@ -715,3 +787,177 @@ def test_import_runs_for_the_sessions_account(client, signed_in):
                 break
     assert play_history.summary(ALICE)["total"] == 1
     assert play_history.summary(BOB)["total"] == 0
+
+
+# ── how far an import reaches back ───────────────────────────────────────
+
+
+def test_an_import_of_a_window_keeps_the_history_before_it():
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(10), imported(20)])
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(25), imported(15)], since=20)
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [10, 25]
+
+
+async def test_lastfm_without_a_start_asks_for_everything():
+    page = {"recenttracks": {"track": [], "@attr": {"page": "1", "totalPages": "1"}}}
+    with patch.object(lastfm, "_get", AsyncMock(return_value=page)) as get:
+        assert await lastfm.get_recent_listens("x", 0, 30, lambda _: None) == []
+    assert "from" not in get.call_args.kwargs
+    assert get.call_args.kwargs["to"] == 30
+
+
+async def test_a_lastfm_import_reads_and_replaces_the_whole_history():
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(3)])
+    fetch = AsyncMock(return_value=[imported(5)])
+    with patch.object(lastfm, "get_recent_listens", fetch):
+        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+        await _finish(ALICE)
+    assert fetch.call_args.args[1] == 0
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [5]
+
+
+async def test_a_listenbrainz_name_import_fetches_a_year_and_keeps_what_is_older():
+    now = int(time.time())
+    old = now - 2 * 365 * DAY
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(old), imported(now - DAY)])
+    fetch = AsyncMock(return_value=[imported(now - 2 * DAY)])
+    with patch.object(listenbrainz, "get_listens", fetch):
+        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        await _finish(ALICE)
+    since = fetch.call_args.args[1]
+    assert old < since < now - 365 * DAY
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [old, now - 2 * DAY]
+
+
+# ── a ListenBrainz export ────────────────────────────────────────────────
+
+
+def export_line(ts, title="T") -> str:
+    return json.dumps(
+        {
+            "listened_at": ts,
+            "inserted_at": ts,
+            "recording_msid": "m",
+            "track_metadata": {"track_name": title, "artist_name": "Ar", "release_name": "Al"},
+        }
+    )
+
+
+def write_export(path, months: dict[str, list[str]], extra: dict[str, str] | None = None) -> str:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("user.json", json.dumps({"user_name": "alice"}))
+        for name, lines in months.items():
+            archive.writestr(f"listens/{name}.jsonl", "\n".join(lines) + "\n")
+        for name, content in (extra or {}).items():
+            archive.writestr(name, content)
+    return str(path)
+
+
+def test_an_export_yields_every_listen_of_every_month(tmp_path):
+    path = write_export(
+        tmp_path / "e.zip",
+        {"2019/1": [export_line(10), export_line(20)], "2024/12": [export_line(30)]},
+        {"feedback.jsonl": export_line(99)},
+    )
+    listens = play_history_import.read_export(path)
+    assert sorted(entry["ts"] for entry in listens) == [10, 20, 30]
+    assert listens[0] == {"ts": 10, "title": "T", "artist": "Ar", "album": "Al"}
+
+
+def test_an_export_dated_in_float_seconds_is_read(tmp_path):
+    # As ListenBrainz's export writes it, unlike its API.
+    line = json.loads(export_line(10))
+    path = write_export(tmp_path / "e.zip", {"2026/5": [json.dumps({**line, "listened_at": 10.0})]})
+    assert [entry["ts"] for entry in play_history_import.read_export(path)] == [10]
+
+
+def test_an_export_with_nothing_readable_is_refused(tmp_path):
+    path = write_export(tmp_path / "e.zip", {"2026/5": ['{"listened_at": "yesterday"}']})
+    with pytest.raises(play_history_import.ExportError):
+        play_history_import.read_export(path)
+
+
+def test_an_export_skips_broken_and_overlong_lines(tmp_path):
+    # Its tail alone would read as a listen, if the rest were not dropped.
+    overlong = " " * 2000 + export_line(40)
+    path = write_export(
+        tmp_path / "e.zip",
+        {"2020/5": ["not json", export_line(10), overlong, "{}", export_line(20)]},
+    )
+    with patch.object(play_history_import, "_MAX_LINE", 500):
+        listens = play_history_import.read_export(path)
+    assert [entry["ts"] for entry in listens] == [10, 20]
+
+
+def test_a_file_that_is_no_export_is_refused(tmp_path):
+    other = tmp_path / "other.zip"
+    write_export(other, {}, {"music/song.mp3": "x"})
+    not_zip = tmp_path / "plain.zip"
+    not_zip.write_text("hello")
+    for path in (other, not_zip):
+        with pytest.raises(play_history_import.ExportError):
+            play_history_import.read_export(str(path))
+
+
+def test_an_export_stops_at_more_listens_than_anyone_has(tmp_path):
+    path = write_export(tmp_path / "e.zip", {"2020/1": [export_line(ts) for ts in range(5)]})
+    with (
+        patch.object(play_history_import, "_MAX_EXPORT_LISTENS", 3),
+        pytest.raises(play_history_import.ExportError),
+    ):
+        play_history_import.read_export(path)
+
+
+def _upload(client, body: bytes):
+    return client.post(
+        "/play-history/import/listenbrainz-export",
+        content=body,
+        headers={"Content-Type": "application/zip"},
+    )
+
+
+def _wait_for_import(client) -> dict:
+    for _ in range(200):
+        state = client.get("/play-history/import").json()
+        if state["status"] != "running":
+            return state
+        time.sleep(0.01)
+    raise AssertionError("the import never finished")
+
+
+def test_an_uploaded_export_replaces_the_whole_imported_history(client, signed_in, tmp_path):
+    play_history.replace_imported(ALICE, "lastfm", [imported(3)])
+    (tmp_path / "upload").mkdir()
+    path = write_export(tmp_path / "upload" / "e.zip", {"2015/3": [export_line(7), export_line(8)]})
+    body = Path(path).read_bytes()
+    assert _upload(client, body).status_code == 200
+    assert _wait_for_import(client)["status"] == "done"
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [7, 8]
+    assert play_history.summary(BOB, now=NOW)["total"] == 0
+    assert play_history._read_listens(ALICE)[0]["source"] == "listenbrainz"
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def test_an_upload_that_is_no_export_keeps_the_history_there_was(client, signed_in):
+    play_history.replace_imported(ALICE, "lastfm", [imported(3)])
+    assert _upload(client, b"not a zip").status_code == 200
+    state = _wait_for_import(client)
+    assert state["status"] == "failed" and state["error"] == "not_an_export"
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [3]
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def test_an_upload_larger_than_any_export_is_refused(client, signed_in):
+    with patch("routes.play_history._MAX_EXPORT_BYTES", 10):
+        assert _upload(client, b"x" * 50).status_code == 413
+    assert not [name for name in os.listdir(play_history._DIR) if name.endswith(".zip")]
+
+
+def test_an_upload_waits_for_a_running_import(client, signed_in):
+    with patch.object(play_history_import, "is_running", return_value=True):
+        assert _upload(client, b"x").status_code == 409
+
+
+def test_an_upload_needs_an_account_with_a_log(client, signed_in):
+    signed_in.account_username = ""
+    assert _upload(client, b"x").status_code == 409

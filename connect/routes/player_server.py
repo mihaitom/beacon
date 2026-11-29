@@ -300,7 +300,7 @@ async def command(owner: KeyOwner, cmd, library=None) -> None:
             )
             await _edit_queue(session, song_ids=queue, queue_index=index, shuffle=on)
     elif kind == "repeat":
-        # Kept for the windows, which act on it at the end of the queue.
+        # connect repeats by itself at the end of a song (_advance_or_end()).
         await _edit_queue(session, repeat_mode=needs(cmd, "mode"))
     elif kind == "autoplay":
         await _edit_queue(session, autoplay_enabled=needs(cmd, "on"))

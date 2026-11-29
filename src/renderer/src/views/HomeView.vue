@@ -17,8 +17,11 @@
       :loading="heroLoading"
       :can-start-radio="heroCanStartRadio"
       :radio-loading="heroRadioLoading"
+      :can-start-discovery="heroCanStartDiscovery"
+      :discovery-loading="heroDiscoveryLoading"
       @play="onHeroPlay"
       @song-radio="onHeroSongRadio"
+      @discovery-radio="onHeroDiscoveryRadio"
     />
 
     <!-- Frequently played used to have a shelf of its own here, and on any
@@ -30,6 +33,16 @@
       :loading="loadingRecent"
       :play-all-loading="playingAllShelf === 'recent'"
       @play-all="playAllAlbums($event, 'recent')"
+    />
+
+    <mix-tiles
+      v-if="audiomuseAvailable && homeMixTiles.length"
+      class="home-moods"
+      :items="homeMixTiles"
+      :loading="homeMixLoading"
+      :playing="homeMixPlaying"
+      :paused="!playbackStore.isPlaying"
+      @play="playHomeMix($event.kind, $event.item)"
     />
 
     <top-songs-list
@@ -64,6 +77,26 @@
         />
       </template>
     </song-shelf>
+
+    <template v-if="audiomuseAvailable">
+      <song-shelf
+        :title="$t('home.soundsLikeYou')"
+        :songs="soundsLikeYouSongs"
+        :loading="loadingSoundsLikeYou"
+        @play-all="playSongList(soundsLikeYouSongs)"
+      >
+        <template #action>
+          <v-btn
+            icon="mdi-shuffle-variant"
+            variant="text"
+            size="small"
+            :loading="loadingSoundsLikeYou"
+            :title="$t('home.reroll')"
+            @click="loadSoundsLikeYou"
+          />
+        </template>
+      </song-shelf>
+    </template>
 
     <!-- Scrolls like every other shelf now, fit-to-screen dropped — see
      - DISCOVER_SHELF_SIZE's own comment for why a fixed-size pool this
@@ -116,7 +149,9 @@ import TopSongsList from '@/components/home/TopSongsList.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
 import SimilarArtistsShelf from '@/components/library/SimilarArtistsShelf.vue'
 import SongShelf from '@/components/library/SongShelf.vue'
+import MixTiles from '@/components/home/MixTiles.vue'
 import { homeShelvesMixin } from '@/composables/homeShelves'
+import { sonicHomeShelvesMixin } from '@/composables/sonicHomeShelves'
 
 export default {
   name: 'HomeView',
@@ -127,13 +162,19 @@ export default {
     AlbumShelf,
     SimilarArtistsShelf,
     SongShelf,
+    MixTiles,
   },
-  mixins: [homeShelvesMixin],
+  mixins: [homeShelvesMixin, sonicHomeShelvesMixin],
 }
 </script>
 
 <style scoped>
 .home-view {
   padding-bottom: 24px;
+}
+
+/* A shelf's own spacing (CardShelf.vue). */
+.home-moods {
+  margin-bottom: 40px;
 }
 </style>

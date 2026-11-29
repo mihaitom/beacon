@@ -50,12 +50,12 @@ server.
 ## Connecting
 
 1. Open Beacon on the server in a browser, signed in with your account, and
-   go to Settings > Account > Apps and devices.
+   go to Settings > Connections > Apps and devices.
 2. Choose **New key**, give it a name, decide whether this device also gets the server's
    Last.fm and Fanart keys and the external sources' tokens, and create it. The
    key is shown once, and changing those decisions takes a new key.
 3. In the desktop app, signed in with the same account, go to Settings >
-   Account > Beacon server and enter the server's address and the key.
+   Connections > Beacon server and enter the server's address and the key.
 
 The first time, plays already on the computer are sent over, and the server's
 settings replace the desktop app's wherever the server has one. A setting only
@@ -103,5 +103,7 @@ server has stays there: plays from other devices or imported on the server,
 and settings, themes and lyrics corrections last changed there. Revoking the key on
 the server stops the desktop app from sending, and it says so in Settings.
 
-While connected, importing from Last.fm or ListenBrainz happens on the server,
-since that is the history being shown.
+While connected, an import started on the desktop's Stats page runs on the
+server, since that is the history being shown: fetching from Last.fm or
+ListenBrainz, and a ListenBrainz export uploaded there, which the desktop
+app hands on.

@@ -19,16 +19,18 @@ vi.mock('@/services/connect/playHistory', () => ({
   recordListen: vi.fn(),
   getPlayHistorySummary: vi.fn(),
   getPlayHistoryCharts: vi.fn(),
+  getPlayHistoryPlays: vi.fn(),
   getPlayHistoryAccounts: vi.fn().mockResolvedValue([]),
   saveMilestones: vi.fn().mockResolvedValue({}),
   getImportStatus: vi.fn().mockResolvedValue({ status: 'done' }),
   startImport: vi.fn(),
+  uploadListenbrainzExport: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
 let wrapper: VueWrapper | null = null
 
-async function mountPage(width: number): Promise<HTMLElement> {
+async function mountPage(width: number, plays = 3): Promise<HTMLElement> {
   await page.viewport(width, 900)
   const store = useLibraryStore()
   store.fetchAllSongs = vi.fn()
@@ -56,6 +58,25 @@ async function mountPage(width: number): Promise<HTMLElement> {
     recent_plays: {},
     top: { songs: [], artists: [], albums: [], genres: [] },
     milestones: { plays: 100000, hours: 100000, streak: 100000 },
+  })
+  const today = new Date()
+  vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({
+    items: Array.from({ length: plays }, (_, i) => ({
+      id: `p${i}`,
+      ts:
+        new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() / 1000 + i * 200,
+      source: 'beacon',
+      song_id: `s${i}`,
+      title: `Song ${i}`,
+      artist: 'Artist',
+      artist_id: '',
+      album: 'Album',
+      album_id: 'b1',
+      cover_art_id: '',
+      genre: 'House',
+      duration: 200,
+    })),
+    more: false,
   })
   wrapper = mount(StatsView, {
     attachTo: document.body,
@@ -91,6 +112,48 @@ describe('the Stats page', () => {
     const root = await mountPage(3440)
     expect(root.querySelector('.stats-hero')!.getBoundingClientRect().height).toBeLessThan(800)
     expect(root.querySelector('.stats-record')!.getBoundingClientRect().width).toBeGreaterThan(600)
+  })
+
+  // On an ultrawide the day is a third column as tall as the row: a long
+  // day scrolls inside it instead of stretching the charts, a short one
+  // leaves no gap beside them.
+  // Between a wide screen and an ultrawide the day takes the right-hand
+  // column beside the charts and the year, and a long one stays inside it.
+  it.each([3, 300])(
+    'keeps the day beside the charts and the year at 2560px (%i plays)',
+    async (plays) => {
+      const root = await mountPage(2560, plays)
+      await vi.waitFor(() => expect(root.querySelector('.stats-day__card')).not.toBeNull())
+      const charts = root.querySelector('.stats-charts')!.getBoundingClientRect()
+      const year = root.querySelector('.stats-year__section')!.getBoundingClientRect()
+      const day = root.querySelector('.stats-page__day')!.getBoundingClientRect()
+      const scroll = root.querySelector('.stats-day__scroll')!.getBoundingClientRect()
+      expect(day.left).toBeGreaterThan(charts.right)
+      expect(Math.abs(day.top - charts.top)).toBeLessThan(2)
+      expect(Math.abs(day.bottom - year.bottom)).toBeLessThan(2)
+      expect(scroll.bottom).toBeLessThanOrEqual(day.bottom + 1)
+    },
+  )
+
+  it.each([3, 300])('stands the day beside the year on an ultrawide (%i plays)', async (plays) => {
+    const root = await mountPage(3440, plays)
+    await vi.waitFor(() => expect(root.querySelector('.stats-day__card')).not.toBeNull())
+    const charts = root.querySelector('.stats-charts')!.getBoundingClientRect()
+    const year = root.querySelector('.stats-year__section')!.getBoundingClientRect()
+    const day = root.querySelector('.stats-page__day')!.getBoundingClientRect()
+    expect(day.left).toBeGreaterThan(year.right)
+    expect(Math.abs(day.top - charts.top)).toBeLessThan(2)
+    expect(Math.abs(day.bottom - charts.bottom)).toBeLessThan(2)
+    expect(charts.height).toBeLessThan(1600)
+  })
+
+  it('opens today at its latest play', async () => {
+    const root = await mountPage(1440, 60)
+    await vi.waitFor(() => {
+      const scroll = root.querySelector<HTMLElement>('.stats-day__scroll')!
+      expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight)
+      expect(scroll.scrollTop + scroll.clientHeight).toBeGreaterThan(scroll.scrollHeight - 2)
+    })
   })
 
   it('keeps a whole record inside the hero on a phone', async () => {

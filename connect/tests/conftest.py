@@ -1,13 +1,16 @@
 """Shared fixtures for Connect API tests."""
 
 import asyncio
+import atexit
 import os
+import shutil
 import tempfile
 
 # Before anything imports a module that resolves its data path at import
 # time: a test run must never read or write the developer's real data
 # directory (core/paths.py), whatever their environment or .env says.
 os.environ["CONNECT_DATA_DIR"] = tempfile.mkdtemp(prefix="connect-tests-")
+atexit.register(shutil.rmtree, os.environ["CONNECT_DATA_DIR"], ignore_errors=True)
 
 import ipaddress
 import socket
@@ -218,17 +221,6 @@ def _isolated_server_link(monkeypatch, tmp_path):
     yield
     server_link.reset_for_tests()
     shared_claims.reset_for_tests()
-
-
-@pytest.fixture(autouse=True)
-def _isolated_integration_key(monkeypatch, tmp_path):
-    """No integration key unless a test makes one, and never in the real data directory."""
-    from core import integration_key
-
-    monkeypatch.setattr(integration_key, "_DATA_DIR", str(tmp_path / "data"))
-    integration_key.forget_cached()
-    yield
-    integration_key.forget_cached()
 
 
 @pytest.fixture(autouse=True)

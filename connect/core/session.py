@@ -1015,6 +1015,8 @@ def build_status_dict(
         "preview": st.preview.describe() if st.preview is not None else None,
         "elapsed": elapsed,
         "ended": st.track_ended,
+        # See AppState.song_starts.
+        "song_starts": st.song_starts,
         "paused": st.clock.is_paused,
         "radio": st.radio_info,
         # True while a cast device is still filling its own startup buffer

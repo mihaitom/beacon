@@ -25,7 +25,7 @@ direction is not ambiguous.
 nothing about casting touches that once a track is under way. The /events
 heartbeat needs a client with the app open, and each GET /stream connection
 touches the session exactly once - when the device opens it, i.e. once per
-*track*. A track longer than `SESSION_IDLE_TIMEOUT` therefore ages its own
+_track_. A track longer than `SESSION_IDLE_TIMEOUT` therefore ages its own
 session past the timeout while it is audibly playing. The mix started at
 01:56:54, the reaper (60s cadence) fired at 02:27:50, exactly 30 minutes
 later, and stopped the delivery.
@@ -43,7 +43,7 @@ still applies to sessions that have genuinely stopped.
 
 **Why the test suite didn't catch it:** the reap tests set up a stale session
 and asserted it gets cleaned up, which is what the code was written to do.
-None of them described a session that is *busy*, because "idle" was never
+None of them described a session that is _busy_, because "idle" was never
 stated as anything but a timestamp comparison - the test suite encoded the
 same assumption as the code. The behaviour also cannot appear in a fast test
 without either a 30-minute wait or the timeout being treated as an input,
@@ -51,9 +51,8 @@ which nothing did.
 
 **Note for reading old logs:** this makes any drop of a track longer than 30
 minutes suspect, in both directions. Check whether a `[Sonos:<room>] stopped`
-line appears in the same second in the *same* instance's log, and whether the
+line appears in the same second in the _same_ instance's log, and whether the
 capture shows a `Stop` on the wire.
-
 
 ## Addendum 2026-09-11: the pause half of that fix needed a bound
 

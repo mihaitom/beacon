@@ -1,27 +1,39 @@
 <template>
   <section class="stats-year__section">
-    <h2 class="section-title stats-year__heading">{{ $t('stats.yearTitle') }}</h2>
-    <p v-if="importing" class="text-body-medium text-medium-emphasis stats-year__notice">
-      <v-progress-circular indeterminate size="16" width="2" color="primary" />
-      {{
-        $t('stats.importRunning', {
-          source: sourceName(importStatus?.source),
-          n: formatNumber(importStatus?.fetched ?? 0),
-        })
-      }}
-    </p>
-    <div v-else-if="importOffer && !imported" class="stats-year__notice">
-      <span class="text-body-medium text-medium-emphasis">{{ importOfferText }}</span>
-      <v-btn
-        v-for="option in options"
-        :key="option.source"
-        variant="tonal"
-        color="primary"
-        size="small"
-        @click="$emit('start-import', option)"
-      >
-        {{ sourceName(option.source) }}
-      </v-btn>
+    <div class="stats-year__head">
+      <h2 class="section-title">{{ $t('stats.yearTitle') }}</h2>
+      <div class="stats-year__controls">
+        <span v-if="importing" class="text-body-small text-medium-emphasis stats-year__progress">
+          <v-progress-circular indeterminate size="16" width="2" color="primary" />
+          {{ runningText }}
+        </span>
+        <!-- Prominent until there is something imported, then out of the way. -->
+        <v-btn
+          v-else-if="importAvailable"
+          :variant="imported ? 'text' : 'tonal'"
+          :color="failed ? 'error' : 'primary'"
+          rounded="pill"
+          :prepend-icon="failed ? 'mdi-alert-circle-outline' : 'mdi-tray-arrow-down'"
+          @click="dialogOpen = true"
+        >
+          {{ $t(imported ? 'stats.importOpen' : 'stats.importOpenFirst') }}
+        </v-btn>
+        <!-- Same flat pill as the charts' period, see base.css. -->
+        <div v-if="hasOlderYears" class="library-filter">
+          <v-select
+            v-model="shownYear"
+            :items="yearChoices"
+            :aria-label="$t('stats.yearPicker')"
+            prepend-inner-icon="mdi-calendar-blank-outline"
+            density="compact"
+            variant="solo-filled"
+            rounded="pill"
+            flat
+            hide-details
+            class="stats-year__picker"
+          />
+        </div>
+      </div>
     </div>
 
     <p v-if="timestamps.length === 0" class="text-body-medium text-medium-emphasis">
@@ -44,15 +56,19 @@
             v-for="(week, index) in year"
             :key="index"
             class="stats-year__week"
-            :class="{ 'stats-year__week--older': index < olderThan }"
+            :class="{ 'stats-year__week--older': index < year.length - NARROW_WEEKS }"
           >
             <span class="stats-year__month">{{ monthName(week.month) }}</span>
             <template v-for="(day, dayIndex) in week.days" :key="dayIndex">
               <div
                 v-if="day"
                 class="stats-year__day"
-                :class="`stats-year__day--${day.level}`"
+                :class="[
+                  `stats-year__day--${day.level}`,
+                  { 'stats-year__day--selected': isSelected(day) },
+                ]"
                 :data-tip="dayTip(day)"
+                @click="$emit('select-day', day.date)"
               />
               <div v-else class="stats-year__day stats-year__day--future" />
             </template>
@@ -65,7 +81,7 @@
         </div>
       </div>
 
-      <div>
+      <div class="stats-year__daytime">
         <p class="stats-year__peak">{{ $t('stats.peakHour', { hour: hourName(peakHour) }) }}</p>
         <div class="stats-year__hours">
           <div
@@ -86,37 +102,40 @@
       </div>
     </stats-tips>
 
-    <div v-if="importOffer && imported" class="stats-year__notice stats-year__notice--again">
-      <span class="text-body-small text-medium-emphasis">{{ importAgainText }}</span>
-      <v-btn
-        v-for="option in options"
-        :key="option.source"
-        variant="text"
-        color="primary"
-        size="small"
-        @click="$emit('start-import', option)"
-      >
-        {{ sourceName(option.source) }}
-      </v-btn>
-    </div>
+    <stats-import-dialog
+      v-model="dialogOpen"
+      :import-status="importStatus"
+      :options="options"
+      :can-upload="canUpload"
+      :uploading="uploading"
+      @start-import="$emit('start-import', $event)"
+      @upload-export="$emit('upload-export', $event)"
+    />
   </section>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import {
+  buildCalendarYear,
   buildYear,
+  listenedYears,
   playsByHour,
+  playsShown,
   type YearDay,
   type YearWeek,
 } from '@/services/library/listeningYear'
 import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
+import StatsImportDialog from './StatsImportDialog.vue'
 import StatsTips from './StatsTips.vue'
 
 // Weeks that still fit on a phone; the rest are hidden by a container query.
 const NARROW_WEEKS = 22
 const WEEKS = 53
+
+const RECENT = 'recent'
+type YearChoice = typeof RECENT | number
 
 const SOURCE_NAMES: Record<ImportSource, string> = {
   lastfm: 'Last.fm',
@@ -125,7 +144,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
 
 export default {
   name: 'StatsYear',
-  components: { StatsTips },
+  components: { StatsImportDialog, StatsTips },
   props: {
     timestamps: { type: Array as PropType<number[]>, required: true },
     streak: { type: Object as PropType<{ current: number; longest: number }>, required: true },
@@ -136,17 +155,47 @@ export default {
     },
     /** Profiles to offer: two to choose from, or the ones to try again. */
     options: { type: Array as PropType<ImportOption[]>, default: () => [] },
+    /** The day whose plays the page lists, marked in the calendar. */
+    selectedDay: { type: Date as PropType<Date | null>, default: null },
+    /** Whether a ListenBrainz export may be uploaded here. */
+    canUpload: { type: Boolean, default: false },
+    /** An export on its way to connect, before the import itself starts. */
+    uploading: { type: Boolean, default: false },
   },
-  emits: ['start-import'],
+  emits: ['start-import', 'select-day', 'upload-export'],
   data() {
-    return { axisHours: [0, 6, 12, 18], olderThan: WEEKS - NARROW_WEEKS }
+    return {
+      axisHours: [0, 6, 12, 18],
+      NARROW_WEEKS,
+      shownYear: RECENT as YearChoice,
+      dialogOpen: false,
+    }
   },
   computed: {
-    year(): YearWeek[] {
-      return buildYear(this.timestamps, this.today, WEEKS)
+    /** The past 53 weeks, then every calendar year with a play. A clock
+     * that ran ahead can leave plays dated later than today, never shown. */
+    yearChoices(): { title: string; value: YearChoice }[] {
+      const years = listenedYears(this.timestamps).filter(
+        (year) => year <= this.today.getFullYear(),
+      )
+      return [
+        { title: this.$t('stats.yearRecent'), value: RECENT },
+        ...years.map((year) => ({ title: String(year), value: year })),
+      ]
     },
+    /** This year alone is what the recent weeks already show. */
+    hasOlderYears(): boolean {
+      const thisYear = this.today.getFullYear()
+      return this.yearChoices.some((choice) => choice.value !== RECENT && choice.value < thisYear)
+    },
+    year(): YearWeek[] {
+      return this.shownYear === RECENT
+        ? buildYear(this.timestamps, this.today, WEEKS)
+        : buildCalendarYear(this.timestamps, this.shownYear, this.today)
+    },
+    /** The hours follow the calendar shown, not the whole history. */
     hours(): number[] {
-      return playsByHour(this.timestamps)
+      return playsByHour(playsShown(this.timestamps, this.year))
     },
     maxHour(): number {
       return Math.max(1, ...this.hours)
@@ -157,21 +206,41 @@ export default {
     importing(): boolean {
       return this.importStatus?.status === 'running'
     },
-    importOffer(): boolean {
-      return this.options.length > 0
-    },
     imported(): boolean {
       return this.importStatus?.status === 'done'
     },
-    importAgainText(): string {
-      return this.$t('stats.importAgain', { source: this.sourceName(this.importStatus?.source) })
+    failed(): boolean {
+      return this.importStatus?.status === 'failed'
     },
-    importOfferText(): string {
-      if (this.importStatus?.status !== 'failed') return this.$t('stats.importChoose')
-      const source = this.sourceName(this.importStatus.source)
-      return this.importStatus.error === 'not_found'
-        ? this.$t('stats.importNotFound', { source })
-        : this.$t('stats.importFailed', { source })
+    importAvailable(): boolean {
+      return this.options.length > 0 || this.canUpload
+    },
+    // Built once per render, not per cell: a year is 371 of them.
+    monthFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, { month: 'short' })
+    },
+    hourFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' })
+    },
+    dayFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, {
+        day: 'numeric',
+        month: 'short',
+        // Only an older year needs naming; the recent weeks speak for themselves.
+        year: this.shownYear === RECENT ? undefined : 'numeric',
+      })
+    },
+    runningText(): string {
+      return this.$t('stats.importRunning', {
+        source: this.sourceName(this.importStatus?.source),
+        n: this.formatNumber(this.importStatus?.fetched ?? 0),
+      })
+    },
+  },
+  watch: {
+    // Another account, or an import that replaced the history.
+    yearChoices(choices: { value: YearChoice }[]): void {
+      if (!choices.some((choice) => choice.value === this.shownYear)) this.shownYear = RECENT
     },
   },
   methods: {
@@ -183,20 +252,16 @@ export default {
     },
     monthName(month: number | null): string {
       if (month === null) return ''
-      return new Intl.DateTimeFormat(this.$i18n.locale, { month: 'short' }).format(
-        new Date(2000, month, 1),
-      )
+      return this.monthFormat.format(new Date(2000, month, 1))
     },
     hourName(hour: number): string {
-      return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' }).format(
-        new Date(2000, 0, 1, hour),
-      )
+      return this.hourFormat.format(new Date(2000, 0, 1, hour))
+    },
+    isSelected(day: YearDay): boolean {
+      return this.selectedDay?.getTime() === day.date.getTime()
     },
     dayTip(day: YearDay): string {
-      const date = new Intl.DateTimeFormat(this.$i18n.locale, {
-        day: 'numeric',
-        month: 'short',
-      }).format(day.date)
+      const date = this.dayFormat.format(day.date)
       return day.count
         ? this.$t('stats.dayTip', { date, n: this.formatNumber(day.count) }, day.count)
         : this.$t('stats.dayNothing', { date })
@@ -206,16 +271,31 @@ export default {
 </script>
 
 <style scoped>
-.stats-year__heading {
-  margin-bottom: 16px;
-}
-
-.stats-year__notice {
+.stats-year__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+
+.stats-year__picker {
+  flex: 0 1 auto;
+  min-width: 180px;
+}
+
+.stats-year__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.stats-year__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* On the section: a container query cannot restyle its own container. */
@@ -233,10 +313,22 @@ export default {
   gap: 28px;
 }
 
+/* The two small figures side by side, the streak and the hours, and the
+ * calendar under them across the whole panel, where its weeks have room. */
 @container (min-width: 1100px) {
   .stats-year {
-    grid-template-columns: 180px minmax(0, 1fr) 240px;
-    align-items: start;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .stats-year__daytime {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .stats-year__calendar {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
@@ -270,20 +362,6 @@ export default {
   }
 }
 
-/* Beside the charts it has height to spare and too little width for three
- * columns, which left a year of days the size of a stamp. */
-@container stats-page (min-width: 2000px) {
-  .stats-year {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .stats-year__calendar {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-}
-
 /* Wider than its week: the label runs over the columns beside it. */
 .stats-year__month {
   height: 16px;
@@ -296,6 +374,15 @@ export default {
 .stats-year__day {
   aspect-ratio: 1;
   border-radius: 2.5px;
+}
+
+.stats-year__day:not(.stats-year__day--future) {
+  cursor: pointer;
+}
+
+.stats-year__day--selected {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: 1px;
 }
 
 .stats-year__day--future {
@@ -378,9 +465,5 @@ export default {
   margin-top: 5px;
   white-space: nowrap;
   font-size: 0.74rem;
-}
-.stats-year__notice--again {
-  margin-top: 10px;
-  margin-bottom: 0;
 }
 </style>

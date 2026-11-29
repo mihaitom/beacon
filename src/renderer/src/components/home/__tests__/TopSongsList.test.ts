@@ -11,13 +11,13 @@ import type { Song } from '@/types/library'
 
 const vuetify = createVuetify({ components, directives })
 
-const fifteen = Array.from({ length: 15 }, (_, i) => makeSong(`s${i}`, { playCount: 15 - i }))
+const twenty = Array.from({ length: 20 }, (_, i) => makeSong(`s${i}`, { playCount: 20 - i }))
 
 /** jsdom lays nothing out, so the list's width is what the test says. */
 function mountAtWidth(width: number) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
   return mount(TopSongsList, {
-    props: { title: 'Most played', songs: fifteen },
+    props: { title: 'Most played', songs: twenty },
     global: { plugins: [vuetify, i18n], stubs: { SongCard: true } },
   })
 }
@@ -39,14 +39,20 @@ describe('TopSongsList', () => {
   it('plays what it shows, not the songs a wider window would add', () => {
     const wrapper = mountAtWidth(1000)
 
-    expect(playedOnPlayAll(wrapper)).toEqual(fifteen.slice(0, 10))
+    expect(playedOnPlayAll(wrapper)).toEqual(twenty.slice(0, 10))
   })
 
   it('shows and plays a third column of songs on a wide window', async () => {
     const wrapper = mountAtWidth(1800)
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.findAll('li')).toHaveLength(15)
-    expect(playedOnPlayAll(wrapper)).toEqual(fifteen)
+    expect(playedOnPlayAll(wrapper)).toEqual(twenty.slice(0, 15))
+  })
+
+  it('shows and plays a fourth column on an ultrawide', async () => {
+    const wrapper = mountAtWidth(3200)
+    await wrapper.vm.$nextTick()
+
+    expect(playedOnPlayAll(wrapper)).toEqual(twenty)
   })
 })

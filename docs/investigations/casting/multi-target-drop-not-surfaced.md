@@ -14,7 +14,7 @@ the first commit). Unlike the mid-track-drop rows this wasn't checked against
 an exact `pytest` timestamp - there's no log excerpt on record here with a
 precise drop time to cross-reference the way [the symptom file's table](mid-track-drop/symptom-and-ruled-out-theories.md)
 does for the later incidents - so this is plausible-by-mechanism, not
-timestamp-confirmed. It does explain why this was found on a *planning*
+timestamp-confirmed. It does explain why this was found on a _planning_
 session rather than live listening: planning a repro is exactly when the
 test suite gets run repeatedly.
 

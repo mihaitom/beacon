@@ -19,7 +19,6 @@ import routes.coverart as coverart_module
 import routes.lyrics as lyrics_routes
 import routes.party as party_routes
 from core import fanart as fanart_module
-from core import integration_key
 from core.party import Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
 from core.session import build_status_dict
@@ -182,16 +181,11 @@ def test_the_invite_token_is_not_a_bearer_credential(client, guest_client):
 def test_other_credentials_open_nothing_under_party(client, guest_client):
     _start(client)
     remote_password, _ = remote.enable()
-    key = integration_key.generate()
-    try:
-        for headers in (
-            {"X-Remote-Password": remote_password},
-            {"X-Remote-Password": key},
-            {"X-Connect-Token": client.headers.get("X-Connect-Token", "")},
-        ):
-            assert guest_client.get("/party/api/state", headers=headers).status_code == 401
-    finally:
-        integration_key.revoke()
+    for headers in (
+        {"X-Remote-Password": remote_password},
+        {"X-Connect-Token": client.headers.get("X-Connect-Token", "")},
+    ):
+        assert guest_client.get("/party/api/state", headers=headers).status_code == 401
 
 
 def test_the_party_cookie_opens_nothing_outside_party(client, guest_client):
@@ -1461,6 +1455,27 @@ async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
     assert default_session.play_seq > 0
     # Nothing after b, and no autoplay to find more.
     assert await stream.advance_now(default_session) is False
+
+
+async def test_advance_now_starts_a_repeating_queue_over(default_session, monkeypatch):
+    from routes import stream
+
+    _cast(default_session, ["a", "b"])
+    default_session.state.queue_index = 1
+    default_session.state.repeat_mode = "all"
+
+    async def resolve(session, track_id, context):
+        return Track(id=track_id, title=f"Title {track_id}", artist="Artist", duration=200)
+
+    async def dispatch(session, target, track):
+        session.state.current_track = track
+        return True
+
+    monkeypatch.setattr(stream, "_resolve_track", resolve)
+    monkeypatch.setattr(stream, "_dispatch_queued_track", dispatch)
+    assert await stream.advance_now(default_session) is True
+    assert default_session.state.queue_index == 0
+    assert default_session.state.current_track.id == "a"
 
 
 # ── Visualizer ──────────────────────────────────────────────────────────────

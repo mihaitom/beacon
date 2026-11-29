@@ -41,7 +41,7 @@ verified against files `ffprobe` shows an ID3 `lyrics` tag on; none of 3000
 sampled tracks reported `HasLyrics` at all. That arrived in 10.10.
 
 The clean half of that measurement: both servers index the same collection,
-and a Jellyfin item id is derived from the file path, so the *same* id can be
+and a Jellyfin item id is derived from the file path, so the _same_ id can be
 asked of both. One track that v12 reports `HasLyrics: true` for answers with a
 full lyric sheet there and 404 on 10.9 - same id, same file, different
 generation.

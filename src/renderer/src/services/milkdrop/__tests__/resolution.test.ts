@@ -105,11 +105,61 @@ describe('RenderScale, with the GPU clock', () => {
 })
 
 describe('RenderScale, without it', () => {
-  it('comes down while frames arrive late, and never goes up by itself', () => {
+  it('comes down while frames arrive late, and feels its way back up once they are on time', () => {
     const scale = new RenderScale(visualizer())
     const clock = { at: 0 }
     expect(draw(scale, 61, 30, clock)).toEqual([0.8])
-    expect(draw(scale, 500, 16.7, clock)).toEqual([])
+    // A few seconds on time are not yet enough to try more.
+    expect(draw(scale, 300, 16.7, clock)).toEqual([])
+    draw(scale, 2000, 16.7, clock)
+    expect(scale.scale).toBe(1)
+  })
+
+  it('stays below a step up that made frames late, until the next preset', () => {
+    let apart = 16.7
+    const scale = new RenderScale(visualizer())
+    const clock = { at: 0 }
+    scale.presetChanged(true)
+    // Up from the demanding start, and the step up is too much.
+    for (let frame = 0; frame < 5000 && scale.scale === DEMANDING_SCALE; frame++) {
+      draw(scale, 1, apart, clock)
+    }
+    const tooMuch = scale.scale
+    expect(tooMuch).toBeGreaterThan(DEMANDING_SCALE)
+    apart = 30
+    draw(scale, 60, apart, clock)
+    const ceiling = scale.scale
+    expect(ceiling).toBeLessThan(tooMuch)
+    apart = 16.7
+    expect(draw(scale, 5000, apart, clock)).toEqual([])
+    expect(scale.presetChanged(true)).toBeNull()
+    draw(scale, 5000, apart, clock)
+    expect(scale.scale).toBe(1)
+  })
+
+  it('waits as long again before each further step up', () => {
+    const scale = new RenderScale(visualizer())
+    const clock = { at: 0 }
+    scale.presetChanged(true)
+    for (let frame = 0; frame < 5000 && scale.scale === DEMANDING_SCALE; frame++) {
+      draw(scale, 1, 16.7, clock)
+    }
+    // A few seconds after the first step: not yet the next one.
+    expect(draw(scale, 300, 16.7, clock)).toEqual([])
+  })
+
+  it('stays at full size while frames are on time', () => {
+    const scale = new RenderScale(visualizer())
+    expect(draw(scale, 2000)).toEqual([])
+  })
+
+  it('at full size, takes late frames for a slow moment, not for a step up gone wrong', () => {
+    const scale = new RenderScale(visualizer())
+    const clock = { at: 0 }
+    draw(scale, 2000, 16.7, clock)
+    expect(draw(scale, 60, 30, clock)).toEqual([0.8])
+    draw(scale, 2000, 16.7, clock)
+    expect(scale.scale).toBe(1)
   })
 
   it('takes a pause for a pause, not a slow frame', () => {
@@ -137,6 +187,13 @@ describe('RenderScale, without it', () => {
     const scale = new RenderScale(visualizer())
     expect(scale.presetChanged(true)).toBe(DEMANDING_SCALE)
     expect(scale.presetChanged(false)).toBe(1)
+  })
+
+  it('lets a demanding preset climb to full size when frames stay on time', () => {
+    const scale = new RenderScale(visualizer())
+    scale.presetChanged(true)
+    draw(scale, 5000)
+    expect(scale.scale).toBe(1)
   })
 
   it('works without a renderer to read at all', () => {

@@ -178,7 +178,7 @@ export default {
   "lights.styles.chase": "Chenillard",
   "lights.styles.party": "Fête",
   "lights.styles.pulse": "Pulsation",
-  "lights.themeHint": "Suit le thème dans Paramètres → Apparence",
+  "lights.themeHint": "Suit le thème dans Paramètres → Général",
   "lights.title": "Lumières de la pièce",
   "lights.unreachable": "Le bridge à {host} ne répond pas.",
   "equalizer.applyNow": "Appliquer maintenant",

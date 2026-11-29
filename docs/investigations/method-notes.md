@@ -9,7 +9,7 @@ Things that repeatedly turned out to matter while chasing these:
   one with a big cover" was a real observation and a wrong conclusion. The
   next drop had a factor of 1.006.
 - **A confident comment is not evidence.** Both the pacing bitrate and the
-  waveform threading were wrong *and* documented as correct. Where a comment
+  waveform threading were wrong _and_ documented as correct. Where a comment
   explains why something is safe, that is a place to check, not to trust.
   A third case, 2026-08-26: AirPlay buffered whole tracks into RAM because a
   comment - present since the first commit, and never re-read - said pyatv's
@@ -37,7 +37,7 @@ Things that repeatedly turned out to matter while chasing these:
   weak; "the UPnP subscription kept the same SID across every renewal, which
   a reboot would have invalidated, and the event stream has no gap" is
   strong. Several theories were closed only because the instrumentation
-  could show the thing was *still true*, not merely that nothing appeared.
+  could show the thing was _still true_, not merely that nothing appeared.
 - **Say when a hypothesis has become unfalsifiable, and then stop.** The
   firmware theory (see
   [the reverse-proxy 403 file](casting/mid-track-drop/reverse-proxy-403.md)) fits
@@ -45,7 +45,7 @@ Things that repeatedly turned out to matter while chasing these:
   log that was switched off. That is not a lead in reserve; it is a place to
   stop spending time until a new source of evidence exists.
 - **Absence is a weak result, so design for comparison instead.** Waiting for
-  a rare, unreproducible bug to *not* happen can never be conclusive. Running
+  a rare, unreproducible bug to _not_ happen can never be conclusive. Running
   the pre-fix build beside the current one, same room, same tooling, is worth
   more than any amount of quiet.
 - **A test suite that reaches real infrastructure is itself a bug.** See the

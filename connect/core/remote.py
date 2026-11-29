@@ -64,9 +64,6 @@ class RemoteState:
         # routes/player_desktop.py).
         self.snapshot_at: float = 0.0
         self.event_bus = EventBus()  # -> phone GET /remote/events
-        # How many of event_bus's subscribers are integrations rather than
-        # phones (routes/remote.py's phone_events()).
-        self.integration_streams: int = 0
         self.command_bus = EventBus()  # -> renderer GET /remote/agent-events
         self._pending: dict[str, asyncio.Future] = {}
         # ip -> failed-attempt timestamps within the current/most recent window,
@@ -95,9 +92,10 @@ class RemoteState:
         pending query Future so they fail fast instead of hanging until
         their own timeout — see routes/remote.py's generator()/_query().
 
-        Leaves renderer_connected alone: with an integration key the
-        renderer keeps its relay open after the phones are switched off, and
-        when it does close it, agent_events() clears the flag itself."""
+        Leaves renderer_connected alone: with a device key allowed to steer
+        playback the renderer keeps its relay open after the phones are
+        switched off, and when it does close it, agent_events() clears the
+        flag itself."""
         self.enabled = False
         self.password = None
         self.pin = None
@@ -109,7 +107,7 @@ class RemoteState:
 
     @property
     def phone_count(self) -> int:
-        return self.event_bus.subscriber_count - self.integration_streams
+        return self.event_bus.subscriber_count
 
     def touch_keepalive(self) -> None:
         self.last_keepalive = time.time()

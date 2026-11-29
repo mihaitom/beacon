@@ -96,6 +96,25 @@ export default {
     recentlyAdded: 'Aggiunti di recente',
     recentlyPlayed: 'Ascoltati di recente',
     rediscover: 'Da riscoprire',
+    soundsLikeYou: 'Suona come te',
+    mixTilesTitle: 'Atmosfere e temi',
+    homeMixError: 'Impossibile creare questo mix.',
+    themes: {
+      onTheRoad: 'In viaggio',
+      city: 'Città',
+      nature: 'Natura',
+      inLove: 'Innamorati',
+      heartbreak: 'Cuore spezzato',
+      lookingBack: 'Ricordi',
+    },
+    moods: {
+      happy: 'Allegro',
+      relaxed: 'Rilassato',
+      party: 'Festa',
+      danceable: 'Ballabile',
+      sad: 'Malinconico',
+      aggressive: 'Energico',
+    },
     discover: 'Scopri nella tua libreria',
     reroll: 'Rimescola',
     playAll: 'Riproduci tutto',
@@ -279,6 +298,11 @@ export default {
     menuDetails: 'Dettagli',
     songsUnavailable: 'Impossibile caricare i brani.',
     songRadioError: 'Impossibile avviare la radio del brano.',
+    discoveryRadio: 'Radio scoperta',
+    discoveryRadioError: 'Impossibile avviare la radio scoperta.',
+    pathTo: 'Percorso fino a questo brano',
+    pathToError: 'Nessun percorso trovato fino a questo brano.',
+    soundsSimilar: 'Suona simile',
     artistRadio: "Radio dell'artista",
     artistRadioError: "Impossibile avviare la radio dell'artista.",
     plexPassRequired:
@@ -442,6 +466,8 @@ export default {
     inUseByUnknown: 'In uso da qualcun altro',
     takeOver: 'Subentra',
     pair: 'Associa',
+    unpair: "Dimentica l'associazione con {name}",
+    unpairConfirm: 'Dissociare?',
     apiUnreachable:
       "Il backend Connect non è raggiungibile. È in esecuzione e l'URL nelle Impostazioni è corretto?",
     authError: "La sessione Connect non è autenticata. Effettua di nuovo l'accesso.",
@@ -528,6 +554,7 @@ export default {
     clear: 'Svuota coda',
     saveAsPlaylist: 'Salva la coda come playlist',
     nextLocked: 'Il prossimo: la transizione è già pronta',
+    repeatsFromStart: "Poi la coda ricomincia dall'inizio",
     moveNext: 'Riproduci dopo',
     moveAfterNext: 'Riproduci dopo il prossimo brano',
     moveToEnd: 'Sposta in fondo',
@@ -802,7 +829,7 @@ export default {
       rotate: 'Rotazione',
       fixed: 'Fisso',
     },
-    themeHint: 'Segue il tema in Impostazioni → Aspetto',
+    themeHint: 'Segue il tema in Impostazioni → Generale',
     themeFollowsPicture:
       'Segue l’immagine come «Riproduzione», e il tema con un’immagine senza colore',
     paletteFrom: {
@@ -918,7 +945,8 @@ export default {
     refreshingLibraryWithTotal: 'Aggiornamento in corso … ({loaded} / {total})',
     libraryRefreshed: 'Libreria aggiornata: {count} brani caricati.',
     refreshLibraryFailed: 'Impossibile aggiornare la libreria.',
-    castPermissionsTitle: 'Trasmissione',
+    castingTitle: 'Trasmissione',
+    castPermissionsTitle: 'Chi può trasmettere',
     castPermissionsHint:
       'Decidi chi può trasmettere agli altoparlanti di questo server. Tutti possono comunque ascoltare in locale.',
     castPermissionsPolicy: 'Chi può trasmettere?',
@@ -943,14 +971,9 @@ export default {
       'Elimina ciò che questo browser tiene in locale: dati della libreria, copertine, foto degli artisti, loghi delle stazioni e testi. Tutto verrà ricaricato la prossima volta che serve. Riguarda solo questo dispositivo: il backend Connect mantiene la propria cache, quindi altri dispositivi e account non vengono toccati. Non avvia una scansione della libreria.',
     clearCache: 'Svuota cache',
     cacheCleared: 'Cache svuotata.',
-    resetAirplayHint:
-      'Dimentica le associazioni AirPlay salvate (HomePod, Apple TV, …): utile quando un dispositivo smette di connettersi. In seguito ogni dispositivo dovrà essere associato di nuovo.',
-    resetAirplay: 'Reimposta associazioni AirPlay',
-    airplayReset: 'Associazioni AirPlay reimpostate.',
-    airplayResetFailed: 'Impossibile reimpostare le associazioni AirPlay.',
     lastfmTitle: 'Last.fm',
     lastfmWhat:
-      'Permette a chiunque usi questo Beacon di creare playlist dalle classifiche di Last.fm, da un genere, un artista o dalla propria cronologia.',
+      'Permette a chiunque usi questo Beacon di creare playlist dalle classifiche di Last.fm, da un genere, un artista o dalla propria cronologia. Dal 1° dicembre 2026 Last.fm risponde a queste richieste solo per una chiave il cui account ha un abbonamento Last.fm Pro.',
     lastfmStep1: 'Apri last.fm/api/account/create e accedi.',
     lastfmStep2:
       'Inserisci un nome applicazione e una descrizione: va bene qualsiasi cosa sensata, nessuno le controlla.',
@@ -976,23 +999,29 @@ export default {
     apiKeySaved: 'Chiave salvata',
     apiKeyCleared: 'Chiave rimossa',
     apiKeyFailed: 'Impossibile salvare la chiave',
-    homeAutomationTitle: 'Domotica',
-    homeAutomationRetiring:
-      'Questa chiave verrà ritirata. Configura di nuovo Home Assistant con una chiave in Account > App e dispositivi; la guida spiega come. Ciò che usa questa chiave continua a funzionare per ora.',
-    homeAutomationWhat:
-      'Permette a Home Assistant o a un altro strumento di automazione di vedere e controllare ciò che Beacon riproduce, tramite la stessa interfaccia del telecomando sul telefono. La chiave resta valida dopo i riavvii finché non la revochi. Finché esiste una chiave, Beacon si annuncia sulla rete locale così che Home Assistant possa trovarlo.',
-    homeAutomationKeyActive: 'Una chiave è attiva',
-    homeAutomationKeyMissing: 'Ancora nessuna chiave',
-    homeAutomationKey: 'Chiave',
-    homeAutomationCopyKey: 'Copia chiave',
-    homeAutomationKeyCopied: 'Copiato',
-    homeAutomationKeyOnce:
-      'Mostrata solo ora. Copiala nella tua integrazione; se la perdi, creane una nuova.',
-    homeAutomationGenerate: 'Crea chiave',
-    homeAutomationRegenerate: 'Nuova chiave',
-    homeAutomationRevoke: 'Revoca',
-    homeAutomationDocs: 'Come funziona',
-    homeAutomationFailed: 'Impossibile modificare la chiave',
+    audiomuseTitle: 'AudioMuse-AI',
+    audiomuseWhat:
+      "Lascia che AudioMuse-AI scelga i brani in base al loro suono e a ciò di cui parlano i testi: riproduzione automatica, radio del brano e dell'artista, radio scoperta e un percorso verso un brano nei menu dei brani, ricerca per suono e per testi, mix per atmosfera e tema nella Home, playlist nel generatore di playlist, e artisti dal suono simile. Senza, tutto funziona come prima.",
+    audiomuseHelp: 'Aiuto',
+    audiomuseUrlLabel: 'Indirizzo',
+    audiomuseKeyLabel: 'Token API',
+    audiomuseStep1:
+      "In AudioMuse-AI apri Administration > Setup Wizard e imposta un token API (API_TOKEN) se non ce n'è ancora uno.",
+    audiomuseStep2:
+      "Inserisci l'indirizzo di AudioMuse-AI così come lo raggiunge questo Beacon e incolla qui il token.",
+    audiomuseChecking: 'Verifica della connessione...',
+    audiomuseConnected: 'Connesso ad AudioMuse-AI {version}, brani dal suo server «{server}».',
+    audiomuseNotConfigured: 'Non configurato.',
+    audiomuseUnreachable: 'AudioMuse-AI non è raggiungibile a questo indirizzo.',
+    audiomuseUnauthorized: 'AudioMuse-AI non accetta questo token.',
+    audiomuseTooOld: 'Questo AudioMuse-AI è troppo vecchio. Serve la versione 3.7.0 o successiva.',
+    audiomuseNoServer:
+      "AudioMuse-AI non conosce i brani del server a cui hai effettuato l'accesso. Aggiungi quel server in AudioMuse-AI e lascia che analizzi la libreria.",
+    audiomuseFromServer: "L'indirizzo arriva dal tuo server Beacon.",
+    audiomuseRemove: 'Rimuovi connessione',
+    audiomuseSaved: 'Salvato',
+    audiomuseRemoved: 'Connessione rimossa',
+    audiomuseFailed: 'Impossibile salvare le impostazioni di AudioMuse-AI',
     fixedPortWhat:
       "Home Assistant trova Beacon da solo. Una porta fissa serve solo dove non ci riesce, per esempio in un'altra sottorete o VLAN, e per altri strumenti. Ha effetto dopo il riavvio di Beacon.",
     fixedPortManual: 'Per la configurazione manuale: indirizzo {address}, porta {port}.',
@@ -1066,7 +1095,7 @@ export default {
     deviceKeysCopy: 'Copia chiave',
     deviceKeysShownTitle: 'Chiave per {name}',
     deviceKeysOnce:
-      "Mostrata solo ora. Inseriscila nell'app desktop, in Account > Server Beacon; se la perdi, creane un'altra.",
+      "Mostrata solo ora. Inseriscila nell'app desktop, in Connessioni > Server Beacon; se la perdi, creane un'altra.",
     deviceKeysOnceApp:
       "Mostrata solo ora. Inseriscila nella tua app; se la perdi, creane un'altra.",
     deviceKeysEmpty: 'Nessuna app né dispositivo ancora connesso.',
@@ -1097,7 +1126,13 @@ export default {
     deviceKeysSharesSourceTokens: 'Ha i token delle fonti esterne',
     deviceKeysSetsUpSources: 'Può modificare le fonti esterne',
     deviceKeysFailed: 'Non è stato possibile modificare la chiave',
-    advancedTitle: 'Avanzate',
+    diagnosticsTitle: 'Diagnostica',
+    tabGeneral: 'Generale',
+    tabServices: 'Servizi',
+    servicesTitle: 'Servizi online',
+    tabConnections: 'Connessioni',
+    profilesTitle: 'I tuoi profili',
+    tabSystem: 'Sistema',
     logLevel: 'Livello di log',
     logLevelHint:
       'Quanto dettaglio scrive il backend Connect nel proprio log: influisce anche su ciò che compare nei log di Docker/container. Ha effetto immediato, nessun riavvio necessario.',
@@ -1117,13 +1152,12 @@ export default {
     listenbrainzUsername: 'Nome utente ListenBrainz',
     lastfmUsername: 'Nome utente Last.fm',
     lastfmUsernameHint:
-      'Il tuo nome pubblico su Last.fm. La pagina Statistiche può riempire il tuo anno di ascolti con questo nome, e il generatore di playlist parte da lì. Nessuna password richiesta.',
+      'Il tuo nome pubblico su Last.fm. La pagina Statistiche può completare la tua cronologia di ascolti con questo nome, e il generatore di playlist parte da lì. Nessuna password richiesta.',
     listenbrainzHint:
-      'Il tuo nome pubblico su ListenBrainz. Riempie la sezione «Consigliati per te» nella Home e viene proposto come predefinito nel generatore di playlist. Nessuna password richiesta. Per creare una playlist, però, Last.fm è la scelta migliore: le sue classifiche sono più varie.',
+      'Il tuo nome pubblico su ListenBrainz. Riempie la sezione «Consigliati per te» nella Home e viene proposto come predefinito nel generatore di playlist. Nessuna password richiesta.',
     lyricsProvidersTitle: 'Provider di testi',
     lyricsProvidersHint:
       'I testi salvati nel file stesso vengono sempre provati per primi e non lasciano mai il tuo server. Tutti i fornitori qui sotto sono attivi per impostazione predefinita - deseleziona quelli a cui preferisci che Beacon non invii titolo e artista di un brano.',
-    lyricsProviders: 'Provider di terze parti',
     lyricsProvidersEmptyHint:
       'Nessun provider selezionato - vengono mostrati solo i testi salvati nel file stesso.',
     lyricsProvidersActiveHint:
@@ -1198,6 +1232,30 @@ export default {
     preview: "Ascolta un'anteprima di 30 secondi",
     stopPreview: "Ferma l'anteprima",
     noPreview: 'Nessuna anteprima su Deezer',
+    sourceMood: 'Uno stato d’animo',
+    sourceTheme: 'Di cosa parla il testo',
+    sourceDescribe: 'Descritto a parole',
+    sourceSimilar: 'Brani dal suono simile',
+    sourceDiscovery: 'Affini, più lontani',
+    sourcePath: 'Un percorso tra due brani',
+    sourceSoundsLikeYou: 'Suona come te',
+    mood: 'Stato d’animo',
+    theme: 'Tema',
+    describe: 'Come dovrebbe suonare',
+    describePlaceholder: 'piano tranquillo, chitarre trascinanti…',
+    pathFrom: 'Da',
+    pathTo: 'A',
+    soundsLikeYouHint:
+      'Parte da cinque dei tuoi brani più ascoltati, scelti di nuovo ogni volta, con più probabilità quelli ascoltati di recente.',
+    soundsLikeYouEmpty: 'Servono prima alcuni brani ascoltati.',
+    fromLibrary: 'brani dalla tua libreria',
+    fromLibraryHint:
+      'AudioMuse sceglie direttamente dalla tua libreria, quindi non manca nessun brano.',
+    nameMood: 'Mix: {mood}',
+    nameTheme: 'Mix: {theme}',
+    nameSimilar: 'Suona come {title}',
+    nameDiscovery: 'Oltre {title}',
+    namePath: '{from} → {to}',
   },
   lastfm: {
     source: 'Riempi con',
@@ -1504,10 +1562,10 @@ export default {
     ownServer:
       'Non in questo elenco: il tuo server multimediale (Navidrome, Jellyfin, Plex), i tuoi altoparlanti e il telecomando sul telefono. Sono tuoi, e Beacon ci parla direttamente. Il tuo server Beacon tiene un registro di cosa ascolti e quando per la pagina delle statistiche. Gli amministratori del tuo server multimediale possono consultarlo.',
     optOut: {
-      lyrics: 'Disattivabile in Testi',
-      recommendations: 'Disattivabile in Consigli',
-      recommendationsPartial: 'Parzialmente disattivabile in Consigli',
-      fanart: 'Disattivabile nelle impostazioni',
+      lyrics: 'Disattivabile in Impostazioni > Servizi',
+      recommendations: 'Disattivabile in Impostazioni > Servizi',
+      recommendationsPartial: 'Disattivabile in parte in Impostazioni > Servizi',
+      fanart: 'Disattivabile in Impostazioni > Servizi',
     },
     disabled: 'Al momento disattivato, non viene contattato',
     services: {
@@ -1547,6 +1605,13 @@ export default {
         purpose: "Trovare il logo di una stazione, mostrato nell'elenco e durante la riproduzione.",
         sends:
           "Nulla che ti riguardi. Vengono letti la home page della stazione e l'immagine che indica.",
+      },
+      audiomuse: {
+        name: 'Il tuo AudioMuse-AI',
+        purpose:
+          "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Servizi.",
+        sends:
+          "Gli ID di brani e artisti (i brani di partenza di un mix, la coda, i brani saltati), ciò che cerchi e l'atmosfera o il tema scelto. Solo all'indirizzo inserito.",
       },
       lrclib: {
         name: 'LRCLIB',
@@ -1596,7 +1661,7 @@ export default {
         purpose:
           'Recuperare classifiche, i top brani di un genere o di un artista, o la tua cronologia di ascolto, per il generatore di playlist nella pagina Playlist.',
         sends:
-          "Quello che hai chiesto - un paese, un genere, il nome di un artista - e, per i tuoi più ascoltati, il nome utente Last.fm inserito. Nulla della tua libreria viene inviato: il confronto avviene sul tuo dispositivo. Per completare l'anno di ascolti nella pagina delle statistiche, i tuoi ascolti pubblici dell'ultimo anno vengono anche letti una volta.",
+          'Quello che hai chiesto - un paese, un genere, il nome di un artista - e, per i tuoi più ascoltati, il nome utente Last.fm inserito. Nulla della tua libreria viene inviato: il confronto avviene sul tuo dispositivo. Per completare la cronologia nella pagina delle statistiche, tutta la tua cronologia pubblica viene anche letta una volta.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -1721,12 +1786,20 @@ export default {
     noResultsHint: "Controlla l'ortografia o prova con meno parole.",
     label: 'Cerca',
     resultsFor: 'Risultati per "{query}"',
+    bySound: 'Suona come "{query}"',
+    byLyrics: 'Testi su "{query}"',
     artists: 'Artisti',
     albums: 'Album',
     songs: 'Brani',
     exactMatch: 'Scrittura esatta',
     searching: 'Ricerca in corso …',
     noResults: 'Nessun risultato per "{query}".',
+  },
+  buildCheck: {
+    title: 'Beacon è stato aggiornato',
+    message: 'Ricarica per usare la nuova versione.',
+    reload: 'Ricarica',
+    later: 'Più tardi',
   },
   releaseNotes: {
     notInstalled: 'non ancora installata',
@@ -1811,11 +1884,27 @@ export default {
     periodAllTime: 'Sempre',
     yearTitle: 'Il tuo anno di ascolti',
     yearEmpty: 'Il tuo anno di ascolti inizia con il prossimo brano.',
-    importRunning: 'Recupero del tuo anno da {source}, {n} finora.',
-    importAgain: 'Il tuo anno viene da {source}. Recuperalo di nuovo da:',
-    importChoose: "Completa l'ultimo anno da:",
-    importNotFound: '{source} non conosce questo profilo, oppure è privato. Riprova:',
-    importFailed: 'Impossibile raggiungere {source}. Riprova:',
+    yearPicker: 'Anno',
+    yearRecent: 'Ultimi 12 mesi',
+    importRunning: 'Recupero della tua cronologia da {source}, {n} finora.',
+    importOpen: 'Importa',
+    importOpenFirst: 'Importa la tua cronologia',
+    importTitle: 'Completa la tua cronologia di ascolti',
+    importIntro:
+      'Porta con te quello che hai ascoltato prima di Beacon. Quello che Beacon registra da solo resta sempre.',
+    importIntroDone:
+      'La tua cronologia viene da {source}. Una nuova importazione la sostituisce; quello che Beacon ha registrato da solo resta.',
+    importLastfmHint: 'Tutta la cronologia di «{name}»',
+    importListenbrainzHint: "L'ultimo anno di «{name}»",
+    importExportName: 'Esportazione ListenBrainz',
+    importExportHint: 'Tutta la cronologia, dal file ZIP che ListenBrainz crea per te.',
+    importFetch: 'Recupera',
+    importPickZip: 'Scegli ZIP',
+    importNotFound: '{source} non conosce questo profilo, oppure è privato.',
+    importFailed: '{source} non era raggiungibile.',
+    exportOpen: 'Richiedila su ListenBrainz',
+    exportWrong:
+      "Non era un'esportazione di ListenBrainz. Usa il file ZIP della pagina di esportazione.",
     streakRecord:
       'giorno di fila, il tuo record: {record} | giorni di fila, il tuo record: {record}',
     less: 'Meno',
@@ -1823,6 +1912,14 @@ export default {
     peakHour: 'Soprattutto verso le {hour}',
     dayTip: '{date}: {n} ascolto | {date}: {n} ascolti',
     dayNothing: '{date}: nessun ascolto',
+    dayToday: 'Oggi',
+    dayEmpty: 'Quel giorno non hai ascoltato nulla.',
+    dayPlays: '{n} ascolto | {n} ascolti',
+    dayCountLabel: 'ascolto | ascolti',
+    dayMinutes: '{m} min',
+    dayHours: '{h} h {m} min',
+    daySessions: 'in {n} sessione | in {n} sessioni',
+    dayMore: 'Vengono mostrati i primi {n} ascolti di questo giorno.',
     collectionTitle: 'La tua collezione',
     inventoryTitle: 'Inventario',
     formatsLine: 'I più comuni: {list}',

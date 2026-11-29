@@ -622,6 +622,10 @@ nothing plays is remembered by the client and named in the next `play_*`.
 
 ### Retiring the integration key
 
+Removed after 1.13.0: `/remote/*` takes only the phone password, and Home
+Assistant asks an entry still on the old key for a device key (a reauth in
+place of the repair). What follows is the deprecation step as planned.
+
 Announced, not removed. Nothing that works today stops working in this release:
 
 - `/remote/*` keeps taking the integration key, and a key can still be made.

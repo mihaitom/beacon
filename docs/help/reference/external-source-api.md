@@ -94,10 +94,7 @@ window.parent.postMessage(
 )
 
 // An album, a show, a playlist: all of it in one message, in its order.
-window.parent.postMessage(
-  { type: 'beacon.play', mode: 'now', items: [song1, song2, song3] },
-  '*',
-)
+window.parent.postMessage({ type: 'beacon.play', mode: 'now', items: [song1, song2, song3] }, '*')
 ```
 
 - `beacon.ready` once the page is set up, to get the messages below.

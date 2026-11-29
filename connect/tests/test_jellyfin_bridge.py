@@ -563,6 +563,22 @@ def test_get_album_includes_its_songs(client, jellyfin_session, monkeypatch):
     assert [s["id"] for s in album["song"]] == ["song-1"]
 
 
+def test_get_album_orders_songs_by_disc_before_track(client, jellyfin_session, monkeypatch):
+    fake_client, calls = _fake_jf_client(
+        {
+            "/Items/album-1": {"Id": "album-1", "Name": "Album", "RunTimeTicks": 0},
+            "/Items": {"Items": []},
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    client.get("/rest/getAlbum.view?id=album-1")
+
+    song_query = next(c[2] for c in calls if c[2].get("IncludeItemTypes") == "Audio")
+    sort_keys = song_query["SortBy"].split(",")
+    assert sort_keys[:2] == ["ParentIndexNumber", "IndexNumber"]
+
+
 def test_every_song_list_asks_for_the_same_fields(client, jellyfin_session, monkeypatch):
     """Jellyfin leaves Genres, ArtistItems and DateCreated out of its default
     response, so a list that forgets to ask loses the genre column, the

@@ -218,14 +218,19 @@ async def get_sitewide_top_recordings(period: str, limit: int) -> list[dict]:
     return _recordings_from_stats(data, max_per_artist=_MAX_PER_ARTIST)[:wanted]
 
 
-def _to_listen(entry: object) -> dict | None:
-    if not isinstance(entry, dict) or not isinstance(entry.get("listened_at"), int):
+def to_listen(entry: object) -> dict | None:
+    """One listen as the API and the export archive both write it. The API
+    dates it in whole seconds, the export as a float (1795962808.0)."""
+    if not isinstance(entry, dict):
+        return None
+    listened_at = entry.get("listened_at")
+    if isinstance(listened_at, bool) or not isinstance(listened_at, int | float):
         return None
     metadata = entry.get("track_metadata")
     if not isinstance(metadata, dict) or not metadata.get("track_name"):
         return None
     return {
-        "ts": entry["listened_at"],
+        "ts": int(listened_at),
         "title": str(metadata["track_name"]).strip(),
         "artist": str(metadata.get("artist_name") or "").strip(),
         "album": str(metadata.get("release_name") or "").strip(),
@@ -246,7 +251,7 @@ async def get_listens(username: str, since: int, until: int, on_page) -> list[di
         )
         payload = data.get("payload") if isinstance(data, dict) else None
         raw = payload.get("listens") if isinstance(payload, dict) else None
-        page = [listen for listen in map(_to_listen, raw or []) if listen is not None]
+        page = [listen for listen in map(to_listen, raw or []) if listen is not None]
         if not page:
             return listens
         listens += [listen for listen in page if listen["ts"] >= since]

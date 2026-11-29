@@ -35,6 +35,7 @@ from core.session import (
 )
 from core.state import (
     TEST_TONE_TRACK_ID,
+    AppState,
     StreamConnection,
     audio_capability_limits,
     playable_codecs,
@@ -118,6 +119,7 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
         st.is_streaming = False
         return False
 
+    st.song_starts += 1
     start_position_sync(session, target)
     await session.event_bus.broadcast(build_status_dict(session))
     return True
@@ -162,13 +164,11 @@ async def _maybe_autoplay_topup(session: SessionState) -> None:
     dispatched it asleep/suspended, e.g. a locked phone screen).
 
     Silent no-op, not an error, whenever: the setting's off; repeat is
-    already keeping the queue from running out on its own (repeat-all
-    wraparound/repeat-one replay still need the renderer awake regardless
-    — see _advance_or_end()'s own docstring, this doesn't change that);
-    or the connected media server has no similar-songs capability (Plex —
-    see SubsonicClient.get_similar_songs2's comment on why that's a
-    hasattr() duck-type check here rather than a Protocol method every
-    adapter must implement)."""
+    already keeping the queue from running out on its own; or the
+    connected media server has no similar-songs capability (Plex — see
+    SubsonicClient.get_similar_songs2's comment on why that's a hasattr()
+    duck-type check here rather than a Protocol method every adapter must
+    implement)."""
     st = session.state
     if not st.autoplay_enabled or st.repeat_mode != "off":
         return
@@ -245,18 +245,15 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
     holding session.play_lock (see _fire_track_end()), same as every other
     handler that mutates this state (/play, /stop, /seek, ...).
 
-    Auto-advances to session.state.queue[queue_index + 1] when there is one
-    and a cast target is still active — see AppState.queue's comment — so
-    casting keeps going even if the renderer that originally dispatched
-    this session is asleep/suspended. Tries _maybe_autoplay_topup() first
-    when that "when there is one" would otherwise fail, so Autoplay keeps
-    the queue going server-side too, not just while a frontend client is
-    around to react — see that function's own docstring. Falls back to the
-    original "mark ended" broadcast once the queue (topped up or not) is
-    still exhausted, the next track can't be resolved, or dispatch fails —
-    repeat-all wraparound and repeat-one replay past the end of the given
-    list still need the renderer awake to react to that broadcast, same as
-    before this existed.
+    Auto-advances to the next queued track (see _following_index()) while a
+    cast target is still active — see AppState.queue's comment — so casting
+    keeps going, repeat included, even if the renderer that originally
+    dispatched this session is asleep/suspended. Tries
+    _maybe_autoplay_topup() first when the queue would otherwise run out,
+    so Autoplay keeps it going server-side too — see that function's own
+    docstring. Falls back to the "mark ended" broadcast once the queue
+    (topped up or not) is still exhausted, the next track can't be
+    resolved, or dispatch fails.
     """
     st = session.state
     if not (
@@ -264,21 +261,23 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
     ):
         return
 
-    next_index = st.queue_index + 1
+    next_index = _following_index(st)
     if next_index >= len(st.queue) and st.active_delivery:
         await _maybe_autoplay_topup(session)
-        next_index = st.queue_index + 1  # re-check — the top-up may have extended it
+        next_index = _following_index(st)  # re-check — the top-up may have extended it
 
     if next_index < len(st.queue) and st.active_delivery:
-        next_track_id = st.queue[next_index]
-        # to_thread, like every other session.media call around here: these
-        # adapters are synchronous HTTP clients, so calling one directly
-        # blocks the whole event loop — and with it every open /stream
-        # socket — for as long as the request takes. Usually milliseconds
-        # and invisible; measured on beacon-dev 2026-08-22 at 4.71s when
-        # DNS for the media server went sour, which is well into "the
-        # device runs out of buffered audio" territory.
-        next_track = await _resolve_track(session, next_track_id, "Auto-advance")
+        if st.repeat_mode == "one" and st.current_track is not None:
+            next_track = st.current_track
+        else:
+            # to_thread, like every other session.media call around here:
+            # these adapters are synchronous HTTP clients, so calling one
+            # directly blocks the whole event loop — and with it every open
+            # /stream socket — for as long as the request takes. Usually
+            # milliseconds and invisible; measured on beacon-dev 2026-08-22
+            # at 4.71s when DNS for the media server went sour, which is
+            # well into "the device runs out of buffered audio" territory.
+            next_track = await _resolve_track(session, st.queue[next_index], "Auto-advance")
         if next_track is not None:
             dispatched = await _dispatch_queued_track(session, st.active_delivery, next_track)
             if dispatched:
@@ -292,6 +291,21 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
     await session.event_bus.broadcast(build_status_dict(session))
 
 
+def _following_index(st: AppState) -> int:
+    """Where the queue goes once the current track has played through:
+    the same entry again under repeat-one, the start again past the end
+    under repeat-all, the next entry otherwise. Past the end means nothing
+    is left. The renderer does the same in advanceOnSongEnd() (repeat-one)
+    and nextIndex() (the wrap); a skip is never this, since it leaves a
+    repeat-one song."""
+    if st.repeat_mode == "one" and 0 <= st.queue_index < len(st.queue):
+        return st.queue_index
+    following = st.queue_index + 1
+    if following >= len(st.queue) and st.repeat_mode == "all" and st.queue:
+        return 0
+    return following
+
+
 async def advance_now(session: SessionState) -> bool:
     """Skips the cast to the next queued track from inside connect - what a
     party's skip vote does while the host's window may be asleep. The same
@@ -302,6 +316,8 @@ async def advance_now(session: SessionState) -> bool:
         next_index = st.queue_index + 1
         if st.active_delivery and st.is_streaming and next_index >= len(st.queue):
             await _maybe_autoplay_topup(session)
+        if next_index >= len(st.queue) and st.repeat_mode == "all":
+            next_index = 0
         return await _jump_locked(session, next_index, "Party skip")
 
 

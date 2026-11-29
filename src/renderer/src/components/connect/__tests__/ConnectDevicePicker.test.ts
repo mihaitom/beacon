@@ -181,6 +181,68 @@ describe('ConnectDevicePicker', () => {
       expect(dialog.props('deviceName')).toBe('Office')
     })
 
+    describe('forgetting an AirPlay pairing', () => {
+      const unpairButton = (wrapper: ReturnType<typeof mountPicker>) =>
+        wrapper.find('.available__unpair')
+
+      function pairedOffice(isAdmin: boolean) {
+        useAuthStore().isAdmin = isAdmin
+        useConnectStore().devices = makeDevices({ airplay: [{ name: 'Office', paired: true }] })
+      }
+
+      it('asks once more before it forgets, then forgets that speaker', async () => {
+        pairedOffice(true)
+        const unpair = vi.spyOn(useConnectStore(), 'unpair').mockResolvedValue()
+        const wrapper = mountPicker()
+
+        await unpairButton(wrapper).trigger('click')
+        expect(unpair).not.toHaveBeenCalled()
+        const confirm = wrapper
+          .findAllComponents(VBtn)
+          .find((b) => b.text() === i18n.global.t('connect.unpairConfirm'))
+        await confirm!.trigger('click')
+        await flushPromises()
+
+        expect(unpair).toHaveBeenCalledWith('Office')
+      })
+
+      it('lets the question lapse without a second tap', async () => {
+        pairedOffice(true)
+        const wrapper = mountPicker()
+
+        await unpairButton(wrapper).trigger('click')
+        await vi.advanceTimersByTimeAsync(5000)
+
+        expect(wrapper.text()).not.toContain(i18n.global.t('connect.unpairConfirm'))
+        expect(unpairButton(wrapper).exists()).toBe(true)
+      })
+
+      it('shows why it failed in the menu', async () => {
+        pairedOffice(true)
+        vi.spyOn(useConnectStore(), 'unpair').mockRejectedValue(new Error('nope'))
+        const wrapper = mountPicker()
+
+        await wrapper.getComponent(AvailableDeviceRow).vm.$emit('unpair')
+        await flushPromises()
+
+        expect(useConnectStore().errors.message).toBeTruthy()
+        expect(wrapper.getComponent(AvailableDeviceRow).props('busy')).toBe(false)
+      })
+
+      it('is not offered for a speaker that is not paired', () => {
+        useAuthStore().isAdmin = true
+        useConnectStore().devices = makeDevices({ airplay: [{ name: 'Office', paired: false }] })
+
+        expect(unpairButton(mountPicker()).exists()).toBe(false)
+      })
+
+      it('is not offered to an account that does not manage this Beacon', () => {
+        pairedOffice(false)
+
+        expect(unpairButton(mountPicker()).exists()).toBe(false)
+      })
+    })
+
     it('kicks off a fresh scan from the rescan button, and locks it while one runs', async () => {
       const connect = useConnectStore()
       const wrapper = mountPicker()

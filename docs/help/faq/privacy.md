@@ -13,4 +13,4 @@ Settings > About Beacon > **Privacy** lists every outside service Beacon asks - 
 
 For the Stats page, your Beacon server keeps a record of which songs you played and when, per account. Administrators of your media server can open the Stats page of the other accounts on that server, and with it this record. Other Beacon users cannot. An app you made a key for sees what that key allows, which can include what you are playing at that moment, see [Your own apps](apps-and-api.md).
 
-If a Last.fm or ListenBrainz name is set up, Beacon reads the public listens of that profile for the past year once, to fill in the listening year. It reads them and sends nothing back.
+If a Last.fm or ListenBrainz name is set up, Beacon reads the public listens of that profile once to fill in the Stats page: the whole history from Last.fm, the past year from ListenBrainz. A ListenBrainz export you upload yourself is read on your Beacon server and goes nowhere else. Beacon sends nothing back to either service.

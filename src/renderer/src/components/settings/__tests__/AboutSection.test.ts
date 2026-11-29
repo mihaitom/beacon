@@ -10,14 +10,15 @@ import AboutSection from '../AboutSection.vue'
 
 const vuetify = createVuetify({ components, directives })
 
-function mountSection() {
+function mountSection(shown = true) {
   return mount(AboutSection, {
+    props: { shown },
     global: { plugins: [vuetify, i18n], stubs: { PrivacyDialog: true } },
   })
 }
 
-/** Settings opens on the tab with this section, so showing its update
- * notice is what puts the dot on the settings button out. */
+/** Showing the update notice is what puts the dot on the settings button
+ * out. Every Settings tab stays mounted, so only the tab in front counts. */
 describe('AboutSection and the settings dot', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -41,6 +42,27 @@ describe('AboutSection and the settings dot', () => {
     update.available = true
     update.latestVersion = '2.0.0'
     await wrapper.vm.$nextTick()
+
+    expect(update.unseen).toBe(false)
+  })
+
+  it('leaves the dot on while another tab is in front', () => {
+    const update = useUpdateStore()
+    update.available = true
+    update.latestVersion = '2.0.0'
+
+    mountSection(false)
+
+    expect(update.unseen).toBe(true)
+  })
+
+  it('puts it out once its tab comes to the front', async () => {
+    const update = useUpdateStore()
+    update.available = true
+    update.latestVersion = '2.0.0'
+    const wrapper = mountSection(false)
+
+    await wrapper.setProps({ shown: true })
 
     expect(update.unseen).toBe(false)
   })

@@ -47,6 +47,8 @@ function parseBody(text: string): unknown {
 interface FetchConnectOptions {
   method?: string
   body?: unknown
+  /** Sent as it is instead of as JSON, for an upload. */
+  file?: Blob
   /** Skip attaching X-Connect-Session (only /config's first call needs this). */
   withSession?: boolean
 }
@@ -57,7 +59,7 @@ export async function fetchConnect<T>(
   isRetry = false,
 ): Promise<T> {
   const auth = useAuthStore()
-  const { method = 'GET', body, withSession = true } = options
+  const { method = 'GET', body, file, withSession = true } = options
 
   const headers: Record<string, string> = {
     'X-Connect-Token': auth.connectToken,
@@ -65,7 +67,9 @@ export async function fetchConnect<T>(
   if (withSession && auth.sessionId) {
     headers['X-Connect-Session'] = auth.sessionId
   }
-  if (body !== undefined) {
+  if (file) {
+    headers['Content-Type'] = file.type || 'application/octet-stream'
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -74,7 +78,7 @@ export async function fetchConnect<T>(
     response = await fetch(`${auth.apiUrl}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
     })
   } catch (cause) {
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)

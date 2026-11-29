@@ -18,8 +18,6 @@ vi.mock('@/services/remoteControl/http', async (importOriginal) => {
   return {
     ...actual,
     enableRemoteControl: vi.fn(),
-    generateIntegrationKey: vi.fn(),
-    revokeIntegrationKey: vi.fn(),
     disableRemoteControl: vi.fn(),
     getRemoteControlStatus: vi.fn(),
     sendRemoteKeepalive: vi.fn(),
@@ -76,8 +74,6 @@ describe('remoteControl store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(remoteHttp.enableRemoteControl).mockReset()
-    vi.mocked(remoteHttp.generateIntegrationKey).mockReset()
-    vi.mocked(remoteHttp.revokeIntegrationKey).mockReset().mockResolvedValue({ success: true })
     vi.mocked(remoteHttp.disableRemoteControl).mockReset()
     vi.mocked(remoteHttp.getRemoteControlStatus).mockReset()
     vi.mocked(remoteHttp.sendRemoteKeepalive).mockReset().mockResolvedValue(undefined)
@@ -227,34 +223,40 @@ describe('remoteControl store', () => {
     })
   })
 
-  describe('integration key', () => {
+  describe('a device key that steers playback', () => {
     const credentials = { password: 'secret', pin: '123456', lan_ip: '192.168.1.5', port: 8080 }
+    const status = {
+      enabled: false,
+      pin: null,
+      lan_ip: '10.0.0.9',
+      port: 9000,
+      phone_count: 0,
+      integration: true,
+    }
+
+    /** What making a key with the control right in Apps and devices does. */
+    async function keyMade(store: ReturnType<typeof useRemoteControlStore>) {
+      vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue(status)
+      await store.deviceKeysChanged()
+    }
+
+    async function keyRevoked(store: ReturnType<typeof useRemoteControlStore>) {
+      vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
+        ...status,
+        enabled: store.enabled,
+        integration: false,
+      })
+      await store.deviceKeysChanged()
+    }
 
     beforeEach(() => {
       vi.mocked(remoteHttp.enableRemoteControl).mockResolvedValue(credentials)
       vi.mocked(remoteHttp.disableRemoteControl).mockResolvedValue({ success: true })
-      vi.mocked(remoteHttp.generateIntegrationKey).mockResolvedValue({
-        key: 'integration-key',
-        lan_ip: '192.168.1.5',
-        port: 8080,
-      })
-    })
-
-    it('generating a key starts the relay and hands the key back without keeping it', async () => {
-      const store = useRemoteControlStore()
-
-      const key = await store.generateIntegrationKey()
-
-      expect(key).toBe('integration-key')
-      expect(store.integration).toBe(true)
-      expect(JSON.stringify(store.$state)).not.toContain('integration-key')
-      expect(FakeAgent.instances).toHaveLength(1)
-      expect(FakeAgent.instances[0]!.started).toBe(true)
     })
 
     it('switching phones off keeps the relay running for the integration', async () => {
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
       await store.enable()
 
       await store.disable()
@@ -266,7 +268,7 @@ describe('remoteControl store', () => {
     it('sends the snapshot again after phones are switched off, since connect dropped it', async () => {
       vi.useFakeTimers()
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
       await store.enable()
       await vi.advanceTimersByTimeAsync(300)
       vi.mocked(remoteHttp.pushRemoteState).mockClear()
@@ -280,7 +282,7 @@ describe('remoteControl store', () => {
     it('sends the snapshot again when phones are switched on while the relay already runs', async () => {
       vi.useFakeTimers()
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
       await vi.advanceTimersByTimeAsync(300)
       vi.mocked(remoteHttp.pushRemoteState).mockClear()
 
@@ -293,7 +295,7 @@ describe('remoteControl store', () => {
     it('sends the phone the new colours when the theme changes here', async () => {
       vi.useFakeTimers()
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
       await vi.advanceTimersByTimeAsync(300)
       vi.mocked(remoteHttp.pushRemoteState).mockClear()
 
@@ -334,10 +336,10 @@ describe('remoteControl store', () => {
 
     it('revoking the key keeps the relay running while phones are on', async () => {
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
       await store.enable()
 
-      await store.revokeIntegrationKey()
+      await keyRevoked(store)
 
       expect(store.integration).toBe(false)
       expect(FakeAgent.instances[0]!.stopped).toBe(false)
@@ -345,9 +347,9 @@ describe('remoteControl store', () => {
 
     it('revoking the key stops the relay once nothing else needs it', async () => {
       const store = useRemoteControlStore()
-      await store.generateIntegrationKey()
+      await keyMade(store)
 
-      await store.revokeIntegrationKey()
+      await keyRevoked(store)
 
       expect(FakeAgent.instances[0]!.stopped).toBe(true)
     })
@@ -726,6 +728,7 @@ describe('remoteControl store', () => {
         preview: null,
         elapsed: 0,
         ended: false,
+        song_starts: 0,
         paused: false,
         radio: null,
         radio_buffering: false,
@@ -895,6 +898,7 @@ describe('remoteControl store', () => {
         preview: null,
         elapsed: 0,
         ended: false,
+        song_starts: 0,
         paused: false,
         radio: null,
         radio_buffering: false,
@@ -977,6 +981,7 @@ describe('remoteControl store', () => {
         preview: null,
         elapsed: 0,
         ended: false,
+        song_starts: 0,
         paused: false,
         radio: null,
         radio_buffering: false,

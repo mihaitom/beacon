@@ -249,6 +249,31 @@ describe('HeroBand', () => {
   })
 })
 
+describe('HeroBand discovery radio button', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(getArtistArt).mockReset().mockResolvedValue(null)
+  })
+
+  function discoveryButton(wrapper: Awaited<ReturnType<typeof mountBand>>) {
+    return wrapper.find('.mdi-compass-outline')
+  }
+
+  it('is hidden unless the host says AudioMuse can build one', async () => {
+    expect(discoveryButton(await mountBand({ canStartRadio: true })).exists()).toBe(false)
+  })
+
+  it('reports the click as its own event, not as Song Radio', async () => {
+    const wrapper = await mountBand({ canStartDiscovery: true })
+
+    await discoveryButton(wrapper).element.closest('button')!.click()
+
+    expect(wrapper.emitted('discovery-radio')).toHaveLength(1)
+    expect(wrapper.emitted('song-radio')).toBeUndefined()
+    expect(wrapper.emitted('play')).toBeUndefined()
+  })
+})
+
 describe('HeroBand artwork click', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

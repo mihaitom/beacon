@@ -289,6 +289,21 @@ describe('QueueDrawer', () => {
     expect(rows[1]!.classes()).not.toContain('queue-row--clearing')
   })
 
+  it('says after the last song that the queue starts over, only under repeat-all', async () => {
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('a'), makeSong('b')], 0)
+    const wrapper = mountDrawer()
+    expect(wrapper.find('.queue-repeat-note').exists()).toBe(false)
+
+    playback.repeatMode = 'all'
+    await flushPromises()
+    expect(wrapper.find('.queue-repeat-note').exists()).toBe(true)
+
+    playback.repeatMode = 'one'
+    await flushPromises()
+    expect(wrapper.find('.queue-repeat-note').exists()).toBe(false)
+  })
+
   it('plays a row on click', async () => {
     const playback = usePlaybackStore()
     playback.setQueue([makeSong('a'), makeSong('b'), makeSong('c')], 0)

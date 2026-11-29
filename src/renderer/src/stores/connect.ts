@@ -416,17 +416,6 @@ export const useConnectStore = defineStore('connect', {
       await this.refreshDevices()
     },
 
-    /** Bulk counterpart to unpair() — used by SettingsView.vue's "reset
-     * AirPlay pairings" action. Refreshes first since nothing proactively
-     * loads `paired` before this or the device picker asks for it, so it
-     * could still be stale/empty at this point. */
-    async unpairAll(): Promise<void> {
-      await this.refreshPaired()
-      await Promise.all(this.paired.map((name) => apiUnpair(name)))
-      await this.refreshPaired()
-      await this.refreshDevices()
-    },
-
     subscribeEvents(): void {
       if (eventSource) return
       const auth = useAuthStore()

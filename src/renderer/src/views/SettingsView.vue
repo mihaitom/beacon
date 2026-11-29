@@ -1,8 +1,8 @@
 <template>
   <!-- Title above, then one tab per group of settings. Each group lives in
    - components/settings/ and the page is little more than the order of
-   - them; Casting (web/Docker admin) and Advanced (any admin) are the only
-   - conditional tabs.
+   - them. A section only one kind of account may change hides itself, or
+   - is left out below; a tab with nothing left in it is not offered.
    -
    - Where the page has room the tab bar turns into a column of its own on
    - the left, so the settings get the width a desktop window has instead
@@ -10,25 +10,74 @@
    - width rather than the viewport's: the desktop shell never switches to
    - the phone layout, and its sidebar and queue take their share first. -->
   <v-container ref="root" fluid class="settings-view">
-    <div class="settings-layout" :class="{ 'settings-layout--wide': wide }">
-      <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
+    <!-- On a phone a strip of eight tabs shows two and a half of them, cut
+       - off mid-word. There Settings is a list of its tabs instead, the way a
+       - phone's own settings are, and each tab opens as a page of its own
+       - (/settings/casting), so Back returns to the list. -->
+    <div v-if="isMobileWeb" class="settings-layout">
+      <div class="mobile-header">
+        <v-btn
+          v-if="phoneTab"
+          icon="mdi-chevron-left"
+          variant="text"
+          class="settings-back"
+          :aria-label="$t('nav.back')"
+          @click="backToList"
+        />
+        <h1 class="page-title mobile-header__title">{{ $t('settings.title') }}</h1>
+      </div>
 
-      <v-tabs
-        v-model="tab"
-        color="primary"
-        :direction="wide ? 'vertical' : 'horizontal'"
-        :show-arrows="!wide"
-        class="settings-tabs"
-      >
-        <v-tab
-          v-for="entry in tabs"
-          :key="entry.value"
-          :value="entry.value"
-          :prepend-icon="wide ? entry.icon : undefined"
+      <nav v-if="!phoneTab" class="settings-list" :aria-label="$t('settings.title')">
+        <div v-for="(group, index) in tabGroups" :key="index" class="settings-list__group">
+          <router-link
+            v-for="entry in group"
+            :key="entry.value"
+            :to="{ name: 'settings', params: { tab: entry.value } }"
+            class="settings-list__row"
+            @click="openedFromList = true"
+          >
+            <v-icon :icon="entry.icon" size="20" class="settings-list__icon" />
+            <span class="text-body-large settings-list__label">{{ $t(entry.label) }}</span>
+            <v-badge
+              v-if="entry.value === 'about' && updateStore.unseen"
+              dot
+              inline
+              color="primary"
+              :label="$t('settings.updateBadge')"
+            />
+            <v-icon icon="mdi-chevron-right" size="20" class="settings-list__chevron" />
+          </router-link>
+        </div>
+      </nav>
+    </div>
+
+    <div
+      class="settings-layout"
+      :class="{ 'settings-layout--wide': wide && !isMobileWeb }"
+      v-show="!isMobileWeb || phoneTab"
+    >
+      <template v-if="!isMobileWeb">
+        <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
+
+        <!-- v-tabs is mandatory: a tab this account is not offered (a link to
+         - Library with nothing in it) falls back to the first one. -->
+        <v-tabs
+          v-model="tab"
+          color="primary"
+          :direction="wide ? 'vertical' : 'horizontal'"
+          :show-arrows="!wide"
+          class="settings-tabs"
         >
-          {{ $t(entry.label) }}
-        </v-tab>
-      </v-tabs>
+          <v-tab
+            v-for="entry in tabs"
+            :key="entry.value"
+            :value="entry.value"
+            :prepend-icon="wide ? entry.icon : undefined"
+          >
+            {{ $t(entry.label) }}
+          </v-tab>
+        </v-tabs>
+      </template>
 
       <!-- Every panel stays mounted (`eager`), the way the page used to mount
          - all sections at once: each one loads its own state in created()
@@ -37,20 +86,19 @@
          - and lose a half-filled form. Hidden panels are display:none, so
          - nothing shows twice. -->
       <v-tabs-window v-model="tab" class="settings-layout__content">
-        <v-tabs-window-item value="account" eager>
+        <v-tabs-window-item value="general" eager>
           <account-section />
-          <server-link-section />
-          <device-keys-section />
-          <about-section />
-        </v-tabs-window-item>
-
-        <v-tabs-window-item value="appearance" eager>
+          <language-section />
           <appearance-section />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="playback" eager>
           <playback-section />
-          <lyrics-providers-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="casting" eager>
+          <casting-section />
+          <cast-permissions-section />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="library" eager>
@@ -58,15 +106,27 @@
           <external-source-section />
         </v-tabs-window-item>
 
-        <v-tabs-window-item v-if="castingVisible" value="casting" eager>
-          <cast-permissions-section />
+        <v-tabs-window-item value="services" eager>
+          <services-section />
+          <profiles-section />
+          <!-- Installation-wide; left out rather than hidden so they do not
+             - ask connect for a status nobody here may change. -->
+          <audio-muse-section v-if="authStore.managesInstallation" />
+          <api-keys-section v-if="authStore.managesInstallation" />
         </v-tabs-window-item>
 
-        <v-tabs-window-item v-if="advancedVisible" value="advanced" eager>
-          <advanced-section />
+        <v-tabs-window-item value="connections" eager>
+          <server-link-section />
+          <device-keys-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="system" eager>
           <storage-section />
-          <api-keys-section />
-          <home-automation-section />
+          <diagnostics-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="about" eager>
+          <about-section :shown="shownTab === 'about'" />
         </v-tabs-window-item>
       </v-tabs-window>
     </div>
@@ -75,89 +135,140 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import PlaybackSection from '@/components/settings/PlaybackSection.vue'
+import { useExternalSourceStore } from '@/stores/externalSource'
+import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
+import { useUpdateStore } from '@/stores/update'
+import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
-import AdvancedSection from '@/components/settings/AdvancedSection.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
-import AppearanceSection from '@/components/settings/AppearanceSection.vue'
-import LibrarySection from '@/components/settings/LibrarySection.vue'
-import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
-import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
-import StorageSection from '@/components/settings/StorageSection.vue'
-import LyricsProvidersSection from '@/components/settings/LyricsProvidersSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
-import HomeAutomationSection from '@/components/settings/HomeAutomationSection.vue'
-import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
+import AppearanceSection from '@/components/settings/AppearanceSection.vue'
+import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
+import CastingSection from '@/components/settings/CastingSection.vue'
+import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
 import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
+import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
+import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
+import LanguageSection from '@/components/settings/LanguageSection.vue'
+import LibrarySection from '@/components/settings/LibrarySection.vue'
+import PlaybackSection from '@/components/settings/PlaybackSection.vue'
+import ProfilesSection from '@/components/settings/ProfilesSection.vue'
+import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
+import ServicesSection from '@/components/settings/ServicesSection.vue'
+import StorageSection from '@/components/settings/StorageSection.vue'
 
 /** Room for the tab column, the gap and a settings column that is no
  * narrower than the single column of the narrow layout (200 + 40 + 640). */
 const WIDE_LAYOUT_MIN_WIDTH = 880
 
-interface SettingsTab {
-  value: string
-  label: string
-  icon: string
+const TABS = [
+  { value: 'general', label: 'settings.tabGeneral', icon: 'mdi-account-circle-outline' },
+  { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
+  { value: 'casting', label: 'settings.castingTitle', icon: 'mdi-cast' },
+  { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
+  { value: 'services', label: 'settings.tabServices', icon: 'mdi-web' },
+  { value: 'connections', label: 'settings.tabConnections', icon: 'mdi-lan-connect' },
+  { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
+  { value: 'about', label: 'settings.about', icon: 'mdi-information-outline' },
+] as const
+
+/** The phone's list, in the groups a phone's settings would make: how
+ * Beacon plays, what it reaches outside, and the app itself. */
+const TAB_GROUPS: readonly (readonly SettingsTab[])[] = [
+  ['general', 'playback', 'casting', 'library'],
+  ['services', 'connections'],
+  ['system', 'about'],
+]
+
+export type SettingsTab = (typeof TABS)[number]['value']
+
+function isTab(value: unknown): value is SettingsTab {
+  return TABS.some((entry) => entry.value === value)
+}
+
+/** The tab in the address, or About while it has an update notice nobody
+ * has seen yet: the dot on the Settings button points at it. */
+function initialTab(requested: unknown): SettingsTab {
+  if (isTab(requested)) return requested
+  return useUpdateStore().unseen ? 'about' : 'general'
 }
 
 export default {
   name: 'SettingsView',
   components: {
-    PlaybackSection,
     AboutSection,
-    AdvancedSection,
     AccountSection,
-    AppearanceSection,
-    LibrarySection,
-    CastPermissionsSection,
-    ExternalSourceSection,
-    StorageSection,
-    LyricsProvidersSection,
     ApiKeysSection,
-    HomeAutomationSection,
-    ServerLinkSection,
+    AppearanceSection,
+    AudioMuseSection,
+    CastingSection,
+    CastPermissionsSection,
     DeviceKeysSection,
+    DiagnosticsSection,
+    ExternalSourceSection,
+    LanguageSection,
+    LibrarySection,
+    PlaybackSection,
+    ProfilesSection,
+    ServerLinkSection,
+    ServicesSection,
+    StorageSection,
+  },
+  // Composition API escape hatch just for useIsMobileWeb(), as in App.vue.
+  setup() {
+    return { isMobileWeb: useIsMobileWeb() }
   },
   data() {
     return {
-      tab: 'account',
+      tab: initialTab(this.$route?.params.tab),
       wide: false,
+      /** Whether Back can return to the list, or this page was a link's. */
+      openedFromList: false,
       resizeObserver: null as ResizeObserver | null,
     }
   },
   computed: {
-    tabs(): SettingsTab[] {
-      return [
-        { value: 'account', label: 'settings.account', icon: 'mdi-account-circle-outline' },
-        { value: 'appearance', label: 'settings.appearanceTitle', icon: 'mdi-palette-outline' },
-        { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
-        { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
-        ...(this.castingVisible
-          ? [{ value: 'casting', label: 'settings.castPermissionsTitle', icon: 'mdi-cast' }]
-          : []),
-        ...(this.advancedVisible
-          ? [{ value: 'advanced', label: 'settings.advancedTitle', icon: 'mdi-tune-variant' }]
-          : []),
-      ]
+    tabs(): (typeof TABS)[number][] {
+      return TABS.filter((entry) => entry.value !== 'library' || this.libraryVisible)
     },
     authStore() {
       return useAuthStore()
     },
-    /** Same condition as CastPermissionsSection's own `visible` — the tab
-     * must not exist for a session the section would render nothing for.
-     * Kept in step by hand; the component guards itself either way. */
-    castingVisible(): boolean {
-      return !window.api && this.authStore.capabilities.castPermissions
+    updateStore() {
+      return useUpdateStore()
     },
-    /** The Advanced tab is the installation-wide settings — the log level,
-     * the AirPlay pairings, the API keys, home automation access and the
-     * cache clearing. On the
-     * web/Docker build that makes it a server administrator's, but the
-     * desktop app runs its own single-user backend, where there is nobody
-     * else to keep it from, so it shows it whatever the media account's own
-     * admin flag says. */
-    advancedVisible(): boolean {
-      return !!window.api || this.authStore.isAdmin === true
+    tabGroups(): (typeof TABS)[number][][] {
+      return TAB_GROUPS.map((group) =>
+        this.tabs.filter((entry) => group.includes(entry.value)),
+      ).filter((group) => group.length > 0)
+    },
+    /** The tab a phone has open, or none for the list. A tab this account
+     * is not offered shows the list rather than an empty page. */
+    phoneTab(): SettingsTab | null {
+      const requested = this.$route?.params.tab
+      return this.tabs.some((entry) => entry.value === requested)
+        ? (requested as SettingsTab)
+        : null
+    },
+    shownTab(): SettingsTab | null {
+      return this.isMobileWeb ? this.phoneTab : this.tab
+    },
+    /** The scan is the server admin's, external sources whoever may set
+     * them up; a non-admin Navidrome account may have neither. */
+    libraryVisible(): boolean {
+      return libraryHasSettings(this.authStore) || useExternalSourceStore().mayConfigure
+    },
+  },
+  watch: {
+    // The tab is in the address (/settings/casting), so a link or a help
+    // page can open the right one and Back returns to it.
+    tab(value: SettingsTab) {
+      if (this.$route?.name === 'settings' && this.$route.params.tab !== value) {
+        void this.$router.replace({ name: 'settings', params: { tab: value } })
+      }
+    },
+    '$route.params.tab'(value: unknown) {
+      if (isTab(value)) this.tab = value
     },
   },
   mounted() {
@@ -170,6 +281,14 @@ export default {
   beforeUnmount() {
     this.resizeObserver?.disconnect()
   },
+  methods: {
+    /** Back to the list this page was opened from, or to the list in its
+     * place when a link opened it: Back would leave Settings then. */
+    backToList(): void {
+      if (this.openedFromList) this.$router.back()
+      else void this.$router.replace({ name: 'settings' })
+    },
+  },
 }
 </script>
 
@@ -177,6 +296,65 @@ export default {
 .settings-layout {
   max-width: 640px;
   margin-inline: auto;
+}
+
+.settings-back {
+  margin-inline-start: -12px;
+}
+
+/* The phone's list: rows in the shape of the cast sheet's (a 12px panel,
+ * hairlines between rows), the tab's icon in the same small tile. */
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings-list__group {
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.settings-list__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.settings-list__row + .settings-list__row {
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.settings-list__row:active {
+  background: rgba(var(--v-theme-on-surface), 0.05);
+}
+
+.settings-list__row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+.settings-list__icon {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  color: rgba(var(--v-theme-on-surface), 0.75);
+}
+
+.settings-list__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-list__chevron {
+  color: rgba(var(--v-theme-on-surface), 0.4);
 }
 
 .page-title {
@@ -200,7 +378,7 @@ export default {
 }
 
 /* The tab bar as a column beside the settings. It stays in view while a
- * long tab (Account, Advanced) scrolls, so switching never means scrolling
+ * long tab (Services, Connections) scrolls, so switching never means scrolling
  * back up first. */
 .settings-layout--wide {
   display: grid;

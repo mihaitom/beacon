@@ -46,10 +46,12 @@ vi.mock('@/services/connect/playHistory', () => ({
   recordListen: vi.fn(),
   getPlayHistorySummary: vi.fn(),
   getPlayHistoryCharts: vi.fn(),
+  getPlayHistoryPlays: vi.fn(),
   getPlayHistoryAccounts: vi.fn(),
   saveMilestones: vi.fn(),
   getImportStatus: vi.fn(),
   startImport: vi.fn(),
+  uploadListenbrainzExport: vi.fn(),
 }))
 
 function summary(
@@ -83,6 +85,7 @@ const STUBS = {
   StatsHero: true,
   StatsCharts: true,
   StatsYear: true,
+  StatsDay: true,
   StatsCollection: true,
   StatsMoment: true,
   PageLoader: true,
@@ -117,6 +120,7 @@ beforeEach(() => {
   vi.mocked(playHistory.getPlayHistoryAccounts).mockResolvedValue([])
   vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'done' })
   vi.mocked(playHistory.saveMilestones).mockResolvedValue({})
+  vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
   useLastfmStore().configured = true
 })
 
@@ -423,6 +427,132 @@ describe('StatsView chart period', () => {
     const populated = mountView([])
     await flushPromises()
     expect((populated.vm as unknown as PeriodVm).periodAvailable).toBe(true)
+  })
+})
+
+describe('StatsView day of the listening year', () => {
+  type DayVm = {
+    selectedDay: Date | null
+    dayLoading: boolean
+    dayPlays: import('@/components/stats/StatsDay.vue').DayPlay[]
+  }
+
+  function play(over: Partial<playHistory.PlayHistoryPlay> = {}): playHistory.PlayHistoryPlay {
+    return {
+      id: 'p1',
+      ts: new Date(2026, 10, 8, 21, 15).getTime() / 1000,
+      source: 'beacon',
+      song_id: '',
+      title: 'Song',
+      artist: 'Artist',
+      artist_id: '',
+      album: '',
+      album_id: '',
+      cover_art_id: '',
+      genre: '',
+      duration: 0,
+      ...over,
+    }
+  }
+
+  it("asks for the clicked day's plays from local midnight to midnight", async () => {
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await flushPromises()
+
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenCalledWith(
+      new Date(2026, 10, 8).getTime() / 1000,
+      new Date(2026, 10, 9).getTime() / 1000,
+      undefined,
+    )
+  })
+
+  it('fills an imported play in from the library', async () => {
+    const song = makeSong('lib', {
+      title: 'Song',
+      artist: 'Artist',
+      album: 'Record',
+      albumId: 'alb',
+      coverArtId: 'cov',
+      duration: 200,
+    })
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({
+      items: [play({ source: 'lastfm' }), play({ id: 'p2', title: 'Unknown', artist: 'Nobody' })],
+      more: false,
+    })
+    const wrapper = mountView([song])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await flushPromises()
+
+    const [found, missing] = (wrapper.vm as unknown as DayVm).dayPlays
+    expect(found).toMatchObject({
+      albumId: 'alb',
+      coverArtId: 'cov',
+      album: 'Record',
+      duration: 200,
+      source: 'lastfm',
+    })
+    expect(found?.song?.id).toBe('lib')
+    expect(missing?.song).toBeUndefined()
+    expect(missing?.albumId).toBeUndefined()
+  })
+
+  it('drops a late answer for a day no longer chosen', async () => {
+    let answer: (value: playHistory.PlayHistoryPlays) => void = () => {}
+    vi.mocked(playHistory.getPlayHistoryPlays).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 8) })
+    await wrapper.setData({ selectedDay: new Date(2026, 10, 9) })
+    await flushPromises()
+
+    answer({ items: [play()], more: false })
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as DayVm
+    expect(vm.dayPlays).toEqual([])
+    expect(vm.dayLoading).toBe(false)
+  })
+
+  it("lists today's plays without a click", async () => {
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await flushPromises()
+
+    const today = new Date()
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    expect((wrapper.vm as unknown as DayVm).selectedDay).toEqual(midnight)
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenCalledWith(
+      midnight.getTime() / 1000,
+      expect.any(Number),
+      undefined,
+    )
+  })
+
+  it('goes back to today when another account is picked', async () => {
+    const auth = useAuthStore()
+    auth.username = 'me'
+    auth.isAdmin = true
+    vi.mocked(playHistory.getPlayHistoryAccounts).mockResolvedValue(['bob'])
+    vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
+    const wrapper = mountView([])
+    await flushPromises()
+    await wrapper.setData({ selectedDay: new Date(2020, 10, 8) })
+    await wrapper.setData({ viewedAccount: 'bob' })
+    await flushPromises()
+
+    const today = new Date()
+    expect((wrapper.vm as unknown as DayVm).selectedDay).toEqual(
+      new Date(today.getFullYear(), today.getMonth(), today.getDate()),
+    )
+    expect(playHistory.getPlayHistoryPlays).toHaveBeenLastCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      'bob',
+    )
   })
 })
 
@@ -1033,6 +1163,59 @@ describe('StatsView import', () => {
 
     expect(playHistory.startImport).not.toHaveBeenCalled()
     expect(offered(wrapper)).toHaveLength(1)
+  })
+})
+
+describe('StatsView export upload', () => {
+  function year(wrapper: VueWrapper) {
+    return wrapper.findComponent({ name: 'StatsYear' })
+  }
+
+  it('offers the upload even without a profile, and hands the file to connect', async () => {
+    useListenbrainzStore().username = ''
+    useLastfmStore().username = ''
+    vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
+    vi.mocked(playHistory.uploadListenbrainzExport).mockResolvedValue({
+      status: 'running',
+      source: 'listenbrainz',
+      fetched: 0,
+    })
+    const wrapper = mountView([])
+    await flushPromises()
+    expect(year(wrapper).props('canUpload')).toBe(true)
+
+    const file = new File(['zip'], 'export.zip', { type: 'application/zip' })
+    year(wrapper).vm.$emit('upload-export', file)
+    await flushPromises()
+
+    expect(playHistory.uploadListenbrainzExport).toHaveBeenCalledWith(file)
+    expect(year(wrapper).props('importStatus')).toMatchObject({ status: 'running' })
+  })
+
+  it('says an export is on its way until connect has it', async () => {
+    let answer: (status: playHistory.PlayHistoryImportStatus) => void = () => {}
+    vi.mocked(playHistory.uploadListenbrainzExport).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    const wrapper = mountView([])
+    await flushPromises()
+
+    year(wrapper).vm.$emit('upload-export', new File(['zip'], 'export.zip'))
+    await flushPromises()
+    expect(year(wrapper).props('uploading')).toBe(true)
+    answer({ status: 'done', source: 'listenbrainz' })
+    await flushPromises()
+    expect(year(wrapper).props('uploading')).toBe(false)
+  })
+
+  it('offers nothing while the import cannot be asked about', async () => {
+    // A paired desktop whose server is away answers the status with an error.
+    vi.mocked(playHistory.getImportStatus).mockRejectedValue(new Error('502'))
+    const wrapper = mountView([])
+    await flushPromises()
+
+    expect(year(wrapper).props('canUpload')).toBe(false)
+    expect(year(wrapper).props('options')).toEqual([])
   })
 })
 

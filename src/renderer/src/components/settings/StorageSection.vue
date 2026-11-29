@@ -27,8 +27,8 @@ import { clearRadioFaviconCache } from '@/services/connect/radioFaviconBatch'
 
 /**
  * Throwing away what Beacon keeps locally: the library, lyrics, artwork
- * and station-logo caches, all on this device alone. It sits in the
- * admin-only Advanced tab as housekeeping, but it never reaches the
+ * and station-logo caches, all on this device alone, which is why every
+ * account gets it. It never reaches the
  * backend — the Connect cache and every other device are untouched, so
  * nothing but this browser is affected (a second account sharing it loses
  * its local copy too, which only costs a refetch). Recoverable by doing the

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Beacon",
-        "description": "Make a key in Beacon under Settings > Account > Apps and devices, with the right to control playback (and to browse the library, for the media browser). The address is the one you open Beacon at, or for the desktop app its computer's address and port, such as http://192.168.1.20:7071.",
+        "description": "Make a key in Beacon under Settings > Connections > Apps and devices, with the right to control playback (and to browse the library, for the media browser). The address is the one you open Beacon at, or for the desktop app its computer's address and port, such as http://192.168.1.20:7071.",
         "data": {
           "url": "Address",
           "key": "Key"
@@ -12,8 +12,16 @@
       },
       "zeroconf_confirm": {
         "title": "Beacon found",
-        "description": "{name} at {host}. Enter a key from Beacon's Settings > Account > Apps and devices, made with the right to control playback.",
+        "description": "{name} at {host}. Enter a key from Beacon's Settings > Connections > Apps and devices, made with the right to control playback.",
         "data": {
+          "key": "Key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Switch {name} to a device key",
+        "description": "Beacon no longer accepts the key from its old Home automation setting. Make a key under Settings > Connections > Apps and devices, with the right to control playback, and to browse the library for the media browser, then enter it here. The entities stay as they are.",
+        "data": {
+          "url": "Address",
           "key": "Key"
         }
       }
@@ -21,11 +29,14 @@
     "error": {
       "cannot_connect": "Beacon is not reachable at this address, or the app is not running.",
       "invalid_auth": "The key was not accepted.",
-      "no_control": "This key may not control playback. Make one with that right."
+      "no_control": "This key may not control playback. Make one with that right.",
+      "old_key": "This is a key from Beacon's old Home automation setting, which Beacon no longer accepts. Make one under Settings > Connections > Apps and devices."
     },
     "abort": {
       "already_configured": "This Beacon is already set up.",
-      "not_supported": "This announcement is missing Beacon's id."
+      "not_supported": "This announcement is missing Beacon's id.",
+      "reauth_successful": "Beacon is set up with the new key.",
+      "update_beacon": "This Beacon is too old for this integration. Update it first."
     }
   },
   "options": {
@@ -37,31 +48,6 @@
         },
         "data_description": {
           "show_dashboard": "A ready-made dashboard for the active Beacon. To change it, copy dashboard.yaml into a dashboard of your own."
-        }
-      }
-    }
-  },
-  "issues": {
-    "integration_key_retiring": {
-      "title": "{name} uses a key Beacon is retiring",
-      "fix_flow": {
-        "step": {
-          "key": {
-            "title": "Switch {name} to a device key",
-            "description": "Beacon replaces its Home automation key with keys made under Settings > Account > Apps and devices. Make one there with the right to control playback, and to browse the library for the media browser, then enter it here. The entities stay as they are.",
-            "data": {
-              "url": "Address",
-              "key": "Key"
-            }
-          }
-        },
-        "error": {
-          "cannot_connect": "Beacon is not reachable at this address, or the app is not running.",
-          "invalid_auth": "The key was not accepted.",
-          "no_control": "This key may not control playback. Make one with that right."
-        },
-        "abort": {
-          "entry_gone": "This Beacon is no longer set up."
         }
       }
     }

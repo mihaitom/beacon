@@ -18,14 +18,14 @@ cause findable.
 
 `/radio-favicon` answers one station at a time, and its URL carries that
 station's homepage. A radio list therefore renders one request per station,
-each to a *different, one-off* path, all within the second the view opens.
+each to a _different, one-off_ path, all within the second the view opens.
 That alone is the shape a probe/crawl detector counts. Two things made it
 reliably over the line rather than occasionally near it:
 
 1. **Misses were not cacheable.** The route's 404 (and its 400) carried no
    `Cache-Control` at all — only the success path did. So every station
-   whose icon could not be found was re-asked on *every render, every view,
-   every reload, forever*: a permanent supply of 4xx from one IP.
+   whose icon could not be found was re-asked on _every render, every view,
+   every reload, forever_: a permanent supply of 4xx from one IP.
    `crowdsecurity/http-probing` leaks a bucket of exactly those per source.
 2. **The cache-version bump emptied the cache for everyone at once.**
    Raising `RADIO_FAVICON_CACHE_VERSION` is a deliberate, global,
@@ -51,7 +51,7 @@ than by the screenful".
 
 Both halves of that turned out to be wrong for logos specifically. They are
 same-origin (that is the whole point — the proxy exists so a station never
-sees the user's IP), so they *do* cross the proxy. And a radio list is
+sees the user's IP), so they _do_ cross the proxy. And a radio list is
 precisely a screenful of them.
 
 ## The fix

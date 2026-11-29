@@ -15,7 +15,7 @@ installing it. This page is the Beacon side of it.
 
 ## Setting it up
 
-In Beacon, **Settings > Account > Apps and devices**, on the desktop app or
+In Beacon, **Settings > Connections > Apps and devices**, on the desktop app or
 in a browser on the server:
 
 1. **New key**, **Own app**, with **Steer playback** switched on, and
@@ -55,10 +55,9 @@ crosses a VLAN and what doesn't).
 
 ## The older Home automation key
 
-Settings > Advanced > Home automation still makes the key Home Assistant
-used before, and an integration set up with it keeps working. It is being
-retired and will be removed in a later release; the Home Assistant
-integration offers a repair that switches it to a new key in one step.
+Beacon no longer has the Home automation key from earlier versions. A Home
+Assistant entry still set up with it asks for a new key: make one as above
+and enter it there. The entities and their ids stay as they are.
 
 ## Building an integration of your own
 

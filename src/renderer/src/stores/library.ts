@@ -22,6 +22,7 @@ import {
 import { resolveTracks } from '@/services/library/lastfmMatcher'
 import { artistStatsByName, type ArtistStats } from '@/services/library/artistStats'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
+import { soundsLikeYouPool } from '@/services/library/soundsLikeYou'
 import {
   exactMatchingEnabled,
   rankByMatch,
@@ -34,9 +35,9 @@ import {
 // actually has more songs than that cap without duplicating the number.
 export const TOP_SONGS_LIMIT = 10
 
-// Up to three columns of five on Home; TopSongsList shows fewer on a
-// narrower window.
-export const HOME_TOP_SONGS = 15
+// Up to four columns of five on Home, on an ultrawide; TopSongsList shows
+// fewer on a narrower window.
+export const HOME_TOP_SONGS = 20
 
 // Dedupes concurrent fetchAllSongs() calls — fetchAlbum()'s derived path
 // (and things that fan out into many fetchAlbum() calls at once, like
@@ -548,6 +549,9 @@ export const useLibraryStore = defineStore('library', {
         .sort((a, b) => b.playCount - a.playCount)
         .slice(0, HOME_TOP_SONGS)
     },
+    /** What "Sounds like you" draws its seeds from, on Home and in the
+     * playlist builder. */
+    soundsLikeYouPool: (state): Song[] => soundsLikeYouPool(state.allSongs),
     loading: (state): boolean => state.loadingCount > 0,
     /** What "Add to playlist" offers. Not filtered by owner: Jellyfin and
      * Plex playlists carry none, and those are still the user's own. */

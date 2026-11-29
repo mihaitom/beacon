@@ -6,7 +6,7 @@ connection was still open - and from the next track only the newly picked
 device played.
 
 **Cause:** the desktop picker applied its selection with `castTo()`, which
-goes to `/play` and *replaces* the target set, even though its button read
+goes to `/play` and _replaces_ the target set, even though its button read
 "+N more". `/join` is the primitive that appends
 (`routes/join.py` - and for two Sonos speakers it groups them rather than
 opening a second stream).

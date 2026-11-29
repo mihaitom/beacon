@@ -11,7 +11,8 @@ export interface YearDay {
 }
 
 export interface YearWeek {
-  /** Monday first. Null for a day that has not happened yet. */
+  /** Monday first. Null for a day outside what is shown: one still to
+   * come, or one of the year before in a calendar year's first week. */
   days: (YearDay | null)[]
   /** The month this week opens, 0-11, or null when it continues one. */
   month: number | null
@@ -53,13 +54,34 @@ function levelOf(count: number, busy: number): number {
 
 /** `weeks` columns ending with the week `today` is in. */
 export function buildYear(timestamps: number[], today: Date, weeks = 53): YearWeek[] {
-  const counts = countsByDay(timestamps)
   const lastDay = dayNumber(today)
   const mondayOffset = (today.getDay() + 6) % 7
   const firstMonday = lastDay - mondayOffset - (weeks - 1) * 7
+  return buildWeeks(countsByDay(timestamps), firstMonday, lastDay)
+}
 
+/** One calendar year, January to December. Its days still to come stay
+ * empty, so the year keeps its full width. */
+export function buildCalendarYear(timestamps: number[], year: number, today: Date): YearWeek[] {
+  const first = dayNumber(new Date(year, 0, 1))
+  const end = dayNumber(new Date(year, 11, 31))
+  return buildWeeks(countsByDay(timestamps), first, Math.min(end, dayNumber(today)), end)
+}
+
+function mondayOf(day: number): number {
+  return day - ((dateFor(day).getDay() + 6) % 7)
+}
+
+/** Week columns from the week `first` is in to the one `end` is in, with the
+ * days from `first` to `last` filled and the others null. */
+function buildWeeks(
+  counts: Map<number, number>,
+  first: number,
+  last: number,
+  end = last,
+): YearWeek[] {
   const shown: number[] = []
-  for (let day = firstMonday; day <= lastDay; day++) {
+  for (let day = first; day <= last; day++) {
     const count = counts.get(day)
     if (count) shown.push(count)
   }
@@ -67,23 +89,46 @@ export function buildYear(timestamps: number[], today: Date, weeks = 53): YearWe
 
   const result: YearWeek[] = []
   let lastMonth = -1
-  for (let week = 0; week < weeks; week++) {
-    const monday = firstMonday + week * 7
+  for (let monday = mondayOf(first); monday <= end; monday += 7) {
     const days: (YearDay | null)[] = []
     for (let offset = 0; offset < 7; offset++) {
       const day = monday + offset
-      if (day > lastDay) {
+      if (day < first || day > last) {
         days.push(null)
         continue
       }
       const count = counts.get(day) ?? 0
       days.push({ date: dateFor(day), count, level: levelOf(count, busy) })
     }
-    const month = dateFor(monday).getMonth()
+    // The month the week's first shown day is in: a year's first week
+    // starts in it, not in the December before.
+    const month = dateFor(Math.max(monday, first)).getMonth()
     result.push({ days, month: month === lastMonth ? null : month })
     lastMonth = month
   }
+  // A month the calendar shows only the last week or two of has no room
+  // for its name, which would run into the next one's.
+  const [opening, second, third] = result
+  if (opening && (second?.month != null || third?.month != null)) opening.month = null
   return result
+}
+
+/** The calendar years with at least one play, newest first. */
+export function listenedYears(timestamps: number[]): number[] {
+  const years = new Set<number>()
+  for (const ts of timestamps) years.add(new Date(ts * 1000).getFullYear())
+  return [...years].sort((a, b) => b - a)
+}
+
+/** The plays inside the days a calendar shows. */
+export function playsShown(timestamps: number[], weeks: YearWeek[]): number[] {
+  const days = weeks.flatMap((week) => week.days).filter((day) => day !== null)
+  const first = days[0]
+  const last = days[days.length - 1]
+  if (!first || !last) return []
+  const since = dayBounds(first.date).since
+  const until = dayBounds(last.date).until
+  return timestamps.filter((ts) => ts >= since && ts < until)
 }
 
 /** A streak survives today not having been played yet: it only ends once a
@@ -123,4 +168,13 @@ export function playsByHour(timestamps: number[]): number[] {
     hours[hour] = (hours[hour] ?? 0) + 1
   }
   return hours
+}
+
+/** Where a calendar day begins and ends in UTC seconds, for asking connect
+ * about it. Midnight to midnight here, so a clock change makes it 23 or 25
+ * hours long. */
+export function dayBounds(date: Date): { since: number; until: number } {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+  return { since: start.getTime() / 1000, until: end.getTime() / 1000 }
 }

@@ -12,7 +12,7 @@ milliseconds and invisible. The sibling call `get_stream_url()` was already
 wrapped in `asyncio.to_thread()` twice in the same file; this one was simply
 missed. `routes/playback.py`'s `/play` handler had the identical omission.
 
-Separately, a *transient* lookup failure was treated as "there is nothing
+Separately, a _transient_ lookup failure was treated as "there is nothing
 left to play" and ended the session outright.
 
 **Trigger, reproduced:** scrolling ~15k tracks in the library view. Every
@@ -57,5 +57,5 @@ and caches DNS on its own.
 
 **Why tests missed it:** an inline call and a threaded one behave identically
 in a test suite — nothing else is competing for the loop. The bug only exists
-under concurrency, and only shows up as *latency*, never as a wrong result.
+under concurrency, and only shows up as _latency_, never as a wrong result.
 Found by the event-loop stall detector, not by a test.

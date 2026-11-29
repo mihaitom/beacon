@@ -9,9 +9,9 @@ Built into the app, always on:
   delivered over wall time, loop lag, and the live connection count.
 - Radio gaps, split by where they happened (added 2026-09-15 for short gaps
   heard on a desktop away from home). `[radio-relay] … station sent nothing
-  for Xs` and `… produced no audio for Xs` (`core/radio_relay.py`, from 2s)
+for Xs` and `… produced no audio for Xs` (`core/radio_relay.py`, from 2s)
   are the station and the relay's ffmpeg. `[stream] Local player [...] heard
-  Xs of silence in relayed radio` is the player's own measurement, sent once
+Xs of silence in relayed radio` is the player's own measurement, sent once
   the sound is back (`AudioEngine.onSilence`), because a stall on the link to
   a remote listener is swallowed by the reverse proxy's buffers and never
   reaches the relay. A silence line with no relay line next to it happened
@@ -25,7 +25,7 @@ Built into the app, always on:
   This is what turned "the device stopped" into "the device says
   `ERROR_UNSUPPORTED_FREQ ... 96000`" (see
   [The copy tier never checks what the device can actually play](casting/copy-tier-ignores-device-limits.md)),
-  and equally what lets a drop reporting `TransportStatus` *unchanged* be
+  and equally what lets a drop reporting `TransportStatus` _unchanged_ be
   told apart from one reporting an error.
 
 Scripted and ready to start on demand, `~/navidrome/beacon-repro-monitor.sh`
@@ -50,12 +50,12 @@ drops are at the bridge) showed **RX dropped=679833** at the time of that
 drop, a cumulative counter of unknown window (since boot? since a periodic
 reset? - unconfirmed). The command tracks a baseline per player and prints
 the delta since the last call, specifically so a before/after pair
-bracketing a real drop can say whether this counter actually *spikes* across
+bracketing a real drop can say whether this counter actually _spikes_ across
 one or is just steady background noise from ordinary household multicast
 traffic - not yet established either way. If it does spike, that reopens the
 "network trouble" theory
 [the symptom file](casting/mid-track-drop/symptom-and-ruled-out-theories.md) ruled out early on - that
-finding was about *this host's own capture* seeing clean ACKed traffic,
+finding was about _this host's own capture_ seeing clean ACKed traffic,
 which says nothing about loss on the speaker's own last hop.
 
 Ad hoc on the server during an investigation, all of which earned their keep:
@@ -88,7 +88,7 @@ Practical notes for whoever sets these up again:
   configuration is otherwise guesswork.
 - `ss -i` prints both `retrans:cur/total` and `bytes_retrans:N`. A regex for
   `retrans:` matches the tail of the second one first, which once turned 2803
-  retransmitted *bytes* into an alarming-looking 2803 retransmitted segments.
+  retransmitted _bytes_ into an alarming-looking 2803 retransmitted segments.
 - The host and the container can be in different time zones. Here the host
   wrote UTC and the app log local time, a constant two-hour offset between
   the packet captures and everything else.

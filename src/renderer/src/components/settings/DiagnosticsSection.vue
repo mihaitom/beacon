@@ -1,10 +1,9 @@
 <template>
   <!-- Shown only to an account the server lets change it
-     - (capabilities.logLevelControl). With the old advanced-features switch
-     - gone, this section is the log level alone, so for anyone else there
-     - is nothing to show and no empty panel to show it in. -->
+     - (capabilities.logLevelControl); for anyone else there is nothing to
+     - show and no empty panel to show it in. -->
   <section v-if="authStore.capabilities.logLevelControl" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.advancedTitle') }}</h2>
+    <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.logLevelHint') }}</p>
@@ -19,49 +18,24 @@
           @update:model-value="onLogLevelChange"
         />
       </div>
-
-      <!-- Installation-wide, like the log level above and the API keys
-         - below: the pairings live in connect, not in this browser, so
-         - resetting them affects everyone using this Beacon. -->
-      <div class="setting">
-        <p class="setting__description">{{ $t('settings.resetAirplayHint') }}</p>
-        <v-btn
-          variant="tonal"
-          rounded="pill"
-          prepend-icon="mdi-cast-off"
-          :loading="resettingAirplay"
-          @click="resetAirplayPairings"
-        >
-          {{ $t('settings.resetAirplay') }}
-        </v-btn>
-      </div>
     </div>
   </section>
 </template>
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import { useConnectStore } from '@/stores/connect'
 import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logLevel'
 
 /**
- * The backend's log verbosity and the AirPlay pairings, both
- * installation-wide.
- *
- * Settings used to hide the things that take setting up behind a "Show
- * advanced features" switch here; the Advanced tab is that hiding place
- * now, and it is shown only to a server administrator, so the switch is
- * gone. The log level answers to the media server's own admin flag
- * (capabilities.logLevelControl); the pairings are shared by everyone using
- * this Beacon, which is why resetting them belongs here too.
+ * The backend's log verbosity, installation-wide. It answers to the media
+ * server's own admin flag (capabilities.logLevelControl).
  */
 export default {
-  name: 'AdvancedSection',
+  name: 'DiagnosticsSection',
   data() {
     return {
       logLevel: null as LogLevel | null,
       logLevelBusy: false,
-      resettingAirplay: false,
     }
   },
   created() {
@@ -73,9 +47,6 @@ export default {
   computed: {
     authStore() {
       return useAuthStore()
-    },
-    connectStore() {
-      return useConnectStore()
     },
     logLevelOptions() {
       return [
@@ -115,26 +86,6 @@ export default {
         void this.loadLogLevel() // re-sync the dropdown with what's actually active
       } finally {
         this.logLevelBusy = false
-      }
-    },
-    async resetAirplayPairings() {
-      this.resettingAirplay = true
-      try {
-        await this.connectStore.unpairAll()
-        this.$emitter.emit('toast', {
-          level: 'success',
-          title: this.$t('settings.resetAirplay'),
-          message: this.$t('settings.airplayReset'),
-        })
-      } catch (error) {
-        this.$emitter.emit('toast', {
-          level: 'error',
-          title: this.$t('settings.resetAirplay'),
-          message: this.$t('settings.airplayResetFailed'),
-        })
-        console.error('[settings] Failed to reset AirPlay pairings:', error)
-      } finally {
-        this.resettingAirplay = false
       }
     },
   },

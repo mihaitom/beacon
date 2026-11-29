@@ -6,6 +6,7 @@ import vuetify from 'vite-plugin-vuetify';
 import { config as loadDotenv } from 'dotenv';
 import { vuetifyComponentModules } from './vite.vuetify-deps';
 import { milkdropPresets } from './vite.milkdrop-presets';
+import { buildId } from './vite.build-id';
 
 // Mirrors src/main/index.ts's readConnectDefaults() — the backend's own
 // persisted connect/.connect-token, same PORT default — so this config's dev-server
@@ -34,6 +35,7 @@ function readConnectDevDefaults(): { token: string; port: string } {
 // build`'s out/renderer.
 export default defineConfig(() => {
     const { token, port } = readConnectDevDefaults();
+    const appVersion = JSON.parse(readFileSync(resolve('package.json'), 'utf-8')).version as string;
 
     return {
         resolve: {
@@ -41,7 +43,7 @@ export default defineConfig(() => {
                 '@': resolve('src/renderer/src'),
             },
         },
-        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets()],
+        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets(), buildId(appVersion)],
         root: 'src/renderer',
         optimizeDeps: {
             include: vuetifyComponentModules,

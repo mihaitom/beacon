@@ -27,6 +27,7 @@ from core import (
     account_settings,
     api_keys,
     app_library,
+    audiomuse,
     device_keys,
     external_source,
     lyrics_offsets,
@@ -54,7 +55,16 @@ from routes.lyrics import auto_for_party
 from routes.lyrics_offsets import OffsetsPatch
 from routes.milkdrop_presets import PRESET_ID_PATTERN, PresetRow
 from routes.now_playing import NowPlayingReport, accept
-from routes.play_history import Listen, Milestones, Period, _own
+from routes.play_history import (
+    ImportRequest,
+    Listen,
+    Milestones,
+    Period,
+    _own,
+    local_import_status,
+    local_start_import,
+    local_upload_export,
+)
 from routes.player_commands import LIBRARY_COMMANDS, TRANSPORT_COMMANDS
 from routes.radio import radio_favicon
 
@@ -941,6 +951,24 @@ async def post_listens(request: Request, owner: KeyOwner = _syncing) -> dict:
     return {"stored": stored}
 
 
+# A paired desktop's imports, which run here: it shows this server's log.
+
+
+@router.get("/import")
+async def get_import(owner: KeyOwner = _syncing) -> dict:
+    return await local_import_status(owner.account)
+
+
+@router.post("/import")
+async def start_import(req: ImportRequest, owner: KeyOwner = _syncing) -> dict:
+    return await local_start_import(owner.account, req)
+
+
+@router.post("/import/listenbrainz-export")
+async def upload_listenbrainz_export(request: Request, owner: KeyOwner = _syncing) -> dict:
+    return await local_upload_export(owner.account, request)
+
+
 @router.get("/summary")
 def get_summary(owner: KeyOwner = _syncing) -> dict:
     return {
@@ -954,6 +982,19 @@ def get_charts(period: Period = "all_time", owner: KeyOwner = _syncing) -> dict:
     """The Stats charts over one window, for a paired desktop. Like the other
     routes outside v1 this one is private to the desktop app."""
     return play_history.period_charts(owner.account, period)
+
+
+@router.get("/plays")
+def get_plays(
+    since: int = Query(ge=0),
+    until: int = Query(ge=0),
+    owner: KeyOwner = _syncing,
+) -> dict:
+    """One day's plays for a paired desktop's Stats page. Private to the
+    desktop app like /charts; an app of one's own has /v1/history."""
+    if until <= since:
+        raise HTTPException(status_code=422, detail="until has to come after since")
+    return play_history.plays_between(owner.account, since, until)
 
 
 @router.put("/milestones")
@@ -987,7 +1028,10 @@ def get_api_keys(owner: KeyOwner = _syncing) -> dict:
     key was made. They end up in a file on that computer, hence one by one."""
     if device_keys.API_KEYS not in owner.scopes:
         return {"keys": {}}
-    return {"keys": {service: api_keys.get(service) for service in api_keys.SERVICES}}
+    return {
+        "keys": {service: api_keys.get(service) for service in api_keys.SERVICES},
+        "urls": {"audiomuse": audiomuse.base_url()},
+    }
 
 
 class SourcesPatch(BaseModel):
