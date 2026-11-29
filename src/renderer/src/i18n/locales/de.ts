@@ -1132,7 +1132,8 @@ export default {
     deviceKeysFailed: 'Der Schlüssel konnte nicht geändert werden',
     diagnosticsTitle: 'Diagnose',
     tabGeneral: 'Allgemein',
-    tabLibrary: 'Bibliothek & Quellen',
+    tabServices: 'Dienste',
+    servicesTitle: 'Online-Dienste',
     tabAccount: 'Konto & Geräte',
     tabSystem: 'System',
     logLevel: 'Log-Level',
@@ -1610,7 +1611,7 @@ export default {
       audiomuse: {
         name: 'Dein eigenes AudioMuse-AI',
         purpose:
-          'Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln, sobald du seine Adresse unter Einstellungen > Bibliothek & Quellen eingetragen hast.',
+          'Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln, sobald du seine Adresse unter Einstellungen > Dienste eingetragen hast.',
         sends:
           'IDs von Songs und Künstlern (die Ausgangssongs eines Mixes, die Warteschlange, übersprungene Songs), deine Suchbegriffe und die gewählte Stimmung oder das Thema. Nur an die eingetragene Adresse.',
       },

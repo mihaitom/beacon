@@ -1120,7 +1120,8 @@ export default {
     deviceKeysFailed: 'The key could not be changed',
     diagnosticsTitle: 'Diagnostics',
     tabGeneral: 'General',
-    tabLibrary: 'Library & sources',
+    tabServices: 'Services',
+    servicesTitle: 'Online services',
     tabAccount: 'Account & devices',
     tabSystem: 'System',
     logLevel: 'Log level',
@@ -1595,7 +1596,7 @@ export default {
       audiomuse: {
         name: 'Your own AudioMuse-AI',
         purpose:
-          'Picking songs by how they sound and what their lyrics are about, once you have entered its address in Settings > Library & sources.',
+          'Picking songs by how they sound and what their lyrics are about, once you have entered its address in Settings > Services.',
         sends:
           "Ids of songs and artists (a mix's starting songs, the queue, the songs you skipped), what you search for, and the mood or theme you picked. Only to the address you entered.",
       },

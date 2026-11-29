@@ -90,7 +90,7 @@ export interface ServerCapabilities {
    * reporting (see jellyfin_bridge.py's scrobble) for a real accumulating
    * per-play count. */
   playHistoryStats: boolean
-  /** Settings' "Advanced" section (log-level dropdown) — not actually a
+  /** Settings' Diagnostics section (log-level dropdown) — not actually a
    * media-server capability (it's app-level, see routes/log_level.py's own
    * docstring), reusing this table anyway because it's the one place that
    * already threads isAdmin through to a view via capabilitiesFor(), and a

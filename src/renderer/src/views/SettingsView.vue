@@ -54,6 +54,10 @@
         <v-tabs-window-item value="library" eager>
           <library-section />
           <external-source-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="services" eager>
+          <services-section />
           <lyrics-providers-section />
           <!-- Installation-wide; left out rather than hidden so they do not
              - ask connect for a status nobody here may change. -->
@@ -98,6 +102,7 @@ import LibrarySection from '@/components/settings/LibrarySection.vue'
 import LyricsProvidersSection from '@/components/settings/LyricsProvidersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
+import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
 
 /** Room for the tab column, the gap and a settings column that is no
@@ -108,7 +113,8 @@ const TABS = [
   { value: 'general', label: 'settings.tabGeneral', icon: 'mdi-tune-variant' },
   { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
   { value: 'casting', label: 'settings.castingTitle', icon: 'mdi-cast' },
-  { value: 'library', label: 'settings.tabLibrary', icon: 'mdi-bookshelf' },
+  { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
+  { value: 'services', label: 'settings.tabServices', icon: 'mdi-web' },
   { value: 'account', label: 'settings.tabAccount', icon: 'mdi-account-circle-outline' },
   { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
   { value: 'about', label: 'settings.about', icon: 'mdi-information-outline' },
@@ -145,6 +151,7 @@ export default {
     LyricsProvidersSection,
     PlaybackSection,
     ServerLinkSection,
+    ServicesSection,
     StorageSection,
   },
   data() {
@@ -214,7 +221,7 @@ export default {
 }
 
 /* The tab bar as a column beside the settings. It stays in view while a
- * long tab (Library, Account) scrolls, so switching never means scrolling
+ * long tab (Services, Account) scrolls, so switching never means scrolling
  * back up first. */
 .settings-layout--wide {
   display: grid;

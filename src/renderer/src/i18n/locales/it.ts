@@ -1130,7 +1130,8 @@ export default {
     deviceKeysFailed: 'Non è stato possibile modificare la chiave',
     diagnosticsTitle: 'Diagnostica',
     tabGeneral: 'Generale',
-    tabLibrary: 'Libreria e fonti',
+    tabServices: 'Servizi',
+    servicesTitle: 'Servizi online',
     tabAccount: 'Account e dispositivi',
     tabSystem: 'Sistema',
     logLevel: 'Livello di log',
@@ -1609,7 +1610,7 @@ export default {
       audiomuse: {
         name: 'Il tuo AudioMuse-AI',
         purpose:
-          "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Libreria e fonti.",
+          "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Servizi.",
         sends:
           "Gli ID di brani e artisti (i brani di partenza di un mix, la coda, i brani saltati), ciò che cerchi e l'atmosfera o il tema scelto. Solo all'indirizzo inserito.",
       },

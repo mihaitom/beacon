@@ -119,9 +119,8 @@ function emptyStatuses(): ApiKeyStatuses {
  * one is an entry in `services` plus its i18n, not another section. The
  * backend counterpart is connect/core/api_keys.py.
  *
- * A section of its own rather than one more row under "Advanced": these are
- * services being connected, each with its own status and its own way in.
- * SettingsView decides whether to render it at all (advanced features).
+ * SettingsView decides whether to render it at all: only for an account
+ * that manages the installation (the auth store's managesInstallation).
  */
 export default {
   name: 'ApiKeysSection',

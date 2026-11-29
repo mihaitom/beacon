@@ -1138,7 +1138,8 @@ export default {
     deviceKeysFailed: 'No se ha podido cambiar la clave',
     diagnosticsTitle: 'Diagnóstico',
     tabGeneral: 'General',
-    tabLibrary: 'Biblioteca y fuentes',
+    tabServices: 'Servicios',
+    servicesTitle: 'Servicios en línea',
     tabAccount: 'Cuenta y dispositivos',
     tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
@@ -1616,7 +1617,7 @@ export default {
       audiomuse: {
         name: 'Tu propio AudioMuse-AI',
         purpose:
-          'Elegir canciones por cómo suenan y de qué tratan sus letras, una vez que has introducido su dirección en Ajustes > Biblioteca y fuentes.',
+          'Elegir canciones por cómo suenan y de qué tratan sus letras, una vez que has introducido su dirección en Ajustes > Servicios.',
         sends:
           'Identificadores de canciones y artistas (las canciones de partida de una mezcla, la cola, las canciones saltadas), lo que buscas y el estado de ánimo o tema elegido. Solo a la dirección introducida.',
       },

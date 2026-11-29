@@ -24,7 +24,7 @@ Without AudioMuse-AI all of this is either not there or works as before: the rad
 AudioMuse-AI has to run and to have analysed your library first. On a large library that analysis takes a long time - days, not hours - and Beacon can only offer what it has finished. Version 3.7.0 or newer is needed.
 
 1. In AudioMuse-AI, open Administration > Setup Wizard and set an API token (`API_TOKEN`) if there is none yet.
-2. In Beacon, open Settings > Library & sources > AudioMuse-AI, enter the address under which your Beacon reaches AudioMuse-AI (for example `http://audiomuse:8000` inside Docker, or the computer's address and port), paste the token and save.
+2. In Beacon, open Settings > Services > AudioMuse-AI, enter the address under which your Beacon reaches AudioMuse-AI (for example `http://audiomuse:8000` inside Docker, or the computer's address and port), paste the token and save.
 
 The line above the fields says at once whether it worked. On a Beacon server, the address and token can also be set as `AUDIOMUSE_URL` and `AUDIOMUSE_API_KEY` in its environment; what is entered in Settings takes precedence.
 
@@ -49,7 +49,7 @@ All of it appears only while AudioMuse-AI answers - check the line in Settings f
 
 ## Why are some songs never in the mixes?
 
-AudioMuse-AI can only suggest songs it has analysed. Songs added since its last analysis run turn up once it has run again, and songs from external sources (Settings > Library & sources > External sources) are never part of it, which is also why "Path to this song" is not offered for them.
+AudioMuse-AI can only suggest songs it has analysed. Songs added since its last analysis run turn up once it has run again, and songs from external sources (Settings > Library > External sources) are never part of it, which is also why "Path to this song" is not offered for them.
 
 ## Does the desktop app take the settings from my Beacon server?
 

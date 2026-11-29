@@ -1137,7 +1137,8 @@ export default {
     deviceKeysFailed: "La clé n'a pas pu être modifiée",
     diagnosticsTitle: 'Diagnostic',
     tabGeneral: 'Général',
-    tabLibrary: 'Bibliothèque et sources',
+    tabServices: 'Services',
+    servicesTitle: 'Services en ligne',
     tabAccount: 'Compte et appareils',
     tabSystem: 'Système',
     logLevel: 'Niveau de journalisation',
@@ -1619,7 +1620,7 @@ export default {
       audiomuse: {
         name: 'Votre propre AudioMuse-AI',
         purpose:
-          'Choisir les titres selon leur son et le sujet de leurs paroles, une fois son adresse saisie dans Paramètres > Bibliothèque et sources.',
+          'Choisir les titres selon leur son et le sujet de leurs paroles, une fois son adresse saisie dans Paramètres > Services.',
         sends:
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
       },

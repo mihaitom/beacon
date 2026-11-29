@@ -8,12 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- AudioMuse-AI can be connected under Settings > Library & sources: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
+- AudioMuse-AI can be connected under Settings > Services: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
 - The web version notices when the server has been updated while it was open and offers a reload, instead of carrying on with the old version until a page fails to load
 
 ### Changed
 
-- Settings are sorted into clearer tabs: General, Playback, Casting, Library & sources, Account & devices, System and About Beacon. Everything about casting is in one place now, there is no "Advanced" catch-all any more, and the tab you are on stays in the address, so a link can open it directly
+- Settings are sorted into clearer tabs: General, Playback, Casting, Library, Services, Account & devices, System and About Beacon. Everything about casting is in one place now, there is no "Advanced" catch-all any more, and the tab you are on stays in the address, so a link can open it directly
 - Settings and the help point out that Last.fm, since 1 December 2026, needs a Last.fm Pro subscription on the account the installation's key belongs to, and no longer recommend it over ListenBrainz for the playlist builder
 - Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
 
