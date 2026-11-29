@@ -10,27 +10,74 @@
    - width rather than the viewport's: the desktop shell never switches to
    - the phone layout, and its sidebar and queue take their share first. -->
   <v-container ref="root" fluid class="settings-view">
-    <div class="settings-layout" :class="{ 'settings-layout--wide': wide }">
-      <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
+    <!-- On a phone a strip of eight tabs shows two and a half of them, cut
+       - off mid-word. There Settings is a list of its tabs instead, the way a
+       - phone's own settings are, and each tab opens as a page of its own
+       - (/settings/casting), so Back returns to the list. -->
+    <div v-if="isMobileWeb" class="settings-layout">
+      <div class="mobile-header">
+        <v-btn
+          v-if="phoneTab"
+          icon="mdi-chevron-left"
+          variant="text"
+          class="settings-back"
+          :aria-label="$t('nav.back')"
+          @click="backToList"
+        />
+        <h1 class="page-title mobile-header__title">{{ $t('settings.title') }}</h1>
+      </div>
 
-      <!-- v-tabs is mandatory: a tab this account is not offered (a link to
+      <nav v-if="!phoneTab" class="settings-list" :aria-label="$t('settings.title')">
+        <div v-for="(group, index) in tabGroups" :key="index" class="settings-list__group">
+          <router-link
+            v-for="entry in group"
+            :key="entry.value"
+            :to="{ name: 'settings', params: { tab: entry.value } }"
+            class="settings-list__row"
+            @click="openedFromList = true"
+          >
+            <v-icon :icon="entry.icon" size="20" class="settings-list__icon" />
+            <span class="text-body-large settings-list__label">{{ $t(entry.label) }}</span>
+            <v-badge
+              v-if="entry.value === 'about' && updateStore.unseen"
+              dot
+              inline
+              color="primary"
+              :label="$t('settings.updateBadge')"
+            />
+            <v-icon icon="mdi-chevron-right" size="20" class="settings-list__chevron" />
+          </router-link>
+        </div>
+      </nav>
+    </div>
+
+    <div
+      class="settings-layout"
+      :class="{ 'settings-layout--wide': wide && !isMobileWeb }"
+      v-show="!isMobileWeb || phoneTab"
+    >
+      <template v-if="!isMobileWeb">
+        <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
+
+        <!-- v-tabs is mandatory: a tab this account is not offered (a link to
          - Library with nothing in it) falls back to the first one. -->
-      <v-tabs
-        v-model="tab"
-        color="primary"
-        :direction="wide ? 'vertical' : 'horizontal'"
-        :show-arrows="!wide"
-        class="settings-tabs"
-      >
-        <v-tab
-          v-for="entry in tabs"
-          :key="entry.value"
-          :value="entry.value"
-          :prepend-icon="wide ? entry.icon : undefined"
+        <v-tabs
+          v-model="tab"
+          color="primary"
+          :direction="wide ? 'vertical' : 'horizontal'"
+          :show-arrows="!wide"
+          class="settings-tabs"
         >
-          {{ $t(entry.label) }}
-        </v-tab>
-      </v-tabs>
+          <v-tab
+            v-for="entry in tabs"
+            :key="entry.value"
+            :value="entry.value"
+            :prepend-icon="wide ? entry.icon : undefined"
+          >
+            {{ $t(entry.label) }}
+          </v-tab>
+        </v-tabs>
+      </template>
 
       <!-- Every panel stays mounted (`eager`), the way the page used to mount
          - all sections at once: each one loads its own state in created()
@@ -79,7 +126,7 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="about" eager>
-          <about-section :shown="tab === 'about'" />
+          <about-section :shown="shownTab === 'about'" />
         </v-tabs-window-item>
       </v-tabs-window>
     </div>
@@ -91,6 +138,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useUpdateStore } from '@/stores/update'
+import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
@@ -123,6 +171,14 @@ const TABS = [
   { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
   { value: 'about', label: 'settings.about', icon: 'mdi-information-outline' },
 ] as const
+
+/** The phone's list, in the groups a phone's settings would make: how
+ * Beacon plays, what it reaches outside, and the app itself. */
+const TAB_GROUPS: readonly (readonly SettingsTab[])[] = [
+  ['general', 'playback', 'casting', 'library'],
+  ['services', 'connections'],
+  ['system', 'about'],
+]
 
 export type SettingsTab = (typeof TABS)[number]['value']
 
@@ -158,10 +214,16 @@ export default {
     ServicesSection,
     StorageSection,
   },
+  // Composition API escape hatch just for useIsMobileWeb(), as in App.vue.
+  setup() {
+    return { isMobileWeb: useIsMobileWeb() }
+  },
   data() {
     return {
       tab: initialTab(this.$route?.params.tab),
       wide: false,
+      /** Whether Back can return to the list, or this page was a link's. */
+      openedFromList: false,
       resizeObserver: null as ResizeObserver | null,
     }
   },
@@ -171,6 +233,25 @@ export default {
     },
     authStore() {
       return useAuthStore()
+    },
+    updateStore() {
+      return useUpdateStore()
+    },
+    tabGroups(): (typeof TABS)[number][][] {
+      return TAB_GROUPS.map((group) =>
+        this.tabs.filter((entry) => group.includes(entry.value)),
+      ).filter((group) => group.length > 0)
+    },
+    /** The tab a phone has open, or none for the list. A tab this account
+     * is not offered shows the list rather than an empty page. */
+    phoneTab(): SettingsTab | null {
+      const requested = this.$route?.params.tab
+      return this.tabs.some((entry) => entry.value === requested)
+        ? (requested as SettingsTab)
+        : null
+    },
+    shownTab(): SettingsTab | null {
+      return this.isMobileWeb ? this.phoneTab : this.tab
     },
     /** The scan is the server admin's, external sources whoever may set
      * them up; a non-admin Navidrome account may have neither. */
@@ -200,6 +281,14 @@ export default {
   beforeUnmount() {
     this.resizeObserver?.disconnect()
   },
+  methods: {
+    /** Back to the list this page was opened from, or to the list in its
+     * place when a link opened it: Back would leave Settings then. */
+    backToList(): void {
+      if (this.openedFromList) this.$router.back()
+      else void this.$router.replace({ name: 'settings' })
+    },
+  },
 }
 </script>
 
@@ -207,6 +296,65 @@ export default {
 .settings-layout {
   max-width: 640px;
   margin-inline: auto;
+}
+
+.settings-back {
+  margin-inline-start: -12px;
+}
+
+/* The phone's list: rows in the shape of the cast sheet's (a 12px panel,
+ * hairlines between rows), the tab's icon in the same small tile. */
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings-list__group {
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.settings-list__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.settings-list__row + .settings-list__row {
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.settings-list__row:active {
+  background: rgba(var(--v-theme-on-surface), 0.05);
+}
+
+.settings-list__row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+.settings-list__icon {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  color: rgba(var(--v-theme-on-surface), 0.75);
+}
+
+.settings-list__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-list__chevron {
+  color: rgba(var(--v-theme-on-surface), 0.4);
 }
 
 .page-title {

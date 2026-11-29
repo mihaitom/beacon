@@ -10,7 +10,7 @@ import { page } from 'vitest/browser'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { h } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { createRouter, createMemoryHistory } from 'vue-router'
+import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -37,17 +37,27 @@ const vuetify = createVuetify({ components, directives })
 
 let currentWrapper: VueWrapper | null = null
 
-async function mountSettings(width: number, height = 900) {
+let router: Router
+
+/** Opened on General: on a phone (below 960px, the phone shell's
+ * breakpoint) Settings without a tab in the address is the list of tabs.
+ * `pageWidth` narrows the page inside a desktop window, the way the desktop
+ * shell's sidebar and queue do. */
+async function mountSettings(
+  width: number,
+  height = 900,
+  { path = '/settings/general', pageWidth }: { path?: string; pageWidth?: number } = {},
+) {
   if (currentWrapper) {
     currentWrapper.unmount()
     currentWrapper = null
   }
   await page.viewport(width, height)
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: { template: '<div />' } }],
+    routes: [{ path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } }],
   })
-  await router.push('/')
+  await router.push(path)
   await router.isReady()
   setActivePinia(createPinia())
   const auth = useAuthStore()
@@ -62,7 +72,15 @@ async function mountSettings(width: number, height = 900) {
   // the runtime template compiler, same reason PlayerBar's own layout test
   // builds its wrapper this way.
   const wrapper = mount(
-    { render: () => h(components.VApp, null, { default: () => h(SettingsView) }) },
+    {
+      render: () =>
+        h(components.VApp, null, {
+          default: () =>
+            pageWidth
+              ? h('div', { style: { width: `${pageWidth}px` } }, h(SettingsView))
+              : h(SettingsView),
+        }),
+    },
     {
       attachTo: document.body,
       global: {
@@ -88,8 +106,7 @@ function rects(selector: string): DOMRect[] {
  * active one is laid out — an inactive tab's controls measure 0x0, so a
  * layout assertion has to select its tab first. */
 async function showTab(name: string): Promise<void> {
-  const vm = currentWrapper!.findComponent(SettingsView).vm as unknown as { tab: string }
-  vm.tab = name
+  await router.push({ name: 'settings', params: { tab: name } })
   await currentWrapper!.vm.$nextTick()
 }
 
@@ -212,9 +229,26 @@ describe('SettingsView layout', () => {
     expect(widePanel!.left).toBeGreaterThanOrEqual(wideTabs!.right)
     expect(widePanel!.top).toBeLessThan(wideTabs!.bottom)
 
-    await mountSettings(390, 800)
+    // A narrow page in a desktop window: the shell's sidebar and queue
+    // took the rest.
+    await mountSettings(1400, 900, { pageWidth: 700 })
     const [narrowTabs] = rects('.settings-tabs')
     const [narrowPanel] = rects('.beacon-panel')
     expect(narrowPanel!.top).toBeGreaterThanOrEqual(narrowTabs!.bottom)
+  })
+
+  /** A phone has no tab bar: the tabs are a list, every one of them in
+   * full rather than two and a half of them cut off at the edge. */
+  it('lists the tabs on a phone, each row whole', async () => {
+    await mountSettings(360, 800, { path: '/settings' })
+
+    expect(rects('.settings-tabs')).toHaveLength(0)
+    const labels = [...document.querySelectorAll<HTMLElement>('.settings-list__label')]
+    expect(labels.length).toBeGreaterThan(5)
+    for (const label of labels) {
+      expect(label.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    }
+    for (const row of rects('.settings-list__row')) expect(row.right).toBeLessThanOrEqual(360)
   })
 })

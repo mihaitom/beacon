@@ -20,6 +20,7 @@ import 'vuetify/styles'
 // look untested-for reasons that have nothing to do with the component.
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import SettingsView from '../SettingsView.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -28,16 +29,22 @@ const wrappers: VueWrapper[] = []
 /** On the General tab, where the account is: an inactive tab is not laid out, and a strip that
  * measures 0x0 would pass every comparison below without being checked. */
 async function mountSettings() {
+  // In the address: on a phone, Settings without a tab is the list of tabs.
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } }],
+  })
+  await router.push('/settings/general')
+  await router.isReady()
   const wrapper = mount(SettingsView, {
     attachTo: document.body,
     global: {
-      plugins: [vuetify, i18n],
+      plugins: [vuetify, i18n, router],
       mocks: { $emitter: { emit: () => {}, on: () => {}, off: () => {} } },
       stubs: { ConnectButton: true, RemoteControlButton: true },
     },
   })
   wrappers.push(wrapper)
-  ;(wrapper.vm as unknown as { tab: string }).tab = 'general'
   await wrapper.vm.$nextTick()
   expect(wrapper.get('.account-strip').element.getBoundingClientRect().width).toBeGreaterThan(0)
   return wrapper

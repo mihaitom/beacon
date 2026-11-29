@@ -278,6 +278,16 @@ advanced features" switch. Every panel stays mounted (`eager` on the
 created and unmounting it on a switch would re-fetch that on every visit
 and lose a half-filled form.
 
+In the phone shell there is no tab bar: eight tabs in a strip show two and a
+half of them, cut off mid-word, and say nothing about what else there is.
+`/settings` is a list of the tabs instead, grouped the way a phone's own
+settings are (how Beacon plays; what it reaches outside; the app itself),
+each row with its icon in the cast sheet's small tile. A row opens the tab
+as a page (`/settings/casting`) under the same "Settings" title with a back
+chevron; the sections name what is on it. The list marks About with the
+update dot rather than jumping there, since a phone has no tab bar to show
+where it went.
+
 Where the page itself is at least 880px wide (200px tab column, 40px gap,
 the narrow layout's 640px), the bar becomes a vertical, sticky column on the
 left with an icon per tab, and the settings column grows to 720px. Measured

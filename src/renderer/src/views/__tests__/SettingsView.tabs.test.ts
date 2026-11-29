@@ -1,6 +1,6 @@
 // The tab is part of the address, so a link can open the right one and the
 // settings dot can lead straight to the update notice.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -141,5 +141,98 @@ describe('SettingsView Library tab', () => {
     const { view } = await mountAt('/settings/library')
 
     expect(view().tab).toBe('general')
+  })
+})
+
+/** On a phone, Settings is a list of its tabs and each opens as a page. */
+describe('SettingsView on a phone', () => {
+  const realMatchMedia = window.matchMedia
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    window.matchMedia = ((query: string) => ({
+      ...realMatchMedia(query),
+      matches: true,
+    })) as typeof window.matchMedia
+  })
+
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+
+  const rows = (wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper']) =>
+    wrapper.findAll('.settings-list__row')
+  const label = (key: string) => i18n.global.t(key)
+  // v-show's display:none; isVisible() would need the page in a document.
+  const contentShown = (wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper']) =>
+    !wrapper.get('.settings-layout__content').element.closest('[style*="display: none"]')
+
+  it('lists the tabs instead of a tab bar', async () => {
+    const { wrapper } = await mountAt('/settings')
+
+    expect(wrapper.find('.v-tabs').exists()).toBe(false)
+    expect(rows(wrapper).map((row) => row.text())).toContain(label('settings.playbackTitle'))
+    // The list alone, not General's settings under it.
+    expect(contentShown(wrapper)).toBe(false)
+  })
+
+  it('opens a tab as a page Back returns from', async () => {
+    const { router, view, wrapper } = await mountAt('/settings')
+
+    await rows(wrapper)
+      .find((row) => row.text() === label('settings.castingTitle'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.params.tab).toBe('casting'))
+    await flushPromises()
+    expect(view().tab).toBe('casting')
+    expect(rows(wrapper)).toHaveLength(0)
+    expect(contentShown(wrapper)).toBe(true)
+
+    const back = vi.spyOn(router, 'back')
+    await wrapper.get('.settings-back').trigger('click')
+    // Back, not a new entry: the phone's own back gesture would otherwise
+    // land on the page that was just left.
+    expect(back).toHaveBeenCalled()
+    await vi.waitFor(() => expect(router.currentRoute.value.params.tab).toBeFalsy())
+    await flushPromises()
+    expect(rows(wrapper).length).toBeGreaterThan(0)
+  })
+
+  it('goes to the list from a page a link opened, rather than out of Settings', async () => {
+    const { router, wrapper } = await mountAt('/settings/system')
+    const back = vi.spyOn(router, 'back')
+
+    await wrapper.get('.settings-back').trigger('click')
+
+    expect(back).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/settings'))
+  })
+
+  it('marks About in the list while an update is unseen, without opening it', async () => {
+    const update = useUpdateStore()
+    update.available = true
+    update.latestVersion = '2.0.0'
+
+    const { router, wrapper } = await mountAt('/settings')
+    await flushPromises()
+
+    expect(router.currentRoute.value.params.tab).toBeFalsy()
+    const about = rows(wrapper).find((row) => row.text().includes(label('settings.about')))!
+    expect(about.find('.v-badge').exists()).toBe(true)
+    // Nobody has looked at it yet, so the dot stays.
+    expect(update.unseen).toBe(true)
+  })
+
+  it('shows the list for a link to a tab this account is not offered', async () => {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.isAdmin = false
+
+    const { wrapper } = await mountAt('/settings/library')
+
+    const labels = rows(wrapper).map((row) => row.text())
+    expect(labels).toContain(label('settings.tabGeneral'))
+    expect(labels).not.toContain(label('settings.libraryTitle'))
   })
 })
