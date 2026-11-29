@@ -75,10 +75,17 @@ describe("Home's AudioMuse rows", () => {
   it('draws its seeds from what was played lately', async () => {
     audiomuseAnswers()
     const now = Date.now()
-    const recent = played(5).map((s) => ({ ...s, lastPlayed: new Date(now).toISOString() }))
+    const recent = played(5).map((s, i) => ({
+      ...s,
+      albumId: `recent${i}`,
+      lastPlayed: new Date(now).toISOString(),
+    }))
     // Unplayed for years: a weight of about 2^-36 against the recent ones' 1.
-    const old = Array.from({ length: 10 }, (_, i) =>
+    // Fifteen of them, played more, push the recent ones out of Home's top
+    // songs row - they are only reachable through the larger seed pool.
+    const old = Array.from({ length: 15 }, (_, i) =>
       makeSong(`old${i}`, {
+        albumId: `old${i}`,
         playCount: 200 - i,
         lastPlayed: new Date(now - 3 * 365 * 24 * 60 * 60 * 1000).toISOString(),
       }),

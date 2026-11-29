@@ -1129,9 +1129,9 @@ export default {
         case 'soundsLikeYou':
           return sonicMix({
             method: 'blend',
-            add: pickSoundsLikeYouSeeds(this.mostPlayed, { count: SOUNDS_LIKE_YOU_SEEDS }).map(
-              (song) => ({ id: song.id }),
-            ),
+            add: pickSoundsLikeYouSeeds(this.libraryStore.soundsLikeYouPool, {
+              count: SOUNDS_LIKE_YOU_SEEDS,
+            }).map((song) => ({ id: song.id })),
             n,
           })
         default:

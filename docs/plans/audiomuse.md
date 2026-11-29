@@ -195,8 +195,11 @@ connect's side and the renderer gets the batch it asked for.
 ## Phase 3: Home and artist page
 
 - **"Sounds like you"** shelf on Home, desktop and phone: Alchemy
-  over five picks of Home's top songs (the catalogue's play counts),
-  those top songs themselves left out, 30 songs; Reroll draws other seeds.
+  over five picks from the 50 most played songs (the catalogue's play
+  counts, at most three per album like AudioMuse's Navidrome seed pool),
+  Home's top songs row left out, 30 songs; Reroll draws other seeds. The
+  pool is larger than that row so the recency weight below can reach what
+  is on repeat lately but has no old favourite's play count yet.
   The draw is weighted by the last play like AudioMuse's Sonic Fingerprint
   weights its blend (half as likely per 30 days unplayed, 0.25 without a
   date): Alchemy takes no weight per song, so the weight picks the seeds

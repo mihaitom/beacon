@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { pickSoundsLikeYouSeeds, recencyWeight } from '../soundsLikeYou'
+import {
+  MAX_PER_ALBUM,
+  pickSoundsLikeYouSeeds,
+  recencyWeight,
+  SEED_POOL_SIZE,
+  soundsLikeYouPool,
+} from '../soundsLikeYou'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -73,5 +79,47 @@ describe('pickSoundsLikeYouSeeds', () => {
       makeSong('three-years', { playCount: 10, lastPlayed: daysAgo(3 * 365) }),
     ]
     expect(winsOf(songs, 200).get('three-years')).toBeGreaterThan(190)
+  })
+})
+
+describe('soundsLikeYouPool', () => {
+  it('takes the most played songs, more than Home shows', () => {
+    const songs = Array.from({ length: SEED_POOL_SIZE + 10 }, (_, i) =>
+      makeSong(`s${i}`, { albumId: `a${i}`, playCount: i + 1 }),
+    )
+    const pool = soundsLikeYouPool(songs)
+    expect(pool).toHaveLength(SEED_POOL_SIZE)
+    expect(pool[0]!.id).toBe(`s${SEED_POOL_SIZE + 9}`)
+    expect(pool.map((s) => s.id)).not.toContain('s0')
+  })
+
+  it('leaves out what was never played, even with room to spare', () => {
+    const songs = [
+      makeSong('played', { albumId: 'a', playCount: 1 }),
+      makeSong('never', { albumId: 'b', playCount: 0 }),
+    ]
+    expect(soundsLikeYouPool(songs).map((s) => s.id)).toEqual(['played'])
+  })
+
+  it('lets no album fill it, making room for the next most played', () => {
+    const album = Array.from({ length: 10 }, (_, i) =>
+      makeSong(`binge${i}`, { albumId: 'binge', playCount: 500 - i }),
+    )
+    const others = Array.from({ length: SEED_POOL_SIZE }, (_, i) =>
+      makeSong(`o${i}`, { albumId: `a${i}`, playCount: 100 - i }),
+    )
+    const pool = soundsLikeYouPool([...album, ...others])
+    expect(pool.filter((s) => s.albumId === 'binge')).toHaveLength(MAX_PER_ALBUM)
+    expect(pool).toHaveLength(SEED_POOL_SIZE)
+  })
+
+  it('tells albums without an id apart by name', () => {
+    const songs = ['One', 'one', 'Two'].flatMap((album, a) =>
+      Array.from({ length: MAX_PER_ALBUM }, (_, i) =>
+        makeSong(`${a}-${i}`, { albumId: '', album, playCount: 10 }),
+      ),
+    )
+    // "One" and "one" are the same album, so only "Two" adds its own three.
+    expect(soundsLikeYouPool(songs)).toHaveLength(2 * MAX_PER_ALBUM)
   })
 })

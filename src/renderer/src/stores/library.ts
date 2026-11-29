@@ -22,6 +22,7 @@ import {
 import { resolveTracks } from '@/services/library/lastfmMatcher'
 import { artistStatsByName, type ArtistStats } from '@/services/library/artistStats'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
+import { soundsLikeYouPool } from '@/services/library/soundsLikeYou'
 import {
   exactMatchingEnabled,
   rankByMatch,
@@ -548,6 +549,9 @@ export const useLibraryStore = defineStore('library', {
         .sort((a, b) => b.playCount - a.playCount)
         .slice(0, HOME_TOP_SONGS)
     },
+    /** What "Sounds like you" draws its seeds from, on Home and in the
+     * playlist builder. */
+    soundsLikeYouPool: (state): Song[] => soundsLikeYouPool(state.allSongs),
     loading: (state): boolean => state.loadingCount > 0,
     /** What "Add to playlist" offers. Not filtered by owner: Jellyfin and
      * Plex playlists carry none, and those are still the user's own. */

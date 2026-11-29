@@ -18,13 +18,41 @@ export function recencyWeight(lastPlayed: string | null | undefined, now: number
   return 0.5 ** (days / RECENCY_HALF_LIFE_DAYS)
 }
 
+/** How many of the most played songs the seeds are drawn from. Far more
+ * than Home's top-songs row: the recency weight can only favour what is
+ * listened to now if it is in the pool, and a song that has been on repeat
+ * for a few weeks rarely has the play count of an old favourite yet. */
+export const SEED_POOL_SIZE = 50
+/** AudioMuse's cap for its Navidrome seed pool, for the same reason: one
+ * album played through again and again would otherwise fill the pool. */
+export const MAX_PER_ALBUM = 3
+
+/** The songs "Sounds like you" draws its seeds from: the most played ones,
+ * at most MAX_PER_ALBUM of any album. */
+export function soundsLikeYouPool(songs: Song[]): Song[] {
+  const perAlbum = new Map<string, number>()
+  const pool: Song[] = []
+  const byPlays = songs
+    .filter((song) => song.playCount > 0)
+    .sort((a, b) => b.playCount - a.playCount)
+  for (const song of byPlays) {
+    if (pool.length >= SEED_POOL_SIZE) break
+    const album = song.albumId || song.album.toLowerCase()
+    const count = perAlbum.get(album) ?? 0
+    if (count >= MAX_PER_ALBUM) continue
+    perAlbum.set(album, count + 1)
+    pool.push(song)
+  }
+  return pool
+}
+
 export interface SeedOptions {
   count: number
   now?: number
   random?: () => number
 }
 
-/** "Sounds like you"'s seeds: a draw from the most played songs, weighted by
+/** "Sounds like you"'s seeds: a draw from soundsLikeYouPool(), weighted by
  * recencyWeight(). AudioMuse's Alchemy takes no weight per song, so the
  * weight decides which songs are drawn instead of how much each one counts
  * in the blend. */

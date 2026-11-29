@@ -1270,7 +1270,7 @@ describe('PlaylistBuilderDialog', () => {
       stubSearch([])
       const library = useLibraryStore()
       library.allSongs = Array.from({ length: 8 }, (_, i) =>
-        makeSong(`p${i}`, { playCount: 10 + i }),
+        makeSong(`p${i}`, { albumId: `a${i}`, playCount: 10 + i }),
       )
       const vm = await openAudioMuse()
       vm.op = 'soundsLikeYou'

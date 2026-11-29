@@ -8,10 +8,10 @@ import { playDiscoveryRadio } from '@/services/playback/sonicActions'
 import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
 import type { Song } from '@/types/library'
 
-// How many of the most played songs one "Sounds like you" draw
-// blends, the recently played ones likelier. All fifteen would average out
-// into the library's middle; a few keep it recognisably yours, and Reroll
-// picks another few.
+// How many songs one "Sounds like you" draw blends, the recently played
+// ones likelier. A blend of the whole pool would average out into the
+// library's middle; a few keep it recognisably yours, and Reroll picks
+// another few.
 const SEEDS_PER_DRAW = 5
 const SOUNDS_LIKE_YOU_LENGTH = 30
 
@@ -106,13 +106,14 @@ export const sonicHomeShelvesMixin = defineComponent({
     async loadSoundsLikeYou() {
       const mostPlayed = this.mostPlayed
       if (!mostPlayed.length) return
+      const seeds = pickSoundsLikeYouSeeds(useLibraryStore().soundsLikeYouPool, {
+        count: SEEDS_PER_DRAW,
+      })
       this.loadingSoundsLikeYou = true
       try {
         this.soundsLikeYouSongs = await sonicMix({
           method: 'blend',
-          add: pickSoundsLikeYouSeeds(mostPlayed, { count: SEEDS_PER_DRAW }).map((song) => ({
-            id: song.id,
-          })),
+          add: seeds.map((song) => ({ id: song.id })),
           n: SOUNDS_LIKE_YOU_LENGTH,
           // Top songs is its own row already.
           exclude: mostPlayed.map((song) => song.id),
