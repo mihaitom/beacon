@@ -1233,7 +1233,8 @@ export default {
     describePlaceholder: 'calm piano, driving guitars…',
     pathFrom: 'From',
     pathTo: 'To',
-    soundsLikeYouHint: 'Starts from five of your most played songs, picked anew each time.',
+    soundsLikeYouHint:
+      'Starts from five of your most played songs, picked anew each time, what you played lately more likely.',
     soundsLikeYouEmpty: 'Needs a few played songs first.',
     fromLibrary: 'songs from your library',
     fromLibraryHint: 'AudioMuse picks straight from your library, so every song is there.',

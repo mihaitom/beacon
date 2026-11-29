@@ -1253,7 +1253,7 @@ export default {
     pathFrom: 'Desde',
     pathTo: 'Hasta',
     soundsLikeYouHint:
-      'Parte de cinco de tus canciones más escuchadas, elegidas de nuevo cada vez.',
+      'Parte de cinco de tus canciones más escuchadas, elegidas de nuevo cada vez, con más probabilidad las escuchadas hace poco.',
     soundsLikeYouEmpty: 'Primero hacen falta algunas canciones escuchadas.',
     fromLibrary: 'canciones de tu biblioteca',
     fromLibraryHint: 'AudioMuse elige directamente de tu biblioteca, así que no falta ninguna.',

@@ -1244,7 +1244,8 @@ export default {
     describePlaceholder: 'piano tranquillo, chitarre trascinanti…',
     pathFrom: 'Da',
     pathTo: 'A',
-    soundsLikeYouHint: 'Parte da cinque dei tuoi brani più ascoltati, scelti di nuovo ogni volta.',
+    soundsLikeYouHint:
+      'Parte da cinque dei tuoi brani più ascoltati, scelti di nuovo ogni volta, con più probabilità quelli ascoltati di recente.',
     soundsLikeYouEmpty: 'Servono prima alcuni brani ascoltati.',
     fromLibrary: 'brani dalla tua libreria',
     fromLibraryHint:

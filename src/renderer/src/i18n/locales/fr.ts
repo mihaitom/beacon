@@ -1252,7 +1252,7 @@ export default {
     pathFrom: 'De',
     pathTo: 'À',
     soundsLikeYouHint:
-      'Part de cinq de vos morceaux les plus écoutés, tirés à nouveau à chaque fois.',
+      'Part de cinq de vos morceaux les plus écoutés, tirés à nouveau à chaque fois, plus souvent ceux écoutés récemment.',
     soundsLikeYouEmpty: "Il faut d'abord quelques morceaux écoutés.",
     fromLibrary: 'morceaux de votre bibliothèque',
     fromLibraryHint:

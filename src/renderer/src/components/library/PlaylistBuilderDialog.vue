@@ -489,7 +489,7 @@ import {
   sonicTheme,
 } from '@/services/connect/audiomuse'
 import { MOODS } from '@/composables/sonicHomeShelves'
-import { shuffled } from '@/services/shuffle'
+import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
   getDeezerGenres,
@@ -1129,9 +1129,9 @@ export default {
         case 'soundsLikeYou':
           return sonicMix({
             method: 'blend',
-            add: shuffled(this.mostPlayed)
-              .slice(0, SOUNDS_LIKE_YOU_SEEDS)
-              .map((song) => ({ id: song.id })),
+            add: pickSoundsLikeYouSeeds(this.mostPlayed, { count: SOUNDS_LIKE_YOU_SEEDS }).map(
+              (song) => ({ id: song.id }),
+            ),
             n,
           })
         default:

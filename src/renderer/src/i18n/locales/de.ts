@@ -1248,7 +1248,8 @@ export default {
     describePlaceholder: 'ruhiges Klavier, treibende Gitarren…',
     pathFrom: 'Von',
     pathTo: 'Nach',
-    soundsLikeYouHint: 'Geht von fünf deiner meistgespielten Songs aus, jedes Mal neu gezogen.',
+    soundsLikeYouHint:
+      'Geht von fünf deiner meistgespielten Songs aus, jedes Mal neu gezogen, kürzlich Gehörtes eher.',
     soundsLikeYouEmpty: 'Braucht erst ein paar gespielte Songs.',
     fromLibrary: 'Songs aus deiner Bibliothek',
     fromLibraryHint: 'AudioMuse wählt direkt aus deiner Bibliothek, es fehlt also kein Song.',

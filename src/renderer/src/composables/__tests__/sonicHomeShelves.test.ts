@@ -72,6 +72,25 @@ describe("Home's AudioMuse rows", () => {
     expect(vm.soundsLikeYouSongs.map((s) => s.id)).toEqual(['new'])
   })
 
+  it('draws its seeds from what was played lately', async () => {
+    audiomuseAnswers()
+    const now = Date.now()
+    const recent = played(5).map((s) => ({ ...s, lastPlayed: new Date(now).toISOString() }))
+    // Unplayed for years: a weight of about 2^-36 against the recent ones' 1.
+    const old = Array.from({ length: 10 }, (_, i) =>
+      makeSong(`old${i}`, {
+        playCount: 200 - i,
+        lastPlayed: new Date(now - 3 * 365 * 24 * 60 * 60 * 1000).toISOString(),
+      }),
+    )
+    useLibraryStore().allSongs = [...old, ...recent]
+    mountHome()
+    await flushPromises()
+
+    const seeds = vi.mocked(sonicMix).mock.calls[0]![0].add.map((item) => item.id)
+    expect(seeds.sort()).toEqual(recent.map((s) => s.id).sort())
+  })
+
   it('waits for the play counts when AudioMuse answers first', async () => {
     audiomuseAnswers()
     mountHome()

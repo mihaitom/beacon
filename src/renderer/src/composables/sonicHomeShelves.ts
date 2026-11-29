@@ -5,12 +5,13 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { getSonicMoods, getSonicThemes, sonicMix } from '@/services/connect/audiomuse'
 import { playDiscoveryRadio } from '@/services/playback/sonicActions'
-import { shuffled } from '@/services/shuffle'
+import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
 import type { Song } from '@/types/library'
 
 // How many of the most played songs one "Sounds like you" draw
-// blends. All fifteen would average out into the library's middle; a few
-// keep it recognisably yours, and Reroll picks another few.
+// blends, the recently played ones likelier. All fifteen would average out
+// into the library's middle; a few keep it recognisably yours, and Reroll
+// picks another few.
 const SEEDS_PER_DRAW = 5
 const SOUNDS_LIKE_YOU_LENGTH = 30
 
@@ -109,9 +110,9 @@ export const sonicHomeShelvesMixin = defineComponent({
       try {
         this.soundsLikeYouSongs = await sonicMix({
           method: 'blend',
-          add: shuffled(mostPlayed)
-            .slice(0, SEEDS_PER_DRAW)
-            .map((song) => ({ id: song.id })),
+          add: pickSoundsLikeYouSeeds(mostPlayed, { count: SEEDS_PER_DRAW }).map((song) => ({
+            id: song.id,
+          })),
           n: SOUNDS_LIKE_YOU_LENGTH,
           // Top songs is its own row already.
           exclude: mostPlayed.map((song) => song.id),
