@@ -832,7 +832,7 @@ export default {
       rotate: 'Rotación',
       fixed: 'Fijo',
     },
-    themeHint: 'Sigue el tema de Ajustes → Apariencia',
+    themeHint: 'Sigue el tema de Ajustes → General',
     themeFollowsPicture: 'Sigue la imagen como «Reproducción», y el tema con una imagen sin color',
     paletteFrom: {
       cover: 'De la portada',
@@ -948,7 +948,8 @@ export default {
     refreshingLibraryWithTotal: 'Actualizando … ({loaded} / {total})',
     libraryRefreshed: 'Biblioteca actualizada - {count} canciones cargadas.',
     refreshLibraryFailed: 'No se pudo actualizar la biblioteca.',
-    castPermissionsTitle: 'Emisión',
+    castingTitle: 'Emisión',
+    castPermissionsTitle: 'Quién puede emitir',
     castPermissionsHint:
       'Decide quién puede emitir a los altavoces de este servidor. Todos pueden seguir escuchando en local.',
     castPermissionsPolicy: '¿Quién puede emitir?',
@@ -1029,23 +1030,6 @@ export default {
     audiomuseSaved: 'Guardado',
     audiomuseRemoved: 'Conexión quitada',
     audiomuseFailed: 'No se pudo guardar la configuración de AudioMuse-AI',
-    homeAutomationTitle: 'Domótica',
-    homeAutomationRetiring:
-      'Esta clave se va a retirar. Vuelve a configurar Home Assistant con una clave en Cuenta > Apps y dispositivos; la guía explica cómo. Lo que usa esta clave sigue funcionando por ahora.',
-    homeAutomationWhat:
-      'Permite que Home Assistant u otra herramienta de automatización vea y controle lo que reproduce Beacon, a través de la misma interfaz que el mando del móvil. La clave sigue siendo válida tras reiniciar hasta que la revoques. Mientras exista una clave, Beacon se anuncia en tu red local para que Home Assistant pueda encontrarlo.',
-    homeAutomationKeyActive: 'Hay una clave activa',
-    homeAutomationKeyMissing: 'Aún no hay clave',
-    homeAutomationKey: 'Clave',
-    homeAutomationCopyKey: 'Copiar clave',
-    homeAutomationKeyCopied: 'Copiado',
-    homeAutomationKeyOnce:
-      'Solo se muestra ahora. Cópiala en tu integración; si la pierdes, crea una nueva.',
-    homeAutomationGenerate: 'Crear clave',
-    homeAutomationRegenerate: 'Nueva clave',
-    homeAutomationRevoke: 'Revocar',
-    homeAutomationDocs: 'Cómo funciona',
-    homeAutomationFailed: 'No se ha podido cambiar la clave',
     fixedPortWhat:
       'Home Assistant encuentra Beacon por sí solo. Un puerto fijo solo hace falta donde no puede, por ejemplo en otra subred o VLAN, y para otras herramientas. Se aplica tras reiniciar Beacon.',
     fixedPortManual: 'Para configurarlo a mano: dirección {address}, puerto {port}.',
@@ -1152,7 +1136,11 @@ export default {
     deviceKeysSharesSourceTokens: 'Tiene los tokens de las fuentes externas',
     deviceKeysSetsUpSources: 'Puede cambiar las fuentes externas',
     deviceKeysFailed: 'No se ha podido cambiar la clave',
-    advancedTitle: 'Avanzado',
+    diagnosticsTitle: 'Diagnóstico',
+    tabGeneral: 'General',
+    tabLibrary: 'Biblioteca y fuentes',
+    tabAccount: 'Cuenta y dispositivos',
+    tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
     logLevelHint:
       'Cuánto detalle escribe el backend de Connect en su propio registro - también afecta lo que aparece en los registros de Docker/contenedor. Se aplica de inmediato, sin necesidad de reiniciar.',
@@ -1628,7 +1616,7 @@ export default {
       audiomuse: {
         name: 'Tu propio AudioMuse-AI',
         purpose:
-          'Elegir canciones por cómo suenan y de qué tratan sus letras, una vez que has introducido su dirección en Ajustes > Avanzado.',
+          'Elegir canciones por cómo suenan y de qué tratan sus letras, una vez que has introducido su dirección en Ajustes > Biblioteca y fuentes.',
         sends:
           'Identificadores de canciones y artistas (las canciones de partida de una mezcla, la cola, las canciones saltadas), lo que buscas y el estado de ánimo o tema elegido. Solo a la dirección introducida.',
       },

@@ -113,11 +113,13 @@ describe('SettingsView layout', () => {
     // Its badge, two lines of text and a logout button are what run out of
     // width first, well before the panel itself is tight.
     await mountSettings(390, 800)
+    await showTab('account')
 
-    const [panel] = rects('.beacon-panel')
-    const [strip] = rects('.account-strip')
-    expect(strip!.right).toBeLessThanOrEqual(panel!.right + 1)
-    expect(strip!.left).toBeGreaterThanOrEqual(panel!.left - 1)
+    const strip = document.querySelector('.account-strip')!
+    const panel = strip.closest('.beacon-panel')!.getBoundingClientRect()
+    expect(strip.getBoundingClientRect().width).toBeGreaterThan(0)
+    expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(panel.right + 1)
+    expect(strip.getBoundingClientRect().left).toBeGreaterThanOrEqual(panel.left - 1)
   })
 
   it('keeps the external sources actions on one line', async () => {
@@ -172,17 +174,16 @@ describe('SettingsView layout', () => {
   })
 
   /** The separator is what gives the page its rhythm; it must appear
-   * between two blocks and never above the topmost one in a panel.
-   *
-   * "Block", not "setting": the account panel opens with the account strip,
-   * which is not a .setting, and the setting under it is a second block
-   * however the markup names it. Reading this as "never above the first
-   * .setting" is what left account and language sharing an edge — the one
-   * place in the page where the rhythm visibly broke. */
+   * between two blocks and never above the topmost one in a panel. "Block",
+   * not "setting": a .setting under something else in its panel still gets
+   * the line above it. */
   it('draws a divider between blocks but never above the topmost in a panel', async () => {
     await mountSettings(1200)
-    // Not the list panels, whose rows draw their own lines.
-    const panels = [...document.querySelectorAll('.beacon-panel:not(.beacon-panel--flush)')]
+    // Not the list panels, whose rows draw their own lines, nor one that
+    // holds no setting at all (the account strip on its own).
+    const panels = [...document.querySelectorAll('.beacon-panel:not(.beacon-panel--flush)')].filter(
+      (panel) => panel.querySelector(':scope > .setting'),
+    )
 
     for (const panel of panels) {
       const settings = [...panel.querySelectorAll(':scope > .setting')]
@@ -192,12 +193,6 @@ describe('SettingsView layout', () => {
         expect(getComputedStyle(later).borderTopWidth).toBe('1px')
       }
     }
-
-    // Guards this guard too: the exception is only worth spelling out if a
-    // panel actually opens with something that is not a .setting.
-    expect(
-      panels.some((panel) => panel.firstElementChild !== panel.querySelector(':scope > .setting')),
-    ).toBe(true)
 
     // Guards the guard: a panel holding a single setting could never fail
     // the "between" half above, so at least one must actually have

@@ -178,7 +178,7 @@ export default {
   "lights.styles.chase": "Secuencia",
   "lights.styles.party": "Fiesta",
   "lights.styles.pulse": "Pulso",
-  "lights.themeHint": "Sigue el tema de Ajustes → Apariencia",
+  "lights.themeHint": "Sigue el tema de Ajustes → General",
   "lights.title": "Luces de la sala",
   "lights.unreachable": "El bridge en {host} no responde.",
   "equalizer.applyNow": "Aplicar ahora",

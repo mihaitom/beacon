@@ -1,8 +1,7 @@
-// The installation-wide API keys (Last.fm, Fanart.tv) are part of the
-// Advanced tab now. The tab itself is what keeps setup out of everyone
-// else's way, so there is no separate "show advanced features" switch to
-// find first — this holds down that the section is still wired into the
-// page, not the switch that used to reveal it.
+// The installation-wide API keys (Last.fm, Fanart.tv) sit in the Library &
+// sources tab, for an account that may change them. There is no separate
+// "show advanced features" switch to find first — this holds down that the
+// section is still wired into the page.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -27,7 +26,7 @@ const NONE_SET = {
 const vuetify = createVuetify({ components, directives })
 
 async function mountSettings() {
-  // The API keys live in the admin-only Advanced tab now.
+  // Only an admin may change them on the web build.
   useAuthStore().isAdmin = true
   const wrapper = mount(SettingsView, {
     global: {

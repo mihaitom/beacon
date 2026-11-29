@@ -81,7 +81,7 @@ computer`: a server has no computer of its own to play on.
 
 ## 1. Create a key in Beacon
 
-In Beacon, open **Settings > Account > Apps and devices**, in the desktop
+In Beacon, open **Settings > Account & devices > Apps and devices**, in the desktop
 app or in a browser on the server, signed in with the account Home
 Assistant should steer.
 
@@ -142,10 +142,10 @@ at, such as `https://beacon.example.com`; for the desktop app
 
 ### Set up with the older key?
 
-An entry set up with a key from **Settings > Advanced > Home automation**
-keeps working, but Beacon is retiring that key. Home Assistant shows a
-repair under **Settings > System > Repairs**: make a key as in step 1, open
-the repair and paste it. The entities and their ids stay as they are.
+Beacon no longer accepts the key from its old Home automation setting. An
+entry still set up with it shows **Reconfigure** under **Settings > Devices
+& services**: make a key as in step 1, open it and paste the key. The
+entities and their ids stay as they are.
 
 ## 4. The dashboard
 
@@ -276,10 +276,6 @@ first.
 **The library fails with `media_login_rejected`.** The music server no
 longer accepts the login the key was made with, for example after a
 password change. Make a new key.
-
-**Albums or playlists say "Beacon is still loading this list".** Only with
-the older key: the desktop app loads a large library from the music server
-the first time it is asked. Open the folder again a moment later.
 
 **The speaker list is empty or incomplete.** Press **Scan for speakers**.
 A speaker that needs pairing (AirPlay) has to be paired in the Beacon app

@@ -1,6 +1,6 @@
 """lights/config.py — the Hue pairing and the choices made for it.
 
-One per connect instance, like the integration key: lights belong to the
+One per connect instance, like the API keys: lights belong to the
 house, not to an account. Plain JSON under CONNECT_DATA_DIR, mode 0600,
 since the pairing key in it is what lets anybody drive the lights.
 """

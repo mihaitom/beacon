@@ -50,7 +50,7 @@ server.
 ## Connecting
 
 1. Open Beacon on the server in a browser, signed in with your account, and
-   go to Settings > Account > Apps and devices.
+   go to Settings > Account & devices > Apps and devices.
 2. Choose **New key**, give it a name, decide whether this device also gets the server's
    Last.fm and Fanart keys and the external sources' tokens, and create it. The
    key is shown once, and changing those decisions takes a new key.

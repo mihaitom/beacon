@@ -178,7 +178,7 @@ export default {
   "lights.styles.chase": "Chase",
   "lights.styles.party": "Party",
   "lights.styles.pulse": "Pulse",
-  "lights.themeHint": "Follows the theme in Settings -> Appearance",
+  "lights.themeHint": "Follows the theme in Settings -> General",
   "lights.title": "Room lights",
   "lights.unreachable": "The bridge at {host} is not answering.",
   "equalizer.applyNow": "Apply now",

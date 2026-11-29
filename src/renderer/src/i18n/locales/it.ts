@@ -826,7 +826,7 @@ export default {
       rotate: 'Rotazione',
       fixed: 'Fisso',
     },
-    themeHint: 'Segue il tema in Impostazioni → Aspetto',
+    themeHint: 'Segue il tema in Impostazioni → Generale',
     themeFollowsPicture:
       'Segue l’immagine come «Riproduzione», e il tema con un’immagine senza colore',
     paletteFrom: {
@@ -942,7 +942,8 @@ export default {
     refreshingLibraryWithTotal: 'Aggiornamento in corso … ({loaded} / {total})',
     libraryRefreshed: 'Libreria aggiornata: {count} brani caricati.',
     refreshLibraryFailed: 'Impossibile aggiornare la libreria.',
-    castPermissionsTitle: 'Trasmissione',
+    castingTitle: 'Trasmissione',
+    castPermissionsTitle: 'Chi può trasmettere',
     castPermissionsHint:
       'Decidi chi può trasmettere agli altoparlanti di questo server. Tutti possono comunque ascoltare in locale.',
     castPermissionsPolicy: 'Chi può trasmettere?',
@@ -1023,23 +1024,6 @@ export default {
     audiomuseSaved: 'Salvato',
     audiomuseRemoved: 'Connessione rimossa',
     audiomuseFailed: 'Impossibile salvare le impostazioni di AudioMuse-AI',
-    homeAutomationTitle: 'Domotica',
-    homeAutomationRetiring:
-      'Questa chiave verrà ritirata. Configura di nuovo Home Assistant con una chiave in Account > App e dispositivi; la guida spiega come. Ciò che usa questa chiave continua a funzionare per ora.',
-    homeAutomationWhat:
-      'Permette a Home Assistant o a un altro strumento di automazione di vedere e controllare ciò che Beacon riproduce, tramite la stessa interfaccia del telecomando sul telefono. La chiave resta valida dopo i riavvii finché non la revochi. Finché esiste una chiave, Beacon si annuncia sulla rete locale così che Home Assistant possa trovarlo.',
-    homeAutomationKeyActive: 'Una chiave è attiva',
-    homeAutomationKeyMissing: 'Ancora nessuna chiave',
-    homeAutomationKey: 'Chiave',
-    homeAutomationCopyKey: 'Copia chiave',
-    homeAutomationKeyCopied: 'Copiato',
-    homeAutomationKeyOnce:
-      'Mostrata solo ora. Copiala nella tua integrazione; se la perdi, creane una nuova.',
-    homeAutomationGenerate: 'Crea chiave',
-    homeAutomationRegenerate: 'Nuova chiave',
-    homeAutomationRevoke: 'Revoca',
-    homeAutomationDocs: 'Come funziona',
-    homeAutomationFailed: 'Impossibile modificare la chiave',
     fixedPortWhat:
       "Home Assistant trova Beacon da solo. Una porta fissa serve solo dove non ci riesce, per esempio in un'altra sottorete o VLAN, e per altri strumenti. Ha effetto dopo il riavvio di Beacon.",
     fixedPortManual: 'Per la configurazione manuale: indirizzo {address}, porta {port}.',
@@ -1144,7 +1128,11 @@ export default {
     deviceKeysSharesSourceTokens: 'Ha i token delle fonti esterne',
     deviceKeysSetsUpSources: 'Può modificare le fonti esterne',
     deviceKeysFailed: 'Non è stato possibile modificare la chiave',
-    advancedTitle: 'Avanzate',
+    diagnosticsTitle: 'Diagnostica',
+    tabGeneral: 'Generale',
+    tabLibrary: 'Libreria e fonti',
+    tabAccount: 'Account e dispositivi',
+    tabSystem: 'Sistema',
     logLevel: 'Livello di log',
     logLevelHint:
       'Quanto dettaglio scrive il backend Connect nel proprio log: influisce anche su ciò che compare nei log di Docker/container. Ha effetto immediato, nessun riavvio necessario.',
@@ -1621,7 +1609,7 @@ export default {
       audiomuse: {
         name: 'Il tuo AudioMuse-AI',
         purpose:
-          "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Avanzate.",
+          "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Libreria e fonti.",
         sends:
           "Gli ID di brani e artisti (i brani di partenza di un mix, la coda, i brani saltati), ciò che cerchi e l'atmosfera o il tema scelto. Solo all'indirizzo inserito.",
       },

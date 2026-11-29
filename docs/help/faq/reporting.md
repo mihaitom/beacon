@@ -7,7 +7,7 @@ order: 3
 
 ## Which log level do I need?
 
-Set the log level in Settings > Advanced, or with `LOG_LEVEL` (see the environment variables in the README) if the app never comes up far enough to reach Settings:
+Set the log level in Settings > System, or with `LOG_LEVEL` (see the environment variables in the README) if the app never comes up far enough to reach Settings:
 
 - **Debug** covers Beacon's own code. Enough for most problems, and it also turns on the cast panel below.
 - **Trace** also turns on the SoCo/pyatv/HTTP libraries actually talking to the device, which is normally what you need for a casting issue. Expect a lot of output.

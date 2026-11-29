@@ -833,7 +833,7 @@ export default {
       rotate: 'Rotation',
       fixed: 'Fixe',
     },
-    themeHint: 'Suit le thème dans Paramètres → Apparence',
+    themeHint: 'Suit le thème dans Paramètres → Général',
     themeFollowsPicture: 'Suit l’image comme « Lecture », et le thème pour une image sans couleur',
     paletteFrom: {
       cover: 'De la pochette',
@@ -949,7 +949,8 @@ export default {
     refreshingLibraryWithTotal: 'Actualisation … ({loaded} / {total})',
     libraryRefreshed: 'Bibliothèque actualisée - {count} titres chargés.',
     refreshLibraryFailed: "Impossible d'actualiser la bibliothèque.",
-    castPermissionsTitle: 'Diffusion',
+    castingTitle: 'Diffusion',
+    castPermissionsTitle: 'Qui peut diffuser',
     castPermissionsHint:
       'Choisis qui peut diffuser sur les enceintes de ce serveur. Tout le monde peut toujours écouter en local.',
     castPermissionsPolicy: 'Qui peut diffuser ?',
@@ -1031,23 +1032,6 @@ export default {
     audiomuseSaved: 'Enregistré',
     audiomuseRemoved: 'Connexion supprimée',
     audiomuseFailed: "Impossible d'enregistrer les réglages d'AudioMuse-AI",
-    homeAutomationTitle: 'Domotique',
-    homeAutomationRetiring:
-      "Cette clé va être retirée. Configurez à nouveau Home Assistant avec une clé sous Compte > Applications et appareils ; le guide explique comment. Ce qui utilise cette clé continue de fonctionner pour l'instant.",
-    homeAutomationWhat:
-      "Permet à Home Assistant ou à un autre outil d'automatisation de voir et de contrôler ce que Beacon joue, via la même interface que la télécommande sur téléphone. La clé reste valable après un redémarrage jusqu'à ce que vous la révoquiez. Tant qu'une clé existe, Beacon s'annonce sur votre réseau local pour que Home Assistant puisse le trouver.",
-    homeAutomationKeyActive: 'Une clé est active',
-    homeAutomationKeyMissing: 'Pas encore de clé',
-    homeAutomationKey: 'Clé',
-    homeAutomationCopyKey: 'Copier la clé',
-    homeAutomationKeyCopied: 'Copié',
-    homeAutomationKeyOnce:
-      'Affichée seulement maintenant. Copiez-la dans votre intégration ; si vous la perdez, créez-en une nouvelle.',
-    homeAutomationGenerate: 'Créer une clé',
-    homeAutomationRegenerate: 'Nouvelle clé',
-    homeAutomationRevoke: 'Révoquer',
-    homeAutomationDocs: 'Fonctionnement',
-    homeAutomationFailed: 'Impossible de modifier la clé',
     fixedPortWhat:
       "Home Assistant trouve Beacon tout seul. Un port fixe n'est nécessaire que là où il n'y parvient pas, par exemple dans un autre sous-réseau ou VLAN, et pour d'autres outils. Pris en compte après le redémarrage de Beacon.",
     fixedPortManual: 'Pour une configuration manuelle : adresse {address}, port {port}.',
@@ -1151,7 +1135,11 @@ export default {
     deviceKeysSharesSourceTokens: 'Dispose des jetons des sources externes',
     deviceKeysSetsUpSources: 'Peut modifier les sources externes',
     deviceKeysFailed: "La clé n'a pas pu être modifiée",
-    advancedTitle: 'Avancé',
+    diagnosticsTitle: 'Diagnostic',
+    tabGeneral: 'Général',
+    tabLibrary: 'Bibliothèque et sources',
+    tabAccount: 'Compte et appareils',
+    tabSystem: 'Système',
     logLevel: 'Niveau de journalisation',
     logLevelHint:
       'Le niveau de détail que le backend Connect écrit dans son propre journal - affecte aussi ce qui apparaît dans les journaux Docker/du conteneur. Prend effet immédiatement, aucun redémarrage nécessaire.',
@@ -1631,7 +1619,7 @@ export default {
       audiomuse: {
         name: 'Votre propre AudioMuse-AI',
         purpose:
-          'Choisir les titres selon leur son et le sujet de leurs paroles, une fois son adresse saisie dans Paramètres > Avancé.',
+          'Choisir les titres selon leur son et le sujet de leurs paroles, une fois son adresse saisie dans Paramètres > Bibliothèque et sources.',
         sends:
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
       },

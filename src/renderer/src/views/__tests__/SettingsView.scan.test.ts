@@ -72,24 +72,24 @@ describe('SettingsView recommendations toggle placement', () => {
     expect(wrapper.text()).toContain(label())
   })
 
-  it('keeps it out of the advanced section, which is the log level alone', () => {
+  it('keeps it in the library section, out of the diagnostics one', () => {
     const wrapper = mountWith(true, 'subsonic')
     const sections = wrapper.findAll('section')
-    const advanced = sections.find((s) =>
-      s.text().includes(i18n.global.t('settings.advancedTitle')),
+    const diagnostics = sections.find((s) =>
+      s.text().includes(i18n.global.t('settings.diagnosticsTitle')),
     )
     const library = sections.find((s) => s.text().includes(i18n.global.t('settings.libraryTitle')))
 
-    expect(advanced?.text()).not.toContain(label())
+    expect(diagnostics?.text()).not.toContain(label())
     expect(library?.text()).toContain(label())
   })
 })
 
-/** The Advanced section is the log-level dropdown and nothing else — for a
- * non-admin account (capabilities.logLevelControl) it has to disappear
- * entirely, not just lose its control, or they'd see an empty "Advanced"
- * heading. */
-describe('SettingsView log level gating', () => {
+/** What is shared by everyone using this Beacon - the log level, the API
+ * keys, AudioMuse, the AirPlay pairings - sits in the tabs it belongs to
+ * rather than in one admin-only tab, so each of them has to keep itself out
+ * of a non-admin's way on a shared web/Docker deployment. */
+describe('SettingsView installation-wide settings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -107,24 +107,34 @@ describe('SettingsView log level gating', () => {
     })
   }
 
-  it('shows the log level control to an admin', () => {
-    const wrapper = mountWith(true)
+  const installationWide = () => [
+    i18n.global.t('settings.logLevel'),
+    i18n.global.t('settings.apiKeysTitle'),
+    i18n.global.t('settings.audiomuseTitle'),
+    i18n.global.t('settings.resetAirplay'),
+  ]
 
-    expect(wrapper.text()).toContain(i18n.global.t('settings.logLevel'))
+  it('shows them to an admin', () => {
+    const text = mountWith(true).text()
+
+    for (const label of installationWide()) expect(text).toContain(label)
   })
 
-  it('hides the whole Advanced tab from a non-admin in the web build', () => {
-    // The tab is the installation-wide settings — log level, AirPlay
-    // pairings, API keys, cache clearing — so on a shared web/Docker
-    // deployment it is admin-only, not just the log-level control inside
-    // it.
-    const wrapper = mountWith(false)
+  it('hides every one of them from a non-admin in the web build', () => {
+    const text = mountWith(false).text()
 
-    expect(wrapper.text()).not.toContain(i18n.global.t('settings.logLevel'))
-    expect(wrapper.text()).not.toContain(i18n.global.t('settings.advancedTitle'))
+    for (const label of installationWide()) expect(text).not.toContain(label)
   })
 
-  it('shows the Advanced tab in the desktop app whatever the admin flag says', () => {
+  it('keeps what is per user in front of a non-admin', () => {
+    const text = mountWith(false).text()
+
+    expect(text).toContain(i18n.global.t('settings.castQuality'))
+    expect(text).toContain(i18n.global.t('settings.clearCache'))
+    expect(text).toContain(i18n.global.t('settings.lyricsProviders'))
+  })
+
+  it('shows them in the desktop app whatever the admin flag says', () => {
     // The desktop build runs its own single-user backend — there is nobody
     // to keep these settings from, so the media account's own admin flag
     // must not hide them.
@@ -132,9 +142,9 @@ describe('SettingsView log level gating', () => {
       appConfig: { getConnectPort: vi.fn(neverAnswers) },
     } as unknown as typeof window.api
     try {
-      const wrapper = mountWith(false)
+      const text = mountWith(false).text()
 
-      expect(wrapper.text()).toContain(i18n.global.t('settings.advancedTitle'))
+      for (const label of installationWide().slice(1)) expect(text).toContain(label)
     } finally {
       window.api = undefined as unknown as typeof window.api
     }

@@ -1,13 +1,6 @@
 // Real-browser test for the account strip — run via `pnpm test:layout`.
-// Everything it checks is invisible to jsdom: the media query that turns
-// the row into two, the layout that decides where the wrapped button lands,
-// and the computed spacing that decides whether a separator can be seen.
-//
-// Two things went wrong here without it. The strip is not a .setting, so
-// the separator every other block in the panel gets skipped the one place
-// two different kinds of block meet — and on a phone, where the row wraps,
-// the logout button then sat left-aligned under the username with the
-// language select butting straight up against it, belonging to neither.
+// Everything it checks is invisible to jsdom: the media query that keeps
+// the row on one line and the layout that decides where the button lands.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { mount, type VueWrapper } from '@vue/test-utils'
@@ -32,7 +25,9 @@ import SettingsView from '../SettingsView.vue'
 const vuetify = createVuetify({ components, directives })
 const wrappers: VueWrapper[] = []
 
-function mountSettings() {
+/** On the Account tab: an inactive tab is not laid out, and a strip that
+ * measures 0x0 would pass every comparison below without being checked. */
+async function mountSettings() {
   const wrapper = mount(SettingsView, {
     attachTo: document.body,
     global: {
@@ -42,6 +37,9 @@ function mountSettings() {
     },
   })
   wrappers.push(wrapper)
+  ;(wrapper.vm as unknown as { tab: string }).tab = 'account'
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('.account-strip').element.getBoundingClientRect().width).toBeGreaterThan(0)
   return wrapper
 }
 
@@ -72,7 +70,7 @@ describe('SettingsView account strip', () => {
 
   it('keeps the logout button on the identity row on a desktop width', async () => {
     await page.viewport(1280, 900)
-    const { info, button } = boxes(mountSettings())
+    const { info, button } = boxes(await mountSettings())
 
     // Same line: their vertical centres line up.
     expect(Math.abs((info.top + info.bottom) / 2 - (button.top + button.bottom) / 2)).toBeLessThan(
@@ -89,7 +87,7 @@ describe('SettingsView account strip', () => {
     // larger text size or a browser zoom it need not, and "one line" is
     // the thing being promised, not "one line as long as it is easy".
     await page.viewport(w, h)
-    const wrapper = mountSettings()
+    const wrapper = await mountSettings()
     const { strip, info, button } = boxes(wrapper)
 
     expect(getComputedStyle(wrapper.get('.account-strip').element).flexWrap).toBe('nowrap')
@@ -106,7 +104,7 @@ describe('SettingsView account strip', () => {
     useAuthStore().$patch({
       serverUrl: 'https://a-really-quite-long-hostname.example.internal:8443/navidrome',
     })
-    const wrapper = mountSettings()
+    const wrapper = await mountSettings()
     const url = wrapper.get('.account-info__url').element
     const { strip, info, button } = boxes(wrapper)
 
@@ -125,34 +123,11 @@ describe('SettingsView account strip', () => {
     // with. The dialog itself stays — the "?" key still opens it on a
     // desktop, and that is where the button advertises it.
     await page.viewport(390, 844)
-    expect(mountSettings().find('.mdi-keyboard-outline').exists()).toBe(false)
+    expect((await mountSettings()).find('.mdi-keyboard-outline').exists()).toBe(false)
   })
 
   it('offers them on a desktop window', async () => {
     await page.viewport(1280, 900)
-    expect(mountSettings().find('.mdi-keyboard-outline').exists()).toBe(true)
-  })
-
-  it.each([
-    ['a phone', 390, 844],
-    ['a desktop window', 1280, 900],
-  ])('separates the account block from the setting below it on %s', async (_, w, h) => {
-    // The same separator every other block in a panel gets, drawn the same
-    // way: 18px, the hairline, 18px.
-    //
-    // Measured on the spacing as well as on the border, because a border
-    // alone is not the thing. The first attempt gave the strip a
-    // border-bottom of its own, which passed a border-only assertion and
-    // was still invisible in the app: at 14% alpha a line landing flush
-    // against the filled select below it simply disappears into it. What
-    // makes a hairline read as a separator is the room on both sides.
-    await page.viewport(w, h)
-    const setting = mountSettings().get('.beacon-panel .setting').element
-    const style = getComputedStyle(setting)
-
-    expect(style.borderTopStyle).toBe('solid')
-    expect(parseFloat(style.borderTopWidth)).toBeGreaterThan(0)
-    expect(parseFloat(style.paddingTop)).toBeGreaterThanOrEqual(12)
-    expect(parseFloat(style.marginTop)).toBeGreaterThanOrEqual(12)
+    expect((await mountSettings()).find('.mdi-keyboard-outline').exists()).toBe(true)
   })
 })

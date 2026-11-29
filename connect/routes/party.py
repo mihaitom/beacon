@@ -7,7 +7,7 @@ Two routers, two trust boundaries:
 - `router` (/party/*): everything a guest touches - the page, its assets,
   the API and cover art. The only credential accepted here is the guest
   cookie (and the invite token, at /party/api/join only); CONNECT_TOKEN, the
-  phone password and the integration key mean nothing under this prefix.
+  phone password and device keys mean nothing under this prefix.
 
 Guests never send a command type of their own. Each endpoint below builds
 the one relay command it stands for, so the renderer only ever sees

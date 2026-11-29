@@ -93,39 +93,8 @@
           />
         </div>
         <p class="setting__hint">{{ $t('settings.localQualityHint') }}</p>
-      </div>
-
-      <div class="setting">
-        <div class="setting__label-row">
-          <p class="setting__label setting__label--inline">
-            {{ $t('settings.castQuality') }}
-          </p>
-          <quality-tips :lines="castQualityTips" />
-        </div>
-        <div class="quality-row">
-          <v-select
-            :model-value="playbackStore.castQuality.format"
-            :items="castFormatOptions"
-            :label="$t('settings.qualityFormat')"
-            variant="solo-filled"
-            hide-details
-            @update:model-value="playbackStore.setCastQuality($event)"
-          />
-          <v-select
-            v-if="playbackStore.castQuality.format !== 'original'"
-            :model-value="playbackStore.castQuality.bitrate"
-            :items="bitrateOptions(playbackStore.castQuality.format)"
-            :label="$t('settings.qualityBitrate')"
-            variant="solo-filled"
-            hide-details
-            @update:model-value="
-              playbackStore.setCastQuality(playbackStore.castQuality.format, $event)
-            "
-          />
-        </div>
-        <p class="setting__hint">{{ $t('settings.castQualityHint') }}</p>
-        <!-- Under both quality settings: the doc covers this device and
-         - casting alike, and radio, which neither setting governs. -->
+        <!-- Here and under the cast quality: the doc covers this device
+         - and casting alike, and radio, which neither setting governs. -->
         <div class="setting__control-row">
           <v-btn
             variant="text"
@@ -137,25 +106,12 @@
           </v-btn>
         </div>
       </div>
-
-      <div class="setting">
-        <v-switch
-          :model-value="radioSettingsStore.castDirectly"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="$t('settings.castRadioDirectly')"
-          @update:model-value="radioSettingsStore.setCastDirectly(!!$event)"
-        />
-        <p class="setting__hint">{{ $t('settings.castRadioDirectlyHint') }}</p>
-      </div>
     </div>
   </section>
 </template>
 
 <script lang="ts">
 import { usePlaybackStore } from '@/stores/playback'
-import { useRadioSettingsStore } from '@/stores/radioSettings'
 import {
   BEATMIX_BARS,
   CROSSFADE_SECONDS_MAX,
@@ -168,7 +124,6 @@ import type { ReplayGainMode } from '@/services/replayGain'
 import { getAudioEngine } from '@/services/audioEngine'
 import {
   BITRATES,
-  CAST_FORMATS,
   localFormats,
   type StreamFormat,
   type TranscodeFormat,
@@ -177,9 +132,9 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import QualityTips from './QualityTips.vue'
 
 /**
- * How audio is played and cast: ReplayGain, transitions between songs, the
- * quality ceiling for this device and for cast targets, and whether radio
- * goes straight from the station or through Beacon's own relay.
+ * How audio is played here: ReplayGain, transitions between songs and the
+ * quality ceiling for this device. What only concerns casting is in
+ * CastingSection.vue.
  */
 export default {
   name: 'PlaybackSection',
@@ -187,9 +142,6 @@ export default {
   computed: {
     playbackStore() {
       return usePlaybackStore()
-    },
-    radioSettingsStore() {
-      return useRadioSettingsStore()
     },
     transitionsStore() {
       return useTransitionsStore()
@@ -243,9 +195,6 @@ export default {
     formatOptions(): { title: string; value: StreamFormat }[] {
       return localFormats().map((value) => ({ title: this.formatLabel(value), value }))
     },
-    castFormatOptions(): { title: string; value: StreamFormat }[] {
-      return CAST_FORMATS.map((value) => ({ title: this.formatLabel(value), value }))
-    },
     localQualityTips(): string[] {
       const lines = [
         this.$t('settings.qualityTips.ceiling'),
@@ -255,15 +204,6 @@ export default {
       if (localFormats().includes('opus')) lines.push(this.$t('settings.qualityTips.slow'))
       lines.push(this.$t('settings.qualityTips.compatibility'))
       return lines
-    },
-    castQualityTips(): string[] {
-      return [
-        this.$t('settings.qualityTips.ceiling'),
-        this.$t('settings.qualityTips.castDefault'),
-        this.$t('settings.qualityTips.castWhenNeeded'),
-        this.$t('settings.qualityTips.castCompatibility'),
-        this.$t('settings.qualityTips.castDevice'),
-      ]
     },
   },
   methods: {

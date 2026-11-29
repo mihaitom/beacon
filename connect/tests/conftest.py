@@ -221,17 +221,6 @@ def _isolated_server_link(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _isolated_integration_key(monkeypatch, tmp_path):
-    """No integration key unless a test makes one, and never in the real data directory."""
-    from core import integration_key
-
-    monkeypatch.setattr(integration_key, "_DATA_DIR", str(tmp_path / "data"))
-    integration_key.forget_cached()
-    yield
-    integration_key.forget_cached()
-
-
-@pytest.fixture(autouse=True)
 def _isolated_lights_config(monkeypatch, tmp_path):
     """No Hue pairing unless a test makes one, never in the real data directory, and
     no bridge search on the real network - a developer's own bridge must

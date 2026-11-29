@@ -5,8 +5,6 @@ import {
   enableRemoteControl,
   disableRemoteControl,
   getRemoteControlStatus,
-  generateIntegrationKey,
-  revokeIntegrationKey,
   sendRemoteKeepalive,
   pushRemoteState,
   respondToRemoteQuery,
@@ -54,9 +52,10 @@ interface RemoteControlState {
    * because the button needs the number anyway, and one source of truth
    * for both is one thing that can be wrong. */
   phoneCount: number
-  /** An integration key exists (connect/core/integration_key.py). Home
-   * automation reaches this app through the same relay as a phone, so the
-   * relay runs while either this or `enabled` is on. */
+  /** A device key with the control right exists (connect/core/mdns.py's
+   * steered_from_outside()). Home automation reaches this app through the
+   * same relay as a phone, so the relay runs while either this or
+   * `enabled` is on. */
   integration: boolean
 }
 
@@ -154,22 +153,6 @@ export const useRemoteControlStore = defineStore('remoteControl', {
       }
     },
 
-    /** The key is returned once, to show it; this store does not keep it. */
-    async generateIntegrationKey(): Promise<string> {
-      const { key, lan_ip, port } = await generateIntegrationKey()
-      this.integration = true
-      this.lanIp = lan_ip
-      this.port = port
-      this.startRelay()
-      return key
-    },
-
-    async revokeIntegrationKey(): Promise<void> {
-      await revokeIntegrationKey()
-      this.integration = false
-      this.stopRelayUnlessNeeded()
-    },
-
     /** A device key with the control right steers this window through the
      * relay too (connect/routes/player_desktop.py), so making or revoking
      * one can start or end the need for it. */
@@ -185,7 +168,7 @@ export const useRemoteControlStore = defineStore('remoteControl', {
     },
 
     /** Switching one user of the relay off leaves it running for the others
-     * (phones, home automation, party guests). For the party, only while
+     * (phones, a device key that steers playback, party guests). For the party, only while
      * this window is its host: one another tab took over must stop
      * answering guests and keeping the party alive. */
     stopRelayUnlessNeeded(): void {

@@ -178,7 +178,7 @@ export default {
   "lights.styles.chase": "Lauflicht",
   "lights.styles.party": "Party",
   "lights.styles.pulse": "Puls",
-  "lights.themeHint": "Folgt dem Theme unter Einstellungen → Darstellung",
+  "lights.themeHint": "Folgt dem Theme unter Einstellungen → Allgemein",
   "lights.title": "Raumlicht",
   "lights.unreachable": "Die Bridge unter {host} antwortet nicht.",
   "equalizer.applyNow": "Jetzt anwenden",

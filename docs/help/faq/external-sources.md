@@ -34,7 +34,7 @@ you are allowed to play.
 
 1. Run the app somewhere Beacon can reach it: on the same machine, or on a
    computer in your network.
-2. In Beacon, open Settings > Library > External sources and choose **Add
+2. In Beacon, open Settings > Library & sources > External sources and choose **Add
    source**. Give the tab a name and an icon, enter the app's address (for
    example `http://192.168.1.20:8800`) and, if the app asks for one, its token.
 3. Save. Beacon checks the connection right away and says whether the app
@@ -50,7 +50,7 @@ the guide on the desktop app and the server).
 
 ## Where do I find apps others have written?
 
-Settings > Library > External sources > **Find apps** lists the apps their
+Settings > Library & sources > External sources > **Find apps** lists the apps their
 authors have put on Beacon's list, each with what it does, who made it, its
 stars and a link to its repository. Those with the most stars come first. Beacon reads the list from its repository on GitHub each time you
 open it.
@@ -155,7 +155,7 @@ only to signed-in listeners, every request there is refused.
 
 ## How do I write such an app?
 
-Settings > Library > External sources has an **AI instructions** button. It
+Settings > Library & sources > External sources has an **AI instructions** button. It
 shows the prompt before you copy it; paste it into an AI assistant and say what
 your app should do. It holds everything the assistant needs to know about
 Beacon. The full description, with a small working example, is

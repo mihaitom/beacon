@@ -161,7 +161,7 @@ the app. It also shows how to treat such a service: say who is asking, keep
 answers instead of asking again, slow down when asked to, and leave out
 what may not be fetched.
 
-Apps others have written are listed in Beacon under Settings > Library >
+Apps others have written are listed in Beacon under Settings > Library & sources >
 External sources > **Find apps**, from `community/external-sources.json` in
 the repository. Listing one of your own takes a pull request; the
 [FAQ](../faq/external-sources.md#how-do-i-list-my-own-app) says how.
@@ -492,6 +492,6 @@ if __name__ == "__main__":
 
 ## Letting an AI write it
 
-Settings > Library > External sources > **AI instructions** shows a prompt with
+Settings > Library & sources > External sources > **AI instructions** shows a prompt with
 everything above that matters for writing an app. Copy it, add what the app
 should do and in which language.

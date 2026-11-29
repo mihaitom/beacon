@@ -135,7 +135,7 @@ const router = createRouter({
       component: () => import('../views/NowPlayingView.vue'),
     },
     {
-      path: '/settings',
+      path: '/settings/:tab?',
       name: 'settings',
       component: () => import('../views/SettingsView.vue'),
     },

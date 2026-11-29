@@ -118,6 +118,14 @@ export const useAuthStore = defineStore('auth', {
         state.health?.session_server_software ?? null,
       )
     },
+    /** Whether this session may change what is shared by everyone using
+     * this Beacon: the API keys, AudioMuse, the AirPlay pairings. On the
+     * web/Docker build that is a server administrator's; the desktop app
+     * runs its own single-user backend, so there it is always yes, whatever
+     * the media account's own admin flag says. */
+    managesInstallation(state): boolean {
+      return !!window.api || state.isAdmin === true
+    },
   },
 
   actions: {

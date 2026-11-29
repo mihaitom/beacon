@@ -26,7 +26,7 @@ A Beacon server offers this, and so does the desktop app, for apps on its own ne
 
 ## How do I get a key?
 
-Open Settings > Account > Apps and devices, in a browser on the server or in the desktop app, choose **New key** and **Own app**, switch on what the app may do and create the key. It is shown once. Each app gets its own key, and revoking one in the same place cuts off only that app. What a key may do cannot be changed afterwards: make a new one.
+Open Settings > Account & devices > Apps and devices, in a browser on the server or in the desktop app, choose **New key** and **Own app**, switch on what the app may do and create the key. It is shown once. Each app gets its own key, and revoking one in the same place cuts off only that app. What a key may do cannot be changed afterwards: make a new one.
 
 | Right                              | Allows                                                                              |
 | ---------------------------------- | ----------------------------------------------------------------------------------- |
@@ -49,7 +49,7 @@ curl -H "X-Beacon-Device-Key: <key>" https://beacon.example/device-link/v1/me
 
 `GET /me` works with any key and answers with `username`, `scopes`, `beacon_version`, `player` and `api_version`. `player` is `desktop` or `server`: a desktop app plays on its own computer as well as on speakers, a server only on speakers.
 
-On a server that is the address you open Beacon at. The desktop app is reached at `http://<its computer>:<port>`, both shown in the key dialog; set a fixed port under Settings > Account > Apps and devices so the address stays the same. Its routes answer only while the app runs.
+On a server that is the address you open Beacon at. The desktop app is reached at `http://<its computer>:<port>`, both shown in the key dialog; set a fixed port under Settings > Account & devices > Apps and devices so the address stays the same. Its routes answer only while the app runs.
 
 A web page on any address may call these routes directly. If Beacon sits behind a forward-auth such as Authentik, `/device-link/` has to be let past it, see [Behind a login](../guides/desktop-and-server.md#behind-a-login).
 

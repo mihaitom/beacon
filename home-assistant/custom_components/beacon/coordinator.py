@@ -7,7 +7,8 @@ from collections.abc import Callable
 
 from homeassistant.core import HomeAssistant, callback
 
-from .api import BeaconClient, BeaconError
+from .api import BeaconError
+from .api_v1 import BeaconV1Client
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ ALBUMS_LIMIT = 100_000
 
 
 class BeaconCoordinator:
-    def __init__(self, hass: HomeAssistant, client: BeaconClient) -> None:
+    def __init__(self, hass: HomeAssistant, client: BeaconV1Client) -> None:
         self.hass = hass
         self.client = client
         self.snapshot: dict = {}

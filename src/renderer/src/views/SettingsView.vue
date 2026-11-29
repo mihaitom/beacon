@@ -1,8 +1,8 @@
 <template>
   <!-- Title above, then one tab per group of settings. Each group lives in
    - components/settings/ and the page is little more than the order of
-   - them; Casting (web/Docker admin) and Advanced (any admin) are the only
-   - conditional tabs.
+   - them. Every tab is there for everyone; a section only one kind of
+   - account may change hides itself, or is left out below.
    -
    - Where the page has room the tab bar turns into a column of its own on
    - the left, so the settings get the width a desktop window has instead
@@ -37,37 +37,43 @@
          - and lose a half-filled form. Hidden panels are display:none, so
          - nothing shows twice. -->
       <v-tabs-window v-model="tab" class="settings-layout__content">
-        <v-tabs-window-item value="account" eager>
-          <account-section />
-          <server-link-section />
-          <device-keys-section />
-          <about-section />
-        </v-tabs-window-item>
-
-        <v-tabs-window-item value="appearance" eager>
+        <v-tabs-window-item value="general" eager>
+          <language-section />
           <appearance-section />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="playback" eager>
           <playback-section />
-          <lyrics-providers-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="casting" eager>
+          <casting-section />
+          <cast-permissions-section />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="library" eager>
           <library-section />
           <external-source-section />
+          <lyrics-providers-section />
+          <!-- Installation-wide; left out rather than hidden so they do not
+             - ask connect for a status nobody here may change. -->
+          <audio-muse-section v-if="authStore.managesInstallation" />
+          <api-keys-section v-if="authStore.managesInstallation" />
         </v-tabs-window-item>
 
-        <v-tabs-window-item v-if="castingVisible" value="casting" eager>
-          <cast-permissions-section />
+        <v-tabs-window-item value="account" eager>
+          <account-section />
+          <server-link-section />
+          <device-keys-section />
         </v-tabs-window-item>
 
-        <v-tabs-window-item v-if="advancedVisible" value="advanced" eager>
-          <advanced-section />
+        <v-tabs-window-item value="system" eager>
           <storage-section />
-          <api-keys-section />
-          <audio-muse-section />
-          <home-automation-section />
+          <diagnostics-section />
+        </v-tabs-window-item>
+
+        <v-tabs-window-item value="about" eager>
+          <about-section :shown="tab === 'about'" />
         </v-tabs-window-item>
       </v-tabs-window>
     </div>
@@ -76,91 +82,96 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import PlaybackSection from '@/components/settings/PlaybackSection.vue'
+import { useUpdateStore } from '@/stores/update'
 import AboutSection from '@/components/settings/AboutSection.vue'
-import AdvancedSection from '@/components/settings/AdvancedSection.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
-import AppearanceSection from '@/components/settings/AppearanceSection.vue'
-import LibrarySection from '@/components/settings/LibrarySection.vue'
-import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
-import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
-import StorageSection from '@/components/settings/StorageSection.vue'
-import LyricsProvidersSection from '@/components/settings/LyricsProvidersSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
+import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
-import HomeAutomationSection from '@/components/settings/HomeAutomationSection.vue'
-import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
+import CastingSection from '@/components/settings/CastingSection.vue'
+import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
 import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
+import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
+import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
+import LanguageSection from '@/components/settings/LanguageSection.vue'
+import LibrarySection from '@/components/settings/LibrarySection.vue'
+import LyricsProvidersSection from '@/components/settings/LyricsProvidersSection.vue'
+import PlaybackSection from '@/components/settings/PlaybackSection.vue'
+import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
+import StorageSection from '@/components/settings/StorageSection.vue'
 
 /** Room for the tab column, the gap and a settings column that is no
  * narrower than the single column of the narrow layout (200 + 40 + 640). */
 const WIDE_LAYOUT_MIN_WIDTH = 880
 
-interface SettingsTab {
-  value: string
-  label: string
-  icon: string
+const TABS = [
+  { value: 'general', label: 'settings.tabGeneral', icon: 'mdi-tune-variant' },
+  { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
+  { value: 'casting', label: 'settings.castingTitle', icon: 'mdi-cast' },
+  { value: 'library', label: 'settings.tabLibrary', icon: 'mdi-bookshelf' },
+  { value: 'account', label: 'settings.tabAccount', icon: 'mdi-account-circle-outline' },
+  { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
+  { value: 'about', label: 'settings.about', icon: 'mdi-information-outline' },
+] as const
+
+export type SettingsTab = (typeof TABS)[number]['value']
+
+function isTab(value: unknown): value is SettingsTab {
+  return TABS.some((entry) => entry.value === value)
+}
+
+/** The tab in the address, or About while it has an update notice nobody
+ * has seen yet: the dot on the Settings button points at it. */
+function initialTab(requested: unknown): SettingsTab {
+  if (isTab(requested)) return requested
+  return useUpdateStore().unseen ? 'about' : 'general'
 }
 
 export default {
   name: 'SettingsView',
   components: {
-    PlaybackSection,
     AboutSection,
-    AdvancedSection,
     AccountSection,
-    AppearanceSection,
-    LibrarySection,
-    CastPermissionsSection,
-    ExternalSourceSection,
-    StorageSection,
-    LyricsProvidersSection,
     ApiKeysSection,
+    AppearanceSection,
     AudioMuseSection,
-    HomeAutomationSection,
-    ServerLinkSection,
+    CastingSection,
+    CastPermissionsSection,
     DeviceKeysSection,
+    DiagnosticsSection,
+    ExternalSourceSection,
+    LanguageSection,
+    LibrarySection,
+    LyricsProvidersSection,
+    PlaybackSection,
+    ServerLinkSection,
+    StorageSection,
   },
   data() {
     return {
-      tab: 'account',
+      tab: initialTab(this.$route?.params.tab),
       wide: false,
       resizeObserver: null as ResizeObserver | null,
     }
   },
   computed: {
-    tabs(): SettingsTab[] {
-      return [
-        { value: 'account', label: 'settings.account', icon: 'mdi-account-circle-outline' },
-        { value: 'appearance', label: 'settings.appearanceTitle', icon: 'mdi-palette-outline' },
-        { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
-        { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
-        ...(this.castingVisible
-          ? [{ value: 'casting', label: 'settings.castPermissionsTitle', icon: 'mdi-cast' }]
-          : []),
-        ...(this.advancedVisible
-          ? [{ value: 'advanced', label: 'settings.advancedTitle', icon: 'mdi-tune-variant' }]
-          : []),
-      ]
+    tabs() {
+      return TABS
     },
     authStore() {
       return useAuthStore()
     },
-    /** Same condition as CastPermissionsSection's own `visible` — the tab
-     * must not exist for a session the section would render nothing for.
-     * Kept in step by hand; the component guards itself either way. */
-    castingVisible(): boolean {
-      return !window.api && this.authStore.capabilities.castPermissions
+  },
+  watch: {
+    // The tab is in the address (/settings/casting), so a link or a help
+    // page can open the right one and Back returns to it.
+    tab(value: SettingsTab) {
+      if (this.$route?.name === 'settings' && this.$route.params.tab !== value) {
+        void this.$router.replace({ name: 'settings', params: { tab: value } })
+      }
     },
-    /** The Advanced tab is the installation-wide settings — the log level,
-     * the AirPlay pairings, the API keys, home automation access and the
-     * cache clearing. On the
-     * web/Docker build that makes it a server administrator's, but the
-     * desktop app runs its own single-user backend, where there is nobody
-     * else to keep it from, so it shows it whatever the media account's own
-     * admin flag says. */
-    advancedVisible(): boolean {
-      return !!window.api || this.authStore.isAdmin === true
+    '$route.params.tab'(value: unknown) {
+      if (isTab(value)) this.tab = value
     },
   },
   mounted() {
@@ -203,7 +214,7 @@ export default {
 }
 
 /* The tab bar as a column beside the settings. It stays in view while a
- * long tab (Account, Advanced) scrolls, so switching never means scrolling
+ * long tab (Library, Account) scrolls, so switching never means scrolling
  * back up first. */
 .settings-layout--wide {
   display: grid;

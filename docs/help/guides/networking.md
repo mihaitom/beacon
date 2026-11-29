@@ -36,7 +36,7 @@ every time is almost always the network.
 
 **Beacon's port** is `PORT`, 7071 by default, in Docker. The desktop app
 picks a free port on every start, unless you set one under Settings →
-Advanced → Home automation → Fixed port. A firewall rule for the desktop app
+Account & devices → Apps and devices → Fixed port. A firewall rule for the desktop app
 is best made for the program rather than for a port.
 
 The two rows in bold are the ones that get forgotten: they are connections
@@ -145,7 +145,7 @@ the details, such as a server certificate from your own CA.
 
 ## When a speaker stops or starts over
 
-1. **Set the log level to Debug** (Settings → Advanced). While casting, Now
+1. **Set the log level to Debug** (Settings → System). While casting, Now
    Playing then shows a small panel with what reaches the speaker.
 2. **Compare the address the speaker was given with its own.** At Debug,
    the log names it for every song, as in

@@ -32,7 +32,6 @@ on a device, what is decided and what is not.
 
 - [Control and the library: what is still to be run on real speakers and Home Assistant](device-link/control-hardware-check.md) - setup, discovery and nginx done; the rest of the check list is in there
 - [Repeat on a server only works while a window is open](device-link/server-repeat-without-a-window.md) - only without transitions; touches auto-advance, needs every speaker type
-- [Remove the old Home automation key](device-link/retire-the-integration-key.md) - deprecated, not before a release has carried the notice; the full list of what goes
 
 ## Packaging and dependencies
 

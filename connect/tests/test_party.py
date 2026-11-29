@@ -19,7 +19,6 @@ import routes.coverart as coverart_module
 import routes.lyrics as lyrics_routes
 import routes.party as party_routes
 from core import fanart as fanart_module
-from core import integration_key
 from core.party import Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
 from core.session import build_status_dict
@@ -182,16 +181,11 @@ def test_the_invite_token_is_not_a_bearer_credential(client, guest_client):
 def test_other_credentials_open_nothing_under_party(client, guest_client):
     _start(client)
     remote_password, _ = remote.enable()
-    key = integration_key.generate()
-    try:
-        for headers in (
-            {"X-Remote-Password": remote_password},
-            {"X-Remote-Password": key},
-            {"X-Connect-Token": client.headers.get("X-Connect-Token", "")},
-        ):
-            assert guest_client.get("/party/api/state", headers=headers).status_code == 401
-    finally:
-        integration_key.revoke()
+    for headers in (
+        {"X-Remote-Password": remote_password},
+        {"X-Connect-Token": client.headers.get("X-Connect-Token", "")},
+    ):
+        assert guest_client.get("/party/api/state", headers=headers).status_code == 401
 
 
 def test_the_party_cookie_opens_nothing_outside_party(client, guest_client):

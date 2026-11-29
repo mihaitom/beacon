@@ -827,7 +827,7 @@ export default {
       rotate: 'Rotation',
       fixed: 'Fest',
     },
-    themeHint: 'Folgt dem Theme unter Einstellungen → Darstellung',
+    themeHint: 'Folgt dem Theme unter Einstellungen → Allgemein',
     themeFollowsPicture: 'Folgt dem Bild wie „Läuft gerade“, ohne Farbe im Bild dem Theme',
     paletteFrom: {
       cover: 'Aus dem Cover',
@@ -942,7 +942,8 @@ export default {
     refreshingLibraryWithTotal: 'Wird aktualisiert … ({loaded} / {total})',
     libraryRefreshed: 'Bibliothek aktualisiert - {count} Titel geladen.',
     refreshLibraryFailed: 'Bibliothek konnte nicht aktualisiert werden.',
-    castPermissionsTitle: 'Casting',
+    castingTitle: 'Casting',
+    castPermissionsTitle: 'Wer casten darf',
     castPermissionsHint:
       'Lege fest, wer auf diesem Server auf Lautsprecher casten darf. Lokal hören können weiterhin alle.',
     castPermissionsPolicy: 'Wer darf casten?',
@@ -1025,23 +1026,6 @@ export default {
     audiomuseSaved: 'Gespeichert',
     audiomuseRemoved: 'Verbindung entfernt',
     audiomuseFailed: 'AudioMuse-AI-Einstellungen konnten nicht gespeichert werden',
-    homeAutomationTitle: 'Hausautomation',
-    homeAutomationRetiring:
-      'Dieser Schlüssel wird abgelöst. Richte Home Assistant neu mit einem Schlüssel unter Konto > Apps und Geräte ein; die Anleitung zeigt, wie. Was diesen Schlüssel nutzt, funktioniert vorerst weiter.',
-    homeAutomationWhat:
-      'Damit können Home Assistant oder andere Automatisierungen sehen und steuern, was Beacon spielt, über dieselbe Schnittstelle wie die Handy-Fernbedienung. Der Schlüssel bleibt über Neustarts gültig, bis du ihn widerrufst. Solange ein Schlüssel besteht, kündigt sich Beacon im lokalen Netzwerk an, damit Home Assistant es findet.',
-    homeAutomationKeyActive: 'Ein Schlüssel ist aktiv',
-    homeAutomationKeyMissing: 'Noch kein Schlüssel',
-    homeAutomationKey: 'Schlüssel',
-    homeAutomationCopyKey: 'Schlüssel kopieren',
-    homeAutomationKeyCopied: 'Kopiert',
-    homeAutomationKeyOnce:
-      'Wird nur jetzt angezeigt. Kopiere ihn in deine Integration; geht er verloren, erzeuge einen neuen.',
-    homeAutomationGenerate: 'Schlüssel erzeugen',
-    homeAutomationRegenerate: 'Neuer Schlüssel',
-    homeAutomationRevoke: 'Widerrufen',
-    homeAutomationDocs: "So funktioniert's",
-    homeAutomationFailed: 'Der Schlüssel konnte nicht geändert werden',
     fixedPortWhat:
       'Home Assistant findet Beacon von selbst. Ein fester Port ist nur nötig, wo das nicht klappt, etwa in einem anderen Subnetz oder VLAN, und für andere Werkzeuge. Gilt nach einem Neustart von Beacon.',
     fixedPortManual: 'Für die Einrichtung von Hand: Adresse {address}, Port {port}.',
@@ -1146,7 +1130,11 @@ export default {
     deviceKeysSharesSourceTokens: 'Hat die Tokens der externen Quellen',
     deviceKeysSetsUpSources: 'Darf die externen Quellen ändern',
     deviceKeysFailed: 'Der Schlüssel konnte nicht geändert werden',
-    advancedTitle: 'Erweitert',
+    diagnosticsTitle: 'Diagnose',
+    tabGeneral: 'Allgemein',
+    tabLibrary: 'Bibliothek & Quellen',
+    tabAccount: 'Konto & Geräte',
+    tabSystem: 'System',
     logLevel: 'Log-Level',
     logLevelHint:
       'Wie detailliert das Connect-Backend protokolliert - wirkt sich auch auf die Docker-/Container-Logs aus. Tritt sofort in Kraft, kein Neustart nötig.',
@@ -1622,7 +1610,7 @@ export default {
       audiomuse: {
         name: 'Dein eigenes AudioMuse-AI',
         purpose:
-          'Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln, sobald du seine Adresse unter Einstellungen > Erweitert eingetragen hast.',
+          'Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln, sobald du seine Adresse unter Einstellungen > Bibliothek & Quellen eingetragen hast.',
         sends:
           'IDs von Songs und Künstlern (die Ausgangssongs eines Mixes, die Warteschlange, übersprungene Songs), deine Suchbegriffe und die gewählte Stimmung oder das Thema. Nur an die eingetragene Adresse.',
       },
