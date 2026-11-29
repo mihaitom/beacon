@@ -44,6 +44,7 @@
             :index="index"
             :is-current="index === playbackStore.currentIndex"
             :audible="index === playbackStore.currentIndex && !playbackStore.radioStation"
+            :repeating-one="playbackStore.repeatMode === 'one'"
             :drag-over-position="dragIndex !== index ? dragOverPosition(index) : null"
             :dragging="dragIndex === index"
             :locked-next="index === playbackStore.lockedNextIndex"

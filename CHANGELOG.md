@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
 - Home's most played songs get a fourth column on an ultrawide monitor, 20 songs instead of 15
 - The charts on the Stats page show the top ten instead of the top eight
+- With "repeat one" on, the playing song in the queue is marked with the repeat symbol instead of the speaker
 - The Stats page opens several times faster with a long listening history, such as years imported from Last.fm or ListenBrainz, and charts for a week, month or year show up almost at once
 
 ### Removed

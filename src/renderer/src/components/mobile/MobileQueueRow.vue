@@ -21,7 +21,14 @@
       <!-- See QueueRow.vue's identical split: `audible`, not `isCurrent`,
        - so a station playing over the queue doesn't leave a speaker icon
        - on a song nobody is hearing. -->
-      <v-icon v-if="audible" icon="mdi-volume-high" size="14" color="primary" />
+      <v-icon
+        v-if="audible && repeatingOne"
+        icon="mdi-repeat-once"
+        :title="$t('player.repeatOne')"
+        size="16"
+        color="primary"
+      />
+      <v-icon v-else-if="audible" icon="mdi-volume-high" size="14" color="primary" />
       <template v-else>{{ index + 1 }}</template>
     </div>
     <cover-art
@@ -109,6 +116,11 @@ export default {
      * this; the highlight and the un-removable current row follow
      * isCurrent either way. */
     audible: {
+      type: Boolean,
+      default: false,
+    },
+    /** Repeat-one is on: the audible row shows that instead of the speaker. */
+    repeatingOne: {
       type: Boolean,
       default: false,
     },
