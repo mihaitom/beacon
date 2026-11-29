@@ -19,6 +19,7 @@ vi.mock('@/services/connect/playHistory', () => ({
   recordListen: vi.fn(),
   getPlayHistorySummary: vi.fn(),
   getPlayHistoryCharts: vi.fn(),
+  getPlayHistoryPlays: vi.fn(),
   getPlayHistoryAccounts: vi.fn().mockResolvedValue([]),
   saveMilestones: vi.fn().mockResolvedValue({}),
   getImportStatus: vi.fn().mockResolvedValue({ status: 'done' }),
@@ -28,7 +29,7 @@ vi.mock('@/services/connect/playHistory', () => ({
 const vuetify = createVuetify({ components, directives })
 let wrapper: VueWrapper | null = null
 
-async function mountPage(width: number): Promise<HTMLElement> {
+async function mountPage(width: number, plays = 3): Promise<HTMLElement> {
   await page.viewport(width, 900)
   const store = useLibraryStore()
   store.fetchAllSongs = vi.fn()
@@ -56,6 +57,25 @@ async function mountPage(width: number): Promise<HTMLElement> {
     recent_plays: {},
     top: { songs: [], artists: [], albums: [], genres: [] },
     milestones: { plays: 100000, hours: 100000, streak: 100000 },
+  })
+  const today = new Date()
+  vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({
+    items: Array.from({ length: plays }, (_, i) => ({
+      id: `p${i}`,
+      ts:
+        new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() / 1000 + i * 200,
+      source: 'beacon',
+      song_id: `s${i}`,
+      title: `Song ${i}`,
+      artist: 'Artist',
+      artist_id: '',
+      album: 'Album',
+      album_id: 'b1',
+      cover_art_id: '',
+      genre: 'House',
+      duration: 200,
+    })),
+    more: false,
   })
   wrapper = mount(StatsView, {
     attachTo: document.body,
@@ -91,6 +111,31 @@ describe('the Stats page', () => {
     const root = await mountPage(3440)
     expect(root.querySelector('.stats-hero')!.getBoundingClientRect().height).toBeLessThan(800)
     expect(root.querySelector('.stats-record')!.getBoundingClientRect().width).toBeGreaterThan(600)
+  })
+
+  // Beside the charts the day fills the column under the year: a long day
+  // scrolls inside it instead of stretching the charts, a short one leaves
+  // no hole under them.
+  it.each([3, 300])(
+    'lines the day up with the charts on an ultrawide (%i plays)',
+    async (plays) => {
+      const root = await mountPage(3440, plays)
+      await vi.waitFor(() => expect(root.querySelector('.stats-day__card')).not.toBeNull())
+      const charts = root.querySelector('.stats-charts')!.getBoundingClientRect()
+      const day = root.querySelector('.stats-page__day')!.getBoundingClientRect()
+      expect(day.left).toBeGreaterThan(charts.right)
+      expect(Math.abs(day.bottom - charts.bottom)).toBeLessThan(2)
+      expect(charts.height).toBeLessThan(1600)
+    },
+  )
+
+  it('opens today at its latest play', async () => {
+    const root = await mountPage(1440, 60)
+    await vi.waitFor(() => {
+      const scroll = root.querySelector<HTMLElement>('.stats-day__scroll')!
+      expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight)
+      expect(scroll.scrollTop + scroll.clientHeight).toBeGreaterThan(scroll.scrollHeight - 2)
+    })
   })
 
   it('keeps a whole record inside the hero on a phone', async () => {

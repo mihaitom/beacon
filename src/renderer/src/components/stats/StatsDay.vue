@@ -22,10 +22,10 @@
     <p v-else-if="!plays.length" class="text-body-medium text-medium-emphasis">
       {{ $t('stats.dayEmpty') }}
     </p>
-    <div v-else class="stats-day__scroll">
+    <div v-else ref="scroll" class="stats-day__scroll">
       <!-- The same timeline the radio's title log is (RadioTitleLog.vue),
-         - with the cover as the dot: a day of records on one thread.
-         - Newest first, like that log: on today, what just played. -->
+         - with the cover as the dot: a day of records on one thread, read
+         - from morning down to night. -->
       <v-timeline
         class="stats-day__timeline"
         align="center"
@@ -148,8 +148,7 @@ export default {
     dateLabel(): string {
       return new Intl.DateTimeFormat(this.$i18n.locale, { dateStyle: 'full' }).format(this.date)
     },
-    /** Runs of plays with no long silence between them, newest first, and
-     * newest first within each. */
+    /** Runs of plays with no long silence between them. */
     sessions(): Session[] {
       const sessions: Session[] = []
       let previous: DayPlay | null = null
@@ -167,8 +166,14 @@ export default {
         previous = play
       }
       return sessions
-        .map((session) => ({ ...session, plays: [...session.plays].reverse() }))
-        .reverse()
+    },
+    isToday(): boolean {
+      const now = new Date()
+      return (
+        this.date.getFullYear() === now.getFullYear() &&
+        this.date.getMonth() === now.getMonth() &&
+        this.date.getDate() === now.getDate()
+      )
     },
     listeningMinutes(): number {
       return Math.round(this.plays.reduce((sum, play) => sum + play.duration, 0) / 60)
@@ -182,14 +187,26 @@ export default {
       return parts.join(', ')
     },
   },
+  watch: {
+    // Today is read for what just played, which is at the end. Immediate:
+    // the plays are often in before this panel appears.
+    plays: {
+      immediate: true,
+      async handler(): Promise<void> {
+        if (!this.isToday) return
+        await this.$nextTick()
+        const scroll = this.$refs.scroll as HTMLElement | undefined
+        scroll?.scrollTo({ top: scroll.scrollHeight })
+      },
+    },
+  },
   methods: {
     timeLabel(time: Date): string {
       return new Intl.DateTimeFormat(this.$i18n.locale, { timeStyle: 'short' }).format(time)
     },
-    /** From its first play to its last: `plays` is newest first. */
     spanLabel(plays: DayPlay[]): string {
-      const first = plays[plays.length - 1]
-      const last = plays[0]
+      const first = plays[0]
+      const last = plays[plays.length - 1]
       if (!first || !last || first === last) return first ? this.timeLabel(first.time) : ''
       return `${this.timeLabel(first.time)} – ${this.timeLabel(last.time)}`
     },
@@ -228,7 +245,8 @@ export default {
 .stats-day {
   --stats-day-cover: 36px;
   container-type: inline-size;
-  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
 }
 
 .stats-day__head {
@@ -244,14 +262,17 @@ export default {
   min-width: 0;
 }
 
-/* On a phone the page itself scrolls through the day. Anywhere wider the
- * panel stands beside or under the year and a busy day would stretch the
- * page out of shape, so the day scrolls in place, faded at both ends the way
- * the radio log is. The inset keeps the first and last card out of the fade. */
+/* On a phone the page itself scrolls through the day. Anywhere wider a busy
+ * day would stretch the page out of shape, so it scrolls in place, faded at
+ * both ends the way the radio log is - capped here, or as tall as the room
+ * the Stats page gives it beside its charts (StatsView.vue). The inset keeps
+ * the first and last card out of the fade. */
 @container (min-width: 521px) {
   .stats-day__scroll {
     --stats-day-fade: 20px;
-    max-height: min(70vh, 720px);
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: var(--stats-day-max-height, min(70vh, 720px));
     overflow-y: auto;
     padding-block: var(--stats-day-fade);
     mask-image: linear-gradient(

@@ -90,15 +90,6 @@
       </div>
     </stats-tips>
 
-    <stats-day
-      v-if="selectedDay && timestamps.length"
-      :date="selectedDay"
-      :plays="dayPlays"
-      :loading="dayLoading"
-      :more="dayMore"
-      @close="$emit('select-day', null)"
-    />
-
     <div v-if="importOffer && imported" class="stats-year__notice stats-year__notice--again">
       <span class="text-body-small text-medium-emphasis">{{ importAgainText }}</span>
       <v-btn
@@ -125,7 +116,6 @@ import {
 } from '@/services/library/listeningYear'
 import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
-import StatsDay, { type DayPlay } from './StatsDay.vue'
 import StatsTips from './StatsTips.vue'
 
 // Weeks that still fit on a phone; the rest are hidden by a container query.
@@ -139,7 +129,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
 
 export default {
   name: 'StatsYear',
-  components: { StatsDay, StatsTips },
+  components: { StatsTips },
   props: {
     timestamps: { type: Array as PropType<number[]>, required: true },
     streak: { type: Object as PropType<{ current: number; longest: number }>, required: true },
@@ -150,11 +140,8 @@ export default {
     },
     /** Profiles to offer: two to choose from, or the ones to try again. */
     options: { type: Array as PropType<ImportOption[]>, default: () => [] },
-    /** The day whose plays are listed under the calendar, if any. */
+    /** The day whose plays the page lists, marked in the calendar. */
     selectedDay: { type: Date as PropType<Date | null>, default: null },
-    dayPlays: { type: Array as PropType<DayPlay[]>, default: () => [] },
-    dayLoading: { type: Boolean, default: false },
-    dayMore: { type: Boolean, default: false },
   },
   emits: ['start-import', 'select-day'],
   data() {

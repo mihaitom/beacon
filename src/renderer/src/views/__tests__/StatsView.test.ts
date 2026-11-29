@@ -84,6 +84,7 @@ const STUBS = {
   StatsHero: true,
   StatsCharts: true,
   StatsYear: true,
+  StatsDay: true,
   StatsCollection: true,
   StatsMoment: true,
   PageLoader: true,

@@ -76,7 +76,7 @@ describe('StatsDay', () => {
     expect(wrapper.findComponent(SongContextMenu).props('song')).toStrictEqual(song)
   })
 
-  it('starts a new session after a long silence, not between songs, newest first', () => {
+  it('starts a new session after a long silence, not between songs', () => {
     const at = (h: number, m: number) => new Date(2026, 10, 8, h, m)
     const wrapper = mountDay({
       plays: [
@@ -87,8 +87,8 @@ describe('StatsDay', () => {
     })
     const sessions = (wrapper.vm as unknown as { sessions: { plays: DayPlay[] }[] }).sessions
     expect(sessions.map((session) => session.plays.map((play) => play.id))).toEqual([
+      ['a', 'b'],
       ['c'],
-      ['b', 'a'],
     ])
   })
 

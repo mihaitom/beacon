@@ -73,11 +73,18 @@
           :import-status="isOwnView ? importStatus : null"
           :options="offeredImports"
           :selected-day="selectedDay"
-          :day-plays="dayPlays"
-          :day-loading="dayLoading"
-          :day-more="dayPlaysRaw?.more ?? false"
           @start-import="beginImport"
           @select-day="selectedDay = $event"
+        />
+
+        <stats-day
+          v-if="selectedDay && history?.timestamps.length"
+          class="stats-page__day"
+          :date="selectedDay"
+          :plays="dayPlays"
+          :loading="dayLoading"
+          :more="dayPlaysRaw?.more ?? false"
+          @close="selectedDay = null"
         />
       </div>
 
@@ -111,7 +118,7 @@ import StatsCharts, { type ChartItem, type ChartKind } from '@/components/stats/
 import StatsCollection from '@/components/stats/StatsCollection.vue'
 import StatsHero from '@/components/stats/StatsHero.vue'
 import StatsMoment from '@/components/stats/StatsMoment.vue'
-import type { DayPlay } from '@/components/stats/StatsDay.vue'
+import StatsDay, { type DayPlay } from '@/components/stats/StatsDay.vue'
 import StatsYear from '@/components/stats/StatsYear.vue'
 import { chartMovement } from '@/services/library/chartMovement'
 import { dayBounds, streaks } from '@/services/library/listeningYear'
@@ -237,6 +244,7 @@ export default {
     StatsCollection,
     StatsHero,
     StatsMoment,
+    StatsDay,
     StatsYear,
   },
   data() {
@@ -1035,14 +1043,33 @@ export default {
   gap: 48px;
 }
 
+/* The day's plays belong to the year above them, closer than a section. */
+.stats-page__day {
+  margin-top: -32px;
+}
+
 /* Side by side once one column would only stretch: a chart's bars and a
- * year's days had grown to absurd lengths on an ultrawide. */
+ * year's days had grown to absurd lengths on an ultrawide. The charts take
+ * the left column's full height, the year and the day share the right one,
+ * and the day fills what the year leaves, scrolling inside it. Sized to
+ * nothing of its own (contain: size), a long day cannot pull the charts out
+ * to its length, and a short one leaves no hole under them. */
 @container stats-page (min-width: 2000px) {
   .stats-page__columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Each as tall as itself: the day under the year would otherwise pull
-     * the charts out to its length. */
-    align-items: start;
+    grid-template-rows: auto 1fr;
+    row-gap: 16px;
+  }
+
+  .stats-page__columns > :first-child {
+    grid-row: 1 / span 2;
+  }
+
+  .stats-page__day {
+    --stats-day-max-height: none;
+    contain: size;
+    min-height: 360px;
+    margin-top: 0;
   }
 }
 
