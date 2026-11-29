@@ -568,6 +568,7 @@ async def play_tracks(
                 # start_position — which is what /resume dispatches from.
                 st.clock.pause(start_position)
         st.track_ended = False
+        st.song_starts += 1
         st.active_delivery = target
         # Captured right after the write above — see active_delivery_seq's
         # own comment in core/state.py for why the except branch below

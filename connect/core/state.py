@@ -156,6 +156,11 @@ class AppState:
         # Set True when a track finishes naturally; cleared by /play, /play-url, /stop.
         # Lets the frontend detect track-end even after SSE reconnect or page reload.
         self.track_ended: bool = False
+        # Counts songs begun from the start - a /play, an auto-advance, a mix
+        # moving on - but not seeks or resumes. The one way a client can tell
+        # a repeat-one replay apart from the same song carrying on, and count
+        # it as another listen.
+        self.song_starts: int = 0
         # Identity + timestamp of the last dispatch actually sent to a delivery
         # target from /play or /play-url — see routes/playback.py's
         # _is_duplicate_dispatch(). Backend-side safety net against a
@@ -251,10 +256,11 @@ class AppState:
         # mirrors stores/playback.ts's shuffle/repeatMode. Broadcast over SSE
         # (build_status_dict()) purely so every client sharing this session
         # shows the same toggle state and, for shuffle, has a correct
-        # original_queue to revert to when toggling it off locally — connect
-        # itself never reads either of these (repeat-all/repeat-one/shuffle
-        # logic all stays renderer-side, see stores/playback.ts's
-        # advanceOnSongEnd()/toggleShuffle()). Not reset by /stop/-url:
+        # original_queue to revert to when toggling it off locally. Shuffle
+        # stays renderer-side (stores/playback.ts's toggleShuffle()); repeat
+        # is read by routes/stream.py's _advance_or_end() and
+        # routes/mix_cast.py's next_item(), so a queue keeps repeating with
+        # no window open. Not reset by /stop/-url:
         # switching to radio or stopping doesn't mean "forget the shuffle/
         # repeat preference for next time there's a queue again."
         self.shuffle: bool = False

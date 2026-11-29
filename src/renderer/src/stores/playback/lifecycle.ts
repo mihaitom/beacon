@@ -33,6 +33,10 @@ import type { PlaybackContext } from './context'
 // lifetime, not per store-consumer, so this doesn't belong in state).
 const endedEdge = createEdgeDetector()
 
+// The last status.song_starts seen. Starts unknown, so the first tick after
+// a reload doesn't make the song in progress count a second time.
+let seenSongStarts: number | null = null
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 
 // Sequences with connect's first SSE status tick (or a timeout, whichever
@@ -284,6 +288,12 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       positionTracker.record(status.elapsed, now)
       this.localPosition = positionTracker.extrapolate(now, this.positionClamp)
     }
+    // connect started a song over by itself (repeat-one, or a repeat-all
+    // queue of one): same id as before, but a new listen to count.
+    if (seenSongStarts !== null && status.song_starts !== seenSongStarts) {
+      runtime.scrobbledSongId = null
+    }
+    seenSongStarts = status.song_starts
     // Not over a preview, whose positions are mid-song - before this
     // client may even have taken it up (adoptCastPreview()).
     if (!status.preview) this.checkScrobbleThreshold()

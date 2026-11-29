@@ -578,22 +578,90 @@ async def test_advance_or_end_autoplay_disabled_marks_ended(default_session):
 
 
 async def test_advance_or_end_autoplay_skipped_under_repeat(default_session):
-    """repeat-all/repeat-one already keep the queue from running out on
-    their own (once the renderer's awake to react — see
-    _advance_or_end()'s own docstring) — Autoplay staying quiet here
-    matches stores/playback.ts's maybeAutoplay() making the exact same
-    call for the exact same reason."""
+    """repeat-all keeps the queue from running out on its own - Autoplay
+    staying quiet here matches stores/playback.ts's maybeAutoplay() making
+    the same call for the same reason."""
     target = ChromecastDelivery("TV")
     generation = _playing_session(default_session, ["1"], target=target)
     default_session.state.autoplay_enabled = True
     default_session.state.repeat_mode = "all"
 
-    with patch.object(default_session.media, "get_similar_songs2") as similar_mock:
+    with (
+        patch.object(default_session.media, "get_similar_songs2") as similar_mock,
+        patch.object(default_session.media, "get_track", return_value=_track("1")),
+        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+    ):
         await _advance_or_end(default_session, generation)
 
     assert similar_mock.call_count == 0
     assert default_session.state.queue == ["1"]
+
+
+def _track(track_id):
+    return Track(
+        id=track_id, title=f"Song {track_id}", artist="Artist", duration=200, cover_art_id="c"
+    )
+
+
+async def test_advance_or_end_repeat_all_starts_the_queue_over(default_session):
+    """With no window open to do it - the app asleep on a phone, say - the
+    queue used to stop at its end however repeat was set (#107)."""
+    target = ChromecastDelivery("TV")
+    generation = _playing_session(default_session, ["1", "2"], queue_index=1, target=target)
+    default_session.state.repeat_mode = "all"
+
+    with (
+        patch.object(default_session.media, "get_track", side_effect=_track) as get_track,
+        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
+    ):
+        await _advance_or_end(default_session, generation)
+
+    get_track.assert_called_once_with("1")
+    assert play_mock.await_count == 1
+    st = default_session.state
+    assert st.queue_index == 0
+    assert st.current_track.id == "1"
+    assert st.is_streaming is True
+    assert st.track_ended is False
+
+
+async def test_advance_or_end_repeat_one_plays_the_song_again(default_session):
+    target = ChromecastDelivery("TV")
+    generation = _playing_session(default_session, ["1", "2"], target=target)
+    default_session.state.repeat_mode = "one"
+    starts = default_session.state.song_starts
+
+    with (
+        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
+    ):
+        await _advance_or_end(default_session, generation)
+
+    assert play_mock.await_count == 1
+    st = default_session.state
+    assert st.queue_index == 0
+    assert st.current_track.id == "1"
+    assert st.is_streaming is True
+    # The same song again is a new listen - the one thing the app has to
+    # tell it from the song simply carrying on.
+    assert st.song_starts == starts + 1
+
+
+async def test_advance_or_end_repeat_one_ends_when_the_replay_fails(default_session):
+    target = ChromecastDelivery("TV")
+    generation = _playing_session(default_session, ["1"], target=target)
+    default_session.state.repeat_mode = "one"
+
+    with (
+        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock(side_effect=OSError("gone"))),
+    ):
+        await _advance_or_end(default_session, generation)
+
     assert default_session.state.is_streaming is False
+    assert default_session.state.track_ended is True
 
 
 async def test_advance_or_end_autoplay_asks_for_more_than_the_batch_size(default_session):

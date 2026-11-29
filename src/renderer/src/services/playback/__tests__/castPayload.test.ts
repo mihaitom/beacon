@@ -49,8 +49,10 @@ describe('cast payloads with transitions', () => {
     })
   })
 
-  it('repeat-one sends the whole queue when the mix loops the song itself', () => {
-    expect(buildCastQueuePayload(queueState('one')).fullQueue).toEqual(['a'])
+  it('repeat-one still sends the whole queue, which connect repeats in itself', () => {
+    // Cut short, the songs after this one vanish from every other client
+    // sharing the cast until repeat is switched off again.
+    expect(buildCastQueuePayload(queueState('one')).fullQueue).toEqual(['a', 'b', 'c'])
     useTransitionsStore().set({ mode: 'gapless' })
     expect(buildCastQueuePayload(queueState('one')).fullQueue).toEqual(['a', 'b', 'c'])
   })

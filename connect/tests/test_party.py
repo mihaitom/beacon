@@ -1457,6 +1457,27 @@ async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
     assert await stream.advance_now(default_session) is False
 
 
+async def test_advance_now_starts_a_repeating_queue_over(default_session, monkeypatch):
+    from routes import stream
+
+    _cast(default_session, ["a", "b"])
+    default_session.state.queue_index = 1
+    default_session.state.repeat_mode = "all"
+
+    async def resolve(session, track_id, context):
+        return Track(id=track_id, title=f"Title {track_id}", artist="Artist", duration=200)
+
+    async def dispatch(session, target, track):
+        session.state.current_track = track
+        return True
+
+    monkeypatch.setattr(stream, "_resolve_track", resolve)
+    monkeypatch.setattr(stream, "_dispatch_queued_track", dispatch)
+    assert await stream.advance_now(default_session) is True
+    assert default_session.state.queue_index == 0
+    assert default_session.state.current_track.id == "a"
+
+
 # ── Visualizer ──────────────────────────────────────────────────────────────
 
 

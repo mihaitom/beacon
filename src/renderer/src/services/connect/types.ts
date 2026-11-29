@@ -395,6 +395,9 @@ export interface ConnectStatus {
   preview: { song_ids: string[]; index: number; resume_at: number } | null
   elapsed: number
   ended: boolean
+  /** Songs begun from the start, seeks and resumes not counted - what tells
+   * a repeat-one replay from the same song carrying on. */
+  song_starts: number
   paused: boolean
   radio: { title: string; url: string } | null
   // True only while casting radio to a Chromecast/DLNA target whose own

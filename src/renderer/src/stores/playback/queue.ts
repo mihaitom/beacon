@@ -294,10 +294,9 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
   cycleRepeatMode(): void {
     const order: RepeatMode[] = ['off', 'all', 'one']
     this.repeatMode = order[(order.indexOf(this.repeatMode) + 1) % order.length]!
-    // castQueuePayload truncates to history+current under repeat-one (see
-    // its own comment) — switching into or out of that mode changes what
-    // connect should be auto-advancing through even though this.queue
-    // itself didn't change.
+    // connect repeats a cast by itself (routes/stream.py's
+    // _advance_or_end()), so it has to hear of the new mode even though
+    // this.queue itself didn't change.
     this.syncCastQueue()
   },
 

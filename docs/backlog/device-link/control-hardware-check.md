@@ -40,6 +40,11 @@ On a server and on the desktop app, with a key that has "Steer playback" and
   watch: its queue has to match connect's, not snap back.
 - The same with transitions (mix) on: shuffle has to keep the song the mix
   has already lined up next.
+- Repeat with no window open, transitions off, on every speaker type
+  (connect repeats by itself since #107): `repeat all` past the last song,
+  `repeat one` at the end of a song. The replay hands the speaker the same
+  URL it is already playing, so watch for one that answers that with
+  silence.
 - A speaker another listener holds: `devices` and `play_*` with `devices`
   answer 409 `device_in_use` on both players, and that listener keeps
   playing. On the desktop no takeover dialog may appear.

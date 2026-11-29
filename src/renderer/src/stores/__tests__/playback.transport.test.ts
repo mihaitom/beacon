@@ -580,6 +580,22 @@ describe('playback transport', () => {
       expect(playback.currentIndex).toBe(1)
     })
 
+    it('keeps a cast playing when repeat-one replays the song', async () => {
+      const playback = usePlaybackStore()
+      stubLibraryClient()
+      playback.setQueue([makeSong('a'), makeSong('b')], 0)
+      playback.repeatMode = 'one'
+      playback.isPlaying = false
+      castTo({ ended: true })
+
+      await playback.advanceOnSongEnd()
+
+      expect(playback.currentIndex).toBe(0)
+      expect(connectPlayback.play).toHaveBeenCalledWith('a', expect.anything())
+      expect(connectPlayback.pause).not.toHaveBeenCalled()
+      expect(playback.isPlaying).toBe(true)
+    })
+
     it('keeps a cast playing when repeat-all wraps to the start', async () => {
       // connect leaves the wrap to the app and reports the queue as ended,
       // which already reads as "not playing" by the time this runs - that

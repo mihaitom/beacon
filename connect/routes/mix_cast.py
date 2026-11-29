@@ -266,6 +266,7 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
             item: MixItem = change.payload
             st.current_track = item.payload
             st.current_track_gain = item.gain
+            st.song_starts += 1
             _follow_queue(session, item)
             track = item.payload
             logger.info(f"[mix] Now playing {track.artist} — {track.title}")

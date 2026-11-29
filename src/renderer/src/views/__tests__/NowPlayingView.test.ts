@@ -580,6 +580,7 @@ describe('NowPlayingView', () => {
         preview: null,
         elapsed: 0,
         ended: false,
+        song_starts: 0,
         paused: false,
         radio: null,
         radio_buffering: false,

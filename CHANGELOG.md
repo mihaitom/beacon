@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
-- With "repeat all" on a speaker, the queue keeps playing when it starts over, instead of stopping on the first song of the second round (reported by [@jolny](https://github.com/jolny), [#107](https://github.com/mihaitom/beacon/issues/107))
+- Repeat on a speaker keeps going: "repeat all" starts the queue over instead of stopping on its first song, and both repeat modes now carry on with the app closed or the phone locked (reported by [@jolny](https://github.com/jolny), [#107](https://github.com/mihaitom/beacon/issues/107))
 - Reloading the app or restarting it in the middle of a song no longer counts that song a second time, neither on the media server nor in the Stats page
 - Playing a multi-disc album from Jellyfin queues the discs one after the other, instead of mixing their tracks together (reported by [@jolny](https://github.com/jolny), [#105](https://github.com/mihaitom/beacon/issues/105))
 - Milkdrop in Firefox and Safari no longer stays blurry after a busy moment or on a demanding preset: the picture works its way back to full sharpness while the graphics card keeps up
