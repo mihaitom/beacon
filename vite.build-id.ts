@@ -19,8 +19,10 @@ export function buildIdOf(fileNames: string[]): string {
  * was loaded from, and into build.json, which is what is deployed now. A
  * difference between the two is a tab running an older build (see
  * services/buildCheck.ts). Kept out of the JavaScript on purpose - putting
- * it in a chunk would change the very hashes it is computed from. */
-export function buildId(): Plugin {
+ * it in a chunk would change the very hashes it is computed from.
+ * build.json also carries the version, so the hint can say which one an
+ * old tab would get. */
+export function buildId(version: string): Plugin {
   return {
     name: 'beacon:build-id',
     apply: 'build',
@@ -36,7 +38,11 @@ export function buildId(): Plugin {
           `<meta name="${BUILD_ID_META}" content="${id}">\n  </head>`,
         )
       }
-      this.emitFile({ type: 'asset', fileName: BUILD_ID_FILE, source: JSON.stringify({ id }) })
+      this.emitFile({
+        type: 'asset',
+        fileName: BUILD_ID_FILE,
+        source: JSON.stringify({ id, version }),
+      })
     },
   }
 }

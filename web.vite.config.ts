@@ -35,6 +35,7 @@ function readConnectDevDefaults(): { token: string; port: string } {
 // build`'s out/renderer.
 export default defineConfig(() => {
     const { token, port } = readConnectDevDefaults();
+    const appVersion = JSON.parse(readFileSync(resolve('package.json'), 'utf-8')).version as string;
 
     return {
         resolve: {
@@ -42,7 +43,7 @@ export default defineConfig(() => {
                 '@': resolve('src/renderer/src'),
             },
         },
-        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets(), buildId()],
+        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets(), buildId(appVersion)],
         root: 'src/renderer',
         optimizeDeps: {
             include: vuetifyComponentModules,

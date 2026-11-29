@@ -1799,6 +1799,7 @@ export default {
     title: 'Beacon wurde aktualisiert',
     message: 'Lade neu, um die neue Version zu nutzen.',
     reload: 'Neu laden',
+    later: 'Später',
   },
   releaseNotes: {
     notInstalled: 'noch nicht installiert',

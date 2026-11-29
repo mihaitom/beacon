@@ -1808,6 +1808,7 @@ export default {
     title: 'Beacon a été mis à jour',
     message: 'Rechargez pour utiliser la nouvelle version.',
     reload: 'Recharger',
+    later: 'Plus tard',
   },
   releaseNotes: {
     notInstalled: 'pas encore installée',

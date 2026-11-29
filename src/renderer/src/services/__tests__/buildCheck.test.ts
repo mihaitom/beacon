@@ -4,12 +4,15 @@ import { buildIdOf } from '../../../../../vite.build-id'
 
 function setup(deployed: (string | null)[], ownId = 'old') {
   let clock = 0
-  const fetchDeployedId = vi.fn(async () => deployed.shift() ?? null)
+  const fetchDeployed = vi.fn(async () => {
+    const id = deployed.shift() ?? null
+    return id === null ? null : { id, version: null }
+  })
   const announce = vi.fn()
-  const buildCheck = createBuildCheck({ ownId, fetchDeployedId, announce, now: () => clock })
+  const buildCheck = createBuildCheck({ ownId, fetchDeployed, announce, now: () => clock })
   return {
     buildCheck,
-    fetchDeployedId,
+    fetchDeployed,
     announce,
     advance: (ms: number) => {
       clock += ms
@@ -51,12 +54,12 @@ describe('createBuildCheck', () => {
   })
 
   it('does not ask again right after a check, unless forced', async () => {
-    const { buildCheck, fetchDeployedId } = setup(['old', 'old'])
+    const { buildCheck, fetchDeployed } = setup(['old', 'old'])
     await buildCheck.check()
     await buildCheck.check()
-    expect(fetchDeployedId).toHaveBeenCalledTimes(1)
+    expect(fetchDeployed).toHaveBeenCalledTimes(1)
     await buildCheck.check(true)
-    expect(fetchDeployedId).toHaveBeenCalledTimes(2)
+    expect(fetchDeployed).toHaveBeenCalledTimes(2)
   })
 
   it('repeats an announced build when something has already failed to load', async () => {

@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - AudioMuse-AI can be connected under Settings > Services: Autoplay then continues from the last few songs in the queue and steers away from the ones you skipped, Song and Artist Radio pick by sound on Navidrome, Jellyfin and Plex alike, song menus and the banner on Home get a Discovery Radio with related songs from further out in your library, song menus also a path from the playing song over to another one, search also finds songs by how they sound or what their lyrics are about, Home gets one-click mixes by mood and by what the lyrics are about (on the road, in love, looking back, ...) and a "Sounds like you" shelf, the playlist builder fills playlists from all of these, including a path of any length between two songs, and artist pages show the library's artists that sound similar. A new help page explains setting it up and what it sends
 - The Stats page shows what was played today below the listening year, and any other day after clicking it in the calendar: a timeline of covers split into listening sessions, with the time, song, artist, album, genre and length of each play, plus the day's play count and listening time
-- The web version notices when the server has been updated while it was open and offers a reload, instead of carrying on with the old version until a page fails to load
+- The web version notices when the server has been updated while it was open and offers a reload in a card at the top that names the new version, instead of carrying on with the old version until a page fails to load
 
 ### Changed
 

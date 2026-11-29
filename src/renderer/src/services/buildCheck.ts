@@ -1,6 +1,5 @@
 import { watch } from 'vue'
 import { emitter } from '@/emitter'
-import { i18n } from '@/i18n'
 import { useConnectStore } from '@/stores/connect'
 import { pollingAllowed } from '@/services/connect/pollGate'
 
@@ -23,10 +22,16 @@ const CHECK_INTERVAL_MS = 30 * 60_000
 // Switching tabs back and forth should not ask the server every time.
 const MIN_GAP_MS = 60_000
 
+export interface DeployedBuild {
+  id: string
+  /** Missing from a build.json written before it carried one. */
+  version: string | null
+}
+
 export interface BuildCheckDeps {
   ownId: string
-  fetchDeployedId: () => Promise<string | null>
-  announce: () => void
+  fetchDeployed: () => Promise<DeployedBuild | null>
+  announce: (deployed: DeployedBuild) => void
   now?: () => number
 }
 
@@ -51,12 +56,12 @@ export function createBuildCheck(deps: BuildCheckDeps): BuildCheck {
       inFlight = true
       lastCheck = now()
       try {
-        const deployed = await deps.fetchDeployedId()
-        if (!deployed || deployed === deps.ownId) return
+        const deployed = await deps.fetchDeployed()
+        if (!deployed || deployed.id === deps.ownId) return
         // A forced check means something already broke - worth saying again.
-        if (deployed === announcedFor && !force) return
-        announcedFor = deployed
-        deps.announce()
+        if (deployed.id === announcedFor && !force) return
+        announcedFor = deployed.id
+        deps.announce(deployed)
       } finally {
         inFlight = false
       }
@@ -64,37 +69,41 @@ export function createBuildCheck(deps: BuildCheckDeps): BuildCheck {
   }
 }
 
-async function fetchDeployedId(): Promise<string | null> {
+async function fetchDeployed(): Promise<DeployedBuild | null> {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}${BUILD_ID_FILE}`, {
       cache: 'no-store',
     })
     if (!response.ok) return null
-    const body = (await response.json()) as { id?: unknown }
-    return typeof body.id === 'string' ? body.id : null
+    const body = (await response.json()) as { id?: unknown; version?: unknown }
+    if (typeof body.id !== 'string') return null
+    return { id: body.id, version: typeof body.version === 'string' ? body.version : null }
   } catch {
     // Offline or mid-restart: nothing to conclude, the next check will tell.
     return null
   }
 }
 
-function announce(): void {
-  emitter.emit('toast', {
-    level: 'information',
-    title: i18n.global.t('buildCheck.title'),
-    message: i18n.global.t('buildCheck.message'),
-    action: { label: i18n.global.t('buildCheck.reload'), onClick: () => window.location.reload() },
-    sticky: true,
-  })
+function announce(deployed: DeployedBuild): void {
+  emitter.emit('buildUpdate', { version: deployed.version })
 }
 
 /** Only the web build carries a build id. The desktop app updates through
  * its own updater, and a dev server has no build to compare. */
 export function initBuildCheck(): void {
   const ownId = document.querySelector<HTMLMetaElement>(`meta[name="${BUILD_ID_META}"]`)?.content
-  if (!ownId) return
+  if (!ownId) {
+    // The dev server never has a newer build, so the notice is called up by
+    // hand there: `beaconUpdateNotice('9.9.9')` in the console.
+    if (import.meta.env.DEV) {
+      Object.assign(window, {
+        beaconUpdateNotice: (version: string | null = null) => announce({ id: 'dev', version }),
+      })
+    }
+    return
+  }
 
-  const buildCheck = createBuildCheck({ ownId, fetchDeployedId, announce })
+  const buildCheck = createBuildCheck({ ownId, fetchDeployed, announce })
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void buildCheck.check()

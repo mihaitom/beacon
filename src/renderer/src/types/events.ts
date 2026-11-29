@@ -8,6 +8,9 @@ export type ToastTuple = [Toast['level'], string, string]
 export type AppEvents = {
   toast: Toast | ToastTuple
   openReleaseNotes: void
+  // services/buildCheck.ts, when the deployed web build is newer than the
+  // one in this tab - shown by UpdateNotice.vue (mounted once in App.vue).
+  buildUpdate: { version: string | null }
   // Opens HelpDialog.vue (mounted once in App.vue) on one of the bundled
   // docs (a page id or folder from docs/help/), or on one page at a
   // heading. Each doc is offered where its question comes up - the party

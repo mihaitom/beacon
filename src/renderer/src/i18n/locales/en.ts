@@ -1783,6 +1783,7 @@ export default {
     title: 'Beacon has been updated',
     message: 'Reload to use the new version.',
     reload: 'Reload',
+    later: 'Later',
   },
   releaseNotes: {
     notInstalled: 'not installed yet',
