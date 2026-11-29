@@ -268,15 +268,16 @@ class PlayRequest(BaseModel):
     # behaves exactly as before this field existed.
     queue_index: int = 0
     # Standing shuffle/repeat preferences — see AppState.shuffle/repeat_mode's
-    # comment. Purely informational for connect itself (never read outside
-    # storing + broadcasting them); shuffle in particular matters together
-    # with original_queue below, since toggling shuffle off on *any* client
-    # reverts to whatever original_queue that client last saw.
+    # comment. connect acts on repeat_mode itself when a song ends
+    # (routes/stream.py's _advance_or_end()); shuffle and original_queue are
+    # only stored and broadcast. Those two matter together, since toggling
+    # shuffle off on *any* client reverts to whatever original_queue that
+    # client last saw.
     original_queue: list[str] = []
     shuffle: bool = False
     repeat_mode: Literal["off", "all", "one"] = "off"
-    # See AppState.autoplay_enabled/autoplay_batch_size's comment — unlike
-    # shuffle/repeat_mode above, connect itself reads these back.
+    # See AppState.autoplay_enabled/autoplay_batch_size's comment — connect
+    # itself reads these back, like repeat_mode above.
     autoplay_enabled: bool = False
     autoplay_batch_size: int = 10
     targets: list[dict] | None = None

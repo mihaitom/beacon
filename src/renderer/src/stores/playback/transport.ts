@@ -108,10 +108,10 @@ export interface TransportActions {
  *
  * `preservePause` is for the Next button only (see switchToIndex()). A
  * song that ended on its own was playing, even when isPlaying no longer
- * says so: a cast queue connect ran to the end - the repeat-all wrap is
- * the app's job - arrives as a status that already reads "not playing",
- * and taking that for a pause stopped the speaker right after the wrap
- * (#107). */
+ * says so: a cast connect could not carry on itself (the next song failed
+ * to start, say) arrives as a status that already reads "not playing", and
+ * taking that for a pause stopped the speaker right after this restarted
+ * it (#107). */
 async function advanceToNext(this: PlaybackContext, preservePause: boolean): Promise<void> {
   if (this.preview) {
     await this.previewNext()

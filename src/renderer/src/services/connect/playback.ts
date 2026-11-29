@@ -53,19 +53,19 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
    * - broadcasts it over SSE so every other client sharing this session can
    *   mirror the same queue/now-playing in its own UI (see
    *   stores/playback.ts's queue-adoption logic).
-   * Omit (or pass `[songId]`/0) to opt out of auto-advance — e.g.
-   * repeat-one, where advancing at all would be wrong. */
+   * Omit (or pass `[songId]`/0) to opt out of auto-advance. */
   fullQueue?: string[]
   queueIndex?: number
   /** Standing shuffle/repeat preferences + the unshuffled reference order
    * `fullQueue` was built from — see AppState.shuffle/repeat_mode/
-   * original_queue's comments. Purely for broadcasting to other clients
-   * sharing this session; connect itself never reads these back. */
+   * original_queue's comments. Broadcast to other clients sharing this
+   * session; of the three, connect itself acts only on repeatMode, when a
+   * song ends (_advance_or_end()). */
   originalQueue?: string[]
   shuffle?: boolean
   repeatMode?: 'off' | 'all' | 'one'
-  /** Autoplay's own standing preference (stores/autoplay.ts) — unlike
-   * shuffle/repeatMode above, connect *does* read this back: routes/
+  /** Autoplay's own standing preference (stores/autoplay.ts) — like
+   * repeatMode above, connect *does* read this back: routes/
    * stream.py's own _advance_or_end() uses it as a fallback top-up for
    * exactly the case fullQueue's own doc comment describes (auto-advance
    * with no renderer awake to react) — see stores/playback.ts's

@@ -653,6 +653,7 @@ async def test_advance_or_end_repeat_one_ends_when_the_replay_fails(default_sess
     target = ChromecastDelivery("TV")
     generation = _playing_session(default_session, ["1"], target=target)
     default_session.state.repeat_mode = "one"
+    starts = default_session.state.song_starts
 
     with (
         patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
@@ -662,6 +663,7 @@ async def test_advance_or_end_repeat_one_ends_when_the_replay_fails(default_sess
 
     assert default_session.state.is_streaming is False
     assert default_session.state.track_ended is True
+    assert default_session.state.song_starts == starts
 
 
 async def test_advance_or_end_autoplay_asks_for_more_than_the_batch_size(default_session):

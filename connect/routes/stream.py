@@ -35,6 +35,7 @@ from core.session import (
 )
 from core.state import (
     TEST_TONE_TRACK_ID,
+    AppState,
     StreamConnection,
     audio_capability_limits,
     playable_codecs,
@@ -99,7 +100,6 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
     st.is_streaming = True
     st.clock.start(0.0)
     st.track_ended = False
-    st.song_starts += 1
 
     # internal=True: fetched directly by the cast device, not the browser —
     # see MediaClient.get_cover_art_url's docstring.
@@ -119,6 +119,7 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
         st.is_streaming = False
         return False
 
+    st.song_starts += 1
     start_position_sync(session, target)
     await session.event_bus.broadcast(build_status_dict(session))
     return True
@@ -163,10 +164,11 @@ async def _maybe_autoplay_topup(session: SessionState) -> None:
     dispatched it asleep/suspended, e.g. a locked phone screen).
 
     Silent no-op, not an error, whenever: the setting's off; repeat is
-    already keeping the queue from running out on its own; or the connected media server has no similar-songs capability (Plex —
-    see SubsonicClient.get_similar_songs2's comment on why that's a
-    hasattr() duck-type check here rather than a Protocol method every
-    adapter must implement)."""
+    already keeping the queue from running out on its own; or the
+    connected media server has no similar-songs capability (Plex — see
+    SubsonicClient.get_similar_songs2's comment on why that's a hasattr()
+    duck-type check here rather than a Protocol method every adapter must
+    implement)."""
     st = session.state
     if not st.autoplay_enabled or st.repeat_mode != "off":
         return
@@ -289,12 +291,13 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
     await session.event_bus.broadcast(build_status_dict(session))
 
 
-def _following_index(st) -> int:
+def _following_index(st: AppState) -> int:
     """Where the queue goes once the current track has played through:
     the same entry again under repeat-one, the start again past the end
     under repeat-all, the next entry otherwise. Past the end means nothing
-    is left. The renderer's twin is stores/playback.ts's nextIndex(); a
-    skip is never this, since it leaves a repeat-one song."""
+    is left. The renderer does the same in advanceOnSongEnd() (repeat-one)
+    and nextIndex() (the wrap); a skip is never this, since it leaves a
+    repeat-one song."""
     if st.repeat_mode == "one" and 0 <= st.queue_index < len(st.queue):
         return st.queue_index
     following = st.queue_index + 1
