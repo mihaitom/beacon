@@ -1881,6 +1881,7 @@ export default {
     dayToday: 'Today',
     dayEmpty: 'Nothing played that day.',
     dayPlays: '{n} play | {n} plays',
+    dayCountLabel: 'play | plays',
     dayMinutes: '{m} min',
     dayHours: '{h} h {m} min',
     daySessions: 'in {n} session | in {n} sessions',

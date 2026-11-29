@@ -157,7 +157,7 @@ import { pollingAllowed } from '@/services/connect/pollGate'
 import type { Album, Artist, Song } from '@/types/library'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
-const TOP_N = 8
+const TOP_N = 10
 const TOP_FORMATS = 3
 const DAY_SECONDS = 86_400
 // Comparing against "before the last 30 days" says nothing until the log

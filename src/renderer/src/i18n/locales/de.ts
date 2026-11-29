@@ -1897,6 +1897,7 @@ export default {
     dayToday: 'Heute',
     dayEmpty: 'An diesem Tag lief nichts.',
     dayPlays: '{n} Wiedergabe | {n} Wiedergaben',
+    dayCountLabel: 'Wiedergabe | Wiedergaben',
     dayMinutes: '{m} Min.',
     dayHours: '{h} Std. {m} Min.',
     daySessions: 'in {n} Hörsitzung | in {n} Hörsitzungen',

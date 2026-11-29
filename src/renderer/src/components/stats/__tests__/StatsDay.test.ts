@@ -76,6 +76,14 @@ describe('StatsDay', () => {
     expect(wrapper.findComponent(SongContextMenu).props('song')).toStrictEqual(song)
   })
 
+  it('names the hour and its plays when a bar is pointed at', async () => {
+    const wrapper = mountDay({ plays: [dayPlay('a'), dayPlay('b')] })
+    const bar = wrapper.findAll('.stats-day__bar')[9]!
+    await bar.trigger('pointerover')
+    const tips = wrapper.findComponent({ name: 'StatsTips' })
+    expect((tips.vm as unknown as { text: string }).text).toMatch(/: 2$/)
+  })
+
   it('starts a new session after a long silence, not between songs', () => {
     const at = (h: number, m: number) => new Date(2026, 10, 8, h, m)
     const wrapper = mountDay({

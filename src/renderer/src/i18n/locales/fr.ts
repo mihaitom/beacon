@@ -1906,6 +1906,7 @@ export default {
     dayToday: "Aujourd'hui",
     dayEmpty: "Rien d'écouté ce jour-là.",
     dayPlays: '{n} écoute | {n} écoutes',
+    dayCountLabel: 'écoute | écoutes',
     dayMinutes: '{m} min',
     dayHours: '{h} h {m} min',
     daySessions: 'en {n} session | en {n} sessions',

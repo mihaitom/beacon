@@ -7,11 +7,26 @@
     <div class="beacon-panel stats-day__panel">
       <div class="stats-day__body">
         <!-- The day at a glance above its plays: when in it the music was. -->
-        <div v-if="!loading && plays.length">
-          <p class="text-body-medium text-medium-emphasis">{{ summaryLine }}</p>
-          <div class="stats-day__hours" aria-hidden="true">
+        <div v-if="!loading && plays.length" class="stats-day__overview">
+          <!-- Drawn like the year's streak beside its hours. -->
+          <div>
+            <div class="stats-day__count">
+              <v-icon icon="mdi-headphones" size="40" color="primary" />
+              {{ formatNumber(plays.length) }}
+            </div>
+            <p class="text-body-medium text-medium-emphasis">{{ detailLine }}</p>
+          </div>
+          <!-- The year's own tooltip, one moved between the bars. -->
+          <stats-tips class="stats-day__hours">
+            <p class="stats-day__peak">{{ $t('stats.peakHour', { hour: hourName(peakHour) }) }}</p>
             <div class="stats-day__bars">
-              <div v-for="(count, hour) in hours" :key="hour" class="stats-day__bar">
+              <div
+                v-for="(count, hour) in hours"
+                :key="hour"
+                class="stats-day__bar"
+                :class="{ 'stats-day__bar--peak': hour === peakHour }"
+                :data-tip="`${hourName(hour)}: ${formatNumber(count)}`"
+              >
                 <span v-if="count" :style="{ height: `${(count / maxHour) * 100}%` }" />
               </div>
             </div>
@@ -20,7 +35,7 @@
                 {{ hour }}
               </span>
             </div>
-          </div>
+          </stats-tips>
         </div>
         <div v-if="loading" class="stats-day__loading">
           <v-progress-circular indeterminate size="28" color="primary" />
@@ -98,6 +113,7 @@ import type { PropType } from 'vue'
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
+import StatsTips from './StatsTips.vue'
 import type { ImportSource } from '@/services/library/playHistoryImport'
 import { formatDuration } from '@/services/library/songFormat'
 import type { Song } from '@/types/library'
@@ -140,7 +156,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
 
 export default {
   name: 'StatsDay',
-  components: { ArtistCredit, CoverArt, SongContextMenu },
+  components: { ArtistCredit, CoverArt, SongContextMenu, StatsTips },
   props: {
     date: { type: Date, required: true },
     /** In the order played. */
@@ -193,11 +209,15 @@ export default {
     maxHour(): number {
       return Math.max(1, ...this.hours)
     },
+    peakHour(): number {
+      return this.hours.indexOf(Math.max(...this.hours))
+    },
     listeningMinutes(): number {
       return Math.round(this.plays.reduce((sum, play) => sum + play.duration, 0) / 60)
     },
-    summaryLine(): string {
-      const parts = [this.playsLabel(this.plays.length)]
+    /** What the big number counts, and the day's time and sessions. */
+    detailLine(): string {
+      const parts = [this.$t('stats.dayCountLabel', this.plays.length)]
       if (this.listeningMinutes > 0) parts.push(this.minutesLabel(this.listeningMinutes))
       if (this.sessions.length > 1) {
         parts.push(this.$t('stats.daySessions', { n: this.sessions.length }, this.sessions.length))
@@ -219,6 +239,11 @@ export default {
     },
   },
   methods: {
+    hourName(hour: number): string {
+      return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' }).format(
+        new Date(2000, 0, 1, hour),
+      )
+    },
     timeLabel(time: Date): string {
       return new Intl.DateTimeFormat(this.$i18n.locale, { timeStyle: 'short' }).format(time)
     },
@@ -278,15 +303,38 @@ export default {
   min-height: 0;
 }
 
-.stats-day__hours {
-  margin: 16px 0 8px;
+.stats-day__overview {
+  display: grid;
+  gap: 28px;
+  margin-bottom: 20px;
+}
+
+/* Side by side like the year's streak and hours, once there is room. */
+@container (min-width: 600px) {
+  .stats-day__overview {
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: end;
+    gap: 28px;
+  }
+}
+
+.stats-day__count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stats-day__bars {
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 64px;
+  height: 92px;
+  margin-top: 12px;
 }
 
 .stats-day__bar {
@@ -303,6 +351,16 @@ export default {
   width: 100%;
   border-radius: 3px 3px 0 0;
   background: rgba(var(--v-theme-primary), 0.55);
+}
+
+/* Spaced and sized as the year's hours are, so the two read as a pair. */
+.stats-day__peak {
+  font-weight: 600;
+}
+
+.stats-day__bar--peak span,
+.stats-day__bar:hover span {
+  background: rgb(var(--v-theme-primary));
 }
 
 /* The same 24 columns as the bars, so a label stands under its own hour. */

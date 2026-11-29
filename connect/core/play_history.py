@@ -164,7 +164,7 @@ _FIND_ACCOUNT = "server_type = ? AND server_url = ? AND username = ?"
 # twice in a row.
 _SAME_PLAY_SECONDS = 60
 
-_TOP_N = 8
+_TOP_N = 10
 _RECENT_DAYS = 30
 _DAY_SECONDS = 24 * 60 * 60
 

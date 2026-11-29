@@ -1906,6 +1906,7 @@ export default {
     dayToday: 'Hoy',
     dayEmpty: 'Ese día no sonó nada.',
     dayPlays: '{n} reproducción | {n} reproducciones',
+    dayCountLabel: 'reproducción | reproducciones',
     dayMinutes: '{m} min',
     dayHours: '{h} h {m} min',
     daySessions: 'en {n} sesión | en {n} sesiones',
