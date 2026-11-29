@@ -553,6 +553,7 @@ export default {
     clear: 'Warteschlange leeren',
     saveAsPlaylist: 'Warteschlange als Playlist speichern',
     nextLocked: 'Kommt als Nächstes - der Übergang ist schon vorbereitet',
+    repeatsFromStart: 'Danach beginnt die Warteschlange wieder von vorn',
     moveNext: 'Als Nächstes abspielen',
     moveAfterNext: 'Nach dem nächsten Titel abspielen',
     moveToEnd: 'Ans Ende verschieben',

@@ -554,6 +554,7 @@ export default {
     clear: 'Svuota coda',
     saveAsPlaylist: 'Salva la coda come playlist',
     nextLocked: 'Il prossimo: la transizione è già pronta',
+    repeatsFromStart: "Poi la coda ricomincia dall'inizio",
     moveNext: 'Riproduci dopo',
     moveAfterNext: 'Riproduci dopo il prossimo brano',
     moveToEnd: 'Sposta in fondo',

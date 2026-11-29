@@ -217,6 +217,10 @@
             @dragend="onDragEnd"
             @menu="openMenu"
           />
+          <div v-if="repeatsFromStart" key="repeats-from-start" class="queue-repeat-note">
+            <v-icon icon="mdi-repeat" size="16" />
+            <span class="text-body-small">{{ $t('queue.repeatsFromStart') }}</span>
+          </div>
         </transition-group>
 
         <v-virtual-scroll
@@ -241,6 +245,11 @@
             />
           </template>
         </v-virtual-scroll>
+        <!-- No slot after the last virtual row: below the list instead. -->
+        <div v-if="virtualizeQueue && repeatsFromStart" class="queue-repeat-note">
+          <v-icon icon="mdi-repeat" size="16" />
+          <span class="text-body-small">{{ $t('queue.repeatsFromStart') }}</span>
+        </div>
       </template>
 
       <empty-state
@@ -540,6 +549,9 @@ export default {
     },
     playbackStore() {
       return usePlaybackStore()
+    },
+    repeatsFromStart(): boolean {
+      return this.playbackStore.repeatMode === 'all' && !this.playbackStore.radioStation
     },
     drawersStore() {
       return useDrawersStore()
@@ -1027,6 +1039,16 @@ export default {
 .queue-virtual-scroll {
   flex: 1;
   min-height: 0;
+}
+
+/* Under repeat-all: where the queue goes after its last song. */
+.queue-repeat-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 16px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .queue-scroll {

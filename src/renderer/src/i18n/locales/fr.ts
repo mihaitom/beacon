@@ -556,6 +556,7 @@ export default {
     clear: "Vider la file d'attente",
     saveAsPlaylist: "Enregistrer la file d'attente comme playlist",
     nextLocked: 'Joué ensuite : la transition est déjà prête',
+    repeatsFromStart: "Ensuite, la file d'attente reprend depuis le début",
     moveNext: 'Lire ensuite',
     moveAfterNext: 'Lire après le titre suivant',
     moveToEnd: 'Déplacer à la fin',

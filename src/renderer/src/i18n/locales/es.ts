@@ -558,6 +558,7 @@ export default {
     clear: 'Vaciar cola',
     saveAsPlaylist: 'Guardar cola como lista de reproducción',
     nextLocked: 'Suena a continuación: la transición ya está preparada',
+    repeatsFromStart: 'Después, la cola vuelve a empezar desde el principio',
     moveNext: 'Reproducir a continuación',
     moveAfterNext: 'Reproducir después de la siguiente canción',
     moveToEnd: 'Mover al final',

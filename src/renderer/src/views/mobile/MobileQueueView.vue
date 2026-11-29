@@ -56,6 +56,10 @@
         </template>
       </v-virtual-scroll>
     </div>
+    <div v-if="playbackStore.queue.length && repeatsFromStart" class="mobile-queue__repeat-note">
+      <v-icon icon="mdi-repeat" size="16" />
+      <span class="text-body-small">{{ $t('queue.repeatsFromStart') }}</span>
+    </div>
 
     <empty-state
       v-else
@@ -164,6 +168,9 @@ export default {
   computed: {
     playbackStore() {
       return usePlaybackStore()
+    },
+    repeatsFromStart(): boolean {
+      return this.playbackStore.repeatMode === 'all' && !this.playbackStore.radioStation
     },
     authStore() {
       return useAuthStore()
@@ -308,5 +315,15 @@ export default {
 .mobile-queue__list {
   display: flex;
   flex-direction: column;
+}
+
+/* Under repeat-all: where the queue goes after its last song. */
+.mobile-queue__repeat-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 </style>
