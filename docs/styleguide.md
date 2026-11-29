@@ -573,7 +573,8 @@ on a panel's 2% fill at the tile radius, two rows of as many as fit across.
 The whole tile plays; the name still opens the album. Its most played songs
 are `SongCard` with `row` - the album row's geometry with a rank in front and
 the play count behind - five to a column, two columns once the section is
-760px wide and a third from 1500px, where two only stretched each line.
+760px wide, a third from 1500px and a fourth from 2600px (an ultrawide;
+a 2560px monitor stays at three), where fewer only stretched each line.
 Ranked down the first column and on into the next. A song table there
 brought column headings and sorting to a list that is only ever read.
 

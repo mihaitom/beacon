@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - AirPlay pairings are forgotten one device at a time, from a button next to the device in the cast menu, instead of all at once in Settings. On a server, only an administrator can do it
 - Settings and the help point out that Last.fm, since 1 December 2026, needs a Last.fm Pro subscription on the account the installation's key belongs to, and no longer recommend it over ListenBrainz for the playlist builder
 - Search shows the first ten matching songs with a button for the rest when more sections follow below, so those stay within reach
+- Home's most played songs get a fourth column on an ultrawide monitor, 20 songs instead of 15
 - The charts on the Stats page show the top ten instead of the top eight
 
 ### Removed

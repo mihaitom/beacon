@@ -55,14 +55,21 @@ import type { Song } from '@/types/library'
 
 const ROWS = 5
 // Section widths at which another column still leaves each title room next
-// to the rank, the cover, the play count and the heart.
-const TWO_COLUMNS_FROM = 760
-const THREE_COLUMNS_FROM = 1500
+// to the rank, the cover, the play count and the heart, widest first. The
+// fourth sits above a 2560px monitor's section (about 2330px beside the
+// sidebar), so only an ultrawide gets it: there three would stretch each
+// line to 1000px.
+const COLUMNS_FROM: [minWidth: number, columns: number][] = [
+  [2600, 4],
+  [1500, 3],
+  [760, 2],
+]
 
 /** Home's most played songs as a compact chart: ranked lines rather than a
  * song table, whose column headings and sort controls are tools for a list
- * you work through - this one is only read. Two columns of five, and a
- * third on a wide window, where two would only stretch each line further.
+ * you work through - this one is only read. Two columns of five, a third
+ * on a wide window and a fourth on an ultrawide, where fewer would only
+ * stretch each line further.
  * Clicking a line plays that song alone; the button by the heading plays
  * the ones shown. */
 export default {
@@ -106,7 +113,7 @@ export default {
     const measure = (width: number) => {
       // Zero is a list not laid out yet (jsdom, a hidden tab), not a narrow one.
       if (width <= 0) return
-      this.columns = width >= THREE_COLUMNS_FROM ? 3 : width >= TWO_COLUMNS_FROM ? 2 : 1
+      this.columns = COLUMNS_FROM.find(([minWidth]) => width >= minWidth)?.[1] ?? 1
     }
     measure(list.clientWidth)
     if (typeof ResizeObserver === 'undefined') return

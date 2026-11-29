@@ -204,7 +204,7 @@ connect's side and the renderer gets the batch it asked for.
   weights its blend (half as likely per 30 days unplayed, 0.25 without a
   date): Alchemy takes no weight per song, so the weight picks the seeds
   instead.
-  Five rather than all fifteen: a blend of everything averages into the
+  Five rather than the whole pool: a blend of everything averages into the
   middle of the library. Deliberately not AudioMuse's `sonic_fingerprint`,
   which reads listening history from the media server and wants the user's
   media-server password in the request.
