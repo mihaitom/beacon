@@ -39,9 +39,9 @@ import type { AppEvents } from '@/types/events'
 import packageJson from '../../../../package.json'
 
 /** The reload hint for a web tab running an older build than the one
- * deployed (services/buildCheck.ts). Its own card rather than a toast: it
- * stays until answered, and it should not be the thing a later error toast
- * pushes out of the stack. */
+ * deployed (services/buildCheck.ts). Lives at the foot of toast.vue's stack
+ * but is not one of its toasts: it stays until answered, and a burst of
+ * later toasts must not push it out of the stack. */
 export default defineComponent({
   name: 'UpdateNotice',
   data() {
@@ -85,15 +85,8 @@ export default defineComponent({
   initial-value: 0deg;
 }
 
-/* Top centre: the toasts own the bottom, and this one must not end up
- * stacked under them. */
+/* Placed by toast.vue, at the foot of its stack. */
 .update-notice {
-  position: fixed;
-  top: calc(env(safe-area-inset-top) + 16px);
-  left: 50%;
-  z-index: 10000;
-  width: min(440px, calc(100vw - 32px));
-  transform: translateX(-50%);
   padding: 1px;
   border-radius: 15px;
   /* The border: a slowly turning band of light in the theme's own colours,
@@ -118,8 +111,11 @@ export default defineComponent({
   }
 }
 
+/* The stack is a toast's width - too narrow for the buttons beside the
+ * text, so they get a row of their own. */
 .update-notice-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.875rem;
   padding: 0.875rem 0.875rem 0.875rem 1rem;
@@ -199,10 +195,12 @@ export default defineComponent({
 }
 
 .update-notice-actions {
-  flex: none;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.25rem;
+  width: 100%;
+  margin-top: -0.25rem;
 }
 
 .update-notice-later,
@@ -263,18 +261,6 @@ export default defineComponent({
   }
 }
 
-/* A phone has no room for the buttons beside the text. */
-@media (max-width: 480px) {
-  .update-notice-card {
-    flex-wrap: wrap;
-  }
-
-  .update-notice-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-}
-
 .update-notice-enter-active {
   transition:
     opacity 0.3s ease,
@@ -289,12 +275,12 @@ export default defineComponent({
 
 .update-notice-enter-from {
   opacity: 0;
-  transform: translate(-50%, -24px) scale(0.96);
+  transform: translateY(16px) scale(0.96);
 }
 
 .update-notice-leave-to {
   opacity: 0;
-  transform: translate(-50%, -12px) scale(0.98);
+  transform: translateY(8px) scale(0.98);
 }
 
 @media (prefers-reduced-motion: reduce) {

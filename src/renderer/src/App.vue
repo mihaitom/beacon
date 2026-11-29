@@ -1,7 +1,6 @@
 <template>
   <component :is="layout" />
   <toast-snackbar />
-  <update-notice />
   <release-notes />
   <keyboard-shortcuts-dialog />
   <artwork-lightbox />
@@ -14,7 +13,6 @@ import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import MobileLayout from '@/layouts/MobileLayout.vue'
 import ToastSnackbar from '@/components/toast.vue'
-import UpdateNotice from '@/components/UpdateNotice.vue'
 import ReleaseNotes from '@/components/releaseNotes.vue'
 import KeyboardShortcutsDialog from '@/components/KeyboardShortcutsDialog.vue'
 import ArtworkLightbox from '@/components/library/ArtworkLightbox.vue'
@@ -44,7 +42,6 @@ export default {
   name: 'App',
   components: {
     ToastSnackbar,
-    UpdateNotice,
     ReleaseNotes,
     KeyboardShortcutsDialog,
     ArtworkLightbox,

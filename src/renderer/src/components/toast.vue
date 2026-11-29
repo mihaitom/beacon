@@ -1,31 +1,34 @@
 <template>
-  <transition-group name="toast-fade" tag="div" class="toast-stack">
-    <div
-      v-for="(toast, index) in toasts"
-      :key="toast.id"
-      class="toast"
-      :class="toast.level"
-      :style="{ zIndex: 9999 + index }"
-      @mouseenter="pauseDismiss(toast)"
-      @mouseleave="resumeDismiss(toast)"
-    >
-      <div class="toast-icon">
-        <v-icon size="16">{{ getIcon(toast.level) }}</v-icon>
-      </div>
-      <div class="toast-body">
-        <div class="toast-title">{{ toast.title }}</div>
-        <div class="toast-message">{{ toast.message }}</div>
-        <div v-if="toast.action" class="toast-actions">
-          <button class="toast-action" @click="runAction(toast)">
-            {{ toast.action.label }}
-          </button>
+  <div class="toast-stack">
+    <transition-group name="toast-fade" tag="div" class="toast-list">
+      <div
+        v-for="(toast, index) in toasts"
+        :key="toast.id"
+        class="toast"
+        :class="toast.level"
+        :style="{ zIndex: 9999 + index }"
+        @mouseenter="pauseDismiss(toast)"
+        @mouseleave="resumeDismiss(toast)"
+      >
+        <div class="toast-icon">
+          <v-icon size="16">{{ getIcon(toast.level) }}</v-icon>
         </div>
+        <div class="toast-body">
+          <div class="toast-title">{{ toast.title }}</div>
+          <div class="toast-message">{{ toast.message }}</div>
+          <div v-if="toast.action" class="toast-actions">
+            <button class="toast-action" @click="runAction(toast)">
+              {{ toast.action.label }}
+            </button>
+          </div>
+        </div>
+        <button class="toast-close" @click.stop="removeToast(toast.id)">
+          <v-icon size="14">mdi-close</v-icon>
+        </button>
       </div>
-      <button class="toast-close" @click.stop="removeToast(toast.id)">
-        <v-icon size="14">mdi-close</v-icon>
-      </button>
-    </div>
-  </transition-group>
+    </transition-group>
+    <update-notice />
+  </div>
 </template>
 
 <script lang="ts">
@@ -33,6 +36,7 @@ import { emitter } from '@/emitter'
 import type { ToastTuple } from '@/types/events'
 import type Toast from '@/types/toast'
 import { defineComponent } from 'vue'
+import UpdateNotice from './UpdateNotice.vue'
 
 type ToastInternal = Toast & {
   id: number
@@ -46,6 +50,7 @@ const DEFAULT_TIMEOUT_MS = 12000
 
 export default defineComponent({
   name: 'ToastSnackbar',
+  components: { UpdateNotice },
   data() {
     return {
       toasts: [] as ToastInternal[],
@@ -162,6 +167,19 @@ export default defineComponent({
   flex-direction: column;
   gap: 0.625rem;
   z-index: 9999;
+}
+
+/* Toasts sit above the update notice, so it keeps its place under them. */
+.toast-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+/* Otherwise an empty list still claims the stack's gap above the notice. */
+.toast-list:empty {
+  display: none;
 }
 
 .toast {
