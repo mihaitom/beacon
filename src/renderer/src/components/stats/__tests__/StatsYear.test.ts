@@ -63,31 +63,34 @@ describe('StatsYear year picker', () => {
   })
 })
 
-describe('StatsYear export upload', () => {
-  it('hands the picked file on', async () => {
+describe('StatsYear import button', () => {
+  it('opens the import dialog', async () => {
     const wrapper = mountYear({ canUpload: true, importStatus: { status: 'none' } })
-    const input = wrapper.find('input[type="file"]')
-    const file = new File(['zip'], 'export.zip', { type: 'application/zip' })
-    Object.defineProperty(input.element, 'files', { value: [file] })
-    await input.trigger('change')
-
-    expect(wrapper.emitted('upload-export')?.[0]).toEqual([file])
+    await wrapper.find('.stats-year__controls .v-btn').trigger('click')
+    expect(wrapper.findComponent({ name: 'StatsImportDialog' }).props('modelValue')).toBe(true)
   })
 
-  it('is not offered while an import runs, or where it may not be', () => {
-    const running = mountYear({
-      canUpload: true,
-      importStatus: { status: 'running', source: 'lastfm', fetched: 10 },
-    })
-    expect(running.find('input[type="file"]').exists()).toBe(false)
-    expect(mountYear({ canUpload: false }).find('input[type="file"]').exists()).toBe(false)
-  })
-
-  it('says so when the file was no export', () => {
+  it('shows the progress instead while an import runs', () => {
     const wrapper = mountYear({
       canUpload: true,
-      importStatus: { status: 'failed', source: 'listenbrainz', error: 'not_an_export' },
+      importStatus: { status: 'running', source: 'lastfm', fetched: 1200 },
     })
-    expect(wrapper.text()).toContain(i18n.global.t('stats.exportWrong'))
+    expect(wrapper.find('.stats-year__controls .v-btn').exists()).toBe(false)
+    expect(wrapper.find('.stats-year__progress').text()).toContain('Last.fm')
+  })
+
+  it('offers nothing where there is nothing to import from', () => {
+    const wrapper = mountYear({ canUpload: false, options: [] })
+    expect(wrapper.find('.stats-year__controls .v-btn').exists()).toBe(false)
+  })
+
+  it('passes what the dialog asks for on', async () => {
+    const wrapper = mountYear({ canUpload: true, importStatus: { status: 'none' } })
+    const dialog = wrapper.findComponent({ name: 'StatsImportDialog' })
+    const file = new File(['zip'], 'export.zip')
+    dialog.vm.$emit('upload-export', file)
+    dialog.vm.$emit('start-import', { source: 'lastfm', username: 'a' })
+    expect(wrapper.emitted('upload-export')?.[0]).toEqual([file])
+    expect(wrapper.emitted('start-import')?.[0]).toEqual([{ source: 'lastfm', username: 'a' }])
   })
 })

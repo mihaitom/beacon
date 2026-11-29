@@ -27,7 +27,7 @@ They come from an `.nsp` file in your library. Navidrome reads that file again a
 
 From Last.fm, Beacon reads the whole public history of the name set up in Settings by itself. A long one takes a while: Last.fm hands out 200 scrobbles at a time, so 100,000 take around a quarter of an hour. The Stats page shows how far it has got.
 
-From ListenBrainz, a name brings in only the past year. ListenBrainz asks apps not to read a whole history that way and offers an export instead: open the export page on ListenBrainz (the Stats page links to it), request an export, download the ZIP file once it is ready, and upload it under the listening year on the Stats page. A history ListenBrainz imported from Last.fm for you comes along in that export.
+From ListenBrainz, a name brings in only the past year. ListenBrainz asks apps not to read a whole history that way and offers an export instead: open the export page on ListenBrainz (the Stats page links to it), request an export, download the ZIP file once it is ready, and upload it with the Import button beside the listening year on the Stats page, which also fetches again by name. A history ListenBrainz imported from Last.fm for you comes along in that export.
 
 Whichever comes in last replaces the imported history, except for the plays Beacon recorded itself, which always stay. Fetching the past year again by ListenBrainz name only replaces that year and keeps everything older.
 

@@ -1192,6 +1192,22 @@ describe('StatsView export upload', () => {
     expect(year(wrapper).props('importStatus')).toMatchObject({ status: 'running' })
   })
 
+  it('says an export is on its way until connect has it', async () => {
+    let answer: (status: playHistory.PlayHistoryImportStatus) => void = () => {}
+    vi.mocked(playHistory.uploadListenbrainzExport).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    const wrapper = mountView([])
+    await flushPromises()
+
+    year(wrapper).vm.$emit('upload-export', new File(['zip'], 'export.zip'))
+    await flushPromises()
+    expect(year(wrapper).props('uploading')).toBe(true)
+    answer({ status: 'done', source: 'listenbrainz' })
+    await flushPromises()
+    expect(year(wrapper).props('uploading')).toBe(false)
+  })
+
   it('offers nothing while the import cannot be asked about', async () => {
     // A paired desktop whose server is away answers the status with an error.
     vi.mocked(playHistory.getImportStatus).mockRejectedValue(new Error('502'))

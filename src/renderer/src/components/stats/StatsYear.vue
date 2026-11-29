@@ -2,43 +2,38 @@
   <section class="stats-year__section">
     <div class="stats-year__head">
       <h2 class="section-title">{{ $t('stats.yearTitle') }}</h2>
-      <!-- Same flat pill as the charts' period, see base.css. -->
-      <div v-if="hasOlderYears" class="library-filter">
-        <v-select
-          v-model="shownYear"
-          :items="yearChoices"
-          :aria-label="$t('stats.yearPicker')"
-          prepend-inner-icon="mdi-calendar-blank-outline"
-          density="compact"
-          variant="solo-filled"
+      <div class="stats-year__controls">
+        <span v-if="importing" class="text-body-small text-medium-emphasis stats-year__progress">
+          <v-progress-circular indeterminate size="16" width="2" color="primary" />
+          {{ runningText }}
+        </span>
+        <!-- Prominent until there is something imported, then out of the way. -->
+        <v-btn
+          v-else-if="importAvailable"
+          :variant="imported ? 'text' : 'tonal'"
+          :color="failed ? 'error' : 'primary'"
           rounded="pill"
-          flat
-          hide-details
-          class="stats-year__picker"
-        />
+          :prepend-icon="failed ? 'mdi-alert-circle-outline' : 'mdi-tray-arrow-down'"
+          @click="dialogOpen = true"
+        >
+          {{ $t(imported ? 'stats.importOpen' : 'stats.importOpenFirst') }}
+        </v-btn>
+        <!-- Same flat pill as the charts' period, see base.css. -->
+        <div v-if="hasOlderYears" class="library-filter">
+          <v-select
+            v-model="shownYear"
+            :items="yearChoices"
+            :aria-label="$t('stats.yearPicker')"
+            prepend-inner-icon="mdi-calendar-blank-outline"
+            density="compact"
+            variant="solo-filled"
+            rounded="pill"
+            flat
+            hide-details
+            class="stats-year__picker"
+          />
+        </div>
       </div>
-    </div>
-    <p v-if="importing" class="text-body-medium text-medium-emphasis stats-year__notice">
-      <v-progress-circular indeterminate size="16" width="2" color="primary" />
-      {{
-        $t('stats.importRunning', {
-          source: sourceName(importStatus?.source),
-          n: formatNumber(importStatus?.fetched ?? 0),
-        })
-      }}
-    </p>
-    <div v-else-if="importOffer && !imported" class="stats-year__notice">
-      <span class="text-body-medium text-medium-emphasis">{{ importOfferText }}</span>
-      <v-btn
-        v-for="option in options"
-        :key="option.source"
-        variant="tonal"
-        color="primary"
-        size="small"
-        @click="$emit('start-import', option)"
-      >
-        {{ sourceName(option.source) }}
-      </v-btn>
     </div>
 
     <p v-if="timestamps.length === 0" class="text-body-medium text-medium-emphasis">
@@ -107,50 +102,15 @@
       </div>
     </stats-tips>
 
-    <div v-if="importOffer && imported" class="stats-year__notice stats-year__notice--again">
-      <span class="text-body-small text-medium-emphasis">{{ importAgainText }}</span>
-      <v-btn
-        v-for="option in options"
-        :key="option.source"
-        variant="text"
-        color="primary"
-        size="small"
-        @click="$emit('start-import', option)"
-      >
-        {{ sourceName(option.source) }}
-      </v-btn>
-    </div>
-
-    <div v-if="canUpload && !importing" class="stats-year__notice stats-year__notice--export">
-      <span class="text-body-small text-medium-emphasis">{{ exportText }}</span>
-      <v-btn
-        variant="text"
-        color="primary"
-        size="small"
-        href="https://listenbrainz.org/settings/export/"
-        target="_blank"
-        rel="noopener noreferrer"
-        append-icon="mdi-open-in-new"
-      >
-        {{ $t('stats.exportOpen') }}
-      </v-btn>
-      <v-btn
-        variant="text"
-        color="primary"
-        size="small"
-        prepend-icon="mdi-upload"
-        @click="pickExport"
-      >
-        {{ $t('stats.exportUpload') }}
-      </v-btn>
-      <input
-        ref="exportFile"
-        type="file"
-        accept=".zip,application/zip"
-        class="stats-year__file"
-        @change="onExportPicked"
-      />
-    </div>
+    <stats-import-dialog
+      v-model="dialogOpen"
+      :import-status="importStatus"
+      :options="options"
+      :can-upload="canUpload"
+      :uploading="uploading"
+      @start-import="$emit('start-import', $event)"
+      @upload-export="$emit('upload-export', $event)"
+    />
   </section>
 </template>
 
@@ -167,6 +127,7 @@ import {
 } from '@/services/library/listeningYear'
 import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
+import StatsImportDialog from './StatsImportDialog.vue'
 import StatsTips from './StatsTips.vue'
 
 // Weeks that still fit on a phone; the rest are hidden by a container query.
@@ -183,7 +144,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
 
 export default {
   name: 'StatsYear',
-  components: { StatsTips },
+  components: { StatsImportDialog, StatsTips },
   props: {
     timestamps: { type: Array as PropType<number[]>, required: true },
     streak: { type: Object as PropType<{ current: number; longest: number }>, required: true },
@@ -198,6 +159,8 @@ export default {
     selectedDay: { type: Date as PropType<Date | null>, default: null },
     /** Whether a ListenBrainz export may be uploaded here. */
     canUpload: { type: Boolean, default: false },
+    /** An export on its way to connect, before the import itself starts. */
+    uploading: { type: Boolean, default: false },
   },
   emits: ['start-import', 'select-day', 'upload-export'],
   data() {
@@ -205,6 +168,7 @@ export default {
       axisHours: [0, 6, 12, 18],
       NARROW_WEEKS,
       shownYear: RECENT as YearChoice,
+      dialogOpen: false,
     }
   },
   computed: {
@@ -242,28 +206,20 @@ export default {
     importing(): boolean {
       return this.importStatus?.status === 'running'
     },
-    importOffer(): boolean {
-      return this.options.length > 0
-    },
     imported(): boolean {
       return this.importStatus?.status === 'done'
     },
-    importAgainText(): string {
-      return this.$t('stats.importAgain', { source: this.sourceName(this.importStatus?.source) })
+    failed(): boolean {
+      return this.importStatus?.status === 'failed'
     },
-    exportText(): string {
-      return this.importStatus?.error === 'not_an_export'
-        ? this.$t('stats.exportWrong')
-        : this.$t('stats.exportHint')
+    importAvailable(): boolean {
+      return this.options.length > 0 || this.canUpload
     },
-    importOfferText(): string {
-      if (this.importStatus?.status !== 'failed' || this.importStatus.error === 'not_an_export') {
-        return this.$t('stats.importChoose')
-      }
-      const source = this.sourceName(this.importStatus.source)
-      return this.importStatus.error === 'not_found'
-        ? this.$t('stats.importNotFound', { source })
-        : this.$t('stats.importFailed', { source })
+    runningText(): string {
+      return this.$t('stats.importRunning', {
+        source: this.sourceName(this.importStatus?.source),
+        n: this.formatNumber(this.importStatus?.fetched ?? 0),
+      })
     },
   },
   watch: {
@@ -273,16 +229,6 @@ export default {
     },
   },
   methods: {
-    pickExport(): void {
-      ;(this.$refs.exportFile as HTMLInputElement).click()
-    },
-    onExportPicked(event: Event): void {
-      const input = event.target as HTMLInputElement
-      const [file] = input.files ?? []
-      // Cleared, so the same file can be picked again after a failure.
-      input.value = ''
-      if (file) this.$emit('upload-export', file)
-    },
     sourceName(source: ImportSource | undefined): string {
       return source ? SOURCE_NAMES[source] : ''
     },
@@ -333,16 +279,17 @@ export default {
   min-width: 180px;
 }
 
-.stats-year__file {
-  display: none;
-}
-
-.stats-year__notice {
+.stats-year__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px 12px;
+}
+
+.stats-year__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* On the section: a container query cannot restyle its own container. */
@@ -512,10 +459,5 @@ export default {
   margin-top: 5px;
   white-space: nowrap;
   font-size: 0.74rem;
-}
-.stats-year__notice--again,
-.stats-year__notice--export {
-  margin-top: 10px;
-  margin-bottom: 0;
 }
 </style>

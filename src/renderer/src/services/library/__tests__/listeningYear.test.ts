@@ -91,6 +91,13 @@ describe('buildYear', () => {
     expect(days.find((day) => day?.count === 1)?.level).toBe(1)
   })
 
+  it('leaves a month without a name when only its last week is shown', () => {
+    // The 53 weeks up to 29 November 2026 begin on Monday 24 November 2025.
+    const [first, second] = buildYear([], new Date(2026, 10, 29), 53)
+    expect(first?.month).toBeNull()
+    expect(second?.month).toBe(11)
+  })
+
   it('labels only the week a month opens', () => {
     const year = buildYear([], sunday, 9)
     const months = year.map((week) => week.month).filter((month) => month !== null)

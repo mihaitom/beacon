@@ -106,6 +106,10 @@ function buildWeeks(
     result.push({ days, month: month === lastMonth ? null : month })
     lastMonth = month
   }
+  // A month the calendar shows only the last week or two of has no room
+  // for its name, which would run into the next one's.
+  const [opening, second, third] = result
+  if (opening && (second?.month != null || third?.month != null)) opening.month = null
   return result
 }
 

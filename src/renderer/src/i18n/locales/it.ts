@@ -1886,16 +1886,24 @@ export default {
     yearPicker: 'Anno',
     yearRecent: 'Ultimi 12 mesi',
     importRunning: 'Recupero della tua cronologia da {source}, {n} finora.',
-    importAgain: 'La tua cronologia viene da {source}. Recuperala di nuovo da:',
-    importChoose: 'Completa la tua cronologia da:',
-    importNotFound: '{source} non conosce questo profilo, oppure è privato. Riprova:',
-    importFailed: 'Impossibile raggiungere {source}. Riprova:',
-    exportHint:
-      'Tutta la tua cronologia di ListenBrainz: scarica lì la tua esportazione e caricala qui.',
-    exportOpen: 'Esporta su ListenBrainz',
-    exportUpload: 'Carica esportazione',
+    importOpen: 'Importa',
+    importOpenFirst: 'Importa la tua cronologia',
+    importTitle: 'Completa la tua cronologia di ascolti',
+    importIntro:
+      'Porta con te quello che hai ascoltato prima di Beacon. Quello che Beacon registra da solo resta sempre.',
+    importIntroDone:
+      'La tua cronologia viene da {source}. Una nuova importazione la sostituisce; quello che Beacon ha registrato da solo resta.',
+    importLastfmHint: 'Tutta la cronologia di «{name}»',
+    importListenbrainzHint: "L'ultimo anno di «{name}»",
+    importExportName: 'Esportazione ListenBrainz',
+    importExportHint: 'Tutta la cronologia, dal file ZIP che ListenBrainz crea per te.',
+    importFetch: 'Recupera',
+    importPickZip: 'Scegli ZIP',
+    importNotFound: '{source} non conosce questo profilo, oppure è privato.',
+    importFailed: '{source} non era raggiungibile.',
+    exportOpen: 'Richiedila su ListenBrainz',
     exportWrong:
-      "Non era un'esportazione di ListenBrainz. Usa il file ZIP della pagina di esportazione:",
+      "Non era un'esportazione di ListenBrainz. Usa il file ZIP della pagina di esportazione.",
     streakRecord:
       'giorno di fila, il tuo record: {record} | giorni di fila, il tuo record: {record}',
     less: 'Meno',

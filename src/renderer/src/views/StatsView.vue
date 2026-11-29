@@ -74,6 +74,7 @@
           :options="offeredImports"
           :selected-day="selectedDay"
           :can-upload="canUploadExport"
+          :uploading="uploadingExport"
           @start-import="beginImport"
           @upload-export="uploadExport"
           @select-day="selectedDay = $event"
@@ -272,6 +273,7 @@ export default {
       dayLoading: false,
       accounts: [] as string[],
       importStatus: null as PlayHistoryImportStatus | null,
+      uploadingExport: false,
       lastfmConfigured: false,
       moment: null as Moment | null,
       /** What the moment on screen will have made seen, once it has landed. */
@@ -863,12 +865,15 @@ export default {
       }
     },
     async uploadExport(file: File): Promise<void> {
+      this.uploadingExport = true
       try {
         this.importStatus = await uploadListenbrainzExport(file)
         if (this.importStatus.status === 'running') this.pollImport()
       } catch {
         // Refused (an import already running) or connect away: what is shown
         // stays, and the next poll or visit says how things stand.
+      } finally {
+        this.uploadingExport = false
       }
     },
     pollImport(): void {
