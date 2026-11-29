@@ -28,8 +28,6 @@
           {{ device.in_use_by_song }}
         </span>
       </span>
-      <v-progress-circular v-if="busy" indeterminate size="16" width="2" color="primary" />
-      <v-icon v-else-if="!blocked" icon="mdi-plus" size="18" class="available__add" />
     </button>
     <v-btn
       v-if="claimedByOther"
@@ -73,6 +71,19 @@
       :title="$t('connect.unpair', { name: device.name })"
       @click="askUnpair"
     />
+    <!-- Outside the row's button, so it is always the last thing in the row
+       - and every + in the list lines up, unpair button or not. A second
+       - way to click the same add, hidden from assistive tech: the row's
+       - button already says it. -->
+    <span
+      v-if="busy || !blocked"
+      class="available__end"
+      aria-hidden="true"
+      @click="!busy && $emit('add')"
+    >
+      <v-progress-circular v-if="busy" indeterminate size="16" width="2" color="primary" />
+      <v-icon v-else icon="mdi-plus" size="18" class="available__add" />
+    </span>
   </div>
 </template>
 
@@ -223,6 +234,14 @@ export default {
   text-overflow: ellipsis;
 }
 
+.available__end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-right: 8px;
+  cursor: pointer;
+}
+
 .available__add {
   color: rgb(var(--v-theme-primary));
   opacity: 0;
@@ -230,7 +249,7 @@ export default {
 }
 
 .available:hover .available__add,
-.available__main:focus-visible .available__add {
+.available__main:focus-visible ~ .available__end .available__add {
   opacity: 1;
 }
 

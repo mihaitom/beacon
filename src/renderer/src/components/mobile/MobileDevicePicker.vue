@@ -540,6 +540,11 @@ export default {
   font-size: 19px;
 }
 
+/* The main button's own end padding, now that the + sits after it. */
+.cast-sheet__available :deep(.available__end) {
+  margin-right: 12px;
+}
+
 .cast-sheet__available :deep(.available__add) {
   display: grid;
   place-items: center;
