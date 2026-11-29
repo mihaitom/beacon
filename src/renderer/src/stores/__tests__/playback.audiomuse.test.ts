@@ -183,7 +183,7 @@ describe('skips', () => {
     await playback.advanceOnSongEnd()
 
     expect(recentSkips()).toEqual([])
-    expect(playback.switchToIndex).toHaveBeenCalledWith(1, true)
+    expect(playback.switchToIndex).toHaveBeenCalledWith(1, false)
   })
 })
 

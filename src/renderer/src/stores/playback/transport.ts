@@ -104,8 +104,15 @@ export interface TransportActions {
 }
 
 /** Next song, shared by the Next button and a song ending on its own;
- * only the first of those can be a skip, see playNext(). */
-async function advanceToNext(this: PlaybackContext): Promise<void> {
+ * only the first of those can be a skip, see playNext().
+ *
+ * `preservePause` is for the Next button only (see switchToIndex()). A
+ * song that ended on its own was playing, even when isPlaying no longer
+ * says so: a cast queue connect ran to the end - the repeat-all wrap is
+ * the app's job - arrives as a status that already reads "not playing",
+ * and taking that for a pause stopped the speaker right after the wrap
+ * (#107). */
+async function advanceToNext(this: PlaybackContext, preservePause: boolean): Promise<void> {
   if (this.preview) {
     await this.previewNext()
     return
@@ -116,11 +123,7 @@ async function advanceToNext(this: PlaybackContext): Promise<void> {
     this.isPlaying = false
     return
   }
-  // preservePause: harmless from advanceOnSongEnd()'s natural-end call
-  // (wasPlaying is true right up to 'ended' firing, so this never
-  // triggers there) — matters for the PlayerBar's own Next button, see
-  // switchToIndex()'s comment.
-  await this.switchToIndex(index, true)
+  await this.switchToIndex(index, preservePause)
 }
 
 export const transportActions: TransportActions & ThisType<PlaybackContext> = {
@@ -414,7 +417,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     if (song && !this.preview && !this.radioStation && runtime.scrobbledSongId !== song.id) {
       noteSkipped(song.id)
     }
-    await advanceToNext.call(this)
+    await advanceToNext.call(this, true)
   },
 
   /** Called when a song finishes on its own (local <audio> 'ended', or
@@ -432,7 +435,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       }
       return
     }
-    await advanceToNext.call(this)
+    await advanceToNext.call(this, false)
   },
 
   async playPrevious(): Promise<void> {
