@@ -2,33 +2,27 @@
   <div @pointerover="show" @pointerleave="hide">
     <slot />
     <!-- One tooltip moved between its targets: a year of days would otherwise
-       - be 371 of them. -->
-    <v-tooltip
-      :model-value="target !== null"
-      :activator="target ?? undefined"
-      location="top"
-      :open-on-hover="false"
-      :transition="false"
-    >
-      {{ text }}
-    </v-tooltip>
+       - be 371 of them. Its state lives in a component of its own, as a
+       - change here would render the whole slot again on every move. -->
+    <stats-tip-bubble ref="bubble" />
   </div>
 </template>
 
 <script lang="ts">
+import StatsTipBubble from './StatsTipBubble.vue'
+
 export default {
   name: 'StatsTips',
-  data() {
-    return { target: null as HTMLElement | null, text: '' }
-  },
+  components: { StatsTipBubble },
   methods: {
+    bubble(): InstanceType<typeof StatsTipBubble> {
+      return this.$refs.bubble as InstanceType<typeof StatsTipBubble>
+    },
     show(event: PointerEvent): void {
-      const element = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]')
-      this.target = element
-      this.text = element?.dataset.tip ?? ''
+      this.bubble().show((event.target as HTMLElement).closest<HTMLElement>('[data-tip]'))
     },
     hide(): void {
-      this.target = null
+      this.bubble().show(null)
     },
   },
 }

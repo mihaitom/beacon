@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Playing a multi-disc album from Jellyfin queues the discs one after the other, instead of mixing their tracks together (reported by [@jolny](https://github.com/jolny), [#105](https://github.com/mihaitom/beacon/issues/105))
 - Milkdrop in Firefox and Safari no longer stays blurry after a busy moment or on a demanding preset: the picture works its way back to full sharpness while the graphics card keeps up
 - The calendar of the listening year no longer prints two month names over each other at its left edge
+- Pointing at the days of the listening year shows their tooltip and highlight right away instead of trailing behind the mouse
 
 ## [1.13.0] - 2026-11-27
 

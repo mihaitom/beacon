@@ -80,7 +80,7 @@ describe('StatsDay', () => {
     const wrapper = mountDay({ plays: [dayPlay('a'), dayPlay('b')] })
     const bar = wrapper.findAll('.stats-day__bar')[9]!
     await bar.trigger('pointerover')
-    const tips = wrapper.findComponent({ name: 'StatsTips' })
+    const tips = wrapper.findComponent({ name: 'StatsTipBubble' })
     expect((tips.vm as unknown as { text: string }).text).toMatch(/: 2$/)
   })
 

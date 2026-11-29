@@ -215,6 +215,21 @@ export default {
     importAvailable(): boolean {
       return this.options.length > 0 || this.canUpload
     },
+    // Built once per render, not per cell: a year is 371 of them.
+    monthFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, { month: 'short' })
+    },
+    hourFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' })
+    },
+    dayFormat(): Intl.DateTimeFormat {
+      return new Intl.DateTimeFormat(this.$i18n.locale, {
+        day: 'numeric',
+        month: 'short',
+        // Only an older year needs naming; the recent weeks speak for themselves.
+        year: this.shownYear === RECENT ? undefined : 'numeric',
+      })
+    },
     runningText(): string {
       return this.$t('stats.importRunning', {
         source: this.sourceName(this.importStatus?.source),
@@ -237,25 +252,16 @@ export default {
     },
     monthName(month: number | null): string {
       if (month === null) return ''
-      return new Intl.DateTimeFormat(this.$i18n.locale, { month: 'short' }).format(
-        new Date(2000, month, 1),
-      )
+      return this.monthFormat.format(new Date(2000, month, 1))
     },
     hourName(hour: number): string {
-      return new Intl.DateTimeFormat(this.$i18n.locale, { hour: 'numeric' }).format(
-        new Date(2000, 0, 1, hour),
-      )
+      return this.hourFormat.format(new Date(2000, 0, 1, hour))
     },
     isSelected(day: YearDay): boolean {
       return this.selectedDay?.getTime() === day.date.getTime()
     },
     dayTip(day: YearDay): string {
-      const date = new Intl.DateTimeFormat(this.$i18n.locale, {
-        day: 'numeric',
-        month: 'short',
-        // Only an older year needs naming; the recent weeks speak for themselves.
-        year: this.shownYear === RECENT ? undefined : 'numeric',
-      }).format(day.date)
+      const date = this.dayFormat.format(day.date)
       return day.count
         ? this.$t('stats.dayTip', { date, n: this.formatNumber(day.count) }, day.count)
         : this.$t('stats.dayNothing', { date })
