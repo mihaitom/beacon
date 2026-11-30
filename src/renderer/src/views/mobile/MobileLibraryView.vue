@@ -4,18 +4,20 @@
       <h1 class="page-title mobile-header__title">
         {{ favoritesOnly ? $t('nav.favorites') : $t('nav.library') }}
       </h1>
-      <v-btn
-        v-if="libraryFolders.choosable"
-        variant="tonal"
-        size="small"
-        prepend-icon="mdi-bookshelf"
-        class="mobile-library__folders"
-        :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
-        @click="openLibraryMenu"
-      >
-        {{ libraryFolders.label }}
-      </v-btn>
-      <library-folder-menu v-if="libraryFolders.choosable" ref="libraryMenu" />
+      <library-folder-menu v-if="libraryFolders.choosable" location="bottom end">
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            v-bind="menuProps"
+            variant="tonal"
+            size="small"
+            prepend-icon="mdi-bookshelf"
+            class="mobile-library__folders"
+            :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
+          >
+            {{ libraryFolders.label }}
+          </v-btn>
+        </template>
+      </library-folder-menu>
     </div>
 
     <!-- One list at a time rather than two stacked sections: a phone has
@@ -551,9 +553,6 @@ export default {
     if (this.favoritesOnly) this.rememberPlace()
   },
   methods: {
-    openLibraryMenu(event: MouseEvent | KeyboardEvent) {
-      ;(this.$refs.libraryMenu as InstanceType<typeof LibraryFolderMenu>).open(event)
-    },
     /** The half and the heart from the address - where rememberPlace()
      * left them, or a link (the old favourites one) put them. Optional: the
      * view is usable mounted without a router at all, as its tests do. */

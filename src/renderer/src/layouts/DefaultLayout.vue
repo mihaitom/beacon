@@ -29,17 +29,25 @@
       </div>
       <v-divider class="beacon-rail__divider" />
 
-      <!-- Above the places it narrows, and only with something to choose. -->
+      <!-- Above the places it narrows, and only with something to choose.
+         - A field rather than another destination: filled, with the
+         - up-and-down mark of a select at its end, and its menu drops from
+         - it (beside it in the collapsed rail). -->
       <template v-if="libraryFolders.choosable">
         <v-list density="compact" nav>
-          <v-list-item
-            prepend-icon="mdi-bookshelf"
-            :title="libraryFolders.label"
-            :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
-            @click="openLibraryMenu"
-          />
+          <library-folder-menu :location="sidebarCollapsed ? 'end' : 'bottom start'">
+            <template #activator="{ props: menuProps }">
+              <v-list-item
+                v-bind="menuProps"
+                prepend-icon="mdi-bookshelf"
+                :title="libraryFolders.label"
+                :append-icon="sidebarCollapsed ? undefined : 'mdi-unfold-more-horizontal'"
+                :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
+                class="beacon-rail__libraries"
+              />
+            </template>
+          </library-folder-menu>
         </v-list>
-        <library-folder-menu ref="libraryMenu" />
         <v-divider class="beacon-rail__divider" />
       </template>
 
@@ -274,9 +282,6 @@ export default {
     window.clearTimeout(queueSlideTimer)
   },
   methods: {
-    openLibraryMenu(event: MouseEvent | KeyboardEvent) {
-      ;(this.$refs.libraryMenu as InstanceType<typeof LibraryFolderMenu>).open(event)
-    },
     holdSlideTransitions() {
       this.queueDrawerSliding = true
       window.clearTimeout(queueSlideTimer)
@@ -367,6 +372,15 @@ export default {
  * out of the rail. */
 .beacon-rail :deep(.v-list-item__overlay) {
   opacity: 0 !important;
+}
+
+/* The library picker is a field, not a route: a faint fill of its own. */
+.beacon-rail .beacon-rail__libraries {
+  background: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 5%, transparent);
+}
+
+.beacon-rail .beacon-rail__libraries :deep(.v-list-item__append .v-icon) {
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 .beacon-rail :deep(.v-list-item) {

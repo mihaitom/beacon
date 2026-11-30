@@ -16,14 +16,18 @@ vi.mock('@/services/connect/accountSettings', () => ({
 
 const vuetify = createVuetify({ components, directives })
 
+/** Opened the way it is in the app: from the button it hangs off. */
 async function openMenu(): Promise<void> {
   const wrapper = mount(LibraryFolderMenu, {
     attachTo: document.body,
     global: { plugins: [vuetify, i18n] },
+    slots: {
+      activator: `<template #activator="{ props }">
+        <button class="picker" v-bind="props">Libraries</button>
+      </template>`,
+    },
   })
-  ;(wrapper.vm as unknown as { open: (event: MouseEvent) => void }).open(
-    new MouseEvent('click', { clientX: 10, clientY: 10 }),
-  )
+  await wrapper.find('.picker').trigger('click')
   await flushPromises()
 }
 

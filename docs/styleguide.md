@@ -392,6 +392,14 @@ The split that keeps getting redrawn by hand is Add to queue vs. Add to
 playlist. They sound alike and belong in different sections: the queue is
 undone by playing something else, a playlist is not.
 
+A menu that a control opens is not a context menu, even with the same
+section heading inside: it drops from the control (`v-menu` with an
+activator, as `LibraryFilterMenu.vue` and `LibraryFolderMenu.vue` do), not
+from the pointer. Opened where the pointer happened to be, the sidebar's
+library picker read as a right-click menu. In the nav rail such a control
+is a filled field with the select's up-and-down mark at its end, so it does
+not pass for one more place to go.
+
 ## The artwork backdrop
 
 Beacon's one hero effect: the artwork of whatever the surface is about,
