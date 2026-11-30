@@ -1,0 +1,25 @@
+name: Publish Docker dev (Manual)
+
+# Builds the Docker image from the current tip of `development` and pushes it
+# to GHCR as `:dev` - the rolling test image. Manual only. Release images
+# (version + `:latest`) come from publish-docker.yml / _publish-docker.yml and
+# are never touched from here.
+#
+# Builds amd64 and arm64, like the release image, so a device pulling `:dev`
+# gets a working image whichever architecture it is. For a cheaper
+# amd64-only dev build, drop the arm64 leg from the matrix in
+# _publish-docker.yml.
+
+on: workflow_dispatch
+
+jobs:
+    publish-docker-dev:
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/_publish-docker.yml
+        with:
+            dev: true
+            # Whatever branch the dispatch was started from, the dev image is
+            # always built from `development`.
+            ref: development
