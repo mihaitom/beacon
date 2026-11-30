@@ -1856,6 +1856,64 @@ def test_get_album_list2_merges_a_page_across_sections_by_name(client, plex_sess
     assert {c[2]["X-Plex-Container-Size"] for c in _listings(calls)} == {"5"}
 
 
+# Plex's own order can disagree with the merge's key: section 5 lists
+# "Zebra" before "Apple", which the key puts first.
+_OWN_ORDER = {
+    "5": {"9": _items("a", "Zebra", "Apple", "Mango"), "10": _items("s", "Zulu", "Alpha")},
+    "7": {"9": _items("b", "Kiwi", "Lime"), "10": _items("t", "Kilo", "Lima")},
+}
+
+
+def test_paging_the_album_list_across_sections_loses_nothing(client, plex_session, monkeypatch):
+    """Paged through one album at a time, every album turns up once - the
+    whole catalogue loads this way. A merge that re-sorted the union by a
+    key of its own moved the page boundaries whenever Plex's order differed
+    from that key, and on a live two-library server lost 146 albums."""
+    fake_client, _ = _library_px_client(_OWN_ORDER)
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    seen = []
+    for offset in range(5):
+        r = client.get(f"/rest/getAlbumList2.view?type=alphabeticalByName&size=1&offset={offset}")
+        seen += [album["id"] for album in _ok(r)["albumList2"]["album"]]
+
+    assert sorted(seen) == ["a0", "a1", "a2", "b0", "b1"]
+
+
+def test_paging_a_search_across_sections_loses_nothing(client, plex_session, monkeypatch):
+    fake_client, _ = _library_px_client(_OWN_ORDER)
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    seen = []
+    for offset in range(4):
+        r = client.get(
+            f"/rest/search3.view?query=o&songCount=1&songOffset={offset}&albumCount=0&artistCount=0"
+        )
+        seen += [song["id"] for song in _ok(r)["searchResult3"]["song"]]
+
+    assert sorted(seen) == ["s0", "s1", "t0", "t1"]
+
+
+def test_paging_across_sections_asks_each_only_for_what_it_has_not_sent(
+    client, plex_session, monkeypatch
+):
+    """Read from the top for every page, a catalogue loaded page by page
+    cost the square of its length: 31 s instead of 3 s live."""
+    fake_client, calls = _library_px_client(_OWN_ORDER)
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    for offset in range(0, 6, 2):
+        client.get(f"/rest/getAlbumList2.view?type=alphabeticalByName&size=2&offset={offset}")
+
+    asked = sorted(
+        (c[1].split("/")[-2], c[2]["X-Plex-Container-Start"], c[2]["X-Plex-Container-Size"])
+        for c in _listings(calls)
+    )
+    # Each section is asked for its next albums only, and not at all once
+    # it has run out - the third page is made from what is already there.
+    assert asked == [("5", "0", "2"), ("5", "2", "2"), ("7", "0", "2"), ("7", "2", "2")]
+
+
 def test_get_album_list2_merges_newest_first_across_sections(client, plex_session, monkeypatch):
     fake_client, calls = _library_px_client(
         {

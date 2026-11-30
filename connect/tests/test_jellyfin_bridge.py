@@ -1937,6 +1937,29 @@ def test_two_folders_merge_the_album_list_in_sort_order(client, jellyfin_session
     assert all((p["StartIndex"], p["Limit"]) == ("0", "5") for p in listing)
 
 
+def test_paging_the_album_list_across_folders_loses_nothing(client, jellyfin_session, monkeypatch):
+    """Jellyfin's own sort order can disagree with the merge's key (here
+    lib1 lists "z" before "a"); paged one album at a time, every album still
+    turns up exactly once."""
+    fake, _ = _library_client(
+        {
+            ("/Items", "lib1"): _albums("z", "a", "m"),
+            ("/Items", "lib2"): _albums("k", "l"),
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    seen = []
+    for offset in range(5):
+        r = client.get(
+            "/rest/getAlbumList2.view?type=alphabeticalByName&size=1"
+            f"&offset={offset}&musicFolderId=lib1&musicFolderId=lib2"
+        )
+        seen += [a["id"] for a in r.json()["subsonic-response"]["albumList2"]["album"]]
+
+    assert sorted(seen) == ["a", "k", "l", "m", "z"]
+
+
 def test_two_folders_merge_newest_first(client, jellyfin_session, monkeypatch):
     def dated(name: str, date: str) -> dict:
         return {"Id": name, "Name": name, "DateCreated": date}

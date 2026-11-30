@@ -1,9 +1,9 @@
 # Plan: multiple libraries (#108)
 
 Status: steps 1 to 7 built 2026-11-30 on `feature/multi-library`.
-Navidrome and Jellyfin tried against real two-library servers; Plex only
-against its docs and source - see "Still to check live" below. Code: `stores/libraryFolders.ts`,
-the membership map and `visible*` getters in `stores/library.ts`,
+Navidrome, Jellyfin and Plex tried against real two-library servers -
+see "Still to check live" below for what that found and what is left.
+Code: `stores/libraryFolders.ts`, the membership map and `visible*` getters in `stores/library.ts`,
 `songsInScope()` in `stores/playback/shared.ts`,
 `components/library/LibraryFolderMenu.vue`.
 Navidrome, Jellyfin and Plex in one go.
@@ -223,11 +223,18 @@ server with two music libraries):
   takes about 5 s (all 12,409 album ids), cached afterwards. Not checked:
   the 10.9 server, grouped views, and `Filters=IsFavorite` on artists (no
   favourite artist on the test account).
-- Plex: `/library/sections` lists only what a shared user may see;
-  `titleSort` sorting matches the casefolded merge; `/all` returns
-  `totalSize`; `title=` plus `sort=titleSort` behaves like without the
-  sort; several section refreshes in a row are all accepted; every scan
-  activity carries `Context.librarySectionID`.
+- Plex: checked live 2026-11-30 against a two-section server (12,830
+  and 4 albums). Sections, artists, Home lists, search, favourites, the
+  bulk song load, party enforcement and error 70 all as designed. Found
+  there: merging sorted lists by re-sorting the union moved the page
+  boundaries wherever Plex's own order differs from the merge key, and
+  the unscoped album catalogue lost 146 albums; the sections' lists are
+  now zipped in their own order instead (Jellyfin's merge too). Paging
+  that merge read every section from the top for every page - 31 s for
+  the whole catalogue against 2.7 s for one section - so what each
+  section already sent is kept for a minute and only the rest is asked
+  for (`media/bridge.py`'s `listing_prefix`): 2.9 s now. Not checked: a
+  shared (non-owner) user, scans of several sections.
 - Remind the user to back up the AudioMuse database before these tests.
 
 ### Library badge

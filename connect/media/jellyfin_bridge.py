@@ -27,6 +27,7 @@ safety net, not the primary mechanism.
 """
 
 import asyncio
+import heapq
 import logging
 import random
 import time
@@ -607,10 +608,20 @@ async def get_album_list2(params: dict, media: JellyfinClient) -> dict:
     else:
         # The first offset+size of every library holds the merged page,
         # whichever library its albums come from.
-        found = await _per_folder(folders, lambda f: page(0, offset + size, ParentId=f))
+        found = await _per_folder(
+            folders,
+            lambda f: bridge.listing_prefix(
+                (id(media), f, sort_type),
+                offset + size,
+                lambda start, limit: page(start, limit, ParentId=f),
+            ),
+        )
+        # Zipped, each library kept in Jellyfin's own order rather than
+        # re-sorted by the key, so consecutive pages join up even where
+        # Jellyfin's order and the key disagree (see plex_bridge._merged).
         key, descending = _ALBUM_MERGE_KEYS[sort_type]
-        merged = sorted((i for items in found for i in items), key=key, reverse=descending)
-        items = merged[offset : offset + size]
+        merged = heapq.merge(*found, key=key, reverse=descending)
+        items = list(merged)[offset : offset + size]
     return {"albumList2": {"album": _map_all(_map_album, items)}}
 
 

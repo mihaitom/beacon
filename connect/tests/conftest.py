@@ -178,6 +178,22 @@ def _clear_sonos_device_cache():
 
 
 @pytest.fixture(autouse=True)
+def _clear_library_listing_caches():
+    """The bridges keep what each library's listing already sent (see
+    media/bridge.py's listing_prefix()) and the party what its allowed
+    libraries hold; one test's fake server must not answer the next one's
+    pages."""
+    from core.party_library import forget_allowed
+    from media.bridge import forget_listings
+
+    forget_listings()
+    forget_allowed()
+    yield
+    forget_listings()
+    forget_allowed()
+
+
+@pytest.fixture(autouse=True)
 def _isolated_client_ids(monkeypatch, tmp_path):
     """media/client_id.py caches the Jellyfin/Plex ids process-wide and saves
     them to disk — point both at this test's own directory so no test writes

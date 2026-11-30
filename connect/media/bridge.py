@@ -9,6 +9,7 @@ URLs, its calls, its field mapping.
 """
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -35,6 +36,39 @@ def folder_ids(params) -> list[str]:
         value = params.get("musicFolderId")
         values = value if isinstance(value, list) else [value] if value else []
     return [str(value) for value in values if str(value)]
+
+
+# A listing merged from several libraries is paged by asking each library
+# for everything up to the end of the page. Read from the top every time,
+# a whole catalogue loaded page by page cost the square of its length - 31 s
+# instead of 3 s for two Plex libraries of 12,834 albums - so what each
+# library already sent is kept for a short while and only the rest is asked
+# for. Short, because a scan in between can shift a listing.
+_PREFIX_TTL_SECONDS = 60.0
+_prefixes: dict[tuple, tuple[float, list, bool]] = {}
+
+
+async def listing_prefix(
+    key: tuple, count: int, fetch: Callable[[int, int], Awaitable[list]]
+) -> list:
+    """The first `count` items of one library's listing. `key` names the
+    listing (client, library, sort); `fetch(start, limit)` reads a slice."""
+    now = time.monotonic()
+    for stale in [k for k, (at, _, _) in _prefixes.items() if now - at > _PREFIX_TTL_SECONDS]:
+        del _prefixes[stale]
+    started, items, complete = _prefixes.get(key, (now, [], False))
+    if len(items) < count and not complete:
+        wanted = count - len(items)
+        more = await fetch(len(items), wanted)
+        items = items + more
+        complete = len(more) < wanted
+        _prefixes[key] = (started, items, complete)
+    return items[:count]
+
+
+def forget_listings() -> None:
+    """For tests, and after anything that changes what a listing holds."""
+    _prefixes.clear()
 
 
 def quote_id(value: str) -> str:

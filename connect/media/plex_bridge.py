@@ -51,6 +51,7 @@ needed (three rounds: wrong endpoint version, DNS, then TLS).
 """
 
 import asyncio
+import heapq
 import logging
 import random
 from collections.abc import Awaitable, Callable
@@ -415,9 +416,14 @@ _MERGE_ORDER: dict[str, tuple[Callable[[dict], Any], bool]] = {
 
 
 def _merged(per_section: list[list[dict]], sort: str) -> list[dict]:
+    """The sections' lists zipped together, each kept in Plex's own order.
+    Not re-sorted: Plex's order is not quite the key's (it files some names
+    by rules of its own), and a re-sort then moved the page boundaries from
+    one page to the next - 146 albums of a live two-library server never
+    turned up. Zipped, the first n of the result depend only on the first n
+    of each section, so consecutive pages always join up."""
     key, descending = _MERGE_ORDER[sort]
-    flat = [item for items in per_section for item in items]
-    return sorted(flat, key=key, reverse=descending)
+    return list(heapq.merge(*per_section, key=key, reverse=descending))
 
 
 async def get_music_folders(_params: dict, media: PlexClient) -> dict:
@@ -456,7 +462,14 @@ async def get_album_list2(params: dict, media: PlexClient) -> dict:
         # Where the page starts in the merged order is only known once every
         # section has said what comes before it, so each one is asked for
         # everything up to the end of the page.
-        per_section = await _per_section(sections, lambda section: fetch(section, 0, offset + size))
+        per_section = await _per_section(
+            sections,
+            lambda section: bridge.listing_prefix(
+                (id(media), section, sort),
+                offset + size,
+                lambda start, count: fetch(section, start, count),
+            ),
+        )
         items = _merged(per_section, sort)[offset : offset + size]
     return {"albumList2": {"album": _map_all(_map_album, items)}}
 
