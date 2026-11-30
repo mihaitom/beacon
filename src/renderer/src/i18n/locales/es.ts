@@ -586,6 +586,7 @@ export default {
     serverSaveFailed: 'No se pudo guardar la cola en el servidor.',
   },
   party: {
+    libraries: 'Bibliotecas para invitados',
     copied: 'Copiado',
     copyLink: 'Copiar enlace',
     title: 'Modo fiesta',

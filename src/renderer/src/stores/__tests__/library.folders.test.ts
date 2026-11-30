@@ -222,6 +222,36 @@ describe('asking the server', () => {
     expect(library.folderMembership.map((entry) => entry.id)).toEqual(['1', '2', '4'])
   })
 
+  it('reloads the catalogue when the libraries this user may see changed', async () => {
+    const library = useLibraryStore()
+    let folders = [{ id: '1', name: 'Official' }]
+    stubClient({ getMusicFolders: vi.fn(async () => folders) })
+    const reload = vi.spyOn(library, 'reloadAfterScan').mockResolvedValue()
+
+    await library.fetchMusicFolders()
+    await library.fetchMusicFolders()
+    expect(reload).not.toHaveBeenCalled() // the first start, then the same libraries
+
+    folders = [...folders, { id: '2', name: 'Live' }]
+    await library.fetchMusicFolders()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take a failed or unknown library list for a change', async () => {
+    const library = useLibraryStore()
+    const getMusicFolders = vi.fn().mockResolvedValue([{ id: '1', name: 'Official' }])
+    stubClient({ getMusicFolders })
+    const reload = vi.spyOn(library, 'reloadAfterScan').mockResolvedValue()
+    await library.fetchMusicFolders()
+
+    getMusicFolders.mockResolvedValue([])
+    await library.fetchMusicFolders()
+    getMusicFolders.mockResolvedValue([{ id: '1', name: 'Official' }])
+    await library.fetchMusicFolders()
+
+    expect(reload).not.toHaveBeenCalled()
+  })
+
   it('narrows the server-sorted Home lists and the favourites to the selection', async () => {
     twoLibraries(['2'])
     const client = stubClient({})

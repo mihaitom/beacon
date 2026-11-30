@@ -378,6 +378,24 @@ async function withRetry<T>(fetcher: () => Promise<T>, attempts = 3, delayMs = 2
  * a no-op visually unless something actually changed since. Falls back to a
  * plain withLoading()-wrapped fetch (drives the caller's usual loading
  * spinner/skeleton) when there's no cache yet. */
+const SEEN_FOLDERS_KEY = 'beacon.library-folders-seen'
+
+/** Whether the server lists other libraries than at the last start, and
+ * remembers the new list. An empty list says nothing - the server does not
+ * know the call, or it failed - so it neither counts nor is kept. */
+function foldersChangedSinceLastStart(ids: string[]): boolean {
+  if (!ids.length) return false
+  const now = [...ids].sort().join(',')
+  try {
+    const key = accountScopedKey(SEEN_FOLDERS_KEY)
+    const before = localStorage.getItem(key)
+    localStorage.setItem(key, now)
+    return before !== null && before !== now
+  } catch {
+    return false
+  }
+}
+
 /** One library's albums and artists, for the membership map. */
 async function fetchMembership(client: SubsonicClient, folder: string): Promise<FolderMembership> {
   const [albums, artists] = await Promise.all([
@@ -580,6 +598,20 @@ export const useLibraryStore = defineStore('library', {
       const inScope = this.artistInScope
       return inScope ? state.artists.filter((artist) => inScope(artist.id)) : state.artists
     },
+    /** For party guests: only albums in the given libraries, and strictly -
+     * an album no library claims is not let through, nor is anything while
+     * the map is missing. Null with every library open. */
+    albumInFolders(state): (folders: string[]) => ((albumId: string) => boolean) | null {
+      return (folders) => {
+        if (!folders.length) return null
+        const wanted = new Set(folders)
+        const allowed = new Set<string>()
+        for (const entry of state.folderMembership) {
+          if (wanted.has(entry.id)) for (const id of entry.albumIds) allowed.add(id)
+        }
+        return (albumId) => allowed.has(albumId)
+      }
+    },
     /** An artist's own albums, narrowed to the selected libraries - or all
      * of them when none is in there, which is how a page opened from
      * somewhere unfiltered (a playlist, the queue) stays useful. */
@@ -739,6 +771,12 @@ export const useLibraryStore = defineStore('library', {
     async fetchMusicFolders(): Promise<void> {
       const folders = useLibraryFoldersStore()
       folders.setFolders(await this.client().getMusicFolders())
+      // A library shared with or taken from this user since the last start
+      // changes the catalogue itself: what was taken would otherwise stay
+      // listed, and unplayable, until the next refresh.
+      if (foldersChangedSinceLastStart(folders.folders.map((folder) => folder.id))) {
+        await this.reloadAfterScan()
+      }
       if (folders.choosable) await this.fetchFolderMembership()
       else this.folderMembership = []
     },

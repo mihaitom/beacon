@@ -137,6 +137,7 @@ class EnableRequest(BaseModel):
     max_pending_per_guest: int = 3
     skip_ratio: float = 0.5
     listen_kbps: int = 0
+    library_folders: list[str] = []
     tab_id: str = ""
 
 
@@ -156,11 +157,28 @@ class SettingsRequest(BaseModel):
     max_pending_per_guest: int
     skip_ratio: float
     listen_kbps: int = 0
+    library_folders: list[str] = []
 
 
-def _apply_settings(max_pending: int, skip_ratio: float, listen_kbps: int) -> None:
+# A media server's library ids are short; a server with more libraries than
+# this is not one anybody runs at home.
+_MAX_LIBRARY_FOLDERS = 50
+_MAX_FOLDER_ID_LENGTH = 64
+
+
+def _apply_settings(
+    max_pending: int, skip_ratio: float, listen_kbps: int, library_folders: list[str]
+) -> None:
     if not listen_kbps_allowed(listen_kbps):
         raise HTTPException(status_code=422, detail="Unsupported listen-along bitrate")
+    if len(library_folders) > _MAX_LIBRARY_FOLDERS or any(
+        not folder or len(folder) > _MAX_FOLDER_ID_LENGTH for folder in library_folders
+    ):
+        raise HTTPException(status_code=422, detail="Unsupported library selection")
+    folders = list(dict.fromkeys(library_folders))
+    if folders != party.settings.library_folders:
+        party.settings.library_folders = folders
+        party_library.forget_allowed()
     party.settings.max_pending_per_guest = min(max(max_pending, 1), 50)
     party.settings.skip_ratio = min(max(skip_ratio, 0.0), 1.0)
     if listen_kbps != party.settings.listen_kbps:
@@ -181,6 +199,7 @@ def _host_status() -> dict:
         "max_pending_per_guest": party.settings.max_pending_per_guest,
         "skip_ratio": party.settings.skip_ratio,
         "listen_kbps": party.settings.listen_kbps,
+        "library_folders": party.settings.library_folders,
         "listeners": party.listeners if party.enabled else 0,
         "host_tab": party.host_tab if party.enabled else None,
     }
@@ -193,7 +212,7 @@ async def enable_party(req: EnableRequest):
         raise HTTPException(status_code=422, detail="Unsupported listen-along bitrate")
     token = party.enable(req.duration_hours)
     party.host_tab = tab_id
-    _apply_settings(req.max_pending_per_guest, req.skip_ratio, req.listen_kbps)
+    _apply_settings(req.max_pending_per_guest, req.skip_ratio, req.listen_kbps, req.library_folders)
     await party.broadcast()
     return {"token": token, **_host_status()}
 
@@ -238,7 +257,7 @@ async def party_status():
 
 @host_router.post("/settings")
 async def update_settings(req: SettingsRequest):
-    _apply_settings(req.max_pending_per_guest, req.skip_ratio, req.listen_kbps)
+    _apply_settings(req.max_pending_per_guest, req.skip_ratio, req.listen_kbps, req.library_folders)
     await party.broadcast()
     return _host_status()
 
@@ -457,7 +476,10 @@ async def _library(query: str, params: dict, from_server) -> dict:
     otherwise (see core/party_library.py)."""
     session = party.host_cast()
     if session is None:
-        return await relay_query(query, params)
+        # The window answers out of its own catalogue, narrowed to what
+        # guests may use - always sent, since an empty list means all
+        # libraries there, not the host's own choice.
+        return await relay_query(query, {**params, "folders": party.settings.library_folders})
     try:
         result = await from_server(session.media)
     except Exception as e:
@@ -481,7 +503,11 @@ async def search_songs(
         "songs-request",
         params,
         lambda media: party_library.search_songs(
-            media, params["search"], params["offset"], params["limit"]
+            media,
+            params["search"],
+            params["offset"],
+            params["limit"],
+            party.settings.library_folders,
         ),
     )
     return {
@@ -500,7 +526,11 @@ async def search_albums(
         "albums-request",
         params,
         lambda media: party_library.search_albums(
-            media, params["search"], params["offset"], params["limit"]
+            media,
+            params["search"],
+            params["offset"],
+            params["limit"],
+            party.settings.library_folders,
         ),
     )
     return {
@@ -516,7 +546,7 @@ async def get_album(album_id: str, guest: Guest = Depends(require_guest)):
     result = await _library(
         "album-request",
         {"albumId": album_id},
-        lambda media: party_library.get_album(media, album_id),
+        lambda media: party_library.get_album(media, album_id, party.settings.library_folders),
     )
     album = result.get("album")
     if not album:
@@ -548,6 +578,14 @@ async def _relay_guest_command(command_type: str, payload: dict) -> None:
         raise HTTPException(status_code=status, detail=str(e.detail))
 
 
+async def _guest_may_wish(media, song_id: str) -> bool:
+    try:
+        return await party_library.song_allowed(media, song_id, party.settings.library_folders)
+    except Exception as e:
+        logger.warning(f"[party] Checking a wish against the allowed libraries failed: {e}")
+        raise HTTPException(status_code=503, detail="The music server is not answering") from e
+
+
 class WishRequest(BaseModel):
     song_id: str
 
@@ -557,11 +595,16 @@ async def wish(req: WishRequest, guest: Guest = Depends(require_guest)):
     _limit(f"wish:{guest.guest_id}", WISHES)
     session = party.host_cast()
     if session is not None:
+        song_id = _check_id(req.song_id)
+        if not await _guest_may_wish(session.media, song_id):
+            # Told apart from an unknown song in no way: what the other
+            # libraries hold is none of a guest's business.
+            raise HTTPException(status_code=_REFUSALS["not-found"], detail="not-found")
         await _on_cast(
             party_queue.wish(
                 party,
                 session,
-                _check_id(req.song_id),
+                song_id,
                 guest.guest_id,
                 guest.name,
                 secrets.token_urlsafe(12),
@@ -575,6 +618,7 @@ async def wish(req: WishRequest, guest: Guest = Depends(require_guest)):
             "guestId": guest.guest_id,
             "guestName": guest.name,
             "maxPending": party.settings.max_pending_per_guest,
+            "folders": party.settings.library_folders,
         },
     )
     return {"success": True}

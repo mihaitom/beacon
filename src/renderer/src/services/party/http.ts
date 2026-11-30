@@ -17,6 +17,8 @@ export interface PartyStatus {
   skip_ratio: number
   /** Listening along: the guests' AAC bitrate, 0 while it is off. */
   listen_kbps: number
+  /** The libraries guests may search and wish from; empty for all. */
+  library_folders?: string[]
   /** Guests listening along right now. */
   listeners: number
   /** Which window answers guests - see stores/party.ts's tabId(). */
@@ -33,6 +35,7 @@ export interface PartySettings {
   max_pending_per_guest: number
   skip_ratio: number
   listen_kbps: number
+  library_folders: string[]
 }
 
 /** The host side of party mode (connect's /party-host/*, CONNECT_TOKEN).

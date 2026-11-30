@@ -583,6 +583,7 @@ export default {
     serverSaveFailed: 'Die Warteschlange konnte nicht auf dem Server gespeichert werden.',
   },
   party: {
+    libraries: 'Bibliotheken für Gäste',
     copied: 'Kopiert',
     copyLink: 'Link kopieren',
     title: 'Partymodus',

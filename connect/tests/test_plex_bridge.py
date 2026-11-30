@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from starlette.datastructures import QueryParams
 
 from core.session import DEFAULT_SESSION_ID, SessionState
 from core.session import registry as session_registry
@@ -87,28 +88,28 @@ async def test_close_is_a_noop_when_never_initialized(monkeypatch):
     await plex_bridge.close()  # must not raise
 
 
-# ── _music_section ────────────────────────────────────────────────────────────
+# ── _music_sections ───────────────────────────────────────────────────────────
 
 
-async def test_music_section_reuses_an_already_resolved_key(plex_session, monkeypatch):
-    plex_session.media.music_section_key = "5"
+async def test_music_sections_reuses_already_resolved_sections(plex_session, monkeypatch):
+    plex_session.media.music_sections = [("5", "Music")]
     fake_client, calls = _fake_px_client()
     monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
 
-    key = await plex_bridge._music_section(plex_session.media)
+    sections = await plex_bridge._music_sections(plex_session.media)
 
-    assert key == "5"
-    assert calls == []  # never hit the network — the cached key won
+    assert sections == [("5", "Music")]
+    assert calls == []  # never hit the network — the cached sections won
 
 
-async def test_music_section_raises_when_no_music_library_exists(plex_session, monkeypatch):
+async def test_music_sections_raises_when_no_music_library_exists(plex_session, monkeypatch):
     fake_client, _ = _fake_px_client(
         {"/library/sections": {"MediaContainer": {"Directory": [{"key": "1", "type": "movie"}]}}}
     )
     monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
 
     with pytest.raises(ValueError, match="No music library section"):
-        await plex_bridge._music_section(plex_session.media)
+        await plex_bridge._music_sections(plex_session.media)
 
 
 # ── Field mapping (pure functions, no I/O) ──────────────────────────────────
@@ -1717,3 +1718,460 @@ def test_cover_art_never_forwards_a_length(client, plex_session, monkeypatch):
     r = client.get("/rest/getCoverArt.view?id=2001")
 
     assert r.headers.get("content-length") != "999"
+
+
+# ── Several music sections (musicFolderId) ───────────────────────────────────
+# Navidrome is the reference: no musicFolderId means every library the user
+# may see, several mean their union, and one the user cannot see fails the
+# whole request with error 70.
+
+
+def _library_px_client(sections: dict[str, dict[str, list[dict]]], *, report_total=True):
+    """A Plex server holding `sections` ({key: {type: items in Plex's own
+    order}}) that pages its /all listings the way Plex does, and reports
+    each listing's totalSize unless told not to."""
+    calls: list[tuple] = []
+
+    async def fake_request(method, url, headers=None, params=None):
+        params = params or {}
+        calls.append((method, url, params))
+        path = url.removeprefix("http://plex:32400")
+        payload: dict = {}
+        if path == "/library/sections":
+            directory = [{"key": "1", "title": "Films", "type": "movie"}] + [
+                {"key": key, "title": f"Library {key}", "type": "artist"} for key in sections
+            ]
+            payload = {"MediaContainer": {"Directory": directory}}
+        elif path.startswith("/library/sections/") and path.endswith("/all"):
+            items = sections[path.split("/")[3]].get(params.get("type"), [])
+            start = int(params.get("X-Plex-Container-Start", 0))
+            size = params.get("X-Plex-Container-Size")
+            container = {"Metadata": items[start : start + int(size)] if size else items[start:]}
+            if report_total:
+                container["totalSize"] = len(items)
+            payload = {"MediaContainer": container}
+        response = MagicMock()
+        response.raise_for_status = MagicMock()
+        response.content = b"1"
+        response.json = MagicMock(return_value=payload)
+        return response
+
+    mock_client = MagicMock()
+    mock_client.request = fake_request
+    return mock_client, calls
+
+
+def _items(prefix: str, *titles: str, **fields) -> list[dict]:
+    return [
+        {"ratingKey": f"{prefix}{n}", "title": title, "duration": 0, **fields}
+        for n, title in enumerate(titles)
+    ]
+
+
+def _listings(calls) -> list[tuple]:
+    return [c for c in calls if c[1].endswith("/all")]
+
+
+def _listed_sections(calls) -> list[str]:
+    return [c[1].split("/")[-2] for c in _listings(calls)]
+
+
+def _ok(r) -> dict:
+    body = r.json()["subsonic-response"]
+    assert body["status"] == "ok", body
+    return body
+
+
+def test_get_music_folders_lists_the_music_sections_only(client, plex_session, monkeypatch):
+    fake_client, _ = _fake_px_client(
+        {
+            "/library/sections": {
+                "MediaContainer": {
+                    "Directory": [
+                        {"key": 1, "title": "Films", "type": "movie"},
+                        {"key": 5, "title": "Music", "type": "artist"},
+                        {"key": 7, "title": "Series", "type": "show"},
+                        {"key": 9, "title": "Live", "type": "artist"},
+                    ]
+                }
+            }
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    folders = _ok(client.get("/rest/getMusicFolders.view"))["musicFolders"]["musicFolder"]
+
+    assert folders == [{"id": "5", "name": "Music"}, {"id": "9", "name": "Live"}]
+
+
+def test_get_album_list2_covers_a_second_music_section(client, plex_session, monkeypatch):
+    """Only the first music section used to be seen at all."""
+    fake_client, _ = _library_px_client(
+        {"5": {"9": _items("a", "Alpha")}, "7": {"9": _items("b", "Beta")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    albums = _ok(client.get("/rest/getAlbumList2.view"))["albumList2"]["album"]
+
+    assert [album["name"] for album in albums] == ["Alpha", "Beta"]
+
+
+def test_get_album_list2_with_one_folder_asks_only_that_section_for_the_page(
+    client, plex_session, monkeypatch
+):
+    fake_client, calls = _library_px_client(
+        {"5": {"9": _items("a", "Alpha", "Gamma")}, "7": {"9": _items("b", "Beta", "Delta")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get("/rest/getAlbumList2.view?musicFolderId=7&offset=1&size=1")
+
+    assert [album["name"] for album in _ok(r)["albumList2"]["album"]] == ["Delta"]
+    [listing] = _listings(calls)
+    assert listing[1].endswith("/library/sections/7/all")
+    assert listing[2]["X-Plex-Container-Start"] == "1"
+    assert listing[2]["X-Plex-Container-Size"] == "1"
+
+
+def test_get_album_list2_merges_a_page_across_sections_by_name(client, plex_session, monkeypatch):
+    fake_client, calls = _library_px_client(
+        {
+            "5": {"9": _items("a", "Alpha", "Charlie", "Echo")},
+            "7": {"9": _items("b", "bravo", "Delta", "Foxtrot")},
+            "8": {"9": _items("c", "Able")},
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get("/rest/getAlbumList2.view?musicFolderId=5&musicFolderId=7&offset=2&size=3")
+
+    # Lower case "bravo" still sorts second, as it does in Plex's own sort.
+    assert [album["name"] for album in _ok(r)["albumList2"]["album"]] == [
+        "Charlie",
+        "Delta",
+        "Echo",
+    ]
+    assert sorted(_listed_sections(calls)) == ["5", "7"]
+    assert {c[2]["X-Plex-Container-Start"] for c in _listings(calls)} == {"0"}
+    assert {c[2]["X-Plex-Container-Size"] for c in _listings(calls)} == {"5"}
+
+
+def test_get_album_list2_merges_newest_first_across_sections(client, plex_session, monkeypatch):
+    fake_client, calls = _library_px_client(
+        {
+            "5": {"9": _items("a", "Old", addedAt=100)},
+            "7": {"9": _items("b", "New", addedAt=300)},
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get("/rest/getAlbumList2.view?type=newest")
+
+    assert [album["name"] for album in _ok(r)["albumList2"]["album"]] == ["New", "Old"]
+    assert {c[2]["sort"] for c in _listings(calls)} == {"addedAt:desc"}
+
+
+def test_get_album_list2_random_samples_every_section(client, plex_session, monkeypatch):
+    fake_client, calls = _library_px_client(
+        {"5": {"9": _items("a", "A1", "A2", "A3")}, "7": {"9": _items("b", "B1", "B2", "B3")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get("/rest/getAlbumList2.view?type=random&size=3&offset=30")
+
+    albums = _ok(r)["albumList2"]["album"]
+    assert len(albums) == 3
+    assert {album["name"] for album in albums} <= {"A1", "A2", "A3", "B1", "B2", "B3"}
+    assert sorted(_listed_sections(calls)) == ["5", "7"]
+    assert {c[2]["X-Plex-Container-Size"] for c in _listings(calls)} == {"3"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["getAlbumList2.view?", "getArtists.view?", "search3.view?query=x&", "getStarred2.view?"],
+)
+def test_an_unknown_folder_fails_the_whole_request(client, plex_session, monkeypatch, path):
+    fake_client, calls = _library_px_client({"5": {}, "7": {}})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    # A known id next to it does not rescue the request, as on Navidrome.
+    # "1" is a section, just not a music one.
+    r = client.get(f"/rest/{path}musicFolderId=5&musicFolderId=1")
+
+    body = r.json()["subsonic-response"]
+    assert body["status"] == "failed"
+    assert body["error"]["code"] == 70
+    assert body["error"]["message"] == "Library 1 not found or not accessible"
+    assert _listings(calls) == []
+
+
+def test_get_artists_joins_sections_and_counts_their_albums(client, plex_session, monkeypatch):
+    fake_client, _ = _library_px_client(
+        {
+            "5": {
+                "8": _items("a", "Air", "Zappa"),
+                "9": [{"ratingKey": "x1", "title": "Moon Safari", "parentRatingKey": "a0"}],
+            },
+            "7": {
+                "8": _items("b", "Abba", "Beatles"),
+                "9": [
+                    {"ratingKey": "y1", "title": "Help!", "parentRatingKey": "b1"},
+                    {"ratingKey": "y2", "title": "Abbey Road", "parentRatingKey": "b1"},
+                ],
+            },
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    index = _ok(client.get("/rest/getArtists.view"))["artists"]["index"]
+
+    artists = {a["name"]: a for entry in index for a in entry["artist"]}
+    assert [entry["name"] for entry in index] == ["A", "B", "Z"]
+    assert [a["name"] for a in index[0]["artist"]] == ["Abba", "Air"]
+    assert artists["Beatles"]["albumCount"] == 2
+    assert artists["Air"]["albumCount"] == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "names"),
+    [
+        ("musicFolderId=7", {"Beatles"}),
+        ("musicFolderId=5&musicFolderId=7", {"Abba", "Beatles"}),
+        ("", {"Abba", "Beatles", "Cream"}),
+    ],
+)
+def test_get_artists_follows_the_folder_selection(client, plex_session, monkeypatch, query, names):
+    fake_client, _ = _library_px_client(
+        {
+            "5": {"8": _items("a", "Abba")},
+            "7": {"8": _items("b", "Beatles")},
+            "8": {"8": _items("c", "Cream")},
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    index = _ok(client.get(f"/rest/getArtists.view?{query}"))["artists"]["index"]
+
+    assert {a["name"] for entry in index for a in entry["artist"]} == names
+
+
+def test_a_folder_named_twice_is_read_once(client, plex_session, monkeypatch):
+    fake_client, calls = _library_px_client({"5": {"8": _items("a", "Abba")}, "7": {}})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get("/rest/getArtists.view?musicFolderId=5&musicFolderId=5")
+
+    assert [a["id"] for entry in _ok(r)["artists"]["index"] for a in entry["artist"]] == ["a0"]
+    assert _listed_sections(calls) == ["5", "5"]  # artists, then albums
+
+
+def test_search3_merges_matches_from_every_section_by_title(client, plex_session, monkeypatch):
+    """Otherwise a first library with a page's worth of matches would hide
+    every match in the second."""
+    fake_client, calls = _library_px_client(
+        {
+            "5": {"10": _items("a", "Hello", "Help", "Helter Skelter")},
+            "7": {"10": _items("b", "Hell's Bells", "Hey Jude")},
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get(
+        "/rest/search3.view?query=he&songCount=3&songOffset=1&albumCount=0&artistCount=0"
+    )
+
+    songs = _ok(r)["searchResult3"]["song"]
+    assert [song["title"] for song in songs] == ["Hello", "Help", "Helter Skelter"]
+    listings = [c[2] for c in _listings(calls)]
+    assert {p["title"] for p in listings} == {"he"}
+    assert {p["sort"] for p in listings} == {"titleSort"}
+    assert {p["X-Plex-Container-Size"] for p in listings} == {"4"}
+
+
+@pytest.mark.parametrize("report_total", [True, False])
+@pytest.mark.parametrize(
+    ("offset", "count", "expected"),
+    [
+        (0, 2, ["a0", "a1"]),
+        (2, 3, ["a2", "b0", "b1"]),
+        (3, 10, ["b0", "b1", "b2", "c0"]),
+        (5, 2, ["b2", "c0"]),
+        (7, 2, []),
+    ],
+)
+def test_search3_pages_the_whole_catalog_section_after_section(
+    client, plex_session, monkeypatch, report_total, offset, count, expected
+):
+    """The empty query is the bulk load: every song exactly once over all
+    pages, without re-reading everything before each page."""
+    fake_client, calls = _library_px_client(
+        {
+            "5": {"10": _items("a", "s", "s", "s")},
+            "6": {"10": []},
+            "7": {"10": _items("b", "s", "s", "s")},
+            "8": {"10": _items("c", "s")},
+        },
+        report_total=report_total,
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get(
+        f"/rest/search3.view?songCount={count}&songOffset={offset}&albumCount=0&artistCount=0"
+    )
+
+    assert [song["id"] for song in _ok(r)["searchResult3"]["song"]] == expected
+    if report_total:
+        sections = _listed_sections(calls)
+        assert len(sections) == len(set(sections))  # each section asked once at most
+
+
+def test_search3_with_one_folder_keeps_the_single_section_request(
+    client, plex_session, monkeypatch
+):
+    fake_client, calls = _library_px_client(
+        {"5": {"9": _items("a", "Alpha")}, "7": {"9": _items("b", "Beta", "Bravo")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    r = client.get(
+        "/rest/search3.view?musicFolderId=7&songCount=0&albumCount=1&albumOffset=1&artistCount=0"
+    )
+
+    assert [album["name"] for album in _ok(r)["searchResult3"]["album"]] == ["Bravo"]
+    [listing] = _listings(calls)
+    assert listing[1].endswith("/library/sections/7/all")
+    assert listing[2]["X-Plex-Container-Start"] == "1"
+    assert "sort" not in listing[2]
+
+
+@pytest.mark.parametrize(
+    ("query", "song_ids"),
+    [
+        ("", ["a0", "b0"]),
+        ("musicFolderId=7", ["b0"]),
+        ("musicFolderId=7&musicFolderId=5", ["a0", "b0"]),
+    ],
+)
+def test_get_starred2_follows_the_folder_selection(
+    client, plex_session, monkeypatch, query, song_ids
+):
+    fake_client, _ = _library_px_client(
+        {
+            "5": {"10": _items("a", "Loved", userRating=10)},
+            "7": {"10": _items("b", "Loved too", userRating=10)},
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    starred = _ok(client.get(f"/rest/getStarred2.view?{query}"))["starred2"]
+
+    assert [song["id"] for song in starred["song"]] == song_ids
+
+
+def test_start_scan_refreshes_every_music_section(client, plex_session, monkeypatch):
+    fake_client, calls = _library_px_client({"5": {}, "7": {}})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    client.get("/rest/startScan.view")
+
+    refreshed = sorted(c[1].split("/")[-2] for c in calls if c[1].endswith("/refresh"))
+    assert refreshed == ["5", "7"]
+
+
+def test_scan_status_sees_a_scan_of_the_second_music_section(client, plex_session, monkeypatch):
+    fake_client, _ = _fake_px_client(
+        {
+            "/library/sections": {
+                "MediaContainer": {
+                    "Directory": [
+                        {"key": "5", "type": "artist"},
+                        {"key": "7", "type": "artist"},
+                    ]
+                }
+            },
+            "/activities": {
+                "MediaContainer": {
+                    "Activity": [
+                        {
+                            "type": "library.update.section",
+                            "progress": 10,
+                            "Context": {"librarySectionID": "7"},
+                        }
+                    ]
+                }
+            },
+        }
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    status = _ok(client.get("/rest/getScanStatus.view"))["scanStatus"]
+    assert status == {"scanning": True, "progress": 10}
+
+
+@pytest.mark.parametrize(
+    ("folder", "names"), [(["7"], ["Beta"]), ("7", ["Beta"]), (["5", "7"], ["Alpha", "Beta"])]
+)
+async def test_call_reads_folders_from_a_plain_dict(plex_session, monkeypatch, folder, names):
+    """core/party_library.py's path: no QueryParams, a list for several."""
+    fake_client, _ = _library_px_client(
+        {"5": {"9": _items("a", "Alpha")}, "7": {"9": _items("b", "Beta")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    result = await plex_bridge.call(
+        "getAlbumList2.view", {"musicFolderId": folder}, plex_session.media
+    )
+
+    assert [album["name"] for album in result["albumList2"]["album"]] == names
+
+
+async def test_call_raises_the_folder_error_with_its_code(plex_session, monkeypatch):
+    fake_client, _ = _library_px_client({"5": {}})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    with pytest.raises(bridge.SubsonicError) as failure:
+        await plex_bridge.call("getArtists.view", {"musicFolderId": "9"}, plex_session.media)
+    assert failure.value.code == 70
+
+
+async def test_a_library_added_mid_session_is_not_an_unknown_one(plex_session, monkeypatch):
+    plex_session.media.music_sections = [("5", "Library 5")]
+    fake_client, _ = _library_px_client(
+        {"5": {"9": _items("a", "Alpha")}, "7": {"9": _items("b", "Beta")}}
+    )
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    result = await plex_bridge.call(
+        "getAlbumList2.view", {"musicFolderId": "7"}, plex_session.media
+    )
+
+    assert [album["name"] for album in result["albumList2"]["album"]] == ["Beta"]
+
+
+def test_get_music_folders_reads_the_sections_afresh(client, plex_session, monkeypatch):
+    plex_session.media.music_sections = [("5", "Library 5")]
+    fake_client, _ = _library_px_client({"5": {}, "7": {}})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    folders = _ok(client.get("/rest/getMusicFolders.view"))["musicFolders"]["musicFolder"]
+
+    assert [folder["id"] for folder in folders] == ["5", "7"]
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({}, []),
+        ({"musicFolderId": ""}, []),
+        ({"musicFolderId": "5"}, ["5"]),
+        ({"musicFolderId": 5}, ["5"]),
+        ({"musicFolderId": ["5", "7"]}, ["5", "7"]),
+    ],
+)
+def test_folder_ids_from_a_plain_dict(params, expected):
+    assert bridge.folder_ids(params) == expected
+
+
+def test_folder_ids_from_query_params():
+    params = QueryParams("musicFolderId=5&musicFolderId=7&size=3")
+    assert bridge.folder_ids(params) == ["5", "7"]

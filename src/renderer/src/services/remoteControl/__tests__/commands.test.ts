@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useFanartStore } from '@/stores/fanart'
 import { useEqualizerStore } from '@/stores/equalizer'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLightsStore } from '@/stores/lights'
 import { useLyricsStore } from '@/stores/lyrics'
 import { PartyRefusal, usePartyStore } from '@/stores/party'
@@ -700,6 +701,75 @@ describe('handleRemoteCommand', () => {
       })
 
       expect(wish).toHaveBeenCalledWith(song, 'g1', 'Anna', 3)
+    })
+
+    describe('for guests with only some libraries open', () => {
+      beforeEach(() => {
+        const library = useLibraryStore()
+        useLibraryFoldersStore().setFolders([
+          { id: '1', name: 'Official' },
+          { id: '2', name: 'Live' },
+        ])
+        // The host's own app shows only the official library; the guests
+        // get the live one. Neither may decide for the other.
+        useLibraryFoldersStore().adopt(['1'])
+        library.folderMembership = [
+          { id: '1', albumIds: ['al-official'], artistIds: [] },
+          { id: '2', albumIds: ['al-live'], artistIds: [] },
+        ]
+        library.allSongs = [
+          makeSong('official', { albumId: 'al-official' }),
+          makeSong('live', { albumId: 'al-live' }),
+          makeSong('unclaimed', { albumId: 'al-new' }),
+        ]
+        library.allSongsLoaded = true
+      })
+
+      it('finds songs only in their libraries, not in the host’s', async () => {
+        const result = (await resolveRemoteQuery('songs-request', { folders: ['2'] })) as {
+          items: { id: string }[]
+        }
+        expect(result.items.map((song) => song.id)).toEqual(['live'])
+      })
+
+      it('finds everything with every library open, whatever the host shows', async () => {
+        const result = (await resolveRemoteQuery('songs-request', { folders: [] })) as {
+          items: { id: string }[]
+        }
+        expect(result.items).toHaveLength(3)
+      })
+
+      it('refuses a wish from another library like an unknown song', async () => {
+        vi.spyOn(usePartyStore(), 'wish').mockImplementation(() => {})
+        await expect(
+          handleRemoteCommand('party-wish', { songId: 'official', folders: ['2'] }),
+        ).rejects.toThrow(PartyRefusal)
+        await handleRemoteCommand('party-wish', { songId: 'live', folders: ['2'] })
+        expect(usePartyStore().wish).toHaveBeenCalledTimes(1)
+      })
+
+      it('does not open an album from another library', async () => {
+        // Found if asked for: only the guests' libraries keep it closed.
+        vi.spyOn(useLibraryStore(), 'fetchAlbum').mockResolvedValue({
+          id: 'al-official',
+          name: 'Official',
+          artist: 'Nobody',
+          artistId: 'ar',
+          coverArtId: null,
+          songCount: 0,
+          duration: 0,
+          year: null,
+          genre: null,
+          starred: false,
+          rating: 0,
+          songs: [],
+        } as never)
+        const result = (await resolveRemoteQuery('album-request', {
+          albumId: 'al-official',
+          folders: ['2'],
+        })) as { album: unknown }
+        expect(result.album).toBeNull()
+      })
     })
 
     it('party-wish refuses a song that cannot be found, rather than doing nothing', async () => {
@@ -1396,6 +1466,31 @@ describe('resolveRemoteQuery', () => {
 
       expect(result.lines).toEqual([])
       expect(result.loading).toBe(true)
+    })
+  })
+
+  describe('library folders', () => {
+    beforeEach(() => {
+      useLibraryFoldersStore().setFolders([
+        { id: '1', name: 'Official' },
+        { id: '2', name: 'Live' },
+      ])
+    })
+
+    it('tells the phone the libraries and which are shown', async () => {
+      useLibraryFoldersStore().adopt(['2'])
+      expect(await resolveRemoteQuery('library-folders-request', {})).toEqual({
+        folders: [
+          { id: '1', name: 'Official' },
+          { id: '2', name: 'Live' },
+        ],
+        active: ['2'],
+      })
+    })
+
+    it('switches the libraries the desktop shows', async () => {
+      await handleRemoteCommand('set-library-folders', { ids: ['1', 7, '1'] })
+      expect(useLibraryFoldersStore().active).toEqual(['1'])
     })
   })
 

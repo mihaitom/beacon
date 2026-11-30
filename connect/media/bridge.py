@@ -19,8 +19,22 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import apply_image_cache_control
 from .base import match_entries_to_song_ids, reorder_moves, subsonic_envelope, subsonic_error
+from .login_errors import SubsonicError
 
 Handler = Callable[[dict, object], Awaitable[dict]]
+
+
+def folder_ids(params) -> list[str]:
+    """The musicFolderId values of a request, repeated or not. Handlers get
+    Starlette's QueryParams; core/party_library.py passes a plain dict, with
+    a list for several values."""
+    getlist = getattr(params, "getlist", None)
+    if getlist is not None:
+        values = getlist("musicFolderId")
+    else:
+        value = params.get("musicFolderId")
+        values = value if isinstance(value, list) else [value] if value else []
+    return [str(value) for value in values if str(value)]
 
 
 def quote_id(value: str) -> str:
@@ -289,6 +303,9 @@ async def handle(
         # QueryParams otherwise behaves like a dict for the .get()/[] access
         # every other handler uses.
         result = await handler(request.query_params, media)
+    except SubsonicError as e:
+        bridge.log.info(f"[{bridge.label}] {path}: {e.message}")
+        return subsonic_error(e.code or 0, e.message)
     except Exception as e:
         bridge.log.warning(f"[{bridge.label}] {path} failed: {e}")
         return subsonic_error(0, str(e))

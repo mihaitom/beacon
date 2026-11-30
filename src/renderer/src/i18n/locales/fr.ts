@@ -586,6 +586,7 @@ export default {
     serverSaveFailed: 'La file d’attente n’a pas pu être enregistrée sur le serveur.',
   },
   party: {
+    libraries: 'Bibliothèques pour les invités',
     copied: 'Copié',
     copyLink: 'Copier le lien',
     title: 'Mode fête',

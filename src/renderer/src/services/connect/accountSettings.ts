@@ -56,6 +56,9 @@ export interface AccountSettingsPayload {
   // Which of the server's libraries are shown - see stores/libraryFolders.ts.
   // Empty means all of them.
   libraryFolders?: string[]
+  // The libraries party guests may use (stores/party.ts), independent of
+  // the ones shown. Empty means all of them.
+  partyLibraryFolders?: string[]
 }
 
 function identity(): { server_type: string; server_url: string; username: string } {

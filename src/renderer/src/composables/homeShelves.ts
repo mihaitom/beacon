@@ -575,7 +575,12 @@ export const homeShelvesMixin = defineComponent({
             console.error('[home] Discover: artist lookup failed:', result.reason)
             continue
           }
-          const albums = result.value.albums
+          // Only albums from the selected libraries: an artist's own page
+          // spans all of them.
+          const inScope = this.libraryStore.albumInScope
+          const albums = inScope
+            ? result.value.albums.filter((album) => inScope(album.id))
+            : result.value.albums
           if (!albums.length) continue
           picked.push(albums[Math.floor(Math.random() * albums.length)]!)
           if (picked.length === DISCOVER_SHELF_SIZE) break

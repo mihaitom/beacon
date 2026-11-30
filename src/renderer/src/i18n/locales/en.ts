@@ -578,6 +578,7 @@ export default {
     serverSaveFailed: 'The queue could not be saved on the server.',
   },
   party: {
+    libraries: 'Libraries for guests',
     copied: 'Copied',
     copyLink: 'Copy link',
     title: 'Party mode',

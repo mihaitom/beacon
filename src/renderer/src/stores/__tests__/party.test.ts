@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { PartyRefusal, tabId, usePartyStore, wishInsertIndex } from '../party'
 import { useRemoteControlStore } from '../remoteControl'
 import { useConnectStore } from '../connect'
+import { useLibraryFoldersStore } from '../libraryFolders'
+import { pushAccountSettings } from '@/services/connect/accountSettings'
 import {
   claimPartyHost,
   enableParty,
@@ -12,6 +14,10 @@ import {
 } from '@/services/party/http'
 import { usePlaybackStore } from '../playback'
 import { makeSong } from './fixtures'
+
+vi.mock('@/services/connect/accountSettings', () => ({
+  pushAccountSettings: vi.fn().mockResolvedValue({}),
+}))
 
 vi.mock('@/services/party/http', () => ({
   enableParty: vi.fn(),
@@ -342,6 +348,34 @@ describe('which window hosts the party', () => {
     party.saveSettings({ listenKbps: 192 })
     expect(vi.mocked(updatePartySettings).mock.calls.at(-1)![0].listen_kbps).toBe(192)
     await vi.waitFor(() => expect(party.listeners).toBe(2))
+  })
+
+  it('hands connect the libraries guests may use, all of them as none', async () => {
+    vi.mocked(enableParty).mockResolvedValue({ ...status(tabId()), token: 'tok' })
+    vi.mocked(updatePartySettings).mockResolvedValue(status(tabId()))
+    useLibraryFoldersStore().setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    const party = usePartyStore()
+    party.saveSettings({ libraryFolders: ['2', 'gone'] })
+    await party.enable()
+    expect(vi.mocked(enableParty).mock.calls.at(-1)![0].library_folders).toEqual(['2'])
+    party.saveSettings({ libraryFolders: ['1', '2'] })
+    expect(vi.mocked(updatePartySettings).mock.calls.at(-1)![0].library_folders).toEqual([])
+  })
+
+  it('keeps the guests’ libraries with the account, and takes them from it', async () => {
+    const party = usePartyStore()
+    party.saveSettings({ libraryFolders: ['2'] })
+    await vi.waitFor(() =>
+      expect(vi.mocked(pushAccountSettings)).toHaveBeenCalledWith({ partyLibraryFolders: ['2'] }),
+    )
+    vi.mocked(pushAccountSettings).mockClear()
+    party.adoptLibraryFolders(['1'])
+    expect(party.settings.libraryFolders).toEqual(['1'])
+    await Promise.resolve()
+    expect(vi.mocked(pushAccountSettings)).not.toHaveBeenCalled()
   })
 
   it('offers no online party from the desktop app, whose link only reaches the LAN', async () => {

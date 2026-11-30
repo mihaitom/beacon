@@ -13,7 +13,7 @@
 // end as the scroll nears it, and a jump to a section outside it starts a
 // new window there - a 20,000-song library is not drawn whole on a phone.
 
-import { fetchLibrary, fireCommand } from '../api.js';
+import { fetchLibrary, fetchLibraryFolders, fireCommand, sendCommand } from '../api.js';
 import { navigate, registerRoute } from '../router.js';
 import { renderAlbumRow } from '../album-row.js';
 import { renderArtistRow } from '../artist-row.js';
@@ -96,6 +96,9 @@ export function renderLibrary(root, _params, queryParams) {
         <button type="button" data-view="artists">${t('library.artists')}</button>
       </div>
       <div class="library-toolbar">
+        <button type="button" class="library-tool hidden" id="library-folders"
+                title="${t('library.libraries')}" aria-label="${t('library.libraries')}">
+          <i class="mdi mdi-bookshelf"></i></button>
         <button type="button" class="library-tool library-favorites" id="library-favorites"
                 title="${t('library.favoritesOnly')}" aria-label="${t('library.favoritesOnly')}"
                 aria-pressed="false"><i class="mdi mdi-heart-outline"></i></button>
@@ -129,6 +132,7 @@ export function renderLibrary(root, _params, queryParams) {
   const controls = root.querySelector('#library-controls');
   const toggle = root.querySelector('#library-toggle');
   const favoritesBtn = root.querySelector('#library-favorites');
+  const foldersBtn = root.querySelector('#library-folders');
   const layoutBtns = root.querySelectorAll('[data-layout]');
   const filterBtn = root.querySelector('#library-filter');
   const filterCount = filterBtn.querySelector('.library-filter__count');
@@ -540,6 +544,48 @@ export function renderLibrary(root, _params, queryParams) {
     const button = event.target.closest('button[data-view]');
     if (!button || button.dataset.view === view) return;
     switchView(button.dataset.view);
+  });
+
+  // Which of the server's libraries the desktop shows - only offered with
+  // more than one. Lit while it shows fewer than all of them.
+  function syncFolders(info) {
+    foldersBtn.classList.toggle('hidden', info.folders.length < 2);
+    foldersBtn.classList.toggle('active', info.active.length > 0);
+  }
+
+  fetchLibraryFolders().then(syncFolders, () => {});
+
+  foldersBtn.addEventListener('click', async () => {
+    let info;
+    try {
+      info = await fetchLibraryFolders();
+    } catch {
+      return;
+    }
+    // The desktop's own rule: with all shown, a library means just that one;
+    // otherwise it is added or taken away, and none left is all again.
+    const choose = async (ids) => {
+      await sendCommand('set-library-folders', { ids });
+      syncFolders({ ...info, active: ids });
+      reload();
+    };
+    const toggled = (id) =>
+      info.active.includes(id) ? info.active.filter((other) => other !== id) : [...info.active, id];
+    openActionSheet(
+      [
+        {
+          label: t('library.allLibraries'),
+          icon: info.active.length ? 'mdi-blank' : 'mdi-check',
+          onSelect: () => choose([]),
+        },
+        ...info.folders.map((folder) => ({
+          label: folder.name,
+          icon: info.active.includes(folder.id) ? 'mdi-check' : 'mdi-blank',
+          onSelect: () => choose(toggled(folder.id)),
+        })),
+      ],
+      { title: t('library.libraries') },
+    );
   });
 
   favoritesBtn.addEventListener('click', () => {

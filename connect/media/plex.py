@@ -208,11 +208,12 @@ class PlexClient:
         # URI, not a plain id.
         self.machine_identifier = machine_identifier
         # Resolved lazily and cached here by media/plex_bridge.py's
-        # _music_section() — every /library/sections/{key}/... browsing
-        # call needs it, and a server can mix music in with other,
-        # non-music sections (movies, TV, ...). One PlexClient instance
-        # lives for a whole session, so this only needs resolving once.
-        self.music_section_key: str | None = None
+        # _music_sections(), as (section key, title) - every
+        # /library/sections/{key}/... browsing call needs them, and a server
+        # can hold several music sections next to films and series. One
+        # PlexClient instance lives for a whole session, so this only needs
+        # resolving once.
+        self.music_sections: list[tuple[str, str]] | None = None
 
     def auth_headers(self) -> dict:
         """Public accessor for media/plex_bridge.py, mirroring

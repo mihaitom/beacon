@@ -62,6 +62,7 @@ LINKED_FIELDS = frozenset(
         "customThemes",
         "milkdrop",
         "libraryFolders",
+        "partyLibraryFolders",
     }
 )
 

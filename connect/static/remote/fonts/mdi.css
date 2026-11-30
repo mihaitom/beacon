@@ -24,6 +24,7 @@
 
 .mdi-play::before { content: "\F040A"; }
 .mdi-pause::before { content: "\F03E4"; }
+.mdi-bookshelf::before { content: "\F125F"; }
 .mdi-skip-previous::before { content: "\F04AE"; }
 .mdi-skip-next::before { content: "\F04AD"; }
 .mdi-shuffle::before { content: "\F049D"; }

@@ -581,6 +581,7 @@ export default {
     serverSaveFailed: 'Impossibile salvare la coda sul server.',
   },
   party: {
+    libraries: 'Librerie per gli ospiti',
     copied: 'Copiato',
     copyLink: 'Copia link',
     title: 'Modalità festa',

@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- A server with several music libraries gets a library picker at the top of the sidebar and of the phone's Library: browsing, Home, favourites, Song and Artist Radio and Autoplay then stay within the libraries you pick, and the choice follows your account. With all libraries shown, an album says which library it is in (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#108](https://github.com/mihaitom/beacon/issues/108))
+- A server with several music libraries gets a library picker at the top of the sidebar and of the phone's Library: browsing, Home, favourites, Song and Artist Radio and Autoplay then stay within the libraries you pick, and the choice follows your account. The Remote can switch them too, party guests get their own choice in the party menu, and with all libraries shown an album says which library it is in. Works on Navidrome, Jellyfin and Plex (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#108](https://github.com/mihaitom/beacon/issues/108))
+
+### Fixed
+
+- Plex servers with more than one music library show all of them, not only the first
+- On Jellyfin, the A-Z letters in the album and artist lists follow each name's sort name, so "The Beatles" is filed under B as on Navidrome
 
 ## [1.14.0] - 2026-11-29
 

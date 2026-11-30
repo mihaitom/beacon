@@ -1,8 +1,9 @@
 # Plan: multiple libraries (#108)
 
-Status: steps 1 and 2 built 2026-11-30 on `feature/multi-library`
-(renderer core, selector, badge; Navidrome only so far). Not yet tried
-against a real multi-library Navidrome. Code: `stores/libraryFolders.ts`,
+Status: steps 1 to 7 built 2026-11-30 on `feature/multi-library`.
+Navidrome tried against a real two-library server; Jellyfin and Plex
+only against their docs and source - the points under "Still to check
+live" below are open. Code: `stores/libraryFolders.ts`,
 the membership map and `visible*` getters in `stores/library.ts`,
 `songsInScope()` in `stores/playback/shared.ts`,
 `components/library/LibraryFolderMenu.vue`.
@@ -170,17 +171,23 @@ The guest page is reachable without a login, so this is enforced in
 connect, on both of the paths guests are answered by:
 
 - **Cast running** (`core/party_library.py` asks the media server
-  directly): `musicFolderId` on `search3`; `get_album`/`get_song` check the
-  album id against a membership set connect fetches for the allowed
-  libraries (`getAlbumList2` per library, held for the party's lifetime and
-  refetched when the host changes the choice). An id outside it answers
-  like an unknown id.
+  directly): `musicFolderId` on `search3`; `get_album` and a wish check
+  the album id against the allowed libraries' albums (`getAlbumList2`,
+  paged; a wish looks up its song's `albumId` first). That set is held for
+  ten minutes rather than the party's lifetime, so an album scanned in
+  during the evening becomes wishable, and dropped when the host changes
+  the choice. An id outside it answers like an unknown id.
 - **No cast** (`routes/party.py` relays to the window): the window answers
   party requests against the full catalogue filtered by the party's set,
-  not by the host's own selection - `commands.ts` gets the scope passed
-  with the request instead of reading the store's scoped getters. connect
-  still checks a requested song id against the set before it is queued,
-  so a guest cannot get around it with a hand-made request.
+  not by the host's own selection - connect passes `folders` with every
+  guest query and wish (an empty list for all libraries, so the window
+  never falls back to the host's choice), and `commands.ts` filters with
+  `albumInFolders()`, which is strict: an album no library claims is not
+  let through, unlike the host's own fail-open view.
+
+As built, the choice is part of the party rules (`stores/party.ts`,
+`library_folders` in connect's party settings) and synced through the
+account as `partyLibraryFolders`.
 
 ### Bridges
 
@@ -198,11 +205,29 @@ Both bridges get:
   `_music_sections()` and every caller loops. Writes that need one section
   (scan) cover all of them.
 
-**To measure against the test servers before building**: Jellyfin
-`/Artists?ParentId=` per library (does an artist on two libraries come
-back in both?), Plex sort keys behave the same per section, and how long a
-merged search takes with three libraries on Jellyfin (its bridge costs
-about 9 ms per returned item).
+A library id the user cannot see fails the call with Subsonic error 70,
+as on Navidrome (one `SubsonicError`, shared with the login checks in
+`media/login_errors.py`). A search across several libraries on Jellyfin
+lists them one after the other rather than mixed by relevance, which keeps
+paging exact.
+
+**Still to check live** (built from docs and source, not yet against a
+server with two music libraries):
+
+- Jellyfin (10.9 and 12): `/UserViews` lists the music libraries with
+  `CollectionType: "music"` and their ids work as `ParentId` (grouped
+  views might differ); `/Artists?parentId=` returns exactly that
+  library's artists - the least certain point, and `/Artists` is marked
+  obsolete on 12; `Filters=IsFavorite` filters on `/Artists`;
+  `Fields=SortName` delivers `SortName`; whether albums carry
+  `LastPlayedDate`/`PlayCount` for the merged `recent`/`frequent` order;
+  how long a merged search takes with three libraries.
+- Plex: `/library/sections` lists only what a shared user may see;
+  `titleSort` sorting matches the casefolded merge; `/all` returns
+  `totalSize`; `title=` plus `sort=titleSort` behaves like without the
+  sort; several section refreshes in a row are all accepted; every scan
+  activity carries `Context.librarySectionID`.
+- Remind the user to back up the AudioMuse database before these tests.
 
 ### Library badge
 

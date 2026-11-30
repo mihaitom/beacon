@@ -1392,14 +1392,11 @@ def test_milkdrops_choices_are_shared_settings(public):
     assert public.get("/device-link/settings", headers=auth(key)).json() == {"milkdrop": choices}
 
 
-def test_the_library_selection_is_a_shared_setting(public):
+def test_the_library_selections_are_shared_settings(public):
     key = key_for()
-    public.patch(
-        "/device-link/settings", headers=auth(key), json={"settings": {"libraryFolders": ["2"]}}
-    )
-    assert public.get("/device-link/settings", headers=auth(key)).json() == {
-        "libraryFolders": ["2"]
-    }
+    chosen = {"libraryFolders": ["2"], "partyLibraryFolders": ["1"]}
+    public.patch("/device-link/settings", headers=auth(key), json={"settings": chosen})
+    assert public.get("/device-link/settings", headers=auth(key)).json() == chosen
 
 
 # ── API keys ─────────────────────────────────────────────────────────────

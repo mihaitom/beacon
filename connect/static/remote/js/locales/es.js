@@ -110,6 +110,8 @@ export default {
   "home.rediscover": "Redescubre",
   "home.reroll": "Volver a mezclar",
   "home.topSongs": "Canciones más reproducidas",
+  "library.libraries": "Bibliotecas",
+  "library.allLibraries": "Todas las bibliotecas",
   "library.favoritesOnly": "Solo favoritos",
   "library.play": "Reproducir",
   "library.showLess": "Mostrar menos",

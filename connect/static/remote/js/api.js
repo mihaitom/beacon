@@ -161,6 +161,10 @@ export function fetchLyrics(songId) {
   return request(`/remote/lyrics?${params}`);
 }
 
+export function fetchLibraryFolders() {
+  return request('/remote/library-folders');
+}
+
 export function fetchEqualizer() {
   return request('/remote/equalizer');
 }

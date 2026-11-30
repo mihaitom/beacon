@@ -105,6 +105,26 @@
             hide-details
             @update:model-value="(v: number) => store.saveSettings({ durationHours: v })"
           />
+          <!-- What guests may search and wish from - their own choice, not
+             - whatever the host's app shows right now. Nothing ticked is
+             - every library. -->
+          <v-select
+            v-if="libraryFolders.choosable"
+            :model-value="store.guestLibraryFolders"
+            :items="libraryFolders.folders"
+            item-title="name"
+            item-value="id"
+            multiple
+            chips
+            closable-chips
+            :label="$t('party.libraries')"
+            :placeholder="$t('library.allLibraries')"
+            persistent-placeholder
+            variant="solo-filled"
+            hide-details
+            class="party-settings__online"
+            @update:model-value="(v: string[]) => store.saveSettings({ libraryFolders: v })"
+          />
           <v-select
             v-if="store.onlineAvailable"
             :model-value="store.settings.listenKbps"
@@ -173,6 +193,7 @@
 // its kind of buttons go.
 import QRCode from 'qrcode'
 import { usePartyStore } from '@/stores/party'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import PartyProbeDialog from './PartyProbeDialog.vue'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 
@@ -197,6 +218,9 @@ export default {
   computed: {
     store() {
       return usePartyStore()
+    },
+    libraryFolders() {
+      return useLibraryFoldersStore()
     },
     inviteOrigin(): string | null {
       return this.store.inviteUrl ? new URL(this.store.inviteUrl).origin : null

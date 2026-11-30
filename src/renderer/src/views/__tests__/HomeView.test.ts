@@ -13,6 +13,7 @@ import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
 import { useHomeStore } from '@/stores/home'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { usePlaybackStore } from '@/stores/playback'
 import HomeView from '../HomeView.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
@@ -316,6 +317,45 @@ describe('HomeView top songs', () => {
 
     const songs = wrapper.getComponent(TopSongsList).props('songs') as Song[]
     expect(songs.map((song) => song.id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('HomeView discover shelf with several libraries', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('takes an owned artist’s album only from the selected libraries', async () => {
+    const wrapper = await mountHome()
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(['2'])
+    const library = useLibraryStore()
+    library.folderMembership = [
+      { id: '1', albumIds: ['al-official'], artistIds: ['ar-both', 'ar-official'] },
+      { id: '2', albumIds: ['al-live'], artistIds: ['ar-both'] },
+    ]
+    vi.spyOn(library, 'fetchArtist').mockImplementation(
+      async (id) =>
+        ({
+          id,
+          albums:
+            id === 'ar-both' ? [{ id: 'al-official' }, { id: 'al-live' }] : [{ id: 'al-official' }],
+        }) as never,
+    )
+
+    const picked = await (
+      wrapper.vm as unknown as { albumsForOwnedArtists: (a: unknown[]) => Promise<Album[]> }
+    ).albumsForOwnedArtists([{ id: 'ar-both' }, { id: 'ar-official' }])
+
+    expect(picked.map((album) => album.id)).toEqual(['al-live'])
   })
 })
 

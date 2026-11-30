@@ -453,6 +453,14 @@ async def get_lyrics(song: str = ""):
     return await relay_query("lyrics-request", {"songId": song})
 
 
+@router.get("/library-folders", dependencies=[Depends(require_remote_password)])
+async def get_library_folders():
+    """The server's libraries and which of them the desktop shows, for the
+    phone's library picker. Empty, or a single one, means there is nothing
+    to pick."""
+    return await relay_query("library-folders-request", {})
+
+
 @router.get("/equalizer", dependencies=[Depends(require_remote_password)])
 async def get_equalizer():
     """The equalizer for the speakers being cast to: their curves and the
