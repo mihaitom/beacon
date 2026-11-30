@@ -370,14 +370,6 @@ async function withRetry<T>(fetcher: () => Promise<T>, attempts = 3, delayMs = 2
   throw lastError
 }
 
-/** Shows a cached value instantly (if there is one) while `fetcher` refreshes
- * it in the background — unless the cache is still within CACHE_TTL_MS, in
- * which case it's shown as-is with no refetch at all (see
- * LibraryCacheSnapshot.fetchedAt's comment for why this matters). Updates
- * both state (via `onResult`) and the cache once a refresh actually runs —
- * a no-op visually unless something actually changed since. Falls back to a
- * plain withLoading()-wrapped fetch (drives the caller's usual loading
- * spinner/skeleton) when there's no cache yet. */
 const SEEN_FOLDERS_KEY = 'beacon.library-folders-seen'
 
 /** Whether the server lists other libraries than at the last start, and
@@ -431,6 +423,14 @@ function scopeFilter(
   return (id) => inSelection.has(id) || !claimed.has(id)
 }
 
+/** Shows a cached value instantly (if there is one) while `fetcher` refreshes
+ * it in the background — unless the cache is still within CACHE_TTL_MS, in
+ * which case it's shown as-is with no refetch at all (see
+ * LibraryCacheSnapshot.fetchedAt's comment for why this matters). Updates
+ * both state (via `onResult`) and the cache once a refresh actually runs —
+ * a no-op visually unless something actually changed since. Falls back to a
+ * plain withLoading()-wrapped fetch (drives the caller's usual loading
+ * spinner/skeleton) when there's no cache yet. */
 async function cachedFetch<K extends LibraryCacheField>(
   store: { withLoading<R>(fn: () => Promise<R>): Promise<R> },
   field: K,

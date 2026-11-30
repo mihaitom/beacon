@@ -22,14 +22,6 @@ export function notifyPlexPassRequired(titleKey: string): void {
   })
 }
 
-// The seeds maybeAutoplay() already got nothing new for. Same question,
-// same answer: without this, a library whose whole similar-songs pool is
-// already in the queue is re-asked on every status tick — every ~2s while
-// casting, since adoptCastQueue() calls the top-up on each one — for as
-// long as the last song plays. A set rather than the single last-seed id
-// it used to be, because the top-up now walks back through the queue for
-// another seed (see maybeAutoplay) and has to remember each one it has
-// already written off. Emptied wherever the queue is replaced outright.
 /** Only the songs in the selected libraries. Strict, unlike browsing's
  * fallbacks: a radio is asked for more of the same, and a song from a
  * library the listener has switched away from is not that. */
@@ -48,6 +40,14 @@ export function notifyNothingInLibraries(titleKey: string): void {
   })
 }
 
+// The seeds maybeAutoplay() already got nothing new for. Same question,
+// same answer: without this, a library whose whole similar-songs pool is
+// already in the queue is re-asked on every status tick — every ~2s while
+// casting, since adoptCastQueue() calls the top-up on each one — for as
+// long as the last song plays. A set rather than the single last-seed id
+// it used to be, because the top-up now walks back through the queue for
+// another seed (see maybeAutoplay) and has to remember each one it has
+// already written off. Emptied wherever the queue is replaced outright.
 export const autoplayExhaustedSeedIds = new Set<string>()
 
 // Set while our own startCurrent() has told the connect backend to switch

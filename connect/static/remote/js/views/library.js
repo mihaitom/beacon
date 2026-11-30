@@ -563,8 +563,10 @@ export function renderLibrary(root, _params, queryParams) {
       return;
     }
     // The desktop's own rule: with all shown, a library means just that one;
-    // otherwise it is added or taken away, and none left is all again.
-    const choose = async (ids) => {
+    // otherwise it is added or taken away, and none left is all again - as
+    // is every one ticked.
+    const choose = async (picked) => {
+      const ids = picked.length === info.folders.length ? [] : picked;
       await sendCommand('set-library-folders', { ids });
       syncFolders({ ...info, active: ids });
       reload();

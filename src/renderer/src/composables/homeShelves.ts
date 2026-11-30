@@ -350,18 +350,19 @@ export const homeShelvesMixin = defineComponent({
       void this.refreshNewest()
     },
     // Another choice of libraries: the server-sorted shelves are asked
-    // again, and Discover is drawn afresh from what is now in view.
+    // again, and Discover is drawn afresh - seeded from the most played
+    // albums of the new choice, and the personal set redone too, since its
+    // albums come from whatever libraries were chosen when it was made.
     libraryScope() {
       void this.refreshNewest()
       void this.refreshRecent()
-      if (!this.personalized) void this.rerollDiscover()
+      const frequentPromise = this.refreshFrequent()
+      if (this.personalized) void this.loadPersonalShelves(frequentPromise)
+      else void frequentPromise.then((albums) => this.rerollDiscover(albums))
     },
   },
   created() {
-    // No shelf of its own any more, only Discover's seeds.
-    const frequentPromise = this.refreshAlbums('frequent', () =>
-      this.libraryStore.fetchFrequentAlbums(30),
-    )
+    const frequentPromise = this.refreshFrequent()
     void this.refreshNewest()
     void this.refreshRecent()
 
@@ -415,6 +416,10 @@ export const homeShelvesMixin = defineComponent({
     document.removeEventListener('visibilitychange', this.refreshIfOnScreen)
   },
   methods: {
+    /** No shelf of its own any more, only Discover's seeds. */
+    refreshFrequent(): Promise<Album[]> {
+      return this.refreshAlbums('frequent', () => this.libraryStore.fetchFrequentAlbums(30))
+    },
     refreshNewest(): Promise<Album[]> {
       return this.refreshAlbums('newest', () => this.libraryStore.fetchNewestAlbums(30))
     },

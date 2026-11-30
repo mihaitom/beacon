@@ -357,6 +357,37 @@ describe('HomeView discover shelf with several libraries', () => {
 
     expect(picked.map((album) => album.id)).toEqual(['al-live'])
   })
+
+  it.each([false, true])(
+    'draws Discover again from the new choice of libraries (personal: %s)',
+    async (personal) => {
+      const wrapper = await mountHome()
+      const vm = wrapper.vm as unknown as {
+        personalized: boolean
+        rerollDiscover: (albums?: Album[]) => Promise<void>
+        loadPersonalShelves: (seeds: Promise<Album[]>) => Promise<void>
+      }
+      const reroll = vi.spyOn(vm, 'rerollDiscover').mockResolvedValue()
+      const personalShelves = vi.spyOn(vm, 'loadPersonalShelves').mockResolvedValue()
+      vi.spyOn(vm, 'personalized', 'get').mockReturnValue(personal)
+      const library = useLibraryStore()
+      const seeds = [album('live-favourite')]
+      vi.mocked(library.fetchFrequentAlbums).mockResolvedValue(seeds)
+      const folders = useLibraryFoldersStore()
+      folders.setFolders([
+        { id: '1', name: 'Official' },
+        { id: '2', name: 'Live' },
+      ])
+
+      folders.adopt(['2'])
+      await flushPromises()
+
+      // The seeds are the new choice's most played, not the old ones.
+      expect(library.fetchFrequentAlbums).toHaveBeenCalledTimes(2)
+      if (personal) expect(await personalShelves.mock.calls[0]![0]).toEqual(seeds)
+      else expect(reroll).toHaveBeenCalledWith(seeds)
+    },
+  )
 })
 
 describe('HomeView rediscover shelf', () => {
