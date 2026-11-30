@@ -129,7 +129,7 @@ describe('MobileSearchView', () => {
     await albums.trigger('click')
     await flushPromises()
 
-    expect(albums.text()).toContain('6')
+    expect(albums.text()).toBe(`${i18n.global.t('search.albums')} (6)`)
     expect(wrapper.findAllComponents({ name: 'MobileAlbumRow' })).toHaveLength(6)
   })
 

@@ -21,8 +21,7 @@
           :aria-pressed="kind === chip.value"
           @click="selectKind(chip.value)"
         >
-          {{ chip.title }}
-          <span v-if="chip.value" class="mobile-search__count">{{ $n(chip.count) }}</span>
+          {{ chip.value ? `${chip.title} (${$n(chip.count)})` : chip.title }}
         </v-btn>
       </div>
     </sticky-filter>
