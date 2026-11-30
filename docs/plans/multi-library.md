@@ -1,9 +1,8 @@
 # Plan: multiple libraries (#108)
 
 Status: steps 1 to 7 built 2026-11-30 on `feature/multi-library`.
-Navidrome tried against a real two-library server; Jellyfin and Plex
-only against their docs and source - the points under "Still to check
-live" below are open. Code: `stores/libraryFolders.ts`,
+Navidrome and Jellyfin tried against real two-library servers; Plex only
+against its docs and source - see "Still to check live" below. Code: `stores/libraryFolders.ts`,
 the membership map and `visible*` getters in `stores/library.ts`,
 `songsInScope()` in `stores/playback/shared.ts`,
 `components/library/LibraryFolderMenu.vue`.
@@ -214,14 +213,16 @@ paging exact.
 **Still to check live** (built from docs and source, not yet against a
 server with two music libraries):
 
-- Jellyfin (10.9 and 12): `/UserViews` lists the music libraries with
-  `CollectionType: "music"` and their ids work as `ParentId` (grouped
-  views might differ); `/Artists?parentId=` returns exactly that
-  library's artists - the least certain point, and `/Artists` is marked
-  obsolete on 12; `Filters=IsFavorite` filters on `/Artists`;
-  `Fields=SortName` delivers `SortName`; whether albums carry
-  `LastPlayedDate`/`PlayCount` for the merged `recent`/`frequent` order;
-  how long a merged search takes with three libraries.
+- Jellyfin: checked live 2026-11-30 against a two-library server (12,409
+  and 4 albums). Libraries come from `/UserViews`, albums split cleanly,
+  `SortName` arrives. `/Artists?parentId=` alone missed 1,282 of 8,663
+  artists (those only credited as an album's artist); together with
+  `/Artists/AlbumArtists` the per-library lists add up to the unscoped one
+  exactly, which is what the bridge now asks. Party enforcement holds on
+  both libraries; the first wish with guests limited to the big library
+  takes about 5 s (all 12,409 album ids), cached afterwards. Not checked:
+  the 10.9 server, grouped views, and `Filters=IsFavorite` on artists (no
+  favourite artist on the test account).
 - Plex: `/library/sections` lists only what a shared user may see;
   `titleSort` sorting matches the casefolded merge; `/all` returns
   `totalSize`; `title=` plus `sort=titleSort` behaves like without the

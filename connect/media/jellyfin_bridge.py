@@ -415,10 +415,40 @@ async def _jf_get_items(media: JellyfinClient, item_id: str = "", **params: str)
 
 async def _jf_get_artists(media: JellyfinClient, folder_id: str, **params: str) -> dict:
     """The artists of one library. Jellyfin keeps its MusicArtist items
-    outside the library folders, so ParentId on /Items finds none of them;
-    /Artists resolves a library's parentId to the artists credited on its
-    albums and tracks (the same call jellyfin-web's Artists tab makes)."""
-    return await _jf_get(media, "/Artists", userId=media.user_id, parentId=folder_id, **params)
+    outside the library folders, so ParentId on /Items finds none of them.
+    /Artists resolves a library's parentId to its track artists and
+    /Artists/AlbumArtists to its album artists; neither alone is the whole
+    list. On a live server the two together matched the unscoped artist
+    list exactly, while /Artists alone missed 1,282 of 8,663 - artists that
+    only ever appear as an album's artist. Merged and sorted here, so
+    StartIndex/Limit apply to the merged list."""
+    start = int(params.pop("StartIndex", "0"))
+    limit = params.pop("Limit", None)
+    track_artists, album_artists = await asyncio.gather(
+        *(
+            _jf_get(
+                media,
+                path,
+                userId=media.user_id,
+                parentId=folder_id,
+                SortBy="SortName",
+                Fields="SortName",
+                **params,
+            )
+            for path in ("/Artists", "/Artists/AlbumArtists")
+        )
+    )
+    merged = {
+        item["Id"]: item
+        for item in (*track_artists.get("Items", []), *album_artists.get("Items", []))
+        if item.get("Id")
+    }
+    every = sorted(
+        merged.values(),
+        key=lambda item: (item.get("SortName") or item.get("Name") or "").casefold(),
+    )
+    end = None if limit is None else start + int(limit)
+    return {"Items": every[start:end], "TotalRecordCount": len(every)}
 
 
 # ── Libraries (musicFolderId) ────────────────────────────────────────────────
@@ -615,7 +645,7 @@ async def get_artists(params: dict, media: JellyfinClient) -> dict:
     if folders:
 
         async def in_folder(folder_id: str) -> list[dict]:
-            data = await _jf_get_artists(media, folder_id, SortBy="SortName", Fields="SortName")
+            data = await _jf_get_artists(media, folder_id)
             return await _map_artists(media, data.get("Items", []), every=True, folder_id=folder_id)
 
         artists = _merge_artists(await _per_folder(folders, in_folder))

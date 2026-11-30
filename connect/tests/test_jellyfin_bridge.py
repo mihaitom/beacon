@@ -2109,7 +2109,39 @@ def test_two_folders_merge_starred_items(client, jellyfin_session, monkeypatch):
     listings = [p for path, p in calls if "Filters" in p]
     assert all(p["Filters"] == "IsFavorite" for p in listings)
     parents = sorted(p.get("ParentId") or p.get("parentId") for p in listings)
-    assert parents == ["lib1"] * 3 + ["lib2"] * 3
+    # Songs, albums, track artists and album artists, in each library.
+    assert parents == ["lib1"] * 4 + ["lib2"] * 4
+
+
+def test_a_librarys_artists_include_those_only_credited_on_albums(
+    client, jellyfin_session, monkeypatch
+):
+    # /Artists alone left out every artist that only appears as an album's
+    # artist - over a thousand on the live test library.
+    fake, _ = _library_client(
+        {
+            ("/Artists", "lib1"): [
+                {"Id": "air", "Name": "Air", "SortName": "air"},
+                {"Id": "cat", "Name": "Cat", "SortName": "cat"},
+            ],
+            ("/Artists/AlbumArtists", "lib1"): [
+                {"Id": "bjork", "Name": "Björk", "SortName": "bjork"},
+                {"Id": "cat", "Name": "Cat", "SortName": "cat"},
+            ],
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get("/rest/getArtists.view?musicFolderId=lib1")
+    index = r.json()["subsonic-response"]["artists"]["index"]
+    assert [a["id"] for i in index for a in i["artist"]] == ["air", "bjork", "cat"]
+
+    r = client.get(
+        "/rest/search3.view?query=a&musicFolderId=lib1"
+        "&songCount=0&albumCount=0&artistCount=2&artistOffset=1"
+    )
+    found = r.json()["subsonic-response"]["searchResult3"]
+    assert [a["id"] for a in found["artist"]] == ["bjork", "cat"]
 
 
 async def test_party_library_dict_params_carry_several_folders(jellyfin_session, monkeypatch):
