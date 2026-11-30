@@ -55,7 +55,7 @@
 - **Your phone as a remote** for the desktop app, or as the player itself in the web build
 - **Discovery from what you actually play:** Rediscover and Discover shelves, Song and Artist Radio, Autoplay, a playlist builder fed by Deezer, Last.fm or ListenBrainz, and two-minute previews of an album or playlist
 - **Internet radio** with a directory to find stations in and a running list of what each one played
-- **Navidrome, Subsonic, Jellyfin and Plex** in the same app, plus smart playlists for Navidrome
+- **Navidrome, Subsonic, Jellyfin and Plex** in the same app, with a picker for a server with several music libraries, plus smart playlists for Navidrome
 - **External sources:** apps you run yourself bring songs your library does not have, each in a tab of its own, played and cast like everything else. Two examples come with it, one for music folders and one for an archive of live concerts
 - **Home Assistant** finds the desktop app on its own and gets playback, speakers and your library
 - **Your own apps** can read your listening history, statistics, what is playing and its lyrics, and if you allow it steer playback and start music from your library, on a Beacon server or the desktop app

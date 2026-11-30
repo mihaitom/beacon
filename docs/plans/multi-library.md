@@ -235,6 +235,10 @@ server with two music libraries):
   section already sent is kept for a minute and only the rest is asked
   for (`media/bridge.py`'s `listing_prefix`): 2.9 s now. Not checked: a
   shared (non-owner) user, scans of several sections.
+- Scanning one library from Settings (`startScan` with Navidrome's
+  `target=<id>:`, 0.59 on; the bridges read the same parameter): built
+  and unit-tested 2026-11-30, not yet run against any of the three
+  servers.
 - Remind the user to back up the AudioMuse database before these tests.
 
 ### Library badge
