@@ -882,6 +882,41 @@ input[type='range']:disabled::-moz-range-thumb {
   margin: 0 0 12px;
 }
 
+/* The library's title with the libraries it shows beside it, as on the
+ * phone shell's MobileLibraryView.vue. A long name gives way first. */
+.library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.library-heading .view-title {
+  margin: 0;
+}
+
+.library-folders {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.library-folders__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The library's songs/albums toggle — one control, two halves, the active
  * one filled. Mirrors MobileLibraryView.vue's own v-btn-toggle. */
 .segmented {

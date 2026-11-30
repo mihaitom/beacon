@@ -112,6 +112,7 @@ export default {
   "home.topSongs": "Most played songs",
   "library.libraries": "Libraries",
   "library.allLibraries": "All libraries",
+  "library.librariesShown": "{first} +{n}",
   "library.favoritesOnly": "Favorites only",
   "library.play": "Play",
   "library.showLess": "Show less",
