@@ -40,14 +40,30 @@ describe('MobileTopBarSearch', () => {
     expect(router.currentRoute.value.name).toBe('m-home')
   })
 
-  it('does not leave the page while typing elsewhere', async () => {
+  it('starts the search as you type, from any page, as a step to go back from', async () => {
     vi.useFakeTimers()
     const wrapper = mountField()
     await wrapper.get('input').setValue('blue')
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('m-search')
+    expect(router.currentRoute.value.query.q).toBe('blue')
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('m-home')
+  })
+
+  it('does not open the page for an empty field typed elsewhere', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountField()
+    await wrapper.get('input').setValue('   ')
     await vi.advanceTimersByTimeAsync(1000)
+    vi.useRealTimers()
+    await flushPromises()
 
     expect(router.currentRoute.value.name).toBe('m-home')
-    vi.useRealTimers()
   })
 
   it('follows the typing on the search page itself, without a step per pause', async () => {

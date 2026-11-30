@@ -59,19 +59,78 @@ describe('MobileSearchView', () => {
     setActivePinia(createPinia())
   })
 
-  it('finds every kind at once', async () => {
+  it('finds every kind at once, bands and albums as covers to scroll', async () => {
     stubLibrary()
     const wrapper = await mountAt('blue')
 
-    for (const row of [
-      'MobileArtistRow',
-      'MobileAlbumRow',
-      'MobileSongRow',
-      'MobilePlaylistRow',
-      'MobileRadioRow',
-    ]) {
+    for (const row of ['MobileSongRow', 'MobilePlaylistRow', 'MobileRadioRow']) {
       expect(wrapper.findAllComponents({ name: row }), row).toHaveLength(1)
     }
+    expect(wrapper.findAll('.mobile-search-results__shelf')).toHaveLength(2)
+    const tiles = wrapper.findAllComponents({ name: 'MobileCoverTile' })
+    expect(tiles.map((tile) => tile.props('title')).sort()).toEqual(['Blue Lines', 'Blue Oyster'])
+  })
+
+  it('offers a filter for each kind that has matches, with its count', async () => {
+    stubLibrary()
+    const wrapper = await mountAt('blue')
+
+    const labels = wrapper.findAll('.mobile-search__filter').map((b) => b.text())
+    expect(labels[0]).toContain(i18n.global.t('playlists.segmentAll'))
+    expect(labels.some((text) => text.includes(i18n.global.t('search.albums')))).toBe(true)
+    expect(labels.some((text) => text.includes(i18n.global.t('nav.radio')))).toBe(true)
+    expect(wrapper.find('.mobile-search__filter[aria-pressed="true"]').text()).toContain(
+      i18n.global.t('playlists.segmentAll'),
+    )
+  })
+
+  it('shows no filters before anything is typed', async () => {
+    stubLibrary()
+    const wrapper = await mountAt(null)
+
+    expect(wrapper.findAll('.mobile-search__filter')).toHaveLength(0)
+  })
+
+  it("a filter opens that kind's full list, and All goes back", async () => {
+    stubLibrary()
+    const wrapper = await mountAt('blue')
+
+    const playlists = wrapper
+      .findAll('.mobile-search__filter')
+      .find((b) => b.text().includes(i18n.global.t('nav.playlists')))!
+    await playlists.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ q: 'blue', kind: 'playlists' })
+    expect(wrapper.findAllComponents({ name: 'MobilePlaylistRow' })).toHaveLength(1)
+    expect(wrapper.findAllComponents({ name: 'MobileSongRow' })).toHaveLength(0)
+
+    const all = wrapper
+      .findAll('.mobile-search__filter')
+      .find((b) => b.text().includes(i18n.global.t('playlists.segmentAll')))!
+    await all.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ q: 'blue' })
+    expect(wrapper.findAllComponents({ name: 'MobileSongRow' })).toHaveLength(1)
+  })
+
+  it("keeps the filters' counts while one kind is open", async () => {
+    const library = stubLibrary()
+    library.albums = Array.from(
+      { length: 6 },
+      (_, i) => ({ id: `al${i}`, name: `Blue ${i}` }) as Album,
+    )
+    const wrapper = await mountAt('blue')
+
+    const albums = wrapper
+      .findAll('.mobile-search__filter')
+      .find((b) => b.text().includes(i18n.global.t('search.albums')))!
+    await albums.trigger('click')
+    await flushPromises()
+
+    expect(albums.text()).toContain('6')
+    expect(wrapper.findAllComponents({ name: 'MobileAlbumRow' })).toHaveLength(6)
   })
 
   it('says what it searches before anything is typed', async () => {
@@ -108,7 +167,10 @@ describe('MobileSearchView', () => {
     router.back()
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ q: 'blue' })
-    expect(wrapper.findAllComponents({ name: 'MobileAlbumRow' })).toHaveLength(4)
+    const albumTiles = wrapper
+      .findAllComponents({ name: 'MobileCoverTile' })
+      .filter((tile) => String(tile.props('to')).startsWith('/m/albums/'))
+    expect(albumTiles).toHaveLength(4)
   })
 
   it('plays a matching song on its own', async () => {
