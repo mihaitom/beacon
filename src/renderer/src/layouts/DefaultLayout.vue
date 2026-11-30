@@ -29,6 +29,20 @@
       </div>
       <v-divider class="beacon-rail__divider" />
 
+      <!-- Above the places it narrows, and only with something to choose. -->
+      <template v-if="libraryFolders.choosable">
+        <v-list density="compact" nav>
+          <v-list-item
+            prepend-icon="mdi-bookshelf"
+            :title="libraryFolders.label"
+            :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
+            @click="openLibraryMenu"
+          />
+        </v-list>
+        <library-folder-menu ref="libraryMenu" />
+        <v-divider class="beacon-rail__divider" />
+      </template>
+
       <v-list density="compact" nav>
         <v-list-item
           v-for="item in navItems"
@@ -140,6 +154,8 @@ import { useDrawersStore } from '@/stores/drawers'
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { useUpdateStore } from '@/stores/update'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import LibraryFolderMenu from '@/components/library/LibraryFolderMenu.vue'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/services/sidebarSetting'
 
 // How wide the rail is with its labels showing — see the drawer's own
@@ -158,6 +174,7 @@ export default {
     CastTakeoverConfirmDialog,
     TopBarSearch,
     NavHistoryControls,
+    LibraryFolderMenu,
   },
   data() {
     return {
@@ -175,6 +192,9 @@ export default {
   computed: {
     updateStore() {
       return useUpdateStore()
+    },
+    libraryFolders() {
+      return useLibraryFoldersStore()
     },
     SIDEBAR_WIDTH: () => SIDEBAR_WIDTH,
     isElectron(): boolean {
@@ -254,6 +274,9 @@ export default {
     window.clearTimeout(queueSlideTimer)
   },
   methods: {
+    openLibraryMenu(event: MouseEvent | KeyboardEvent) {
+      ;(this.$refs.libraryMenu as InstanceType<typeof LibraryFolderMenu>).open(event)
+    },
     holdSlideTransitions() {
       this.queueDrawerSliding = true
       window.clearTimeout(queueSlideTimer)

@@ -311,6 +311,11 @@ export default {
     artistRadioError: 'No se pudo iniciar la radio del artista.',
     plexPassRequired:
       'Esto necesita una suscripción activa a Plex Pass - Plex bloquea su propia función Sonic Analysis (Radio de canción/artista, Autoplay) detrás de eso, Beacon no puede evitarlo.',
+    libraries: 'Bibliotecas',
+    allLibraries: 'Todas las bibliotecas',
+    librariesShown: '{first} +{n}',
+    inLibrary: 'Biblioteca: {name}',
+    nothingInLibraries: 'No hay nada parecido en las bibliotecas seleccionadas.',
     viewOnService: 'Ver en {service}',
     selected: 'seleccionado(s)',
     selectAll: 'Seleccionar todo',

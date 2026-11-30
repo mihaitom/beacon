@@ -196,8 +196,8 @@ describe('library caching', () => {
 
     await library.fetchAlbums()
 
-    expect(getAlbumList2).toHaveBeenNthCalledWith(1, 'alphabeticalByName', 500, 0)
-    expect(getAlbumList2).toHaveBeenNthCalledWith(2, 'alphabeticalByName', 500, 500)
+    expect(getAlbumList2).toHaveBeenNthCalledWith(1, 'alphabeticalByName', 500, 0, [])
+    expect(getAlbumList2).toHaveBeenNthCalledWith(2, 'alphabeticalByName', 500, 500, [])
     expect(library.albums).toHaveLength(501)
   })
 

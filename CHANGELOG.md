@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A server with several music libraries gets a library picker at the top of the sidebar and of the phone's Library: browsing, Home, favourites, Song and Artist Radio and Autoplay then stay within the libraries you pick, and the choice follows your account. With all libraries shown, an album says which library it is in (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#108](https://github.com/mihaitom/beacon/issues/108))
+
 ## [1.14.0] - 2026-11-29
 
 **Import your Last.fm history by 30 November:** this release brings your whole Last.fm listening history into the Stats page, and it comes out early because there are only days left to do it. From 1 December 2026, Last.fm needs a Last.fm Pro subscription for this. Scrobbling itself stays free. Whether Beacon keeps its other Last.fm features after that is not decided yet.

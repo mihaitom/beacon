@@ -104,6 +104,9 @@ export default {
           // The artist list too: it is what splits a song's artist line
           // into one link per performer (see ArtistCredit.vue).
           void useLibraryStore().fetchArtists()
+          // Which libraries the server has, and what each holds - the
+          // library selector and every scoped list read it.
+          void useLibraryStore().fetchMusicFolders()
         } else {
           connectStore.unsubscribeEvents()
           if (this.$route.name !== 'login') {

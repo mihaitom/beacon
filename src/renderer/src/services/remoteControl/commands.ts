@@ -292,13 +292,13 @@ async function loadHalf(view: LibraryTab, favorites: boolean): Promise<LibraryIt
   }
   if (view === 'albums') {
     if (!library.albums.length) await library.fetchAlbums()
-    return library.albums
+    return library.visibleAlbums
   }
   if (view === 'artists') {
     if (!library.artists.length) await library.fetchArtists()
-    return library.artists
+    return library.visibleArtists
   }
-  return library.allSongs
+  return library.visibleSongs
 }
 
 /** The same list the phone shell's library shows (MobileLibraryView.vue),
@@ -419,9 +419,9 @@ async function searchLibrary(payload: Record<string, unknown>) {
     askStations ? library.fetchRadioStations() : null,
   ])
   const sources = {
-    artists: library.artists,
-    albums: library.albums,
-    songs: library.allSongs,
+    artists: library.visibleArtists,
+    albums: library.visibleAlbums,
+    songs: library.visibleSongs,
     playlists: library.playlists,
     stations: hasRadio ? library.radioStations : [],
   }
@@ -850,10 +850,10 @@ export async function resolveRemoteQuery(
       if (!library.allSongsLoaded) await library.fetchAllSongs()
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.allSongs.filter((t) =>
+        ? library.visibleSongs.filter((t) =>
             matchesAllTerms(search, [t.title, t.artist], { exact: true }),
           )
-        : library.allSongs
+        : library.visibleSongs
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -866,8 +866,10 @@ export async function resolveRemoteQuery(
       if (!library.albums.length) await library.fetchAlbums()
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.albums.filter((a) => matchesAllTerms(search, [a.name, a.artist], { exact: true }))
-        : library.albums
+        ? library.visibleAlbums.filter((a) =>
+            matchesAllTerms(search, [a.name, a.artist], { exact: true }),
+          )
+        : library.visibleAlbums
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -893,8 +895,8 @@ export async function resolveRemoteQuery(
       if (!library.artists.length) await library.fetchArtists()
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.artists.filter((a) => matchesAllTerms(search, [a.name], { exact: true }))
-        : library.artists
+        ? library.visibleArtists.filter((a) => matchesAllTerms(search, [a.name], { exact: true }))
+        : library.visibleArtists
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -934,7 +936,7 @@ export async function resolveRemoteQuery(
       // remote has no page for.
       const shelves = await Promise.allSettled([
         library.fetchRecentlyPlayedAlbums(12),
-        library.client().getAlbumList2('newest', 15),
+        library.fetchNewestAlbums(15),
         library.fetchRandomAlbums(15),
         (async () => {
           await library.fetchAllSongs()

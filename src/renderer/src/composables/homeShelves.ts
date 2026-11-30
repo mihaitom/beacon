@@ -1,5 +1,6 @@
 import { defineComponent } from 'vue'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import { useRecommendationsStore } from '@/stores/recommendations'
@@ -207,12 +208,17 @@ export const homeShelvesMixin = defineComponent({
     // Which kind of lookup the Discover shelves would come from right now.
     // Shelves kept from an earlier visit are only shown again while this
     // still matches: switching recommendations off, or setting another
-    // ListenBrainz name, has to show its effect on the next visit.
+    // ListenBrainz name, has to show its effect on the next visit. So does
+    // picking other libraries.
     discoverSource(): string {
+      const libraries = this.libraryScope ? `@${this.libraryScope}` : ''
       if (this.personalized) {
-        return `listenbrainz:${this.listenbrainzStore.username.trim().toLowerCase()}`
+        return `listenbrainz:${this.listenbrainzStore.username.trim().toLowerCase()}${libraries}`
       }
-      return this.recommendationsStore.enabled ? 'similar' : 'random'
+      return (this.recommendationsStore.enabled ? 'similar' : 'random') + libraries
+    },
+    libraryScope(): string {
+      return useLibraryFoldersStore().active.join(',')
     },
     heroCoverId() {
       if (this.playbackStore.currentSong) return this.playbackStore.currentSong.coverArtId
@@ -343,6 +349,13 @@ export const homeShelvesMixin = defineComponent({
     'libraryStore.scansFinished'() {
       void this.refreshNewest()
     },
+    // Another choice of libraries: the server-sorted shelves are asked
+    // again, and Discover is drawn afresh from what is now in view.
+    libraryScope() {
+      void this.refreshNewest()
+      void this.refreshRecent()
+      if (!this.personalized) void this.rerollDiscover()
+    },
   },
   created() {
     // No shelf of its own any more, only Discover's seeds.
@@ -403,9 +416,7 @@ export const homeShelvesMixin = defineComponent({
   },
   methods: {
     refreshNewest(): Promise<Album[]> {
-      return this.refreshAlbums('newest', () =>
-        this.libraryStore.client().getAlbumList2('newest', 30),
-      )
+      return this.refreshAlbums('newest', () => this.libraryStore.fetchNewestAlbums(30))
     },
     refreshRecent(): Promise<Album[]> {
       return this.refreshAlbums('recent', () => this.libraryStore.fetchRecentlyPlayedAlbums(30))

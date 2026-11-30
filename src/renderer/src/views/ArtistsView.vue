@@ -14,7 +14,7 @@
             rounded="pill"
             prepend-icon="mdi-shuffle-variant"
             :loading="playingRandomArtist"
-            :disabled="!libraryStore.artists.length"
+            :disabled="!libraryStore.visibleArtists.length"
             @click="playRandomArtist"
           >
             {{ $t('library.playRandom') }}
@@ -24,7 +24,7 @@
             rounded="pill"
             prepend-icon="mdi-trending-up"
             :loading="playingTopArtist"
-            :disabled="!libraryStore.artists.length"
+            :disabled="!libraryStore.visibleArtists.length"
             @click="playTopArtist"
           >
             {{ $t('library.playFromTopPlayed') }}
@@ -67,7 +67,7 @@
           </v-btn-toggle>
           <library-filter-menu
             v-model="filters"
-            :items="libraryStore.artists"
+            :items="libraryStore.visibleArtists"
             :fields="filterFields"
           />
           <library-sort-select
@@ -412,7 +412,7 @@ export default {
       }))
     },
     sortedArtists(): Artist[] {
-      return sortArtists(this.libraryStore.artists, this.sort, this.statsOf)
+      return sortArtists(this.libraryStore.visibleArtists, this.sort, this.statsOf)
     },
     barSections(): string[] {
       return artistSectionsFor(this.sortedArtists, this.sort, this.statsOf)
@@ -583,11 +583,11 @@ export default {
       })
     },
     async playRandomArtist() {
-      if (!this.libraryStore.artists.length || this.playingRandomArtist) return
+      if (!this.libraryStore.visibleArtists.length || this.playingRandomArtist) return
       // Picks from the full unfiltered catalog, same as SongsView's own
       // playRandom() — an active filter narrows what's browsable, not what
       // "random" draws from.
-      const artists = this.libraryStore.artists
+      const artists = this.libraryStore.visibleArtists
       const pick = artists[Math.floor(Math.random() * artists.length)]
       if (!pick) return
       this.playingRandomArtist = true
@@ -598,7 +598,7 @@ export default {
       }
     },
     async playTopArtist() {
-      if (!this.libraryStore.artists.length || this.playingTopArtist) return
+      if (!this.libraryStore.visibleArtists.length || this.playingTopArtist) return
       this.playingTopArtist = true
       try {
         // No "top played artists" Subsonic endpoint exists — derived from

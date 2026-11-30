@@ -11,7 +11,7 @@ import { shuffled } from '@/services/shuffle'
 import { createLock } from '@/services/playback/lock'
 import { dedupeForQueue, keptAfter, shuffledExcept } from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
-import { notifyPlexPassRequired, autoplayExhaustedSeedIds } from './shared'
+import { notifyPlexPassRequired, autoplayExhaustedSeedIds, songsInScope } from './shared'
 import type { PlaybackContext } from './context'
 import type { QueueMoveTarget } from './state'
 
@@ -42,7 +42,7 @@ function localFollowUp(queue: Song[], seed: Song | undefined, count: number): So
   const library = useLibraryStore()
   if (!library.allSongsLoaded) return [] // nothing browsed yet, nothing to pick from
   const queued = new Set(queue.map((song) => song.id))
-  const pool = library.allSongs.filter((song) => !queued.has(song.id))
+  const pool = library.visibleSongs.filter((song) => !queued.has(song.id))
   const sameArtist = seed ? pool.filter((song) => song.artist === seed.artist) : []
   return shuffled(sameArtist.length ? sameArtist : pool).slice(0, count)
 }
@@ -70,7 +70,7 @@ async function sonicTopUp(queue: Song[]): Promise<Song[]> {
   if (sonicEmptyFor === queueKey) return []
   const seeds = queue.slice(-AUTOPLAY_BLEND_SEEDS).map((song) => song.id)
   try {
-    const songs = await sonicMix({
+    const blended = await sonicMix({
       method: 'blend',
       add: seeds.map((id) => ({ id })),
       subtract: recentSkips()
@@ -79,8 +79,10 @@ async function sonicTopUp(queue: Song[]): Promise<Song[]> {
       n: AUTOPLAY_BATCH_SIZE,
       exclude: queue.map((song) => song.id),
     })
-    if (!songs.length) sonicEmptyFor = queueKey
-    return songs
+    if (!blended.length) sonicEmptyFor = queueKey
+    // What lies outside the selected libraries is dropped; with nothing
+    // left, the media server's own picks get their turn.
+    return songsInScope(blended)
   } catch (error) {
     console.warn('[playback] AudioMuse top-up failed, using the media server:', error)
     // Asked again next time rather than trusted for minutes more.
@@ -168,7 +170,9 @@ async function autoplayFromMediaServer(this: PlaybackContext): Promise<void> {
       // filter, on what is actually new — the request over-fetched for
       // exactly this, see autoplayCandidateCount().
       const existingIds = new Set(this.queue.map((t) => t.id))
-      const fresh = similar.filter((t) => !existingIds.has(t.id)).slice(0, AUTOPLAY_BATCH_SIZE)
+      const fresh = songsInScope(similar)
+        .filter((t) => !existingIds.has(t.id))
+        .slice(0, AUTOPLAY_BATCH_SIZE)
       if (fresh.length) {
         this.addToQueue(fresh, { autoplayTopUp: true })
         return

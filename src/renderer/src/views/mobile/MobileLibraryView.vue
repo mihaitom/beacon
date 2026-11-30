@@ -4,6 +4,18 @@
       <h1 class="page-title mobile-header__title">
         {{ favoritesOnly ? $t('nav.favorites') : $t('nav.library') }}
       </h1>
+      <v-btn
+        v-if="libraryFolders.choosable"
+        variant="tonal"
+        size="small"
+        prepend-icon="mdi-bookshelf"
+        class="mobile-library__folders"
+        :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
+        @click="openLibraryMenu"
+      >
+        {{ libraryFolders.label }}
+      </v-btn>
+      <library-folder-menu v-if="libraryFolders.choosable" ref="libraryMenu" />
     </div>
 
     <!-- One list at a time rather than two stacked sections: a phone has
@@ -199,6 +211,8 @@ import { observeActiveLetter, type ActiveLetterHandle } from '@/services/activeL
 import MobileSectionScrubber from '@/components/mobile/MobileSectionScrubber.vue'
 import type { ArtistStatsOf } from '@/services/library/artistStats'
 import LibraryFilterMenu from '@/components/library/LibraryFilterMenu.vue'
+import LibraryFolderMenu from '@/components/library/LibraryFolderMenu.vue'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import LibrarySortSelect from '@/components/library/LibrarySortSelect.vue'
 import MobileGridTile from '@/components/mobile/MobileGridTile.vue'
 import MobileSongRow from '@/components/mobile/MobileSongRow.vue'
@@ -242,6 +256,7 @@ export default {
   name: 'MobileLibraryView',
   components: {
     EmptyState,
+    LibraryFolderMenu,
     MobileSectionScrubber,
     MobileSongRow,
     MobileAlbumRow,
@@ -281,17 +296,22 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    libraryFolders() {
+      return useLibraryFoldersStore()
+    },
     canFilterFavorites(): boolean {
       return useAuthStore().capabilities.favorites
     },
     songs(): Song[] {
-      return this.favoritesOnly ? this.libraryStore.starred.songs : this.libraryStore.allSongs
+      return this.favoritesOnly ? this.libraryStore.starred.songs : this.libraryStore.visibleSongs
     },
     albums(): Album[] {
-      return this.favoritesOnly ? this.libraryStore.starred.albums : this.libraryStore.albums
+      return this.favoritesOnly ? this.libraryStore.starred.albums : this.libraryStore.visibleAlbums
     },
     artists(): Artist[] {
-      return this.favoritesOnly ? this.libraryStore.starred.artists : this.libraryStore.artists
+      return this.favoritesOnly
+        ? this.libraryStore.starred.artists
+        : this.libraryStore.visibleArtists
     },
     showingSongs(): boolean {
       return this.view === 'songs'
@@ -531,6 +551,9 @@ export default {
     if (this.favoritesOnly) this.rememberPlace()
   },
   methods: {
+    openLibraryMenu(event: MouseEvent | KeyboardEvent) {
+      ;(this.$refs.libraryMenu as InstanceType<typeof LibraryFolderMenu>).open(event)
+    },
     /** The half and the heart from the address - where rememberPlace()
      * left them, or a link (the old favourites one) put them. Optional: the
      * view is usable mounted without a router at all, as its tests do. */
@@ -671,6 +694,13 @@ export default {
 </script>
 
 <style scoped>
+/* A long library name gives way before the page title does. */
+.mobile-library__folders {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+}
+
 .mobile-library__toggle {
   margin-bottom: 12px;
 }

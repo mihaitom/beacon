@@ -118,7 +118,7 @@ export default {
     },
     /** Newest first, as on the desktop page; undated albums last. */
     albums(): Album[] {
-      return [...(this.artist?.albums ?? [])].sort((a, b) => {
+      return [...this.libraryStore.albumsInScope(this.artist?.albums ?? [])].sort((a, b) => {
         if (a.year == null) return b.year == null ? 0 : 1
         if (b.year == null) return -1
         return b.year - a.year

@@ -61,6 +61,7 @@ LINKED_FIELDS = frozenset(
         "equalizerPresets",
         "customThemes",
         "milkdrop",
+        "libraryFolders",
     }
 )
 

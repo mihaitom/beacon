@@ -313,7 +313,7 @@ export default {
     sortedAlbums() {
       if (!this.artist) return []
       const direction = this.albumSortAscending ? 1 : -1
-      return [...this.artist.albums].sort((a, b) => {
+      return [...this.libraryStore.albumsInScope(this.artist.albums)].sort((a, b) => {
         if (a.year === null) return b.year === null ? 0 : 1
         if (b.year === null) return -1
         return (a.year - b.year) * direction

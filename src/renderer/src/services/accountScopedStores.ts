@@ -50,6 +50,7 @@ import {
 import { useAutoplayStore } from '@/stores/autoplay'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { sanitizeColumns, useLibraryColumnsStore } from '@/stores/libraryColumns'
 import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
 import { useHomeStore } from '@/stores/home'
@@ -154,6 +155,9 @@ async function pullAccountSettings(): Promise<void> {
       }
     }
 
+    const libraryFolders = sanitizeFolderIds(remote.libraryFolders)
+    if (libraryFolders) useLibraryFoldersStore().adopt(libraryFolders)
+
     for (const [list, remoteColumns] of [
       ['album', remote.albumColumns],
       ['artist', remote.artistColumns],
@@ -230,6 +234,7 @@ export function initAccountScopedStores(): void {
     useEqualizerStore().reloadForAccount()
     useDrawersStore().reloadForAccount()
     useSongColumnsStore().reloadForAccount()
+    useLibraryFoldersStore().reloadForAccount()
     useLibraryColumnsStore().reloadForAccount()
     useLastfmStore().reloadForAccount()
     useListenbrainzStore().reloadForAccount()

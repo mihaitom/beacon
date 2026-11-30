@@ -30,6 +30,24 @@ export function notifyPlexPassRequired(titleKey: string): void {
 // it used to be, because the top-up now walks back through the queue for
 // another seed (see maybeAutoplay) and has to remember each one it has
 // already written off. Emptied wherever the queue is replaced outright.
+/** Only the songs in the selected libraries. Strict, unlike browsing's
+ * fallbacks: a radio is asked for more of the same, and a song from a
+ * library the listener has switched away from is not that. */
+export function songsInScope(songs: Song[]): Song[] {
+  const inScope = useLibraryStore().albumInScope
+  return inScope ? songs.filter((song) => inScope(song.albumId)) : songs
+}
+
+/** For a radio whose every suggestion lay outside the selected libraries:
+ * said, rather than silently playing from all of them. */
+export function notifyNothingInLibraries(titleKey: string): void {
+  emitter.emit('toast', {
+    level: 'information',
+    title: i18n.global.t(titleKey),
+    message: i18n.global.t('library.nothingInLibraries'),
+  })
+}
+
 export const autoplayExhaustedSeedIds = new Set<string>()
 
 // Set while our own startCurrent() has told the connect backend to switch

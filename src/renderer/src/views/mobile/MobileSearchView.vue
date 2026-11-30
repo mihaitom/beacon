@@ -159,9 +159,9 @@ export default {
     sources(): SearchSources {
       const store = this.libraryStore
       return {
-        artists: store.artists,
-        albums: store.albums,
-        songs: store.allSongs,
+        artists: store.visibleArtists,
+        albums: store.visibleAlbums,
+        songs: store.visibleSongs,
         playlists: store.playlists,
         stations: this.hasRadio ? store.radioStations : [],
       }

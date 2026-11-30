@@ -53,6 +53,9 @@ export interface AccountSettingsPayload {
   // see components/releaseNotes.vue. Follows the account, so it is not shown
   // again on another browser or device after it was closed once.
   releaseNotesSeen?: string
+  // Which of the server's libraries are shown - see stores/libraryFolders.ts.
+  // Empty means all of them.
+  libraryFolders?: string[]
 }
 
 function identity(): { server_type: string; server_url: string; username: string } {

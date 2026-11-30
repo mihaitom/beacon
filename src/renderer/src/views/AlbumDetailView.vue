@@ -184,11 +184,15 @@ export default {
       if (!this.album) return ''
       const count = this.$t('library.songCount', { count: this.$n(this.album.songCount) })
       const genres = this.album.genres?.length ? this.album.genres : [this.album.genre]
+      // Plain text, not a chip: one fact, there to tell the CD apart from
+      // the vinyl rip when several libraries are shown.
+      const library = this.libraryStore.albumLibraryName(this.album.id)
       return [
         this.album.originalYear ?? this.album.year,
         count,
         this.durationLabel,
         genres.filter(Boolean).slice(0, MAX_GENRES).join(', '),
+        library ? this.$t('library.inLibrary', { name: library }) : null,
       ]
         .filter(Boolean)
         .join(' · ')

@@ -166,6 +166,11 @@ export interface AlbumResponse {
   album: RawAlbum
 }
 
+export interface MusicFoldersResponse {
+  // Ids are numbers on Navidrome and strings from the Jellyfin/Plex bridges.
+  musicFolders: { musicFolder?: { id: number | string; name?: string }[] }
+}
+
 export interface ArtistsResponse {
   artists: { index?: RawArtistIndex[] }
 }

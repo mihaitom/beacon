@@ -13,7 +13,7 @@
             color="primary"
             rounded="pill"
             prepend-icon="mdi-shuffle-variant"
-            :disabled="!libraryStore.allSongs.length"
+            :disabled="!libraryStore.visibleSongs.length"
             @click="playRandom"
           >
             {{ $t('library.playRandom') }}
@@ -22,7 +22,7 @@
             color="primary"
             rounded="pill"
             prepend-icon="mdi-trending-up"
-            :disabled="!libraryStore.allSongs.length"
+            :disabled="!libraryStore.visibleSongs.length"
             @click="playTopSongs"
           >
             {{ $t('library.playFromTopPlayed') }}
@@ -66,7 +66,7 @@
           </v-btn-toggle>
           <library-filter-menu
             v-model="filters"
-            :items="libraryStore.allSongs"
+            :items="libraryStore.visibleSongs"
             :fields="filterFields"
           />
           <library-sort-select
@@ -152,7 +152,7 @@ export default {
       return useLibraryStore()
     },
     browsedSongs() {
-      return filterSongs(this.libraryStore.allSongs, this.filters)
+      return filterSongs(this.libraryStore.visibleSongs, this.filters)
     },
     // The full catalog is fetched once (fetchAllSongs) so filtering and
     // sorting both work across the whole library — SongTable itself
@@ -187,8 +187,8 @@ export default {
     // identical playRandom() — an active filter narrows what's browsable,
     // not what "random" draws from.
     async playRandom() {
-      if (!this.libraryStore.allSongs.length) return
-      const sample = shuffled(this.libraryStore.allSongs).slice(0, RANDOM_PLAY_COUNT)
+      if (!this.libraryStore.visibleSongs.length) return
+      const sample = shuffled(this.libraryStore.visibleSongs).slice(0, RANDOM_PLAY_COUNT)
       const playbackStore = usePlaybackStore()
       // pinFirst: false — see PlaylistDetailView.vue's identical comment.
       // peek: a pick the user didn't make song-by-song themselves — see
@@ -203,7 +203,7 @@ export default {
     // RANDOM_PLAY_COUNT of those at random, instead of needing a
     // server-side "frequent" endpoint the way albums do.
     async playTopSongs() {
-      const played = this.libraryStore.allSongs.filter((song) => song.playCount > 0)
+      const played = this.libraryStore.visibleSongs.filter((song) => song.playCount > 0)
       if (!played.length) return
       const pool = [...played]
         .sort((a, b) => b.playCount - a.playCount)
