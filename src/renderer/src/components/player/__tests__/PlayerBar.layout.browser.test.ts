@@ -65,6 +65,9 @@ const vuetify = createVuetify({ components, directives })
 // PlayerBar.vue's FLANK_WIDTH_EXPANDED_PX / FLANK_WIDTH_COLLAPSED_PX.
 const FLANK_EXPANDED = 512
 const FLANK_COLLAPSED = 320
+// PlayerBar.vue's VOLUME_COLLAPSE_BREAKPOINT_PX: below this bar width the
+// flanks use FLANK_COLLAPSED.
+const COLLAPSE_BREAKPOINT = 1400
 
 // Unmounted at the start of every mountBar() call, not just in afterEach —
 // several tests below deliberately mount twice (once per viewport) to
@@ -133,9 +136,29 @@ async function mountBar(castingElectron = false) {
   )
   currentWrapper = wrapper
   await wrapper.vm.$nextTick()
-  // Lets the mounted() ResizeObserver's first callback land before
-  // assertions run.
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  // Wait until the mounted() ResizeObserver has reported the bar's own width
+  // and the collapse state it implies has rendered, instead of sleeping a
+  // fixed 100ms: on a loaded machine the observer callback + re-render can
+  // take longer, leaving the *expanded* flanks in place when the assertion
+  // runs. At a collapsed viewport that overflows the row and puts
+  // control-container a hundred-odd px off centre - a false failure, not a
+  // layout bug.
+  await expect
+    .poll(
+      () => {
+        const width = rect('.player-bar').width
+        const flank = Number.parseFloat(
+          (document.querySelector('.player-bar__row') as HTMLElement).style.getPropertyValue(
+            '--player-bar-flank-width',
+          ),
+        )
+        return (
+          width > 0 && flank === (width < COLLAPSE_BREAKPOINT ? FLANK_COLLAPSED : FLANK_EXPANDED)
+        )
+      },
+      { timeout: 2000 },
+    )
+    .toBe(true)
   return wrapper
 }
 
