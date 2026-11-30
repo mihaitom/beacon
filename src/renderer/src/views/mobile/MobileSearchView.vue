@@ -27,7 +27,7 @@
     </sticky-filter>
 
     <div v-if="kind && query" class="mobile-search__kind">
-      <h2 class="section-title">{{ kindTitle }}</h2>
+      <h2 class="section-title">{{ labelOf(kind) }}</h2>
     </div>
 
     <empty-state v-if="!query" icon="mdi-magnify" :title="$t('search.everythingHint')" />
@@ -207,9 +207,6 @@ export default {
     kind(): SearchKind | null {
       const kind = this.$route.query.kind
       return SEARCH_KINDS.includes(kind as SearchKind) ? (kind as SearchKind) : null
-    },
-    kindTitle(): string {
-      return this.kind ? this.labelOf(this.kind) : ''
     },
     sources(): SearchSources {
       const store = this.libraryStore

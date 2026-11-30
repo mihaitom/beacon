@@ -85,6 +85,75 @@ describe('MobileTopBarSearch', () => {
     expect(router.currentRoute.value.name).toBe('m-home')
   })
 
+  it('does nothing when submitted empty', async () => {
+    const wrapper = mountField()
+    await wrapper.get('input').setValue('   ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('m-home')
+  })
+
+  it('does not navigate again for the term already showing', async () => {
+    await router.push('/m/search?q=blue')
+    const wrapper = mountField()
+    const push = vi.spyOn(router, 'push')
+    const replace = vi.spyOn(router, 'replace')
+    await wrapper.get('input').setValue('blue')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+    push.mockRestore()
+    replace.mockRestore()
+  })
+
+  it('handles a field cleared to null, as its clear button leaves it', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountField()
+    ;(wrapper.vm as unknown as { query: string | null }).query = null
+    await vi.advanceTimersByTimeAsync(1000)
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('m-home')
+  })
+
+  it('clears the term on the results page when its field is cleared to null', async () => {
+    await router.push('/m/search?q=blue')
+    vi.useFakeTimers()
+    const wrapper = mountField()
+    ;(wrapper.vm as unknown as { query: string | null }).query = null
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('does nothing when submitted with the field cleared to null', async () => {
+    const wrapper = mountField()
+    ;(wrapper.vm as unknown as { query: string | null }).query = null
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('m-home')
+  })
+
+  it('clears the term from the results page when the field is emptied', async () => {
+    await router.push('/m/search?q=blue')
+    vi.useFakeTimers()
+    const wrapper = mountField()
+    await wrapper.get('input').setValue('')
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('m-search')
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
   it('lets go of the term on leaving the search page', async () => {
     await router.push('/m/search?q=blue')
     const wrapper = mountField()

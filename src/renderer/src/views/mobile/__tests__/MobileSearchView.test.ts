@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import MobileSearchView from '../MobileSearchView.vue'
@@ -182,5 +183,165 @@ describe('MobileSearchView', () => {
     await flushPromises()
 
     expect(playSongList).toHaveBeenCalledWith([library.allSongs[0]], 0)
+  })
+})
+
+/** The chip whose label starts with this, however the chips are ordered. */
+function filterByLabel(
+  wrapper: {
+    findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void> }[]
+  },
+  label: string,
+) {
+  const chip = wrapper.findAll('.mobile-search__filter').find((b) => b.text().startsWith(label))
+  if (!chip) throw new Error(`no filter named ${label}`)
+  return chip.trigger('click')
+}
+
+describe('MobileSearchView full lists', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('plays a song from its full list', async () => {
+    stubLibrary()
+    const playSongList = vi.spyOn(usePlaybackStore(), 'playSongList').mockResolvedValue()
+    const wrapper = await mountAt('blue')
+    await filterByLabel(wrapper, i18n.global.t('nav.songs'))
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'MobileSongRow' }).vm.$emit('play')
+    await flushPromises()
+    expect(playSongList).toHaveBeenCalledWith([expect.objectContaining({ id: 's1' })], 0)
+  })
+
+  it('opens the song actions from its full list', async () => {
+    stubLibrary()
+    const wrapper = await mountAt('blue')
+    await filterByLabel(wrapper, i18n.global.t('nav.songs'))
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'MobileSongRow' }).vm.$emit('open-actions')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'MobileSongActionSheet' }).props('modelValue')).toBe(true)
+  })
+
+  it('plays an album from its full list, with its songs', async () => {
+    const library = stubLibrary()
+    library.albums = [{ id: 'al1', name: 'Blue Lines', artist: 'Massive' } as Album]
+    const fetchAlbum = vi
+      .spyOn(library, 'fetchAlbum')
+      .mockResolvedValue({ songs: [makeSong('s9')] } as unknown as Album)
+    const playSongList = vi.spyOn(usePlaybackStore(), 'playSongList').mockResolvedValue()
+    const wrapper = await mountAt('blue')
+    await filterByLabel(wrapper, i18n.global.t('search.albums'))
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'MobileAlbumRow' }).vm.$emit('play')
+    await flushPromises()
+    expect(fetchAlbum).toHaveBeenCalledWith('al1')
+    expect(playSongList).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 's9' })],
+      0,
+      false,
+      true,
+    )
+  })
+
+  it('plays a playlist and a station from their full lists', async () => {
+    stubLibrary()
+    const playlistSongs = vi
+      .spyOn(useLibraryStore(), 'fetchPlaylist')
+      .mockResolvedValue({ songs: [makeSong('s7')] } as unknown as Playlist)
+    const playSongList = vi.spyOn(usePlaybackStore(), 'playSongList').mockResolvedValue()
+    const playRadio = vi.spyOn(usePlaybackStore(), 'playRadioStation').mockResolvedValue()
+    const wrapper = await mountAt('blue')
+
+    await wrapper
+      .findAll('.mobile-search__filter')
+      .find((b) => b.text().includes(i18n.global.t('nav.playlists')))!
+      .trigger('click')
+    await flushPromises()
+    wrapper.findComponent({ name: 'MobilePlaylistRow' }).vm.$emit('play')
+    await flushPromises()
+    expect(playlistSongs).toHaveBeenCalledWith('p1')
+    expect(playSongList).toHaveBeenCalledWith([expect.objectContaining({ id: 's7' })], 0, false)
+
+    await wrapper
+      .findAll('.mobile-search__filter')
+      .find((b) => b.text().includes(i18n.global.t('nav.radio')))!
+      .trigger('click')
+    await flushPromises()
+    wrapper.findComponent({ name: 'MobileRadioRow' }).vm.$emit('play')
+    expect(playRadio).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }))
+  })
+
+  it('lists the artists of its full list as rows', async () => {
+    stubLibrary()
+    const wrapper = await mountAt('blue')
+    await filterByLabel(wrapper, i18n.global.t('search.artists'))
+    await flushPromises()
+
+    expect(wrapper.findAllComponents({ name: 'MobileArtistRow' })).toHaveLength(1)
+    expect(wrapper.find('.mobile-search__kind').text()).toBe(i18n.global.t('search.artists'))
+  })
+
+  it('shows the loader for an open kind while the library loads', async () => {
+    const library = stubLibrary()
+    library.allSongs = []
+    library.loadingCount = 1
+    const wrapper = await mountAt('blue')
+    await router.push({ path: '/m/search', query: { q: 'blue', kind: 'songs' } })
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'PageLoader' }).exists()).toBe(true)
+  })
+
+  it('says so when the open kind has nothing to list', async () => {
+    stubLibrary()
+    const wrapper = await mountAt('zzz')
+    await router.push({ path: '/m/search', query: { q: 'zzz', kind: 'songs' } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(i18n.global.t('search.noResults', { query: 'zzz' }))
+  })
+
+  it('shows a loader while the library is still loading and nothing is found yet', async () => {
+    const library = stubLibrary()
+    library.allSongs = []
+    library.albums = []
+    library.artists = []
+    library.playlists = []
+    library.radioStations = []
+    library.loadingCount = 1
+    const wrapper = await mountAt('blue')
+
+    expect(wrapper.findComponent({ name: 'PageLoader' }).exists()).toBe(true)
+  })
+
+  it('leaves radio out, and asks for no stations, when the account has no radio', async () => {
+    const library = stubLibrary()
+    const fetchRadio = vi.spyOn(library, 'fetchRadioStations').mockResolvedValue()
+    library.radioStations = []
+    useAuthStore().capabilities.internetRadio = false
+    const wrapper = await mountAt('blue')
+
+    expect(wrapper.findAllComponents({ name: 'MobileRadioRow' })).toHaveLength(0)
+    expect(
+      wrapper
+        .findAll('.mobile-search__filter')
+        .some((b) => b.text().includes(i18n.global.t('nav.radio'))),
+    ).toBe(false)
+    expect(fetchRadio).not.toHaveBeenCalled()
+  })
+
+  it('fetches the stations once when the account has radio and none are loaded', async () => {
+    const library = stubLibrary()
+    library.radioStations = []
+    const fetchRadio = vi.spyOn(library, 'fetchRadioStations').mockResolvedValue()
+    useAuthStore().capabilities.internetRadio = true
+    await mountAt('blue')
+
+    expect(fetchRadio).toHaveBeenCalledTimes(1)
   })
 })
