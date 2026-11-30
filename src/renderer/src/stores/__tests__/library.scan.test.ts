@@ -57,6 +57,20 @@ describe('library scan', () => {
     vi.restoreAllMocks()
   })
 
+  it('asks for the one library it was given, and forgets it once done', async () => {
+    const client = stubClient([{ scanning: true, count: 10, percent: null }])
+    const library = useLibraryStore()
+
+    await library.startScan('2')
+    expect(client.startScan).toHaveBeenCalledWith(false, '2')
+    expect(library.scanFolder).toBe('2')
+
+    await firstAnswer()
+    await pollOnce()
+    expect(library.scanning).toBe(false)
+    expect(library.scanFolder).toBeNull()
+  })
+
   it('keeps following the scan after the page that started it is gone', async () => {
     const client = stubClient([
       { scanning: true, count: 100, percent: null },

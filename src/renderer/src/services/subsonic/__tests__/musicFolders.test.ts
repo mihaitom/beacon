@@ -48,6 +48,18 @@ describe('SubsonicClient and music folders', () => {
     await expect(client.getMusicFolders()).resolves.toEqual([])
   })
 
+  it("scans one library as Navidrome's target, the whole library", async () => {
+    body = { scanStatus: { scanning: true } }
+    await client.startScan(false, '3')
+    const url = new URL(fetchMock.mock.calls.at(-1)?.[0] as string)
+    expect(url.searchParams.getAll('target')).toEqual(['3:'])
+
+    await client.startScan()
+    expect(new URL(fetchMock.mock.calls.at(-1)?.[0] as string).searchParams.has('target')).toBe(
+      false,
+    )
+  })
+
   it('sends one musicFolderId per selected library', async () => {
     body = { albumList2: {} }
     await client.getAlbumList2('random', 10, 0, ['1', '3'])

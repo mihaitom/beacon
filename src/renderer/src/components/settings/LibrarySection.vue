@@ -20,9 +20,9 @@
             color="primary"
             rounded="pill"
             prepend-icon="mdi-refresh"
-            :loading="scanning"
+            :loading="scanning && scanFolder === null"
             :disabled="scanning"
-            @click="rescanLibrary"
+            @click="rescanLibrary(null)"
           >
             <!-- The spinner Vuetify would draw, made to say how far
                - along the scan is wherever the server knows: Jellyfin and
@@ -37,14 +37,45 @@
                 width="2"
               />
             </template>
-            {{ $t('settings.rescanLibrary') }}
+            {{ $t(folders.choosable ? 'settings.rescanAllLibraries' : 'settings.rescanLibrary') }}
           </v-btn>
           <!-- Beside the button rather than under it: it is the state of
              - that button, not a note about the section, and a ring that
              - only turns (Navidrome, which counts items with no total)
              - needs the number to say anything at all. -->
-          <span v-if="scanning" class="setting__status">{{ scanLabel }}</span>
+          <span v-if="scanning && scanFolder === null" class="setting__status">
+            {{ scanLabel }}
+          </span>
         </div>
+        <!-- One scan at a time: the server reports a single status, so
+           - every button waits while any of them runs. -->
+        <ul v-if="folders.choosable" class="library-scan-list">
+          <li v-for="folder in folders.folders" :key="folder.id" class="library-scan-row">
+            <v-icon icon="mdi-bookshelf" size="18" class="library-scan-row__icon" />
+            <span class="library-scan-row__name">{{ folder.name }}</span>
+            <span v-if="scanFolder === folder.id" class="setting__status">{{ scanLabel }}</span>
+            <v-btn
+              variant="text"
+              size="small"
+              rounded="pill"
+              prepend-icon="mdi-refresh"
+              :loading="scanFolder === folder.id"
+              :disabled="scanning"
+              :aria-label="$t('settings.scanLibraryNamed', { name: folder.name })"
+              @click="rescanLibrary(folder.id)"
+            >
+              <template #loader>
+                <v-progress-circular
+                  :indeterminate="scanPercent === null"
+                  :model-value="scanPercent ?? undefined"
+                  size="18"
+                  width="2"
+                />
+              </template>
+              {{ $t('settings.scanLibrary') }}
+            </v-btn>
+          </li>
+        </ul>
       </div>
 
       <!-- Jellyfin has no server-side scan-trigger of its own (see
@@ -88,6 +119,7 @@
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { libraryHasSettings } from './libraryHasSettings'
 
 /**
@@ -112,6 +144,12 @@ export default {
     },
     libraryStore() {
       return useLibraryStore()
+    },
+    folders() {
+      return useLibraryFoldersStore()
+    },
+    scanFolder(): string | null {
+      return this.libraryStore.scanFolder
     },
     /** What to call the media server in the text next to the scan button.
      * All three server types show that button (it is gated on being an
@@ -167,9 +205,9 @@ export default {
      * why it lives there and not here. Only the "could not even start"
      * case is this section's to report; everything after that is announced
      * wherever the person happens to be by then. */
-    async rescanLibrary() {
+    async rescanLibrary(folderId: string | null) {
       try {
-        await this.libraryStore.startScan()
+        await this.libraryStore.startScan(folderId)
       } catch (error) {
         this.$emitter.emit('toast', {
           level: 'error',
@@ -201,3 +239,32 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.library-scan-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.library-scan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.library-scan-row__icon {
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.library-scan-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

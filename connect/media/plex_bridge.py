@@ -556,14 +556,20 @@ async def machine_identifier(media: PlexClient) -> str:
 _SCAN_ACTIVITY_TYPE = "library.update.section"
 
 
-async def start_scan(_params: dict, media: PlexClient) -> dict:
-    """Kicks off a scan of every music section. Owner-only, same as
+async def start_scan(params: dict, media: PlexClient) -> dict:
+    """Kicks off a scan of every music section, or of the ones `target`
+    names (bridge.scan_targets()), which are the musicFolderIds. Owner-only, same as
     Jellyfin's (see that bridge's start_scan) — the button leading here is
     hidden for a shared user rather than failing when pressed.
 
     Scoped to the music sections rather than the whole server: everything
     else in a Plex library (films, series) is none of Beacon's business."""
-    for section, _title in await _music_sections(media):
+    sections = [key for key, _title in await _music_sections(media)]
+    targets = bridge.scan_targets(params)
+    for target in targets:
+        if target not in sections:
+            raise bridge.SubsonicError(70, f"Library {target} not found")
+    for section in targets or sections:
         await _px_request("GET", media, f"/library/sections/{quote_id(section)}/refresh")
     return {"scanStatus": {"scanning": True}}
 

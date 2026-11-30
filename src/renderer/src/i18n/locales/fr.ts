@@ -946,6 +946,9 @@ export default {
     libraryScanHint:
       'Demandez à {server} de rechercher les fichiers nouveaux, modifiés ou supprimés.',
     rescanLibrary: 'Rescanner la bibliothèque',
+    rescanAllLibraries: 'Tout rescanner',
+    scanLibrary: 'Scanner',
+    scanLibraryNamed: 'Scanner la bibliothèque « {name} »',
     scanning: 'Analyse en cours … ({count})',
     scanningPercent: 'Analyse en cours \u2026 ({percent}%)',
     scanningPlain: 'Analyse en cours \u2026',

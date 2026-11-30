@@ -480,6 +480,9 @@ interface LibraryState {
    * scan outlives that view - a Plex scan runs for minutes, and nobody
    * stays on the settings page for it. */
   scanning: boolean
+  /** The one library this app asked to scan, null for all of them or for
+   * a scan it did not start. */
+  scanFolder: string | null
   scanCount: number | null
   scanPercent: number | null
   /** Ticks when a scan has finished and when a play has reached the
@@ -553,6 +556,7 @@ export const useLibraryStore = defineStore('library', {
     folderMembership: [],
     songScanProgress: null,
     scanning: false,
+    scanFolder: null,
     scanCount: null,
     scanPercent: null,
     scansFinished: 0,
@@ -886,13 +890,14 @@ export const useLibraryStore = defineStore('library', {
      *
      * Rejects only when the scan could not be *started*; a scan that is
      * running is then followed by pollScanStatus() below. */
-    async startScan(): Promise<void> {
+    async startScan(folderId: string | null = null): Promise<void> {
       this.scanning = true
+      this.scanFolder = folderId
       this.scanCount = null
       this.scanPercent = null
       scanPollFailures = 0
       try {
-        const status = await this.client().startScan()
+        const status = await this.client().startScan(false, folderId)
         this.scanCount = status.count
         this.scanPercent = status.percent
       } catch (error) {
@@ -974,6 +979,7 @@ export const useLibraryStore = defineStore('library', {
       scanTimer = null
       scanPollFailures = 0
       this.scanning = false
+      this.scanFolder = null
     },
 
     /** Called from authStore.logout() — without this, a different account

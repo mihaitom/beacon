@@ -38,6 +38,15 @@ def folder_ids(params) -> list[str]:
     return [str(value) for value in values if str(value)]
 
 
+def scan_targets(params) -> list[str]:
+    """The libraries a startScan asks for, from Navidrome's `target`
+    parameter (`libraryId:folderPath`, repeated). Only the library part
+    means anything to a bridge; [] scans all of them."""
+    getlist = getattr(params, "getlist", None)
+    values = getlist("target") if getlist is not None else [params.get("target") or ""]
+    return list(dict.fromkeys(value.split(":", 1)[0] for value in values if value.split(":", 1)[0]))
+
+
 # A listing merged from several libraries is paged by asking each library
 # for everything up to the end of the page. Read from the top every time,
 # a whole catalogue loaded page by page cost the square of its length - 31 s

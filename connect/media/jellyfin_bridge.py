@@ -1133,8 +1133,9 @@ async def get_music_folders(_params: dict, media: JellyfinClient) -> dict:
     return {"musicFolders": {"musicFolder": [dict(folder) for folder in folders]}}
 
 
-async def start_scan(_params: dict, media: JellyfinClient) -> dict:
-    """Kicks off a scan of the music libraries, one refresh per library.
+async def start_scan(params: dict, media: JellyfinClient) -> dict:
+    """Kicks off a scan of the music libraries, one refresh per library -
+    or of the ones `target` names (bridge.scan_targets()).
 
     Deliberately not /Library/Refresh, which is what Jellyfin's own
     "scan all libraries" does: that would drag every film and series on the
@@ -1151,6 +1152,15 @@ async def start_scan(_params: dict, media: JellyfinClient) -> dict:
     libraries = await _music_libraries(media)
     if not libraries:
         raise ValueError("This Jellyfin server has no music library to scan")
+    # A library's ItemId here is the id its user view (the musicFolderId)
+    # carries, verified live 2026-11-30.
+    targets = bridge.scan_targets(params)
+    if targets:
+        known = {library["ItemId"] for library in libraries}
+        for target in targets:
+            if target not in known:
+                raise bridge.SubsonicError(70, f"Library {target} not found")
+        libraries = [library for library in libraries if library["ItemId"] in targets]
     for library in libraries:
         await _jf_request("POST", media, f"/Items/{quote_id(library['ItemId'])}/Refresh")
     return {"scanStatus": {"scanning": True}}

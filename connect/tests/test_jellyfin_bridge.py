@@ -1492,6 +1492,34 @@ def test_start_scan_covers_every_music_library(client, jellyfin_session, monkeyp
     ]
 
 
+def test_start_scan_of_one_library_leaves_the_others_alone(client, jellyfin_session, monkeypatch):
+    fake_client, calls = _fake_jf_client(
+        {
+            "/Library/VirtualFolders": [
+                {"CollectionType": "music", "ItemId": "lib-a"},
+                {"CollectionType": "music", "ItemId": "lib-b"},
+            ]
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    client.get("/rest/startScan.view", params={"target": "lib-b:"})
+
+    refreshes = [c[1] for c in calls if c[0] == "POST" and c[1].endswith("/Refresh")]
+    assert refreshes == ["http://jf:8096/Items/lib-b/Refresh"]
+
+
+def test_start_scan_of_an_unknown_library_scans_nothing(client, jellyfin_session, monkeypatch):
+    fake_client, calls = _fake_jf_client(
+        {"/Library/VirtualFolders": [{"CollectionType": "music", "ItemId": "lib-a"}]}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    body = client.get("/rest/startScan.view", params={"target": "lib-z:"}).json()
+    assert body["subsonic-response"]["error"]["code"] == 70
+    assert not [c for c in calls if c[0] == "POST"]
+
+
 def test_start_scan_says_so_when_there_is_no_music_library(client, jellyfin_session, monkeypatch):
     fake_client, _calls = _fake_jf_client(
         {"/Library/VirtualFolders": [{"CollectionType": "movies", "ItemId": "lib-movies"}]}

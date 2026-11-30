@@ -1477,6 +1477,32 @@ def test_start_scan_refreshes_the_music_section_only(client, plex_session, monke
     assert any(c[1].endswith("/library/sections/5/refresh") for c in calls)
 
 
+_TWO_SECTIONS = {
+    "MediaContainer": {
+        "Directory": [{"key": "5", "type": "artist"}, {"key": "9", "type": "artist"}]
+    }
+}
+
+
+def test_start_scan_of_one_library_leaves_the_others_alone(client, plex_session, monkeypatch):
+    fake_client, calls = _fake_px_client({"/library/sections": _TWO_SECTIONS})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    client.get("/rest/startScan.view", params={"target": "9:"})
+
+    refreshes = [c[1] for c in calls if c[1].endswith("/refresh")]
+    assert [r.rsplit("/sections/", 1)[1] for r in refreshes] == ["9/refresh"]
+
+
+def test_start_scan_of_an_unknown_library_scans_nothing(client, plex_session, monkeypatch):
+    fake_client, calls = _fake_px_client({"/library/sections": _TWO_SECTIONS})
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    body = client.get("/rest/startScan.view", params={"target": "3:"}).json()
+    assert body["subsonic-response"]["error"]["code"] == 70
+    assert not [c for c in calls if c[1].endswith("/refresh")]
+
+
 _MUSIC_SECTION = {"MediaContainer": {"Directory": [{"key": "5", "type": "artist"}]}}
 
 

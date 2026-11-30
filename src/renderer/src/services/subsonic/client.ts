@@ -534,9 +534,13 @@ export class SubsonicClient {
    * initial status, same shape as getScanStatus() below (Navidrome starts
    * scanning synchronously with this call, so `count` here is already
    * meaningful, not just a stub). */
-  async startScan(fullScan = false): Promise<ScanProgress> {
+  async startScan(fullScan = false, folderId: string | null = null): Promise<ScanProgress> {
+    // Navidrome's `libraryId:folderPath`, the path left empty for the whole
+    // library (0.59 on; older ones ignore it and scan everything). The
+    // bridges read the same parameter.
     const data = await this.get<ScanStatusResponse>('startScan.view', {
       fullScan: String(fullScan),
+      ...(folderId ? { target: `${folderId}:` } : {}),
     })
     return scanProgress(data)
   }
