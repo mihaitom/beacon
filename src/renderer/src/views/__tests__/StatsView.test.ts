@@ -6,6 +6,7 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import type { Album, Artist, Song } from '@/types/library'
 import type { ChartItem, ChartKind } from '@/components/stats/StatsCharts.vue'
 import * as playHistory from '@/services/connect/playHistory'
@@ -122,6 +123,30 @@ beforeEach(() => {
   vi.mocked(playHistory.saveMilestones).mockResolvedValue({})
   vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
   useLastfmStore().configured = true
+})
+
+describe('StatsView with several libraries', () => {
+  it('counts the collection in the chosen libraries, the plays in all of them', () => {
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(['2'])
+    useLibraryStore().folderMembership = [
+      { id: '1', albumIds: ['al-official'], artistIds: [] },
+      { id: '2', albumIds: ['al-live'], artistIds: [] },
+    ]
+    const vm = mountStats([
+      makeSong('o', { albumId: 'al-official', playCount: 5, duration: 100, size: 10 }),
+      makeSong('l', { albumId: 'al-live', playCount: 2, duration: 60, size: 4 }),
+    ])
+
+    expect(vm.totalSongs).toBe(1)
+    expect(vm.libraryDuration).toBe(60)
+    expect(vm.storageBytes).toBe(4)
+    expect(vm.totalPlays).toBe(7)
+  })
 })
 
 describe('StatsView rankings', () => {

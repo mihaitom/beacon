@@ -65,7 +65,6 @@
 
 <script lang="ts">
 import { useLibraryStore } from '@/stores/library'
-import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import EmptyState from '@/components/EmptyState.vue'
 import PageLoader from '@/components/PageLoader.vue'
 import AlbumCard from '@/components/library/AlbumCard.vue'
@@ -111,9 +110,6 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
-    libraryScope(): string {
-      return useLibraryFoldersStore().active.join(',')
-    },
     hasResults() {
       const r = this.libraryStore.searchResults
       return r.artists.length > 0 || r.albums.length > 0 || r.songs.length > 0
@@ -139,7 +135,7 @@ export default {
     'libraryStore.searchExact'() {
       if (this.query) this.libraryStore.search(this.query)
     },
-    libraryScope() {
+    'libraryStore.scopeKey'() {
       if (this.query) this.libraryStore.search(this.query)
     },
   },

@@ -349,16 +349,18 @@ export const homeShelvesMixin = defineComponent({
     'libraryStore.scansFinished'() {
       void this.refreshNewest()
     },
-    // Another choice of libraries: the server-sorted shelves are asked
-    // again, and Discover is drawn afresh - seeded from the most played
-    // albums of the new choice, and the personal set redone too, since its
-    // albums come from whatever libraries were chosen when it was made.
-    libraryScope() {
+    // Another choice of libraries, or the map of the current one arriving
+    // after Home was built: the server-sorted shelves are asked again, and
+    // Discover and Rediscover are drawn afresh - Discover seeded from the
+    // most played albums of the new choice, the personal set redone too,
+    // since its albums come from whatever was in scope when it was made.
+    'libraryStore.scopeKey'() {
       void this.refreshNewest()
       void this.refreshRecent()
       const frequentPromise = this.refreshFrequent()
       if (this.personalized) void this.loadPersonalShelves(frequentPromise)
       else void frequentPromise.then((albums) => this.rerollDiscover(albums))
+      if (this.authStore.capabilities.playHistoryStats) void this.loadRediscover()
     },
   },
   created() {

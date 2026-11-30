@@ -251,7 +251,10 @@ membership map (no extra request). Not on the album cards in the grid.
   always work.
 - **Stats and listening history** (`StatsView`) show what was listened to,
   wherever it came from. Home's shelves (Most played, Rediscover, ...) are
-  browsing and _are_ scoped.
+  browsing and _are_ scoped, and so is the Stats page's "Your collection"
+  (what the libraries hold, not what was played; its heading names the
+  libraries). Decided 2026-11-30 over a filter of its own on the Stats
+  page, which would have been a second picker for the same choice.
 
 Scoped like the rest, by reading the store's scoped getters: Favorites,
 Genres, the Songs view and the smart playlist editor.
@@ -307,7 +310,8 @@ Genres, the Songs view and the smart playlist editor.
   at start, no live switching of other open devices.
 - Party guests get their own choice in the party menu (default all),
   independent of the host's selection, enforced in connect.
-- Stats/history are not scoped; Favorites, Genres, Songs and the smart
-  playlist editor are.
+- Stats/history are not scoped, except "Your collection", which follows
+  the selection; Favorites, Genres, Songs and the smart playlist editor
+  are scoped.
 - Library badge built now, in the album detail header only.
 - Jellyfin and Plex in the same round, not later.

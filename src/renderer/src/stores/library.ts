@@ -571,6 +571,14 @@ export const useLibraryStore = defineStore('library', {
   getters: {
     /** Whether an album is in the selected libraries; null when all are
      * shown. */
+    /** Changes whenever what the scoped getters let through changes: another
+     * choice of libraries, or the membership map arriving for the current
+     * one - until then they let everything through, so whatever was drawn
+     * from them in the first seconds after a start has to be drawn again. */
+    scopeKey(): string {
+      const active = useLibraryFoldersStore().active.join(',')
+      return this.albumInScope ? active : `${active}?`
+    },
     albumInScope(state): ((albumId: string) => boolean) | null {
       return scopeFilter(
         state.folderMembership,

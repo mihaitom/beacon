@@ -123,6 +123,15 @@ describe('what browsing shows', () => {
     expect(useLibraryStore().allSongs).toHaveLength(3)
   })
 
+  it('tells by its scope key when the map makes the selection count', () => {
+    const library = useLibraryStore()
+    twoLibraries(['2'])
+    library.folderMembership = []
+    const before = library.scopeKey
+    library.folderMembership = [OFFICIAL, LIVE]
+    expect(library.scopeKey).not.toBe(before)
+  })
+
   it('shows everything when all libraries are selected', () => {
     twoLibraries([])
     const library = useLibraryStore()

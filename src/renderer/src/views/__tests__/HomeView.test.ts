@@ -412,6 +412,27 @@ describe('HomeView rediscover shelf', () => {
     expect(play).toHaveBeenCalledWith(drawn, 0, false, true)
   })
 
+  it('draws again once the selected libraries can be told apart', async () => {
+    // The map of which album is in which library arrives seconds after the
+    // start; until then nothing is filtered, and a draw made then had songs
+    // of every library.
+    await mountHome()
+    const fetch = vi.mocked(useLibraryStore().fetchRediscoverSongs)
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(['2'])
+    await flushPromises()
+    const callsBefore = fetch.mock.calls.length
+
+    useLibraryStore().folderMembership = [{ id: '2', albumIds: ['al-live'], artistIds: [] }]
+    await flushPromises()
+
+    expect(fetch.mock.calls.length).toBe(callsBefore + 1)
+  })
+
   it('draws again when shuffled', async () => {
     const wrapper = await mountHome()
     const fetch = vi.mocked(useLibraryStore().fetchRediscoverSongs)
