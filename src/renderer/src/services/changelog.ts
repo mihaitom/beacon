@@ -1,5 +1,5 @@
 import { GITHUB_REPO } from './project'
-import { isNewer } from './updateCheck'
+import { isNewer, isPrerelease } from './updateCheck'
 
 export type ChangelogEntry = {
   version: string
@@ -72,8 +72,42 @@ export function creditedLogins(section: string): string[] {
   return [...new Set(logins.map((match) => match[1]!))]
 }
 
-export function upcomingFrom(markdown: string, currentVersion: string): UpcomingChanges {
-  const unreleased = unreleasedSection(markdown)
+/** What the live section lists that the bundled one does not: for a
+ * development build, which already carries part of `[Unreleased]`, the
+ * part still to come. Compared line by line - an entry reworded since
+ * counts as new, which errs on the side of showing it. Headings left with
+ * nothing under them are dropped. */
+export function notInBuild(live: string, bundled: string): string {
+  const inBuild = new Set(
+    bundled
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+  )
+  const kept = live.split(/\r?\n/).filter((line) => {
+    const trimmed = line.trim()
+    return trimmed.startsWith('#') || !inBuild.has(trimmed)
+  })
+  return kept
+    .filter((line, i) => {
+      if (!line.trim().startsWith('#')) return true
+      const next = kept.slice(i + 1).find((later) => later.trim())
+      return next !== undefined && !next.trim().startsWith('#')
+    })
+    .join('\n')
+    .trim()
+}
+
+/** `bundled` is the changelog this build was made with. A development
+ * build has part of `[Unreleased]` in it already, so only the rest is
+ * still to come. */
+export function upcomingFrom(
+  markdown: string,
+  currentVersion: string,
+  bundled = '',
+): UpcomingChanges {
+  let unreleased = unreleasedSection(markdown)
+  if (isPrerelease(currentVersion)) unreleased = notInBuild(unreleased, unreleasedSection(bundled))
   return {
     unreleased: hasEntries(unreleased) ? unreleased : '',
     newer: parseChangelog(markdown).filter((entry) => isNewer(entry.version, currentVersion)),
@@ -83,8 +117,11 @@ export function upcomingFrom(markdown: string, currentVersion: string): Upcoming
 /** Fetched when the release notes dialog opens, so its version picker can
  * offer "Coming up" and any newer release only where there is something to
  * read. Throws on any failure; the dialog then offers neither. */
-export async function fetchUpcoming(currentVersion: string): Promise<UpcomingChanges> {
+export async function fetchUpcoming(
+  currentVersion: string,
+  bundled = '',
+): Promise<UpcomingChanges> {
   const response = await fetch(UPCOMING_URL, { cache: 'no-cache' })
   if (!response.ok) throw new Error(`Changelog request failed: ${response.status}`)
-  return upcomingFrom(await response.text(), currentVersion)
+  return upcomingFrom(await response.text(), currentVersion, bundled)
 }

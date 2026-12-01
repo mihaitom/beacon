@@ -1814,6 +1814,9 @@ export default {
     empty: 'Keine Changelog-Einträge vorhanden.',
     upcoming: 'Demnächst',
     thanks: 'Danke an',
+    thisBuild: 'In diesem Build',
+    thisBuildNote:
+      'Ein Entwicklungs-Build: was er über das letzte Release hinaus enthält. Bis zum Release kann sich noch etwas ändern.',
     upcomingNote:
       'Noch nicht veröffentlicht: woran gerade für die nächste Version gearbeitet wird, abgerufen von GitHub. Bis zum Release kann sich noch etwas ändern.',
   },

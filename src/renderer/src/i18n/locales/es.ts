@@ -1820,6 +1820,9 @@ export default {
     empty: 'Todavía no hay entradas en el registro de cambios.',
     upcoming: 'Próximamente',
     thanks: 'Gracias a',
+    thisBuild: 'En esta compilación',
+    thisBuildNote:
+      'Una compilación de desarrollo: lo que trae más allá de la última versión publicada. Puede cambiar antes del lanzamiento.',
     upcomingNote:
       'Aún no publicado: en lo que se está trabajando para la próxima versión, leído de GitHub. Puede cambiar antes del lanzamiento.',
   },

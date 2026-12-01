@@ -28,6 +28,14 @@ COPY CHANGELOG.md web.vite.config.ts party.vite.config.ts vite.vuetify-deps.ts v
 # The docs the in-app help bundles (src/renderer/src/services/help/docs.ts).
 COPY docs/help ./docs/help
 
+# A development build's version (`1.15.0-dev.3`, worked out by
+# publish-docker-dev.yml), written into package.json before the build so
+# everything that reads the version agrees on it. Empty for a release, which
+# keeps package.json's own. Declared this late so a new number does not
+# throw away the install layer above.
+ARG BEACON_VERSION=""
+RUN if [ -n "$BEACON_VERSION" ]; then npm pkg set version="$BEACON_VERSION"; fi
+
 RUN pnpm run build:web
 # The party guest page, which connect serves itself under /party/ (see
 # routes/party.py) - built into connect/static/party/ and copied over below.

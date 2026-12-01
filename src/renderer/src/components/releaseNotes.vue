@@ -72,6 +72,13 @@
           <!-- eslint-disable-next-line vue/no-v-html -- the repo's own CHANGELOG.md from GitHub, through markdown-it with html: false -->
           <div class="changelog-content beacon-markdown" v-html="upcomingHtml"></div>
         </template>
+        <template v-else-if="showingThisBuild">
+          <v-alert type="info" variant="tonal" density="compact" class="upcoming-note">
+            {{ $t('releaseNotes.thisBuildNote') }}
+          </v-alert>
+          <!-- eslint-disable-next-line vue/no-v-html -- our own CHANGELOG.md, bundled at build time, never user input -->
+          <div class="changelog-content beacon-markdown" v-html="thisBuildHtml"></div>
+        </template>
 
         <!-- eslint-disable-next-line vue/no-v-html -- selectedHtml is our own CHANGELOG.md, rendered at build time, never user input -->
         <div
@@ -99,10 +106,13 @@ import { accountScopedKey } from '@/services/accountKey'
 import { fetchAccountSettings, pushAccountSettings } from '@/services/connect/accountSettings'
 import changelogRaw from '../../../../CHANGELOG.md?raw'
 import packageJson from '../../../../package.json'
+import { isPrerelease } from '@/services/updateCheck'
 import {
   creditedLogins,
   fetchUpcoming,
+  hasEntries,
   parseChangelog,
+  unreleasedSection,
   type ChangelogEntry,
   type UpcomingChanges,
 } from '@/services/changelog'
@@ -137,20 +147,37 @@ type VersionOption = {
 
 /** The version picker's entry for what is still on its way. */
 const UPCOMING = 'upcoming'
+/** A development build's entry for what it carries beyond the last
+ * release: the `[Unreleased]` section it was built with. */
+const THIS_BUILD = 'this-build'
+
+/** What a development build has that the last release does not; empty for
+ * a release build, whose `[Unreleased]` is not in it. */
+function thisBuildNotes(): string {
+  if (!isPrerelease(packageJson.version)) return ''
+  const notes = unreleasedSection(changelogRaw)
+  return hasEntries(notes) ? notes : ''
+}
+
+/** The entry the dialog opens on: this build's own notes. */
+function ownVersionOption(entries: ChangelogEntry[]): string {
+  if (thisBuildNotes()) return THIS_BUILD
+  return (
+    entries.find((entry) => entry.version === packageJson.version)?.version ??
+    entries[0]?.version ??
+    packageJson.version
+  )
+}
 
 export default defineComponent({
   name: 'ReleaseNotes',
   data() {
     const entries = parseChangelog(changelogRaw)
-    const defaultVersion =
-      entries.find((entry) => entry.version === packageJson.version)?.version ??
-      entries[0]?.version ??
-      packageJson.version
-
     return {
       visible: false,
       appVersion: packageJson.version,
-      selectedVersion: defaultVersion,
+      selectedVersion: ownVersionOption(entries),
+      thisBuild: thisBuildNotes(),
       changelogEntries: entries,
       upcoming: null as UpcomingChanges | null,
       // Asked for once per run of the app, on the first open - see
@@ -180,6 +207,9 @@ export default defineComponent({
           title: `v${entry.version} - ${entry.date} · ${this.$t('releaseNotes.notInstalled')}`,
           value: entry.version,
         })),
+        ...(this.thisBuild
+          ? [{ title: this.$t('releaseNotes.thisBuild'), value: THIS_BUILD }]
+          : []),
         ...this.changelogEntries.map((entry) => ({
           title: `v${entry.version} - ${entry.date}`,
           value: entry.version,
@@ -188,6 +218,12 @@ export default defineComponent({
     },
     showingUpcoming(): boolean {
       return this.selectedVersion === UPCOMING
+    },
+    showingThisBuild(): boolean {
+      return this.selectedVersion === THIS_BUILD
+    },
+    thisBuildHtml(): string {
+      return this.thisBuild ? renderNotes(this.thisBuild) : ''
     },
     upcomingHtml(): string {
       return this.upcoming?.unreleased ? renderNotes(this.upcoming.unreleased) : ''
@@ -202,6 +238,7 @@ export default defineComponent({
     /** Everyone the shown version credits, from its own changelog text. */
     contributors(): string[] {
       if (this.showingUpcoming) return creditedLogins(this.upcoming?.unreleased ?? '')
+      if (this.showingThisBuild) return creditedLogins(this.thisBuild)
       return creditedLogins(this.selectedEntry?.body ?? '')
     },
     selectedHtml(): string {
@@ -278,7 +315,7 @@ export default defineComponent({
       if (this.upcomingRequested) return
       this.upcomingRequested = true
       try {
-        this.upcoming = await fetchUpcoming(this.appVersion)
+        this.upcoming = await fetchUpcoming(this.appVersion, changelogRaw)
       } catch (error) {
         // Asked again on the next open rather than never this run.
         this.upcomingRequested = false
@@ -286,10 +323,7 @@ export default defineComponent({
       }
     },
     openDialog() {
-      this.selectedVersion =
-        this.changelogEntries.find((entry) => entry.version === this.appVersion)?.version ??
-        this.changelogEntries[0]?.version ??
-        this.appVersion
+      this.selectedVersion = ownVersionOption(this.changelogEntries)
       this.visible = true
       void this.loadUpcoming()
       this.markSeen()

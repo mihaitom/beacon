@@ -1798,6 +1798,9 @@ export default {
     empty: 'No changelog entries yet.',
     upcoming: 'Coming up',
     thanks: 'Thanks to',
+    thisBuild: 'In this build',
+    thisBuildNote:
+      'A development build: what it has beyond the last release. It may still change before the release.',
     upcomingNote:
       'Not released yet: what is being worked on for the next version, read from GitHub. It may still change before the release.',
   },

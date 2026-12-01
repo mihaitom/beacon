@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   creditedLogins,
   fetchUpcoming,
+  notInBuild,
   parseChangelog,
   unreleasedSection,
   upcomingFrom,
@@ -71,6 +72,61 @@ describe('upcomingFrom', () => {
     const justReleased =
       '## [Unreleased]\n\n### Added\n\n### Fixed\n\n## [1.9.0] - 2026-10-20\n\n- Shipped\n'
     expect(upcomingFrom(justReleased, '1.9.0').unreleased).toBe('')
+  })
+})
+
+describe('a development build', () => {
+  const live = `## [Unreleased]
+
+### Added
+
+- In the build
+- Added since
+
+### Fixed
+
+- Fixed in the build
+
+## [1.10.0] - 2026-10-20
+
+- A fix
+`
+  const bundled = `## [Unreleased]
+
+### Added
+
+- In the build
+
+### Fixed
+
+- Fixed in the build
+`
+
+  it('is still to get only what its own changelog does not list', () => {
+    const upcoming = upcomingFrom(live, '1.10.1-dev.2', bundled)
+
+    expect(upcoming.unreleased).toContain('Added since')
+    expect(upcoming.unreleased).not.toContain('In the build')
+  })
+
+  it('drops a heading left with nothing under it', () => {
+    expect(notInBuild('### Added\n\n- New\n\n### Fixed\n\n- Old\n', '- Old')).toBe(
+      '### Added\n\n- New',
+    )
+  })
+
+  it('has nothing to come when it already has everything', () => {
+    expect(upcomingFrom(bundled, '1.10.1-dev.2', bundled).unreleased).toBe('')
+  })
+
+  it('leaves a release build the whole section', () => {
+    expect(upcomingFrom(live, '1.10.0', bundled).unreleased).toContain('In the build')
+  })
+
+  it('learns of the release that ends its line', () => {
+    expect(upcomingFrom(live, '1.10.0-dev.4', bundled).newer.map((e) => e.version)).toEqual([
+      '1.10.0',
+    ])
   })
 })
 
