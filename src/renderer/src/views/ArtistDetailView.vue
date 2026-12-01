@@ -93,15 +93,11 @@
         @update:wrap="setAlbumGridView"
       >
         <template #action>
-          <v-btn
-            :icon="
-              albumSortAscending ? 'mdi-sort-calendar-descending' : 'mdi-sort-calendar-ascending'
-            "
-            variant="text"
-            size="small"
-            density="comfortable"
-            :title="albumSortAscending ? $t('library.newestFirst') : $t('library.oldestFirst')"
-            @click="albumSortAscending = !albumSortAscending"
+          <album-sort-menu
+            :model-value="albumSort"
+            :keys="albumSortKeys"
+            location="end"
+            @update:model-value="setAlbumSort"
           />
         </template>
       </album-shelf>
@@ -155,6 +151,15 @@ import { useAppearanceStore } from '@/stores/appearance'
 import DetailHero from '@/components/library/DetailHero.vue'
 import DetailPageBackdrop from '@/components/library/DetailPageBackdrop.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
+import AlbumSortMenu from '@/components/library/AlbumSortMenu.vue'
+import {
+  ARTIST_ALBUM_SORT_KEYS,
+  loadArtistAlbumSort,
+  saveArtistAlbumSort,
+  sortArtistAlbums,
+  type AlbumSort,
+  type AlbumSortKey,
+} from '@/services/albumSort'
 import { readCardGridView, writeCardGridView } from '@/services/cardGridView'
 import SongTable from '@/components/library/SongTable.vue'
 import SonicSimilarArtists from '@/components/library/SonicSimilarArtists.vue'
@@ -175,7 +180,7 @@ import {
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
-import type { Song } from '@/types/library'
+import type { Album, Song } from '@/types/library'
 
 // Artist detail (with its own .albums, unlike the plain library-store
 // Artist type) — named here so data()'s own field below doesn't have to
@@ -192,6 +197,7 @@ export default {
     DetailHero,
     DetailPageBackdrop,
     AlbumShelf,
+    AlbumSortMenu,
     SongTable,
     PageLoader,
     ArtistBio,
@@ -201,10 +207,7 @@ export default {
     return {
       artist: null as ArtistDetail | null,
       albumGridView: readCardGridView(ALBUM_GRID_VIEW_KEY),
-      // Newest-first (descending by year) by default — see this file's own
-      // #action template comment. Reset per artist in loadArtist() so a
-      // toggle made on one artist page doesn't carry over to the next.
-      albumSortAscending: false,
+      albumSort: loadArtistAlbumSort(),
       // The default capped fetch (top TOP_SONGS_LIMIT by playCount) —
       // always loaded, and what's shown while allSongsShown is false. See
       // displayedTopSongs for which of this/allTopSongs actually renders.
@@ -306,18 +309,15 @@ export default {
     fanartEnabled(): boolean {
       return useFanartStore().enabled
     },
-    // Undated albums (year === null) sort last regardless of direction —
-    // there's no sensible position for "unknown" between two known years,
-    // and burying them at the end keeps the shelf's front consistently
-    // meaningful either way round.
-    sortedAlbums() {
+    /** Rating only where the server has a 1-5 scale, as in the album list. */
+    albumSortKeys(): AlbumSortKey[] {
+      return ARTIST_ALBUM_SORT_KEYS.filter(
+        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+      )
+    },
+    sortedAlbums(): Album[] {
       if (!this.artist) return []
-      const direction = this.albumSortAscending ? 1 : -1
-      return [...this.libraryStore.albumsInScope(this.artist.albums)].sort((a, b) => {
-        if (a.year === null) return b.year === null ? 0 : 1
-        if (b.year === null) return -1
-        return (a.year - b.year) * direction
-      })
+      return sortArtistAlbums(this.libraryStore.albumsInScope(this.artist.albums), this.albumSort)
     },
   },
   created() {
@@ -342,6 +342,10 @@ export default {
       this.albumGridView = value
       writeCardGridView(ALBUM_GRID_VIEW_KEY, value)
     },
+    setAlbumSort(sort: AlbumSort) {
+      this.albumSort = sort
+      saveArtistAlbumSort(sort)
+    },
     async loadArtist() {
       const id = this.$route.params.id as string
       this.topSongs = []
@@ -351,7 +355,6 @@ export default {
       this.bio = null
       this.artistArt = null
       this.artResolved = false
-      this.albumSortAscending = false
       // A newer navigation may resolve before this one, or move the route
       // on while a fetch is still in flight — the `$route.params.id === id`
       // checks below make sure a slower, now-stale response can't overwrite

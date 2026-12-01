@@ -57,6 +57,7 @@ function mountView(id = 'ar-1') {
 describe('MobileArtistDetailView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.clear()
   })
 
   async function mountLoaded() {
@@ -77,6 +78,21 @@ describe('MobileArtistDetailView', () => {
     expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
       '/m/albums/new',
       '/m/albums/old',
+      '/m/albums/undated',
+    ])
+  })
+
+  it('reorders the albums from the sort menu', async () => {
+    const { wrapper } = await mountLoaded()
+
+    wrapper
+      .getComponent({ name: 'AlbumSortMenu' })
+      .vm.$emit('update:modelValue', { key: 'year', direction: 'asc' })
+    await flushPromises()
+
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
+      '/m/albums/old',
+      '/m/albums/new',
       '/m/albums/undated',
     ])
   })

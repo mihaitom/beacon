@@ -237,8 +237,6 @@ export default {
     songCount: '{count} brani',
     albumsAndSongs: '{albums} album · {songs} brani',
     mostPlayed: 'Più ascoltati',
-    newestFirst: 'Più recenti prima',
-    oldestFirst: 'Più vecchi prima',
     showAllSongs: 'Mostra tutti',
     showMore: 'Mostra altro',
     showLess: 'Mostra meno',

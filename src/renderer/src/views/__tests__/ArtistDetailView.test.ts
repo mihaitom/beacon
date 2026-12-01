@@ -8,6 +8,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
+import { loadArtistAlbumSort, type AlbumSort } from '@/services/albumSort'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import { getArtistBio, type ArtistBio } from '@/services/connect/recommendations'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
@@ -37,7 +38,8 @@ type ArtistDetail = Awaited<ReturnType<ReturnType<typeof useLibraryStore>['fetch
 
 interface ArtistVm {
   artist: ArtistDetail | null
-  albumSortAscending: boolean
+  albumSort: AlbumSort
+  setAlbumSort(sort: AlbumSort): void
   topSongs: Song[]
   allTopSongs: Song[] | null
   allSongsShown: boolean
@@ -128,9 +130,20 @@ describe('ArtistDetailView album sorting', () => {
   it('reverses to oldest first', async () => {
     const { vm } = await mountArtist(makeArtist([album('old', 1990), album('new', 2020)]))
 
-    vm.albumSortAscending = true
+    vm.albumSort = { key: 'year', direction: 'asc' }
 
     expect(vm.sortedAlbums.map((a) => a.id)).toEqual(['old', 'new'])
+  })
+
+  it('sorts by title when picked, and remembers it for the next artist', async () => {
+    const { vm } = await mountArtist(
+      makeArtist([album('b', 1990), album('c', 2020), album('a', 2005)]),
+    )
+
+    vm.setAlbumSort({ key: 'name', direction: 'asc' })
+
+    expect(vm.sortedAlbums.map((a) => a.id)).toEqual(['a', 'b', 'c'])
+    expect(loadArtistAlbumSort()).toEqual({ key: 'name', direction: 'asc' })
   })
 
   it('keeps undated albums last in both directions', async () => {
@@ -148,7 +161,7 @@ describe('ArtistDetailView album sorting', () => {
     const { vm } = await mountArtist(artist)
 
     const descending = vm.sortedAlbums.map((a) => a.id)
-    vm.albumSortAscending = true
+    vm.albumSort = { key: 'year', direction: 'asc' }
     const ascending = vm.sortedAlbums.map((a) => a.id)
 
     // There is no sensible slot for "unknown" between two known years, so
@@ -330,21 +343,22 @@ describe('ArtistDetailView navigating between artists', () => {
     expect(vm.topSongs.map((s) => s.id)).not.toContain('stale-song')
   })
 
-  it('resets the per-artist view state', async () => {
+  it('resets the per-artist view state but keeps the album order', async () => {
     const { vm, store } = await mountArtist(makeArtist([album('x', 2000, 50)]), [
       makeSong('capped'),
     ])
     vi.mocked(store.fetchTopSongsForArtist).mockResolvedValue([makeSong('a')])
     await vm.toggleAllTopSongs()
-    vm.albumSortAscending = true
+    vm.setAlbumSort({ key: 'name', direction: 'asc' })
 
     await vm.loadArtist()
     await flushPromises()
 
-    // A toggle or sort made on one artist must not carry over to the next.
+    // The songs toggle belongs to one artist; the album order is how the
+    // page is read and stays.
     expect(vm.allSongsShown).toBe(false)
     expect(vm.allTopSongs).toBeNull()
-    expect(vm.albumSortAscending).toBe(false)
+    expect(vm.albumSort).toEqual({ key: 'name', direction: 'asc' })
   })
 
   it('keeps the page usable when the artist fails to load', async () => {

@@ -97,6 +97,21 @@ export function sortAlbums(albums: Album[], sort: AlbumSort): Album[] {
   })
 }
 
+/** The orders an artist's page offers: everything the album list has bar
+ * the artist, which is the same on every album there. */
+export const ARTIST_ALBUM_SORT_KEYS: AlbumSortKey[] = ALBUM_SORT_KEYS.filter(
+  (key) => key !== 'artist',
+)
+
+/** An artist's albums in the given order. Unlike the album list, the server
+ * hands these over in its own order rather than by name, so name is
+ * actually sorted here. */
+export function sortArtistAlbums(albums: Album[], sort: AlbumSort): Album[] {
+  if (sort.key !== 'name') return sortAlbums(albums, sort)
+  const dir = sort.direction === 'desc' ? -1 : 1
+  return [...albums].sort((a, b) => dir * byName(a, b))
+}
+
 /** Albums by their number of songs: singles and EPs, then albums of about
  * the usual length, then the long ones. */
 const SONG_COUNT_RANGES: Ranges = [
@@ -225,31 +240,51 @@ export const ALBUM_FILTER_FIELDS: FilterFieldDef<Album>[] = [
 ]
 
 const STORAGE_KEY = 'beacon.albumSort'
+const ARTIST_STORAGE_KEY = 'beacon.artistAlbumSort'
 
-/** Remembered per device, like the sidebar: how someone browses their
- * albums belongs to the window they browse in. An order saved by an
- * earlier version is a bare key, read with its usual direction. */
-export function loadAlbumSort(): AlbumSort {
+function readSort(storageKey: string, keys: AlbumSortKey[], fallback: AlbumSort): AlbumSort {
   try {
-    const stored = localStorage.getItem(accountScopedKey(STORAGE_KEY)) ?? ''
-    if (ALBUM_SORT_KEYS.includes(stored as AlbumSort['key'])) {
+    const stored = localStorage.getItem(accountScopedKey(storageKey)) ?? ''
+    if (keys.includes(stored as AlbumSortKey)) {
       const key = stored as AlbumSortKey
       return { key, direction: defaultAlbumDirection(key) }
     }
     const parsed = JSON.parse(stored) as AlbumSort
-    if (ALBUM_SORT_KEYS.includes(parsed.key) && ['asc', 'desc'].includes(parsed.direction)) {
+    if (keys.includes(parsed.key) && ['asc', 'desc'].includes(parsed.direction)) {
       return parsed
     }
   } catch {
     // Falls through to the default.
   }
-  return { key: 'name', direction: 'asc' }
+  return fallback
 }
 
-export function saveAlbumSort(sort: AlbumSort): void {
+function writeSort(storageKey: string, sort: AlbumSort): void {
   try {
-    localStorage.setItem(accountScopedKey(STORAGE_KEY), JSON.stringify(sort))
+    localStorage.setItem(accountScopedKey(storageKey), JSON.stringify(sort))
   } catch {
     // Applies for this session only; not worth surfacing.
   }
+}
+
+/** Remembered per device, like the sidebar: how someone browses their
+ * albums belongs to the window they browse in. An order saved by an
+ * earlier version is a bare key, read with its usual direction. */
+export function loadAlbumSort(): AlbumSort {
+  return readSort(STORAGE_KEY, ALBUM_SORT_KEYS, { key: 'name', direction: 'asc' })
+}
+
+export function saveAlbumSort(sort: AlbumSort): void {
+  writeSort(STORAGE_KEY, sort)
+}
+
+/** One order for every artist's page, not one per artist: whoever wants
+ * discographies by title wants that on the next artist too. Newest first
+ * until somebody picks otherwise. */
+export function loadArtistAlbumSort(): AlbumSort {
+  return readSort(ARTIST_STORAGE_KEY, ARTIST_ALBUM_SORT_KEYS, { key: 'year', direction: 'desc' })
+}
+
+export function saveArtistAlbumSort(sort: AlbumSort): void {
+  writeSort(ARTIST_STORAGE_KEY, sort)
 }
