@@ -65,6 +65,7 @@ jobs:
                   platform=${{ matrix.platform }}
                   echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
             - name: Checkout repository
+              id: checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: ${{ inputs.ref }}
@@ -83,8 +84,10 @@ jobs:
               with:
                   # The checked-out commit, not the triggering one: a dev
                   # build checks out `development` whichever branch it was
-                  # started from, and its revision label must say so.
-                  context: git
+                  # started from, and its revision label must say so. Set
+                  # directly because `context: git` cannot read a ref from
+                  # the detached HEAD a SHA checkout leaves behind.
+                  labels: org.opencontainers.image.revision=${{ steps.checkout.outputs.commit }}
                   images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
                   tags: |
                       type=raw,value=${{ steps.version.outputs.value }},enable=${{ !inputs.dev }}
@@ -152,10 +155,6 @@ jobs:
               id: meta
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
-                  # The checked-out commit, not the triggering one: a dev
-                  # build checks out `development` whichever branch it was
-                  # started from, and its revision label must say so.
-                  context: git
                   images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
                   tags: |
                       type=raw,value=${{ steps.version.outputs.value }},enable=${{ !inputs.dev }}
