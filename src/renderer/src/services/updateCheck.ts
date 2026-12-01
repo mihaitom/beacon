@@ -9,18 +9,80 @@ export interface UpdateCheckResult {
 
 const NONE: UpdateCheckResult = { available: false, latestVersion: null, releaseUrl: null }
 
-/** Compares two `MAJOR.MINOR[.PATCH...]` version strings — true if `latest`
- * is newer than `current`. Plain numeric segment comparison (no pre-release/
- * build-metadata handling) is enough here: package.json's own version field
- * never carries either. */
-export function isNewer(latest: string, current: string): boolean {
-  const a = latest.split('.').map(Number)
-  const b = current.split('.').map(Number)
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0)
-    if (diff !== 0) return diff > 0
+interface ParsedVersion {
+  core: number[]
+  /** `-dev.3` as ['dev', 3]; empty for a release. */
+  pre: (string | number)[]
+}
+
+function parseVersion(version: string): ParsedVersion {
+  const [core = '', pre] = version.replace(/^v/, '').split('+')[0]!.split(/-(.*)/s)
+  return {
+    core: core.split('.').map(Number),
+    pre: pre ? pre.split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : part)) : [],
   }
-  return false
+}
+
+/** SemVer precedence: <0 when `a` comes first. A pre-release comes before
+ * the release it leads up to (1.15.0-dev.5 < 1.15.0), and its numbered
+ * parts compare as numbers (dev.12 > dev.5). */
+export function compareVersions(a: string, b: string): number {
+  const va = parseVersion(a)
+  const vb = parseVersion(b)
+  for (let i = 0; i < Math.max(va.core.length, vb.core.length); i++) {
+    const diff = (va.core[i] ?? 0) - (vb.core[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  if (!va.pre.length || !vb.pre.length) return vb.pre.length - va.pre.length
+  for (let i = 0; i < Math.max(va.pre.length, vb.pre.length); i++) {
+    const pa = va.pre[i]
+    const pb = vb.pre[i]
+    if (pa === undefined) return -1
+    if (pb === undefined) return 1
+    if (pa === pb) continue
+    if (typeof pa === 'number' && typeof pb === 'number') return pa - pb
+    // Numbers before words, words alphabetically.
+    if (typeof pa === 'number') return -1
+    if (typeof pb === 'number') return 1
+    return pa < pb ? -1 : 1
+  }
+  return 0
+}
+
+/** True if `latest` is newer than `current`. */
+export function isNewer(latest: string, current: string): boolean {
+  return compareVersions(latest, current) > 0
+}
+
+/** A development build (`1.15.0-dev.3`), not a release. */
+export function isPrerelease(version: string): boolean {
+  return parseVersion(version).pre.length > 0
+}
+
+interface GithubRelease {
+  tag_name?: unknown
+  html_url?: unknown
+  draft?: unknown
+}
+
+/** A release build hears only of releases - GitHub's "latest" never is a
+ * pre-release. A development build hears of the highest version of all,
+ * which is the next development build or the release that ends its run. */
+async function fetchNewestRelease(currentVersion: string): Promise<GithubRelease | null> {
+  const base = `https://api.github.com/repos/${GITHUB_REPO}/releases`
+  if (!isPrerelease(currentVersion)) {
+    const response = await fetch(`${base}/latest`)
+    return response.ok ? ((await response.json()) as GithubRelease) : null
+  }
+  const response = await fetch(`${base}?per_page=30`)
+  if (!response.ok) return null
+  const releases = ((await response.json()) as GithubRelease[]).filter(
+    (release) => typeof release.tag_name === 'string' && !release.draft,
+  )
+  if (!releases.length) return null
+  return releases.reduce((newest, release) =>
+    isNewer(release.tag_name as string, newest.tag_name as string) ? release : newest,
+  )
 }
 
 /** Checks this repo's GitHub Releases for a version newer than the one
@@ -35,19 +97,19 @@ export function isNewer(latest: string, current: string): boolean {
  * Fails silently (network error, no releases published yet, rate-limited) —
  * this is a nice-to-have, not core functionality worth surfacing an error
  * for; the caller just gets `available: false`, same as "no update". */
-export async function checkForUpdate(): Promise<UpdateCheckResult> {
+export async function checkForUpdate(
+  currentVersion: string = packageJson.version,
+): Promise<UpdateCheckResult> {
   try {
-    const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
-    if (!response.ok) return NONE
-    const data = await response.json()
-    const tag = typeof data.tag_name === 'string' ? data.tag_name : null
+    const release = await fetchNewestRelease(currentVersion)
+    const tag = typeof release?.tag_name === 'string' ? release.tag_name : null
     if (!tag) return NONE
     const latestVersion = tag.replace(/^v/, '')
-    if (!isNewer(latestVersion, packageJson.version)) return NONE
+    if (!isNewer(latestVersion, currentVersion)) return NONE
     return {
       available: true,
       latestVersion,
-      releaseUrl: typeof data.html_url === 'string' ? data.html_url : null,
+      releaseUrl: typeof release?.html_url === 'string' ? release.html_url : null,
     }
   } catch {
     return NONE

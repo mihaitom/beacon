@@ -1829,6 +1829,9 @@ export default {
     empty: 'Aucune entrée de journal des modifications pour le moment.',
     upcoming: 'À venir',
     thanks: 'Merci à',
+    thisBuild: 'Dans cette build',
+    thisBuildNote:
+      'Une build de développement : ce qu’elle apporte depuis la dernière version publiée. Cela peut encore changer avant la sortie.',
     upcomingNote:
       'Pas encore publié : ce sur quoi on travaille pour la prochaine version, lu depuis GitHub. Cela peut encore changer avant la sortie.',
   },

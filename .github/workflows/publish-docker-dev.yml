@@ -1,25 +1,102 @@
 name: Publish Docker dev (Manual)
 
 # Builds the Docker image from the current tip of `development` and pushes it
-# to GHCR as `:dev` - the rolling test image. Manual only. Release images
-# (version + `:latest`) come from publish-docker.yml / _publish-docker.yml and
-# are never touched from here.
+# to GHCR as `:dev` and under its own version (`1.15.0-dev.3`) - the rolling
+# test image, and a fixed tag to go back to. Manual only. Release images come
+# from publish-docker.yml / _publish-docker.yml and are never touched from
+# here; a release moves `:dev` onto itself, so the dev line is never behind it.
+#
+# The version is worked out by scripts/dev-version.sh from the commits since
+# the last release. Once the image is pushed, the version is tagged on the
+# built commit and published as a GitHub pre-release carrying the
+# changelog's [Unreleased] section - which is what a running dev build
+# checks for newer builds (services/updateCheck.ts). GitHub's "latest"
+# release never is a pre-release, so release builds hear nothing of these.
 #
 # Builds amd64 and arm64, like the release image, so a device pulling `:dev`
-# gets a working image whichever architecture it is. For a cheaper
-# amd64-only dev build, drop the arm64 leg from the matrix in
-# _publish-docker.yml.
+# gets a working image whichever architecture it is.
 
-on: workflow_dispatch
+on:
+    workflow_dispatch:
+        inputs:
+            bump:
+                description: Next release step. "auto" reads it from the commits since the last release
+                type: choice
+                options: [auto, patch, minor, major]
+                default: auto
+
+# One at a time: two runs side by side would hand out the same number, and
+# whichever pushed `:dev` last would win.
+concurrency:
+    group: publish-docker-dev
+    cancel-in-progress: false
+
+env:
+    FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+    version:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        outputs:
+            version: ${{ steps.version.outputs.value }}
+            sha: ${{ steps.version.outputs.sha }}
+        steps:
+            # Whatever branch the dispatch was started from, the dev image is
+            # always built from `development`. Full history and tags: the
+            # version comes from both.
+            - name: Checkout development
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: development
+                  fetch-depth: 0
+                  fetch-tags: true
+            - name: Work out the version
+              id: version
+              run: |
+                  version=$(scripts/dev-version.sh "${{ inputs.bump }}")
+                  echo "value=$version" >> "$GITHUB_OUTPUT"
+                  echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+                  echo "Building $version from $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
     publish-docker-dev:
+        needs: version
         permissions:
             contents: read
             packages: write
         uses: ./.github/workflows/_publish-docker.yml
         with:
             dev: true
-            # Whatever branch the dispatch was started from, the dev image is
-            # always built from `development`.
-            ref: development
+            # The commit the version was worked out on, not the branch: a
+            # push to development during the build must not end up in an
+            # image named after an older commit.
+            ref: ${{ needs.version.outputs.sha }}
+            version: ${{ needs.version.outputs.version }}
+
+    pre-release:
+        needs: [version, publish-docker-dev]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Checkout the built commit
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ needs.version.outputs.sha }}
+            - name: Publish the pre-release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ needs.version.outputs.version }}
+                  SHA: ${{ needs.version.outputs.sha }}
+              run: |
+                  {
+                      echo "Development build from \`${SHA:0:7}\`, not a release."
+                      echo
+                      echo "\`docker pull ghcr.io/${{ github.repository }}:$VERSION\` (also \`:dev\` until the next one)"
+                      echo
+                      awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
+                  } > notes.md
+                  gh release create "v$VERSION" --repo "${{ github.repository }}" \
+                      --target "$SHA" --title "$VERSION" --notes-file notes.md \
+                      --prerelease --latest=false
