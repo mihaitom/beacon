@@ -27,9 +27,9 @@ export const useUpdateStore = defineStore('update', {
   }),
   getters: {
     /** Whether the dot on the settings button should show: a newer version
-     * exists and Settings' About tab has not shown it yet. Settings'
-     * own notice (AboutSection.vue) reads `available` instead - it states
-     * a fact, and stays for as long as that fact holds. */
+     * exists and Settings has not been open since. The card on Settings
+     * (NewReleaseCard.vue) reads `available` instead - it states a fact,
+     * and stays for as long as that fact holds. */
     unseen(state): boolean {
       if (!state.available || !state.latestVersion) return false
       return state.seenVersion !== state.latestVersion

@@ -1,5 +1,4 @@
-// The tab is part of the address, so a link can open the right one and the
-// settings dot can lead straight to the update notice.
+// The tab is part of the address, so a link can open the right one.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -84,14 +83,15 @@ describe('SettingsView tabs in the address', () => {
     expect(view().tab).toBe('services')
   })
 
-  it('opens About while it has an update nobody has seen', async () => {
+  it('shows a newer version above the tabs, wherever Settings opens', async () => {
     const update = useUpdateStore()
     update.available = true
     update.latestVersion = '2.0.0'
 
-    const { view } = await mountAt('/settings')
+    const { view, wrapper } = await mountAt('/settings/casting')
 
-    expect(view().tab).toBe('about')
+    expect(view().tab).toBe('casting')
+    expect(wrapper.find('.new-release').exists()).toBe(true)
     expect(update.unseen).toBe(false)
   })
 })
@@ -209,7 +209,7 @@ describe('SettingsView on a phone', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/settings'))
   })
 
-  it('marks About in the list while an update is unseen, without opening it', async () => {
+  it('shows a newer version above the list, without opening a tab', async () => {
     const update = useUpdateStore()
     update.available = true
     update.latestVersion = '2.0.0'
@@ -218,10 +218,8 @@ describe('SettingsView on a phone', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.params.tab).toBeFalsy()
-    const about = rows(wrapper).find((row) => row.text().includes(label('settings.about')))!
-    expect(about.find('.v-badge').exists()).toBe(true)
-    // Nobody has looked at it yet, so the dot stays.
-    expect(update.unseen).toBe(true)
+    expect(wrapper.find('.new-release').exists()).toBe(true)
+    expect(update.unseen).toBe(false)
   })
 
   it('shows the list for a link to a tab this account is not offered', async () => {

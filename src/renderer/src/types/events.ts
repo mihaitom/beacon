@@ -7,7 +7,9 @@ export type ToastTuple = [Toast['level'], string, string]
 
 export type AppEvents = {
   toast: Toast | ToastTuple
-  openReleaseNotes: void
+  // Opens on a newer release's notes when given one - Settings' update
+  // card, for the version it is telling about.
+  openReleaseNotes: { version?: string } | undefined
   // services/buildCheck.ts, when the deployed web build is newer than the
   // one in this tab - shown by UpdateNotice.vue (mounted once in App.vue).
   buildUpdate: { version: string | null }

@@ -1212,11 +1212,14 @@ export default {
     ffmpegFound: 'ffmpeg found',
     ffmpegMissing: "ffmpeg missing - casting won't work without it.",
     version: 'Version {version}',
-    updateAvailable: 'Version {version} is available.',
+    updateTitle: 'Beacon {version} is out',
+    updateTitleDev: 'A new development build is out',
+    updateWeb: 'Update the Beacon server to get it.',
+    updateWebDev: 'Pull the dev image again to get it.',
     updateDownloading:
       'Version {version} is downloading in the background and will install automatically the next time you restart Beacon.',
     updateBadge: 'Update available',
-    updateAvailableLink: 'View release',
+    updateAvailableLink: 'View on GitHub',
   },
   builder: {
     eyebrow: 'Playlists',

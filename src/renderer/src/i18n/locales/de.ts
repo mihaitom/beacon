@@ -1226,12 +1226,15 @@ export default {
     ffmpegFound: 'ffmpeg gefunden',
     ffmpegMissing: 'ffmpeg fehlt - Casting funktioniert nicht ohne.',
     version: 'Version {version}',
-    updateAvailable: 'Version {version} ist verfügbar.',
+    updateTitle: 'Beacon {version} ist erschienen',
+    updateTitleDev: 'Ein neuer Entwicklungs-Build ist da',
+    updateWeb: 'Aktualisiere den Beacon-Server, um sie zu bekommen.',
+    updateWebDev: 'Hol dir das Dev-Image neu, um ihn zu bekommen.',
     updateDownloading:
       'Version {version} wird im Hintergrund heruntergeladen und beim nächsten Neustart automatisch installiert.',
     // The dot on the settings button, for screen readers.
     updateBadge: 'Update verfügbar',
-    updateAvailableLink: 'Release ansehen',
+    updateAvailableLink: 'Auf GitHub ansehen',
   },
   builder: {
     eyebrow: 'Playlists',

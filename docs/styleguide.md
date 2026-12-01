@@ -261,8 +261,9 @@ Connections (the Beacon server, apps and devices), System and About Beacon. A ta
 settings are about, never after who may change them: there is no
 "Advanced" tab to collect whatever is left over. The tab is part of the
 address (`/settings/casting`), so a link or a help page can open the right
-one; without one, Settings opens on General, or on About while it has an
-update notice nobody has seen.
+one; without one, Settings opens on General. A newer version of Beacon
+shows as a card above the tabs, on every tab, for as long as there is one -
+the dot on the Settings button points at it wherever Settings opens.
 
 What only an administrator may change sits in the tab it belongs to and
 keeps itself out of everyone else's way, and a tab left with nothing in it

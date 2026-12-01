@@ -57,24 +57,6 @@
           </span>
         </div>
         <p class="setting__hint">{{ $t('settings.version', { version: appVersion }) }}</p>
-        <v-alert
-          v-if="updateStore.available"
-          type="info"
-          variant="tonal"
-          density="compact"
-          class="settings-progress"
-        >
-          {{ updateMessage }}
-          <a
-            v-if="updateStore.releaseUrl"
-            :href="updateStore.releaseUrl"
-            target="_blank"
-            rel="noopener"
-            class="update-link"
-          >
-            {{ $t('settings.updateAvailableLink') }}
-          </a>
-        </v-alert>
       </div>
     </div>
   </section>
@@ -85,23 +67,17 @@
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
-import { useUpdateStore } from '@/stores/update'
 import packageJson from '../../../../../package.json'
 import PrivacyDialog from './PrivacyDialog.vue'
 
 /**
- * What this copy of Beacon is: version, whether an update is waiting,
- * whether the backend found ffmpeg, and the two sheets that explain the
- * app itself (shortcuts, privacy).
+ * What this copy of Beacon is: version, whether the backend found ffmpeg,
+ * and the sheets that explain the app itself (shortcuts, privacy). A newer
+ * version is announced above every tab instead (NewReleaseCard.vue).
  */
 export default {
   name: 'AboutSection',
   components: { PrivacyDialog },
-  props: {
-    /** Whether this tab is the one in front. Every Settings tab stays
-     * mounted, so being mounted says nothing about being seen. */
-    shown: { type: Boolean, default: true },
-  },
   // Composition API escape hatch just for useIsMobileWeb() - everything
   // else stays Options API, same idiom as App.vue's identical use of it.
   setup() {
@@ -117,35 +93,8 @@ export default {
     authStore() {
       return useAuthStore()
     },
-    updateStore() {
-      return useUpdateStore()
-    },
     ffmpegFound(): boolean {
       return this.authStore.health?.ffmpeg ?? true
-    },
-    /** Watched rather than checked once: the update check may only answer
-     * while this page is already open. */
-    seenVersion(): string | null {
-      return this.shown ? this.updateStore.latestVersion : null
-    },
-    // The desktop app downloads the update on its own and installs it on the
-    // next quit (src/main/index.ts) - nothing for anyone to do there. The
-    // web build has no such mechanism, so "available" is all it can say.
-    updateMessage(): string {
-      const version = this.updateStore.latestVersion
-      return window.api
-        ? this.$t('settings.updateDownloading', { version })
-        : this.$t('settings.updateAvailable', { version })
-    },
-  },
-  watch: {
-    // The notice in front of someone is what puts the dot on the settings
-    // button out.
-    seenVersion: {
-      handler(version: string | null) {
-        if (version) this.updateStore.markSeen()
-      },
-      immediate: true,
     },
   },
   methods: {
@@ -170,12 +119,5 @@ export default {
  * divider a second .setting would have drawn between them. */
 .about-actions + .status-row {
   margin-top: 18px;
-}
-.update-link {
-  margin-left: 0.4em;
-  font-weight: 600;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 </style>

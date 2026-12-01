@@ -187,7 +187,7 @@ export default defineComponent({
       iconAnimation: false,
       // Offline, or a login GitHub no longer knows: those show an initial.
       failedAvatars: [] as string[],
-      listener: null as (() => void) | null,
+      listener: null as ((payload?: { version?: string }) => void) | null,
     }
   },
   computed: {
@@ -269,7 +269,7 @@ export default defineComponent({
     },
   },
   mounted() {
-    this.listener = () => this.openDialog()
+    this.listener = (payload) => void this.openDialog(payload?.version)
     emitter.on('openReleaseNotes', this.listener)
     setTimeout(() => {
       this.iconAnimation = true
@@ -303,7 +303,7 @@ export default defineComponent({
         this.pushSeen()
       }
       if (!seenLocally && !seenRemotely) {
-        this.openDialog()
+        void this.openDialog()
       }
     },
     pushSeen() {
@@ -322,11 +322,20 @@ export default defineComponent({
         console.error('[release-notes] Failed to load the upcoming changes:', error)
       }
     },
-    openDialog() {
+    /** `version` is a newer one to show once GitHub has answered: its own
+     * notes for a release, what is coming for a development build (which
+     * has no section of its own). */
+    async openDialog(version?: string) {
       this.selectedVersion = ownVersionOption(this.changelogEntries)
       this.visible = true
-      void this.loadUpcoming()
       this.markSeen()
+      await this.loadUpcoming()
+      if (!version || !this.visible) return
+      if (this.newerEntries.some((entry) => entry.version === version)) {
+        this.selectedVersion = version
+      } else if (isPrerelease(version) && this.upcoming?.unreleased) {
+        this.selectedVersion = UPCOMING
+      }
     },
     closeDialog() {
       this.visible = false

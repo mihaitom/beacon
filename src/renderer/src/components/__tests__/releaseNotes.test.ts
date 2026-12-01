@@ -45,7 +45,7 @@ describe('upcoming changes', () => {
   type NotesVm = {
     selectedVersion: string
     readonly versionOptions: { title: string; value: string }[]
-    openDialog(): void
+    openDialog(version?: string): Promise<void>
   }
 
   async function openWith(changelog: string) {
@@ -86,6 +86,26 @@ describe('upcoming changes', () => {
     vm.selectedVersion = '99.0.0'
     await flushPromises()
     expect(document.body.textContent).toContain('The next one')
+    wrapper.unmount()
+  })
+
+  it('opens on the newer release it is asked to show', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            '## [Unreleased]\n\n## [99.1.0] - 2099-02-01\n\n- Later still\n\n## [99.0.0] - 2099-01-01\n\n- The next one\n',
+          ),
+        ),
+    )
+    const wrapper = mountNotes()
+    const vm = wrapper.vm as unknown as NotesVm
+
+    await vm.openDialog('99.1.0')
+
+    expect(vm.selectedVersion).toBe('99.1.0')
     wrapper.unmount()
   })
 

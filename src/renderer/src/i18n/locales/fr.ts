@@ -1230,11 +1230,14 @@ export default {
     ffmpegFound: 'ffmpeg trouvé',
     ffmpegMissing: 'ffmpeg est manquant - la diffusion ne fonctionnera pas sans lui.',
     version: 'Version {version}',
-    updateAvailable: 'La version {version} est disponible.',
+    updateTitle: 'Beacon {version} est disponible',
+    updateTitleDev: 'Une nouvelle build de développement est disponible',
+    updateWeb: 'Mettez à jour le serveur Beacon pour l’obtenir.',
+    updateWebDev: 'Récupérez à nouveau l’image dev pour l’obtenir.',
     updateDownloading:
       "La version {version} est en cours de téléchargement en arrière-plan et s'installera automatiquement au prochain redémarrage de Beacon.",
     updateBadge: 'Mise à jour disponible',
-    updateAvailableLink: 'Voir la version',
+    updateAvailableLink: 'Voir sur GitHub',
   },
   builder: {
     eyebrow: 'Playlists',

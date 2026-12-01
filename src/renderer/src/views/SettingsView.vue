@@ -26,6 +26,7 @@
         />
         <h1 class="page-title mobile-header__title">{{ $t('settings.title') }}</h1>
       </div>
+      <new-release-card class="settings-release" />
 
       <nav v-if="!phoneTab" class="settings-list" :aria-label="$t('settings.title')">
         <div v-for="(group, index) in tabGroups" :key="index" class="settings-list__group">
@@ -38,13 +39,6 @@
           >
             <v-icon :icon="entry.icon" size="20" class="settings-list__icon" />
             <span class="text-body-large settings-list__label">{{ $t(entry.label) }}</span>
-            <v-badge
-              v-if="entry.value === 'about' && updateStore.unseen"
-              dot
-              inline
-              color="primary"
-              :label="$t('settings.updateBadge')"
-            />
             <v-icon icon="mdi-chevron-right" size="20" class="settings-list__chevron" />
           </router-link>
         </div>
@@ -58,6 +52,7 @@
     >
       <template v-if="!isMobileWeb">
         <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
+        <new-release-card class="settings-release" />
 
         <!-- v-tabs is mandatory: a tab this account is not offered (a link to
          - Library with nothing in it) falls back to the first one. -->
@@ -126,7 +121,7 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="about" eager>
-          <about-section :shown="shownTab === 'about'" />
+          <about-section />
         </v-tabs-window-item>
       </v-tabs-window>
     </div>
@@ -137,9 +132,9 @@
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
-import { useUpdateStore } from '@/stores/update'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
+import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
@@ -186,17 +181,16 @@ function isTab(value: unknown): value is SettingsTab {
   return TABS.some((entry) => entry.value === value)
 }
 
-/** The tab in the address, or About while it has an update notice nobody
- * has seen yet: the dot on the Settings button points at it. */
+/** The tab in the address, or General. */
 function initialTab(requested: unknown): SettingsTab {
-  if (isTab(requested)) return requested
-  return useUpdateStore().unseen ? 'about' : 'general'
+  return isTab(requested) ? requested : 'general'
 }
 
 export default {
   name: 'SettingsView',
   components: {
     AboutSection,
+    NewReleaseCard,
     AccountSection,
     ApiKeysSection,
     AppearanceSection,
@@ -234,9 +228,6 @@ export default {
     authStore() {
       return useAuthStore()
     },
-    updateStore() {
-      return useUpdateStore()
-    },
     tabGroups(): (typeof TABS)[number][][] {
       return TAB_GROUPS.map((group) =>
         this.tabs.filter((entry) => group.includes(entry.value)),
@@ -249,9 +240,6 @@ export default {
       return this.tabs.some((entry) => entry.value === requested)
         ? (requested as SettingsTab)
         : null
-    },
-    shownTab(): SettingsTab | null {
-      return this.isMobileWeb ? this.phoneTab : this.tab
     },
     /** The scan is the server admin's, external sources whoever may set
      * them up; a non-admin Navidrome account may have neither. */
@@ -361,6 +349,10 @@ export default {
   margin-bottom: 16px;
 }
 
+.settings-release {
+  margin-bottom: 20px;
+}
+
 .settings-tabs {
   margin-bottom: 20px;
 }
@@ -385,6 +377,7 @@ export default {
   grid-template-columns: 200px minmax(0, 720px);
   grid-template-areas:
     'title title'
+    'release release'
     'nav content';
   column-gap: 40px;
   max-width: 960px;
@@ -392,6 +385,10 @@ export default {
 
 .settings-layout--wide .settings-layout__title {
   grid-area: title;
+}
+
+.settings-layout--wide .settings-release {
+  grid-area: release;
 }
 
 .settings-layout--wide .settings-tabs {

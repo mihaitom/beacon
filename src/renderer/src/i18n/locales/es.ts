@@ -1231,11 +1231,14 @@ export default {
     ffmpegFound: 'ffmpeg encontrado',
     ffmpegMissing: 'Falta ffmpeg - la transmisión no funcionará sin él.',
     version: 'Versión {version}',
-    updateAvailable: 'La versión {version} está disponible.',
+    updateTitle: 'Ya está aquí Beacon {version}',
+    updateTitleDev: 'Hay una nueva compilación de desarrollo',
+    updateWeb: 'Actualiza el servidor de Beacon para obtenerla.',
+    updateWebDev: 'Vuelve a descargar la imagen dev para obtenerla.',
     updateDownloading:
       'La versión {version} se está descargando en segundo plano y se instalará automáticamente la próxima vez que reinicies Beacon.',
     updateBadge: 'Actualización disponible',
-    updateAvailableLink: 'Ver versión',
+    updateAvailableLink: 'Ver en GitHub',
   },
   builder: {
     eyebrow: 'Listas',
