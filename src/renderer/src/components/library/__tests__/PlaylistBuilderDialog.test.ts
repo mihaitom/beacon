@@ -694,6 +694,20 @@ describe('PlaylistBuilderDialog', () => {
     expect(vm.step).toBe('form')
   })
 
+  it("explains a key without Last.fm Pro in the user's language", async () => {
+    const { ConnectApiError } = await import('@/services/connect/http')
+    vi.spyOn(lastfmApi, 'getLastfmTracks').mockRejectedValue(
+      new ConnectApiError('failed', { detail: 'lastfm_pro_required' }),
+    )
+    stubSearch([])
+
+    const { vm } = await openDialog()
+    await (vm as unknown as { search: () => Promise<void> }).search()
+    await flushPromises()
+
+    expect(vm.error).toBe(i18n.global.t('lastfm.proRequired'))
+  })
+
   it('says so when Last.fm returned nothing rather than opening an empty result', async () => {
     vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
     stubSearch([])

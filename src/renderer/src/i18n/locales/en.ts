@@ -1299,6 +1299,8 @@ export default {
     missing: 'not in library',
     copyTrack: 'Copy track',
     createFailed: 'Could not create the playlist.',
+    proRequired:
+      "Last.fm now only answers this when the API key belongs to an account with Last.fm Pro. The key set up here doesn't.",
     playFailed: 'Could not start playback.',
     queueMenu: 'Queue',
     newQueue: 'Replace the queue',

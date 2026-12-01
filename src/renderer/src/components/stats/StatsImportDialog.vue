@@ -124,6 +124,7 @@ export default {
       const status = this.importStatus
       if (status?.status !== 'failed') return ''
       if (status.error === 'not_an_export') return this.$t('stats.exportWrong')
+      if (status.error === 'pro_required') return this.$t('lastfm.proRequired')
       const source = this.sourceName(status.source)
       return status.error === 'not_found'
         ? this.$t('stats.importNotFound', { source })

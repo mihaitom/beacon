@@ -1312,6 +1312,8 @@ export default {
     missing: 'non in libreria',
     copyTrack: 'Copia brano',
     createFailed: 'Impossibile creare la playlist.',
+    proRequired:
+      'Last.fm ora risponde solo se la chiave API appartiene a un account con Last.fm Pro, e la chiave configurata qui non lo è.',
     playFailed: 'Impossibile avviare la riproduzione.',
     queueMenu: 'Coda',
     newQueue: 'Sostituisci la coda',

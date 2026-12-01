@@ -1318,6 +1318,8 @@ export default {
     missing: 'no está en la biblioteca',
     copyTrack: 'Copiar pista',
     createFailed: 'No se ha podido crear la lista.',
+    proRequired:
+      'Last.fm ya solo responde a esto si la clave de API pertenece a una cuenta con Last.fm Pro, y la clave configurada aquí no.',
     playFailed: 'No se ha podido iniciar la reproducción.',
     queueMenu: 'Cola',
     newQueue: 'Sustituir la cola',

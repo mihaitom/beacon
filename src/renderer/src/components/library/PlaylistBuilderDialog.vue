@@ -1247,6 +1247,7 @@ export default {
     messageFor(error: unknown, fallback: string): string {
       if (error instanceof ConnectApiError) {
         const detail = (error.body as { detail?: unknown })?.detail
+        if (detail === 'lastfm_pro_required') return this.$t('lastfm.proRequired')
         if (typeof detail === 'string' && detail) return detail
       }
       return fallback

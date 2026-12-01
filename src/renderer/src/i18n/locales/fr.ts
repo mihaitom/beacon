@@ -1319,6 +1319,8 @@ export default {
     missing: 'absent de la bibliothèque',
     copyTrack: 'Copier le titre',
     createFailed: 'Impossible de créer la playlist.',
+    proRequired:
+      "Last.fm ne répond plus à cette demande que si la clé d'API appartient à un compte Last.fm Pro. Ce n'est pas le cas de la clé configurée ici.",
     playFailed: 'Impossible de lancer la lecture.',
     queueMenu: 'File',
     newQueue: 'Remplacer la file',

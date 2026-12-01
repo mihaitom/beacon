@@ -1314,6 +1314,8 @@ export default {
     missing: 'nicht vorhanden',
     copyTrack: 'Titel kopieren',
     createFailed: 'Playlist konnte nicht erstellt werden.',
+    proRequired:
+      'Last.fm beantwortet das nur noch, wenn der API-Key zu einem Konto mit Last.fm Pro gehört. Beim hier hinterlegten Key ist das nicht der Fall.',
     playFailed: 'Wiedergabe konnte nicht gestartet werden.',
     queueMenu: 'Warteschlange',
     newQueue: 'Warteschlange ersetzen',

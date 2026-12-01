@@ -60,9 +60,12 @@ _SEARCH_LIMIT = 10
 # Last.fm answers an application error with HTTP 200 and an `error` number
 # in the body, so status_code alone never reveals it. Only the ones worth
 # telling apart downstream — everything else becomes a plain upstream
-# failure. 6 covers both an unknown user and an unknown artist/tag.
+# failure. 6 covers both an unknown user and an unknown artist/tag; 33 is
+# every method but scrobbling, since 1 December 2026, for a key whose owner
+# has no Pro subscription.
 _ERR_INVALID_PARAM = 6
 _ERR_SUSPENDED_KEY = 26
+_ERR_PRO_REQUIRED = 33
 
 _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT})
 
@@ -70,11 +73,13 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 class LastfmError(Exception):
     """A failure the caller can report on. `not_found` separates "you asked
     for something that does not exist" (a bad username or tag, worth showing
-    the user) from an upstream problem they can do nothing about."""
+    the user) from an upstream problem they can do nothing about;
+    `pro_required` is the key owner's to fix, by subscribing."""
 
-    def __init__(self, message: str, not_found: bool = False) -> None:
+    def __init__(self, message: str, not_found: bool = False, pro_required: bool = False) -> None:
         super().__init__(message)
         self.not_found = not_found
+        self.pro_required = pro_required
 
 
 def api_key() -> str:
@@ -98,22 +103,33 @@ async def _get(method: str, **params) -> dict:
             _BASE_URL,
             params={"method": method, "api_key": api_key(), "format": "json", **params},
         )
-        resp.raise_for_status()
-        data = resp.json()
     except httpx.HTTPError as e:
-        logger.warning(f"[lastfm] {method} failed: {e}")
-        raise LastfmError(f"Last.fm request failed: {e}") from e
-    except ValueError as e:  # non-JSON body
-        logger.warning(f"[lastfm] {method} returned an unparseable body: {e}")
-        raise LastfmError("Last.fm returned an unreadable response") from e
+        # Not the exception's text: httpx puts the request URL in it, and
+        # that URL carries the API key.
+        logger.warning(f"[lastfm] {method} failed: {type(e).__name__}")
+        raise LastfmError("Last.fm could not be reached") from e
+
+    # Parsed before the status is looked at: an application error comes
+    # with HTTP 200 *or* a 4xx (Pro Required is a 403), and its number is
+    # only in the body.
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
 
     if isinstance(data, dict) and "error" in data:
         code = data.get("error")
         message = data.get("message", "Unknown Last.fm error")
         logger.warning(f"[lastfm] {method} -> error {code}: {message}")
+        if code == _ERR_PRO_REQUIRED:
+            raise LastfmError(message, pro_required=True)
         if code == _ERR_SUSPENDED_KEY:
             raise LastfmError("This Beacon installation's Last.fm API key was rejected")
         raise LastfmError(message, not_found=(code == _ERR_INVALID_PARAM))
+
+    if resp.is_error or not isinstance(data, dict):
+        logger.warning(f"[lastfm] {method} -> HTTP {resp.status_code}, no readable answer")
+        raise LastfmError("Last.fm returned an unreadable response")
     return data
 
 

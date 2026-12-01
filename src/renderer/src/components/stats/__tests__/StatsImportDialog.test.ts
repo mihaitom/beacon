@@ -66,6 +66,14 @@ describe('StatsImportDialog', () => {
     expect(card().textContent).toContain(i18n.global.t('stats.exportWrong'))
   })
 
+  it('says a key without Last.fm Pro is the reason, not an outage', async () => {
+    const dialog = mountDialog({
+      importStatus: { status: 'failed', source: 'lastfm', error: 'pro_required' },
+    })
+    await dialog.vm.$nextTick()
+    expect(card().textContent).toContain(i18n.global.t('lastfm.proRequired'))
+  })
+
   it('shows the progress instead of the choices while one runs', async () => {
     const dialog = mountDialog({
       importStatus: { status: 'running', source: 'listenbrainz', fetched: 10 },

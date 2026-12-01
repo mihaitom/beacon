@@ -130,7 +130,10 @@ async def _run(account: Account, source: str, username: str, fetched: list[int])
         listens = await _fetch(source, username, since, now, on_page)
     except (lastfm.LastfmError, listenbrainz.ListenbrainzError) as e:
         logger.warning(f"[play-history] import from {source} failed: {e}")
-        code = "not_found" if e.not_found else "unavailable"
+        if isinstance(e, lastfm.LastfmError) and e.pro_required:
+            code = "pro_required"
+        else:
+            code = "not_found" if e.not_found else "unavailable"
         await asyncio.to_thread(play_history.mark_import_failed, account, source, code)
         return
     window = None if source == "lastfm" else since

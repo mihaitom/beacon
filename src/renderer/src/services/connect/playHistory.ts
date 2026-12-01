@@ -68,7 +68,7 @@ export interface PlayHistoryImportStatus {
   status: 'none' | 'running' | 'done' | 'failed'
   source?: ImportSource
   fetched?: number
-  error?: 'not_found' | 'unavailable' | 'not_an_export'
+  error?: 'not_found' | 'unavailable' | 'not_an_export' | 'pro_required'
 }
 
 export function recordListen(song: Song): Promise<unknown> {

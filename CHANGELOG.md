@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- When Last.fm turns a request down because the API key has no Last.fm Pro, the playlist builder and the Stats import now say so in your language, instead of showing a technical error that included the key
 - Plex servers with more than one music library show all of them, not only the first
 - The phone Remote's tabs show what they had at once when you come back to them, instead of loading again first
 - On Jellyfin, the A-Z letters in the album and artist lists follow each name's sort name, so "The Beatles" is filed under B as on Navidrome
