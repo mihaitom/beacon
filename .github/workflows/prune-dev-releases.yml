@@ -1,0 +1,58 @@
+name: Prune dev releases
+
+# Deletes the development pre-releases (and their tags) a release has made
+# obsolete, once that release is published. publish-docker-dev.yml leaves one
+# behind per dev build, and after the release they only clutter the list.
+#
+# Obsolete means a dev base at or below the released version: releasing
+# 1.15.0 removes every 1.15.0-dev.N and anything older. A higher line stays -
+# 1.15.0-dev.N survives a 1.14.1 released in between, since
+# scripts/dev-version.sh counts on from those tags and would otherwise hand
+# out (and overwrite) the same image versions again. Images on GHCR are not
+# touched.
+#
+# Runs when a draft is published by hand. Releases created with GITHUB_TOKEN
+# - the dev pre-releases themselves - start no workflow, so this never runs
+# on those. By hand it prunes against the latest release.
+
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+
+env:
+    FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+    prune:
+        if: ${{ !github.event.release.prerelease }}
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Delete obsolete dev pre-releases
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+                  RELEASE_TAG: ${{ github.event.release.tag_name }}
+              run: |
+                  released="${RELEASE_TAG:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
+                  released="${released#v}"
+                  echo "Pruning dev builds up to $released" >> "$GITHUB_STEP_SUMMARY"
+
+                  # Tags, not releases: a dev tag whose pre-release was
+                  # deleted by hand still counts for dev-version.sh.
+                  git_tags=$(gh api --paginate "repos/$REPO/tags" --jq '.[].name')
+                  for tag in $(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$' <<< "$git_tags" || true); do
+                      base="${tag#v}"
+                      base="${base%%-dev.*}"
+                      # base <= released
+                      if [ "$(printf '%s\n%s\n' "$base" "$released" | sort -V | tail -1)" = "$released" ]; then
+                          if gh release view "$tag" --repo "$REPO" > /dev/null 2>&1; then
+                              gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
+                          else
+                              gh api -X DELETE "repos/$REPO/git/refs/tags/$tag"
+                          fi
+                          echo "- $tag" >> "$GITHUB_STEP_SUMMARY"
+                      fi
+                  done

@@ -12,6 +12,8 @@ name: Publish Docker dev (Manual)
 # changelog's [Unreleased] section - which is what a running dev build
 # checks for newer builds (services/updateCheck.ts). GitHub's "latest"
 # release never is a pre-release, so release builds hear nothing of these.
+# Publishing a release deletes the ones it makes obsolete
+# (prune-dev-releases.yml).
 #
 # Builds amd64 and arm64, like the release image, so a device pulling `:dev`
 # gets a working image whichever architecture it is.
