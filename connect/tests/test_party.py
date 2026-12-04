@@ -10,6 +10,7 @@ covered in test_remote.py.
 import asyncio
 import re
 import time
+from pathlib import Path
 
 import pytest
 from fastapi import Response
@@ -358,6 +359,14 @@ def test_writes_from_another_origin_are_refused(client, guest_client, relay):
     )
     assert resp.status_code == 403
     assert relay["commands"] == []
+
+
+def test_the_docker_nginx_keeps_the_port_in_host():
+    # #114: nginx's $host drops the port, so a guest on http://<ip>:7070
+    # sent an Origin that never matched Host and every join got a 403.
+    template = (Path(__file__).parents[2] / "ng.conf.template").read_text()
+    assert "proxy_set_header Host $http_host;" in template
+    assert "proxy_set_header Host $host;" not in template
 
 
 # ── What a guest can make the renderer do ───────────────────────────────────
