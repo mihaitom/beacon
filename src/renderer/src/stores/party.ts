@@ -21,6 +21,7 @@ import { useFanartStore } from './fanart'
 import { useConnectStore } from './connect'
 import { fanartSource, getArtistArt, shownBackgroundSource } from '@/services/connect/fanart'
 import { pushPartyLyrics } from '@/services/party/http'
+import { randomId } from '@/services/randomId'
 
 /** One guest's wish, tied to the exact queue entry it put there - by
  * object, not by id, so the same song queued twice is still two entries. */
@@ -116,12 +117,12 @@ export function tabId(): string {
   try {
     const stored = sessionStorage.getItem(TAB_KEY)
     if (stored) return stored
-    const id = crypto.randomUUID()
+    const id = randomId()
     sessionStorage.setItem(TAB_KEY, id)
     return id
   } catch {
     // Without storage a reload simply has to take the party over again.
-    fallbackTabId ??= crypto.randomUUID()
+    fallbackTabId ??= randomId()
     return fallbackTabId
   }
 }
@@ -551,7 +552,7 @@ export const usePartyStore = defineStore('party', {
       const entry = this.wishEntry(song, index)
       if (!entry) return
       this.requests.push({
-        id: crypto.randomUUID(),
+        id: randomId(),
         song: entry,
         guestId,
         guestName,

@@ -334,6 +334,24 @@ describe('which window hosts the party', () => {
     expect(usePartyStore().hostedHere).toBe(true)
   })
 
+  // #114: a Docker install opened over plain http on a LAN address is no
+  // secure context, so the browser offers no crypto.randomUUID() there.
+  it('starts a party on plain http, where the browser has no randomUUID', async () => {
+    const { getRandomValues } = crypto
+    vi.stubGlobal('crypto', { getRandomValues: getRandomValues.bind(crypto) })
+    try {
+      vi.mocked(enableParty).mockResolvedValue({ ...status(tabId()), token: 'tok' })
+      await usePartyStore().enable()
+      // connect's tab id rule (routes/party.py's _ID).
+      expect(vi.mocked(enableParty).mock.calls.at(-1)![0].tab_id).toMatch(
+        /^[A-Za-z0-9_.:-]{1,128}$/,
+      )
+      expect(usePartyStore().enabled).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('hands connect the listen-along bitrate the host picked', async () => {
     vi.mocked(enableParty).mockResolvedValue({ ...status(tabId()), token: 'tok' })
     vi.mocked(updatePartySettings).mockResolvedValue({

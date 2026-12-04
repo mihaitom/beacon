@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Party mode starts again when Beacon is opened over plain http on a local address, as a Docker install usually is, instead of asking whether the backend is reachable; uploading your own Milkdrop presets works there too (reported by [@begg-i](https://github.com/begg-i), [#114](https://github.com/mihaitom/beacon/issues/114))
 - When Last.fm turns a request down because the API key has no Last.fm Pro, the playlist builder and the Stats import now say so in your language, instead of showing a technical error that included the key
 - Plex servers with more than one music library show all of them, not only the first
 - The phone Remote's tabs show what they had at once when you come back to them, instead of loading again first
