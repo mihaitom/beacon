@@ -1,4 +1,5 @@
 import {
+  START_LOCATION,
   createRouter,
   createWebHashHistory,
   type RouteLocationNormalizedGeneric,
@@ -303,19 +304,37 @@ router.beforeEach((_to, from) => {
   scrollPositions.set(from.path, window.scrollY)
 })
 
-router.beforeEach(async (to) => {
-  if (to.name === 'login') return true
+function restoreOnce(): Promise<boolean> {
+  if (!restorePromise) {
+    restorePromise = useAuthStore()
+      .restore()
+      .finally(() => {
+        restorePromise = null
+      })
+  }
+  return restorePromise
+}
 
+/** Where a login screen that turns out not to be needed hands over to. */
+function loginRedirect(to: RouteLocationNormalizedGeneric): RouteLocationRaw {
+  const redirect = to.query.redirect
+  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : { name: 'home' }
+}
+
+router.beforeEach(async (to, from) => {
   const authStore = useAuthStore()
+  if (to.name === 'login') {
+    // Only an app *starting* on /login tries the saved login: an iOS
+    // home-screen app added from the login screen opens there on every
+    // cold start. Any later visit is a logout or a failed restore, which
+    // must not loop.
+    if (from !== START_LOCATION || authStore.authenticated) return true
+    return (await restoreOnce()) ? loginRedirect(to) : true
+  }
+
   if (authStore.authenticated) return afterAuth(to)
 
-  if (!restorePromise) {
-    restorePromise = authStore.restore().finally(() => {
-      restorePromise = null
-    })
-  }
-  const restored = await restorePromise
-  if (restored) return afterAuth(to)
+  if (await restoreOnce()) return afterAuth(to)
 
   return { name: 'login', query: { redirect: to.fullPath } }
 })

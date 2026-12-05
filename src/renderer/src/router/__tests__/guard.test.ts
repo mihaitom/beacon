@@ -61,14 +61,56 @@ describe('the router auth guard', () => {
     expect(router.currentRoute.value.name).toBe('favorites')
   })
 
-  it('never blocks the login screen itself, and does not try to restore for it', async () => {
+  it('does not try to restore for the login screen once the app is running', async () => {
     const router = await freshRouter()
-    const restore = vi.spyOn(useAuthStore(), 'restore').mockResolvedValue(false)
+    useAuthStore().authenticated = true
+    await router.push('/favorites')
+    const restore = vi.spyOn(useAuthStore(), 'restore').mockResolvedValue(true)
+    useAuthStore().authenticated = false
 
     await router.push('/login')
 
     expect(router.currentRoute.value.name).toBe('login')
     expect(restore).not.toHaveBeenCalled()
+  })
+
+  describe('an app starting on the login screen', () => {
+    // An iOS home-screen app added from the login screen opens there on
+    // every cold start, with the login still saved.
+    it('signs in silently and goes where the login screen was asked to send it', async () => {
+      const router = await freshRouter()
+      const auth = useAuthStore()
+      vi.spyOn(auth, 'restore').mockImplementation(async () => {
+        auth.authenticated = true
+        return true
+      })
+
+      await router.push('/login?redirect=/favorites')
+
+      expect(router.currentRoute.value.name).toBe('favorites')
+    })
+
+    it('goes home when there is nowhere to redirect to', async () => {
+      const router = await freshRouter()
+      const auth = useAuthStore()
+      vi.spyOn(auth, 'restore').mockImplementation(async () => {
+        auth.authenticated = true
+        return true
+      })
+
+      await router.push('/login')
+
+      expect(router.currentRoute.value.name).toBe('home')
+    })
+
+    it('stays on the login screen when nothing is saved', async () => {
+      const router = await freshRouter()
+      vi.spyOn(useAuthStore(), 'restore').mockResolvedValue(false)
+
+      await router.push('/login?redirect=/favorites')
+
+      expect(router.currentRoute.value.name).toBe('login')
+    })
   })
 
   describe('the smart playlist editor', () => {
