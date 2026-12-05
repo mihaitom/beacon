@@ -4,7 +4,7 @@ name: (internal) Publish Docker
 # amd64+arm64 Docker image and pushes a merged multi-arch manifest to GHCR.
 # Shared by publish.yml (bundled into the full "Publish (Manual)" dispatch),
 # publish-docker.yml (a standalone trigger for when only the Docker image
-# needs a rebuild) and publish-docker-dev.yml (the rolling :dev image from
+# needs a rebuild) and publish-dev.yml (the rolling :dev image from
 # `development`). Referenced from:
 # https://docs.github.com/en/actions/publishing-packages/publishing-docker-images#introduction
 #

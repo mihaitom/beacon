@@ -1,7 +1,7 @@
 name: Prune dev releases
 
 # Deletes the development pre-releases (and their tags) a release has made
-# obsolete, once that release is published. publish-docker-dev.yml leaves one
+# obsolete, once that release is published. publish-dev.yml leaves one
 # behind per dev build, and after the release they only clutter the list.
 #
 # Obsolete means a dev base at or below the released version: releasing

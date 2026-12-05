@@ -3,7 +3,7 @@ name: (internal) Publish Electron
 # Reusable workflow, not meant to be dispatched directly — builds and
 # publishes the Electron desktop app for whichever platform legs the
 # caller's `matrix` input lists. Shared by every "Publish *" workflow that
-# ships the desktop app (publish.yml, publish-electron-all-platforms.yml,
+# ships the desktop app (publish.yml, publish-dev.yml, publish-electron-all-platforms.yml,
 # publish-linux.yml, publish-macos.yml, publish-windows.yml): each supplies
 # its own subset of platforms as a JSON array of
 # {os, script, arm64_build_tools?, node_options?} entries (see the `matrix`
@@ -13,6 +13,13 @@ name: (internal) Publish Electron
 # their own call to _ensure-release.yml first — not enforced here, since
 # this workflow has no way to see another job's completion from inside
 # itself.
+#
+# With `version` set it is a development build instead (publish-dev.yml):
+# the app is built from `ref` under that version, with a `package*` script
+# rather than a `publish:*` one, and its files are uploaded to the
+# pre-release of that version, which the caller has already created.
+# electron-builder's own publisher is left out of that path: it attaches to
+# a draft, and a published pre-release is not one.
 
 on:
     workflow_call:
@@ -32,6 +39,16 @@ on:
                     build step below).
                 required: true
                 type: string
+            ref:
+                description: The commit to build (empty = the triggering one)
+                required: false
+                type: string
+                default: ''
+            version:
+                description: A development build's version (`1.15.0-dev.3`); empty for a release
+                required: false
+                type: string
+                default: ''
 
 env:
     # Silences a Node20-deprecation warning several of the JS actions below
@@ -62,6 +79,8 @@ jobs:
         steps:
             - name: Checkout git repo
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ inputs.ref }}
 
             - name: Install Node and PNPM
               uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -87,6 +106,13 @@ jobs:
 
             - name: Install dependencies
               run: pnpm install
+
+            # What the app reports and names its files after, the same way
+            # the dev Docker image gets it (Dockerfile's BEACON_VERSION).
+            - name: Set the development version
+              if: inputs.version != ''
+              shell: bash
+              run: npm pkg set version="${{ inputs.version }}"
 
             # The bundled ffmpeg (build/ffmpeg/README.md). Keyed on what
             # decides the binary's contents, and deliberately not on
@@ -157,3 +183,21 @@ jobs:
                   command: |
                       pnpm run ${{ matrix.script }}
                   on_retry_command: pnpm cache delete
+
+            # The update files (latest*.yml) go along: a development build
+            # updates itself from the newest pre-release, while a release
+            # build only ever reads the latest release and never sees them.
+            - name: Upload to the development pre-release
+              if: inputs.version != ''
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  shopt -s nullglob
+                  files=(dist/*.dmg dist/*.zip dist/*.exe dist/*.AppImage dist/*.deb dist/*.tar.xz dist/*.blockmap dist/latest*.yml)
+                  if [ ${#files[@]} -eq 0 ]; then
+                      echo "electron-builder produced nothing to upload" >&2
+                      exit 1
+                  fi
+                  gh release upload "v${{ inputs.version }}" "${files[@]}" \
+                      --repo "${{ github.repository }}" --clobber

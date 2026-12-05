@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The version for the next development build of HEAD, e.g. 1.15.0-dev.3.
-# Used by .github/workflows/publish-docker-dev.yml; prints the version only.
+# Used by .github/workflows/publish-dev.yml; prints the version only.
 #
 #   scripts/dev-version.sh [auto|patch|minor|major]
 #
