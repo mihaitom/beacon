@@ -1217,6 +1217,14 @@ export default {
     deviceFormats: 'Formatos por altavoz',
     deviceFormatFor: 'Formatos para {name}',
     deviceFormatAuto: 'Automático',
+    deviceFormatConvertsTo: 'Todo lo demás como {format}',
+    deviceFormatNotes: {
+      flac: 'Sin pérdidas, también gapless y fundido',
+      aac: 'Compacto, muy buen sonido',
+      mp3: 'Funciona en todas partes, siempre incluido',
+      vorbis: 'Solo se pasa tal cual',
+      opus: 'Solo se pasa tal cual',
+    },
     deviceFormatsNone: 'Aún no se han encontrado altavoces.',
     deviceFormatsHint:
       'Algunos altavoces dicen reproducir un formato y luego se quedan en silencio. Marca lo que un altavoz reproduce de forma fiable: solo esos formatos se envían tal cual, todo lo demás se convierte al mejor de ellos: primero FLAC, luego AAC, luego MP3. Con FLAC, gapless y fundido también salen sin pérdidas. MP3 siempre está incluido. Se aplica desde la siguiente canción.',

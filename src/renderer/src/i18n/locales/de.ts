@@ -1212,6 +1212,14 @@ export default {
     deviceFormats: 'Formate pro Lautsprecher',
     deviceFormatFor: 'Formate für {name}',
     deviceFormatAuto: 'Automatisch',
+    deviceFormatConvertsTo: 'Alles andere als {format}',
+    deviceFormatNotes: {
+      flac: 'Verlustfrei, auch Gapless und Überblenden',
+      aac: 'Kompakt, sehr guter Klang',
+      mp3: 'Läuft überall, immer dabei',
+      vorbis: 'Wird nur durchgereicht',
+      opus: 'Wird nur durchgereicht',
+    },
     deviceFormatsNone: 'Noch keine Lautsprecher gefunden.',
     deviceFormatsHint:
       'Manche Lautsprecher geben an, ein Format zu können, und bleiben dann stumm. Wähle, was ein Lautsprecher zuverlässig spielt: Nur diese Formate gehen unverändert raus, alles andere wird ins beste davon umgewandelt - erst FLAC, dann AAC, dann MP3. Mit FLAC gehen auch Gapless und Überblenden verlustfrei raus. MP3 ist immer dabei. Gilt ab dem nächsten Song.',

@@ -8,6 +8,7 @@ import { i18n } from '@/i18n'
 import DeviceFormatsSetting from '../DeviceFormatsSetting.vue'
 import { useConnectStore } from '@/stores/connect'
 import { useDeviceFormatsStore } from '@/stores/deviceFormats'
+import { usePlaybackStore } from '@/stores/playback'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
@@ -57,6 +58,17 @@ describe('DeviceFormatsSetting', () => {
         }[]
       ).find((item) => item.value === 'mp3')!
     expect(mp3().props.disabled).toBe(true)
+  })
+
+  it('says what everything else is converted to, unless a quality limit decides that', async () => {
+    useDeviceFormatsStore().set({ type: 'dlna', name: 'Receiver' }, ['aac', 'mp3'])
+    const wrapper = mountIt()
+    const line = wrapper.vm.$t('settings.deviceFormatConvertsTo', { format: 'AAC 256 kbps' })
+    expect(wrapper.text()).toContain(line)
+
+    usePlaybackStore().castQuality = { format: 'mp3', bitrate: 192 }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).not.toContain(line)
   })
 
   it('keeps a speaker with a choice listed while it is not around, so it can be undone', () => {

@@ -1198,6 +1198,14 @@ export default {
     deviceFormats: 'Formats per speaker',
     deviceFormatFor: 'Formats for {name}',
     deviceFormatAuto: 'Automatic',
+    deviceFormatConvertsTo: 'Everything else as {format}',
+    deviceFormatNotes: {
+      flac: 'Lossless, gapless and crossfade too',
+      aac: 'Compact, very good sound',
+      mp3: 'Plays everywhere, always included',
+      vorbis: 'Only passed through',
+      opus: 'Only passed through',
+    },
     deviceFormatsNone: 'No speakers found yet.',
     deviceFormatsHint:
       'Some speakers say they play a format and then stay silent. Tick what a speaker plays reliably: only those formats are sent as they are, everything else is converted to the best of them - FLAC first, then AAC, then MP3. FLAC also has gapless and crossfade go out lossless. MP3 is always included. Applies from the next song.',

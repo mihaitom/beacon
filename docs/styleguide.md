@@ -765,6 +765,14 @@ one fact and stays plain text - chipping those turns a spec sheet into
 confetti. A list of identifiers (ISRC) stays text too: it is there to be
 copied, not scanned.
 
+What a multiple `v-select` has picked is chips (`chips`, `closable-chips`
+or a `#chip` slot with the same look), whatever the values are - the lyrics
+providers, the accounts in the casting permissions, the formats per
+speaker. There they are a set to scan and take things out of, not a spec
+sheet. One that cannot be taken out carries `mdi-lock-outline` instead of
+the close button, at full colour rather than disabled grey: it is chosen,
+just not removable.
+
 ## Advice on a setting
 
 A setting says what it is in its label, and what it does in the `.setting__hint`

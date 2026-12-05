@@ -1216,6 +1216,14 @@ export default {
     deviceFormats: 'Formats par enceinte',
     deviceFormatFor: 'Formats pour {name}',
     deviceFormatAuto: 'Automatique',
+    deviceFormatConvertsTo: 'Tout le reste en {format}',
+    deviceFormatNotes: {
+      flac: 'Sans perte, gapless et fondu enchaîné compris',
+      aac: 'Compact, très bon son',
+      mp3: 'Fonctionne partout, toujours inclus',
+      vorbis: 'Seulement transmis tel quel',
+      opus: 'Seulement transmis tel quel',
+    },
     deviceFormatsNone: "Aucune enceinte trouvée pour l'instant.",
     deviceFormatsHint:
       "Certaines enceintes disent lire un format puis restent muettes. Cochez ce qu'une enceinte lit de façon fiable : seuls ces formats sont envoyés tels quels, tout le reste est converti dans le meilleur d'entre eux - FLAC d'abord, puis AAC, puis MP3. Avec FLAC, le gapless et le fondu enchaîné partent aussi sans perte. MP3 est toujours inclus. S'applique à partir du morceau suivant.",

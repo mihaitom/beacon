@@ -1209,6 +1209,14 @@ export default {
     deviceFormats: 'Formati per altoparlante',
     deviceFormatFor: 'Formati per {name}',
     deviceFormatAuto: 'Automatico',
+    deviceFormatConvertsTo: 'Tutto il resto come {format}',
+    deviceFormatNotes: {
+      flac: 'Senza perdite, anche gapless e dissolvenza',
+      aac: 'Compatto, ottimo suono',
+      mp3: 'Funziona ovunque, sempre incluso',
+      vorbis: "Solo inoltrato così com'è",
+      opus: "Solo inoltrato così com'è",
+    },
     deviceFormatsNone: 'Nessun altoparlante trovato finora.',
     deviceFormatsHint:
       'Alcuni altoparlanti dicono di riprodurre un formato e poi restano muti. Seleziona ciò che un altoparlante riproduce in modo affidabile: solo quei formati vengono inviati così come sono, tutto il resto viene convertito nel migliore di essi - prima FLAC, poi AAC, poi MP3. Con FLAC anche gapless e dissolvenza escono senza perdite. MP3 è sempre incluso. Vale dal brano successivo.',
