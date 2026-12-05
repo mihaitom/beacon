@@ -16,10 +16,10 @@ name: (internal) Publish Electron
 #
 # With `version` set it is a development build instead (publish-dev.yml):
 # the app is built from `ref` under that version, with a `package*` script
-# rather than a `publish:*` one, and its files are uploaded to the
-# pre-release of that version, which the caller has already created.
-# electron-builder's own publisher is left out of that path: it attaches to
-# a draft, and a published pre-release is not one.
+# rather than a `publish:*` one, and its files are uploaded to the drafted
+# pre-release of that version, which the caller creates beforehand and
+# publishes afterwards. electron-builder's own publisher is left out of that
+# path: the upload step below does it, for every platform alike.
 
 on:
     workflow_call:
