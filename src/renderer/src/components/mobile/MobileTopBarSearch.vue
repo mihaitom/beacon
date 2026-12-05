@@ -24,9 +24,10 @@ const LIVE_DELAY_MS = 250
 let liveTimer: ReturnType<typeof setTimeout> | undefined
 
 /** The phone's version of the desktop's TopBarSearch.vue: always a field,
- * searching everything at once on /m/search. Elsewhere it waits for the
- * keyboard's search key, so typing does not pull the page away; on the
- * results page itself the results follow as you type. */
+ * searching everything at once on /m/search. Typing searches as you go, from
+ * any page, the way the search tab's own field does: the first pause opens the
+ * results, and the ones after it follow on the same page. The keyboard's
+ * search key goes straight there. */
 export default {
   name: 'MobileTopBarSearch',
   data() {
@@ -48,9 +49,15 @@ export default {
       },
     },
     query(value: string | null) {
-      if (!this.onSearchPage) return
       clearTimeout(liveTimer)
-      liveTimer = setTimeout(() => this.showResults(value ?? '', 'replace'), LIVE_DELAY_MS)
+      // Nothing to search for, and not on the page: nothing to do.
+      if (!this.onSearchPage && !(value ?? '').trim()) return
+      // Decided when the pause ends, not now: the first search from another
+      // page is a step to go back from, the ones after it replace that step.
+      liveTimer = setTimeout(
+        () => this.showResults(value ?? '', this.onSearchPage ? 'replace' : 'push'),
+        LIVE_DELAY_MS,
+      )
     },
   },
   beforeUnmount() {
