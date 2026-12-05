@@ -58,19 +58,6 @@
         </div>
         <p class="setting__hint">{{ $t('settings.version', { version: appVersion }) }}</p>
       </div>
-      <!-- Desktop only: the web build is updated by whoever runs it, and
-         - which image it runs decides what it hears of. -->
-      <div v-if="isDesktop" class="setting">
-        <v-select
-          :model-value="updateStore.channel"
-          :items="channelItems"
-          :label="$t('settings.updateChannel')"
-          variant="solo-filled"
-          hide-details
-          @update:model-value="updateStore.setChannel($event)"
-        />
-        <p class="setting__hint">{{ channelHint }}</p>
-      </div>
     </div>
   </section>
 
@@ -79,17 +66,14 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import { useUpdateStore } from '@/stores/update'
-import { isPrerelease, type UpdateChannel } from '@/services/updateCheck'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import packageJson from '../../../../../package.json'
 import PrivacyDialog from './PrivacyDialog.vue'
 
 /**
  * What this copy of Beacon is: version, whether the backend found ffmpeg,
- * which updates the desktop app takes, and the sheets that explain the app
- * itself (shortcuts, privacy). A newer version is announced above every tab
- * instead (NewReleaseCard.vue).
+ * and the sheets that explain the app itself (shortcuts, privacy). A newer
+ * version is announced above every tab instead (NewReleaseCard.vue).
  */
 export default {
   name: 'AboutSection',
@@ -103,27 +87,9 @@ export default {
     return {
       appVersion: packageJson.version,
       privacyOpen: false,
-      isDesktop: !!window.api,
     }
   },
   computed: {
-    updateStore() {
-      return useUpdateStore()
-    },
-    channelItems(): { title: string; value: UpdateChannel }[] {
-      return [
-        { title: this.$t('settings.updateChannelRelease'), value: 'release' },
-        { title: this.$t('settings.updateChannelDev'), value: 'dev' },
-      ]
-    },
-    channelHint(): string {
-      if (this.updateStore.channel === 'dev') return this.$t('settings.updateChannelDevHint')
-      // A development build is never newer than itself on the release
-      // channel; it waits for the release that ends its line.
-      return isPrerelease(this.appVersion)
-        ? this.$t('settings.updateChannelReleaseFromDev')
-        : this.$t('settings.updateChannelReleaseHint')
-    },
     authStore() {
       return useAuthStore()
     },

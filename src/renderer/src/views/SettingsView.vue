@@ -116,6 +116,7 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="system" eager>
+          <updates-section />
           <storage-section />
           <diagnostics-section />
         </v-tabs-window-item>
@@ -151,6 +152,7 @@ import ProfilesSection from '@/components/settings/ProfilesSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
 import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
+import UpdatesSection from '@/components/settings/UpdatesSection.vue'
 
 /** Room for the tab column, the gap and a settings column that is no
  * narrower than the single column of the narrow layout (200 + 40 + 640). */
@@ -207,6 +209,7 @@ export default {
     ServerLinkSection,
     ServicesSection,
     StorageSection,
+    UpdatesSection,
   },
   // Composition API escape hatch just for useIsMobileWeb(), as in App.vue.
   setup() {

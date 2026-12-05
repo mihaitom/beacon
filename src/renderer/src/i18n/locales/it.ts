@@ -1228,6 +1228,7 @@ export default {
     updateWeb: 'Aggiorna il server di Beacon per averla.',
     updateWebDev: 'Scarica di nuovo l’immagine dev per averla.',
     updateChannel: 'Aggiornamenti',
+    updateChannelLabel: 'Canale',
     updateChannelRelease: 'Versioni pubblicate',
     updateChannelDev: 'Versioni di sviluppo',
     updateChannelReleaseHint: 'Vengono scaricate e installate solo le versioni finite.',
