@@ -75,15 +75,19 @@ as playable in Chrome and not in Safari.
 The chosen format is narrowed to what the device declares
 (`PLAYABLE_CODECS` per delivery class, and for DLNA what the renderer lists
 in GetProtocolInfo): Opus asks for AAC on anything but a
-Chromecast, and AAC asks for MP3 on AirPlay.
-
-A format picked per speaker (Settings > Casting, `DEVICE_FORMATS` in
-`core/state.py`) replaces what the device says about itself: FLAC allows
-the class's codecs and the endless FLAC of a mix, AAC allows AAC and MP3,
-MP3 only MP3. AAC and MP3 also stand in as the quality ceiling (AAC 256,
-MP3 320) when the listener has set none. The order of the fallback is
+Chromecast, and AAC asks for MP3 on AirPlay. The order of the fallback is
 efficiency, not preference — AAC first, then MP3 — and Opus is never
 _chosen_ for somebody who did not pick it.
+
+Formats ticked per speaker (Settings > Casting, `DEVICE_FORMATS` in
+`core/state.py`) replace what the device says about itself, MP3 always
+among them. Only those are copied; whatever would otherwise land on the
+MP3 192 fallback (a codec not ticked, ReplayGain, an equalizer, an unknown
+codec) is converted to the best one ticked instead - FLAC, else AAC 256,
+else MP3 320 (`conversion_target()`, `convert_to` in
+`resolve_output_format()`). A quality ceiling the listener set still
+decides the size of a conversion. FLAC ticked also stands for the endless
+FLAC of a mix.
 
 ## C. A radio station
 
@@ -116,7 +120,7 @@ copied: every row is a conversion, told as `transitions`.
 | ----------- | ----------- | --------------------------------------------------------------------------------------- |
 | cast        | a limit     | the limit's format and bitrate, narrowed to what the device plays                       |
 | cast        | Original    | FLAC where the device class takes an endless FLAC stream, else AAC 256, else MP3 320    |
-| cast        | per speaker | FLAC, AAC 256 or MP3 320, as picked for that speaker                                    |
+| cast        | per speaker | FLAC where ticked for that speaker, else AAC 256 where ticked, else MP3 320             |
 | this device | Original    | FLAC (the lossless re-wrap target, or its lossy stand-in where the browser has no FLAC) |
 | this device | a format    | that format at that bitrate                                                             |
 

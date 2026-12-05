@@ -2027,3 +2027,56 @@ def test_stream_tracks_hands_on_each_progress_report():
     _run_reporting_ends(proc, on_progress=lambda seconds, size: seen.append((seconds, size)))
 
     assert seen == [(1.0, 40000), (2.0, 80000)]
+
+
+# ── Formats ticked for a device ──────────────────────────────────────────────
+# resolve_output_format()'s convert_to (core/state.py's conversion_target()):
+# where a source may not go as it is, the best format the listener ticked
+# instead of the MP3 192 fallback.
+
+
+def test_a_source_the_device_was_not_ticked_for_becomes_flac_where_flac_is_ticked():
+    """#115's receiver with FLAC and MP3 ticked, and an AAC file: decoded
+    and kept losslessly rather than encoded lossy a second time."""
+    fmt = _resolve(
+        _info("aac", sample_rate=44100, bitrate_kbps=256, duration=180.0),
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("flac", None),
+    )
+
+    assert fmt.content_type == "audio/flac"
+    assert fmt.transcode_reason == REASON_CODEC_NOT_CASTABLE
+    assert fmt.source_duration == 180.0
+
+
+def test_a_conversion_to_a_lossy_format_takes_its_bitrate():
+    fmt = _resolve(
+        _info("vorbis", sample_rate=44100, bitrate_kbps=192, duration=180.0),
+        device_codecs=frozenset({"aac", "mp3"}),
+        convert_to=("aac", 256),
+    )
+
+    assert fmt.content_type == "audio/aac"
+    assert fmt.target_bitrate_kbps == 256
+
+
+def test_replay_gain_converts_to_the_ticked_format_too():
+    fmt = _resolve(
+        _info("mp3", sample_rate=44100, bitrate_kbps=320, duration=180.0),
+        gain=0.5,
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("flac", None),
+    )
+
+    assert fmt.content_type == "audio/flac"
+    assert fmt.transcode_reason == REASON_REPLAY_GAIN
+
+
+def test_a_ticked_source_is_still_copied():
+    fmt = _resolve(
+        _info("flac", sample_rate=44100, bit_depth=16, duration=180.0),
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("mp3", 320),
+    )
+
+    assert "copy" in fmt.ffmpeg_args

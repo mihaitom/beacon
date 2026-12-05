@@ -19,8 +19,8 @@ from core.session import (
 )
 from core.state import (
     audio_capability_limits,
+    conversion_target,
     find_sonos,
-    lossy_ceiling,
     playable_codecs,
     resolve_target,
 )
@@ -87,7 +87,7 @@ def _prospective_deliveries(st, new_d: BaseDelivery) -> list[BaseDelivery]:
     return [*current, new_d]
 
 
-def _encode_capabilities(delivery, curves: dict, formats: dict[str, str]) -> tuple:
+def _encode_capabilities(delivery, curves: dict, formats: dict[str, list[str]]) -> tuple:
     """Everything about a delivery set that resolve_output_format() reads.
     Two sets with the same signature cannot resolve to different formats,
     which is what lets the common join skip re-probing the source. Whether
@@ -96,7 +96,7 @@ def _encode_capabilities(delivery, curves: dict, formats: dict[str, str]) -> tup
     return (
         audio_capability_limits(delivery),
         playable_codecs(delivery, formats),
-        lossy_ceiling(delivery, formats, None, None),
+        conversion_target(delivery, formats),
         equalizer.any_active(curves, delivery),
     )
 
@@ -136,9 +136,6 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
         st.current_output_format = fmt
         return True
     max_rate, max_depth, max_channels = audio_capability_limits(prospective)
-    max_lossy_format, max_lossy_bitrate_kbps = lossy_ceiling(
-        prospective, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
-    )
     track_url = await asyncio.to_thread(session.media.get_stream_url, st.current_track.id)
     fmt = await resolve_output_format(
         track_url,
@@ -147,9 +144,12 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
         max_sample_rate=max_rate,
         max_bit_depth=max_depth,
         max_channels=max_channels,
-        max_lossy_format=max_lossy_format,
-        max_lossy_bitrate_kbps=max_lossy_bitrate_kbps,
+        max_lossy_format=st.max_lossy_format,
+        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
         device_codecs=playable_codecs(prospective, st.device_formats),
+        convert_to=conversion_target(
+            prospective, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
+        ),
     )
     # The args, not the whole dataclass: source_* and duration are the same
     # track either way, and a difference there would not change a byte of

@@ -598,7 +598,7 @@ def lossless_codec_args(fit_args: list[str] | None = None) -> list[str]:
 _LOSSY_FALLBACK_ORDER = ("aac", "mp3")
 
 
-def _codec_for_ceiling(fmt: str, device_codecs: frozenset[str] | None) -> str:
+def codec_for_ceiling(fmt: str, device_codecs: frozenset[str] | None) -> str:
     """The encoder to actually use for a `fmt` quality ceiling on a target
     that plays `device_codecs`.
 
@@ -1127,6 +1127,42 @@ def _lossy_ceiling_format(
     )
 
 
+# What a source the device may not get as it is is converted to, where the
+# listener named the formats a speaker plays (core/state.py's
+# conversion_target()): a format and its bitrate, None for FLAC. Without
+# one, the MP3 192 of _fallback() as before.
+ConvertTo = tuple[str, int | None]
+
+
+def _converted(
+    info: SourceInfo,
+    fit: DeviceFitPlan,
+    reason: str,
+    convert_to: ConvertTo | None,
+    max_sample_rate: int | None,
+) -> OutputFormat:
+    """`convert_to` in place of the MP3 fallback, for the same `reason`."""
+    if convert_to is None:
+        return _fallback(reason, info.duration)
+    fmt, bitrate_kbps = convert_to
+    if fmt == "flac":
+        return _flac_format(info, fit, f"{info.codec} → flac", reason)
+    bitrate_kbps = bitrate_kbps or 320
+    args, content_type = lossy_encode_args(
+        fmt, bitrate_kbps, info.sample_rate, max_sample_rate, fit.target_channels
+    )
+    return _source_format(
+        info,
+        ffmpeg_args=args,
+        content_type=content_type,
+        label=f"{info.codec} → {fmt} {bitrate_kbps}k",
+        target_sample_rate=_lossy_sample_rate(fmt, info.sample_rate, max_sample_rate),
+        target_channels=fit.target_channels,
+        target_bitrate_kbps=bitrate_kbps,
+        transcode_reason=reason,
+    )
+
+
 def _copyable_source_format(
     info: SourceInfo,
     muxer: str,
@@ -1136,6 +1172,7 @@ def _copyable_source_format(
     equalized: bool,
     device_codecs: frozenset[str] | None,
     limits: tuple[int | None, int | None, int | None],
+    convert_to: ConvertTo | None = None,
 ) -> OutputFormat:
     """A source in a codec that can be stream-copied: copied where nothing
     stands in the way, otherwise whichever re-encode the first obstacle
@@ -1152,18 +1189,16 @@ def _copyable_source_format(
             if device_codecs is None
             else (f"this target plays only {sorted(device_codecs)}")
         )
-        logger.info(
-            f"[ffmpeg] format probe: '{codec}' could be copied, but {plays} — using mp3 fallback"
-        )
-        return _fallback(REASON_CODEC_NOT_CASTABLE, info.duration)
+        logger.info(f"[ffmpeg] format probe: '{codec}' could be copied, but {plays} — converting")
+        return _converted(info, fit, REASON_CODEC_NOT_CASTABLE, convert_to, limits[0])
     if fit.args and not _plays_flac(device_codecs):
         # The conversion below has to happen — the source is past what this
         # device can decode — but its usual lossless landing place is out.
         logger.info(
             f"[ffmpeg] format probe: '{codec}' exceeds this target's limit and it does not "
-            "play flac — using mp3 fallback"
+            "play flac — converting"
         )
-        return _fallback(REASON_DEVICE_LIMIT, info.duration)
+        return _converted(info, fit, REASON_DEVICE_LIMIT, convert_to, limits[0])
     if fit.args:
         max_sample_rate, max_bit_depth, max_channels = limits
         logger.info(
@@ -1197,28 +1232,32 @@ def _copyable_source_format(
     if equalized:
         logger.info(
             f"[ffmpeg] format probe: '{codec}' would copy, but a target has an equalizer "
-            "— using mp3 fallback instead, since streamcopy and a filter can't be combined"
+            "— converting instead, since streamcopy and a filter can't be combined"
         )
-        return _fallback(REASON_EQUALIZER, info.duration)
+        return _converted(info, fit, REASON_EQUALIZER, convert_to, limits[0])
     logger.info(
         f"[ffmpeg] format probe: '{codec}' would copy, but ReplayGain is active "
-        "(gain != 1.0) — using mp3 fallback instead, since streamcopy and a volume "
+        "(gain != 1.0) — converting instead, since streamcopy and a volume "
         "filter can't be combined"
     )
-    return _fallback(REASON_REPLAY_GAIN, info.duration)
+    return _converted(info, fit, REASON_REPLAY_GAIN, convert_to, limits[0])
 
 
 def _lossless_source_format(
-    info: SourceInfo, fit: DeviceFitPlan, device_codecs: frozenset[str] | None
+    info: SourceInfo,
+    fit: DeviceFitPlan,
+    device_codecs: frozenset[str] | None,
+    convert_to: ConvertTo | None = None,
+    max_sample_rate: int | None = None,
 ) -> OutputFormat:
     """A lossless source in a container that can't be copied: re-encoded to
     FLAC, where the target plays it."""
     if not _plays_flac(device_codecs):
         logger.info(
             f"[ffmpeg] format probe: lossless '{info.codec}' would become flac, which this "
-            "target does not play — using mp3 fallback"
+            "target does not play — converting"
         )
-        return _fallback(REASON_CODEC_NOT_CASTABLE, info.duration)
+        return _converted(info, fit, REASON_CODEC_NOT_CASTABLE, convert_to, max_sample_rate)
     label = f"{info.codec} → flac" + (
         f" ({_fit_description(fit)} for device limit)" if fit.args else ""
     )
@@ -1239,6 +1278,7 @@ async def resolve_output_format(
     max_lossy_format: str | None = None,
     max_lossy_bitrate_kbps: int | None = None,
     device_codecs: frozenset[str] | None = None,
+    convert_to: ConvertTo | None = None,
 ) -> OutputFormat:
     """Detect the real source codec/sample rate/bit depth/channel count and
     decide how ffmpeg should handle it — stream-copy when the source is already
@@ -1311,7 +1351,7 @@ async def resolve_output_format(
     halves of what leaves here — a source is only copied to a device that
     plays its codec, and a quality ceiling naming a format the device
     cannot decode is encoded as the best one it can (see
-    _codec_for_ceiling()). That is what makes Opus offerable as a setting
+    codec_for_ceiling()). That is what makes Opus offerable as a setting
     at all: it reaches a Chromecast as Opus and a Sonos as AAC, rather than
     reaching a Sonos as a URI it accepts and then plays silently. None (the
     default) means no target is known, and nothing is judged against it."""
@@ -1328,7 +1368,7 @@ async def resolve_output_format(
     if _exceeds_quality_ceiling(info, max_lossy_format, max_lossy_bitrate_kbps):
         return _lossy_ceiling_format(
             info,
-            _codec_for_ceiling(max_lossy_format, device_codecs),
+            codec_for_ceiling(max_lossy_format, device_codecs),
             max_lossy_bitrate_kbps,
             max_sample_rate,
             fit.target_channels,
@@ -1344,16 +1384,17 @@ async def resolve_output_format(
             equalized=equalized,
             device_codecs=device_codecs,
             limits=(max_sample_rate, max_bit_depth, max_channels),
+            convert_to=convert_to,
         )
     if codec in _LOSSLESS_REENCODE_CODECS:
-        return _lossless_source_format(info, fit, device_codecs)
+        return _lossless_source_format(info, fit, device_codecs, convert_to, max_sample_rate)
 
     # Everything reaching here is a codec no tier above recognised: not
     # copyable, not lossless. A source a *target* cannot play never gets this
     # far — that is answered at the copy guard, where the device's own codec
     # list is known.
-    logger.info(f"[ffmpeg] format probe: unrecognized codec '{codec}', using mp3 fallback")
-    return _fallback(REASON_CODEC_UNKNOWN, info.duration)
+    logger.info(f"[ffmpeg] format probe: unrecognized codec '{codec}', converting")
+    return _converted(info, fit, REASON_CODEC_UNKNOWN, convert_to, max_sample_rate)
 
 
 async def stream_tracks(
@@ -1543,7 +1584,7 @@ def resolve_mix_format(
     AAC 256 or MP3 320. `source` is the first song's own resolved format,
     kept only for what the stream-info panel shows about the source."""
     if max_lossy_format and max_lossy_bitrate_kbps:
-        fmt = _codec_for_ceiling(max_lossy_format, device_codecs)
+        fmt = codec_for_ceiling(max_lossy_format, device_codecs)
         args, content_type = lossy_encode_args(fmt, max_lossy_bitrate_kbps)
         bitrate: int | None = max_lossy_bitrate_kbps
         label = f"{fmt}-{bitrate}k (mix)"

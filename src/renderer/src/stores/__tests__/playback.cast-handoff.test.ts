@@ -136,13 +136,13 @@ describe('castTo', () => {
     const playback = usePlaybackStore()
     playback.setQueue([makeSong('a')], 0)
     playback.isPlaying = true
-    useDeviceFormatsStore().set(kitchen, 'flac')
+    useDeviceFormatsStore().set(kitchen, ['flac', 'mp3'])
 
     await playback.castTo([kitchen])
 
     expect(connectPlayback.play).toHaveBeenCalledWith(
       'a',
-      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': 'flac' } }),
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': ['flac', 'mp3'] } }),
     )
   })
 
@@ -215,7 +215,7 @@ describe('castTo', () => {
   })
 
   it('hands a station over with the format picked for the speaker', async () => {
-    useDeviceFormatsStore().set(kitchen, 'mp3')
+    useDeviceFormatsStore().set(kitchen, ['mp3'])
     const playback = usePlaybackStore()
     playback.radioStation = {
       id: 'r1',
@@ -230,7 +230,7 @@ describe('castTo', () => {
     expect(connectPlayback.playUrl).toHaveBeenCalledWith(
       'https://stream.example/chill',
       'Chill FM',
-      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': 'mp3' } }),
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': ['mp3'] } }),
     )
   })
 

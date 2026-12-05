@@ -3,38 +3,62 @@ import { accountScopedKey } from '@/services/accountKey'
 import type { ConnectDeviceRef, DeviceType } from '@/services/connect/types'
 import { speakerKey } from '@/stores/equalizer'
 
-/** The format the listener picked for a speaker (Settings > Casting).
+/** The formats the listener ticked for a speaker (Settings > Casting).
  *
  * A device's own word on what it plays is not always true - a DLNA receiver
  * can list AAC and play it as silence - and nothing it reports says whether
- * sound comes out. So the listener can name the best format a speaker
- * plays reliably, and connect sends it nothing better
- * (connect/core/state.py's DEVICE_FORMATS). Follows the account like the
- * speakers' equalizers, since it is about the speaker. */
+ * sound comes out. So the listener can tick what a speaker plays reliably:
+ * only those pass untouched, connect converts the rest to the best of them,
+ * and FLAC also stands for gapless and crossfade going out lossless
+ * (connect/core/state.py's DEVICE_FORMATS). MP3 is always in, since every
+ * fallback lands on it. Nothing ticked is automatic. Follows the account
+ * like the speakers' equalizers, since it is about the speaker. */
 
-export type DeviceFormat = 'flac' | 'aac' | 'mp3'
-export type DeviceFormatChoice = DeviceFormat | 'auto'
+export type DeviceFormat = 'flac' | 'aac' | 'mp3' | 'vorbis' | 'opus'
 
-export const DEVICE_FORMATS: DeviceFormat[] = ['flac', 'aac', 'mp3']
+export const DEVICE_FORMATS: DeviceFormat[] = ['flac', 'aac', 'mp3', 'vorbis', 'opus']
 
-/** AirPlay decodes no AAC at all (connect's AirPlayDelivery), so it is not
- * offered there. */
+export const DEVICE_FORMAT_LABELS: Record<DeviceFormat, string> = {
+  flac: 'FLAC',
+  aac: 'AAC',
+  mp3: 'MP3',
+  vorbis: 'Ogg Vorbis',
+  opus: 'Opus',
+}
+
+// What each kind of speaker can decode at all - connect's PLAYABLE_CODECS
+// per delivery class. A format outside it is not offered.
+const PLAYABLE: Record<DeviceType, DeviceFormat[]> = {
+  sonos: ['flac', 'aac', 'mp3', 'vorbis'],
+  dlna: ['flac', 'aac', 'mp3', 'vorbis'],
+  chromecast: ['flac', 'aac', 'mp3', 'vorbis', 'opus'],
+  airplay: ['flac', 'mp3', 'vorbis'],
+}
+
 export function formatsFor(type: DeviceType): DeviceFormat[] {
-  return type === 'airplay' ? DEVICE_FORMATS.filter((f) => f !== 'aac') : DEVICE_FORMATS
+  return PLAYABLE[type]
+}
+
+/** A ticked list as connect takes it: known formats only, in a fixed
+ * order, MP3 among them. Empty stays empty - that is automatic. */
+export function normalizeFormats(value: unknown): DeviceFormat[] {
+  if (!Array.isArray(value)) return []
+  const ticked = DEVICE_FORMATS.filter((f) => value.includes(f))
+  return ticked.length === 0 ? [] : DEVICE_FORMATS.filter((f) => f === 'mp3' || ticked.includes(f))
+}
+
+export function sanitizeDeviceFormats(value: unknown): Record<string, DeviceFormat[]> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .map(([key, ticked]) => [key, normalizeFormats(ticked)] as const)
+      .filter(([, ticked]) => ticked.length > 0),
+  )
 }
 
 const KEY = 'beacon.deviceFormats'
 
-export function sanitizeDeviceFormats(value: unknown): Record<string, DeviceFormat> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).filter(
-      (entry): entry is [string, DeviceFormat] => DEVICE_FORMATS.includes(entry[1] as DeviceFormat),
-    ),
-  )
-}
-
-function load(): Record<string, DeviceFormat> {
+function load(): Record<string, DeviceFormat[]> {
   try {
     const stored = localStorage.getItem(accountScopedKey(KEY))
     return sanitizeDeviceFormats(stored ? JSON.parse(stored) : null)
@@ -46,25 +70,23 @@ function load(): Record<string, DeviceFormat> {
 export const useDeviceFormatsStore = defineStore('deviceFormats', {
   state: () => ({ formats: load() }),
   getters: {
-    choice:
+    /** What is ticked for this speaker; empty for automatic. */
+    ticked:
       (state) =>
-      (device: ConnectDeviceRef): DeviceFormatChoice =>
-        state.formats[speakerKey(device)] ?? 'auto',
+      (device: ConnectDeviceRef): DeviceFormat[] =>
+        state.formats[speakerKey(device)] ?? [],
     /** As connect takes it with every /play and /play-url. */
-    castPayload: (state): Record<string, DeviceFormat> => ({ ...state.formats }),
+    castPayload: (state): Record<string, DeviceFormat[]> => ({ ...state.formats }),
   },
   actions: {
-    set(device: ConnectDeviceRef, choice: DeviceFormatChoice): void {
-      const formats = { ...this.formats }
-      if (choice === 'auto') delete formats[speakerKey(device)]
-      else formats[speakerKey(device)] = choice
-      this.setAll(formats)
+    set(device: ConnectDeviceRef, ticked: DeviceFormat[]): void {
+      this.setAll({ ...this.formats, [speakerKey(device)]: ticked })
     },
 
     /** Also what a pull from another device lands in. Pushes to the account
      * and, while casting, to the session - taken over from the next song on,
      * as with the equalizer. */
-    setAll(formats: Record<string, DeviceFormat>): void {
+    setAll(formats: Record<string, unknown>): void {
       this.formats = sanitizeDeviceFormats(formats)
       try {
         localStorage.setItem(accountScopedKey(KEY), JSON.stringify(this.formats))

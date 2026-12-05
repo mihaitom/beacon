@@ -149,10 +149,17 @@ either - it answers `PLAYING`, fetches the stream at the usual rate, and its
 position is no help on this model (0.00 s after a minute of an audible FLAC
 song, 5 s on the next one).
 
-What changed: the listener picks a format per speaker (Settings > Casting,
-`DEVICE_FORMATS` in `core/state.py`), which replaces the device's own
-answer for everything sent to it. FLAC also stands for the endless FLAC of
-a mix, so a DLNA renderer that takes one can now get transitions lossless.
+What changed: the listener ticks the formats a speaker plays (Settings >
+Casting, `DEVICE_FORMATS` in `core/state.py`), MP3 always among them, which
+replaces the device's own answer for everything sent to it. Only ticked
+formats are copied, the rest is converted to the best ticked one - FLAC,
+then AAC 256, then MP3 320 - and FLAC ticked also stands for the endless
+FLAC of a mix, so a DLNA renderer that takes one can now get transitions
+lossless.
+
+Ruled out on the way: one format per speaker as a ceiling (FLAC > AAC >
+MP3). It assumes a speaker that plays FLAC plays AAC too, which is exactly
+what this receiver does not.
 
 Ruled out: trying formats automatically until one plays. Without a signal
 for sound there is nothing to try against, and on this receiver the

@@ -9,9 +9,13 @@
         </div>
         <v-select
           class="device-formats__select"
-          :model-value="store.choice(device)"
-          :items="optionsFor(device.type)"
+          :model-value="store.ticked(device)"
+          :items="optionsFor(device)"
+          :placeholder="$t('settings.deviceFormatAuto')"
           :aria-label="$t('settings.deviceFormatFor', { name: device.name })"
+          multiple
+          clearable
+          persistent-placeholder
           variant="solo-filled"
           density="compact"
           hide-details
@@ -26,7 +30,12 @@
 
 <script lang="ts">
 import { useConnectStore } from '@/stores/connect'
-import { formatsFor, useDeviceFormatsStore, type DeviceFormatChoice } from '@/stores/deviceFormats'
+import {
+  DEVICE_FORMAT_LABELS,
+  formatsFor,
+  useDeviceFormatsStore,
+  type DeviceFormat,
+} from '@/stores/deviceFormats'
 import { speakerKey } from '@/stores/equalizer'
 import { TYPE_LABELS, TYPE_ORDER } from '@/components/connect/castMenuMixin'
 import type { DeviceType } from '@/services/connect/types'
@@ -38,9 +47,11 @@ interface DeviceRow {
   typeLabel: string
 }
 
-/** The format per speaker - see stores/deviceFormats.ts. Lists what discovery
- * has found, plus any speaker with a choice that is not around right now,
- * so a choice can always be taken back. */
+/** The formats per speaker - see stores/deviceFormats.ts. Lists what
+ * discovery has found, plus any speaker with a choice that is not around
+ * right now, so a choice can always be taken back. A multiple v-select
+ * rather than a row of checkboxes: empty reads as its placeholder,
+ * "Automatic", which is exactly what an empty list means. */
 export default {
   name: 'DeviceFormatsSetting',
   computed: {
@@ -65,11 +76,15 @@ export default {
     },
   },
   methods: {
-    optionsFor(type: DeviceType): { title: string; value: DeviceFormatChoice }[] {
-      return [
-        { title: this.$t('settings.deviceFormatAuto'), value: 'auto' },
-        ...formatsFor(type).map((value) => ({ title: value.toUpperCase(), value })),
-      ]
+    /** MP3 cannot be taken out while anything else is ticked: everything
+     * falls back to it. Alone it can, which is back to automatic. */
+    optionsFor(device: DeviceRow): { title: string; value: DeviceFormat; props: object }[] {
+      const locked = this.store.ticked(device).some((f) => f !== 'mp3')
+      return formatsFor(device.type).map((value) => ({
+        title: DEVICE_FORMAT_LABELS[value],
+        value,
+        props: { disabled: locked && value === 'mp3' },
+      }))
     },
   },
 }
@@ -100,9 +115,9 @@ export default {
   min-width: 0;
 }
 
-/* Wide enough for "Automatic" in every language, and no wider: the name
- * is what a row is read by. */
+/* Room for "FLAC, AAC, MP3" and "Automatic" in every language; the name is
+ * what a row is read by. */
 .device-formats__select {
-  flex: 0 0 160px;
+  flex: 0 0 200px;
 }
 </style>

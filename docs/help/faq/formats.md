@@ -39,13 +39,14 @@ Three things are worth knowing because they surprise people:
 
 ## A speaker stays silent with one format
 
-Some speakers - DLNA receivers above all - say they play a format and then stay silent with it, and nothing they report back tells Beacon whether sound comes out. Under Settings -> Casting, **Format per speaker** names the best format a speaker plays reliably, and Beacon sends it nothing better:
+Some speakers - DLNA receivers above all - say they play a format and then stay silent with it, and nothing they report back tells Beacon whether sound comes out. Under Settings -> Casting, **Formats per speaker** lets you tick what a speaker plays reliably:
 
-- **FLAC** - everything the speaker type plays, and gapless and crossfade go out lossless too.
-- **AAC** - AAC or MP3, at 256 kbps where something has to be converted.
-- **MP3** - MP3 only, at 320 kbps where something has to be converted. It plays everywhere.
+- A track in a ticked format is sent as it is.
+- Anything else is converted to the best ticked format: FLAC first (lossless, nothing is lost a second time), then AAC at 256 kbps, then MP3 at 320 kbps.
+- With FLAC ticked, gapless and crossfade go out lossless too - only tick it if the speaker plays them.
+- MP3 is always included, since it plays everywhere. Nothing ticked is automatic: the speaker's own word counts.
 
-A quality limit you set still applies on top. A change takes effect from the next song.
+A receiver that plays FLAC and MP3 but stays silent on AAC gets FLAC and MP3 ticked: its FLAC and MP3 files go out as they are, and AAC files arrive as FLAC. A quality limit you set still applies on top. A change takes effect from the next song.
 
 The whole decision, for this app's own player, radio and transitions too, is in [What gets converted, and why](../reference/transcoding-decisions.md).
 

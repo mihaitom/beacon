@@ -1195,12 +1195,12 @@ export default {
       castDevice:
         'Beacon narrows this to what the speaker really plays: a device without Opus is sent AAC instead, or MP3 where even that is not accepted, at the bitrate you picked.',
     },
-    deviceFormats: 'Format per speaker',
-    deviceFormatFor: 'Format for {name}',
+    deviceFormats: 'Formats per speaker',
+    deviceFormatFor: 'Formats for {name}',
     deviceFormatAuto: 'Automatic',
     deviceFormatsNone: 'No speakers found yet.',
     deviceFormatsHint:
-      'Some speakers say they play a format and then stay silent. Pick the best format a speaker plays reliably, and Beacon sends it nothing better: FLAC also covers gapless and crossfade, MP3 plays everywhere. Applies from the next song.',
+      'Some speakers say they play a format and then stay silent. Tick what a speaker plays reliably: only those formats are sent as they are, everything else is converted to the best of them - FLAC first, then AAC, then MP3. FLAC also has gapless and crossfade go out lossless. MP3 is always included. Applies from the next song.',
     castRadioDirectly: 'Play radio straight from the station',
     castRadioDirectlyHint:
       "Beacon routes radio through its own backend by default - for a cast device and for this player alike. One fetch of the station feeds the audio and the now-playing title, and a station that drops is reconnected by Beacon without interrupting playback here. Turned on, the device and this player connect to the station directly instead: playback then keeps going even if Beacon restarts, but a drop is only noticed once the sound stops, and some devices refuse a station's own stream.",

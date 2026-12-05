@@ -1214,12 +1214,12 @@ export default {
       castDevice:
         'Beacon lo reduce a lo que el altavoz reproduce realmente: a un dispositivo sin Opus se le envía AAC, o MP3 si tampoco lo acepta, con la tasa de bits que hayas elegido.',
     },
-    deviceFormats: 'Formato por altavoz',
-    deviceFormatFor: 'Formato para {name}',
+    deviceFormats: 'Formatos por altavoz',
+    deviceFormatFor: 'Formatos para {name}',
     deviceFormatAuto: 'Automático',
     deviceFormatsNone: 'Aún no se han encontrado altavoces.',
     deviceFormatsHint:
-      'Algunos altavoces dicen reproducir un formato y luego se quedan en silencio. Elige el mejor formato que un altavoz reproduce de forma fiable y Beacon no le enviará nada mejor: FLAC también cubre gapless y fundido, MP3 funciona en todas partes. Se aplica desde la siguiente canción.',
+      'Algunos altavoces dicen reproducir un formato y luego se quedan en silencio. Marca lo que un altavoz reproduce de forma fiable: solo esos formatos se envían tal cual, todo lo demás se convierte al mejor de ellos: primero FLAC, luego AAC, luego MP3. Con FLAC, gapless y fundido también salen sin pérdidas. MP3 siempre está incluido. Se aplica desde la siguiente canción.',
     castRadioDirectly: 'Reproducir la radio directamente desde la emisora',
     castRadioDirectlyHint:
       'Por defecto, Beacon enruta la radio a través de su propio backend, tanto para un dispositivo de emisión como para este reproductor. Una sola conexión a la emisora alimenta el audio y el título en reproducción, y si la emisora se cae Beacon vuelve a conectarse sin interrumpir la reproducción aquí. Activado, el dispositivo y este reproductor se conectan directamente a la emisora: la reproducción sigue aunque Beacon se reinicie, pero una caída solo se nota cuando desaparece el sonido, y algunos dispositivos rechazan la emisión de la emisora.',

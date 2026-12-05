@@ -30,7 +30,7 @@ describe('DeviceFormatsSetting', () => {
     expect(wrapper.text()).toContain(wrapper.vm.$t('settings.deviceFormatsNone'))
   })
 
-  it('stores the format picked for a found speaker', async () => {
+  it('stores what was ticked for a found speaker', async () => {
     useConnectStore().devices = {
       airplay: [],
       chromecast: [],
@@ -38,12 +38,29 @@ describe('DeviceFormatsSetting', () => {
       sonos: [],
     }
     const wrapper = mountIt()
-    await wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 'mp3')
-    expect(useDeviceFormatsStore().choice({ type: 'dlna', name: 'Receiver' })).toBe('mp3')
+    await wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', ['flac'])
+    expect(useDeviceFormatsStore().ticked({ type: 'dlna', name: 'Receiver' })).toEqual([
+      'flac',
+      'mp3',
+    ])
+  })
+
+  it('locks MP3 in while something else is ticked, and frees it alone', () => {
+    const receiver = { type: 'dlna' as const, name: 'Receiver' }
+    useDeviceFormatsStore().set(receiver, ['flac', 'mp3'])
+    const wrapper = mountIt()
+    const mp3 = () =>
+      (
+        wrapper.findComponent({ name: 'VSelect' }).props('items') as {
+          value: string
+          props: { disabled: boolean }
+        }[]
+      ).find((item) => item.value === 'mp3')!
+    expect(mp3().props.disabled).toBe(true)
   })
 
   it('keeps a speaker with a choice listed while it is not around, so it can be undone', () => {
-    useDeviceFormatsStore().set({ type: 'dlna', name: 'Receiver' }, 'mp3')
+    useDeviceFormatsStore().set({ type: 'dlna', name: 'Receiver' }, ['mp3'])
     const wrapper = mountIt()
     expect(wrapper.text()).toContain('Receiver')
   })

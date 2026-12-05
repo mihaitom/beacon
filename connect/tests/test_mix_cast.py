@@ -623,10 +623,11 @@ def _renderer_listing_everything(self):
 
 
 @pytest.mark.parametrize(
-    ("picked", "extension"), [("mp3", ".mp3"), ("aac", ".aac"), ("flac", ".flac")]
+    ("ticked", "extension"),
+    [(["mp3"], ".mp3"), (["aac", "mp3"], ".aac"), (["flac", "mp3"], ".flac")],
 )
-def test_a_mix_is_encoded_in_the_format_picked_for_the_device(
-    client, default_session, media, picked, extension
+def test_a_mix_is_encoded_in_the_best_format_ticked_for_the_device(
+    client, default_session, media, ticked, extension
 ):
     with (
         patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
@@ -636,14 +637,16 @@ def test_a_mix_is_encoded_in_the_format_picked_for_the_device(
             client,
             target_type="dlna",
             target_name="Receiver",
-            device_formats={"dlna:Receiver": picked},
+            device_formats={"dlna:Receiver": ticked},
         )
     assert play.await_args.args[0].endswith(extension)
 
 
-def test_a_single_song_reaches_an_mp3_device_at_320(client, default_session, media):
-    """Not at the 192 of the fallback a FLAC source lands on when the device
-    does not play FLAC: the choice is a ceiling at MP3's best."""
+def test_a_song_the_device_was_not_ticked_for_is_converted_to_the_best_ticked(
+    client, default_session, media
+):
+    """#115's receiver with FLAC and MP3 ticked: an AAC file is not copied as
+    ADTS it would play as silence, the conversion target is FLAC."""
     with (
         patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
         patch.object(DlnaDelivery, "play", new=AsyncMock()),
@@ -656,22 +659,28 @@ def test_a_single_song_reaches_an_mp3_device_at_320(client, default_session, med
             target_type="dlna",
             target_name="Receiver",
             transitions=None,
-            device_formats={"dlna:Receiver": "mp3"},
+            device_formats={"dlna:Receiver": ["flac", "mp3"]},
         )
     kwargs = resolve.await_args.kwargs
-    assert (kwargs["max_lossy_format"], kwargs["max_lossy_bitrate_kbps"]) == ("mp3", 320)
-    assert kwargs["device_codecs"] == frozenset({"mp3"})
+    assert kwargs["device_codecs"] == frozenset({"flac", "mp3"})
+    assert kwargs["convert_to"] == ("flac", None)
 
 
-def test_a_format_picked_while_casting_is_kept_for_what_starts_next(client, default_session):
+def test_formats_ticked_while_casting_are_kept_for_what_starts_next(client, default_session):
     r = client.post(
         "/device-formats",
-        json={"device_formats": {"dlna:Receiver": "mp3", "sonos:Kitchen": "auto", "x": "wav"}},
+        json={
+            "device_formats": {
+                "dlna:Receiver": ["flac", "wav"],
+                "sonos:Kitchen": [],
+                "chromecast:TV": ["nonsense"],
+            }
+        },
     )
     assert r.status_code == 200
-    assert default_session.state.device_formats == {"dlna:Receiver": "mp3"}
+    assert default_session.state.device_formats == {"dlna:Receiver": ["flac", "mp3"]}
     fmt = mix_cast.mix_output_format(default_session, DlnaDelivery("Receiver"), None)
-    assert fmt.content_type == "audio/mpeg"
+    assert fmt.content_type == "audio/flac"
 
 
 def _as_async(fn):

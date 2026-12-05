@@ -37,7 +37,7 @@ import { useRecommendationsStore } from '@/stores/recommendations'
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore, type TransitionSettings } from '@/stores/transitions'
 import { useEqualizerStore } from '@/stores/equalizer'
-import { useDeviceFormatsStore, type DeviceFormat } from '@/stores/deviceFormats'
+import { useDeviceFormatsStore } from '@/stores/deviceFormats'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
@@ -119,7 +119,7 @@ async function pullAccountSettings(): Promise<void> {
     }
 
     if (remote.speakerFormats && typeof remote.speakerFormats === 'object') {
-      useDeviceFormatsStore().setAll(remote.speakerFormats as Record<string, DeviceFormat>)
+      useDeviceFormatsStore().setAll(remote.speakerFormats)
     }
 
     if (Array.isArray(remote.equalizerPresets)) {

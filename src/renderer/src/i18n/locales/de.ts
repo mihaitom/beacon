@@ -1209,12 +1209,12 @@ export default {
       castDevice:
         'Beacon reduziert das auf das, was der Lautsprecher wirklich abspielt: Ein Gerät ohne Opus bekommt stattdessen AAC, und MP3 wo auch das nicht geht, mit der gewählten Bitrate.',
     },
-    deviceFormats: 'Format pro Lautsprecher',
-    deviceFormatFor: 'Format für {name}',
+    deviceFormats: 'Formate pro Lautsprecher',
+    deviceFormatFor: 'Formate für {name}',
     deviceFormatAuto: 'Automatisch',
     deviceFormatsNone: 'Noch keine Lautsprecher gefunden.',
     deviceFormatsHint:
-      'Manche Lautsprecher geben an, ein Format zu können, und bleiben dann stumm. Wähle das beste Format, das ein Lautsprecher zuverlässig spielt, und Beacon schickt ihm nichts Besseres: FLAC gilt auch für Gapless und Überblenden, MP3 läuft überall. Gilt ab dem nächsten Song.',
+      'Manche Lautsprecher geben an, ein Format zu können, und bleiben dann stumm. Wähle, was ein Lautsprecher zuverlässig spielt: Nur diese Formate gehen unverändert raus, alles andere wird ins beste davon umgewandelt - erst FLAC, dann AAC, dann MP3. Mit FLAC gehen auch Gapless und Überblenden verlustfrei raus. MP3 ist immer dabei. Gilt ab dem nächsten Song.',
     castRadioDirectly: 'Radio direkt vom Sender abspielen',
     castRadioDirectlyHint:
       'Standardmäßig leitet Beacon Radio über sein eigenes Backend - für ein Cast-Gerät wie für diesen Player. Ein einziger Abruf der Station versorgt Ton und Titelanzeige, und einen abgerissenen Sender verbindet Beacon neu, ohne die Wiedergabe hier zu unterbrechen. Aktiviert, verbinden sich Gerät und Player stattdessen direkt mit der Station: die Wiedergabe läuft dann weiter, auch wenn Beacon neu startet, ein Abriss fällt aber erst auf, wenn der Ton weg ist, und manche Geräte lehnen den Stream der Station ab.',

@@ -89,9 +89,9 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
    * stores/equalizer.ts's castPayload. Left out, connect keeps what the
    * session already has. */
   equalizers?: Record<string, EqualizerBand[]>
-  /** The format picked per speaker - see stores/deviceFormats.ts. Left
+  /** The formats ticked per speaker - see stores/deviceFormats.ts. Left
    * out, connect keeps what the session already has. */
-  deviceFormats?: Record<string, DeviceFormat>
+  deviceFormats?: Record<string, DeviceFormat[]>
 }
 
 // Shared, strictly-increasing dispatch counter for /play and /play-url (both
@@ -171,7 +171,7 @@ export async function play(songId: string, options: PlayOptions = {}): Promise<P
   })
 }
 
-function deviceFormatsBody(formats?: Record<string, DeviceFormat>) {
+function deviceFormatsBody(formats?: Record<string, DeviceFormat[]>) {
   return formats ? { device_formats: formats } : {}
 }
 
@@ -197,7 +197,7 @@ export async function playUrl(
     max_lossy_format?: TranscodeFormat
     max_lossy_bitrate_kbps?: number
     /** As for play(): the relay is made for what the device was set to. */
-    deviceFormats?: Record<string, DeviceFormat>
+    deviceFormats?: Record<string, DeviceFormat[]>
   } = {},
 ): Promise<PlayResponse> {
   return fetchConnect<PlayResponse>('/play-url', {
@@ -265,10 +265,10 @@ export async function updateEqualizers(equalizers: Record<string, EqualizerBand[
   await fetchConnect('/equalizers', { method: 'POST', body: { equalizers } })
 }
 
-/** The format picked per speaker, for whatever this session starts from
+/** The formats ticked per speaker, for whatever this session starts from
  * here on - see connect/routes/playback.py's /device-formats. */
 export async function updateDeviceFormats(
-  deviceFormats: Record<string, DeviceFormat>,
+  deviceFormats: Record<string, DeviceFormat[]>,
 ): Promise<void> {
   await fetchConnect('/device-formats', {
     method: 'POST',

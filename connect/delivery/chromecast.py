@@ -258,7 +258,7 @@ class ChromecastDelivery(BaseDelivery):
     # Receiver lists it alongside MP3, AAC, Vorbis, FLAC and WAV. That is
     # the whole reason Opus is offered as a cast quality at all — every
     # other target falls back to AAC for it (see core/streamer.py's
-    # _codec_for_ceiling()).
+    # codec_for_ceiling()).
     PLAYABLE_CODECS: frozenset[str] = frozenset({"mp3", "aac", "flac", "vorbis", "opus"})
     # CONTINUOUS_FLAC_OK left off on purpose: Google promises FLAC only for
     # the audio models, and this class covers the TV ones too (see

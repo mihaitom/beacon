@@ -357,14 +357,14 @@ describe('playback transport', () => {
       const playback = usePlaybackStore()
       stubLibraryClient()
       castTo()
-      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, 'mp3')
+      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, ['mp3'])
       playback.setQueue([makeSong('a')], 0)
 
       await playback.startCurrent()
 
       expect(connectPlayback.play).toHaveBeenCalledWith(
         'a',
-        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': 'mp3' } }),
+        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': ['mp3'] } }),
       )
     })
 
@@ -839,7 +839,7 @@ describe('playback transport', () => {
     it('casts a station with the format picked for each speaker', async () => {
       const playback = usePlaybackStore()
       castTo()
-      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, 'mp3')
+      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, ['mp3'])
 
       await playback.playRadioStation({
         id: 'r1',
@@ -851,7 +851,7 @@ describe('playback transport', () => {
       expect(connectPlayback.playUrl).toHaveBeenCalledWith(
         expect.any(String),
         'Chill FM',
-        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': 'mp3' } }),
+        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': ['mp3'] } }),
       )
     })
 

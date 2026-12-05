@@ -38,7 +38,7 @@ from core.state import (
     AppState,
     StreamConnection,
     audio_capability_limits,
-    lossy_ceiling,
+    conversion_target,
     playable_codecs,
     stream_url,
     test_tone_url,
@@ -80,9 +80,6 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
     gain = replay_gain.gain_for(st, track)
     track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
     max_rate, max_depth, max_channels = audio_capability_limits(target)
-    max_lossy_format, max_lossy_bitrate_kbps = lossy_ceiling(
-        target, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
-    )
     output_format = await resolve_output_format(
         track_url,
         gain=gain,
@@ -92,9 +89,12 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
         max_channels=max_channels,
         # Off the session, not a request — auto-advance has none. See
         # SessionState.max_lossy_format's comment.
-        max_lossy_format=max_lossy_format,
-        max_lossy_bitrate_kbps=max_lossy_bitrate_kbps,
+        max_lossy_format=st.max_lossy_format,
+        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
         device_codecs=playable_codecs(target, st.device_formats),
+        convert_to=conversion_target(
+            target, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
+        ),
     )
     url = stream_url(session.session_id, output_format.content_type)
 

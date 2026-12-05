@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { formatsFor, useDeviceFormatsStore } from '../deviceFormats'
+import { formatsFor, normalizeFormats, useDeviceFormatsStore } from '../deviceFormats'
 import { useConnectStore } from '../connect'
 import { pushAccountSettings } from '@/services/connect/accountSettings'
 import { updateDeviceFormats } from '@/services/connect/playback'
@@ -21,54 +21,61 @@ describe('device formats store', () => {
     vi.clearAllMocks()
   })
 
-  it('leaves a speaker on automatic until a format is picked for it', () => {
-    expect(useDeviceFormatsStore().choice(RECEIVER)).toBe('auto')
+  it('leaves a speaker on automatic until something is ticked for it', () => {
+    expect(useDeviceFormatsStore().ticked(RECEIVER)).toEqual([])
   })
 
-  it('keeps a pick, syncs it to the account and reads it back after a reload', async () => {
+  it('keeps what was ticked, syncs it to the account and reads it back after a reload', async () => {
     const store = useDeviceFormatsStore()
-    store.set(RECEIVER, 'mp3')
+    store.set(RECEIVER, ['flac', 'mp3'])
 
-    expect(store.castPayload).toEqual({ 'dlna:Receiver': 'mp3' })
+    expect(store.castPayload).toEqual({ 'dlna:Receiver': ['flac', 'mp3'] })
     await vi.waitFor(() =>
       expect(pushAccountSettings).toHaveBeenCalledWith({
-        speakerFormats: { 'dlna:Receiver': 'mp3' },
+        speakerFormats: { 'dlna:Receiver': ['flac', 'mp3'] },
       }),
     )
     store.formats = {}
     store.reloadForAccount()
-    expect(store.choice(RECEIVER)).toBe('mp3')
+    expect(store.ticked(RECEIVER)).toEqual(['flac', 'mp3'])
   })
 
-  it('forgets the speaker again when set back to automatic', () => {
+  it('always keeps MP3 in a list, since everything falls back to it', () => {
     const store = useDeviceFormatsStore()
-    store.set(RECEIVER, 'flac')
-    store.set(RECEIVER, 'auto')
+    store.set(RECEIVER, ['flac'])
+    expect(store.ticked(RECEIVER)).toEqual(['flac', 'mp3'])
+  })
+
+  it('goes back to automatic when nothing is ticked', () => {
+    const store = useDeviceFormatsStore()
+    store.set(RECEIVER, ['flac', 'mp3'])
+    store.set(RECEIVER, [])
     expect(store.castPayload).toEqual({})
   })
 
   it('drops what it does not know from a value another build synced', () => {
-    const store = useDeviceFormatsStore()
-    store.setAll({ 'dlna:Receiver': 'aac', 'sonos:Kitchen': 'wav' } as never)
-    expect(store.castPayload).toEqual({ 'dlna:Receiver': 'aac' })
+    expect(normalizeFormats(['aac', 'wav'])).toEqual(['aac', 'mp3'])
+    expect(normalizeFormats(['wav'])).toEqual([])
+    expect(normalizeFormats('flac')).toEqual([])
   })
 
   it('tells the session about it while casting, and only then', async () => {
     const store = useDeviceFormatsStore()
-    store.set(RECEIVER, 'mp3')
+    store.set(RECEIVER, ['mp3'])
     await vi.waitFor(() => expect(pushAccountSettings).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(updateDeviceFormats).not.toHaveBeenCalled()
 
     useConnectStore().status = { targets: [RECEIVER] } as never
-    store.set(RECEIVER, 'flac')
+    store.set(RECEIVER, ['flac', 'mp3'])
     await vi.waitFor(() =>
-      expect(updateDeviceFormats).toHaveBeenCalledWith({ 'dlna:Receiver': 'flac' }),
+      expect(updateDeviceFormats).toHaveBeenCalledWith({ 'dlna:Receiver': ['flac', 'mp3'] }),
     )
   })
 
-  it('offers no AAC for AirPlay, which does not decode it', () => {
+  it('offers only what the kind of speaker can decode', () => {
     expect(formatsFor('airplay')).not.toContain('aac')
-    expect(formatsFor('dlna')).toContain('aac')
+    expect(formatsFor('dlna')).not.toContain('opus')
+    expect(formatsFor('chromecast')).toContain('opus')
   })
 })
