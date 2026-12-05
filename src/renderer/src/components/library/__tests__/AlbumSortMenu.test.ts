@@ -10,7 +10,6 @@ import AlbumSortMenu from '../AlbumSortMenu.vue'
 const vuetify = createVuetify({ components, directives })
 
 interface MenuVm {
-  readonly icon: string
   pick(key: AlbumSortKey): void
 }
 
@@ -22,6 +21,10 @@ function mountMenu(modelValue: AlbumSort) {
   return { wrapper, vm: wrapper.vm as unknown as MenuVm }
 }
 
+function directionButton(wrapper: ReturnType<typeof mountMenu>['wrapper'], direction: string) {
+  return wrapper.get(`button[aria-label="${i18n.global.t(`library.songSort.${direction}`)}"]`)
+}
+
 describe('AlbumSortMenu', () => {
   it('switches to another order in its usual direction', () => {
     const { wrapper, vm } = mountMenu({ key: 'year', direction: 'desc' })
@@ -31,18 +34,19 @@ describe('AlbumSortMenu', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[{ key: 'name', direction: 'asc' }]])
   })
 
-  it('turns the current order round when it is picked again', () => {
+  it('leaves the order alone when the current one is picked again', () => {
     const { wrapper, vm } = mountMenu({ key: 'year', direction: 'desc' })
 
     vm.pick('year')
 
-    expect(wrapper.emitted('update:modelValue')).toEqual([[{ key: 'year', direction: 'asc' }]])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('shows the order that is on in its icon', () => {
-    expect(mountMenu({ key: 'name', direction: 'asc' }).vm.icon).toBe(
-      'mdi-sort-alphabetical-ascending',
-    )
-    expect(mountMenu({ key: 'added', direction: 'desc' }).vm.icon).toBe('mdi-sort-clock-descending')
+  it('turns the order round with the arrow beside the menu', async () => {
+    const { wrapper } = mountMenu({ key: 'year', direction: 'desc' })
+
+    await directionButton(wrapper, 'desc').trigger('click')
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[{ key: 'year', direction: 'asc' }]])
   })
 })
