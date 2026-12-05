@@ -5,6 +5,11 @@ allowBuilds:
 overrides:
   # concurrently pins shell-quote 1.9.0 exactly (command injection, fixed in 1.11.0)
   shell-quote: ^1.11.0
+  # The fixes for these only exist in newer majors, which electron-builder and
+  # @vue/test-utils don't allow yet; the APIs they use are unchanged there.
+  tar: ^8.0.2
+  'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  'glob@>=13.0.0 <14.0.6': ^14.0.6
 
 patchedDependencies:
   butterchurn@2.6.7: patches/butterchurn@2.6.7.patch
