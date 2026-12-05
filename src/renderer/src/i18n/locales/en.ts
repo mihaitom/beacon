@@ -1189,7 +1189,7 @@ export default {
     deviceFormatAuto: 'Automatic',
     deviceFormatConvertsTo: 'Everything else as {format}',
     deviceFormatNotes: {
-      flac: 'Lossless, gapless and crossfade too',
+      flac: 'Lossless',
       aac: 'Compact, very good sound',
       mp3: 'Plays everywhere, always included',
       vorbis: 'Only passed through',

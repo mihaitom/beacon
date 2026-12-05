@@ -1200,7 +1200,7 @@ export default {
     deviceFormatAuto: 'Automatico',
     deviceFormatConvertsTo: 'Tutto il resto come {format}',
     deviceFormatNotes: {
-      flac: 'Senza perdite, anche gapless e dissolvenza',
+      flac: 'Senza perdite',
       aac: 'Compatto, ottimo suono',
       mp3: 'Funziona ovunque, sempre incluso',
       vorbis: "Solo inoltrato così com'è",

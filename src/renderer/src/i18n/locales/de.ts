@@ -1203,7 +1203,7 @@ export default {
     deviceFormatAuto: 'Automatisch',
     deviceFormatConvertsTo: 'Alles andere als {format}',
     deviceFormatNotes: {
-      flac: 'Verlustfrei, auch Gapless und Überblenden',
+      flac: 'Verlustfrei',
       aac: 'Kompakt, sehr guter Klang',
       mp3: 'Läuft überall, immer dabei',
       vorbis: 'Wird nur durchgereicht',
