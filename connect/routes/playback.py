@@ -485,6 +485,10 @@ async def play_tracks(
         # is instant for Subsonic/Jellyfin but Plex's needs a real network
         # lookup first (see media/plex.py's docstring); resolve_output_format()
         # itself shells out to ffmpeg, also blocking.
+        if target is not None:
+            # Before anything is resolved for it: a DLNA renderer's codecs
+            # are its own answer, asked here (delivery/dlna.py).
+            await target.prepare()
         track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
         max_rate, max_depth, max_channels = audio_capability_limits(target)
         # Remembered before resolving, so auto-advance and the /resume and
@@ -910,6 +914,7 @@ async def play_url(
         # that gets refused with device_in_use still shows up, instead of only
         # logging on success.
         logger.info(f"[play-url] Radio '{req.title}' → {req.url[:80]}, target={target}")
+        await target.prepare()
 
         # Same as /play's check, and before the claim for the same reason.
         forbidden = await cast_permissions.authorize_async(session)

@@ -22,7 +22,7 @@ from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
 from core.session import build_status_dict, compute_position
 from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, resolve_mix_format
-from delivery import ChromecastDelivery
+from delivery import ChromecastDelivery, DlnaDelivery
 from media import Track
 from media.base import ReplayGain
 from routes import mix_cast
@@ -586,6 +586,42 @@ async def test_a_device_joining_a_mix_narrows_the_encode_for_the_whole_set(defau
     assert await _refit_output_format(default_session, AirPlayDelivery("Kitchen"))
     assert st.current_output_format.content_type == "audio/mpeg"
     assert st.current_output_format.transcode_reason == REASON_TRANSITIONS
+
+
+def _renderer_without_adts(self):
+    """What DlnaDelivery.prepare() leaves behind for a renderer whose
+    GetProtocolInfo lists MP3 but no ADTS (#115)."""
+    self.PLAYABLE_CODECS = frozenset({"mp3"})
+
+
+def test_a_mix_is_encoded_for_what_the_renderer_lists(client, default_session, media):
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_without_adts)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()) as play,
+    ):
+        _play(client, target_type="dlna", target_name="Receiver")
+    assert play.await_args.args[0].endswith(".mp3")
+    assert default_session.state.current_output_format.content_type == "audio/mpeg"
+
+
+def test_a_renderer_joining_a_mix_is_asked_what_it_plays(client, default_session, media):
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()):
+        _play(client)
+    assert default_session.state.current_output_format.content_type == "audio/aac"
+    with (
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_without_adts)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+    ):
+        client.post("/join", json={"target_type": "dlna", "target_name": "Receiver"})
+    assert default_session.state.current_output_format.content_type == "audio/mpeg"
+
+
+def _as_async(fn):
+    async def method(self):
+        fn(self)
+
+    return method
 
 
 @pytest.mark.parametrize("delivery", ["AirPlayDelivery", "SonosDelivery"])

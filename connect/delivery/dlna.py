@@ -31,6 +31,63 @@ logger = logging.getLogger("delivery")
 # than from a fresh /discover call.
 _location_cache: dict[str, str] = {}
 _device_cache: dict = {}
+# name -> the audio types the renderer lists in its own GetProtocolInfo
+# (see codecs_from_sink()). Kept apart from _device_cache, which is evicted
+# on every failed command: what a renderer can decode does not change with
+# that.
+_sink_types: dict[str, frozenset[str]] = {}
+
+# The MIME types under which a renderer may list each codec Beacon sends.
+# AAC means ADTS only - the one AAC container connect serves (copy tier and
+# mix alike); a renderer listing just audio/mp4 decodes AAC in MP4 files and
+# may play an ADTS stream as silence.
+_CODEC_TYPES: dict[str, frozenset[str]] = {
+    "mp3": frozenset({"audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg", "audio/x-mp3"}),
+    "aac": frozenset(
+        {"audio/aac", "audio/x-aac", "audio/aacp", "audio/x-aacp", "audio/vnd.dlna.adts"}
+    ),
+    "flac": frozenset({"audio/flac", "audio/x-flac"}),
+    "vorbis": frozenset({"audio/ogg", "audio/x-ogg", "application/ogg", "audio/vorbis"}),
+}
+_ANY_TYPE = frozenset({"*", "*/*", "audio/*"})
+
+
+def sink_types(protocol_infos: list[str]) -> frozenset[str]:
+    """The MIME types of the http-get entries in a renderer's Sink list
+    ("http-get:*:audio/mpeg:DLNA.ORG_PN=MP3" -> "audio/mpeg")."""
+    types = set()
+    for entry in protocol_infos:
+        parts = entry.strip().split(":")
+        if len(parts) >= 3 and parts[0].lower() in ("http-get", "*"):
+            types.add(parts[2].split(";")[0].strip().lower())
+    return frozenset(types)
+
+
+def codecs_from_sink(declared: frozenset[str], class_codecs: frozenset[str]) -> frozenset[str]:
+    """What of `class_codecs` this renderer says it decodes.
+
+    Nothing listed, or a wildcard, says nothing, and the class's own
+    assumption stands. MP3 is kept whatever the list says: it is the
+    fallback everything else lands on, and a set without it would leave
+    nothing to send."""
+    if not declared or declared & _ANY_TYPE:
+        return class_codecs
+    listed = {codec for codec, types in _CODEC_TYPES.items() if types & declared}
+    return frozenset((listed & class_codecs) | {"mp3"})
+
+
+def announced_type(content_type: str, declared: frozenset[str]) -> str:
+    """The renderer's own spelling of `content_type`'s codec, for the DIDL
+    protocolInfo - a renderer that compares it against its list may know
+    FLAC only as audio/x-flac. `content_type` itself when it lists none."""
+    base = content_type.split(";")[0].strip().lower()
+    if base in declared:
+        return content_type
+    for types in _CODEC_TYPES.values():
+        if base in types:
+            return next((t for t in sorted(types) if t in declared), content_type)
+    return content_type
+
 
 # Two upstream didl_lite gaps patched here, both discovered building metadata
 # for our stream (always a MusicTrack item — one track, never a container).
@@ -225,13 +282,25 @@ class DlnaDelivery(BaseDelivery):
     # entirely, and the failure it produces is silence rather than an
     # error anyone would see.
     PLAYABLE_CODECS: frozenset[str] = frozenset({"mp3", "aac", "flac", "vorbis"})
+    # The class's assumption only until the renderer has been asked: prepare()
+    # narrows it per instance to what the renderer's own GetProtocolInfo
+    # lists (#115: a receiver that took the mix's AAC and played silence).
+    #
     # CONTINUOUS_FLAC_OK left off for the same reason: whether a renderer
     # takes an endless FLAC is that renderer's answer, not one a class can
     # give (see docs/investigations/casting/endless-stream-on-speakers.md).
 
+    async def prepare(self) -> None:
+        try:
+            await self._get_device_or_evict()
+        except Exception as e:
+            # play() meets the same failure and reports it properly.
+            logger.debug(f"[DLNA:{self.target}] not reachable to ask what it plays: {e}")
+
     async def _get_device(self):
         cached = _device_cache.get(self.target.lower())
         if cached is not None:
+            self._apply_sink_types()
             return cached
 
         location = _location_cache.get(self.target.lower())
@@ -251,8 +320,31 @@ class DlnaDelivery(BaseDelivery):
 
         device = await _create_dmr_device(location)
         await device.async_update()
+        self._learn_sink_types(device)
         _device_cache[self.target.lower()] = device
         return device
+
+    def _learn_sink_types(self, device) -> None:
+        """Narrows this instance's PLAYABLE_CODECS to what the renderer
+        lists in GetProtocolInfo, which async_update() has just asked for
+        on the device's first update. A renderer that lists nothing keeps
+        the class's assumption."""
+        key = self.target.lower()
+        declared = sink_types(device.sink_protocol_info)
+        if declared != _sink_types.get(key):
+            audio = sorted(t for t in declared if t.startswith("audio/") or t in _ANY_TYPE)
+            codecs = codecs_from_sink(declared, type(self).PLAYABLE_CODECS)
+            logger.info(
+                f"[DLNA:{self.target}] renderer lists {', '.join(audio) or 'no audio types'}"
+                f" — sending it {', '.join(sorted(codecs))}"
+            )
+        _sink_types[key] = declared
+        self._apply_sink_types()
+
+    def _apply_sink_types(self) -> None:
+        self.PLAYABLE_CODECS = codecs_from_sink(
+            _sink_types.get(self.target.lower(), frozenset()), type(self).PLAYABLE_CODECS
+        )
 
     async def _get_device_or_evict(self):
         try:
@@ -283,7 +375,13 @@ class DlnaDelivery(BaseDelivery):
         # doesn't expose duration at all). async_set_transport_uri() passes a
         # string meta_data straight through instead of auto-building it.
         xml_meta_data = _build_metadata(
-            stream_url, title, artist, album_art_url, duration, album, content_type
+            stream_url,
+            title,
+            artist,
+            album_art_url,
+            duration,
+            album,
+            announced_type(content_type, _sink_types.get(self.target.lower(), frozenset())),
         )
         logger.debug(f"[DLNA:{self.target}] → play: {stream_url}")
         try:

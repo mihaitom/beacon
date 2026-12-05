@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- With transitions on, DLNA receivers that cannot play the AAC stream Beacon sent them get MP3 instead of staying silent. Beacon now asks each DLNA device which formats it plays and sends it one of those, with or without transitions (reported by [@strangerinusall](https://github.com/strangerinusall), [#115](https://github.com/mihaitom/beacon/issues/115))
 - Party mode works when Beacon is opened over plain http on a local address, as a Docker install usually is: starting a party no longer asks whether the backend is reachable, and guests can join instead of being turned away; uploading your own Milkdrop presets works there too (reported by [@begg-i](https://github.com/begg-i), [#114](https://github.com/mihaitom/beacon/issues/114))
 - When Last.fm turns a request down because the API key has no Last.fm Pro, the playlist builder and the Stats import now say so in your language, instead of showing a technical error that included the key
 - Plex servers with more than one music library show all of them, not only the first

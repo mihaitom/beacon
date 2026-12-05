@@ -43,6 +43,9 @@ class DeliveryManager:
         """Create a manager from an explicit list of delivery objects (e.g. for multiroom)."""
         return cls(deliveries)
 
+    async def prepare(self) -> None:
+        await asyncio.gather(*(d.prepare() for d in self.deliveries))
+
     async def play(
         self,
         stream_url: str,

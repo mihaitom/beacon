@@ -208,6 +208,7 @@ async def join_stream(
         # it — leaving the re-dispatch's rollback nothing to put back
         # unless it is held onto here.
         previous_format = st.current_output_format
+        await new_d.prepare()
         refitted = not st.radio_info and await _refit_output_format(session, new_d)
 
         # Nothing to dispatch to a device joining a *paused* session: it

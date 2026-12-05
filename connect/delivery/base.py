@@ -135,6 +135,11 @@ class BaseDelivery(ABC):
                 f"[{type(self).__name__}:{self.target}] Reporting playback error failed"
             )
 
+    async def prepare(self) -> None:
+        """Learns what this device can play before a format is chosen for
+        it. Nothing for a class whose PLAYABLE_CODECS is a fixed answer;
+        DLNA asks the renderer (delivery/dlna.py)."""
+
     @abstractmethod
     async def play(
         self,

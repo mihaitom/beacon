@@ -11,7 +11,7 @@ already reports.
 from unittest.mock import AsyncMock, patch
 
 from core.stream_format import ProbedStream
-from delivery import AirPlayDelivery, ChromecastDelivery
+from delivery import AirPlayDelivery, ChromecastDelivery, DlnaDelivery
 
 
 class FakeRelay:
@@ -591,3 +591,29 @@ def test_starting_a_relay_clears_the_redispatch_cooldown(client, default_session
         _play_url(client)
 
     assert default_session.last_radio_redispatch == 0.0
+
+
+def test_a_station_is_relayed_in_what_the_renderer_lists(client, default_session):
+    """A DLNA renderer is asked what it plays before the relay's format is
+    chosen - one without ADTS gets MP3, not the AAC it would play as silence."""
+
+    async def renderer_without_adts(self):
+        self.PLAYABLE_CODECS = frozenset({"mp3"})
+
+    with (
+        patch.object(DlnaDelivery, "prepare", new=renderer_without_adts),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+        patch(
+            "routes.playback.probe_stream", new=AsyncMock(return_value=ProbedStream("audio/mpeg"))
+        ),
+        patch("core.session.RadioRelay", FakeRelay),
+    ):
+        _play_url(
+            client,
+            target_name="Receiver",
+            target_type="dlna",
+            max_lossy_format="aac",
+            max_lossy_bitrate_kbps=128,
+        )
+
+    assert default_session.radio_relay.preferred_format == "mp3"
