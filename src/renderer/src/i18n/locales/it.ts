@@ -1181,9 +1181,6 @@ export default {
     localQuality: 'Qualità audio (questo dispositivo)',
     localQualityHint:
       "Si applica solo alla riproduzione su questo dispositivo ed è salvata qui, non nell'account, quindi telefono e computer possono avere impostazioni diverse. «Originale» invia il file invariato; ogni altro formato viene convertito durante la riproduzione, il che riduce la banda usata e rende riproducibili file che il browser altrimenti non apre. Vengono offerti solo i formati che questo browser sa decodificare. La modifica ha effetto dal brano successivo.",
-    castQuality: 'Qualità audio (trasmissione)',
-    castQualityHint:
-      'Un limite massimo, non una scelta fissa: Beacon continua a scegliere il formato migliore accettato da ogni dispositivo, ma non invia mai nulla al di sopra di questa impostazione. Una registrazione già al di sotto viene inviata invariata. I limiti del dispositivo stesso valgono sempre in aggiunta. Ha effetto dal brano successivo.',
     qualityFormat: 'Formato',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbit/s',
@@ -1197,14 +1194,6 @@ export default {
       slow: 'Con una connessione lenta: Opus a 96 o 128 kbit/s è il più leggero a parità di qualità.',
       compatibility:
         "MP3 a 256 o 320 kbit/s è quello che si riproduce ovunque, ed è la risposta quando qualcos'altro dà problemi.",
-      castDefault:
-        "L'altoparlante è sulla stessa rete di Beacon, quindi qui la quantità di dati non è il punto: «Originale» di solito è la scelta giusta.",
-      castWhenNeeded:
-        'Un limite conviene solo quando qualcosa si inceppa: Wi-Fi debole in quella stanza, o un dispositivo che arranca con file senza perdita di grandi dimensioni. AAC a 256 kbit/s è più che sufficiente.',
-      castCompatibility:
-        'MP3 a 320 kbit/s è la risposta appena un dispositivo fa storie: si riproduce ovunque.',
-      castDevice:
-        "Beacon riduce la scelta a ciò che l'altoparlante riproduce davvero: a un dispositivo senza Opus viene inviato AAC, o MP3 se nemmeno quello è accettato, con il bitrate scelto.",
     },
     deviceFormats: 'Formati per altoparlante',
     deviceFormatFor: 'Formati per {name}',

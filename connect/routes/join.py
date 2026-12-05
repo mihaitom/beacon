@@ -144,12 +144,8 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
         max_sample_rate=max_rate,
         max_bit_depth=max_depth,
         max_channels=max_channels,
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
         device_codecs=playable_codecs(prospective, st.device_formats),
-        convert_to=conversion_target(
-            prospective, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
-        ),
+        convert_to=conversion_target(prospective, st.device_formats),
     )
     # The args, not the whole dataclass: source_* and duration are the same
     # track either way, and a difference there would not change a byte of

@@ -128,30 +128,12 @@ describe('connect playback dispatch', () => {
       ])
     })
 
-    it('passes a quality ceiling through as the pair connect expects', async () => {
-      const { play } = await freshModule()
-
-      await play('song-1', { max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 320 })
-
-      expect(body()).toMatchObject({ max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 320 })
-    })
-
     it('sends the format picked per speaker, and nothing when the caller has none', async () => {
       const { play } = await freshModule()
       await play('s1', { deviceFormats: { 'dlna:Receiver': ['mp3'] } })
       await play('s1')
       expect(body(0).device_formats).toEqual({ 'dlna:Receiver': ['mp3'] })
       expect(body(1)).not.toHaveProperty('device_formats')
-    })
-
-    it('leaves a half-set ceiling out entirely rather than making connect guess the rest', async () => {
-      // Both absent reads as "no ceiling"; one alone reads as a caller bug.
-      const { play } = await freshModule()
-
-      await play('song-1', { max_lossy_format: 'mp3' })
-
-      expect(body()).not.toHaveProperty('max_lossy_format')
-      expect(body()).not.toHaveProperty('max_lossy_bitrate_kbps')
     })
   })
 
@@ -162,26 +144,6 @@ describe('connect playback dispatch', () => {
       await playUrl('https://stream.example/chill', 'Chill FM')
 
       expect(body()).not.toHaveProperty('cast_directly')
-    })
-
-    it('sends the cast-quality ceiling, which only /play used to carry', async () => {
-      const { playUrl } = await freshModule()
-
-      await playUrl('https://stream.example/chill', 'Chill FM', {
-        max_lossy_format: 'mp3',
-        max_lossy_bitrate_kbps: 96,
-      })
-
-      expect(body()).toMatchObject({ max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 96 })
-    })
-
-    it('leaves both out when no ceiling is set, the same as play()', async () => {
-      const { playUrl } = await freshModule()
-
-      await playUrl('https://stream.example/chill', 'Chill FM')
-
-      expect(body()).not.toHaveProperty('max_lossy_format')
-      expect(body()).not.toHaveProperty('max_lossy_bitrate_kbps')
     })
 
     it('sends the format picked per speaker, which the relay is made for too', async () => {

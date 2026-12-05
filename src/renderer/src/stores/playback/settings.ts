@@ -10,7 +10,6 @@ export interface SettingsActions {
   setAutoplayEnabled(value: boolean): void
   setReplayGainMode(mode: ReplayGainMode): void
   setLocalQuality(format: StreamFormat, bitrate?: number): void
-  setCastQuality(format: StreamFormat, bitrate?: number): void
   persistQuality(): void
 }
 
@@ -64,19 +63,7 @@ export const settingsActions: SettingsActions & ThisType<PlaybackContext> = {
     this.persistQuality()
   },
 
-  /** The ceiling for casting. Reaches connect with the next /play (see
-   * castQualityPayload), which is also when auto-advance picks it up for
-   * the rest of the queue — the local one is applied client-side
-   * instead, see localStreamUrl(). */
-  setCastQuality(format: StreamFormat, bitrate?: number): void {
-    this.castQuality = {
-      format,
-      bitrate: bitrate ?? bitrateFor(format, this.castQuality.bitrate),
-    }
-    this.persistQuality()
-  },
-
   persistQuality(): void {
-    saveStreamQuality({ local: this.localQuality, cast: this.castQuality })
+    saveStreamQuality({ local: this.localQuality })
   },
 }

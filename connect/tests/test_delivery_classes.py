@@ -560,7 +560,7 @@ async def test_airplay_decodes_an_endless_flac_mix():
     """What CONTINUOUS_FLAC_OK stands on for AirPlay: a mix's FLAC, written
     to a pipe and so without a length, through pyatv's URL path - the one a
     mix is dispatched on (duration=None) - comes out as the audio that went in."""
-    args = resolve_mix_format(None, AirPlayDelivery.PLAYABLE_CODECS, None, None, True).ffmpeg_args
+    args = resolve_mix_format(None, AirPlayDelivery.PLAYABLE_CODECS, True).ffmpeg_args
     tone = (0.2 * 32767 * np.sin(2 * np.pi * 440 * np.arange(44100) / 44100)).astype(np.int16)
     pcm = np.repeat(tone, 2).tobytes()  # one second, stereo
     # Ends the stream at the end of the test, which is what lets pyatv's

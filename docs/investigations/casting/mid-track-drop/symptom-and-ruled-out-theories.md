@@ -184,6 +184,10 @@ above it through the same re-encode, per session and with no restart, while
 leaving the local player alone. The one thing the env var did that the
 setting does not is skip the probe — nothing here ever depended on that.
 
+The cast ceiling was removed in turn (2026-12-05), for formats ticked per
+speaker. Ticking only MP3 is the nearest arm now: every source that is not
+already MP3 goes through the MP3 320 re-encode, MP3 files are copied.
+
 ### Raising the event rate
 
 Waiting through normal listening collects data slowly: roughly one connection

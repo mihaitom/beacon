@@ -1151,28 +1151,6 @@ describe('playback transport', () => {
       )
     })
 
-    it('casts a station under the same quality ceiling as a song', async () => {
-      // The setting only ever reached /play; a station went out at
-      // whatever the source was, and the stream-info panel said so by
-      // showing nothing.
-      const playback = usePlaybackStore()
-      castTo()
-      playback.setCastQuality('mp3', 96)
-
-      await playback.playRadioStation({
-        id: 'r1',
-        name: 'Chill FM',
-        streamUrl: 'https://stream.example/chill',
-        homePageUrl: null,
-      })
-
-      expect(connectPlayback.playUrl).toHaveBeenCalledWith(
-        'https://stream.example/chill',
-        'Chill FM',
-        expect.objectContaining({ max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 96 }),
-      )
-    })
-
     it('hands the raw stream URL to the cast targets, bypassing the library', async () => {
       const playback = usePlaybackStore()
       castTo()

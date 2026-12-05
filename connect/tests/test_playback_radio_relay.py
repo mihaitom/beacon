@@ -167,31 +167,14 @@ def test_dispatches_the_device_to_beacons_own_relay_by_default(client, default_s
     assert default_session.radio_relay.started is True
 
 
-def test_passes_the_cast_quality_ceiling_to_the_relay(client, default_session):
-    """The setting only ever reached songs: /play sent it, /play-url did
-    not, and the relay had no way to know about it."""
-    with (
-        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
-        patch(
-            "routes.playback.probe_stream", new=AsyncMock(return_value=ProbedStream("audio/mpeg"))
-        ),
-        patch("core.session.RadioRelay", FakeRelay),
-    ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
-
-    assert default_session.radio_relay.max_bitrate_kbps == 96
-
-
-def test_casting_restarts_a_relay_local_playback_started_under_another_ceiling(
-    client, default_session
-):
-    """Listening on this device and then sending the station to a speaker is
-    the ordinary way round. The relay is already running under the local
-    ceiling; reusing it would ignore the cast setting for the whole
-    station."""
+def test_casting_restarts_a_relay_local_playback_started_under_a_ceiling(client, default_session):
+    """Listening on a phone and then sending the station to a speaker is the
+    ordinary way round. The relay is already running under the phone's
+    ceiling; reusing it would hand the speaker the data-saving stream for
+    the whole station."""
     running = FakeRelay("http://example.com/stream.mp3", "audio/mpeg", lambda _t: None)
-    running.max_bitrate_kbps = 320
-    running.preferred_format = "mp3"
+    running.max_bitrate_kbps = 96
+    running.preferred_format = "aac"
     default_session.radio_relay = running
 
     with (
@@ -201,18 +184,17 @@ def test_casting_restarts_a_relay_local_playback_started_under_another_ceiling(
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+        _play_url(client)
 
     assert running.stopped is True
     assert default_session.radio_relay is not running
-    assert default_session.radio_relay.max_bitrate_kbps == 96
+    assert default_session.radio_relay.max_bitrate_kbps is None
 
 
 def test_casting_restarts_a_relay_running_in_another_format(client, default_session):
-    """Switching the setting to AAC has to reach a station already playing
-    through the relay, the same way a changed ceiling does."""
+    """A relay making MP3 for a speaker that takes AAC (local playback on
+    MP3, or the formats ticked for the last speaker) is restarted in AAC."""
     running = FakeRelay("http://example.com/stream.mp3", "audio/mpeg", lambda _t: None)
-    running.max_bitrate_kbps = 96
     running.preferred_format = "mp3"
     default_session.radio_relay = running
 
@@ -223,29 +205,13 @@ def test_casting_restarts_a_relay_running_in_another_format(client, default_sess
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="aac", max_lossy_bitrate_kbps=96)
+        _play_url(client)
 
     assert running.stopped is True
     assert default_session.radio_relay.preferred_format == "aac"
 
 
-def test_opus_reaches_the_relay_as_aac(client, default_session):
-    """The relay has no Opus encoder, and a Chromecast takes AAC just as
-    happily as it takes Opus — so the setting lands on the best thing the
-    relay can actually produce rather than falling all the way to MP3."""
-    with (
-        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
-        patch(
-            "routes.playback.probe_stream", new=AsyncMock(return_value=ProbedStream("audio/mpeg"))
-        ),
-        patch("core.session.RadioRelay", FakeRelay),
-    ):
-        _play_url(client, max_lossy_format="opus", max_lossy_bitrate_kbps=128)
-
-    assert default_session.radio_relay.preferred_format == "aac"
-
-
-def test_a_device_that_plays_no_aac_gets_mp3_whatever_was_asked_for(client, default_session):
+def test_a_device_that_plays_no_aac_gets_mp3(client, default_session):
     """An AirPlay device decodes neither AAC nor Opus (see
     AirPlayDelivery.PLAYABLE_CODECS) — handing it either is how a station
     reached a speaker as silence."""
@@ -260,17 +226,16 @@ def test_a_device_that_plays_no_aac_gets_mp3_whatever_was_asked_for(client, defa
             client,
             target_name="HomePod",
             target_type="airplay",
-            max_lossy_format="aac",
-            max_lossy_bitrate_kbps=128,
         )
 
     assert default_session.radio_relay.preferred_format == "mp3"
 
 
-def test_a_second_dispatch_at_another_quality_is_not_a_duplicate(client, default_session):
-    """Two clients share a session and each has its own quality setting. The
-    second arriving inside the duplicate-dispatch cooldown used to be
-    dropped — after its relay teardown had already silenced the speaker."""
+def test_a_second_dispatch_in_another_format_is_not_a_duplicate(client, default_session):
+    """Two clients share a session, and the second may have other formats
+    ticked for the speaker. Arriving inside the duplicate-dispatch cooldown
+    it used to be dropped — after its relay teardown had already silenced
+    the speaker."""
     with (
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play,
         patch(
@@ -278,8 +243,8 @@ def test_a_second_dispatch_at_another_quality_is_not_a_duplicate(client, default
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=320)
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+        _play_url(client)
+        _play_url(client, device_formats={"chromecast:TV": ["mp3"]})
 
     assert play.await_count == 2
 
@@ -292,18 +257,17 @@ def test_the_very_same_dispatch_is_still_a_duplicate(client, default_session):
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+        _play_url(client)
+        _play_url(client)
 
     assert play.await_count == 1
 
 
-def test_casting_keeps_a_relay_already_running_under_the_same_ceiling(client, default_session):
+def test_casting_keeps_a_relay_already_running_as_the_speaker_needs(client, default_session):
     """Nothing to gain from a reconnect — and it would cost the station one
     for no reason."""
     running = FakeRelay("http://example.com/stream.mp3", "audio/mpeg", lambda _t: None)
-    running.max_bitrate_kbps = 96
-    running.preferred_format = "mp3"
+    running.preferred_format = "aac"
     default_session.radio_relay = running
 
     with (
@@ -313,7 +277,7 @@ def test_casting_keeps_a_relay_already_running_under_the_same_ceiling(client, de
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+        _play_url(client)
 
     assert running.stopped is False
     assert default_session.radio_relay is running
@@ -332,36 +296,10 @@ def test_a_station_cast_without_a_ceiling_gets_none(client, default_session):
     assert default_session.radio_relay.max_bitrate_kbps is None
 
 
-def test_reports_a_re_encoded_station_to_the_stream_info_panel(client, default_session):
-    """So the overlay says "MP3 96k" instead of only naming the source —
-    the same row it already shows for a song over the ceiling."""
-
-    class ReencodingRelay(FakeRelay):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self.reencode_reason = "quality_limit"
-            self.output_bitrate_kbps = 96
-
-    with (
-        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
-        patch(
-            "routes.playback.probe_stream", new=AsyncMock(return_value=ProbedStream("audio/mpeg"))
-        ),
-        patch("core.session.RadioRelay", ReencodingRelay),
-    ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
-
-    fmt = default_session.state.current_output_format
-    assert fmt.target_bitrate_kbps == 96
-    assert fmt.transcode_reason == "quality_limit"
-    assert "96k" in fmt.label
-
-
 def test_reports_a_compatibility_conversion_as_one(client, default_session):
     """An AAC station is re-encoded because the device gets MP3 either way.
-    Reporting the quality ceiling for that (as this did at first) tells the
-    listener their setting is doing something it is not — it says so even
-    with the setting on "original"."""
+    Reporting a quality limit for that (as this did at first) tells the
+    listener a setting is doing something it is not."""
 
     class CompatRelay(FakeRelay):
         def __init__(self, *args, **kwargs):
@@ -384,7 +322,7 @@ def test_reports_a_compatibility_conversion_as_one(client, default_session):
 
 
 def test_says_nothing_about_transcoding_for_a_station_it_passes_through(client, default_session):
-    """A station under the ceiling is copied, and claiming a conversion
+    """A station the speaker plays is copied, and claiming a conversion
     that never happened is exactly what the panel used to do."""
     before = default_session.state.current_output_format
 
@@ -395,7 +333,7 @@ def test_says_nothing_about_transcoding_for_a_station_it_passes_through(client, 
         ),
         patch("core.session.RadioRelay", FakeRelay),
     ):
-        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+        _play_url(client)
 
     assert default_session.state.current_output_format is before
 
@@ -612,8 +550,6 @@ def test_a_station_is_relayed_in_what_the_renderer_lists(client, default_session
             client,
             target_name="Receiver",
             target_type="dlna",
-            max_lossy_format="aac",
-            max_lossy_bitrate_kbps=128,
         )
 
     assert default_session.radio_relay.preferred_format == "mp3"

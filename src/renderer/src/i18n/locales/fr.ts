@@ -1188,9 +1188,6 @@ export default {
     localQuality: 'Qualité audio (cet appareil)',
     localQualityHint:
       "Ne s'applique qu'à la lecture sur cet appareil et est enregistré ici, pas dans le compte - un téléphone et un ordinateur peuvent donc être réglés différemment. « Original » envoie le fichier tel quel ; tout autre format est converti à la lecture, ce qui économise de la bande passante et rend lisibles des fichiers que le navigateur ne sait pas ouvrir. Seuls les formats que ce navigateur sait décoder sont proposés. Le changement prend effet à partir du morceau suivant.",
-    castQuality: 'Qualité audio (diffusion)',
-    castQualityHint:
-      "Un plafond, pas un choix imposé : Beacon continue de choisir le meilleur format accepté par chaque appareil, mais n'envoie jamais rien au-dessus de ce réglage. Un enregistrement déjà en dessous est envoyé tel quel. Les limites propres à l'appareil s'appliquent toujours en plus. Prend effet à partir du morceau suivant.",
     qualityFormat: 'Format',
     qualityBitrate: 'Débit',
     qualityBitrateItem: '{value} kbit/s',
@@ -1204,14 +1201,6 @@ export default {
       slow: 'Sur une connexion lente : Opus à 96 ou 128 kbit/s est le plus léger à qualité égale.',
       compatibility:
         "MP3 à 256 ou 320 kbit/s est celui qui se lit partout, et la réponse dès qu'autre chose pose problème.",
-      castDefault:
-        "L'enceinte est sur le même réseau que Beacon : la quantité de données n'est pas la question ici, Original est le plus souvent le bon choix.",
-      castWhenNeeded:
-        "Un plafond n'a d'intérêt que si quelque chose coince : Wi-Fi faible dans cette pièce, ou un appareil qui bute sur de gros fichiers sans perte. AAC à 256 kbit/s suffit largement.",
-      castCompatibility:
-        "MP3 à 320 kbit/s est la réponse dès qu'un appareil fait des siennes : il se lit partout.",
-      castDevice:
-        "Beacon réduit ce choix à ce que l'enceinte lit vraiment : un appareil sans Opus reçoit de l'AAC, ou du MP3 si même cela ne passe pas, au débit que vous avez choisi.",
     },
     deviceFormats: 'Formats par enceinte',
     deviceFormatFor: 'Formats pour {name}',

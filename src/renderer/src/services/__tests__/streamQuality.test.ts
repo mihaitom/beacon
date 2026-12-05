@@ -3,7 +3,6 @@ import { setActivePinia, createPinia } from 'pinia'
 import {
   BITRATES,
   bitrateFor,
-  CAST_FORMATS,
   load,
   localFormats,
   plan,
@@ -31,20 +30,14 @@ describe('streamQuality', () => {
   })
 
   describe('load', () => {
-    it('defaults to untouched audio on both paths', () => {
-      const settings = load()
-
-      expect(settings.local.format).toBe('original')
-      expect(settings.cast.format).toBe('original')
+    it('defaults to untouched audio', () => {
+      expect(load().local.format).toBe('original')
     })
 
     it('reads back what save() wrote', () => {
-      save({ local: { format: 'opus', bitrate: 96 }, cast: { format: 'mp3', bitrate: 320 } })
+      save({ local: { format: 'mp3', bitrate: 96 } })
 
-      expect(load()).toEqual({
-        local: { format: 'opus', bitrate: 96 },
-        cast: { format: 'mp3', bitrate: 320 },
-      })
+      expect(load()).toEqual({ local: { format: 'mp3', bitrate: 96 } })
     })
 
     it('rejects a format this build has no encoder for', () => {
@@ -54,14 +47,14 @@ describe('streamQuality', () => {
     })
 
     it('corrects a bitrate the format does not offer', () => {
-      // 320 is an mp3 bitrate; aac's list stops at 256. Sending it would be
+      // 64 is an opus bitrate; mp3's list stops at 96. Sending it would be
       // a 400 from connect (see ALLOWED_BITRATES in routes/local_stream.py),
       // i.e. no audio at all.
-      localStorage.setItem(KEY, JSON.stringify({ cast: { format: 'aac', bitrate: 320 } }))
+      localStorage.setItem(KEY, JSON.stringify({ local: { format: 'mp3', bitrate: 64 } }))
 
-      const { cast } = load()
-      expect(cast.format).toBe('aac')
-      expect(BITRATES.aac).toContain(cast.bitrate)
+      const { local } = load()
+      expect(local.format).toBe('mp3')
+      expect(BITRATES.mp3).toContain(local.bitrate)
     })
 
     it('survives a corrupt entry', () => {
@@ -86,12 +79,7 @@ describe('streamQuality', () => {
         throw new Error('quota')
       })
 
-      expect(() =>
-        save({
-          local: { format: 'mp3', bitrate: 192 },
-          cast: { format: 'original', bitrate: 192 },
-        }),
-      ).not.toThrow()
+      expect(() => save({ local: { format: 'mp3', bitrate: 192 } })).not.toThrow()
     })
   })
 
@@ -386,25 +374,8 @@ describe('streamQuality', () => {
       expect(load().local).toEqual({ format: 'aac', bitrate: 96 })
     })
 
-    it('leaves the cast setting alone, which is not about this browser', () => {
-      // What a speaker gets is narrowed by connect against that device's
-      // own codecs, not by whatever browser happens to be open.
-      browserPlays('audio/mpeg')
-      localStorage.setItem(KEY, JSON.stringify({ cast: { format: 'opus', bitrate: 128 } }))
-
-      expect(load().cast).toEqual({ format: 'opus', bitrate: 128 })
-    })
-
-    it('offers all three formats for casting', () => {
-      // Including opus, which only a Chromecast plays: connect encodes the
-      // best format each target actually supports (see _codec_for_ceiling()
-      // in core/streamer.py), so this list is a wish rather than a promise
-      // about the speaker.
-      expect(CAST_FORMATS).toEqual(['original', 'mp3', 'aac', 'opus'])
-    })
-
-    it('has a bitrate list for every format either side can offer', () => {
-      for (const format of [...localFormats(), ...CAST_FORMATS]) {
+    it('has a bitrate list for every format the local player can offer', () => {
+      for (const format of localFormats()) {
         if (format === 'original') continue
         expect(BITRATES[format as TranscodeFormat].length).toBeGreaterThan(0)
       }

@@ -26,7 +26,7 @@ from media import Track
 from .local_address import get_local_ip
 from .mix_engine import MixEngine
 from .playback_clock import PlaybackClock
-from .streamer import FALLBACK_FORMAT, OutputFormat, codec_for_ceiling, stream_extension
+from .streamer import FALLBACK_FORMAT, OutputFormat, stream_extension
 
 PORT = int(os.getenv("PORT", "7071"))
 
@@ -214,15 +214,6 @@ class AppState:
         # (play_generation, target, position, moved since) - see
         # core/cast_position.py's _position_frozen().
         self.first_device_reading: tuple[int, str, float, bool] | None = None
-        # The listener's standing quality ceiling for this cast, as last set
-        # by a /play (see routes/playback.py's PlayRequest). Held on the
-        # session rather than only per request because auto-advance
-        # (routes/stream.py) resolves the *next* track's format with no
-        # request of its own to read it from, and because a second client
-        # controlling the same cast should not silently re-cap it to its own
-        # setting mid-queue. Both None means no ceiling.
-        self.max_lossy_format: str | None = None
-        self.max_lossy_bitrate_kbps: int | None = None
         # The app's ReplayGain setting ("off"/"song"/"album"), set by /play
         # and /queue, for the gain of every song connect starts by itself
         # (core/replay_gain.py).
@@ -749,20 +740,15 @@ def plays_continuous_flac(
 def conversion_target(
     delivery: BaseDelivery | DeliveryManager | None,
     formats: dict[str, list[str]] | None,
-    max_lossy_format: str | None = None,
-    max_lossy_bitrate_kbps: int | None = None,
 ) -> tuple[str, int | None] | None:
     """What a source the devices may not get as it is is converted to, for
     resolve_output_format()'s `convert_to`: the best format every device
-    has ticked, or under a quality ceiling the listener set, that ceiling
-    in a format they all play. None - the MP3 192 fallback as before -
-    unless one of them has a ticked list."""
+    has ticked. None - the MP3 192 fallback as before - unless one of them
+    has a ticked list."""
     deliveries = _deliveries(delivery)
     if not any(device_formats(d, formats) for d in deliveries):
         return None
     codecs = frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))
-    if max_lossy_format and max_lossy_bitrate_kbps:
-        return codec_for_ceiling(max_lossy_format, codecs), max_lossy_bitrate_kbps
     return next((c for c in _CONVERSION_ORDER if c[0] in codecs), ("mp3", 320))
 
 

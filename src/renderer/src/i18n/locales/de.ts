@@ -1183,9 +1183,6 @@ export default {
     localQuality: 'Audioqualität (dieses Gerät)',
     localQualityHint:
       'Gilt nur für die Wiedergabe auf diesem Gerät und ist hier gespeichert, nicht im Konto - Handy und Desktop können also unterschiedlich eingestellt sein. „Original“ sendet die Datei unverändert; jedes andere Format wird beim Abspielen umgewandelt, was Bandbreite spart und Dateien abspielbar macht, die der Browser sonst nicht öffnen kann. Angeboten wird nur, was dieser Browser auch abspielen kann. Eine Änderung wirkt ab dem nächsten Titel.',
-    castQuality: 'Audioqualität (Casting)',
-    castQualityHint:
-      'Eine Obergrenze, keine feste Vorgabe: Beacon wählt weiterhin selbst das beste Format, das das jeweilige Gerät annimmt, sendet aber nichts oberhalb dieser Einstellung. Eine Aufnahme, die ohnehin darunter liegt, wird unverändert gesendet. Die Grenzen des Geräts selbst gelten immer zusätzlich. Wirkt ab dem nächsten Titel.',
     qualityFormat: 'Format',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbit/s',
@@ -1200,14 +1197,6 @@ export default {
       slow: 'Bei langsamer Verbindung: Opus mit 96 bis 128 kbit/s ist bei gleicher Qualität das kleinste.',
       compatibility:
         'MP3 mit 256 oder 320 kbit/s läuft überall und ist die Antwort, wenn etwas anderes Probleme macht.',
-      castDefault:
-        'Der Lautsprecher steht im selben Netz wie Beacon, Datenmenge ist hier also nicht die Frage: „Original“ ist meist richtig.',
-      castWhenNeeded:
-        'Eine Grenze lohnt erst, wenn etwas hakt - schwaches WLAN in dem Raum oder ein Gerät, das über große verlustfreie Dateien stolpert. AAC mit 256 kbit/s ist dann reichlich.',
-      castCompatibility:
-        'MP3 mit 320 kbit/s ist die Antwort, sobald ein Gerät überhaupt zickt: Das läuft überall.',
-      castDevice:
-        'Beacon reduziert das auf das, was der Lautsprecher wirklich abspielt: Ein Gerät ohne Opus bekommt stattdessen AAC, und MP3 wo auch das nicht geht, mit der gewählten Bitrate.',
     },
     deviceFormats: 'Formate pro Lautsprecher',
     deviceFormatFor: 'Formate für {name}',

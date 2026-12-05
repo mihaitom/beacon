@@ -46,12 +46,21 @@
     </ul>
     <p v-else class="setting__hint">{{ $t('settings.deviceFormatsNone') }}</p>
     <p class="setting__hint">{{ $t('settings.deviceFormatsHint') }}</p>
+    <div class="setting__control-row">
+      <v-btn
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-help-circle-outline"
+        @click="$emitter.emit('openHelp', 'reference/transcoding-decisions')"
+      >
+        {{ $t('help.conversion') }}
+      </v-btn>
+    </div>
   </div>
 </template>
 
 <script lang="ts">
 import { useConnectStore } from '@/stores/connect'
-import { usePlaybackStore } from '@/stores/playback'
 import {
   DEVICE_FORMAT_LABELS,
   formatsFor,
@@ -108,11 +117,6 @@ export default {
       }
       return [...rows.values()]
     },
-    /** A quality limit decides a conversion's size itself, so the status
-     * line only names the conversion where none is set. */
-    hasQualityLimit(): boolean {
-      return usePlaybackStore().castQuality.format !== 'original'
-    },
   },
   methods: {
     typeIcon(type: DeviceType): string {
@@ -137,7 +141,7 @@ export default {
     },
     statusLine(device: DeviceRow): string {
       const ticked = this.store.ticked(device)
-      if (ticked.length === 0 || this.hasQualityLimit) return device.typeLabel
+      if (ticked.length === 0) return device.typeLabel
       const target = CONVERSION_ORDER.find((c) => ticked.includes(c.format))!
       const format = target.bitrate
         ? `${DEVICE_FORMAT_LABELS[target.format]} ${this.$t('settings.qualityBitrateItem', { value: target.bitrate })}`

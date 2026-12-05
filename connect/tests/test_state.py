@@ -655,11 +655,3 @@ def test_the_rest_is_converted_to_the_best_ticked_format():
         "mp3",
         320,
     )
-
-
-def test_a_quality_limit_decides_the_size_of_a_conversion():
-    from core.state import conversion_target
-    from delivery import DlnaDelivery
-
-    ticked = {"dlna:Receiver": ["flac", "mp3"]}
-    assert conversion_target(DlnaDelivery("Receiver"), ticked, "aac", 192) == ("mp3", 192)

@@ -230,7 +230,7 @@ def test_a_mix_for_a_renderer_without_adts_goes_out_as_mp3(listing_renderer):
     delivery = DlnaDelivery(_NAME)
     asyncio.run(delivery.prepare())
 
-    fmt = resolve_mix_format(None, playable_codecs(delivery), None, None, continuous_flac=False)
+    fmt = resolve_mix_format(None, playable_codecs(delivery), continuous_flac=False)
 
     assert fmt.content_type == "audio/mpeg"
 
@@ -242,7 +242,7 @@ def test_a_renderer_listing_adts_keeps_the_aac_mix():
         with patch("async_upnp_client.aiohttp.AiohttpRequester", return_value=fake):
             delivery = DlnaDelivery(_NAME)
             asyncio.run(delivery.prepare())
-        fmt = resolve_mix_format(None, playable_codecs(delivery), None, None, continuous_flac=False)
+        fmt = resolve_mix_format(None, playable_codecs(delivery), continuous_flac=False)
         assert fmt.content_type == "audio/aac"
     finally:
         _dlna_mod._device_cache.clear()

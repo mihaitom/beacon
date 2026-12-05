@@ -1189,9 +1189,6 @@ export default {
     localQuality: 'Calidad de audio (este dispositivo)',
     localQualityHint:
       'Solo se aplica a la reproducción en este dispositivo y se guarda aquí, no en la cuenta, así que un móvil y un ordenador pueden tener ajustes distintos. «Original» envía el archivo sin modificar; cualquier otro formato se convierte al reproducirse, lo que ahorra ancho de banda y permite reproducir archivos que el navegador no puede abrir. Solo se ofrecen los formatos que este navegador sabe descodificar. El cambio surte efecto a partir de la siguiente pista.',
-    castQuality: 'Calidad de audio (transmisión)',
-    castQualityHint:
-      'Un límite máximo, no una elección fija: Beacon sigue eligiendo el mejor formato que acepte cada dispositivo, pero nunca envía nada por encima de este ajuste. Una grabación que ya cabe por debajo se envía sin modificar. Los límites del propio dispositivo se aplican siempre además de este. Surte efecto a partir de la siguiente pista.',
     qualityFormat: 'Formato',
     qualityBitrate: 'Tasa de bits',
     qualityBitrateItem: '{value} kb/s',
@@ -1205,14 +1202,6 @@ export default {
       slow: 'Con conexión lenta: Opus a 96 o 128 kbps es lo más pequeño con la misma calidad.',
       compatibility:
         'MP3 a 256 o 320 kbps es el que se reproduce en todas partes y la respuesta cuando algo más da problemas.',
-      castDefault:
-        'El altavoz está en la misma red que Beacon, así que aquí la cuestión no es el tamaño de los datos: «Original» suele ser lo correcto.',
-      castWhenNeeded:
-        'Poner un límite compensa cuando algo falla: wifi débil en esa habitación o un dispositivo que se atasca con archivos sin pérdida grandes. AAC a 256 kbps sobra.',
-      castCompatibility:
-        'MP3 a 320 kbps es la respuesta en cuanto un dispositivo da algún problema: se reproduce en todas partes.',
-      castDevice:
-        'Beacon lo reduce a lo que el altavoz reproduce realmente: a un dispositivo sin Opus se le envía AAC, o MP3 si tampoco lo acepta, con la tasa de bits que hayas elegido.',
     },
     deviceFormats: 'Formatos por altavoz',
     deviceFormatFor: 'Formatos para {name}',

@@ -277,8 +277,7 @@ _COPY_MUXER_FOR_CODEC = {
 # Only Chromecast's Default Media Receiver declares Opus today
 # (delivery/chromecast.py's PLAYABLE_CODECS), and it gets an Opus source
 # untouched. That is the point of the entry: re-encoding a 128kbps Opus file
-# to 192kbps MP3 produces a bigger stream that sounds worse, which is the
-# exact trade the quality ceiling exists to prevent.
+# to 192kbps MP3 produces a bigger stream that sounds worse.
 _COPY_NEEDS_DECLARED_SUPPORT = frozenset({"opus"})
 
 _CONTENT_TYPE_FOR_MUXER = {
@@ -424,12 +423,12 @@ _FALLBACK_CONTENT_TYPE = "audio/mpeg"
 # lists of lossless codecs would drift.
 _LOSSLESS_CODECS = _LOSSLESS_REENCODE_CODECS | {"flac"}
 
-# The lossy encoders a quality ceiling can name, with the muxer each one's
-# output goes into. Not the same question as _COPY_MUXER_FOR_CODEC above,
-# which is about codecs we pass through untouched: opus is missing there
-# because a Sonos won't play it, and present here because a browser will —
-# whether a target can play a format is the caller's business (see
-# resolve_output_format()'s max_lossy_format), not this table's.
+# The lossy encoders, with the muxer each one's output goes into. Not the
+# same question as _COPY_MUXER_FOR_CODEC above, which is about codecs we
+# pass through untouched: opus is missing there because a Sonos won't play
+# it, and present here because a browser will (the local player's quality
+# setting) - whether a target can play a format is the caller's business,
+# not this table's.
 _LOSSY_ENCODERS = {
     "mp3": ("libmp3lame", "mp3"),
     "aac": ("aac", "adts"),
@@ -589,50 +588,6 @@ def lossless_codec_args(fit_args: list[str] | None = None) -> list[str]:
     ]
 
 
-# Which lossy encoder to fall back to when a device cannot decode the one
-# the listener asked for, best first. Efficiency order, not preference
-# order: opus is never *chosen* here (a listener who picks it and casts to
-# a Chromecast keeps it, and one who picks mp3 is not "upgraded" to it
-# behind their back) — this only decides where to land when the picked
-# format is off the table.
-_LOSSY_FALLBACK_ORDER = ("aac", "mp3")
-
-
-def codec_for_ceiling(fmt: str, device_codecs: frozenset[str] | None) -> str:
-    """The encoder to actually use for a `fmt` quality ceiling on a target
-    that plays `device_codecs`.
-
-    `fmt` itself wherever the device can decode it, and where nothing is
-    known about the device at all (`None` — no delivery active, i.e. the
-    caller has no target to be wrong about).
-
-    Otherwise the best format the device does play, which is what makes
-    Opus offerable as a cast setting at all: a Chromecast gets Opus, and
-    the same setting reaches a Sonos as AAC and an AirPlay device as MP3
-    instead of as silence. The bitrate is deliberately *not* raised to
-    compensate — it is a ceiling somebody set because their connection or
-    their patience has a limit, and quietly sending more than they asked
-    for is the one thing the setting exists to prevent. It costs some
-    quality on a device that has to fall back, which is visible in the
-    stream-info panel rather than hidden.
-
-    Falls back to mp3 if a device somehow plays none of the three, which
-    cannot happen today (every delivery declares mp3) and is still not
-    worth an exception: mp3 is the universal fallback this whole module
-    already ends on."""
-    if device_codecs is None or fmt in device_codecs:
-        return fmt
-    for candidate in _LOSSY_FALLBACK_ORDER:
-        if candidate in device_codecs:
-            logger.info(
-                f"[ffmpeg] quality ceiling asks for {fmt}, which this target does not "
-                f"play — encoding {candidate} instead"
-            )
-            return candidate
-    logger.warning(f"[ffmpeg] target plays none of {sorted(_LOSSY_ENCODERS)} — falling back to mp3")
-    return "mp3"
-
-
 def transcoded_byte_length(bitrate_kbps: int, duration: float) -> int:
     """How many bytes a `duration`-second constant-bitrate encode produces.
 
@@ -750,8 +705,8 @@ class OutputFormat:
     # The output's own bitrate, set only on the tiers that pick one. The
     # frontend used to hardcode "192 kb/s" against the mp3 content type,
     # which was accurate while the fallback was the only way to reach mp3;
-    # a quality ceiling can now land on that same content type at 320 or
-    # 96, so the number has to travel with it rather than be assumed.
+    # a conversion can now land on that same content type at 320, so the
+    # number has to travel with it rather than be assumed.
     # None on every tier whose bitrate is simply the source's own.
     target_bitrate_kbps: int | None = None
     transcode_reason: str | None = None
@@ -765,7 +720,9 @@ FALLBACK_FORMAT = OutputFormat()
 # comment on why these are keys and not sentences.
 REASON_PROBE_FAILED = "probe_failed"  # ffmpeg couldn't tell us what the source is
 REASON_DEVICE_LIMIT = "device_limit"  # source exceeds the target's sample rate/bit depth
-REASON_QUALITY_LIMIT = "quality_limit"  # source exceeds the quality ceiling the user set
+REASON_QUALITY_LIMIT = (
+    "quality_limit"  # a station over the local quality ceiling (core/radio_relay.py)
+)
 REASON_REPLAY_GAIN = "replay_gain"  # copying rules out the volume filter ReplayGain needs
 REASON_EQUALIZER = "equalizer"  # copying rules out the filters a speaker's equalizer needs
 REASON_LOSSLESS_CONTAINER = "lossless_container"  # lossless, but not in a castable container
@@ -1040,28 +997,6 @@ def _plays_flac(device_codecs: frozenset[str] | None) -> bool:
     return device_codecs is None or "flac" in device_codecs
 
 
-def _exceeds_quality_ceiling(
-    info: SourceInfo, max_lossy_format: str | None, max_lossy_bitrate_kbps: int | None
-) -> bool:
-    """Whether `info` is bigger than the listener's quality ceiling and so
-    has to be re-encoded down to it.
-
-    Three cases, and the third is the one worth stating: a lossy source
-    whose own bitrate ffmpeg didn't report is left alone. Guessing "it's
-    probably above the ceiling" would re-encode an already-small file for
-    nothing, and guessing the other way is no better founded — same rule
-    the rest of this module follows for a number it doesn't have (see
-    SourceInfo's own docstring)."""
-    if not max_lossy_format or not max_lossy_bitrate_kbps:
-        return False
-    if max_lossy_format not in _LOSSY_ENCODERS:
-        logger.warning(f"[ffmpeg] Ignoring unknown quality ceiling format '{max_lossy_format}'")
-        return False
-    if info.codec in _LOSSLESS_CODECS:
-        return True
-    return info.bitrate_kbps is not None and info.bitrate_kbps > max_lossy_bitrate_kbps
-
-
 def _source_format(info: SourceInfo, **output) -> OutputFormat:
     """An OutputFormat for a probed source: what the probe found, plus
     whatever this tier does with it."""
@@ -1089,41 +1024,6 @@ def _flac_format(info: SourceInfo, fit: DeviceFitPlan, label: str, reason: str) 
         target_bit_depth=fit.target_bit_depth,
         target_channels=fit.target_channels,
         transcode_reason=reason,
-    )
-
-
-def _lossy_ceiling_format(
-    info: SourceInfo,
-    fmt: str,
-    bitrate_kbps: int,
-    max_sample_rate: int | None,
-    target_channels: int | None,
-) -> OutputFormat:
-    """The re-encode a source over the listener's ceiling lands on.
-
-    Takes only the channel half of `_device_fit_plan()`, not its args: a
-    lossy encode picks its own output rate anyway (see _lossy_sample_rate(),
-    which is handed the device's ceiling and honours it), and its bit depth
-    is whatever the encoder produces — `-sample_fmt s16` would be rejected
-    by libmp3lame rather than respected. A downmix is the one thing no lossy
-    encoder decides correctly on its own; see lossy_encode_args()."""
-    args, content_type = lossy_encode_args(
-        fmt, bitrate_kbps, info.sample_rate, max_sample_rate, target_channels
-    )
-    logger.info(
-        f"[ffmpeg] format probe: '{info.codec}' "
-        f"{f'{info.bitrate_kbps}kbps ' if info.bitrate_kbps else ''}"
-        f"exceeds the {fmt} {bitrate_kbps}kbps quality ceiling — re-encoding"
-    )
-    return _source_format(
-        info,
-        ffmpeg_args=args,
-        content_type=content_type,
-        label=f"{info.codec} → {fmt} {bitrate_kbps}k (quality ceiling)",
-        target_sample_rate=_lossy_sample_rate(fmt, info.sample_rate, max_sample_rate),
-        target_channels=target_channels,
-        target_bitrate_kbps=bitrate_kbps,
-        transcode_reason=REASON_QUALITY_LIMIT,
     )
 
 
@@ -1275,8 +1175,6 @@ async def resolve_output_format(
     max_sample_rate: int | None = None,
     max_bit_depth: int | None = None,
     max_channels: int | None = None,
-    max_lossy_format: str | None = None,
-    max_lossy_bitrate_kbps: int | None = None,
     device_codecs: frozenset[str] | None = None,
     convert_to: ConvertTo | None = None,
 ) -> OutputFormat:
@@ -1328,33 +1226,16 @@ async def resolve_output_format(
     to make a speaker sound better, and losing the source's quality to it
     would work against that.
 
-    `max_lossy_format`/`max_lossy_bitrate_kbps` are the *listener's* ceiling
-    rather than the device's — the quality setting in the frontend, carried
-    here from /play (see routes/playback.py). Both must be given together
-    for either to do anything. They cap the tiers below instead of replacing
-    them: a source that already fits stays exactly where it would have
-    landed, so an mp3-192k source under a 320k ceiling is still copied
-    untouched. Only a source above the ceiling is re-encoded down to it, and
-    a lossless source is always above it, whatever number it names.
-
-    The device's own limits above still win where they disagree, and that
-    ordering is deliberate: the device's limits are what it can decode at
-    all, so ignoring one produces silence (see the two measured cases
-    above), while ignoring the listener's ceiling only produces a bigger
-    stream than they asked for. The channel cap is the exception that
-    applies to both: a lossy ceiling encode is downmixed too, since aac and
-    opus will happily encode surround nobody can play.
-
     `device_codecs` is the same idea one level up: which codecs the target
-    can decode at all (BaseDelivery.PLAYABLE_CODECS, reduced across every
-    active target by core/state.py's playable_codecs()). It decides both
-    halves of what leaves here — a source is only copied to a device that
-    plays its codec, and a quality ceiling naming a format the device
-    cannot decode is encoded as the best one it can (see
-    codec_for_ceiling()). That is what makes Opus offerable as a setting
-    at all: it reaches a Chromecast as Opus and a Sonos as AAC, rather than
-    reaching a Sonos as a URI it accepts and then plays silently. None (the
-    default) means no target is known, and nothing is judged against it."""
+    can decode at all (BaseDelivery.PLAYABLE_CODECS, or what the listener
+    ticked for it, reduced across every active target by core/state.py's
+    playable_codecs()): a source is only copied to a device that plays its
+    codec. None (the default) means no target is known, and nothing is
+    judged against it.
+
+    `convert_to` is what a source that cannot go out as it is becomes
+    instead of the MP3 192 fallback, where the listener ticked formats for
+    the speaker (see ConvertTo above)."""
     info = await _probe_source(url)
     if info is None:
         return _fallback(REASON_PROBE_FAILED)
@@ -1364,15 +1245,6 @@ async def resolve_output_format(
     # see the same ceiling.
     max_sample_rate = dsd_sample_rate_cap(codec, max_sample_rate)
     fit = _device_fit_plan(info, max_sample_rate, max_bit_depth, max_channels)
-
-    if _exceeds_quality_ceiling(info, max_lossy_format, max_lossy_bitrate_kbps):
-        return _lossy_ceiling_format(
-            info,
-            codec_for_ceiling(max_lossy_format, device_codecs),
-            max_lossy_bitrate_kbps,
-            max_sample_rate,
-            fit.target_channels,
-        )
 
     muxer = _COPY_MUXER_FOR_CODEC.get(codec)
     if muxer:
@@ -1572,23 +1444,16 @@ async def stream_tracks(
 def resolve_mix_format(
     source: OutputFormat | None,
     device_codecs: frozenset[str] | None,
-    max_lossy_format: str | None,
-    max_lossy_bitrate_kbps: int | None,
     continuous_flac: bool,
 ) -> OutputFormat:
     """The format a mix (core/mix_engine.py) goes out in - the counterpart
     of resolve_output_format() for transitions, which have no copy tier.
 
-    The listener's quality ceiling wins as everywhere else. Without one, a
-    device that takes an endless FLAC stream gets FLAC and anything else
+    A device that takes an endless FLAC stream gets FLAC, anything else
     AAC 256 or MP3 320. `source` is the first song's own resolved format,
     kept only for what the stream-info panel shows about the source."""
-    if max_lossy_format and max_lossy_bitrate_kbps:
-        fmt = codec_for_ceiling(max_lossy_format, device_codecs)
-        args, content_type = lossy_encode_args(fmt, max_lossy_bitrate_kbps)
-        bitrate: int | None = max_lossy_bitrate_kbps
-        label = f"{fmt}-{bitrate}k (mix)"
-    elif continuous_flac and _plays_flac(device_codecs):
+    bitrate: int | None
+    if continuous_flac and _plays_flac(device_codecs):
         args, content_type = lossless_encode_args()
         fmt, bitrate, label = "flac", None, "flac (mix)"
     else:

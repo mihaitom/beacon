@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - A newer Beacon version now shows as a card at the top of Settings, on every tab, with the version it brings and a button straight to its release notes, instead of a small line under About Beacon that the dot on the Settings button did not always lead to
 
+### Removed
+
+- The audio quality setting for casting is gone, and a limit set there no longer applies: what a speaker gets is now decided by the formats ticked for it under Settings > Casting. The audio quality for Beacon's own player stays
+
 ### Fixed
 
 - With transitions on, DLNA receivers that do not list AAC among their formats get MP3 instead of staying silent. Beacon now asks each DLNA device which formats it plays and sends it one of those, with or without transitions (reported by [@strangerinusall](https://github.com/strangerinusall), [#115](https://github.com/mihaitom/beacon/issues/115))

@@ -525,7 +525,6 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.restoreFromStorage()
     const quality = loadStreamQuality()
     this.localQuality = quality.local
-    this.castQuality = quality.cast
     getAudioEngine().setVolume(this.volume)
   },
 }

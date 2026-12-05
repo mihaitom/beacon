@@ -58,11 +58,10 @@ export interface PlaybackState {
   shuffle: boolean
   repeatMode: RepeatMode
   replayGainMode: ReplayGainMode
-  /** Quality ceilings for this device's own player and for casting — see
-   * services/streamQuality.ts for why both are caps rather than fixed
-   * choices, and why they are two settings and not one. */
+  /** The quality ceiling for this device's own player - see
+   * services/streamQuality.ts for why it is a cap rather than a fixed
+   * choice. */
   localQuality: StreamQuality
-  castQuality: StreamQuality
   /** What the currently loaded local stream actually is, and why — null
    * when nothing is loaded. Distinct from `localQuality` above in two
    * ways, both of which the stream-info panel depends on:

@@ -532,24 +532,22 @@ async def test_a_song_past_the_hints_gets_its_own_replay_gain(default_session):
 
 
 @pytest.mark.parametrize(
-    ("codecs", "ceiling", "flac_ok", "content_type"),
+    ("codecs", "flac_ok", "content_type"),
     [
-        (frozenset({"mp3", "aac", "flac"}), None, False, "audio/aac"),
-        (frozenset({"mp3", "flac"}), None, False, "audio/mpeg"),
-        (frozenset({"mp3", "aac", "flac"}), None, True, "audio/flac"),
-        (frozenset({"mp3", "aac"}), None, True, "audio/aac"),
-        (frozenset({"mp3", "aac", "flac"}), ("mp3", 128), True, "audio/mpeg"),
-        (frozenset({"mp3", "aac", "flac", "opus"}), ("opus", 96), True, "audio/ogg"),
+        (frozenset({"mp3", "aac", "flac"}), False, "audio/aac"),
+        (frozenset({"mp3", "flac"}), False, "audio/mpeg"),
+        (frozenset({"mp3", "aac", "flac"}), True, "audio/flac"),
+        (frozenset({"mp3", "aac"}), True, "audio/aac"),
     ],
 )
-def test_the_mix_goes_out_in_what_the_device_plays(codecs, ceiling, flac_ok, content_type):
-    fmt = resolve_mix_format(None, codecs, *(ceiling or (None, None)), continuous_flac=flac_ok)
+def test_the_mix_goes_out_in_what_the_device_plays(codecs, flac_ok, content_type):
+    fmt = resolve_mix_format(None, codecs, continuous_flac=flac_ok)
     assert fmt.content_type == content_type
     assert fmt.transcode_reason == REASON_TRANSITIONS
 
 
 def test_an_endless_mp3_carries_no_length_header():
-    fmt = resolve_mix_format(None, frozenset({"mp3"}), None, None, continuous_flac=False)
+    fmt = resolve_mix_format(None, frozenset({"mp3"}), continuous_flac=False)
     assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-write_xing") + 1] == "0"
 
 

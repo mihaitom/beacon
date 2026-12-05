@@ -314,15 +314,6 @@ class PlayRequest(BaseModel):
     # Strictly increasing per-session dispatch counter — see SessionState.
     # play_seq's comment. 0 (the default) opts out of the staleness check.
     seq: int = 0
-    # The listener's quality ceiling for casting, from the frontend's
-    # playback settings — see core/streamer.py's resolve_output_format().
-    # Unlike `gain` above, which is a per-track number, this is a standing
-    # preference, so it is also remembered on the session (see
-    # SessionState.max_lossy_*) for auto-advance and for any other client
-    # sharing this cast. None (both of them) means no ceiling, i.e. exactly
-    # the behaviour every caller from before these fields had.
-    max_lossy_format: Literal["mp3", "aac", "opus"] | None = None
-    max_lossy_bitrate_kbps: int | None = None
     # Gapless/crossfade (routes/mix_cast.py). None, or mode "off", plays one
     # song at a time exactly as before transitions existed - which is also
     # what every client that does not send this gets.
@@ -497,10 +488,6 @@ async def play_tracks(
             await target.prepare()
         track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
         max_rate, max_depth, max_channels = audio_capability_limits(target)
-        # Remembered before resolving, so auto-advance and the /resume and
-        # /seek paths below all see the same ceiling this dispatch used.
-        session.state.max_lossy_format = req.max_lossy_format
-        session.state.max_lossy_bitrate_kbps = req.max_lossy_bitrate_kbps
         if req.equalizers is not None:
             session.state.equalizers = sanitize_curves(req.equalizers)
         if req.device_formats is not None:
@@ -515,12 +502,8 @@ async def play_tracks(
             max_sample_rate=max_rate,
             max_bit_depth=max_depth,
             max_channels=max_channels,
-            max_lossy_format=req.max_lossy_format,
-            max_lossy_bitrate_kbps=req.max_lossy_bitrate_kbps,
             device_codecs=playable_codecs(target, formats),
-            convert_to=conversion_target(
-                target, formats, req.max_lossy_format, req.max_lossy_bitrate_kbps
-            ),
+            convert_to=conversion_target(target, formats),
         )
         mixing = transitions_on(req.transitions)
         if req.song_hints:
@@ -691,19 +674,6 @@ class PlayUrlRequest(BaseModel):
     # that refuses it. Frontend setting: account-scoped, see
     # services/connect/accountSettings.ts's castRadioDirectly.
     cast_directly: bool = False
-    # The cast-quality setting, the same pair /play takes (see
-    # PlayRequest.max_lossy_*). Both halves reach a station: the bitrate as
-    # a ceiling, and the format as what a re-encode comes out as — AAC
-    # where it was asked for, MP3 otherwise. Picking AAC also lets an AAC
-    # station through untouched, which is the point of offering it: it is
-    # the better format at the same bitrate, and whether a given speaker
-    # takes it is something only trying can answer. A station already below
-    # the ceiling and in the chosen format is copied — see
-    # core/radio_relay.py's _device_output_args(). Both are ignored for
-    # cast_directly, which hands the device the station's own URL and has
-    # nothing in between to convert with.
-    max_lossy_format: Literal["mp3", "aac", "opus"] | None = None
-    max_lossy_bitrate_kbps: int | None = None
     # As on /play: the formats ticked per speaker, which the relay is made
     # for too. None leaves what the session has.
     device_formats: dict[str, list[str]] | None = None
@@ -717,6 +687,8 @@ class _StationConnection(NamedTuple):
     dispatch_content_type: str
     # Set when the station refused this listener (HTTP status or detail).
     refusal: str | None
+    # What the relay encodes for this device, None when not relayed.
+    relay_format: str | None
 
 
 async def _connect_station(
@@ -751,43 +723,39 @@ async def _connect_station(
     # is_station_refusal). Reported below instead of letting the speaker
     # fail on the same answer a moment later.
     refusal: str | None = None
+    relay_format: str | None = None
     if relayed:
         # A relay may already be running for this very station, started
         # by *local* playback (routes/stream.py's /stream/radio-local)
-        # under the local quality ceiling rather than the cast one. That
-        # is the ordinary way of it — somebody listening on this device
-        # sends the station to a speaker — and reusing it as-is would
-        # silently ignore the cast setting for the whole station. Casting
-        # is the deliberate act, so it wins: the relay is torn down and
-        # started again under its ceiling, which costs one reconnect to
-        # the station, right where the sound is moving to another device
-        # anyway. Local reconnects deliberately do *not* do this (see
-        # /stream/radio-local), or the two would take turns restarting
-        # the same relay for as long as both were listening.
+        # under this device's own quality ceiling. That is the ordinary way
+        # of it — somebody listening on a phone sends the station to a
+        # speaker — and reusing it as-is would hand the speaker the phone's
+        # data-saving stream. Casting is the deliberate act, so it wins:
+        # the relay is torn down and started again uncapped, in what the
+        # speaker plays, which costs one reconnect to the station, right
+        # where the sound is moving to another device anyway. Local
+        # reconnects deliberately do *not* do this (see
+        # /stream/radio-local), or the two would take turns restarting the
+        # same relay for as long as both were listening.
         #
-        # The setting is reduced to what the relay can produce and this
-        # device can decode before any of that is compared — otherwise
-        # a listener on Opus would restart the relay on every dispatch,
-        # since what is stored on it is what it actually encodes.
+        # The format is reduced to what the relay can produce and this
+        # device can decode before it is compared — what is stored on the
+        # relay is what it actually encodes.
         if req.device_formats is not None:
             session.state.device_formats = sanitize_device_formats(req.device_formats)
         relay_format = relay_format_for_target(
-            req.max_lossy_format, playable_codecs(target, session.state.device_formats)
+            None, playable_codecs(target, session.state.device_formats)
         )
         existing = session.radio_relay
         if (
             existing is not None
             and existing.url == url
-            and (
-                existing.max_bitrate_kbps != req.max_lossy_bitrate_kbps
-                or existing.preferred_format != relay_format
-            )
+            and (existing.max_bitrate_kbps is not None or existing.preferred_format != relay_format)
         ):
             await session.stop_radio_relay()
         relay = await session.start_radio_relay(
             url,
             content_type,  # a guess until the relay's own connection settles it
-            max_bitrate_kbps=req.max_lossy_bitrate_kbps,
             preferred_format=relay_format,
         )
         if relay.refused_status is not None and not relay.connected:
@@ -832,7 +800,14 @@ async def _connect_station(
         else:
             content_type = probed.content_type
             dispatch_content_type = content_type
-    return _StationConnection(relayed, dispatch_url, content_type, dispatch_content_type, refusal)
+    return _StationConnection(
+        relayed,
+        dispatch_url,
+        content_type,
+        dispatch_content_type,
+        refusal,
+        relay_format if relayed else None,
+    )
 
 
 def _station_output_format(
@@ -970,6 +945,7 @@ async def play_url(
             content_type,
             dispatch_content_type,
             refusal,
+            relay_format,
         ) = await _connect_station(session, req, target, url)
 
         if refusal is not None:
@@ -1015,14 +991,11 @@ async def play_url(
         # duplicate of the previous one and silently skip the redispatch —
         # the device would keep pointing at a relay connection that
         # start_radio_relay() has, by then, already torn down.
-        # The quality is part of what makes a dispatch a different one: two
-        # clients share a session but each has its own quality setting, and
-        # the second one arriving within the cooldown used to be dropped as
-        # a duplicate — after the relay had already been torn down for it,
-        # which left the speaker silent until somebody pressed something.
-        dispatch_key = (
-            f"play-url:{target}:{url}:{req.max_lossy_format}:{req.max_lossy_bitrate_kbps}"
-        )
+        # The relay's format is part of it too: a second client with other
+        # formats ticked for the speaker restarts the relay, and dropping its
+        # dispatch as a duplicate after that teardown left the speaker
+        # silent until somebody pressed something.
+        dispatch_key = f"play-url:{target}:{url}:{relay_format}"
         if not _is_duplicate_dispatch(st, dispatch_key):
             # This device is about to buffer from scratch, so the connection
             # radio_is_buffering() measures against is the one it is about to

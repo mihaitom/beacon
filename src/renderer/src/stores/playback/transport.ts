@@ -252,7 +252,6 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           startPosition,
           gain: this.replayGainMultiplier,
           replayGainMode: this.replayGainMode,
-          ...this.castQualityPayload,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,

@@ -237,11 +237,6 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
         await connectPlayback.playUrl(streamUrl, station.name, {
           targets: connect.activeTargets,
           castDirectly: useRadioSettingsStore().castDirectly,
-          // The same setting a song is cast under, both halves — see
-          // connect's PlayUrlRequest for what each does to a station. It
-          // does nothing at all while castDirectly is on: nothing sits
-          // between the station and the device there to convert with.
-          ...this.castQualityPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,
         })
       } finally {

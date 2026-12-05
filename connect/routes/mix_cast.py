@@ -202,8 +202,6 @@ def mix_output_format(session: SessionState, target, source: OutputFormat | None
     return resolve_mix_format(
         source,
         device_codecs=playable_codecs(target, st.device_formats),
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
         continuous_flac=plays_continuous_flac(target, st.device_formats),
     )
 

@@ -126,7 +126,7 @@ describe('SettingsView installation-wide settings', () => {
   it('keeps what is per user in front of a non-admin', () => {
     const text = mountWith(false).text()
 
-    expect(text).toContain(i18n.global.t('settings.castQuality'))
+    expect(text).toContain(i18n.global.t('settings.deviceFormats'))
     expect(text).toContain(i18n.global.t('settings.clearCache'))
     expect(text).toContain(i18n.global.t('settings.lyricsProvidersTitle'))
   })

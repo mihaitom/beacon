@@ -1171,9 +1171,6 @@ export default {
     localQuality: 'Audio quality (this device)',
     localQualityHint:
       'Applies only to playback on this device, and is stored here rather than with your account - so a phone and a desktop can be set differently. "Original" sends the file untouched; every other format is converted as it plays, which saves bandwidth and makes files playable that the browser otherwise can\'t open. Only formats this browser can decode are offered. A change takes effect from the next track.',
-    castQuality: 'Audio quality (casting)',
-    castQualityHint:
-      "A ceiling, not a fixed choice: Beacon still picks the best format each device will accept, it just never sends anything above this setting. A recording that already fits is sent untouched. The device's own limits always apply on top. Takes effect from the next track.",
     qualityFormat: 'Format',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbps',
@@ -1186,14 +1183,6 @@ export default {
       slow: 'On a slow connection: Opus at 96 to 128 kbps is the smallest at the same quality.',
       compatibility:
         'MP3 at 256 or 320 kbps is the one that plays anywhere, and the answer whenever something else gives trouble.',
-      castDefault:
-        'A speaker sits on the same network as Beacon, so data size is not the question here: Original is usually right.',
-      castWhenNeeded:
-        'A limit is worth setting when something struggles - weak Wi-Fi in that room, or a device that stumbles over large lossless files. AAC at 256 kbps is plenty.',
-      castCompatibility:
-        'MP3 at 320 kbps is the answer whenever a device gives trouble at all: it plays everywhere.',
-      castDevice:
-        'Beacon narrows this to what the speaker really plays: a device without Opus is sent AAC instead, or MP3 where even that is not accepted, at the bitrate you picked.',
     },
     deviceFormats: 'Formats per speaker',
     deviceFormatFor: 'Formats for {name}',

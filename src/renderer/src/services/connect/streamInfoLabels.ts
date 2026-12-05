@@ -16,10 +16,9 @@ export const TARGET_LABEL_FOR_CONTENT_TYPE: Record<string, string> = {
   'audio/flac': 'FLAC',
   'audio/mpeg': 'MP3',
   'audio/aac': 'AAC',
-  // Reachable since Opus joined CAST_FORMATS: a Chromecast declares it
-  // (see its PLAYABLE_CODECS), so a cast at that quality really does come
-  // out as Ogg. Without this the row read "audio/ogg" at the listener.
-  'audio/ogg': 'Opus',
+  // An Opus or Vorbis file copied as it is (Ogg for both), and the local
+  // player's Opus setting. Without this the row read "audio/ogg".
+  'audio/ogg': 'Ogg',
 }
 
 /** e.g. 96000 -> "96 kHz", 44100 -> "44.1 kHz". Shared by both lines so a

@@ -7,11 +7,7 @@ import type { MixTransition } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { isExternalSong } from '@/services/playback/preview'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
-import {
-  buildCastMixPayload,
-  buildCastQualityPayload,
-  buildCastQueuePayload,
-} from '@/services/playback/castPayload'
+import { buildCastMixPayload, buildCastQueuePayload } from '@/services/playback/castPayload'
 import { clearPersistedPlayback } from '@/services/playback/persistence'
 import { lifecycleActions } from './playback/lifecycle'
 import { castActions } from './playback/cast'
@@ -92,7 +88,6 @@ export const usePlaybackStore = defineStore('playback', {
       // and a restore landing after it would play one track at the wrong
       // quality on every app start.
       localQuality: quality.local,
-      castQuality: quality.cast,
       activeLocalStream: null,
       radioStation: null,
       radioBuffering: false,
@@ -240,10 +235,6 @@ export const usePlaybackStore = defineStore('playback', {
      * see core/streamer.py). */
     replayGainMultiplier(): number {
       return this.currentSong ? calculateReplayGain(this.currentSong, this.replayGainMode) : 1
-    },
-    /** See buildCastQualityPayload(). */
-    castQualityPayload(state): ReturnType<typeof buildCastQualityPayload> {
-      return buildCastQualityPayload(state.castQuality)
     },
     /** See buildCastQueuePayload(). */
     castQueuePayload(state): ReturnType<typeof buildCastQueuePayload> {
