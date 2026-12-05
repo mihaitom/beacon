@@ -32,4 +32,6 @@ Blending songs, and even joining them without a gap, means decoding them and put
 - **Sonos and AirPlay** get lossless FLAC.
 - **Chromecast and DLNA** get AAC at 256 kbps (MP3 at 320 kbps where a device has no AAC). Not every Chromecast is promised to play FLAC - Google only lists it for its audio models - and a DLNA renderer can be any device at all, so neither is sent a FLAC stream that might stay silent.
 
+If a speaker stays silent with transitions on, or you know it plays FLAC without trouble, pick its format under Settings -> Casting -> Format per speaker: MP3 plays everywhere, FLAC sends the mix lossless.
+
 In Beacon's own player, "Original" plays the mix as lossless FLAC as well, wherever the browser plays FLAC.

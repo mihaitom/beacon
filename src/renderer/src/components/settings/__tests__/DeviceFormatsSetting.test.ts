@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import DeviceFormatsSetting from '../DeviceFormatsSetting.vue'
+import { useConnectStore } from '@/stores/connect'
+import { useDeviceFormatsStore } from '@/stores/deviceFormats'
+
+vi.mock('@/services/connect/accountSettings', () => ({
+  pushAccountSettings: vi.fn().mockResolvedValue({}),
+}))
+
+const vuetify = createVuetify({ components, directives })
+
+function mountIt() {
+  return mount(DeviceFormatsSetting, { global: { plugins: [vuetify, i18n] } })
+}
+
+describe('DeviceFormatsSetting', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('says so when no speaker has been found yet', () => {
+    const wrapper = mountIt()
+    expect(wrapper.text()).toContain(wrapper.vm.$t('settings.deviceFormatsNone'))
+  })
+
+  it('stores the format picked for a found speaker', async () => {
+    useConnectStore().devices = {
+      airplay: [],
+      chromecast: [],
+      dlna: [{ name: 'Receiver' }],
+      sonos: [],
+    }
+    const wrapper = mountIt()
+    await wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 'mp3')
+    expect(useDeviceFormatsStore().choice({ type: 'dlna', name: 'Receiver' })).toBe('mp3')
+  })
+
+  it('keeps a speaker with a choice listed while it is not around, so it can be undone', () => {
+    useDeviceFormatsStore().set({ type: 'dlna', name: 'Receiver' }, 'mp3')
+    const wrapper = mountIt()
+    expect(wrapper.text()).toContain('Receiver')
+  })
+})

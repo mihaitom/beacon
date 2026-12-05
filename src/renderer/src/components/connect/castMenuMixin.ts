@@ -35,8 +35,8 @@ export interface DeviceGroup {
 
 // Fixed display order (not alphabetical) — Sonos/AirPlay are this app's
 // primary, best-supported casting targets.
-const TYPE_ORDER: DeviceType[] = ['sonos', 'airplay', 'chromecast', 'dlna']
-const TYPE_LABELS: Record<DeviceType, string> = {
+export const TYPE_ORDER: DeviceType[] = ['sonos', 'airplay', 'chromecast', 'dlna']
+export const TYPE_LABELS: Record<DeviceType, string> = {
   sonos: 'Sonos',
   airplay: 'AirPlay',
   chromecast: 'Chromecast',

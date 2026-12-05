@@ -136,6 +136,14 @@ describe('connect playback dispatch', () => {
       expect(body()).toMatchObject({ max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 320 })
     })
 
+    it('sends the format picked per speaker, and nothing when the caller has none', async () => {
+      const { play } = await freshModule()
+      await play('s1', { deviceFormats: { 'dlna:Receiver': 'mp3' } })
+      await play('s1')
+      expect(body(0).device_formats).toEqual({ 'dlna:Receiver': 'mp3' })
+      expect(body(1)).not.toHaveProperty('device_formats')
+    })
+
     it('leaves a half-set ceiling out entirely rather than making connect guess the rest', async () => {
       // Both absent reads as "no ceiling"; one alone reads as a caller bug.
       const { play } = await freshModule()
@@ -174,6 +182,14 @@ describe('connect playback dispatch', () => {
 
       expect(body()).not.toHaveProperty('max_lossy_format')
       expect(body()).not.toHaveProperty('max_lossy_bitrate_kbps')
+    })
+
+    it('sends the format picked per speaker, which the relay is made for too', async () => {
+      const { playUrl } = await freshModule()
+      await playUrl('https://example.com/s', 'Station', {
+        deviceFormats: { 'dlna:Receiver': 'mp3' },
+      })
+      expect(body().device_formats).toEqual({ 'dlna:Receiver': 'mp3' })
     })
 
     it('passes cast_directly through when the caller has an opinion either way', async () => {

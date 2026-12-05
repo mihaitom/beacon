@@ -4,6 +4,7 @@ import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useAuthStore } from '../auth'
 import { useRadioSettingsStore } from '../radioSettings'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { useRadioMetadataStore } from '../radioMetadata'
 import { useAudioMuseStore } from '../audiomuse'
 import { sonicMix, sonicMood, sonicTheme, type SonicMixRequest } from '@/services/connect/audiomuse'
@@ -241,6 +242,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
           // does nothing at all while castDirectly is on: nothing sits
           // between the station and the device there to convert with.
           ...this.castQualityPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
         })
       } finally {
         localRadioChangeGuard.end(streamUrl)

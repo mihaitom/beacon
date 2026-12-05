@@ -37,6 +37,16 @@ Three things are worth knowing because they surprise people:
 - **ReplayGain rules out step 2.** Adjusting the volume means decoding the audio, and a track sent as it is never gets decoded. With ReplayGain on, a track that would have been passed through is re-encoded instead.
 - **A speaker's sample-rate and bit-depth limits apply on top of all of this.** A 96kHz/24-bit FLAC sent to a device that stops at 48kHz is resampled down rather than sent and cut off a second in. DSD is brought down the same way: it decodes to 352.8kHz, which nothing plays, so it lands at 88.2kHz - the same conversion a DSD player makes.
 
+## A speaker stays silent with one format
+
+Some speakers - DLNA receivers above all - say they play a format and then stay silent with it, and nothing they report back tells Beacon whether sound comes out. Under Settings -> Casting, **Format per speaker** names the best format a speaker plays reliably, and Beacon sends it nothing better:
+
+- **FLAC** - everything the speaker type plays, and gapless and crossfade go out lossless too.
+- **AAC** - AAC or MP3, at 256 kbps where something has to be converted.
+- **MP3** - MP3 only, at 320 kbps where something has to be converted. It plays everywhere.
+
+A quality limit you set still applies on top. A change takes effect from the next song.
+
 The whole decision, for this app's own player, radio and transitions too, is in [What gets converted, and why](../reference/transcoding-decisions.md).
 
 ## And in Beacon's own player?

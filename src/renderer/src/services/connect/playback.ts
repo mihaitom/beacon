@@ -5,6 +5,7 @@ import type { TranscodeFormat } from '@/services/streamQuality'
 import type { SongHint } from '@/services/playback/castPayload'
 import type { TransitionsPayload } from '@/stores/transitions'
 import type { EqualizerBand } from '@/services/equalizer'
+import type { DeviceFormat } from '@/stores/deviceFormats'
 import type { ReplayGainMode } from '@/services/replayGain'
 
 /** Transitions and song hints for a mix - see buildCastMixPayload().
@@ -88,6 +89,9 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
    * stores/equalizer.ts's castPayload. Left out, connect keeps what the
    * session already has. */
   equalizers?: Record<string, EqualizerBand[]>
+  /** The format picked per speaker - see stores/deviceFormats.ts. Left
+   * out, connect keeps what the session already has. */
+  deviceFormats?: Record<string, DeviceFormat>
 }
 
 // Shared, strictly-increasing dispatch counter for /play and /play-url (both
@@ -162,8 +166,13 @@ export async function play(songId: string, options: PlayOptions = {}): Promise<P
       ...mixBody(options),
       ...replayGainBody(options),
       ...(options.equalizers ? { equalizers: options.equalizers } : {}),
+      ...deviceFormatsBody(options.deviceFormats),
     },
   })
+}
+
+function deviceFormatsBody(formats?: Record<string, DeviceFormat>) {
+  return formats ? { device_formats: formats } : {}
 }
 
 function mixBody(options: MixOptions): MixOptions {
@@ -187,6 +196,8 @@ export async function playUrl(
      * costs the AAC passthrough, it does not merely go unused. */
     max_lossy_format?: TranscodeFormat
     max_lossy_bitrate_kbps?: number
+    /** As for play(): the relay is made for what the device was set to. */
+    deviceFormats?: Record<string, DeviceFormat>
   } = {},
 ): Promise<PlayResponse> {
   return fetchConnect<PlayResponse>('/play-url', {
@@ -208,6 +219,7 @@ export async function playUrl(
       // omitted keeps the backend's own default (false, i.e. relayed)
       // rather than this call site needing to know it.
       ...(options.castDirectly !== undefined ? { cast_directly: options.castDirectly } : {}),
+      ...deviceFormatsBody(options.deviceFormats),
     },
   })
 }
@@ -251,6 +263,17 @@ export async function endPreview(): Promise<void> {
  * - see connect/routes/playback.py's /equalizers. */
 export async function updateEqualizers(equalizers: Record<string, EqualizerBand[]>): Promise<void> {
   await fetchConnect('/equalizers', { method: 'POST', body: { equalizers } })
+}
+
+/** The format picked per speaker, for whatever this session starts from
+ * here on - see connect/routes/playback.py's /device-formats. */
+export async function updateDeviceFormats(
+  deviceFormats: Record<string, DeviceFormat>,
+): Promise<void> {
+  await fetchConnect('/device-formats', {
+    method: 'POST',
+    body: { device_formats: deviceFormats },
+  })
 }
 
 export async function stop(): Promise<void> {

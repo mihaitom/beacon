@@ -47,7 +47,7 @@ from core.local_mixes import SongEntry
 from core.mix_engine import MixEngine, MixItem, song_label
 from core.mix_timeline import SAMPLE_RATE
 from core.session import SessionState, build_status_dict, compute_position
-from core.state import playable_codecs, plays_continuous_flac, stream_url
+from core.state import lossy_ceiling, playable_codecs, plays_continuous_flac, stream_url
 from core.streamer import LOOKAHEAD_SECONDS, OutputFormat, resolve_mix_format
 from core.transition_planner import Settings
 from media.base import Track
@@ -199,12 +199,15 @@ def new_mix(session: SessionState, first: MixItem, position: float) -> MixEngine
 
 def mix_output_format(session: SessionState, target, source: OutputFormat | None) -> OutputFormat:
     st = session.state
+    max_lossy_format, max_lossy_bitrate_kbps = lossy_ceiling(
+        target, st.device_formats, st.max_lossy_format, st.max_lossy_bitrate_kbps
+    )
     return resolve_mix_format(
         source,
-        device_codecs=playable_codecs(target),
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
-        continuous_flac=plays_continuous_flac(target),
+        device_codecs=playable_codecs(target, st.device_formats),
+        max_lossy_format=max_lossy_format,
+        max_lossy_bitrate_kbps=max_lossy_bitrate_kbps,
+        continuous_flac=plays_continuous_flac(target, st.device_formats),
     )
 
 

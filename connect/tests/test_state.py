@@ -589,3 +589,61 @@ def test_playable_codecs_empty_manager_is_the_same_as_no_delivery():
     from delivery import DeliveryManager
 
     assert playable_codecs(DeliveryManager.from_deliveries([])) is None
+
+
+# ── A format picked per device ────────────────────────────────────────────────
+
+
+def test_a_picked_format_replaces_what_the_device_says_it_plays():
+    """#115: a DLNA receiver that lists AAC and plays it as silence. The
+    listener's choice wins over the renderer's own list."""
+    from delivery import DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    assert "aac" in playable_codecs(receiver)
+    assert playable_codecs(receiver, {"dlna:Receiver": "mp3"}) == frozenset({"mp3"})
+    assert playable_codecs(receiver, {"dlna:Receiver": "aac"}) == frozenset({"aac", "mp3"})
+
+
+def test_flac_restores_what_the_device_narrowed_itself_to():
+    from delivery import DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    receiver.PLAYABLE_CODECS = frozenset({"mp3"})  # what its list said
+    assert "flac" in playable_codecs(receiver, {"dlna:Receiver": "flac"})
+
+
+def test_a_format_the_device_cannot_play_at_all_is_ignored():
+    from delivery import AirPlayDelivery
+
+    homepod = AirPlayDelivery("HomePod")
+    assert playable_codecs(homepod, {"airplay:HomePod": "aac"}) == playable_codecs(homepod)
+
+
+def test_a_picked_format_concerns_only_its_own_device():
+    from delivery import DlnaDelivery
+
+    assert "aac" in playable_codecs(DlnaDelivery("Other"), {"dlna:Receiver": "mp3"})
+
+
+def test_flac_vouches_for_the_endless_flac_of_a_mix():
+    from core.state import plays_continuous_flac
+    from delivery import DlnaDelivery, SonosDelivery
+
+    assert not plays_continuous_flac(DlnaDelivery("Receiver"))
+    assert plays_continuous_flac(DlnaDelivery("Receiver"), {"dlna:Receiver": "flac"})
+    # And a lossy choice takes it away from a class that has it.
+    assert not plays_continuous_flac(SonosDelivery("Kitchen"), {"sonos:Kitchen": "aac"})
+
+
+def test_a_lossy_format_is_a_ceiling_unless_the_listener_set_one():
+    from core.state import lossy_ceiling
+    from delivery import DeliveryManager, DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    assert lossy_ceiling(receiver, {"dlna:Receiver": "mp3"}, None, None) == ("mp3", 320)
+    assert lossy_ceiling(receiver, {"dlna:Receiver": "aac"}, None, None) == ("aac", 256)
+    assert lossy_ceiling(receiver, {"dlna:Receiver": "flac"}, None, None) == (None, None)
+    assert lossy_ceiling(receiver, {"dlna:Receiver": "mp3"}, "aac", 128) == ("aac", 128)
+    both = DeliveryManager.from_deliveries([DlnaDelivery("A"), DlnaDelivery("B")])
+    assert lossy_ceiling(both, {"dlna:A": "aac", "dlna:B": "mp3"}, None, None) == ("mp3", 320)

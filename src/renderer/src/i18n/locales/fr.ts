@@ -1213,6 +1213,12 @@ export default {
       castDevice:
         "Beacon réduit ce choix à ce que l'enceinte lit vraiment : un appareil sans Opus reçoit de l'AAC, ou du MP3 si même cela ne passe pas, au débit que vous avez choisi.",
     },
+    deviceFormats: 'Format par enceinte',
+    deviceFormatFor: 'Format pour {name}',
+    deviceFormatAuto: 'Automatique',
+    deviceFormatsNone: "Aucune enceinte trouvée pour l'instant.",
+    deviceFormatsHint:
+      "Certaines enceintes disent lire un format puis restent muettes. Choisissez le meilleur format qu'une enceinte lit de façon fiable, et Beacon ne lui enverra rien de mieux : FLAC couvre aussi le gapless et le fondu enchaîné, MP3 fonctionne partout. S'applique à partir du morceau suivant.",
     castRadioDirectly: 'Lire la radio directement depuis la station',
     castRadioDirectlyHint:
       "Par défaut, Beacon route la radio via son propre backend, aussi bien pour un appareil de diffusion que pour ce lecteur. Une seule connexion à la station alimente le son et le titre en cours, et une station qui décroche est reconnectée par Beacon sans interrompre la lecture ici. Activé, l'appareil et ce lecteur se connectent directement à la station : la lecture continue même si Beacon redémarre, mais une coupure ne se remarque qu'une fois le son parti, et certains appareils refusent le flux de la station.",

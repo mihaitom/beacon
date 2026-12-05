@@ -43,6 +43,8 @@
         </div>
       </div>
 
+      <device-formats-setting />
+
       <div class="setting">
         <v-switch
           :model-value="radioSettingsStore.castDirectly"
@@ -68,15 +70,16 @@ import {
   type TranscodeFormat,
 } from '@/services/streamQuality'
 import QualityTips from './QualityTips.vue'
+import DeviceFormatsSetting from './DeviceFormatsSetting.vue'
 
 /**
- * What only concerns casting: the quality ceiling for cast targets, and
- * whether radio goes straight from the station or through Beacon's own
- * relay. AirPlay pairings are forgotten in the cast menu itself.
+ * What only concerns casting: the quality ceiling for cast targets, the
+ * format each speaker plays reliably, and whether radio goes straight from
+ * the station or through Beacon's own relay. AirPlay pairings are forgotten in the cast menu itself.
  */
 export default {
   name: 'CastingSection',
-  components: { QualityTips },
+  components: { QualityTips, DeviceFormatsSetting },
   computed: {
     playbackStore() {
       return usePlaybackStore()

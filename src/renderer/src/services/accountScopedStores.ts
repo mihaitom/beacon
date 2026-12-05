@@ -37,6 +37,7 @@ import { useRecommendationsStore } from '@/stores/recommendations'
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore, type TransitionSettings } from '@/stores/transitions'
 import { useEqualizerStore } from '@/stores/equalizer'
+import { useDeviceFormatsStore, type DeviceFormat } from '@/stores/deviceFormats'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
@@ -115,6 +116,10 @@ async function pullAccountSettings(): Promise<void> {
 
     if (remote.speakerEqualizers && typeof remote.speakerEqualizers === 'object') {
       useEqualizerStore().setSpeakers(remote.speakerEqualizers)
+    }
+
+    if (remote.speakerFormats && typeof remote.speakerFormats === 'object') {
+      useDeviceFormatsStore().setAll(remote.speakerFormats as Record<string, DeviceFormat>)
     }
 
     if (Array.isArray(remote.equalizerPresets)) {
@@ -235,6 +240,7 @@ export function initAccountScopedStores(): void {
     useRadioSettingsStore().reloadForAccount()
     useTransitionsStore().reloadForAccount()
     useEqualizerStore().reloadForAccount()
+    useDeviceFormatsStore().reloadForAccount()
     useDrawersStore().reloadForAccount()
     useSongColumnsStore().reloadForAccount()
     useLibraryFoldersStore().reloadForAccount()

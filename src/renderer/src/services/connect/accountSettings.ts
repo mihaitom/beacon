@@ -40,6 +40,9 @@ export interface AccountSettingsPayload {
   // Each speaker's equalizer, keyed "type:name" - see stores/equalizer.ts.
   // This device's own curve is not here: it belongs to the device.
   speakerEqualizers?: Record<string, { enabled: boolean; gains: number[] }>
+  // The format picked per speaker, keyed "type:name" - see
+  // stores/deviceFormats.ts. A speaker missing here is on automatic.
+  speakerFormats?: Record<string, string>
   // The equalizer presets the listener saved under their own names.
   equalizerPresets?: { name: string; gains: number[] }[]
   // The themes made from two colours - see stores/appearance.ts. Which theme

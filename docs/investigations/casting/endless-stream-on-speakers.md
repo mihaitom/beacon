@@ -138,6 +138,26 @@ a mix as a live stream in the DIDL (class `audioBroadcast` as for Sonos,
 `musicTrack` with no duration. Left out because it would change radio on
 every DLNA renderer too, which plays fine today.
 
+Follow-up the same day, with a debug log: the receiver lists nearly
+everything - `audio/aac`, `audio/aacp`, `audio/x-aac`, `audio/vnd.dlna.adts`,
+`audio/mp4`, FLAC, MP3, WAV, DSD - so the narrowing kept AAC and the mix
+still went out as ADTS, still silent. With the cast quality set to MP3 320
+the same mix played. So it is the format, not the missing duration, and
+the renderer's list is no answer for AAC: it names the type and does not
+decode the stream. Nothing the renderer reports tells sound from silence
+either - it answers `PLAYING`, fetches the stream at the usual rate, and its
+position is no help on this model (0.00 s after a minute of an audible FLAC
+song, 5 s on the next one).
+
+What changed: the listener picks a format per speaker (Settings > Casting,
+`DEVICE_FORMATS` in `core/state.py`), which replaces the device's own
+answer for everything sent to it. FLAC also stands for the endless FLAC of
+a mix, so a DLNA renderer that takes one can now get transitions lossless.
+
+Ruled out: trying formats automatically until one plays. Without a signal
+for sound there is nothing to try against, and on this receiver the
+position would have rejected a song that was audibly playing.
+
 ### Sonos, run 2 (2026-10-14) - endless FLAC, 10 minutes
 
 Same script as the AirPlay run, dispatched as delivery/sonos.py dispatches

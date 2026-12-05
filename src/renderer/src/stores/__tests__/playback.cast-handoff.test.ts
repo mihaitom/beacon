@@ -5,6 +5,7 @@ import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { EQ_PRESETS } from '@/services/equalizer'
 import { getAudioEngine } from '@/services/audioEngine'
 import * as connectPlayback from '@/services/connect/playback'
@@ -131,6 +132,20 @@ describe('castTo', () => {
     expect(useEqualizerStore().castPayload['sonos:Kitchen']).toHaveLength(4)
   })
 
+  it('takes the format picked for each speaker with it', async () => {
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('a')], 0)
+    playback.isPlaying = true
+    useDeviceFormatsStore().set(kitchen, 'flac')
+
+    await playback.castTo([kitchen])
+
+    expect(connectPlayback.play).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': 'flac' } }),
+    )
+  })
+
   it('silences this device, so the song is not audible in two places at once', async () => {
     const playback = usePlaybackStore()
     playback.setQueue([makeSong('a')], 0)
@@ -197,6 +212,26 @@ describe('castTo', () => {
     )
     expect(connectPlayback.play).not.toHaveBeenCalled()
     expect(playback.isPlaying).toBe(true)
+  })
+
+  it('hands a station over with the format picked for the speaker', async () => {
+    useDeviceFormatsStore().set(kitchen, 'mp3')
+    const playback = usePlaybackStore()
+    playback.radioStation = {
+      id: 'r1',
+      name: 'Chill FM',
+      streamUrl: 'https://stream.example/chill',
+      homePageUrl: null,
+    }
+    playback.isPlaying = true
+
+    await playback.castTo([kitchen])
+
+    expect(connectPlayback.playUrl).toHaveBeenCalledWith(
+      'https://stream.example/chill',
+      'Chill FM',
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': 'mp3' } }),
+    )
   })
 
   it('passes the radio-cast-directly setting through on a handoff', async () => {

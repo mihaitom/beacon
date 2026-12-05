@@ -34,10 +34,12 @@ from core.session import (
     track_label,
 )
 from core.state import (
+    DEVICE_FORMATS,
     AppState,
     audio_capability_limits,
     first_radio_position_delivery,
     list_target_pairs,
+    lossy_ceiling,
     playable_codecs,
     radio_stream_url,
     resolve_target,
@@ -334,6 +336,10 @@ class PlayRequest(BaseModel):
     # A standing preference like the quality ceiling, so it is remembered on
     # the session for auto-advance. None leaves what the session has.
     equalizers: dict[str, list[Any]] | None = None
+    # The format picked per speaker, keyed the same way (core/state.py's
+    # DEVICE_FORMATS). Remembered like the curves; None leaves what the
+    # session has.
+    device_formats: dict[str, str] | None = None
 
 
 def playback_error_reporter(session: SessionState) -> Callable[[PlaybackFailure], Awaitable[None]]:
@@ -497,8 +503,14 @@ async def play_tracks(
         session.state.max_lossy_bitrate_kbps = req.max_lossy_bitrate_kbps
         if req.equalizers is not None:
             session.state.equalizers = sanitize_curves(req.equalizers)
+        if req.device_formats is not None:
+            session.state.device_formats = sanitize_device_formats(req.device_formats)
         if req.replay_gain_mode is not None:
             session.state.replay_gain_mode = req.replay_gain_mode
+        formats = session.state.device_formats
+        max_lossy_format, max_lossy_bitrate_kbps = lossy_ceiling(
+            target, formats, req.max_lossy_format, req.max_lossy_bitrate_kbps
+        )
         output_format = await resolve_output_format(
             track_url,
             gain=req.gain,
@@ -506,9 +518,9 @@ async def play_tracks(
             max_sample_rate=max_rate,
             max_bit_depth=max_depth,
             max_channels=max_channels,
-            max_lossy_format=req.max_lossy_format,
-            max_lossy_bitrate_kbps=req.max_lossy_bitrate_kbps,
-            device_codecs=playable_codecs(target),
+            max_lossy_format=max_lossy_format,
+            max_lossy_bitrate_kbps=max_lossy_bitrate_kbps,
+            device_codecs=playable_codecs(target, formats),
         )
         mixing = transitions_on(req.transitions)
         if req.song_hints:
@@ -692,6 +704,9 @@ class PlayUrlRequest(BaseModel):
     # nothing in between to convert with.
     max_lossy_format: Literal["mp3", "aac", "opus"] | None = None
     max_lossy_bitrate_kbps: int | None = None
+    # As on /play: the format picked per speaker, which the relay is made
+    # for too. None leaves what the session has.
+    device_formats: dict[str, str] | None = None
 
 
 class _StationConnection(NamedTuple):
@@ -754,7 +769,11 @@ async def _connect_station(
         # device can decode before any of that is compared — otherwise
         # a listener on Opus would restart the relay on every dispatch,
         # since what is stored on it is what it actually encodes.
-        relay_format = relay_format_for_target(req.max_lossy_format, playable_codecs(target))
+        if req.device_formats is not None:
+            session.state.device_formats = sanitize_device_formats(req.device_formats)
+        relay_format = relay_format_for_target(
+            req.max_lossy_format, playable_codecs(target, session.state.device_formats)
+        )
         existing = session.radio_relay
         if (
             existing is not None
@@ -1442,6 +1461,28 @@ def sanitize_curves(curves: dict[str, list[Any]]) -> dict[str, list[dict[str, fl
     ones that end up flat left out."""
     clean = {key: equalizer.sanitize(bands) for key, bands in curves.items()}
     return {key: bands for key, bands in clean.items() if bands}
+
+
+def sanitize_device_formats(formats: dict[str, str]) -> dict[str, str]:
+    """Only the formats there are to pick; "auto" and anything unknown are
+    left out, which is the same answer."""
+    return {key: fmt for key, fmt in formats.items() if fmt in DEVICE_FORMATS}
+
+
+class DeviceFormatsRequest(BaseModel):
+    device_formats: dict[str, str]
+
+
+@router.post("/device-formats")
+async def update_device_formats(
+    req: DeviceFormatsRequest, session: SessionState = Depends(require_authenticated_session)
+):
+    """A format picked in Settings while this session casts. Like the
+    equalizer below: taken over for whatever starts from here on, not cut
+    into the song that is playing."""
+    async with session.play_lock:
+        session.state.device_formats = sanitize_device_formats(req.device_formats)
+    return {"status": "ok"}
 
 
 class EqualizersRequest(BaseModel):

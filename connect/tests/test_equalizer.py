@@ -363,8 +363,8 @@ def test_a_joiner_with_a_curve_changes_what_has_to_be_encoded():
     one = ChromecastDelivery("TV")
     both = _manager(one, ChromecastDelivery("Kitchen"))
     curves = {"chromecast:Kitchen": BASS}
-    assert join._encode_capabilities(one, curves) != join._encode_capabilities(both, curves)
-    assert join._encode_capabilities(one, {}) == join._encode_capabilities(both, {})
+    assert join._encode_capabilities(one, curves, {}) != join._encode_capabilities(both, curves, {})
+    assert join._encode_capabilities(one, {}, {}) == join._encode_capabilities(both, {}, {})
 
 
 # ── against a real ffmpeg ────────────────────────────────────────────────────

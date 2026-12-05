@@ -296,6 +296,10 @@ class AppState:
         # device_volumes below - see core/equalizer.py. Set by /play and
         # /equalizers; a speaker missing here plays without one.
         self.equalizers: dict[str, list[dict[str, float]]] = {}
+        # The format the listener picked per speaker, keyed the same way -
+        # see DEVICE_FORMATS. Set by /play and /device-formats; a speaker
+        # missing here gets what it says it plays.
+        self.device_formats: dict[str, str] = {}
         # Last-known (volume, muted) per claimed device, keyed like
         # core/claims.py's own "type:name" — pushed by routes/upnp.py's
         # RenderingControl NOTIFY handler (Sonos only for now) and by
@@ -678,21 +682,91 @@ def audio_capability_limits(
     )
 
 
-def plays_continuous_flac(delivery: BaseDelivery | DeliveryManager | None) -> bool:
-    """Whether every active delivery takes an endless FLAC stream - see
-    BaseDelivery.CONTINUOUS_FLAC_OK. False with nothing active: a mix with
-    no device to judge goes out in a format everything plays."""
+# A format the listener picked for one device (Settings > Casting), keyed
+# "type:name" like SessionState.equalizers. The device's own answer is not
+# always true - a DLNA receiver can list AAC and play it as silence (#115) -
+# and nothing a device reports says whether sound comes out, so the listener
+# decides. Each choice is the best this device plays reliably, for everything
+# sent to it: FLAC also vouches for the endless FLAC of a mix, AAC and MP3 are
+# a ceiling at the bitrate that format sounds transparent at.
+DEVICE_FORMATS = ("flac", "aac", "mp3")
+_DEVICE_FORMAT_CODECS = {
+    "flac": None,  # whatever the class plays
+    "aac": frozenset({"aac", "mp3"}),
+    "mp3": frozenset({"mp3"}),
+}
+_DEVICE_FORMAT_CEILINGS = {"aac": ("aac", 256), "mp3": ("mp3", 320)}
+
+
+def device_key(delivery: BaseDelivery) -> str:
+    """A delivery's "type:name", the key of every per-speaker setting."""
+    return f"{type(delivery).__name__.replace('Delivery', '').lower()}:{delivery.target}"
+
+
+def _deliveries(delivery: BaseDelivery | DeliveryManager | None) -> list[BaseDelivery]:
     if isinstance(delivery, DeliveryManager):
-        deliveries = delivery.deliveries
-    elif delivery is not None:
-        deliveries = [delivery]
-    else:
-        return False
-    return bool(deliveries) and all(d.CONTINUOUS_FLAC_OK for d in deliveries)
+        return list(delivery.deliveries)
+    return [delivery] if delivery is not None else []
+
+
+def device_format(delivery: BaseDelivery, formats: dict[str, str] | None) -> str | None:
+    """The format the listener picked for this device, or None for its own
+    answer - also for a choice its class cannot play at all (AAC on AirPlay)."""
+    choice = (formats or {}).get(device_key(delivery))
+    if choice not in DEVICE_FORMATS or choice not in type(delivery).PLAYABLE_CODECS:
+        return None
+    return choice
+
+
+def _codecs_of(delivery: BaseDelivery, formats: dict[str, str] | None) -> frozenset[str]:
+    choice = device_format(delivery, formats)
+    if choice is None:
+        return frozenset(delivery.PLAYABLE_CODECS)
+    # The class's codecs, not the instance's: a choice overrides what the
+    # device itself said (delivery/dlna.py narrows the instance to that).
+    allowed = _DEVICE_FORMAT_CODECS[choice]
+    full = frozenset(type(delivery).PLAYABLE_CODECS)
+    return full if allowed is None else full & allowed
+
+
+def plays_continuous_flac(
+    delivery: BaseDelivery | DeliveryManager | None, formats: dict[str, str] | None = None
+) -> bool:
+    """Whether every active delivery takes an endless FLAC stream - see
+    BaseDelivery.CONTINUOUS_FLAC_OK, or the listener's choice of a format
+    for it. False with nothing active: a mix with no device to judge goes
+    out in a format everything plays."""
+    deliveries = _deliveries(delivery)
+
+    def takes_it(d: BaseDelivery) -> bool:
+        choice = device_format(d, formats)
+        return d.CONTINUOUS_FLAC_OK if choice is None else choice == "flac"
+
+    return bool(deliveries) and all(takes_it(d) for d in deliveries)
+
+
+def lossy_ceiling(
+    delivery: BaseDelivery | DeliveryManager | None,
+    formats: dict[str, str] | None,
+    max_lossy_format: str | None,
+    max_lossy_bitrate_kbps: int | None,
+) -> tuple[str | None, int | None]:
+    """The quality ceiling a stream is resolved under: the listener's own
+    when they set one, else the one an AAC or MP3 choice for a device stands
+    for - so a FLAC source reaches an MP3 device at 320 rather than at the
+    192 of the fallback. MP3 wins over AAC where two devices share a stream."""
+    if max_lossy_format and max_lossy_bitrate_kbps:
+        return max_lossy_format, max_lossy_bitrate_kbps
+    choices = {device_format(d, formats) for d in _deliveries(delivery)}
+    for choice in ("mp3", "aac"):
+        if choice in choices:
+            return _DEVICE_FORMAT_CEILINGS[choice]
+    return max_lossy_format, max_lossy_bitrate_kbps
 
 
 def playable_codecs(
     delivery: BaseDelivery | DeliveryManager | None,
+    formats: dict[str, str] | None = None,
 ) -> frozenset[str] | None:
     """The codecs every currently active delivery can play, for
     core/streamer.py's resolve_output_format().
@@ -706,19 +780,16 @@ def playable_codecs(
     None means there is nothing to judge against (no delivery active at
     all), and resolve_output_format() then behaves exactly as it did before
     this existed. An *empty* set is a different answer and never occurs:
-    every delivery declares at least mp3 (see BaseDelivery.PLAYABLE_CODECS).
-    """
-    deliveries: list[BaseDelivery]
-    if isinstance(delivery, DeliveryManager):
-        deliveries = delivery.deliveries
-    elif delivery is not None:
-        deliveries = [delivery]
-    else:
-        return None
+    every delivery declares at least mp3 (see BaseDelivery.PLAYABLE_CODECS),
+    and every format a listener can pick for a device keeps it.
 
+    `formats` is the listener's choice per device (DEVICE_FORMATS above),
+    which replaces what that device says about itself.
+    """
+    deliveries = _deliveries(delivery)
     if not deliveries:
         return None
-    return frozenset.intersection(*(frozenset(d.PLAYABLE_CODECS) for d in deliveries))
+    return frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))
 
 
 def list_target_pairs(

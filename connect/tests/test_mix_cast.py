@@ -617,6 +617,63 @@ def test_a_renderer_joining_a_mix_is_asked_what_it_plays(client, default_session
     assert default_session.state.current_output_format.content_type == "audio/mpeg"
 
 
+def _renderer_listing_everything(self):
+    """#115's receiver: its GetProtocolInfo names AAC among everything else."""
+    self.PLAYABLE_CODECS = DlnaDelivery.PLAYABLE_CODECS
+
+
+@pytest.mark.parametrize(
+    ("picked", "extension"), [("mp3", ".mp3"), ("aac", ".aac"), ("flac", ".flac")]
+)
+def test_a_mix_is_encoded_in_the_format_picked_for_the_device(
+    client, default_session, media, picked, extension
+):
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()) as play,
+    ):
+        _play(
+            client,
+            target_type="dlna",
+            target_name="Receiver",
+            device_formats={"dlna:Receiver": picked},
+        )
+    assert play.await_args.args[0].endswith(extension)
+
+
+def test_a_single_song_reaches_an_mp3_device_at_320(client, default_session, media):
+    """Not at the 192 of the fallback a FLAC source lands on when the device
+    does not play FLAC: the choice is a ceiling at MP3's best."""
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+        patch(
+            "routes.playback.resolve_output_format", new=AsyncMock(return_value=FALLBACK_FORMAT)
+        ) as resolve,
+    ):
+        _play(
+            client,
+            target_type="dlna",
+            target_name="Receiver",
+            transitions=None,
+            device_formats={"dlna:Receiver": "mp3"},
+        )
+    kwargs = resolve.await_args.kwargs
+    assert (kwargs["max_lossy_format"], kwargs["max_lossy_bitrate_kbps"]) == ("mp3", 320)
+    assert kwargs["device_codecs"] == frozenset({"mp3"})
+
+
+def test_a_format_picked_while_casting_is_kept_for_what_starts_next(client, default_session):
+    r = client.post(
+        "/device-formats",
+        json={"device_formats": {"dlna:Receiver": "mp3", "sonos:Kitchen": "auto", "x": "wav"}},
+    )
+    assert r.status_code == 200
+    assert default_session.state.device_formats == {"dlna:Receiver": "mp3"}
+    fmt = mix_cast.mix_output_format(default_session, DlnaDelivery("Receiver"), None)
+    assert fmt.content_type == "audio/mpeg"
+
+
 def _as_async(fn):
     async def method(self):
         fn(self)

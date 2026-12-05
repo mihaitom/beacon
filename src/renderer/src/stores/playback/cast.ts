@@ -9,6 +9,7 @@ import { useConnectStore } from '../connect'
 import { useAutoplayStore } from '../autoplay'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import type { ConnectDeviceRef, ConnectStatus } from '@/services/connect/types'
@@ -373,6 +374,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           force: f,
           castDirectly: useRadioSettingsStore().castDirectly,
           ...this.castQualityPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
         })
         // Superseded by a newer dispatch — another client sharing this
         // connect session, most likely (see startCurrent()'s identical
@@ -418,6 +420,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           ...this.castQualityPayload,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
           fullQueue,
           queueIndex,
           originalQueue,
