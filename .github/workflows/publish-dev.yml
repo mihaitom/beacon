@@ -1,22 +1,26 @@
-name: Publish Docker dev (Manual)
+name: Publish dev build (Manual)
 
-# Builds the Docker image from the current tip of `development` and pushes it
-# to GHCR as `:dev` and under its own version (`1.15.0-dev.3`) - the rolling
-# test image, and a fixed tag to go back to. Manual only. Release images come
-# from publish-docker.yml / _publish-docker.yml and are never touched from
-# here; a release moves `:dev` onto itself, so the dev line is never behind it.
+# Builds the current tip of `development` as a development build: the Docker
+# image, pushed to GHCR as `:dev` and under its own version (`1.15.0-dev.3`) -
+# the rolling test image, and a fixed tag to go back to - and, if asked for,
+# the desktop app for macOS or every platform, for testers who run that
+# instead. Manual only. Release images and apps come from publish-docker.yml /
+# publish.yml and are never touched from here; a release moves `:dev` onto
+# itself, so the dev line is never behind it.
 #
 # The version is worked out by scripts/dev-version.sh from the commits since
 # the last release. Once the image is pushed, the version is tagged on the
 # built commit and published as a GitHub pre-release carrying the
 # changelog's [Unreleased] section - which is what a running dev build
-# checks for newer builds (services/updateCheck.ts). GitHub's "latest"
-# release never is a pre-release, so release builds hear nothing of these.
-# Publishing a release deletes the ones it makes obsolete
-# (prune-dev-releases.yml).
+# checks for newer builds (services/updateCheck.ts). The desktop builds
+# attach their files to that pre-release. GitHub's "latest" release never is
+# a pre-release, so release builds hear nothing of these. Publishing a
+# release deletes the ones it makes obsolete (prune-dev-releases.yml).
 #
 # Builds amd64 and arm64, like the release image, so a device pulling `:dev`
-# gets a working image whichever architecture it is.
+# gets a working image whichever architecture it is. The desktop app is off
+# by default: a macOS leg is the slowest and costliest runner there is, and
+# most dev builds are only ever pulled as an image.
 
 on:
     workflow_dispatch:
@@ -26,11 +30,16 @@ on:
                 type: choice
                 options: [auto, patch, minor, major]
                 default: auto
+            desktop:
+                description: Desktop app to build as well
+                type: choice
+                options: [none, macos, all]
+                default: none
 
 # One at a time: two runs side by side would hand out the same number, and
 # whichever pushed `:dev` last would win.
 concurrency:
-    group: publish-docker-dev
+    group: publish-dev
     cancel-in-progress: false
 
 env:
@@ -44,9 +53,10 @@ jobs:
         outputs:
             version: ${{ steps.version.outputs.value }}
             sha: ${{ steps.version.outputs.sha }}
+            desktop: ${{ steps.desktop.outputs.matrix }}
         steps:
-            # Whatever branch the dispatch was started from, the dev image is
-            # always built from `development`. Full history and tags: the
+            # Whatever branch the dispatch was started from, a dev build is
+            # always made from `development`. Full history and tags: the
             # version comes from both.
             - name: Checkout development
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +71,20 @@ jobs:
                   echo "value=$version" >> "$GITHUB_OUTPUT"
                   echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
                   echo "Building $version from $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            # The same legs as publish-electron-all-platforms.yml, with
+            # `package` (build, don't publish) in place of each `publish:*`:
+            # the files are uploaded to the pre-release by
+            # _publish-electron.yml itself.
+            - name: Pick the desktop platforms
+              id: desktop
+              run: |
+                  mac='{"os": "macos-26", "script": "package", "node_options": "--max-old-space-size=4096"}'
+                  case "${{ inputs.desktop }}" in
+                      macos) legs="[$mac]" ;;
+                      all) legs='[{"os": "windows-latest", "script": "package"}, '"$mac"', {"os": "ubuntu-latest", "script": "package"}, {"os": "ubuntu-24.04-arm", "script": "package", "arm64_build_tools": true}]' ;;
+                      *) legs='[]' ;;
+                  esac
+                  echo "matrix=$legs" >> "$GITHUB_OUTPUT"
 
     publish-docker-dev:
         needs: version
@@ -96,9 +120,24 @@ jobs:
                       echo "Development build from \`${SHA:0:7}\`, not a release."
                       echo
                       echo "\`docker pull ghcr.io/${{ github.repository }}:$VERSION\` (also \`:dev\` until the next one)"
+                      if [ "${{ inputs.desktop }}" != none ]; then
+                          echo
+                          echo "The desktop app is attached below for $( [ "${{ inputs.desktop }}" = macos ] && echo macOS || echo every platform ); it may take a while after this release appears."
+                      fi
                       echo
                       awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
                   } > notes.md
                   gh release create "v$VERSION" --repo "${{ github.repository }}" \
                       --target "$SHA" --title "$VERSION" --notes-file notes.md \
                       --prerelease --latest=false
+
+    publish-desktop-dev:
+        needs: [version, pre-release]
+        if: inputs.desktop != 'none'
+        permissions:
+            contents: write
+        uses: ./.github/workflows/_publish-electron.yml
+        with:
+            matrix: ${{ needs.version.outputs.desktop }}
+            ref: ${{ needs.version.outputs.sha }}
+            version: ${{ needs.version.outputs.version }}
