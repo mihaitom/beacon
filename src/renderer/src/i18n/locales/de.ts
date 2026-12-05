@@ -1230,6 +1230,14 @@ export default {
     updateTitleDev: 'Ein neuer Entwicklungs-Build ist da',
     updateWeb: 'Aktualisiere den Beacon-Server, um sie zu bekommen.',
     updateWebDev: 'Hol dir das Dev-Image neu, um ihn zu bekommen.',
+    updateChannel: 'Updates',
+    updateChannelRelease: 'Veröffentlichte Versionen',
+    updateChannelDev: 'Entwicklungsversionen',
+    updateChannelReleaseHint: 'Nur fertige Versionen werden heruntergeladen und installiert.',
+    updateChannelDevHint:
+      'Entwicklungsversionen bringen Korrekturen und Neues schon vor einer Veröffentlichung, zum Ausprobieren. Sie können Fehler haben, die eine fertige Version nicht hätte.',
+    updateChannelReleaseFromDev:
+      'Diese Kopie ist eine Entwicklungsversion. Sie bleibt dabei, bis die nächste Version veröffentlicht ist, und aktualisiert sich dann darauf.',
     updateDownloading:
       'Version {version} wird im Hintergrund heruntergeladen und beim nächsten Neustart automatisch installiert.',
     // The dot on the settings button, for screen readers.

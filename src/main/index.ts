@@ -583,21 +583,34 @@ function readConnectDefaults(): { connectToken: string; connectUrl: string } {
 
 ipcMain.handle('app-config:get-connect-defaults', () => readConnectDefaults())
 
-// Checks GitHub Releases for this repo (see electron-builder.yml's `publish`
-// block, which is what electron-updater reads by default) and, if a newer
-// version is found, downloads it in the background and shows electron's
-// native "restart to update" prompt — no custom UI needed on beacon's side.
-// A no-op outside a packaged build (electron-updater looks for
-// app-update.yml, which only exists in a real electron-builder output) and
-// opt-out-able via DISABLE_AUTO_UPDATES for self-hosters who don't want the
-// app phoning out to GitHub at all.
-function checkForUpdates(): void {
+// Downloads the release the renderer found newest on the chosen update
+// channel (services/updateCheck.ts) and installs it on the next quit, with
+// electron's native "restart to update" prompt. Asked for by the renderer
+// rather than checked here on its own: the channel can include development
+// builds, and electron-updater's own GitHub lookup never moves a development
+// build on to the release that ends its line. A no-op outside a packaged
+// build (electron-updater looks for app-update.yml, which only exists in a
+// real electron-builder output) and opt-out-able via DISABLE_AUTO_UPDATES.
+//
+// The tag is checked before it becomes part of a URL: only a version tag of
+// this repo's own releases (electron-builder.yml's `publish` block).
+const RELEASE_TAG = /^v\d+\.\d+\.\d+(-dev\.\d+)?$/
+const RELEASE_DOWNLOADS = 'https://github.com/mihaitom/beacon/releases/download'
+let updateTag: string | null = null
+
+ipcMain.handle('updater:download', async (_event, tag: unknown): Promise<void> => {
   if (!app.isPackaged || process.env['DISABLE_AUTO_UPDATES']) return
+  if (typeof tag !== 'string' || !RELEASE_TAG.test(tag) || tag === updateTag) return
+  updateTag = tag
   autoUpdater.autoInstallOnAppQuit = true
-  autoUpdater.checkForUpdatesAndNotify().catch((error) => {
-    console.error('[updater] Check for updates failed:', error)
-  })
-}
+  autoUpdater.setFeedURL({ provider: 'generic', url: `${RELEASE_DOWNLOADS}/${tag}` })
+  try {
+    await autoUpdater.checkForUpdatesAndNotify()
+  } catch (error) {
+    updateTag = null
+    console.error('[updater] Update to', tag, 'failed:', error)
+  }
+})
 
 app.on('second-instance', () => {
   const window = BrowserWindow.getAllWindows()[0]
@@ -621,7 +634,6 @@ app.whenReady().then(async () => {
     await waitForConnectReady(packagedConnectPort)
   }
   createWindow()
-  checkForUpdates()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

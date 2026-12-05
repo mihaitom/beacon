@@ -1216,6 +1216,14 @@ export default {
     updateTitleDev: 'A new development build is out',
     updateWeb: 'Update the Beacon server to get it.',
     updateWebDev: 'Pull the dev image again to get it.',
+    updateChannel: 'Updates',
+    updateChannelRelease: 'Releases',
+    updateChannelDev: 'Development builds',
+    updateChannelReleaseHint: 'Only finished releases are downloaded and installed.',
+    updateChannelDevHint:
+      'Development builds bring fixes and features before a release, to try them out. They can have problems a release would not.',
+    updateChannelReleaseFromDev:
+      'This copy is a development build. It stays on it until the next release is out, and then updates to that.',
     updateDownloading:
       'Version {version} is downloading in the background and will install automatically the next time you restart Beacon.',
     updateBadge: 'Update available',

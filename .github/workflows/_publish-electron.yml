@@ -184,9 +184,9 @@ jobs:
                       pnpm run ${{ matrix.script }}
                   on_retry_command: pnpm cache delete
 
-            # The update files (latest*.yml) go along: a development build
-            # updates itself from the newest pre-release, while a release
-            # build only ever reads the latest release and never sees them.
+            # The update files (latest*.yml) go along: the desktop app reads
+            # them from whichever release it updates to, and only a copy on
+            # the development channel ever picks a pre-release.
             - name: Upload to the development pre-release
               if: inputs.version != ''
               shell: bash

@@ -1235,6 +1235,14 @@ export default {
     updateTitleDev: 'Hay una nueva compilación de desarrollo',
     updateWeb: 'Actualiza el servidor de Beacon para obtenerla.',
     updateWebDev: 'Vuelve a descargar la imagen dev para obtenerla.',
+    updateChannel: 'Actualizaciones',
+    updateChannelRelease: 'Versiones publicadas',
+    updateChannelDev: 'Versiones de desarrollo',
+    updateChannelReleaseHint: 'Solo se descargan e instalan versiones terminadas.',
+    updateChannelDevHint:
+      'Las versiones de desarrollo traen correcciones y novedades antes de una publicación, para probarlas. Pueden tener problemas que una versión publicada no tendría.',
+    updateChannelReleaseFromDev:
+      'Esta copia es una versión de desarrollo. Se queda en ella hasta que salga la próxima versión y luego se actualiza a esa.',
     updateDownloading:
       'La versión {version} se está descargando en segundo plano y se instalará automáticamente la próxima vez que reinicies Beacon.',
     updateBadge: 'Actualización disponible',

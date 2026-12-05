@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - A server with several music libraries gets a library picker at the top of the sidebar and of the phone's Library: browsing, Home, favourites, the collection on the Stats page, Song and Artist Radio and Autoplay then stay within the libraries you pick, and the choice follows your account. The Remote can switch them too, party guests get their own choice in the party menu, and with all libraries shown an album says which library it is in, and an administrator can scan a single library from Settings. Works on Navidrome, Jellyfin and Plex (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#108](https://github.com/mihaitom/beacon/issues/108))
 - An artist's albums can be sorted by title, date added, rating, number of songs or length as well as by year, on the desktop and on the phone, and the choice is kept for every artist (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#113](https://github.com/mihaitom/beacon/issues/113))
+- The desktop app can take development builds as updates: Settings > About Beacon has a choice between releases and development builds, to try fixes before they are released. A development build on the releases setting moves on to the next release by itself
 
 ### Changed
 

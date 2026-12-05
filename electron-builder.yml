@@ -118,9 +118,9 @@ linux:
     # of falling back to a generic/mismatched one.
     syncDesktopName: true
 
-# Auto-updates (see src/main/index.ts's checkForUpdates()) target this
-# repo's own GitHub releases — electron-updater reads this at runtime via
-# the app-update.yml electron-builder bakes into the packaged app.
+# Where the release workflows publish. The app's own updates are fetched
+# from the same releases, by tag (see src/main/index.ts's updater:download),
+# so the repo is named there as well.
 publish:
     provider: github
     owner: mihaitom
