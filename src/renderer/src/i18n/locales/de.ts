@@ -1238,8 +1238,7 @@ export default {
       'Entwicklungsversionen bringen Korrekturen und Neues schon vor einer Veröffentlichung, zum Ausprobieren. Sie können Fehler haben, die eine fertige Version nicht hätte. Zurück zu fertigen Versionen geht es erst mit der nächsten Veröffentlichung, nicht auf eine ältere.',
     updateChannelReleaseFromDev:
       'Diese Kopie ist eine Entwicklungsversion. Sie bleibt dabei, bis die nächste Version veröffentlicht ist, und aktualisiert sich dann darauf. Auf die ältere fertige Version geht sie nicht zurück, die müsstest du selbst installieren.',
-    updateDownloading:
-      'Version {version} wird im Hintergrund heruntergeladen und beim nächsten Neustart automatisch installiert.',
+    updateDownloading: 'Wird im Hintergrund geladen und beim nächsten Neustart installiert.',
     // The dot on the settings button, for screen readers.
     updateBadge: 'Update verfügbar',
     updateAvailableLink: 'Auf GitHub ansehen',

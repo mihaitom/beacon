@@ -1235,8 +1235,7 @@ export default {
       'Le versioni di sviluppo portano correzioni e novità prima di una pubblicazione, per provarle. Possono avere problemi che una versione pubblicata non avrebbe. Il ritorno alle versioni pubblicate avviene solo con la prossima, non con una precedente.',
     updateChannelReleaseFromDev:
       'Questa copia è una versione di sviluppo. Resta così finché non esce la prossima versione, poi si aggiorna a quella. Non torna alla versione pubblicata precedente: quella andrebbe installata a mano.',
-    updateDownloading:
-      'La versione {version} si sta scaricando in background e verrà installata automaticamente al prossimo riavvio di Beacon.',
+    updateDownloading: 'Si scarica in background e si installa al prossimo riavvio di Beacon.',
     updateBadge: 'Aggiornamento disponibile',
     updateAvailableLink: 'Vedi su GitHub',
   },

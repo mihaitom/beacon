@@ -1224,8 +1224,7 @@ export default {
       'Development builds bring fixes and features before a release, to try them out. They can have problems a release would not. Going back to releases only happens with the next release, not to an older one.',
     updateChannelReleaseFromDev:
       'This copy is a development build. It stays on it until the next release is out, and then updates to that. It does not go back to the older release: that would have to be installed by hand.',
-    updateDownloading:
-      'Version {version} is downloading in the background and will install automatically the next time you restart Beacon.',
+    updateDownloading: 'Downloading in the background, installs when you next restart Beacon.',
     updateBadge: 'Update available',
     updateAvailableLink: 'View on GitHub',
   },

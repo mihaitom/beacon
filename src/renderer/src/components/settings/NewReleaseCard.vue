@@ -1,32 +1,30 @@
 <template>
+  <!-- A plain panel with one line of accent, the new version: it sits above
+   - every tab for as long as the update is out, so it has to stay calm. -->
   <div v-if="updateStore.available" class="beacon-panel new-release">
-    <div class="new-release__badge">
-      <v-icon icon="mdi-creation" size="20" />
-    </div>
+    <v-icon icon="mdi-arrow-up-circle-outline" size="22" class="new-release__icon" />
     <div class="new-release__body">
       <div class="new-release__title">{{ title }}</div>
-      <div class="new-release__versions">
-        <span>v{{ appVersion }}</span>
-        <v-icon icon="mdi-arrow-right" size="14" />
-        <span class="new-release__new">v{{ updateStore.latestVersion }}</span>
-      </div>
-      <p class="setting__hint">{{ message }}</p>
-      <div class="new-release__actions">
-        <v-btn color="primary" variant="tonal" rounded="pill" @click="showNotes">
-          {{ $t('settings.whatsNew') }}
-        </v-btn>
-        <v-btn
-          v-if="updateStore.releaseUrl"
-          :href="updateStore.releaseUrl"
-          target="_blank"
-          rel="noopener"
-          variant="text"
-          rounded="pill"
-          append-icon="mdi-open-in-new"
-        >
-          {{ $t('settings.updateAvailableLink') }}
-        </v-btn>
-      </div>
+      <p class="setting__hint">
+        v{{ appVersion }} → <span class="new-release__new">v{{ updateStore.latestVersion }}</span> ·
+        {{ message }}
+      </p>
+    </div>
+    <div class="new-release__actions">
+      <v-btn variant="text" rounded="pill" @click="showNotes">
+        {{ $t('settings.whatsNew') }}
+      </v-btn>
+      <v-btn
+        v-if="updateStore.releaseUrl"
+        :href="updateStore.releaseUrl"
+        target="_blank"
+        rel="noopener"
+        variant="text"
+        rounded="pill"
+        append-icon="mdi-open-in-new"
+      >
+        {{ $t('settings.updateAvailableLink') }}
+      </v-btn>
     </div>
   </div>
 </template>
@@ -63,7 +61,7 @@ export default {
     // web build is updated where it runs, by whoever runs it.
     message(): string {
       if (window.api) {
-        return this.$t('settings.updateDownloading', { version: this.updateStore.latestVersion })
+        return this.$t('settings.updateDownloading')
       }
       return this.$t(this.isDevBuild ? 'settings.updateWebDev' : 'settings.updateWeb')
     },
@@ -91,54 +89,37 @@ export default {
 <style scoped>
 .new-release {
   display: flex;
-  gap: 14px;
-  background:
-    radial-gradient(120% 160% at 0% 0%, rgba(var(--v-theme-primary), 0.14), transparent 55%),
-    rgb(var(--v-theme-surface));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
 }
 
-/* The same tile as the reload card (UpdateNotice.vue), so both read as one
- * family of "something new". */
-.new-release__badge {
+.new-release__icon {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
   color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.16);
 }
 
 .new-release__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 280px;
   min-width: 0;
 }
 
 .new-release__title {
   font-weight: 600;
-  font-size: 1.05rem;
 }
 
-.new-release__versions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.new-release__body .setting__hint {
+  margin: 2px 0 0;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 
 .new-release__new {
   color: rgb(var(--v-theme-primary));
-  font-weight: 600;
 }
 
 .new-release__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 4px;
 }
 </style>

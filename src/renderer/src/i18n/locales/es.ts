@@ -1243,8 +1243,7 @@ export default {
       'Las versiones de desarrollo traen correcciones y novedades antes de una publicación, para probarlas. Pueden tener problemas que una versión publicada no tendría. La vuelta a las versiones publicadas solo llega con la próxima, no con una anterior.',
     updateChannelReleaseFromDev:
       'Esta copia es una versión de desarrollo. Se queda en ella hasta que salga la próxima versión y luego se actualiza a esa. No vuelve a la versión publicada anterior: esa habría que instalarla a mano.',
-    updateDownloading:
-      'La versión {version} se está descargando en segundo plano y se instalará automáticamente la próxima vez que reinicies Beacon.',
+    updateDownloading: 'Se descarga en segundo plano y se instala al reiniciar Beacon.',
     updateBadge: 'Actualización disponible',
     updateAvailableLink: 'Ver en GitHub',
   },

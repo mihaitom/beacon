@@ -1243,7 +1243,7 @@ export default {
     updateChannelReleaseFromDev:
       'Cette copie est une version de développement. Elle y reste jusqu’à la sortie de la prochaine version, puis se met à jour vers celle-ci. Elle ne revient pas à la version publiée précédente : celle-ci serait à installer à la main.',
     updateDownloading:
-      "La version {version} est en cours de téléchargement en arrière-plan et s'installera automatiquement au prochain redémarrage de Beacon.",
+      'Téléchargement en arrière-plan, installation au prochain redémarrage de Beacon.',
     updateBadge: 'Mise à jour disponible',
     updateAvailableLink: 'Voir sur GitHub',
   },
