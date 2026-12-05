@@ -43,7 +43,7 @@ Some speakers - DLNA receivers above all - say they play a format and then stay 
 - A track in a ticked format is sent as it is.
 - Anything else is converted to the best ticked format: FLAC first (lossless, nothing is lost a second time), then AAC at 256 kbps, then MP3 at 320 kbps.
 - With FLAC ticked, gapless and crossfade go out lossless too - only tick it if the speaker plays them.
-- MP3 is always included, since it plays everywhere. Nothing ticked is automatic: the speaker's own word counts.
+- MP3 is always included, since it plays everywhere. Nothing ticked is automatic: the speaker's own word counts, so a speaker that stays silent on a format it claims stays silent on it until you tick its formats - Beacon cannot hear that nothing comes out.
 
 A receiver that plays FLAC and MP3 but stays silent on AAC gets FLAC and MP3 ticked: its FLAC and MP3 files go out as they are, and AAC files arrive as FLAC. A change takes effect from the next song.
 

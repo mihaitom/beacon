@@ -400,10 +400,9 @@ function losslessRescue(): LocalStreamQuality {
  * MP3 to "MP3 320" would re-encode it — losing quality — and produce a
  * *larger* file than the original, achieving the opposite of everything
  * the setting is for. A source that already fits is fetched untouched, and
- * the stream-info panel then correctly reports no conversion. Same rule
- * connect applies to casting (see _exceeds_quality_ceiling() in
- * core/streamer.py); this is the local half of it, decided here because
- * only the client knows which URL it is about to put in an `<audio>` tag.
+ * the stream-info panel then correctly reports no conversion. Decided here
+ * because only the client knows which URL it is about to put in an
+ * `<audio>` tag.
  *
  * Judged on the media server's own metadata rather than a probe, since
  * this has to be answered synchronously while starting a track. That is
