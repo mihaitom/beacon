@@ -12,14 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Settings > Casting can tick which formats each speaker plays reliably: only those are sent as they are, everything else is converted to the best of them, FLAC first. For a speaker that claims a format and then stays silent, and for DLNA receivers that handle FLAC, which then get gapless and crossfade lossless too. The choice follows your account (suggested by [@strangerinusall](https://github.com/strangerinusall), [#115](https://github.com/mihaitom/beacon/issues/115))
 - An artist's albums can be sorted by title, date added, rating, number of songs or length as well as by year, on the desktop and on the phone, and the choice is kept for every artist (suggested by [@CaptainStormfield](https://github.com/CaptainStormfield), [#113](https://github.com/mihaitom/beacon/issues/113))
 - An artist's page has a Preview button that plays the artist's top tracks from Deezer, 30 seconds each, like the cards of similar artists on Home already do. On the phone it sits in the page's header
+- Turning the phone on its side opens Now Playing full screen from any page while something is playing, for a phone in a car mount, and turning it upright again goes back to the page you were on
 - The desktop app can take development builds as updates: Settings > System has a choice between releases and development builds, to try fixes before they are released. A development build on the releases setting moves on to the next release by itself
 
 ### Changed
 
-- Turning the phone on its side now opens Now Playing full screen from any page while something is playing, and turning it upright again goes back to the page you were on
 - A newer Beacon version now shows as a card at the top of Settings, on every tab, with the version it brings and a button straight to its release notes, instead of a small line under About Beacon that the dot on the Settings button did not always lead to
 - The stream info lists every reason a track is being converted instead of only the first, so switching off the equalizer no longer leaves you wondering why the conversion carries on, and it also says when the formats ticked for a speaker are why it gets a lossy stream. Hovering or tapping a reason explains it
-- The waveform changes shape smoothly when the next song starts instead of being drawn anew, and its playhead glides back to the start rather than jumping
+- The waveform changes shape smoothly when the next song starts instead of being drawn anew, and its playhead glides back to the start rather than jumping, in the app and on the Remote
 - The links to an artist on Spotify, Apple Music, TIDAL, YouTube, Deezer, Discogs and MusicBrainz sit in one "Open in" menu instead of a row of icons: on the artist page, and behind the name of each suggested artist on Home
 
 ### Removed
@@ -31,10 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - DLNA receivers that do not list AAC among their formats are no longer sent AAC, which kept them silent with transitions on: Beacon asks each DLNA device which formats it plays and sends it one of those
 - Beacon added to the iPhone home screen no longer asks you to log in again every few hours: it opened on the login screen whenever iOS had closed it in the background, even though the login was still saved (reported by [@strangerinusall](https://github.com/strangerinusall), [#115](https://github.com/mihaitom/beacon/issues/115))
 - Party mode works when Beacon is opened over plain http on a local address, as a Docker install usually is: starting a party no longer asks whether the backend is reachable, and guests can join instead of being turned away; uploading your own Milkdrop presets works there too (reported by [@begg-i](https://github.com/begg-i), [#114](https://github.com/mihaitom/beacon/issues/114))
+- Plex servers with more than one music library show all of them, not only the first
 - The playhead on the waveform no longer stays at the start while a song plays and its time counts up: it got stuck when playback began before the song's length was known
 - The Milkdrop menu opens in fullscreen Now Playing too, in the app and for party guests, instead of the button doing nothing there
 - When Last.fm turns a request down because the API key has no Last.fm Pro, the playlist builder and the Stats import now say so in your language, instead of showing a technical error that included the key. An import that started by itself reports a failure too, instead of only turning its button red
-- Plex servers with more than one music library show all of them, not only the first
 - The phone Remote's tabs show what they had at once when you come back to them, instead of loading again first
 - On Jellyfin, the A-Z letters in the album and artist lists follow each name's sort name, so "The Beatles" is filed under B as on Navidrome
 
