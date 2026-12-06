@@ -1916,6 +1916,7 @@ export default {
     importFetch: 'Fetch',
     importPickZip: 'Choose ZIP',
     importNotFound: "{source} doesn't know this profile, or it is private.",
+    importFailedTitle: 'Import failed',
     importFailed: "{source} couldn't be reached.",
     exportOpen: 'Request it on ListenBrainz',
     exportWrong: "That wasn't a ListenBrainz export. Use the ZIP file from the export page.",

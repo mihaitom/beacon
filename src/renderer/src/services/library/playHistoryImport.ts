@@ -40,3 +40,21 @@ export function importAction(
   if (status !== 'none') return 'nothing'
   return options.length === 1 ? 'start' : 'choose'
 }
+
+export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
+  lastfm: 'Last.fm',
+  listenbrainz: 'ListenBrainz',
+}
+
+/** What to tell the listener about a failed import, as a translation key
+ * and its parameters; null while nothing has failed. */
+export function importFailure(
+  status: PlayHistoryImportStatus | null,
+): { key: string; params: { source: string } } | null {
+  if (status?.status !== 'failed') return null
+  const params = { source: status.source ? IMPORT_SOURCE_NAMES[status.source] : '' }
+  if (status.error === 'not_an_export') return { key: 'stats.exportWrong', params }
+  if (status.error === 'pro_required') return { key: 'lastfm.proRequired', params }
+  if (status.error === 'not_found') return { key: 'stats.importNotFound', params }
+  return { key: 'stats.importFailed', params }
+}

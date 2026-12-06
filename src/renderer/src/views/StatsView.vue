@@ -129,6 +129,7 @@ import { dayBounds, streaks } from '@/services/library/listeningYear'
 import { STACK_COVERS } from '@/services/library/stackCovers'
 import {
   importAction,
+  importFailure,
   importOptions,
   type ImportOption,
 } from '@/services/library/playHistoryImport'
@@ -160,6 +161,7 @@ import {
   type PlayHistoryTop,
 } from '@/services/connect/playHistory'
 import { pollingAllowed } from '@/services/connect/pollGate'
+import { emitter } from '@/emitter'
 import type { Album, Artist, Song } from '@/types/library'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
@@ -903,7 +905,19 @@ export default {
         }
         if (this.importStatus.status === 'running') this.pollImport()
         else void this.loadOwn()
+        this.reportFailure()
       }, IMPORT_POLL_MS)
+    },
+    /** An import often starts by itself, with its dialog closed: without
+     * this, a failure would only turn the button red. */
+    reportFailure(): void {
+      const failure = importFailure(this.importStatus)
+      if (!failure) return
+      emitter.emit('toast', {
+        level: 'error',
+        title: this.$t('stats.importFailedTitle'),
+        message: this.$t(failure.key, failure.params),
+      })
     },
     /** All four rankings from one set of log counts. */
     logCharts(top: PlayHistoryCharts['top'] | undefined): Record<ChartKind, ChartItem[]> {

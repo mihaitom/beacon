@@ -1932,6 +1932,7 @@ export default {
     importFetch: 'Holen',
     importPickZip: 'ZIP wählen',
     importNotFound: '{source} kennt dieses Profil nicht, oder es ist privat.',
+    importFailedTitle: 'Import fehlgeschlagen',
     importFailed: '{source} war gerade nicht erreichbar.',
     exportOpen: 'Bei ListenBrainz anfordern',
     exportWrong: 'Das war kein ListenBrainz-Export. Nimm die ZIP-Datei von der Export-Seite.',

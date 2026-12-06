@@ -1940,6 +1940,7 @@ export default {
     importFetch: 'Traer',
     importPickZip: 'Elegir ZIP',
     importNotFound: '{source} no conoce este perfil, o es privado.',
+    importFailedTitle: 'La importación falló',
     importFailed: '{source} no estaba disponible.',
     exportOpen: 'Pedirla en ListenBrainz',
     exportWrong:

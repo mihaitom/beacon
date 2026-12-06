@@ -1941,6 +1941,7 @@ export default {
     importFetch: 'Récupérer',
     importPickZip: 'Choisir le ZIP',
     importNotFound: '{source} ne connaît pas ce profil, ou il est privé.',
+    importFailedTitle: "Échec de l'importation",
     importFailed: "{source} n'était pas joignable.",
     exportOpen: 'Le demander sur ListenBrainz',
     exportWrong:

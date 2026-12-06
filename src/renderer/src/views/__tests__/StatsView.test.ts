@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { usePlaybackStore } from '@/stores/playback'
+import { emitter } from '@/emitter'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import StatsView from '../StatsView.vue'
 
@@ -1173,6 +1174,39 @@ describe('StatsView import', () => {
 
     expect(playHistory.startImport).not.toHaveBeenCalled()
     expect(offered(wrapper)).toEqual([])
+  })
+
+  it('says so when an import it started by itself fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const toasts: unknown[] = []
+    const listen = (toast: unknown): void => void toasts.push(toast)
+    emitter.on('toast', listen)
+    useListenbrainzStore().username = ''
+    useLastfmStore().username = 'me-fm'
+    vi.spyOn(useLastfmStore(), 'checkConfigured').mockResolvedValue(true)
+    vi.mocked(playHistory.getImportStatus).mockResolvedValueOnce({ status: 'none' })
+    vi.mocked(playHistory.startImport).mockResolvedValue({
+      status: 'running',
+      source: 'lastfm',
+      fetched: 0,
+    })
+    mountView([])
+    await flushPromises()
+    expect(toasts).toEqual([])
+
+    vi.mocked(playHistory.getImportStatus).mockResolvedValue({
+      status: 'failed',
+      source: 'lastfm',
+      error: 'pro_required',
+    })
+    vi.advanceTimersByTime(2100)
+    await flushPromises()
+
+    emitter.off('toast', listen)
+    vi.useRealTimers()
+    expect(toasts).toEqual([
+      expect.objectContaining({ level: 'error', message: i18n.global.t('lastfm.proRequired') }),
+    ])
   })
 
   it('does not ask a failed profile again on its own', async () => {

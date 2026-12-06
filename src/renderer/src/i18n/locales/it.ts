@@ -1930,6 +1930,7 @@ export default {
     importFetch: 'Recupera',
     importPickZip: 'Scegli ZIP',
     importNotFound: '{source} non conosce questo profilo, oppure è privato.',
+    importFailedTitle: 'Importazione non riuscita',
     importFailed: '{source} non era raggiungibile.',
     exportOpen: 'Richiedila su ListenBrainz',
     exportWrong:
