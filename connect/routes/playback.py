@@ -238,6 +238,31 @@ async def retry_radio_via_proxy(session: SessionState, target) -> bool:
     return True
 
 
+async def _restart_radio_relay(session: SessionState) -> None:
+    """The relay /pause ended, started again for /resume.
+
+    Only a relayed station: one cast straight to the device never had a
+    relay. A device that paused on its own still has its relay, which
+    start_radio_relay() leaves alone. The format is what /play-url chose for
+    the same devices. A relay that cannot reach the station is left to retry on
+    its own rather than sending the device to the station directly - it was
+    playing a moment ago, so this is most likely brief trouble."""
+    st = session.state
+    info = st.radio_info
+    if info is None or not info.get("relayed"):
+        return
+    relay = await session.start_radio_relay(
+        info["url"],
+        info.get("content_type") or content_type_from_extension(info["url"]),
+        preferred_format=relay_format_for_target(
+            None, playable_codecs(st.active_delivery, st.device_formats)
+        ),
+    )
+    if relay.connected:
+        info["content_type"] = relay.source_content_type
+        info["device_content_type"] = relay.device_content_type
+
+
 def _current_reconnect_args(
     session: SessionState,
 ) -> tuple[str, str, str, str | None, float | None, str, str]:
@@ -1053,16 +1078,9 @@ async def play_url(
                 session, relayed, dispatch_content_type
             )
         st.is_streaming = True
-        if relayed:
-            # Superseded by the relay's own ICY parsing (same fetch, same
-            # _set_radio_title callback) — stop whatever independent watch
-            # might already be running for this session. That is the
-            # ordinary way of it: somebody listening on this device (which
-            # starts one, see stores/playback.ts's startLocalRadio) sends
-            # the station to a speaker. Left running, it would be exactly
-            # the second connection per station this mode exists to avoid.
-            session.stop_radio_metadata_watch()
-        else:
+        # A relayed station's own watch was already stopped by
+        # start_radio_relay(), which reads the same titles.
+        if not relayed:
             # See core/icy_metadata.py's own docstring - a cast radio play is
             # the one radio path that already reaches this backend on its own,
             # so its "now playing" watch starts right here rather than needing
@@ -1122,6 +1140,12 @@ async def pause_session(session: SessionState, who: str):
         st.clock.pause(elapsed)
         if st.mix is not None:
             st.mix.freeze()
+        if st.radio_info is not None:
+            # Radio is live, so there is nothing to hold on to, and a relay
+            # left running fetches the station for as long as the app sits
+            # paused. Not left to the relay's orphan cleanup, which declines
+            # while paused. radio_info stays, so /resume knows what to restart.
+            await session.stop_radio_relay()
         logger.info(f"[pause] ⏸ {elapsed:.1f}s into track [{who[:80]}]")
         await session.event_bus.broadcast(build_status_dict(session))
         return {"paused": True}
@@ -1155,6 +1179,9 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
         logger.info(f"[resume] ▶ Seeking to {st.clock.resume_offset:.1f}s")
 
         if st.active_delivery:
+            # Before _current_reconnect_args(), which reads what the relay
+            # announced.
+            await _restart_radio_relay(session)
             # Force a fresh /stream connection so FFmpeg applies the seek offset
             # (radio reconnects to its own URL instead — see _current_reconnect_args).
             # Captured once, not called again below for

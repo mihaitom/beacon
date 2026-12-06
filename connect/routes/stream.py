@@ -714,6 +714,14 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
         return StreamingResponse(
             iter([b""]), media_type=FALLBACK_FORMAT.content_type, status_code=204
         )
+    if radio_info.get("relayed") and session.radio_relay is None and session.state.clock.is_paused:
+        # /pause ended the relay. Falling through would fetch the station
+        # afresh for a device reconnecting while paused; /resume
+        # re-dispatches it once the relay is back.
+        logger.info("[stream] Radio is paused — returning 204")
+        return StreamingResponse(
+            iter([b""]), media_type=FALLBACK_FORMAT.content_type, status_code=204
+        )
 
     wants_icy = request.headers.get("icy-metadata") == "1"
     headers = {"icy-metaint": str(DEVICE_METAINT)} if wants_icy else {}

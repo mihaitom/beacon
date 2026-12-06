@@ -3,9 +3,9 @@
 One instance per session, owned by core/session.py (SessionState.radio_relay),
 started when radio casting begins (routes/playback.py's /play-url, unless
 the listener opted into PlayUrlRequest.cast_directly — see that field's own
-comment) and stopped on station change, /stop, session reap, or — when the
-listening stopped somewhere this backend cannot see, at the speaker
-itself — by _watch_for_orphan() below.
+comment) and stopped on pause, station change, /stop, session reap, or —
+when the listening stopped somewhere this backend cannot see, at the
+speaker itself — by _watch_for_orphan() below.
 
 Exists so that casting a station costs exactly one fetch of it, instead of
 the up to three independent connections "direct to device" means today: the
@@ -628,8 +628,9 @@ class RadioRelay:
 
         The callback answers whether it actually ended this: a session that
         is merely *paused* has an entirely expected reason for nothing being
-        connected (a cast device that stops its transport on pause closes
-        its connection here too), and says so by declining. The same
+        connected (/pause ends the relay itself, so this is a device that
+        paused on its own and is expected back on /resume), and says so by
+        declining. The same
         question routes/stream.py's _mark_disconnected_if_not_reconnected()
         asks of clock.is_paused before concluding a track's device is
         gone."""

@@ -136,6 +136,25 @@ describe('the store wiring the audio engine', () => {
     expect(playback.isPlaying).toBe(false)
   })
 
+  it('stops a station the browser paused on its own, so nothing goes on fetching it', () => {
+    const playback = usePlaybackStore()
+    playback.init()
+    playback.radioStation = {
+      id: 'r1',
+      name: 'Chill FM',
+      streamUrl: 'https://stream.example/chill',
+      homePageUrl: null,
+    }
+    playback.isPlaying = true
+    vi.mocked(radioMetadata.stopRadioMetadataWatch).mockClear()
+
+    engine.onExternalPause?.()
+
+    expect(engine.stop).toHaveBeenCalled()
+    expect(radioMetadata.stopRadioMetadataWatch).toHaveBeenCalledOnce()
+    expect(playback.isPlaying).toBe(false)
+  })
+
   it('leaves a cast alone when the local element is paused underneath it', () => {
     const playback = usePlaybackStore()
     playback.init()

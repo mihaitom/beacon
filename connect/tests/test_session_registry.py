@@ -770,3 +770,58 @@ def test_status_carries_the_event_loop_s_recent_stall():
         info = build_status_dict(SessionState("s"))["stream_info"]
 
     assert info["loop_lag"] == 1.5
+
+
+def test_starting_a_relay_stops_a_running_metadata_watch():
+    """Switching "play straight from the station" off mid-station left the
+    title-only watch connected next to the relay, which reads the same
+    titles - and the watch reconnects on its own, forever. The relay's first
+    title has to survive the hand-over."""
+    from unittest.mock import patch
+
+    from core.session import SessionState
+
+    class TitledRelay:
+        def __init__(self, url, _content_type, on_title_change, *_args, **_kwargs):
+            self.url = url
+            self._on_title_change = on_title_change
+
+        async def start(self):
+            self._on_title_change("New Artist - New Track")
+
+        async def stop(self):
+            pass
+
+    async def run():
+        session = SessionState("s")
+        with patch("core.session.icy_metadata.watch", new=_hang_forever):
+            session.start_radio_metadata_watch("http://station/a")
+            task = session._radio_metadata_task
+            with patch("core.session.RadioRelay", TitledRelay):
+                await session.start_radio_relay("http://station/a", "audio/mpeg")
+
+            assert session._radio_metadata_task is None
+            assert task.cancelled() or task.cancelling()
+            assert session.radio_title == "New Artist - New Track"
+
+    asyncio.run(run())
+
+
+def test_reusing_a_running_relay_stops_a_metadata_watch_too():
+    from unittest.mock import patch
+
+    from core.session import SessionState
+
+    class RunningRelay:
+        url = "http://station/a"
+
+    async def run():
+        session = SessionState("s")
+        with patch("core.session.icy_metadata.watch", new=_hang_forever):
+            session.start_radio_metadata_watch("http://station/a")
+            session.radio_relay = RunningRelay()
+            await session.start_radio_relay("http://station/a", "audio/mpeg")
+
+            assert session._radio_metadata_task is None
+
+    asyncio.run(run())

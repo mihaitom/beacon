@@ -350,8 +350,12 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       }
       const engine = getAudioEngine()
       if (this.isPlaying) {
-        engine.pause()
-        getLocalMix().pause()
+        if (this.radioStation) {
+          this.pauseLocalRadio()
+        } else {
+          engine.pause()
+          getLocalMix().pause()
+        }
         this.isPlaying = false
       } else if (this.radioStation) {
         // resumeLocalPlayback() deliberately never loads radio into the

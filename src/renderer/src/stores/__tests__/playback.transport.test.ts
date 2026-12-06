@@ -214,6 +214,28 @@ describe('playback transport', () => {
       expect(playback.isPlaying).toBe(true)
     })
 
+    it('stops a playing station instead of pausing it, so nothing goes on fetching it', async () => {
+      // A paused element keeps its connection open, and the station's
+      // server (or connect's relay) goes on streaming to it.
+      const playback = usePlaybackStore()
+      playback.radioStation = {
+        id: 'r1',
+        name: 'Chill FM',
+        streamUrl: 'https://stream.example/chill',
+        homePageUrl: null,
+      }
+      playback.isPlaying = true
+      vi.mocked(radioMetadata.stopRadioMetadataWatch).mockClear()
+
+      await playback.togglePlay()
+
+      expect(engine.stop).toHaveBeenCalled()
+      expect(engine.pause).not.toHaveBeenCalled()
+      expect(radioMetadata.stopRadioMetadataWatch).toHaveBeenCalledOnce()
+      expect(playback.isPlaying).toBe(false)
+      expect(playback.radioStation?.id).toBe('r1')
+    })
+
     it('starts radio via play(), not resume(), when nothing was loaded yet', async () => {
       // Regression: resumeLocalPlayback() deliberately never loads radio
       // into the engine after a plain app restart (not a reload of an

@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from core.stream_format import ProbedStream
 from delivery import AirPlayDelivery, ChromecastDelivery, DlnaDelivery
+from media import SubsonicClient
 
 
 class FakeRelay:
@@ -553,3 +554,81 @@ def test_a_station_is_relayed_in_what_the_renderer_lists(client, default_session
         )
 
     assert default_session.radio_relay.preferred_format == "mp3"
+
+
+# ── pause and resume ────────────────────────────────────────────────────────
+#
+# A station is live: a paused one has nothing worth holding, and a relay left
+# running fetches it - with the station counting a listener - for as long as
+# the app sits paused.
+
+
+def _cast_then_pause(client, default_session, **play_overrides):
+    default_session.media = SubsonicClient("http://nav")
+    with (
+        patch.object(AirPlayDelivery, "play", new=AsyncMock()),
+        patch.object(AirPlayDelivery, "pause", new=AsyncMock()),
+        patch("core.session.RadioRelay", FakeRelay),
+    ):
+        _play_url(client, target_name="Kitchen", target_type="airplay", **play_overrides)
+        relay = default_session.radio_relay
+        client.post("/pause")
+    return relay
+
+
+def test_pausing_a_station_ends_its_relay_and_keeps_the_station(client, default_session):
+    relay = _cast_then_pause(client, default_session)
+
+    assert relay.stopped
+    assert default_session.radio_relay is None
+    assert default_session.state.radio_info["url"] == "http://example.com/stream.mp3"
+
+
+def test_resume_starts_the_relay_again_before_the_device_reconnects(client, default_session):
+    _cast_then_pause(client, default_session)
+    events = []
+
+    class RecordingRelay(FakeRelay):
+        async def start(self) -> None:
+            events.append("relay")
+            await super().start()
+
+    async def play(self, url, *args, **kwargs):
+        events.append(url)
+
+    with (
+        patch.object(AirPlayDelivery, "play", new=play),
+        patch("core.session.RadioRelay", RecordingRelay),
+    ):
+        r = client.post("/resume")
+
+    assert r.json().get("error") is None
+    assert events[0] == "relay"
+    # The device goes back to Beacon's relay, not to the station itself.
+    assert events[1] != "http://example.com/stream.mp3"
+    assert default_session.radio_relay.preferred_format is not None
+
+
+def test_resume_starts_no_relay_for_a_station_cast_directly(client, default_session):
+    with patch(
+        "routes.playback.probe_stream", new=AsyncMock(return_value=ProbedStream("audio/mpeg"))
+    ):
+        _cast_then_pause(client, default_session, cast_directly=True)
+
+    with (
+        patch.object(AirPlayDelivery, "play", new=AsyncMock()),
+        patch("core.session.RadioRelay", FakeRelay),
+    ):
+        client.post("/resume")
+
+    assert default_session.radio_relay is None
+
+
+def test_a_device_reconnecting_while_paused_does_not_fetch_the_station(client, default_session):
+    _cast_then_pause(client, default_session)
+
+    with patch("routes.stream.stream_tracks") as fetch:
+        r = client.get(f"/stream/radio/{default_session.session_id}")
+
+    assert r.status_code == 204
+    fetch.assert_not_called()

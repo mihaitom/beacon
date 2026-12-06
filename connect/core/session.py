@@ -531,9 +531,10 @@ class SessionState:
           simply never got that call out (a closed window, a killed app) —
           and the next /stream/radio-local starts a fresh one anyway.
 
-        Paused is the one absence that means nothing: a cast device with no
-        native pause stops its transport, which closes its connection here
-        exactly like leaving would, and it is expected back on /resume."""
+        Paused is the one absence that means nothing: /pause ends the relay
+        itself, so a pause seen here is one the device made on its own (a
+        Sonos auto-pausing seconds into its dispatch), and it is expected
+        back on /resume."""
         st = self.state
         if st.radio_info is not None and st.clock.is_paused:
             return False
@@ -570,6 +571,7 @@ class SessionState:
         would mean tearing the station down and reconnecting mid-listen,
         and the setting takes effect on the next station either way."""
         if self.radio_relay is not None and self.radio_relay.url == url:
+            self.stop_radio_metadata_watch()
             return self.radio_relay
         await self.stop_radio_relay()
         relay = RadioRelay(
@@ -584,6 +586,12 @@ class SessionState:
         await relay.start()
         self.radio_relay = relay
         self.last_radio_redispatch = 0.0
+        # The relay reads the titles itself, so a watch left over from direct
+        # playback would be a second connection to the station - and one that
+        # reconnects on its own forever. Stopped only now that radio_relay is
+        # set, so the relay's first title survives (see
+        # stop_radio_metadata_watch()).
+        self.stop_radio_metadata_watch()
         return relay
 
     def stop_mix(self) -> None:

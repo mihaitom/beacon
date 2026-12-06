@@ -38,6 +38,7 @@ export interface RadioActions {
   playRadioStation(station: RadioStation): Promise<void>
   leaveRadio(): void
   startLocalRadio(streamUrl: string): void
+  pauseLocalRadio(): void
   reconnectRadio(): void
 }
 
@@ -277,6 +278,21 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     this.radioStation = null
     useRadioMetadataStore().reset()
     this.radioConnectionLost = false
+    this.radioBuffering = false
+  },
+
+  /** Pause, for a station on this device: radio is live, so it stops
+   * instead. A paused element keeps its connection, and with it the relay
+   * or the station's own server, which counts it as a listener. stop()
+   * also drops the reconnect ladder, which would otherwise open the station
+   * again behind a "paused" button. Play starts it fresh from the live edge
+   * (see togglePlay()). */
+  pauseLocalRadio(): void {
+    getAudioEngine().stop()
+    // The title watch in direct mode and the relay in relayed mode - see
+    // connect's /radio-metadata/stop.
+    stopRadioMetadataWatch()
+    useRadioMetadataStore().cancelPendingTitle()
     this.radioBuffering = false
   },
 
