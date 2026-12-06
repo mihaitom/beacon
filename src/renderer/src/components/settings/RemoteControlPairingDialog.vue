@@ -77,6 +77,7 @@
 <script lang="ts">
 import QRCode from 'qrcode'
 import { useRemoteControlStore } from '@/stores/remoteControl'
+import { copyToClipboard } from '@/services/clipboard'
 
 export default {
   name: 'RemoteControlPairingDialog',
@@ -201,12 +202,7 @@ export default {
     },
     async copyAddress() {
       this.touched = true
-      try {
-        await navigator.clipboard.writeText(this.store.lanUrl)
-      } catch (error) {
-        console.error('[remoteControl] Failed to copy address:', error)
-        return
-      }
+      if (!(await copyToClipboard(this.store.lanUrl))) return
       clearTimeout(this.addressCopiedTimer)
       this.addressCopied = true
       this.addressCopiedTimer = setTimeout(() => {

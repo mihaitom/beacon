@@ -196,6 +196,7 @@ import { usePartyStore } from '@/stores/party'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import PartyProbeDialog from './PartyProbeDialog.vue'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
+import { copyToClipboard } from '@/services/clipboard'
 
 const LIMITS = [1, 2, 3, 5, 10]
 // What connect's listen-along stream offers (core/party_broadcast.py's
@@ -306,16 +307,8 @@ export default {
         console.error('[party] Failed to remove guest:', error)
       }
     },
-    /** A failure is only logged, as the Quick Connect code's copy button
-     * does: the link is on screen either way, and the checkmark not
-     * appearing says clearly enough that nothing was copied. */
     async copyLink() {
-      try {
-        await navigator.clipboard.writeText(this.store.inviteUrl ?? '')
-      } catch (error) {
-        console.error('[party] Failed to copy link:', error)
-        return
-      }
+      if (!(await copyToClipboard(this.store.inviteUrl ?? ''))) return
       this.linkCopied = true
       clearTimeout(this.linkCopiedTimer)
       this.linkCopiedTimer = setTimeout(() => {

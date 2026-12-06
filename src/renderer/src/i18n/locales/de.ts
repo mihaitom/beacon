@@ -18,6 +18,8 @@ export default {
     addToPlaylistMenu: 'Zu Playlist hinzufügen',
     createNewPlaylist: 'Neue Playlist erstellen…',
     undo: 'Rückgängig',
+    copyUnavailable: 'Kopieren nicht möglich',
+    copyNeedsHttps: 'Der Browser erlaubt das Kopieren nur, wenn Beacon über https geöffnet ist.',
   },
   nav: {
     nowPlaying: 'Läuft gerade',

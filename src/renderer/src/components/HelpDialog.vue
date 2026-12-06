@@ -159,6 +159,7 @@ import {
   type HelpSection,
   type HelpTextRun,
 } from '@/services/help/search'
+import { copyToClipboard } from '@/services/clipboard'
 
 /** Shows `tab`'s panel and hides its siblings' - the tab groups
  * services/help/docs.ts renders into the page as plain HTML. */
@@ -182,12 +183,7 @@ const COPIED_MS = 2000
  * button for a moment - a toast is too much for something this small. */
 async function copyCode(button: HTMLButtonElement, copied: string, copy: string): Promise<void> {
   const code = button.closest('.help-code')?.querySelector('code')?.textContent ?? ''
-  try {
-    await navigator.clipboard.writeText(code)
-  } catch (error) {
-    console.error('[help] Failed to copy:', error)
-    return
-  }
+  if (!(await copyToClipboard(code))) return
   const icon = button.querySelector('.mdi')
   icon?.classList.replace('mdi-content-copy', 'mdi-check')
   button.classList.add('help-code__copy--done')

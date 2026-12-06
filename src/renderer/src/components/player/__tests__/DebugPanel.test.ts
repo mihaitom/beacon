@@ -7,6 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
+import { emitter } from '@/emitter'
 import DebugPanel from '../DebugPanel.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -69,18 +70,19 @@ describe('DebugPanel', () => {
     expect(copyIcon(wrapper)).toContain('mdi-check')
   })
 
-  /** No clipboard at all outside a secure context - the throw comes from
-   * the property access itself. The readings stay on screen either way. */
+  /** No clipboard at all outside a secure context: no checkmark, and a
+   * toast says why. */
   it('survives a clipboard that is not there', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const toast = vi.fn()
+    emitter.on('toast', toast)
     const wrapper = mountPanel()
 
     await wrapper.get('.debug-panel__copy').trigger('click')
     await flushPromises()
 
     expect(copyIcon(wrapper)).toContain('mdi-content-copy')
-    expect(error).toHaveBeenCalled()
-    error.mockRestore()
+    expect(toast).toHaveBeenCalled()
+    emitter.off('toast', toast)
   })
 })

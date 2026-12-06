@@ -297,6 +297,7 @@ import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import type { PlexServer } from '@/services/connect/types'
+import { copyToClipboard } from '@/services/clipboard'
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -489,27 +490,17 @@ export default {
   methods: {
     /** Puts the Quick Connect code on the clipboard — it is meant to be
      * entered into Jellyfin on another device, and that device is often a
-     * second window on this same machine.
-     *
-     * A failure is only logged, same as
-     * settings/RemoteControlPairingDialog.vue's own copy button: the code
-     * is on screen in a large monospace face either way, so the fallback
-     * is reading it, and the checkmark simply not appearing says clearly
-     * enough that nothing was copied. */
+     * second window on this same machine. */
     async copyQuickConnectCode() {
       // The button only renders alongside a code, but the field is nullable
       // until one has been requested.
       if (!this.quickConnectCode) return
-      try {
-        await navigator.clipboard.writeText(this.quickConnectCode)
-        clearTimeout(this.codeCopiedTimer)
-        this.codeCopied = true
-        this.codeCopiedTimer = setTimeout(() => {
-          this.codeCopied = false
-        }, 2000)
-      } catch (error) {
-        console.error('[auth] Failed to copy the Quick Connect code:', error)
-      }
+      if (!(await copyToClipboard(this.quickConnectCode))) return
+      clearTimeout(this.codeCopiedTimer)
+      this.codeCopied = true
+      this.codeCopiedTimer = setTimeout(() => {
+        this.codeCopied = false
+      }, 2000)
     },
     selectServerType(option: { type: string; locked: boolean }) {
       if (option.locked) return

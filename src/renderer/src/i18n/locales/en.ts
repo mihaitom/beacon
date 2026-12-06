@@ -20,6 +20,8 @@ export default {
     addToPlaylistMenu: 'Add to playlist',
     createNewPlaylist: 'Create new playlist…',
     undo: 'Undo',
+    copyUnavailable: "Can't copy",
+    copyNeedsHttps: 'Your browser only allows copying when Beacon is opened over https.',
   },
   nav: {
     nowPlaying: 'Now playing',

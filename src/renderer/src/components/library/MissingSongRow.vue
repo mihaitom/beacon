@@ -86,6 +86,7 @@ import type { DeezerAlbumTrack } from '@/services/connect/deezer'
 import { emitter } from '@/emitter'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { copyToClipboard } from '@/services/clipboard'
 
 export default {
   name: 'MissingSongRow',
@@ -128,16 +129,12 @@ export default {
      * song the library lacks starts with. */
     async copyArtistTitle() {
       const text = `${this.track.artist} - ${this.track.title}`
-      try {
-        await navigator.clipboard.writeText(text)
-        emitter.emit('toast', {
-          level: 'success',
-          title: this.$t('library.copyArtistTitle'),
-          message: text,
-        })
-      } catch (error) {
-        console.error('[missing-songs] Failed to copy artist and title:', error)
-      }
+      if (!(await copyToClipboard(text))) return
+      emitter.emit('toast', {
+        level: 'success',
+        title: this.$t('library.copyArtistTitle'),
+        message: text,
+      })
     },
     /** Over the queue, which waits paused, like the playlist builder's
      * previews (the store's startTracksPreview()); a second one stops it. */

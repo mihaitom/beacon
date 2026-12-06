@@ -149,6 +149,7 @@ import AddToPlaylistSubmenu from '@/components/library/AddToPlaylistSubmenu.vue'
 import RatingItem from '@/components/library/RatingItem.vue'
 import CreatePlaylistDialog from '@/components/library/CreatePlaylistDialog.vue'
 import PreviewStatus from './PreviewStatus.vue'
+import { copyToClipboard } from '@/services/clipboard'
 
 export default {
   name: 'SongInfo',
@@ -229,16 +230,12 @@ export default {
     async copyArtistTitle() {
       if (!this.currentSong) return
       const text = `${this.currentSong.artist} - ${this.currentSong.title}`
-      try {
-        await navigator.clipboard.writeText(text)
-        emitter.emit('toast', {
-          level: 'success',
-          title: this.$t('library.copyArtistTitle'),
-          message: text,
-        })
-      } catch (error) {
-        console.error('[player] Failed to copy artist and title:', error)
-      }
+      if (!(await copyToClipboard(text))) return
+      emitter.emit('toast', {
+        level: 'success',
+        title: this.$t('library.copyArtistTitle'),
+        message: text,
+      })
     },
     startDiscoveryRadio() {
       if (this.currentSong) void playDiscoveryRadio(this.currentSong)

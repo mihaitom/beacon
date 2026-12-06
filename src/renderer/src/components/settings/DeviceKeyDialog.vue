@@ -184,6 +184,7 @@ import {
   type DeviceKeyScope,
 } from '@/services/connect/serverLink'
 import { useRemoteControlStore } from '@/stores/remoteControl'
+import { copyToClipboard } from '@/services/clipboard'
 
 // Lyrics are only those of the song playing now; browsing is for picking
 // what to play.
@@ -321,14 +322,8 @@ export default {
       this.aiInstructions = appKeyInstructions(appOrigin(), this.newKeyScopes)
       this.aiInstructionsOpen = true
     },
-    /** navigator.clipboard is absent on plain http, so this can fail there. */
     async copyKey() {
-      try {
-        await navigator.clipboard.writeText(this.newKey)
-      } catch (error) {
-        console.error('[settings] Failed to copy:', error)
-        return
-      }
+      if (!(await copyToClipboard(this.newKey))) return
       clearTimeout(this.copiedTimer)
       this.copied = true
       this.copiedTimer = setTimeout(() => {
