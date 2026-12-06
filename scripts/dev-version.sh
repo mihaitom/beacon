@@ -38,7 +38,7 @@ range="HEAD"
 git rev-parse -q --verify "refs/tags/v$last" > /dev/null && range="v$last..HEAD"
 
 if [ "$bump" = auto ]; then
-    bump=patch
+    bump="patch"
     # Subjects and bodies of everything since the release, merges left out:
     # their subjects are "Merge ..." and the commits they bring are listed
     # on their own.
