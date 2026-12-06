@@ -46,14 +46,14 @@ describe('playbackStore quality settings', () => {
       // the old choice; the new one applies at the next song start. The
       // stream-info panel reads this, so the two must not move together.
       const playback = usePlaybackStore()
-      playback.activeLocalStream = { quality: { format: 'original', bitrate: 192 }, reason: null }
+      playback.activeLocalStream = { quality: { format: 'original', bitrate: 192 }, reasons: [] }
 
       playback.setLocalQuality('mp3', 320)
 
       expect(playback.localQuality).toEqual({ format: 'mp3', bitrate: 320 })
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'original', bitrate: 192 },
-        reason: null,
+        reasons: [],
       })
     })
 
@@ -65,7 +65,7 @@ describe('playbackStore quality settings', () => {
 
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'mp3', bitrate: 128 },
-        reason: 'quality_limit',
+        reasons: ['quality_limit'],
       })
     })
 
@@ -80,7 +80,7 @@ describe('playbackStore quality settings', () => {
 
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'original', bitrate: 0 },
-        reason: null,
+        reasons: [],
       })
       expect(url).toContain('/rest/stream.view')
       expect(url).not.toContain('/stream/local/')

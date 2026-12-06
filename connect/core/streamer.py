@@ -6,7 +6,7 @@ import math
 import re
 import time
 from collections.abc import AsyncGenerator, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import client_cert
 from .equalizer import audio_filter
@@ -688,7 +688,12 @@ class OutputFormat:
     stream-info section turns it into a translated sentence (see
     components/connect/StreamInfoSection.vue), so the wording can change
     per language without this file knowing anything about it. None on the
-    copy tier, which isn't transcoding at all."""
+    copy tier, which isn't transcoding at all.
+
+    `other_reasons` are whatever else would, each on its own, have ruled
+    out the copy too — so a listener who switches off the equalizer is not
+    left wondering why the track is still being converted. Most weighty
+    first; `transcode_reason` stays the one the tier was chosen for."""
 
     ffmpeg_args: list[str] = field(default_factory=lambda: list(_FALLBACK_ARGS))
     content_type: str = _FALLBACK_CONTENT_TYPE
@@ -710,6 +715,13 @@ class OutputFormat:
     # None on every tier whose bitrate is simply the source's own.
     target_bitrate_kbps: int | None = None
     transcode_reason: str | None = None
+    other_reasons: tuple[str, ...] = ()
+
+    @property
+    def transcode_reasons(self) -> list[str]:
+        if self.transcode_reason is None:
+            return []
+        return [self.transcode_reason, *self.other_reasons]
 
 
 FALLBACK_FORMAT = OutputFormat()
@@ -1239,14 +1251,79 @@ async def resolve_output_format(
     info = await _probe_source(url)
     if info is None:
         return _fallback(REASON_PROBE_FAILED)
-    codec = info.codec
     # Before the plan below rather than inside it: this is a property of the
     # source format, not of any device, and every tier past this point has to
     # see the same ceiling.
-    max_sample_rate = dsd_sample_rate_cap(codec, max_sample_rate)
+    max_sample_rate = dsd_sample_rate_cap(info.codec, max_sample_rate)
     fit = _device_fit_plan(info, max_sample_rate, max_bit_depth, max_channels)
+    muxer = _COPY_MUXER_FOR_CODEC.get(info.codec)
 
-    muxer = _COPY_MUXER_FOR_CODEC.get(codec)
+    fmt = _probed_source_format(
+        info,
+        muxer,
+        fit,
+        gain=gain,
+        equalized=equalized,
+        device_codecs=device_codecs,
+        limits=(max_sample_rate, max_bit_depth, max_channels),
+        convert_to=convert_to,
+    )
+    if fmt.transcode_reason is None:
+        return fmt
+    obstacles = _copy_obstacles(
+        info, muxer, fit, gain=gain, equalized=equalized, device_codecs=device_codecs
+    )
+    return replace(fmt, other_reasons=tuple(r for r in obstacles if r != fmt.transcode_reason))
+
+
+def _copy_obstacles(
+    info: SourceInfo,
+    muxer: str | None,
+    fit: DeviceFitPlan,
+    *,
+    gain: float,
+    equalized: bool,
+    device_codecs: frozenset[str] | None,
+) -> list[str]:
+    """Every reason that on its own rules out handing this source over
+    untouched, most weighty first: what the source is, then what the
+    device takes, then what the listener switched on. The tiers above stop
+    at the first one; this is the full answer for the stream-info panel."""
+    codec = info.codec
+    lossless = muxer is None and codec in _LOSSLESS_REENCODE_CODECS
+    reasons = []
+    if muxer is None and not lossless:
+        reasons.append(REASON_CODEC_UNKNOWN)
+    if (muxer and not _may_copy(codec, device_codecs)) or (
+        lossless and not _plays_flac(device_codecs)
+    ):
+        reasons.append(REASON_CODEC_NOT_CASTABLE)
+    elif lossless:
+        reasons.append(REASON_LOSSLESS_CONTAINER)
+    if fit.args:
+        reasons.append(REASON_DEVICE_LIMIT)
+    if equalized:
+        reasons.append(REASON_EQUALIZER)
+    if gain != 1.0:
+        reasons.append(REASON_REPLAY_GAIN)
+    return reasons
+
+
+def _probed_source_format(
+    info: SourceInfo,
+    muxer: str | None,
+    fit: DeviceFitPlan,
+    *,
+    gain: float,
+    equalized: bool,
+    device_codecs: frozenset[str] | None,
+    limits: tuple[int | None, int | None, int | None],
+    convert_to: ConvertTo | None,
+) -> OutputFormat:
+    """The tier a successfully probed source lands on - see
+    resolve_output_format()."""
+    codec = info.codec
+    max_sample_rate = limits[0]
     if muxer:
         return _copyable_source_format(
             info,
@@ -1255,7 +1332,7 @@ async def resolve_output_format(
             gain=gain,
             equalized=equalized,
             device_codecs=device_codecs,
-            limits=(max_sample_rate, max_bit_depth, max_channels),
+            limits=limits,
             convert_to=convert_to,
         )
     if codec in _LOSSLESS_REENCODE_CODECS:

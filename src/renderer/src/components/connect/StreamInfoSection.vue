@@ -22,14 +22,36 @@
         {{ transcoding ? targetLabel : $t('connect.streamInfo.no') }}
       </span>
     </div>
-    <!-- Only while something is actually being converted, and only for a
-     - reason this build knows a wording for — a key from a newer backend
-     - renders as nothing rather than as a raw "codec_unknown" leaking
-     - into the UI. -->
-    <div v-if="reasonText" class="stream-info-row">
-      <span class="text-medium-emphasis">{{ $t('connect.streamInfo.reason') }}</span>
-      <span class="stream-info-reason" :title="reasonText">{{ reasonShort }}</span>
-    </div>
+    <!-- Only while something is actually being converted, and only the
+     - reasons this build knows a wording for — a key from a newer backend
+     - is left out rather than leaking a raw "codec_unknown" into the UI.
+     - The full sentences open on a click instead of a hover title, which a
+     - touch screen never shows. -->
+    <template v-if="reasons.length > 0">
+      <button
+        type="button"
+        class="stream-info-row stream-info-reasons-toggle"
+        :aria-expanded="reasonsOpen"
+        @click="reasonsOpen = !reasonsOpen"
+      >
+        <span class="text-medium-emphasis">
+          {{ $t('connect.streamInfo.reason', reasons.length) }}
+        </span>
+        <span class="stream-info-value stream-info-reasons-value">
+          <span class="stream-info-reason-list">
+            <span v-for="reason in reasons" :key="reason.key" class="stream-info-reason">
+              {{ reason.short }}
+            </span>
+          </span>
+          <v-icon :icon="reasonsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="small" />
+        </span>
+      </button>
+      <v-expand-transition>
+        <ul v-if="reasonsOpen" class="stream-info-reason-details text-medium-emphasis">
+          <li v-for="reason in reasons" :key="reason.key">{{ reason.text }}</li>
+        </ul>
+      </v-expand-transition>
+    </template>
     <div v-if="sourceLine" class="stream-info-row">
       <span class="text-medium-emphasis">{{ $t('connect.streamInfo.source') }}</span>
       <span>{{ sourceLine }}</span>
@@ -199,6 +221,7 @@ export default {
   data() {
     return {
       localSource: NO_LOCAL_SOURCE as LocalSourceInfo,
+      reasonsOpen: false,
     }
   },
   computed: {
@@ -317,44 +340,33 @@ export default {
       }
       return sourceLine(this.isCasting ? this.castInfo : this.localSource)
     },
-    // Why it's being transcoded, spelled out. Backend-side keys (see
-    // connect/core/streamer.py's REASON_* constants) rather than a
-    // ready-made sentence, so this stays translatable; an unknown key
-    // yields null instead of rendering the key itself.
-    //
-    // Only ever the hover title, not the visible value — a whole sentence
-    // in the right-hand column of a two-column row wrapped it into a
-    // paragraph and pushed the rest of the section around.
-    /** Whichever side is playing, why it is being converted — as a stable
-     * key, translated below. Casting gets it from connect (see the
-     * REASON_* constants in core/streamer.py); local playback decides it
-     * client-side, since the decision itself is made there (see plan()).
-     * `browser_unsupported` is the one key with no backend counterpart:
-     * a cast device's own format limits are a different question, already
-     * covered by `device_limit`. */
-    reasonKey(): string | null {
+    /** Whichever side is playing, why it is being converted — as stable
+     * keys, weightiest first, translated below. Casting gets them from
+     * connect (see the REASON_* constants in core/streamer.py); local
+     * playback decides them client-side, since the decision itself is made
+     * there (see plan()). `browser_unsupported` is the one key with no
+     * backend counterpart: a cast device's own format limits are a
+     * different question, already covered by `device_limit`. */
+    reasonKeys(): string[] {
       // A station has its own answer either way round — see
       // radioReencodeReason(), which knows where to read it from.
-      if (this.isRadio) return this.radioReencodeReason
-      if (!this.isCasting) return this.activePlan?.reason ?? null
-      return this.castInfo.transcoding ? this.castInfo.transcode_reason : null
+      if (this.isRadio) return this.radioReencoded ? [this.radioReencodeReason as string] : []
+      if (!this.isCasting) return this.activePlan?.reasons ?? []
+      if (!this.castInfo.transcoding) return []
+      const { transcode_reasons, transcode_reason } = this.castInfo
+      return transcode_reasons ?? (transcode_reason ? [transcode_reason] : [])
     },
-    reasonText(): string | null {
-      const key = this.reasonKey
-      if (!key) return null
-      const path = `connect.streamInfo.reasons.${key}`
-      return this.$te(path) ? this.$t(path) : null
-    },
-    // The couple of words actually shown in the row. Falls back to the
-    // full sentence rather than to nothing if only the short wording is
-    // missing for a key, so a half-translated locale still says something
-    // — the row's own v-if is on reasonText, which stays the one thing
-    // deciding whether there's a reason to show at all.
-    reasonShort(): string | null {
-      const key = this.reasonKey
-      if (!this.reasonText || !key) return null
-      const path = `connect.streamInfo.reasonsShort.${key}`
-      return this.$te(path) ? this.$t(path) : this.reasonText
+    /** Each known reason as a couple of words for the row and a sentence
+     * for the opened list. A missing short wording falls back to the
+     * sentence, so a half-translated locale still says something. */
+    reasons(): { key: string; short: string; text: string }[] {
+      return this.reasonKeys.flatMap((key) => {
+        const textPath = `connect.streamInfo.reasons.${key}`
+        if (!this.$te(textPath)) return []
+        const text = this.$t(textPath)
+        const shortPath = `connect.streamInfo.reasonsShort.${key}`
+        return [{ key, text, short: this.$te(shortPath) ? this.$t(shortPath) : text }]
+      })
     },
   },
   watch: {
@@ -408,15 +420,38 @@ export default {
   padding: 4px 0 2px;
 }
 
-/* The dotted underline and the help cursor are the only hint that the
- * shortened wording has a fuller explanation behind it — without them a
- * bare "Container format" reads as the whole answer and nobody hovers. */
-.stream-info-reason {
-  text-align: right;
+/* A whole row as the button, so the label is part of the target too. */
+.stream-info-reasons-toggle {
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* One reason per line, right-aligned like every other value. Its own
+ * column rather than a comma list, which wrapped mid-reason at three. */
+.stream-info-reasons-value {
+  align-items: flex-start;
+}
+
+.stream-info-reason-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   line-height: 1.3;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  cursor: help;
+  text-align: right;
+}
+
+.stream-info-reason-details {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
 .stream-info-row {

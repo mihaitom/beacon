@@ -672,6 +672,53 @@ def test_device_limit_reports_the_bit_depth_it_is_actually_reduced_to():
     assert fmt.target_sample_rate is None
 
 
+# Every obstacle is reported, not only the one the tier was chosen for: a
+# listener who switches the equalizer off has to be able to see beforehand
+# that the device limit would keep the conversion going anyway.
+
+
+def _reasons(source: SourceInfo, **kwargs) -> list[str]:
+    with patch("core.streamer._probe_source", AsyncMock(return_value=source)):
+        return asyncio.run(resolve_output_format("http://nav/stream", **kwargs)).transcode_reasons
+
+
+def test_every_obstacle_is_reported_with_the_deciding_one_first():
+    reasons = _reasons(
+        _info("flac", sample_rate=96000, bit_depth=24),
+        max_sample_rate=48000,
+        gain=0.8,
+        equalized=True,
+    )
+    assert reasons == ["device_limit", "equalizer", "replay_gain"]
+
+
+def test_equalizer_and_replay_gain_are_reported_together():
+    assert _reasons(_info("flac"), gain=0.8, equalized=True) == ["equalizer", "replay_gain"]
+
+
+def test_a_lossless_container_also_reports_what_the_listener_switched_on():
+    assert _reasons(_info("alac"), equalized=True) == ["lossless_container", "equalizer"]
+
+
+def test_a_codec_the_device_cannot_play_also_reports_replay_gain():
+    reasons = _reasons(_info("aac"), gain=0.8, device_codecs=frozenset({"mp3", "flac"}))
+    assert reasons == ["codec_not_castable", "replay_gain"]
+
+
+def test_a_single_obstacle_is_reported_alone():
+    assert _reasons(_info("flac"), gain=0.8) == ["replay_gain"]
+
+
+def test_nothing_is_listed_where_the_source_is_copied():
+    assert _reasons(_info("flac")) == []
+
+
+def test_a_failed_probe_reports_only_that():
+    with patch("core.streamer._probe_source", AsyncMock(return_value=None)):
+        fmt = asyncio.run(resolve_output_format("http://nav/stream", gain=0.8))
+    assert fmt.transcode_reasons == ["probe_failed"]
+
+
 # ── resolve_output_format device channel limit ─────────────────────────────
 # Regression tests for the second half of the same class of bug (measured
 # 2026-09-13 — see docs/investigations/casting/sonos-silent-on-surround-flac.md):

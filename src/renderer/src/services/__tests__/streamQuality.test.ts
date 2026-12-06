@@ -109,29 +109,37 @@ describe('streamQuality', () => {
     it('leaves a track already under the ceiling alone', () => {
       expect(plan({ format: 'mp3', bitRate: 128 }, mp3_320)).toEqual({
         quality: { format: 'original', bitrate: 0 },
-        reason: null,
+        reasons: [],
       })
     })
 
     it('converts a track above the ceiling', () => {
       expect(plan({ format: 'mp3', bitRate: 320 }, { format: 'mp3', bitrate: 192 })).toEqual({
         quality: { format: 'mp3', bitrate: 192 },
-        reason: 'quality_limit',
+        reasons: ['quality_limit'],
       })
     })
 
     it('treats a lossless source as above any ceiling', () => {
       // Whatever number it names — there is no bitrate a FLAC fits under.
-      expect(plan({ format: 'flac', bitRate: 900 }, mp3_320).reason).toBe('quality_limit')
+      expect(plan({ format: 'flac', bitRate: 900 }, mp3_320).reasons).toEqual(['quality_limit'])
       // Even one the server reports no bitrate for at all.
-      expect(plan({ format: 'flac', bitRate: null }, mp3_320).reason).toBe('quality_limit')
+      expect(plan({ format: 'flac', bitRate: null }, mp3_320).reasons).toEqual(['quality_limit'])
     })
 
     it('converts a format no browser decodes, whatever its bitrate', () => {
       // The other half of why local transcoding exists: without this the
       // element plays nothing at all.
-      expect(plan({ format: 'ape', bitRate: 64 }, mp3_320).reason).toBe('browser_unsupported')
-      expect(plan({ format: 'wma', bitRate: 64 }, mp3_320).reason).toBe('browser_unsupported')
+      expect(plan({ format: 'wma', bitRate: 64 }, mp3_320).reasons).toEqual(['browser_unsupported'])
+    })
+
+    it('names both reasons where either alone would force the conversion', () => {
+      // APE is lossless too, so raising the ceiling would not let it through
+      // either - the listener has to see both.
+      expect(plan({ format: 'ape', bitRate: 64 }, mp3_320).reasons).toEqual([
+        'browser_unsupported',
+        'quality_limit',
+      ])
     })
 
     it('does nothing at all while the setting is original', () => {
@@ -139,7 +147,7 @@ describe('streamQuality', () => {
       // this browser can play is handed over exactly as it is.
       expect(plan({ format: 'flac', bitRate: 900 }, { format: 'original', bitrate: 0 })).toEqual({
         quality: { format: 'original', bitrate: 0 },
-        reason: null,
+        reasons: [],
       })
     })
 
@@ -151,7 +159,7 @@ describe('streamQuality', () => {
       // every other setting rescued it.
       expect(plan({ format: 'ape', bitRate: 900 }, { format: 'original', bitrate: 0 })).toEqual({
         quality: { format: 'flac', bitrate: 0 },
-        reason: 'browser_unsupported',
+        reasons: ['browser_unsupported'],
       })
     })
 
@@ -164,7 +172,7 @@ describe('streamQuality', () => {
 
       const rescued = plan({ format: 'ape', bitRate: 900 }, { format: 'original', bitrate: 0 })
 
-      expect(rescued.reason).toBe('browser_unsupported')
+      expect(rescued.reasons).toEqual(['browser_unsupported'])
       expect(rescued.quality.format).toBe('aac')
       expect(rescued.quality.bitrate).toBeGreaterThan(0)
     })
@@ -173,18 +181,18 @@ describe('streamQuality', () => {
       // Guessing "probably too big" would re-encode an already-small file
       // for nothing — the same rule connect follows for a number it
       // doesn't have.
-      expect(plan({ format: 'mp3', bitRate: null }, mp3_320).reason).toBeNull()
+      expect(plan({ format: 'mp3', bitRate: null }, mp3_320).reasons).toEqual([])
     })
 
     it('leaves an unknown format alone when it is under the ceiling', () => {
       // No suffix at all is not evidence of anything; the bitrate rule
       // still applies.
-      expect(plan({ format: null, bitRate: 128 }, mp3_320).reason).toBeNull()
-      expect(plan({ format: null, bitRate: 900 }, mp3_320).reason).toBe('quality_limit')
+      expect(plan({ format: null, bitRate: 128 }, mp3_320).reasons).toEqual([])
+      expect(plan({ format: null, bitRate: 900 }, mp3_320).reasons).toEqual(['quality_limit'])
     })
 
     it('is case-insensitive about the suffix', () => {
-      expect(plan({ format: 'FLAC', bitRate: 900 }, mp3_320).reason).toBe('quality_limit')
+      expect(plan({ format: 'FLAC', bitRate: 900 }, mp3_320).reasons).toEqual(['quality_limit'])
     })
 
     it('does not alias the setting object', () => {
@@ -219,15 +227,15 @@ describe('streamQuality', () => {
 
       expect(plan({ format: 'ogg', bitRate: 96 }, { format: 'aac', bitrate: 192 })).toEqual({
         quality: { format: 'aac', bitrate: 192 },
-        reason: 'browser_unsupported',
+        reasons: ['browser_unsupported'],
       })
     })
 
     it('leaves the same source alone in a browser that does play it', () => {
       browserPlays('audio/mpeg', 'audio/aac', 'audio/ogg')
 
-      expect(plan({ format: 'ogg', bitRate: 96 }, { format: 'aac', bitrate: 192 }).reason).toBe(
-        null,
+      expect(plan({ format: 'ogg', bitRate: 96 }, { format: 'aac', bitrate: 192 }).reasons).toEqual(
+        [],
       )
     })
 
@@ -236,8 +244,8 @@ describe('streamQuality', () => {
       // would convert every track on every device.
       browserPlays()
 
-      expect(plan({ format: 'ogg', bitRate: 96 }, { format: 'aac', bitrate: 192 }).reason).toBe(
-        null,
+      expect(plan({ format: 'ogg', bitRate: 96 }, { format: 'aac', bitrate: 192 }).reasons).toEqual(
+        [],
       )
     })
 
@@ -260,7 +268,7 @@ describe('streamQuality', () => {
 
         expect(plan({ format: 'm4a', bitRate: 900 }, { format: 'original', bitrate: 0 })).toEqual({
           quality: { format: 'flac', bitrate: 0 },
-          reason: 'browser_unsupported',
+          reasons: ['browser_unsupported'],
         })
       })
 
@@ -270,8 +278,8 @@ describe('streamQuality', () => {
         browserRefusesAlac()
 
         expect(
-          plan({ format: 'm4a', bitRate: 256 }, { format: 'original', bitrate: 0 }).reason,
-        ).toBe(null)
+          plan({ format: 'm4a', bitRate: 256 }, { format: 'original', bitrate: 0 }).reasons,
+        ).toEqual([])
       })
 
       it('leaves it alone in a browser that does decode ALAC', () => {
@@ -280,8 +288,8 @@ describe('streamQuality', () => {
         vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
 
         expect(
-          plan({ format: 'm4a', bitRate: 900 }, { format: 'original', bitrate: 0 }).reason,
-        ).toBe(null)
+          plan({ format: 'm4a', bitRate: 900 }, { format: 'original', bitrate: 0 }).reasons,
+        ).toEqual([])
       })
 
       it('does not guess when the server reported no bitrate', () => {
@@ -290,8 +298,8 @@ describe('streamQuality', () => {
         browserRefusesAlac()
 
         expect(
-          plan({ format: 'm4a', bitRate: null }, { format: 'original', bitrate: 0 }).reason,
-        ).toBe(null)
+          plan({ format: 'm4a', bitRate: null }, { format: 'original', bitrate: 0 }).reasons,
+        ).toEqual([])
       })
     })
   })

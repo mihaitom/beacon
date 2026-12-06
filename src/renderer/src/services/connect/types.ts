@@ -337,6 +337,9 @@ export interface ConnectStreamInfo {
   // copy tier, which isn't transcoding, and on the shared fallback default
   // that was never resolved for a particular track.
   transcode_reason: string | null
+  // Every reason that on its own rules out the copy, the one above first.
+  // Optional only for a connect from before it existed.
+  transcode_reasons?: string[]
   // How many cast devices currently have the stream open — 0 while paused
   // or between tracks is normal, not itself a health problem.
   active_connections: number

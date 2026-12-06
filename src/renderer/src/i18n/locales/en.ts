@@ -510,10 +510,10 @@ export default {
       connected: 'Connected',
       idle: 'No active connection',
       serverLag: 'Server responsiveness',
-      reason: 'Reason',
+      reason: 'Reason | Reasons',
       // Deliberately a couple of words at most: this is the value in a
       // two-column row, so anything longer wraps the row into a block of
-      // text. The matching `reasons` sentence below is the hover title.
+      // text. The matching `reasons` sentence below opens on a click.
       reasonsShort: {
         device_limit: 'Device limit',
         lossless_container: 'Container format',

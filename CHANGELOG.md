@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - A newer Beacon version now shows as a card at the top of Settings, on every tab, with the version it brings and a button straight to its release notes, instead of a small line under About Beacon that the dot on the Settings button did not always lead to
+- The stream info lists every reason a track is being converted instead of only the first, so switching off the equalizer no longer leaves you wondering why the conversion carries on; a click on the reasons opens a full explanation of each, which works on a touch screen too
 
 ### Removed
 

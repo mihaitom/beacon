@@ -365,12 +365,14 @@ export interface LocalStreamPlan {
   /** What to actually request. `original` means the untouched file, even
    * where the setting names a format — see plan(). */
   quality: LocalStreamQuality
-  reason: LocalTranscodeReason | null
+  /** Every reason that on its own forces the conversion, weightiest first.
+   * Empty while the file plays untouched. */
+  reasons: LocalTranscodeReason[]
 }
 
 const PLAY_ORIGINAL: LocalStreamPlan = {
   quality: { format: 'original', bitrate: 0 },
-  reason: null,
+  reasons: [],
 }
 
 /**
@@ -435,19 +437,16 @@ export function plan(
   // that comes out. See LOSSLESS_FORMAT in connect/routes/local_stream.py.
   if (setting.format === 'original') {
     if (!undecodable) return PLAY_ORIGINAL
-    return { quality: losslessRescue(), reason: 'browser_unsupported' }
+    return { quality: losslessRescue(), reasons: ['browser_unsupported'] }
   }
 
-  if (undecodable) {
-    return { quality: { ...setting }, reason: 'browser_unsupported' }
-  }
-  if (suffix && LOSSLESS.has(suffix)) {
-    return { quality: { ...setting }, reason: 'quality_limit' }
-  }
-  if (source.bitRate != null && source.bitRate > setting.bitrate) {
-    return { quality: { ...setting }, reason: 'quality_limit' }
-  }
-  return PLAY_ORIGINAL
+  const overLimit =
+    (suffix != null && LOSSLESS.has(suffix)) ||
+    (source.bitRate != null && source.bitRate > setting.bitrate)
+  const reasons: LocalTranscodeReason[] = []
+  if (undecodable) reasons.push('browser_unsupported')
+  if (overLimit) reasons.push('quality_limit')
+  return reasons.length > 0 ? { quality: { ...setting }, reasons } : PLAY_ORIGINAL
 }
 
 /**
