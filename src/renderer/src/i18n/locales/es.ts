@@ -314,6 +314,7 @@ export default {
     librariesShown: '{first} +{n}',
     inLibrary: 'Biblioteca: {name}',
     nothingInLibraries: 'No hay nada parecido en las bibliotecas seleccionadas.',
+    openIn: 'Abrir en',
     viewOnService: 'Ver en {service}',
     selected: 'seleccionado(s)',
     selectAll: 'Seleccionar todo',

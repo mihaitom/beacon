@@ -311,6 +311,7 @@ export default {
     librariesShown: '{first} +{n}',
     inLibrary: 'Library: {name}',
     nothingInLibraries: 'Nothing similar in the selected libraries.',
+    openIn: 'Open in',
     viewOnService: 'View on {service}',
     selected: 'selected',
     selectAll: 'Select all',

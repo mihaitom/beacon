@@ -310,6 +310,7 @@ export default {
     librariesShown: '{first} +{n}',
     inLibrary: 'Bibliothek: {name}',
     nothingInLibraries: 'In den gewählten Bibliotheken ist nichts Ähnliches.',
+    openIn: 'Öffnen in',
     viewOnService: 'Auf {service} ansehen',
     selected: 'ausgewählt',
     selectAll: 'Alle auswählen',

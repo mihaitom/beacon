@@ -55,26 +55,11 @@
             <!-- Keyed by artist: the page stays mounted from one artist to
              - the next, and one without previews must not leave it off. -->
             <preview-button :key="artist.id" :load="loadPreview" tracks />
-            <v-btn
-              v-for="link in externalLinks"
-              :key="link.key"
-              icon
-              size="small"
-              variant="text"
-              :href="link.url"
-              target="_blank"
-              rel="noopener"
-              :title="$t('library.viewOnService', { service: link.name })"
-            >
-              <img
-                :src="link.icon"
-                :alt="link.name"
-                class="external-link-icon"
-                :class="{
-                  'external-link-icon--invert': link.invert && !onLight,
-                }"
-              />
-            </v-btn>
+            <external-links-menu
+              v-if="externalLinks.length"
+              :links="externalLinks"
+              :dark="!onLight"
+            />
           </div>
         </template>
       </detail-hero>
@@ -171,6 +156,7 @@ import {
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   getArtistArt,
@@ -204,6 +190,7 @@ export default {
     ArtistBio,
     SonicSimilarArtists,
     PreviewButton,
+    ExternalLinksMenu,
   },
   data() {
     return {
@@ -540,23 +527,13 @@ export default {
   gap: 12px;
 }
 
-/* Artist Radio + the external-link icons share one row, wrapping onto a
- * second line rather than overflowing/squeezing on a narrow window. */
+/* Artist Radio, the preview and the links menu share one row, wrapping
+ * onto a second line rather than overflowing on a narrow window. */
 .detail-hero__actions-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.external-link-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-
-.external-link-icon--invert {
-  filter: invert(1);
 }
 
 /* Its own block, set apart from the tracks above it. */
