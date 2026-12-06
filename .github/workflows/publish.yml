@@ -17,7 +17,14 @@ name: Publish (Manual)
 # A release published by a workflow starts no other workflow, so the dev
 # pre-releases it makes obsolete are pruned from here as well.
 
-on: workflow_dispatch
+on:
+    workflow_dispatch:
+        inputs:
+            publish:
+                description: Publish the release once everything has succeeded. Off leaves the checked draft for publishing by hand
+                type: boolean
+                # Off until a first run has shown the draft comes out right.
+                default: false
 
 # One release at a time; a second dispatch waits rather than racing the
 # first for the same draft.
@@ -88,6 +95,7 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: scripts/verify-release-assets.sh "${{ github.repository }}" "v${{ needs.ensure-release.outputs.version }}"
             - name: Publish the release
+              if: inputs.publish
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   REPO: ${{ github.repository }}
@@ -106,6 +114,7 @@ jobs:
 
     prune-dev-releases:
         needs: [ensure-release, publish-release]
+        if: inputs.publish
         permissions:
             contents: write
         uses: ./.github/workflows/prune-dev-releases.yml
