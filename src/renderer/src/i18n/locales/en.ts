@@ -237,8 +237,6 @@ export default {
     songCount: '{count} songs',
     albumsAndSongs: '{albums} albums · {songs} songs',
     mostPlayed: 'Most played',
-    newestFirst: 'Newest first',
-    oldestFirst: 'Oldest first',
     showAllSongs: 'Show all',
     showMore: 'Show more',
     showLess: 'Show less',
@@ -308,6 +306,12 @@ export default {
     artistRadioError: 'Could not start Artist Radio.',
     plexPassRequired:
       "This needs an active Plex Pass subscription - it's what Plex's own Sonic Analysis feature (Song/Artist Radio, Autoplay) is gated behind on their side, not something Beacon can work around.",
+    libraries: 'Libraries',
+    allLibraries: 'All libraries',
+    librariesShown: '{first} +{n}',
+    inLibrary: 'Library: {name}',
+    nothingInLibraries: 'Nothing similar in the selected libraries.',
+    openIn: 'Open in',
     viewOnService: 'View on {service}',
     selected: 'selected',
     selectAll: 'Select all',
@@ -507,10 +511,10 @@ export default {
       connected: 'Connected',
       idle: 'No active connection',
       serverLag: 'Server responsiveness',
-      reason: 'Reason',
+      reason: 'Reason | Reasons',
       // Deliberately a couple of words at most: this is the value in a
       // two-column row, so anything longer wraps the row into a block of
-      // text. The matching `reasons` sentence below is the hover title.
+      // text. The matching `reasons` sentence below opens on a click.
       reasonsShort: {
         device_limit: 'Device limit',
         lossless_container: 'Container format',
@@ -524,6 +528,7 @@ export default {
         device_rejected_stream: 'Device refused',
         relay_format_limit: 'Converted for the device',
         transitions: 'Transitions',
+        device_formats: 'Speaker formats',
       },
       reasons: {
         device_limit: "Source is beyond this device's supported quality",
@@ -541,6 +546,8 @@ export default {
           'The station does not send a format the device is handed as it is, so Beacon converts it - under Audio quality you can ask for AAC instead of MP3',
         transitions:
           'Transitions are on, so Beacon blends the songs into one stream instead of sending each file as it is',
+        device_formats:
+          'Transitions would go out lossless, but FLAC is not ticked for this speaker under Settings > Casting',
       },
     },
   },
@@ -573,6 +580,7 @@ export default {
     serverSaveFailed: 'The queue could not be saved on the server.',
   },
   party: {
+    libraries: 'Libraries for guests',
     copied: 'Copied',
     copyLink: 'Copy link',
     title: 'Party mode',
@@ -926,6 +934,9 @@ export default {
     },
     libraryScanHint: 'Have {server} scan for new, changed, or removed files.',
     rescanLibrary: 'Rescan library',
+    rescanAllLibraries: 'Rescan all',
+    scanLibrary: 'Scan',
+    scanLibraryNamed: 'Scan library "{name}"',
     scanning: 'Scanning … ({count})',
     scanningPercent: 'Scanning \u2026 ({percent}%)',
     scanningPlain: 'Scanning \u2026',
@@ -1164,9 +1175,6 @@ export default {
     localQuality: 'Audio quality (this device)',
     localQualityHint:
       'Applies only to playback on this device, and is stored here rather than with your account - so a phone and a desktop can be set differently. "Original" sends the file untouched; every other format is converted as it plays, which saves bandwidth and makes files playable that the browser otherwise can\'t open. Only formats this browser can decode are offered. A change takes effect from the next track.',
-    castQuality: 'Audio quality (casting)',
-    castQualityHint:
-      "A ceiling, not a fixed choice: Beacon still picks the best format each device will accept, it just never sends anything above this setting. A recording that already fits is sent untouched. The device's own limits always apply on top. Takes effect from the next track.",
     qualityFormat: 'Format',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbps',
@@ -1179,15 +1187,21 @@ export default {
       slow: 'On a slow connection: Opus at 96 to 128 kbps is the smallest at the same quality.',
       compatibility:
         'MP3 at 256 or 320 kbps is the one that plays anywhere, and the answer whenever something else gives trouble.',
-      castDefault:
-        'A speaker sits on the same network as Beacon, so data size is not the question here: Original is usually right.',
-      castWhenNeeded:
-        'A limit is worth setting when something struggles - weak Wi-Fi in that room, or a device that stumbles over large lossless files. AAC at 256 kbps is plenty.',
-      castCompatibility:
-        'MP3 at 320 kbps is the answer whenever a device gives trouble at all: it plays everywhere.',
-      castDevice:
-        'Beacon narrows this to what the speaker really plays: a device without Opus is sent AAC instead, or MP3 where even that is not accepted, at the bitrate you picked.',
     },
+    deviceFormats: 'Formats per speaker',
+    deviceFormatFor: 'Formats for {name}',
+    deviceFormatAuto: 'Automatic',
+    deviceFormatConvertsTo: 'Everything else as {format}',
+    deviceFormatNotes: {
+      flac: 'Lossless',
+      aac: 'Compact, very good sound',
+      mp3: 'Plays everywhere, always included',
+      vorbis: 'Only passed through',
+      opus: 'Only passed through',
+    },
+    deviceFormatsNone: 'No speakers found yet.',
+    deviceFormatsHint:
+      'Some speakers say they play a format and then stay silent. Tick what a speaker plays reliably: only those formats are sent as they are, everything else is converted to the best of them - FLAC first, then AAC, then MP3. FLAC also has gapless and crossfade go out lossless. MP3 is always included. Applies from the next song.',
     castRadioDirectly: 'Play radio straight from the station',
     castRadioDirectlyHint:
       "Beacon routes radio through its own backend by default - for a cast device and for this player alike. One fetch of the station feeds the audio and the now-playing title, and a station that drops is reconnected by Beacon without interrupting playback here. Turned on, the device and this player connect to the station directly instead: playback then keeps going even if Beacon restarts, but a drop is only noticed once the sound stops, and some devices refuse a station's own stream.",
@@ -1205,11 +1219,22 @@ export default {
     ffmpegFound: 'ffmpeg found',
     ffmpegMissing: "ffmpeg missing - casting won't work without it.",
     version: 'Version {version}',
-    updateAvailable: 'Version {version} is available.',
-    updateDownloading:
-      'Version {version} is downloading in the background and will install automatically the next time you restart Beacon.',
+    updateTitle: 'Beacon {version} is out',
+    updateTitleDev: 'A new development build is out',
+    updateWeb: 'Update the Beacon server to get it.',
+    updateWebDev: 'Pull the dev image again to get it.',
+    updateChannel: 'Updates',
+    updateChannelLabel: 'Channel',
+    updateChannelRelease: 'Releases',
+    updateChannelDev: 'Development builds',
+    updateChannelReleaseHint: 'Only finished releases are downloaded and installed.',
+    updateChannelDevHint:
+      'Development builds bring fixes and features before a release, to try them out. They can have problems a release would not. Going back to releases only happens with the next release, not to an older one.',
+    updateChannelReleaseFromDev:
+      'This copy is a development build. It stays on it until the next release is out, and then updates to that. It does not go back to the older release: that would have to be installed by hand.',
+    updateDownloading: 'Downloading in the background, installs when you next restart Beacon.',
     updateBadge: 'Update available',
-    updateAvailableLink: 'View release',
+    updateAvailableLink: 'View on GitHub',
   },
   builder: {
     eyebrow: 'Playlists',
@@ -1289,6 +1314,8 @@ export default {
     missing: 'not in library',
     copyTrack: 'Copy track',
     createFailed: 'Could not create the playlist.',
+    proRequired:
+      "Last.fm now only answers this when the API key belongs to an account with Last.fm Pro. The key set up here doesn't.",
     playFailed: 'Could not start playback.',
     queueMenu: 'Queue',
     newQueue: 'Replace the queue',
@@ -1659,7 +1686,7 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of a suggested artist's top tracks. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews.",
+          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews.",
         sends:
           "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title.",
       },
@@ -1890,6 +1917,7 @@ export default {
     importFetch: 'Fetch',
     importPickZip: 'Choose ZIP',
     importNotFound: "{source} doesn't know this profile, or it is private.",
+    importFailedTitle: 'Import failed',
     importFailed: "{source} couldn't be reached.",
     exportOpen: 'Request it on ListenBrainz',
     exportWrong: "That wasn't a ListenBrainz export. Use the ZIP file from the export page.",

@@ -113,6 +113,58 @@ GetProtocolInfo), and a run on such a device. Discovery already reads a
 Chromecast's model name (`delivery/manager.py`), but nothing decides on it
 yet; AAC 256 is the cost.
 
+### DLNA, first report (#115, 2026-12-05) - a mix as silence
+
+An AV receiver took a mix (AAC 256 as ADTS, `audio/aac`, `.aac` URL),
+answered `Play` and stayed silent; single songs (FLAC copies) played. Not
+reproduced and no debug log, so not proven to be the format - but the
+format is the only thing a mix changes for a DLNA renderer apart from the
+missing duration, and plenty of receivers decode AAC only inside MP4.
+
+What changed: a renderer's codecs are no longer the class's assumption
+alone. `DlnaDelivery.prepare()` reads its GetProtocolInfo Sink list
+(fetched by async-upnp-client on the first update anyway) before any format
+is chosen, and narrows `PLAYABLE_CODECS` to what it lists: AAC only for an
+ADTS type (`audio/aac`, `audio/vnd.dlna.adts`, ...; `audio/mp4` does not
+count), MP3 always kept as the fallback, a wildcard or empty list changes
+nothing. The DIDL protocolInfo uses the renderer's own spelling of the type
+(`audio/x-flac`). connect logs the list once per renderer at INFO, so the
+next report carries it. `CONTINUOUS_FLAC_OK` stays off: listing FLAC says
+nothing about a FLAC without a length.
+
+Not done, worth trying if a renderer still stays silent on MP3: announcing
+a mix as a live stream in the DIDL (class `audioBroadcast` as for Sonos,
+`DLNA.ORG_OP=00`, streaming-mode `DLNA.ORG_FLAGS`) instead of a
+`musicTrack` with no duration. Left out because it would change radio on
+every DLNA renderer too, which plays fine today.
+
+Follow-up the same day, with a debug log: the receiver lists nearly
+everything - `audio/aac`, `audio/aacp`, `audio/x-aac`, `audio/vnd.dlna.adts`,
+`audio/mp4`, FLAC, MP3, WAV, DSD - so the narrowing kept AAC and the mix
+still went out as ADTS, still silent. With the cast quality set to MP3 320
+the same mix played. So it is the format, not the missing duration, and
+the renderer's list is no answer for AAC: it names the type and does not
+decode the stream. Nothing the renderer reports tells sound from silence
+either - it answers `PLAYING`, fetches the stream at the usual rate, and its
+position is no help on this model (0.00 s after a minute of an audible FLAC
+song, 5 s on the next one).
+
+What changed: the listener ticks the formats a speaker plays (Settings >
+Casting, `DEVICE_FORMATS` in `core/state.py`), MP3 always among them, which
+replaces the device's own answer for everything sent to it. Only ticked
+formats are copied, the rest is converted to the best ticked one - FLAC,
+then AAC 256, then MP3 320 - and FLAC ticked also stands for the endless
+FLAC of a mix, so a DLNA renderer that takes one can now get transitions
+lossless.
+
+Ruled out on the way: one format per speaker as a ceiling (FLAC > AAC >
+MP3). It assumes a speaker that plays FLAC plays AAC too, which is exactly
+what this receiver does not.
+
+Ruled out: trying formats automatically until one plays. Without a signal
+for sound there is nothing to try against, and on this receiver the
+position would have rejected a song that was audibly playing.
+
 ### Sonos, run 2 (2026-10-14) - endless FLAC, 10 minutes
 
 Same script as the AirPlay run, dispatched as delivery/sonos.py dispatches

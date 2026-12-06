@@ -152,6 +152,10 @@ class JellyfinClient:
         self.internal_url = (internal_url or url).rstrip("/")
         self.token = token
         self.user_id = user_id
+        # The user's music libraries as {"id", "name"}, filled by
+        # media/jellyfin_bridge.py on the first musicFolderId it has to check
+        # and kept for the session instead of a lookup per scoped call.
+        self.music_folders: list[dict] | None = None
 
     def _auth_header(self) -> dict:
         if not self.token:

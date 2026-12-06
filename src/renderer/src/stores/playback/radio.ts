@@ -4,6 +4,7 @@ import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useAuthStore } from '../auth'
 import { useRadioSettingsStore } from '../radioSettings'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { useRadioMetadataStore } from '../radioMetadata'
 import { useAudioMuseStore } from '../audiomuse'
 import { sonicMix, sonicMood, sonicTheme, type SonicMixRequest } from '@/services/connect/audiomuse'
@@ -18,7 +19,13 @@ import {
 } from '@/services/connect/radio'
 import { registerRadioBrowserClick } from '@/services/connect/radioBrowser'
 import { radioBrowserIdFor } from '@/services/radioBrowserLinks'
-import { notifyPlexPassRequired, localRadioChangeGuard, positionTracker } from './shared'
+import {
+  notifyNothingInLibraries,
+  notifyPlexPassRequired,
+  localRadioChangeGuard,
+  positionTracker,
+  songsInScope,
+} from './shared'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
 
@@ -44,7 +51,9 @@ async function sonicRadio(request: SonicMixRequest): Promise<Song[] | null> {
   const audiomuse = useAudioMuseStore()
   if (!audiomuse.usable()) return null
   try {
-    const songs = await sonicMix({ n: SONIC_RADIO_LENGTH, ...request })
+    // Nothing left in the selected libraries falls through to the media
+    // server too, which has its own picks to filter.
+    const songs = songsInScope(await sonicMix({ n: SONIC_RADIO_LENGTH, ...request }))
     return songs.length ? songs : null
   } catch (error) {
     console.warn('[playback] AudioMuse radio failed, using the media server:', error)
@@ -85,7 +94,12 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       .client()
       .getSimilarSongs2(song.id)
     if (plexPassRequired) notifyPlexPassRequired('library.songRadio')
-    await playFromSong.call(this, song, similar)
+    const scoped = songsInScope(similar)
+    if (similar.length && !scoped.length) {
+      notifyNothingInLibraries('library.songRadio')
+      return
+    }
+    await playFromSong.call(this, song, scoped)
   },
 
   /** Discovery Radio — songs that sound related to `song` but sit further
@@ -94,12 +108,17 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
    * menus offer it only when AudioMuse answers, and a failure is an error
    * for the caller to show. */
   async startDiscoveryRadio(song: Song): Promise<void> {
-    const songs = await sonicMix({
+    const found = await sonicMix({
       method: 'discovery',
       add: [{ id: song.id }],
       n: SONIC_RADIO_LENGTH,
     })
-    if (!songs.length) throw new Error('AudioMuse found nothing to discover from this song')
+    if (!found.length) throw new Error('AudioMuse found nothing to discover from this song')
+    const songs = songsInScope(found)
+    if (!songs.length) {
+      notifyNothingInLibraries('library.discoveryRadio')
+      return
+    }
     await playFromSong.call(this, song, songs)
   },
 
@@ -107,8 +126,13 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
    * Discovery Radio there is nothing to fall back on, so a failure is the
    * caller's to show. */
   async startMoodMix(mood: string): Promise<void> {
-    const songs = await sonicMood(mood, SONIC_RADIO_LENGTH)
-    if (!songs.length) throw new Error(`AudioMuse found nothing for the mood ${mood}`)
+    const found = await sonicMood(mood, SONIC_RADIO_LENGTH)
+    if (!found.length) throw new Error(`AudioMuse found nothing for the mood ${mood}`)
+    const songs = songsInScope(found)
+    if (!songs.length) {
+      notifyNothingInLibraries('home.mixTilesTitle')
+      return
+    }
     await this.playSongList(songs, 0, true, true)
     // After playSongList(), whose new queue clears it.
     this.homeMix = `mood:${mood}`
@@ -117,8 +141,13 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
   /** A mix of songs whose lyrics are about one theme (Home's theme row),
    * the same way as a mood mix. */
   async startThemeMix(theme: string): Promise<void> {
-    const songs = await sonicTheme(theme, SONIC_RADIO_LENGTH)
-    if (!songs.length) throw new Error(`AudioMuse found nothing for the theme ${theme}`)
+    const found = await sonicTheme(theme, SONIC_RADIO_LENGTH)
+    if (!found.length) throw new Error(`AudioMuse found nothing for the theme ${theme}`)
+    const songs = songsInScope(found)
+    if (!songs.length) {
+      notifyNothingInLibraries('home.mixTilesTitle')
+      return
+    }
     await this.playSongList(songs, 0, true, true)
     this.homeMix = `theme:${theme}`
   },
@@ -138,8 +167,15 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       await this.playSongList(sonic, 0, true, true)
       return
     }
-    const { songs, plexPassRequired } = await useLibraryStore().client().getSimilarSongs2(artist.id)
+    const { songs: similar, plexPassRequired } = await useLibraryStore()
+      .client()
+      .getSimilarSongs2(artist.id)
     if (plexPassRequired) notifyPlexPassRequired('library.artistRadio')
+    const songs = songsInScope(similar)
+    if (similar.length && !songs.length) {
+      notifyNothingInLibraries('library.artistRadio')
+      return
+    }
     // peek — see startSongRadio()'s identical comment.
     await this.playSongList(songs, 0, true, true)
   },
@@ -201,11 +237,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
         await connectPlayback.playUrl(streamUrl, station.name, {
           targets: connect.activeTargets,
           castDirectly: useRadioSettingsStore().castDirectly,
-          // The same setting a song is cast under, both halves — see
-          // connect's PlayUrlRequest for what each does to a station. It
-          // does nothing at all while castDirectly is on: nothing sits
-          // between the station and the device there to convert with.
-          ...this.castQualityPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
         })
       } finally {
         localRadioChangeGuard.end(streamUrl)

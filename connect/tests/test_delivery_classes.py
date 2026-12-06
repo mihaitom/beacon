@@ -560,7 +560,7 @@ async def test_airplay_decodes_an_endless_flac_mix():
     """What CONTINUOUS_FLAC_OK stands on for AirPlay: a mix's FLAC, written
     to a pipe and so without a length, through pyatv's URL path - the one a
     mix is dispatched on (duration=None) - comes out as the audio that went in."""
-    args = resolve_mix_format(None, AirPlayDelivery.PLAYABLE_CODECS, None, None, True).ffmpeg_args
+    args = resolve_mix_format(None, AirPlayDelivery.PLAYABLE_CODECS, True).ffmpeg_args
     tone = (0.2 * 32767 * np.sin(2 * np.pi * 440 * np.arange(44100) / 44100)).astype(np.int16)
     pcm = np.repeat(tone, 2).tobytes()  # one second, stereo
     # Ends the stream at the end of the test, which is what lets pyatv's
@@ -2521,3 +2521,48 @@ def test_dlna_commands_get_a_longer_deadline_than_polls():
         asyncio.run(_dlna_mod._create_dmr_device("http://10.0.0.2/desc.xml"))
 
     assert requester.call_args.kwargs["timeout"] == _dlna_mod._COMMAND_TIMEOUT
+
+
+# ── DLNA: what a renderer lists in GetProtocolInfo (#115) ────────────────────
+
+_ALL = DlnaDelivery.PLAYABLE_CODECS
+
+
+@pytest.mark.parametrize(
+    ("sink", "expected"),
+    [
+        # AAC in MP4 files is not the ADTS stream connect sends.
+        (["http-get:*:audio/mpeg:*", "http-get:*:audio/mp4:*"], {"mp3"}),
+        (["http-get:*:audio/vnd.dlna.adts:*", "http-get:*:audio/mpeg:*"], {"mp3", "aac"}),
+        (["http-get:*:audio/x-flac:*", "http-get:*:application/ogg:*"], {"mp3", "flac", "vorbis"}),
+        # Nothing known, or anything accepted: the class's own assumption.
+        ([], _ALL),
+        (["http-get:*:*:*"], _ALL),
+        (["http-get:*:audio/*:*"], _ALL),
+        # Only http-get entries count; an RTSP-only listing says nothing about it.
+        (["rtsp-rtp-udp:*:audio/flac:*"], _ALL),
+        # MP3 stays as the fallback even when the renderer leaves it out.
+        (["http-get:*:audio/flac:*"], {"mp3", "flac"}),
+    ],
+)
+def test_dlna_codecs_follow_the_renderers_sink_list(sink, expected):
+    declared = _dlna_mod.sink_types(sink)
+
+    assert _dlna_mod.codecs_from_sink(declared, _ALL) == frozenset(expected)
+
+
+def test_dlna_sink_types_strip_parameters_and_case():
+    assert _dlna_mod.sink_types(["HTTP-GET:*:Audio/L16;rate=44100;channels=2:*"]) == {"audio/l16"}
+
+
+@pytest.mark.parametrize(
+    ("content_type", "declared", "expected"),
+    [
+        ("audio/flac", {"audio/x-flac"}, "audio/x-flac"),
+        ("audio/aac", {"audio/vnd.dlna.adts"}, "audio/vnd.dlna.adts"),
+        ("audio/flac", {"audio/flac", "audio/x-flac"}, "audio/flac"),
+        ("audio/mpeg", set(), "audio/mpeg"),
+    ],
+)
+def test_dlna_announces_the_renderers_own_spelling(content_type, declared, expected):
+    assert _dlna_mod.announced_type(content_type, frozenset(declared)) == expected

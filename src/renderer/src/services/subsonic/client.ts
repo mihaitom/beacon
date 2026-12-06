@@ -6,6 +6,7 @@ import type {
   ArtistsResponse,
   InternetRadioStationsResponse,
   LyricsBySongIdResponse,
+  MusicFoldersResponse,
   OpenSubsonicExtensionsResponse,
   PlayQueueByIndexResponse,
   PlayQueueResponse,
@@ -22,7 +23,7 @@ import type {
   StructuredLyrics,
 } from './types'
 import { mapAlbum, mapArtist, mapPlaylist, mapRadioStation, mapSong } from './mappers'
-import type { Album, Artist, Playlist, RadioStation, Song } from '@/types/library'
+import type { Album, Artist, MusicFolder, Playlist, RadioStation, Song } from '@/types/library'
 import type { LocalStreamQuality } from '@/services/streamQuality'
 
 const API_VERSION = '1.16.1'
@@ -136,9 +137,17 @@ export class SubsonicClient {
     return headers
   }
 
-  private async get<T>(endpoint: string, extra: Record<string, string> = {}): Promise<T> {
+  /** An array value is sent as a repeated key, Subsonic's convention for
+   * list arguments (songId=1&songId=2). */
+  private async get<T>(
+    endpoint: string,
+    extra: Record<string, string | string[]> = {},
+  ): Promise<T> {
     const params = this.authParams()
-    for (const [key, value] of Object.entries(extra)) params.set(key, value)
+    for (const [key, value] of Object.entries(extra)) {
+      if (Array.isArray(value)) for (const item of value) params.append(key, item)
+      else params.set(key, value)
+    }
 
     const response = await fetch(`${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`, {
       headers: this.requestHeaders(),
@@ -230,15 +239,32 @@ export class SubsonicClient {
     return url.startsWith(`${this.proxyBaseUrl}/`)
   }
 
+  /** The libraries this user may see. A server that does not answer the
+   * call (it is optional in practice) counts as having one library. */
+  async getMusicFolders(): Promise<MusicFolder[]> {
+    try {
+      const data = await this.get<MusicFoldersResponse>('getMusicFolders.view')
+      return (data.musicFolders?.musicFolder ?? []).map((folder) => ({
+        id: String(folder.id),
+        name: folder.name ?? String(folder.id),
+      }))
+    } catch {
+      return []
+    }
+  }
+
+  /** `folders` narrows the list to those libraries; empty means all. */
   async getAlbumList2(
     type: 'alphabeticalByName' | 'newest' | 'frequent' | 'recent' | 'random' = 'alphabeticalByName',
     size = 100,
     offset = 0,
+    folders: string[] = [],
   ): Promise<Album[]> {
     const data = await this.get<AlbumList2Response>('getAlbumList2.view', {
       type,
       size: String(size),
       offset: String(offset),
+      ...folderParam(folders),
     })
     // An empty result has no `album` field at all, not an empty array
     // (Navidrome answers a bare `albumList2: {}`). fetchAlbumPages() asks
@@ -289,8 +315,8 @@ export class SubsonicClient {
     }
   }
 
-  async getArtists(): Promise<Artist[]> {
-    const data = await this.get<ArtistsResponse>('getArtists.view')
+  async getArtists(folders: string[] = []): Promise<Artist[]> {
+    const data = await this.get<ArtistsResponse>('getArtists.view', folderParam(folders))
     return (data.artists.index ?? []).flatMap((index) => (index.artist ?? []).map(mapArtist))
   }
 
@@ -388,6 +414,7 @@ export class SubsonicClient {
     albumCount = 25,
     artistCount = 25,
     songOffset = 0,
+    folders: string[] = [],
   ): Promise<{
     artists: Artist[]
     albums: Album[]
@@ -404,6 +431,7 @@ export class SubsonicClient {
       albumCount: String(albumCount),
       artistCount: String(artistCount),
       songOffset: String(songOffset),
+      ...folderParam(folders),
     })
     return {
       artists: (data.searchResult3.artist ?? []).map(mapArtist),
@@ -413,8 +441,10 @@ export class SubsonicClient {
     }
   }
 
-  async getStarred2(): Promise<{ artists: Artist[]; albums: Album[]; songs: Song[] }> {
-    const data = await this.get<Starred2Response>('getStarred2.view')
+  async getStarred2(
+    folders: string[] = [],
+  ): Promise<{ artists: Artist[]; albums: Album[]; songs: Song[] }> {
+    const data = await this.get<Starred2Response>('getStarred2.view', folderParam(folders))
     return {
       artists: (data.starred2.artist ?? []).map(mapArtist),
       albums: (data.starred2.album ?? []).map(mapAlbum),
@@ -504,9 +534,13 @@ export class SubsonicClient {
    * initial status, same shape as getScanStatus() below (Navidrome starts
    * scanning synchronously with this call, so `count` here is already
    * meaningful, not just a stub). */
-  async startScan(fullScan = false): Promise<ScanProgress> {
+  async startScan(fullScan = false, folderId: string | null = null): Promise<ScanProgress> {
+    // Navidrome's `libraryId:folderPath`, the path left empty for the whole
+    // library (0.59 on; older ones ignore it and scan everything). The
+    // bridges read the same parameter.
     const data = await this.get<ScanStatusResponse>('startScan.view', {
       fullScan: String(fullScan),
+      ...(folderId ? { target: `${folderId}:` } : {}),
     })
     return scanProgress(data)
   }
@@ -611,31 +645,21 @@ export class SubsonicClient {
     }
   }
 
-  /** Like get(), but also appends one or more repeated-key params (Subsonic's
-   * convention for list arguments, e.g. songId=1&songId=2&songId=3). */
-  private async getMulti<T = unknown>(
+  /** get() with the list arguments named separately, for readability at the
+   * call sites. */
+  private getMulti<T = unknown>(
     endpoint: string,
     extra: Record<string, string>,
     repeated: Record<string, string[]>,
   ): Promise<T> {
-    const params = this.authParams()
-    for (const [key, value] of Object.entries(extra)) params.set(key, value)
-    for (const [key, values] of Object.entries(repeated)) {
-      for (const value of values) params.append(key, value)
-    }
-    const response = await fetch(`${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`, {
-      headers: this.requestHeaders(),
-    })
-    if (!response.ok) {
-      throw new SubsonicHttpError(response.status)
-    }
-    const data = await response.json()
-    const subsonic = data['subsonic-response']
-    if (subsonic?.status !== 'ok') {
-      throw new Error(`Subsonic error ${subsonic?.error?.code}: ${subsonic?.error?.message}`)
-    }
-    return subsonic as T
+    return this.get<T>(endpoint, { ...extra, ...repeated })
   }
+}
+
+/** Navidrome reads musicFolderId as a list, so several libraries are one
+ * request. Left out entirely for "all", which is what the server assumes. */
+function folderParam(folders: string[]): Record<string, string[]> {
+  return folders.length ? { musicFolderId: folders } : {}
 }
 
 function filterDefined(obj: Record<string, string | undefined>): Record<string, string> {

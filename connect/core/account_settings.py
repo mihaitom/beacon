@@ -58,9 +58,12 @@ LINKED_FIELDS = frozenset(
         "fanartEnabled",
         "transitions",
         "speakerEqualizers",
+        "speakerFormats",
         "equalizerPresets",
         "customThemes",
         "milkdrop",
+        "libraryFolders",
+        "partyLibraryFolders",
     }
 )
 

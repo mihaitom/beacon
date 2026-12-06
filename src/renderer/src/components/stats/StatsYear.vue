@@ -125,7 +125,11 @@ import {
   type YearDay,
   type YearWeek,
 } from '@/services/library/listeningYear'
-import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
+import {
+  IMPORT_SOURCE_NAMES,
+  type ImportOption,
+  type ImportSource,
+} from '@/services/library/playHistoryImport'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
 import StatsImportDialog from './StatsImportDialog.vue'
 import StatsTips from './StatsTips.vue'
@@ -136,11 +140,6 @@ const WEEKS = 53
 
 const RECENT = 'recent'
 type YearChoice = typeof RECENT | number
-
-const SOURCE_NAMES: Record<ImportSource, string> = {
-  lastfm: 'Last.fm',
-  listenbrainz: 'ListenBrainz',
-}
 
 export default {
   name: 'StatsYear',
@@ -245,7 +244,7 @@ export default {
   },
   methods: {
     sourceName(source: ImportSource | undefined): string {
-      return source ? SOURCE_NAMES[source] : ''
+      return source ? IMPORT_SOURCE_NAMES[source] : ''
     },
     formatNumber(value: number): string {
       return value.toLocaleString(this.$i18n.locale)

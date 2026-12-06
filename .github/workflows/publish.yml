@@ -1,15 +1,52 @@
 name: Publish (Manual)
 
 # Everything a release needs in one dispatch: the desktop app for every
-# platform (_publish-electron.yml) and the Docker image (_publish-docker.yml).
+# platform (_publish-electron.yml) and the Docker image (_publish-docker.yml),
+# then the release itself, published once all of it has succeeded.
 # Split out as their own "Publish <platform>"/"Publish Docker" workflows too
-# (see those files) for when only one leg needs a rebuild — e.g. retrying
-# just Windows after a flaky run, without re-publishing everything else.
+# (see those files) for when only one leg needs a rebuild — those leave the
+# draft for publishing by hand.
+#
+# Started from `main`, with the version already set in its five files and
+# CHANGELOG.md's [Unreleased] section turned into the version's own: the
+# draft is checked and given that section as its notes before anything is
+# built (_ensure-release.yml). Releases are immutable, so publishing comes
+# last and only after the update files of every platform have been checked
+# against what is attached (scripts/verify-release-assets.sh). If a build
+# fails, the draft stays a draft: re-running the failed jobs finishes it.
+# A release published by a workflow starts no other workflow, so the dev
+# pre-releases it makes obsolete are pruned from here as well.
 
-on: workflow_dispatch
+on:
+    workflow_dispatch:
+        inputs:
+            publish:
+                description: Publish the release once everything has succeeded. Off leaves the checked draft for publishing by hand
+                type: boolean
+                # Off until a first run has shown the draft comes out right.
+                default: false
+
+# One release at a time; a second dispatch waits rather than racing the
+# first for the same draft.
+concurrency:
+    group: publish-release
+    cancel-in-progress: false
 
 jobs:
+    # Releases come from main, the branch development is merged into for
+    # one. Checked before anything else, so a dispatch from the wrong branch
+    # costs nothing.
+    check-branch:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Release from main only
+              if: github.ref != 'refs/heads/main'
+              run: |
+                  echo "::error::Releases are published from main, this run is on ${{ github.ref_name }}"
+                  exit 1
+
     ensure-release:
+        needs: check-branch
         permissions:
             contents: write
         uses: ./.github/workflows/_ensure-release.yml
@@ -26,7 +63,8 @@ jobs:
             # publish-linux.yml's own matrix comment). fail-fast: false (set
             # inside _publish-electron.yml) means one platform failing (e.g.
             # an experimental arm64 leg) doesn't cancel the other,
-            # already-working platforms' release.
+            # already-working platforms' builds - the release then waits for
+            # the failed one to be re-run.
             matrix: |
                 [
                   {"os": "windows-latest", "script": "publish:win"},
@@ -35,8 +73,50 @@ jobs:
                   {"os": "ubuntu-24.04-arm", "script": "publish:linux-arm64", "arm64_build_tools": true}
                 ]
 
+    # After the check too: the image goes out as `latest` the moment it is
+    # pushed, so a version that isn't ready must not get that far.
     publish-docker:
+        needs: ensure-release
         permissions:
             contents: read
             packages: write
         uses: ./.github/workflows/_publish-docker.yml
+
+    publish-release:
+        needs: [ensure-release, publish-electron, publish-docker]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Checkout git repo
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Check the attached files
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: scripts/verify-release-assets.sh "${{ github.repository }}" "v${{ needs.ensure-release.outputs.version }}"
+            - name: Publish the release
+              if: inputs.publish
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+                  TAG: v${{ needs.ensure-release.outputs.version }}
+              run: |
+                  id=$(gh api --paginate "repos/$REPO/releases" \
+                      --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
+                  [ -n "$id" ] || { echo "::error::No $TAG draft to publish"; exit 1; }
+                  gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -f make_latest=true > /dev/null
+                  tag_sha=$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha)
+                  echo "Published $TAG on ${tag_sha:0:7}" >> "$GITHUB_STEP_SUMMARY"
+                  if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+                      echo "::error::$TAG was tagged on ${tag_sha:0:7}, the build is ${GITHUB_SHA:0:7}"
+                      exit 1
+                  fi
+
+    prune-dev-releases:
+        needs: [ensure-release, publish-release]
+        if: inputs.publish
+        permissions:
+            contents: write
+        uses: ./.github/workflows/prune-dev-releases.yml
+        with:
+            released: ${{ needs.ensure-release.outputs.version }}

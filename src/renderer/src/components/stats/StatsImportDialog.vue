@@ -88,12 +88,12 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
-import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
-
-const SOURCE_NAMES: Record<ImportSource, string> = {
-  lastfm: 'Last.fm',
-  listenbrainz: 'ListenBrainz',
-}
+import {
+  IMPORT_SOURCE_NAMES,
+  importFailure,
+  type ImportOption,
+  type ImportSource,
+} from '@/services/library/playHistoryImport'
 
 /** Where the listening history comes from besides Beacon's own plays: a
  * profile fetched by name, or a ListenBrainz export uploaded. */
@@ -121,13 +121,8 @@ export default {
         : this.$t('stats.importIntro')
     },
     failure(): string {
-      const status = this.importStatus
-      if (status?.status !== 'failed') return ''
-      if (status.error === 'not_an_export') return this.$t('stats.exportWrong')
-      const source = this.sourceName(status.source)
-      return status.error === 'not_found'
-        ? this.$t('stats.importNotFound', { source })
-        : this.$t('stats.importFailed', { source })
+      const failure = importFailure(this.importStatus)
+      return failure ? this.$t(failure.key, failure.params) : ''
     },
     runningText(): string {
       return this.$t('stats.importRunning', {
@@ -138,7 +133,7 @@ export default {
   },
   methods: {
     sourceName(source: ImportSource | undefined): string {
-      return source ? SOURCE_NAMES[source] : ''
+      return source ? IMPORT_SOURCE_NAMES[source] : ''
     },
     optionHint(option: ImportOption): string {
       // Last.fm is read whole; ListenBrainz asks for its export instead.

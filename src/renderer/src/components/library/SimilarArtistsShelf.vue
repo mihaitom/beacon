@@ -7,10 +7,9 @@
    - The card itself isn't a link (unlike before) — there is no page in
    - this app to link an artist nobody owns to. What it does have is the
    - artwork click every other picture in the app has (see showArtwork()
-   - below) and the icon row below the name, one per external service
-   - homeShelves.ts's lookup found (same set, same icons, as
-   - ArtistDetailView.vue shows for an owned artist —
-   - see externalArtistLinks.ts), instead of picking a single destination
+   - below) and a menu behind the name with every external service
+   - homeShelves.ts's lookup found (the same menu ArtistDetailView.vue shows
+   - for an owned artist), instead of picking a single destination
    - (Deezer, or MusicBrainz as a fallback) on the artist's behalf.
    - window.open() is intercepted by main/index.ts's setWindowOpenHandler ->
    - shell.openExternal, same as ServerLoginView.vue's Plex sign-in link. -->
@@ -27,11 +26,7 @@
     <template v-if="loading">
       <div v-for="n in skeletonCount" :key="`skeleton-${n}`" class="similar-artists-card">
         <v-skeleton-loader type="image" width="160" height="160" class="rounded" />
-        <v-skeleton-loader type="text" width="70%" height="20" class="similar-skeleton__label" />
-        <!-- Stands in for the row of service links, not for a second line
-         - of text: 18px icons with the 6px of space above them the real
-         - row has (see .similar-artists-card-links). -->
-        <v-skeleton-loader type="text" width="45%" height="18" class="mx-auto skeleton-links" />
+        <v-skeleton-loader type="text" width="70%" height="24" class="similar-skeleton__label" />
       </div>
     </template>
     <div v-for="artist in loading ? [] : artists" :key="artist.mbid" class="similar-artists-card">
@@ -83,26 +78,13 @@
           @click="togglePreview(artist)"
         />
       </div>
-      <div class="similar-artists-card-name text-body-medium">
-        {{ artist.name }}
-      </div>
-      <div class="similar-artists-card-links">
-        <a
-          v-for="link in externalLinks(artist.links)"
-          :key="link.key"
-          :href="link.url"
-          target="_blank"
-          rel="noopener"
-          class="similar-artists-card-link"
-          :title="$t('library.viewOnService', { service: link.name })"
-        >
-          <img
-            :src="link.icon"
-            :alt="link.name"
-            class="similar-artists-card-link-icon"
-            :class="{ 'similar-artists-card-link-icon--invert': link.invert }"
-          />
-        </a>
+      <div class="similar-artists-card-title">
+        <span class="similar-artists-card-name text-body-medium">{{ artist.name }}</span>
+        <external-links-menu
+          v-if="externalLinks(artist.links).length"
+          :links="externalLinks(artist.links)"
+          compact
+        />
       </div>
     </div>
   </card-shelf>
@@ -112,12 +94,12 @@
 import type { PropType } from 'vue'
 import { emitter } from '@/emitter'
 import type { SimilarArtist } from '@/services/connect/recommendations'
-import { getDeezerTracks } from '@/services/connect/deezer'
-import { deezerPreviewSong, PREVIEW_SONGS } from '@/services/playback/preview'
+import { artistPreviewSongs } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import { usePlaybackStore } from '@/stores/playback'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import CoverArt from './CoverArt.vue'
+import ExternalLinksMenu from './ExternalLinksMenu.vue'
 import CardShelf from './CardShelf.vue'
 import { observeCardsAcross, skeletonsAcross } from './cardRowFit'
 
@@ -136,7 +118,7 @@ export interface SimilarArtistDisplay extends SimilarArtist {
 
 export default {
   name: 'SimilarArtistsShelf',
-  components: { CoverArt, CardShelf },
+  components: { CoverArt, CardShelf, ExternalLinksMenu },
   data() {
     return {
       // Measured rather than fixed, so the placeholders fill whatever
@@ -217,14 +199,7 @@ export default {
       if (this.previewLoading) return
       this.previewLoading = artist.mbid
       try {
-        const tracks = await getDeezerTracks({
-          op: 'artist',
-          artist: artist.name,
-          limit: PREVIEW_SONGS,
-        })
-        const songs = tracks
-          .filter((track) => track.deezerId)
-          .map((track) => deezerPreviewSong(track.deezerId, track))
+        const songs = await artistPreviewSongs(artist.name)
         if (!songs.length) {
           this.noPreview.push(artist.mbid)
           return
@@ -280,12 +255,6 @@ export default {
   margin: 0;
   width: 100%;
   height: 100%;
-}
-
-/* The links row sits 6px below the name (see .similar-artists-card-links),
- * which the placeholder above stands in for. */
-.similar-artists-card .skeleton-links {
-  margin-top: 6px;
 }
 
 /* Stripped back to the artwork it wraps — a button for the keyboard and
@@ -356,65 +325,22 @@ export default {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
-/* Centered, not left-aligned under the art like AlbumCard.vue's own title
- * — a name alone reads fine flush-left, but with the links row right
- * beneath it (also centered, see below), a left-aligned name over a
- * centered icon row looked lopsided. */
-.similar-artists-card-name {
-  text-align: center;
-}
-
-.similar-artists-card-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 3px;
-  margin-top: 6px;
-}
-
-/* Sized so all seven possible services (see externalArtistLinks.ts) fit on
- * one row within the card's own 160px — 7 * (18px circle + 3px gap) =
- * 147px, comfortable margin without wrapping to a second row in the
- * common case. flex-wrap above stays as a safety net regardless (a future
- * eighth service, or a genuinely narrower card elsewhere), not depended on
- * for the normal case. */
-.similar-artists-card-link {
+/* Centered under the round photo, the links menu right behind the name.
+ * A long name gives way, never the button. */
+.similar-artists-card-title {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  opacity: 0.7;
-  transition:
-    opacity 0.15s ease,
-    background-color 0.15s ease;
+  gap: 2px;
+  margin-top: 8px;
+  min-height: 24px;
 }
 
-.similar-artists-card-link:hover {
-  opacity: 1;
-  background-color: var(--beacon-hover);
-}
-
-.similar-artists-card-link-icon {
-  width: 12px;
-  height: 12px;
-  object-fit: contain;
-}
-
-.similar-artists-card-link-icon--invert {
-  filter: invert(1);
-}
-
-/* An artist's name under a small round photo. */
 .similar-artists-card-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.similar-artists-card-name {
-  margin-top: 8px;
 }
 
 /* Same gap as .similar-artists-card-name, centred like the real one. */

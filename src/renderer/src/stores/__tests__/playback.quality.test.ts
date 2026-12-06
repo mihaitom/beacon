@@ -5,11 +5,7 @@ import { useAuthStore } from '../auth'
 import { BITRATES, save } from '@/services/streamQuality'
 import { makeSong } from './fixtures'
 
-/** The quality settings as the store exposes them. The cast half is the
- * subtle one: it is a *ceiling*, and connect reads "both fields absent" as
- * "no ceiling" (see resolve_output_format()). Sending the fields with a
- * placeholder value instead of omitting them would cap every cast at
- * whatever that placeholder happened to be. */
+/** The local quality setting as the store exposes it. */
 describe('playbackStore quality settings', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -17,28 +13,8 @@ describe('playbackStore quality settings', () => {
     vi.restoreAllMocks()
   })
 
-  it('starts out asking for untouched audio on both paths', () => {
-    const playback = usePlaybackStore()
-
-    expect(playback.localQuality.format).toBe('original')
-    expect(playback.castQuality.format).toBe('original')
-  })
-
-  it('sends no ceiling to connect while casting is set to original', () => {
-    const playback = usePlaybackStore()
-
-    expect(playback.castQualityPayload).toEqual({})
-  })
-
-  it('sends both halves of the ceiling once one is set', () => {
-    const playback = usePlaybackStore()
-
-    playback.setCastQuality('mp3', 320)
-
-    expect(playback.castQualityPayload).toEqual({
-      max_lossy_format: 'mp3',
-      max_lossy_bitrate_kbps: 320,
-    })
+  it('starts out asking for untouched audio', () => {
+    expect(usePlaybackStore().localQuality.format).toBe('original')
   })
 
   it('keeps a compatible bitrate when only the format changes', () => {
@@ -70,14 +46,14 @@ describe('playbackStore quality settings', () => {
       // the old choice; the new one applies at the next song start. The
       // stream-info panel reads this, so the two must not move together.
       const playback = usePlaybackStore()
-      playback.activeLocalStream = { quality: { format: 'original', bitrate: 192 }, reason: null }
+      playback.activeLocalStream = { quality: { format: 'original', bitrate: 192 }, reasons: [] }
 
       playback.setLocalQuality('mp3', 320)
 
       expect(playback.localQuality).toEqual({ format: 'mp3', bitrate: 320 })
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'original', bitrate: 192 },
-        reason: null,
+        reasons: [],
       })
     })
 
@@ -89,7 +65,7 @@ describe('playbackStore quality settings', () => {
 
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'mp3', bitrate: 128 },
-        reason: 'quality_limit',
+        reasons: ['quality_limit'],
       })
     })
 
@@ -104,7 +80,7 @@ describe('playbackStore quality settings', () => {
 
       expect(playback.activeLocalStream).toEqual({
         quality: { format: 'original', bitrate: 0 },
-        reason: null,
+        reasons: [],
       })
       expect(url).toContain('/rest/stream.view')
       expect(url).not.toContain('/stream/local/')
@@ -133,15 +109,6 @@ describe('playbackStore quality settings', () => {
     expect(usePlaybackStore().localQuality).toEqual({ format: 'mp3', bitrate: 128 })
   })
 
-  it('keeps the two settings independent', () => {
-    const playback = usePlaybackStore()
-
-    playback.setLocalQuality('opus', 96)
-
-    expect(playback.castQuality.format).toBe('original')
-    expect(playback.castQualityPayload).toEqual({})
-  })
-
   it('survives a logout, unlike the queue snapshot', () => {
     // The quality preference belongs to the device, not the account — it
     // lives under its own key precisely so clearPersistedPlayback() doesn't
@@ -168,7 +135,7 @@ describe('playbackStore quality settings', () => {
     // Simulates alice's own quality having been saved in an earlier
     // session, under her own scoped key — accountScopedKey() resolves the
     // same key for the same account.
-    save({ local: { format: 'opus', bitrate: 96 }, cast: { format: 'original', bitrate: 192 } })
+    save({ local: { format: 'opus', bitrate: 96 } })
 
     playback.reloadAccountScoped()
 

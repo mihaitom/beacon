@@ -1,5 +1,6 @@
 import { defineComponent } from 'vue'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import { useRecommendationsStore } from '@/stores/recommendations'
@@ -207,12 +208,17 @@ export const homeShelvesMixin = defineComponent({
     // Which kind of lookup the Discover shelves would come from right now.
     // Shelves kept from an earlier visit are only shown again while this
     // still matches: switching recommendations off, or setting another
-    // ListenBrainz name, has to show its effect on the next visit.
+    // ListenBrainz name, has to show its effect on the next visit. So does
+    // picking other libraries.
     discoverSource(): string {
+      const libraries = this.libraryScope ? `@${this.libraryScope}` : ''
       if (this.personalized) {
-        return `listenbrainz:${this.listenbrainzStore.username.trim().toLowerCase()}`
+        return `listenbrainz:${this.listenbrainzStore.username.trim().toLowerCase()}${libraries}`
       }
-      return this.recommendationsStore.enabled ? 'similar' : 'random'
+      return (this.recommendationsStore.enabled ? 'similar' : 'random') + libraries
+    },
+    libraryScope(): string {
+      return useLibraryFoldersStore().active.join(',')
     },
     heroCoverId() {
       if (this.playbackStore.currentSong) return this.playbackStore.currentSong.coverArtId
@@ -343,12 +349,22 @@ export const homeShelvesMixin = defineComponent({
     'libraryStore.scansFinished'() {
       void this.refreshNewest()
     },
+    // Another choice of libraries, or the map of the current one arriving
+    // after Home was built: the server-sorted shelves are asked again, and
+    // Discover and Rediscover are drawn afresh - Discover seeded from the
+    // most played albums of the new choice, the personal set redone too,
+    // since its albums come from whatever was in scope when it was made.
+    'libraryStore.scopeKey'() {
+      void this.refreshNewest()
+      void this.refreshRecent()
+      const frequentPromise = this.refreshFrequent()
+      if (this.personalized) void this.loadPersonalShelves(frequentPromise)
+      else void frequentPromise.then((albums) => this.rerollDiscover(albums))
+      if (this.authStore.capabilities.playHistoryStats) void this.loadRediscover()
+    },
   },
   created() {
-    // No shelf of its own any more, only Discover's seeds.
-    const frequentPromise = this.refreshAlbums('frequent', () =>
-      this.libraryStore.fetchFrequentAlbums(30),
-    )
+    const frequentPromise = this.refreshFrequent()
     void this.refreshNewest()
     void this.refreshRecent()
 
@@ -402,10 +418,12 @@ export const homeShelvesMixin = defineComponent({
     document.removeEventListener('visibilitychange', this.refreshIfOnScreen)
   },
   methods: {
+    /** No shelf of its own any more, only Discover's seeds. */
+    refreshFrequent(): Promise<Album[]> {
+      return this.refreshAlbums('frequent', () => this.libraryStore.fetchFrequentAlbums(30))
+    },
     refreshNewest(): Promise<Album[]> {
-      return this.refreshAlbums('newest', () =>
-        this.libraryStore.client().getAlbumList2('newest', 30),
-      )
+      return this.refreshAlbums('newest', () => this.libraryStore.fetchNewestAlbums(30))
     },
     refreshRecent(): Promise<Album[]> {
       return this.refreshAlbums('recent', () => this.libraryStore.fetchRecentlyPlayedAlbums(30))
@@ -564,7 +582,12 @@ export const homeShelvesMixin = defineComponent({
             console.error('[home] Discover: artist lookup failed:', result.reason)
             continue
           }
-          const albums = result.value.albums
+          // Only albums from the selected libraries: an artist's own page
+          // spans all of them.
+          const inScope = this.libraryStore.albumInScope
+          const albums = inScope
+            ? result.value.albums.filter((album) => inScope(album.id))
+            : result.value.albums
           if (!albums.length) continue
           picked.push(albums[Math.floor(Math.random() * albums.length)]!)
           if (picked.length === DISCOVER_SHELF_SIZE) break

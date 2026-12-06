@@ -35,6 +35,9 @@ const api = {
       ipcRenderer.send('app:before-quit-done')
     },
   },
+  updater: {
+    download: (tag: string): Promise<void> => ipcRenderer.invoke('updater:download', tag),
+  },
   taskbar: {
     update: (state: TaskbarState): void => {
       ipcRenderer.send('taskbar:update', state)

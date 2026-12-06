@@ -197,15 +197,50 @@ describe('StreamInfoSection', () => {
 
   describe('transcoding reason', () => {
     it('explains why the track is not being passed through untouched', () => {
-      setStreamInfo({ transcoding: true, transcode_reason: 'device_limit' })
+      setStreamInfo({
+        transcoding: true,
+        transcode_reason: 'device_limit',
+        transcode_reasons: ['device_limit'],
+      })
       const wrapper = mountSection()
 
       expect(wrapper.text()).toContain('Reason')
-      // Short enough to sit in the row's own right-hand column without
-      // wrapping it into a paragraph; the sentence is the hover title.
-      const reason = wrapper.get('.stream-info-reason')
-      expect(reason.text()).toBe('Device limit')
-      expect(reason.attributes('title')).toBe("Source is beyond this device's supported quality")
+      // Short enough for a chip; the sentence is its tooltip.
+      expect(wrapper.get('.stream-info-reason').text()).toBe('Device limit')
+      expect(wrapper.vm.reasons[0]?.text).toBe("Source is beyond this device's supported quality")
+    })
+
+    it('lists every reason, not only the one that decided the format', () => {
+      // Switching the equalizer off would not stop this conversion, and
+      // the listener can only see that if the device limit is listed too.
+      setStreamInfo({
+        transcoding: true,
+        transcode_reason: 'device_limit',
+        transcode_reasons: ['device_limit', 'equalizer'],
+      })
+      const wrapper = mountSection()
+
+      expect(wrapper.vm.reasons.map((r) => r.key)).toEqual(['device_limit', 'equalizer'])
+      expect(wrapper.findAll('.stream-info-reason')).toHaveLength(2)
+      expect(wrapper.text()).toContain('Reasons')
+    })
+
+    it('reads the single reason from a connect that does not send the list yet', () => {
+      setStreamInfo({ transcoding: true, transcode_reason: 'replay_gain' })
+      const wrapper = mountSection()
+
+      expect(wrapper.vm.reasons.map((r) => r.key)).toEqual(['replay_gain'])
+    })
+
+    it('leaves out a reason it has no wording for and keeps the rest', () => {
+      setStreamInfo({
+        transcoding: true,
+        transcode_reason: 'some_new_reason',
+        transcode_reasons: ['some_new_reason', 'equalizer'],
+      })
+      const wrapper = mountSection()
+
+      expect(wrapper.vm.reasons.map((r) => r.key)).toEqual(['equalizer'])
     })
 
     it('falls back to the full sentence for a key with no short wording yet', () => {
@@ -233,6 +268,7 @@ describe('StreamInfoSection', () => {
         'codec_unknown',
         'relay_format_limit',
         'transitions',
+        'device_formats',
       ]) {
         setStreamInfo({ transcoding: true, transcode_reason: reason })
         const wrapper = mountSection()
@@ -240,7 +276,7 @@ describe('StreamInfoSection', () => {
         // Both wordings, not just the sentence — a key that only has the
         // long one falls back to it and quietly reintroduces the wrapping
         // this row was shortened to avoid.
-        expect(wrapper.vm.reasonShort).not.toBe(wrapper.vm.reasonText)
+        expect(wrapper.vm.reasons[0]?.short).not.toBe(wrapper.vm.reasons[0]?.text)
       }
     })
 
@@ -262,7 +298,7 @@ describe('StreamInfoSection', () => {
       const wrapper = mountSection()
 
       expect(wrapper.find('.stream-info-reason').exists()).toBe(true)
-      expect(wrapper.vm.reasonShort).toBe(
+      expect(wrapper.vm.reasons[0]?.short).toBe(
         i18n.global.t('connect.streamInfo.reasonsShort.relay_format_limit'),
       )
     })
@@ -452,7 +488,7 @@ describe('StreamInfoSection', () => {
      * mid-track — see the tests that pull them apart. */
     function setLocal(
       quality: { format: 'original' | 'mp3'; bitrate: number },
-      reason: 'quality_limit' | 'browser_unsupported' | null = null,
+      reasons: ('quality_limit' | 'browser_unsupported')[] = [],
     ) {
       // No targets — connectStore.isActive is false, i.e. this device is
       // the one playing.
@@ -461,7 +497,7 @@ describe('StreamInfoSection', () => {
       playback.queue = [makeSong('song-1')]
       playback.currentIndex = 0
       playback.localQuality = quality
-      playback.activeLocalStream = { quality: { ...quality }, reason }
+      playback.activeLocalStream = { quality: { ...quality }, reasons }
     }
 
     beforeEach(() => {
@@ -486,7 +522,7 @@ describe('StreamInfoSection', () => {
     })
 
     it('names the format and bitrate it was told to fetch', async () => {
-      setLocal({ format: 'mp3', bitrate: 320 }, 'quality_limit')
+      setLocal({ format: 'mp3', bitrate: 320 }, ['quality_limit'])
       const wrapper = mountSection()
       await flushPromises()
 
@@ -517,7 +553,7 @@ describe('StreamInfoSection', () => {
     })
 
     it('says why it is converting, same as a cast does', async () => {
-      setLocal({ format: 'mp3', bitrate: 192 }, 'quality_limit')
+      setLocal({ format: 'mp3', bitrate: 192 }, ['quality_limit'])
       const wrapper = mountSection()
       await flushPromises()
 
@@ -527,13 +563,12 @@ describe('StreamInfoSection', () => {
     it('has a wording for a source no browser can decode', async () => {
       // The one reason with no backend counterpart — a cast device's own
       // format limits are a different question, covered by device_limit.
-      setLocal({ format: 'mp3', bitrate: 192 }, 'browser_unsupported')
+      setLocal({ format: 'mp3', bitrate: 192 }, ['browser_unsupported'])
       const wrapper = mountSection()
       await flushPromises()
 
-      const reason = wrapper.get('.stream-info-reason')
-      expect(reason.text()).toBeTruthy()
-      expect(reason.attributes('title')).toBeTruthy()
+      expect(wrapper.get('.stream-info-reason').text()).toBeTruthy()
+      expect(wrapper.vm.reasons[0]?.text).toBeTruthy()
     })
 
     it('shows no reason for a track being played untouched', async () => {
@@ -691,7 +726,7 @@ describe('StreamInfoSection', () => {
       const wrapper = mountSection()
 
       expect(wrapper.find('.stream-info-section').exists()).toBe(true)
-      expect(wrapper.vm.reasonKey).toBe('device_rejected_stream')
+      expect(wrapper.vm.reasonKeys).toEqual(['device_rejected_stream'])
     })
 
     it('still says nothing for a station playing straight through', () => {

@@ -22,13 +22,38 @@
         {{ transcoding ? targetLabel : $t('connect.streamInfo.no') }}
       </span>
     </div>
-    <!-- Only while something is actually being converted, and only for a
-     - reason this build knows a wording for — a key from a newer backend
-     - renders as nothing rather than as a raw "codec_unknown" leaking
-     - into the UI. -->
-    <div v-if="reasonText" class="stream-info-row">
-      <span class="text-medium-emphasis">{{ $t('connect.streamInfo.reason') }}</span>
-      <span class="stream-info-reason" :title="reasonText">{{ reasonShort }}</span>
+    <!-- Only while something is actually being converted, and only the
+     - reasons this build knows a wording for — a key from a newer backend
+     - is left out rather than leaking a raw "codec_unknown" into the UI.
+     - Chips because the reasons are a set to scan, each with its sentence
+     - as a tooltip that also opens on a tap, for the phone. -->
+    <div v-if="reasons.length > 0" class="stream-info-row stream-info-reasons">
+      <span class="text-medium-emphasis">
+        {{ $t('connect.streamInfo.reason', reasons.length) }}
+      </span>
+      <span class="stream-info-reason-chips">
+        <v-tooltip
+          v-for="reason in reasons"
+          :key="reason.key"
+          :text="reason.text"
+          location="top"
+          max-width="300"
+          open-on-click
+        >
+          <template #activator="{ props: tooltipProps }">
+            <v-chip
+              v-bind="tooltipProps"
+              class="stream-info-reason"
+              size="small"
+              variant="tonal"
+              color="primary"
+              tabindex="0"
+            >
+              {{ reason.short }}
+            </v-chip>
+          </template>
+        </v-tooltip>
+      </span>
     </div>
     <div v-if="sourceLine" class="stream-info-row">
       <span class="text-medium-emphasis">{{ $t('connect.streamInfo.source') }}</span>
@@ -317,44 +342,33 @@ export default {
       }
       return sourceLine(this.isCasting ? this.castInfo : this.localSource)
     },
-    // Why it's being transcoded, spelled out. Backend-side keys (see
-    // connect/core/streamer.py's REASON_* constants) rather than a
-    // ready-made sentence, so this stays translatable; an unknown key
-    // yields null instead of rendering the key itself.
-    //
-    // Only ever the hover title, not the visible value — a whole sentence
-    // in the right-hand column of a two-column row wrapped it into a
-    // paragraph and pushed the rest of the section around.
-    /** Whichever side is playing, why it is being converted — as a stable
-     * key, translated below. Casting gets it from connect (see the
-     * REASON_* constants in core/streamer.py); local playback decides it
-     * client-side, since the decision itself is made there (see plan()).
-     * `browser_unsupported` is the one key with no backend counterpart:
-     * a cast device's own format limits are a different question, already
-     * covered by `device_limit`. */
-    reasonKey(): string | null {
+    /** Whichever side is playing, why it is being converted — as stable
+     * keys, weightiest first, translated below. Casting gets them from
+     * connect (see the REASON_* constants in core/streamer.py); local
+     * playback decides them client-side, since the decision itself is made
+     * there (see plan()). `browser_unsupported` is the one key with no
+     * backend counterpart: a cast device's own format limits are a
+     * different question, already covered by `device_limit`. */
+    reasonKeys(): string[] {
       // A station has its own answer either way round — see
       // radioReencodeReason(), which knows where to read it from.
-      if (this.isRadio) return this.radioReencodeReason
-      if (!this.isCasting) return this.activePlan?.reason ?? null
-      return this.castInfo.transcoding ? this.castInfo.transcode_reason : null
+      if (this.isRadio) return this.radioReencoded ? [this.radioReencodeReason as string] : []
+      if (!this.isCasting) return this.activePlan?.reasons ?? []
+      if (!this.castInfo.transcoding) return []
+      const { transcode_reasons, transcode_reason } = this.castInfo
+      return transcode_reasons ?? (transcode_reason ? [transcode_reason] : [])
     },
-    reasonText(): string | null {
-      const key = this.reasonKey
-      if (!key) return null
-      const path = `connect.streamInfo.reasons.${key}`
-      return this.$te(path) ? this.$t(path) : null
-    },
-    // The couple of words actually shown in the row. Falls back to the
-    // full sentence rather than to nothing if only the short wording is
-    // missing for a key, so a half-translated locale still says something
-    // — the row's own v-if is on reasonText, which stays the one thing
-    // deciding whether there's a reason to show at all.
-    reasonShort(): string | null {
-      const key = this.reasonKey
-      if (!this.reasonText || !key) return null
-      const path = `connect.streamInfo.reasonsShort.${key}`
-      return this.$te(path) ? this.$t(path) : this.reasonText
+    /** Each known reason as a couple of words for the row and a sentence
+     * for the opened list. A missing short wording falls back to the
+     * sentence, so a half-translated locale still says something. */
+    reasons(): { key: string; short: string; text: string }[] {
+      return this.reasonKeys.flatMap((key) => {
+        const textPath = `connect.streamInfo.reasons.${key}`
+        if (!this.$te(textPath)) return []
+        const text = this.$t(textPath)
+        const shortPath = `connect.streamInfo.reasonsShort.${key}`
+        return [{ key, text, short: this.$te(shortPath) ? this.$t(shortPath) : text }]
+      })
     },
   },
   watch: {
@@ -408,15 +422,21 @@ export default {
   padding: 4px 0 2px;
 }
 
-/* The dotted underline and the help cursor are the only hint that the
- * shortened wording has a fuller explanation behind it — without them a
- * bare "Container format" reads as the whole answer and nobody hovers. */
-.stream-info-reason {
-  text-align: right;
-  line-height: 1.3;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  cursor: help;
+.stream-info-reasons {
+  align-items: flex-start;
+}
+
+/* The label sits level with the first line of chips rather than with the
+ * middle of a wrapped block of them. */
+.stream-info-reasons > :first-child {
+  line-height: 24px;
+}
+
+.stream-info-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .stream-info-row {

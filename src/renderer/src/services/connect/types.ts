@@ -328,8 +328,8 @@ export interface ConnectStreamInfo {
   // The bitrate the output was encoded at, on the tiers that pick one —
   // null wherever the bitrate is simply the source's own. Travels with the
   // format rather than being inferred from the content type: mp3 used to
-  // mean "the 192k fallback" and can now also mean whatever ceiling the
-  // listener set (see PlayOptions.max_lossy_bitrate_kbps).
+  // mean "the 192k fallback" and can now also mean a conversion to the
+  // formats ticked for a speaker (MP3 320).
   target_bitrate_kbps: number | null
   // Why this track is being transcoded, as a stable key (see
   // connect/core/streamer.py's REASON_* constants) that
@@ -337,6 +337,9 @@ export interface ConnectStreamInfo {
   // copy tier, which isn't transcoding, and on the shared fallback default
   // that was never resolved for a particular track.
   transcode_reason: string | null
+  // Every reason that on its own rules out the copy, the one above first.
+  // Optional only for a connect from before it existed.
+  transcode_reasons?: string[]
   // How many cast devices currently have the stream open — 0 while paused
   // or between tracks is normal, not itself a health problem.
   active_connections: number

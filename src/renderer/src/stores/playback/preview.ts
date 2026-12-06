@@ -82,7 +82,7 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
       return
     }
     const quality = mixQuality(this.localQuality)
-    this.activeLocalStream = { quality, reason: 'transitions' }
+    this.activeLocalStream = { quality, reasons: ['transitions'] }
     try {
       await getLocalMix().startPreview({ songs, index, quality })
     } catch (error) {

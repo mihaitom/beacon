@@ -31,7 +31,7 @@ vi.mock('@/services/connect/accountSettings', () => ({
 type NotesVm = {
   selectedVersion: string
   readonly versionOptions: { title: string; value: string }[]
-  openDialog(): void
+  openDialog(version?: string): Promise<void>
 }
 
 describe('release notes in a development build', () => {
@@ -42,14 +42,14 @@ describe('release notes in a development build', () => {
     document.body.innerHTML = ''
   })
 
-  async function open(liveChangelog: string) {
+  async function open(liveChangelog: string, version?: string) {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(liveChangelog)))
     const wrapper = mount(ReleaseNotes, {
       global: { plugins: [vuetify, i18n, createPinia()] },
       attachTo: document.body,
     })
     const vm = wrapper.vm as unknown as NotesVm
-    vm.openDialog()
+    await vm.openDialog(version)
     await flushPromises()
     return { wrapper, vm }
   }
@@ -75,6 +75,16 @@ describe('release notes in a development build', () => {
     await flushPromises()
     expect(document.body.textContent).toContain('Added after this build')
     expect(document.body.textContent).not.toContain('Already in this build')
+    wrapper.unmount()
+  })
+
+  it('opens on what is coming for a newer development build', async () => {
+    const { wrapper, vm } = await open(
+      '## [Unreleased]\n\n- Already in this build\n- Added after this build\n',
+      '1.15.0-dev.3',
+    )
+
+    expect(vm.selectedVersion).toBe('upcoming')
     wrapper.unmount()
   })
 })

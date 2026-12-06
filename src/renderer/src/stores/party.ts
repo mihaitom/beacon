@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useLibraryFoldersStore } from './libraryFolders'
 import { toRaw } from 'vue'
 import {
   claimPartyHost,
@@ -20,6 +21,7 @@ import { useFanartStore } from './fanart'
 import { useConnectStore } from './connect'
 import { fanartSource, getArtistArt, shownBackgroundSource } from '@/services/connect/fanart'
 import { pushPartyLyrics } from '@/services/party/http'
+import { randomId } from '@/services/randomId'
 
 /** One guest's wish, tied to the exact queue entry it put there - by
  * object, not by id, so the same song queued twice is still two entries. */
@@ -39,6 +41,9 @@ export interface PartySettings {
   /** AAC bitrate guests can listen along at (connect's
    * core/party_broadcast.py); 0 switches listening along off. */
   listenKbps: number
+  /** The server's libraries guests may search and wish from, whatever the
+   * host's own app shows; empty means all of them. */
+  libraryFolders: string[]
 }
 
 function fromCast(request: CastPartyRequest, song: Song): PartyRequest & { position: number } {
@@ -100,6 +105,7 @@ const DEFAULT_SETTINGS: PartySettings = {
   skipRatio: 0.5,
   durationHours: 12,
   listenKbps: 0,
+  libraryFolders: [],
 }
 
 let fallbackTabId: string | null = null
@@ -111,12 +117,12 @@ export function tabId(): string {
   try {
     const stored = sessionStorage.getItem(TAB_KEY)
     if (stored) return stored
-    const id = crypto.randomUUID()
+    const id = randomId()
     sessionStorage.setItem(TAB_KEY, id)
     return id
   } catch {
     // Without storage a reload simply has to take the party over again.
-    fallbackTabId ??= crypto.randomUUID()
+    fallbackTabId ??= randomId()
     return fallbackTabId
   }
 }
@@ -206,6 +212,14 @@ export const usePartyStore = defineStore('party', {
 
     /** The listen-along bitrate connect is asked for - none from the
      * desktop app, whatever an earlier setting says. */
+    /** The guests' libraries as connect gets them: only ones the server
+     * still lists, and none at all - every library - when there is just
+     * one, or when what was kept covers them all. */
+    guestLibraryFolders(state): string[] {
+      const known = useLibraryFoldersStore().folders.map((folder) => folder.id)
+      const kept = (state.settings.libraryFolders ?? []).filter((id) => known.includes(id))
+      return kept.length === known.length ? [] : kept
+    },
     listenKbps(state): number {
       return window.api ? 0 : state.settings.listenKbps
     },
@@ -246,6 +260,24 @@ export const usePartyStore = defineStore('party', {
   actions: {
     saveSettings(patch: Partial<PartySettings>): void {
       this.settings = { ...this.settings, ...patch }
+      // The guests' libraries follow the account, like the host's own.
+      if (patch.libraryFolders) {
+        const partyLibraryFolders = patch.libraryFolders
+        void import('@/services/connect/accountSettings').then(({ pushAccountSettings }) =>
+          pushAccountSettings({ partyLibraryFolders }).catch(() => {}),
+        )
+      }
+      this.applySettings()
+    },
+
+    /** The account's choice from another device: kept, not pushed back. */
+    adoptLibraryFolders(ids: string[]): void {
+      this.settings = { ...this.settings, libraryFolders: ids }
+      this.applySettings()
+    },
+
+    /** Kept for the next party, and handed to a running one. */
+    applySettings(): void {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings))
       } catch {
@@ -256,6 +288,7 @@ export const usePartyStore = defineStore('party', {
           max_pending_per_guest: this.settings.maxPendingPerGuest,
           skip_ratio: this.settings.skipRatio,
           listen_kbps: this.listenKbps,
+          library_folders: this.guestLibraryFolders,
         })
           .then((status) => this.applyStatus(status))
           .catch(() => {})
@@ -280,6 +313,7 @@ export const usePartyStore = defineStore('party', {
         max_pending_per_guest: this.settings.maxPendingPerGuest,
         skip_ratio: this.settings.skipRatio,
         listen_kbps: this.listenKbps,
+        library_folders: this.guestLibraryFolders,
         tab_id: tabId(),
       })
       this.inviteToken = invite.token
@@ -518,7 +552,7 @@ export const usePartyStore = defineStore('party', {
       const entry = this.wishEntry(song, index)
       if (!entry) return
       this.requests.push({
-        id: crypto.randomUUID(),
+        id: randomId(),
         song: entry,
         guestId,
         guestName,

@@ -27,9 +27,11 @@ With transitions on, Beacon sends a speaker one continuous stream for the whole 
 
 ## Why is everything converted when transitions are on?
 
-Blending songs, and even joining them without a gap, means decoding them and putting the result into one new stream - there is no file left to send as it is. With a quality limit set, that stream goes out at your limit. Without one, it depends on the speaker:
+Blending songs, and even joining them without a gap, means decoding them and putting the result into one new stream - there is no file left to send as it is. What that stream is depends on the speaker:
 
 - **Sonos and AirPlay** get lossless FLAC.
 - **Chromecast and DLNA** get AAC at 256 kbps (MP3 at 320 kbps where a device has no AAC). Not every Chromecast is promised to play FLAC - Google only lists it for its audio models - and a DLNA renderer can be any device at all, so neither is sent a FLAC stream that might stay silent.
+
+If a speaker stays silent with transitions on, or you know it plays FLAC without trouble, tick its formats under Settings -> Casting -> Formats per speaker: MP3 alone plays everywhere, FLAC sends the mix lossless.
 
 In Beacon's own player, "Original" plays the mix as lossless FLAC as well, wherever the browser plays FLAC.

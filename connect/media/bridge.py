@@ -9,6 +9,7 @@ URLs, its calls, its field mapping.
 """
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -19,8 +20,64 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import apply_image_cache_control
 from .base import match_entries_to_song_ids, reorder_moves, subsonic_envelope, subsonic_error
+from .login_errors import SubsonicError
 
 Handler = Callable[[dict, object], Awaitable[dict]]
+
+
+def folder_ids(params) -> list[str]:
+    """The musicFolderId values of a request, repeated or not. Handlers get
+    Starlette's QueryParams; core/party_library.py passes a plain dict, with
+    a list for several values."""
+    getlist = getattr(params, "getlist", None)
+    if getlist is not None:
+        values = getlist("musicFolderId")
+    else:
+        value = params.get("musicFolderId")
+        values = value if isinstance(value, list) else [value] if value else []
+    return [str(value) for value in values if str(value)]
+
+
+def scan_targets(params) -> list[str]:
+    """The libraries a startScan asks for, from Navidrome's `target`
+    parameter (`libraryId:folderPath`, repeated). Only the library part
+    means anything to a bridge; [] scans all of them."""
+    getlist = getattr(params, "getlist", None)
+    values = getlist("target") if getlist is not None else [params.get("target") or ""]
+    return list(dict.fromkeys(value.split(":", 1)[0] for value in values if value.split(":", 1)[0]))
+
+
+# A listing merged from several libraries is paged by asking each library
+# for everything up to the end of the page. Read from the top every time,
+# a whole catalogue loaded page by page cost the square of its length - 31 s
+# instead of 3 s for two Plex libraries of 12,834 albums - so what each
+# library already sent is kept for a short while and only the rest is asked
+# for. Short, because a scan in between can shift a listing.
+_PREFIX_TTL_SECONDS = 60.0
+_prefixes: dict[tuple, tuple[float, list, bool]] = {}
+
+
+async def listing_prefix(
+    key: tuple, count: int, fetch: Callable[[int, int], Awaitable[list]]
+) -> list:
+    """The first `count` items of one library's listing. `key` names the
+    listing (client, library, sort); `fetch(start, limit)` reads a slice."""
+    now = time.monotonic()
+    for stale in [k for k, (at, _, _) in _prefixes.items() if now - at > _PREFIX_TTL_SECONDS]:
+        del _prefixes[stale]
+    started, items, complete = _prefixes.get(key, (now, [], False))
+    if len(items) < count and not complete:
+        wanted = count - len(items)
+        more = await fetch(len(items), wanted)
+        items = items + more
+        complete = len(more) < wanted
+        _prefixes[key] = (started, items, complete)
+    return items[:count]
+
+
+def forget_listings() -> None:
+    """For tests, and after anything that changes what a listing holds."""
+    _prefixes.clear()
 
 
 def quote_id(value: str) -> str:
@@ -289,6 +346,9 @@ async def handle(
         # QueryParams otherwise behaves like a dict for the .get()/[] access
         # every other handler uses.
         result = await handler(request.query_params, media)
+    except SubsonicError as e:
+        bridge.log.info(f"[{bridge.label}] {path}: {e.message}")
+        return subsonic_error(e.code or 0, e.message)
     except Exception as e:
         bridge.log.warning(f"[{bridge.label}] {path} failed: {e}")
         return subsonic_error(0, str(e))

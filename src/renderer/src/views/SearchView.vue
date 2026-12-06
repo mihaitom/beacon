@@ -135,6 +135,9 @@ export default {
     'libraryStore.searchExact'() {
       if (this.query) this.libraryStore.search(this.query)
     },
+    'libraryStore.scopeKey'() {
+      if (this.query) this.libraryStore.search(this.query)
+    },
   },
   methods: {
     setGridView(section: CardSection, value: boolean) {

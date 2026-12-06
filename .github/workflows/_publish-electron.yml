@@ -16,10 +16,10 @@ name: (internal) Publish Electron
 #
 # With `version` set it is a development build instead (publish-dev.yml):
 # the app is built from `ref` under that version, with a `package*` script
-# rather than a `publish:*` one, and its files are uploaded to the
-# pre-release of that version, which the caller has already created.
-# electron-builder's own publisher is left out of that path: it attaches to
-# a draft, and a published pre-release is not one.
+# rather than a `publish:*` one, and its files are uploaded to the drafted
+# pre-release of that version, which the caller creates beforehand and
+# publishes afterwards. electron-builder's own publisher is left out of that
+# path: the upload step below does it, for every platform alike.
 
 on:
     workflow_call:
@@ -147,7 +147,7 @@ jobs:
             # has already built and stamped the binary.
             - name: Set up MSYS2 (Windows ffmpeg build)
               if: startsWith(matrix.os, 'windows')
-              uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+              uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
               with:
                   msystem: MINGW64
                   update: false
@@ -184,9 +184,9 @@ jobs:
                       pnpm run ${{ matrix.script }}
                   on_retry_command: pnpm cache delete
 
-            # The update files (latest*.yml) go along: a development build
-            # updates itself from the newest pre-release, while a release
-            # build only ever reads the latest release and never sees them.
+            # The update files (latest*.yml) go along: the desktop app reads
+            # them from whichever release it updates to, and only a copy on
+            # the development channel ever picks a pre-release.
             - name: Upload to the development pre-release
               if: inputs.version != ''
               shell: bash

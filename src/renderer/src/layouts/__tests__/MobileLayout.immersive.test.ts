@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -7,6 +8,8 @@ import * as directives from 'vuetify/directives'
 import { VAppBar } from 'vuetify/components'
 import { i18n } from '@/i18n'
 import { PHONE_LANDSCAPE_QUERY } from '@/composables/phoneLandscape'
+import { usePlaybackStore } from '@/stores/playback'
+import { makeSong } from '@/stores/__tests__/fixtures'
 import MobileLayout from '../MobileLayout.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -21,9 +24,10 @@ afterEach(() => {
 
 /** jsdom has no orientation to turn, so the one query that asks is answered
  * here; everything else stays unmatched. */
-function holdPhone(sideways: boolean) {
+function holdPhone(sideways: boolean, { touch = false } = {}) {
   window.matchMedia = vi.fn((query: string) => ({
-    matches: sideways && query === PHONE_LANDSCAPE_QUERY,
+    matches:
+      (sideways && query === PHONE_LANDSCAPE_QUERY) || (touch && query === '(pointer: coarse)'),
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -36,10 +40,17 @@ function holdPhone(sideways: boolean) {
 
 function mountLayout(routeName: string) {
   setActivePinia(createPinia())
+  const route = reactive({ name: routeName })
+  const router = {
+    push: vi.fn(async (to: { name: string }) => {
+      route.name = to.name
+    }),
+    back: vi.fn(),
+  }
   const wrapper = mount(MobileLayout, {
     global: {
       plugins: [vuetify, i18n],
-      mocks: { $route: { name: routeName }, $router: { push: () => {} } },
+      mocks: { $route: route, $router: router },
       stubs: {
         RouterView: true,
         MobileTabBar: true,
@@ -51,7 +62,7 @@ function mountLayout(routeName: string) {
     },
   })
   wrappers.push(wrapper)
-  return wrapper
+  return Object.assign(wrapper, { route, router })
 }
 
 describe('the mobile shell on a phone held sideways', () => {
@@ -116,5 +127,80 @@ describe('the mobile shell after the phone turns', () => {
     window.dispatchEvent(new Event('resize'))
     vi.advanceTimersByTime(1000)
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('turning the phone sideways', () => {
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+
+  function play() {
+    const playback = usePlaybackStore()
+    playback.queue = [makeSong('1')]
+    playback.currentIndex = 0
+  }
+
+  async function turn(wrapper: ReturnType<typeof mountLayout>, sideways: boolean) {
+    ;(
+      wrapper.vm as unknown as { onPhoneLandscapeChange(e: { matches: boolean }): void }
+    ).onPhoneLandscapeChange({ matches: sideways })
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+  }
+
+  it('opens Now Playing from any page, and goes back once upright again', async () => {
+    holdPhone(false, { touch: true })
+    const wrapper = mountLayout('m-library')
+    play()
+
+    await turn(wrapper, true)
+    expect(wrapper.router.push).toHaveBeenCalledWith({ name: 'm-now-playing' })
+    expect(wrapper.getComponent(VAppBar).props('modelValue')).toBe(false)
+
+    await turn(wrapper, false)
+    expect(wrapper.router.back).toHaveBeenCalledOnce()
+  })
+
+  it('stays put with nothing playing', async () => {
+    holdPhone(false, { touch: true })
+    const wrapper = mountLayout('m-library')
+
+    await turn(wrapper, true)
+    expect(wrapper.router.push).not.toHaveBeenCalled()
+  })
+
+  it('ignores a short desktop window, which has no turn to make', async () => {
+    holdPhone(false)
+    const wrapper = mountLayout('m-library')
+    play()
+
+    await turn(wrapper, true)
+    expect(wrapper.router.push).not.toHaveBeenCalled()
+  })
+
+  it('leaves Now Playing alone when it was open before the turn', async () => {
+    holdPhone(false, { touch: true })
+    const wrapper = mountLayout('m-now-playing')
+    play()
+
+    await turn(wrapper, true)
+    await turn(wrapper, false)
+    expect(wrapper.router.push).not.toHaveBeenCalled()
+    expect(wrapper.router.back).not.toHaveBeenCalled()
+  })
+
+  it('does not go back once the user has been to another page in between', async () => {
+    holdPhone(false, { touch: true })
+    const wrapper = mountLayout('m-library')
+    play()
+
+    await turn(wrapper, true)
+    wrapper.route.name = 'm-queue'
+    await wrapper.vm.$nextTick()
+    wrapper.route.name = 'm-now-playing'
+    await wrapper.vm.$nextTick()
+    await turn(wrapper, false)
+    expect(wrapper.router.back).not.toHaveBeenCalled()
   })
 })

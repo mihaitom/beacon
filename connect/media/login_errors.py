@@ -96,12 +96,14 @@ _SUBSONIC_REASONS = {
 
 
 class SubsonicError(RuntimeError):
-    """A Subsonic response with status "failed". `code` is None when the
-    body was not a Subsonic response at all."""
+    """A Subsonic response with status "failed" - from a server, or from one
+    of the bridges for the client (media/bridge.py's handle()). `code` is
+    None when the body was not a Subsonic response at all."""
 
     def __init__(self, code: int | None, message: str):
         super().__init__(f"Subsonic Error {code}: {message}")
         self.code = code
+        self.message = message
 
 
 class LoginFailed(Exception):

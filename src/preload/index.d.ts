@@ -22,6 +22,15 @@ interface AppConfigApi {
   setConnectPort(port: number | null): Promise<void>
 }
 
+/** The desktop app's own updates. Which release is newest for the chosen
+ * channel is the renderer's answer (services/updateCheck.ts); main only
+ * fetches it. */
+interface UpdaterApi {
+  /** Downloads the release tagged `tag` if it is newer than this copy, to
+   * install on the next quit. Nothing outside a packaged app. */
+  download(tag: string): Promise<void>
+}
+
 interface AppLifecycleApi {
   onBeforeQuit(handler: () => void): void
   beforeQuitDone(): void
@@ -57,6 +66,7 @@ declare global {
       secureStorage: SecureStorageApi
       appConfig: AppConfigApi
       appLifecycle: AppLifecycleApi
+      updater: UpdaterApi
       taskbar: TaskbarApi
     }
     // Injected by the web/Docker build's settings.js (see

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { accountScopedKey } from '@/services/accountKey'
+import { randomId } from '@/services/randomId'
 import { pushAccountSettings } from '@/services/connect/accountSettings'
 import {
   deleteMilkdropPreset,
@@ -84,10 +85,6 @@ function loadSettings(): MilkdropSettings {
   } catch {
     return { ...DEFAULTS }
   }
-}
-
-function randomId(): string {
-  return crypto.randomUUID().replaceAll('-', '')
 }
 
 export interface UploadResult {

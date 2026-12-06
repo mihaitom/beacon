@@ -5,6 +5,7 @@ import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { EQ_PRESETS } from '@/services/equalizer'
 import { getAudioEngine } from '@/services/audioEngine'
 import * as connectPlayback from '@/services/connect/playback'
@@ -95,27 +96,6 @@ describe('castTo', () => {
     expect(playback.isPlaying).toBe(true)
   })
 
-  /** The handoff is a dispatch like any other and has to carry the same
-   * ceiling. Without it the track already playing went to the speaker
-   * untouched however the cast quality was set, and the setting only
-   * appeared to take hold from the *next* track on - the one that goes
-   * through startCurrent(), which always sent it. Reported live
-   * 2026-09-06: switching to a speaker mid-song, and the stream panel
-   * saying nothing was being converted. */
-  it('takes the cast quality ceiling with it, not just from the next track on', async () => {
-    const playback = usePlaybackStore()
-    playback.setQueue([makeSong('a')], 0)
-    playback.isPlaying = true
-    playback.setCastQuality('aac', 192)
-
-    await playback.castTo([kitchen])
-
-    expect(connectPlayback.play).toHaveBeenCalledWith(
-      'a',
-      expect.objectContaining({ max_lossy_format: 'aac', max_lossy_bitrate_kbps: 192 }),
-    )
-  })
-
   it("takes each speaker's equalizer with it", async () => {
     const playback = usePlaybackStore()
     playback.setQueue([makeSong('a')], 0)
@@ -129,6 +109,20 @@ describe('castTo', () => {
       expect.objectContaining({ equalizers: useEqualizerStore().castPayload }),
     )
     expect(useEqualizerStore().castPayload['sonos:Kitchen']).toHaveLength(4)
+  })
+
+  it('takes the format picked for each speaker with it', async () => {
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('a')], 0)
+    playback.isPlaying = true
+    useDeviceFormatsStore().set(kitchen, ['flac', 'mp3'])
+
+    await playback.castTo([kitchen])
+
+    expect(connectPlayback.play).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': ['flac', 'mp3'] } }),
+    )
   })
 
   it('silences this device, so the song is not audible in two places at once', async () => {
@@ -197,6 +191,26 @@ describe('castTo', () => {
     )
     expect(connectPlayback.play).not.toHaveBeenCalled()
     expect(playback.isPlaying).toBe(true)
+  })
+
+  it('hands a station over with the format picked for the speaker', async () => {
+    useDeviceFormatsStore().set(kitchen, ['mp3'])
+    const playback = usePlaybackStore()
+    playback.radioStation = {
+      id: 'r1',
+      name: 'Chill FM',
+      streamUrl: 'https://stream.example/chill',
+      homePageUrl: null,
+    }
+    playback.isPlaying = true
+
+    await playback.castTo([kitchen])
+
+    expect(connectPlayback.playUrl).toHaveBeenCalledWith(
+      'https://stream.example/chill',
+      'Chill FM',
+      expect.objectContaining({ deviceFormats: { 'sonos:Kitchen': ['mp3'] } }),
+    )
   })
 
   it('passes the radio-cast-directly setting through on a handoff', async () => {

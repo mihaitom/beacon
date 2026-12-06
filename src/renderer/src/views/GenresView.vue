@@ -207,7 +207,7 @@ export default {
       return { strong: Math.max(2, at(0.1)), regular: Math.max(2, at(0.5)) }
     },
     coverMap(): Map<string, string[]> {
-      return coversByGenre(this.libraryStore.albums, STACK_COVERS)
+      return coversByGenre(this.libraryStore.visibleAlbums, STACK_COVERS)
     },
   },
   watch: {

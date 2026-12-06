@@ -1,0 +1,82 @@
+// The library picker (#108): menus render into an overlay outside the
+// component's own tree, so the assertions read the document.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import LibraryFolderMenu from '../LibraryFolderMenu.vue'
+
+vi.mock('@/services/connect/accountSettings', () => ({
+  pushAccountSettings: vi.fn().mockResolvedValue({}),
+}))
+
+const vuetify = createVuetify({ components, directives })
+
+/** Opened the way it is in the app: from the button it hangs off. */
+async function openMenu(): Promise<void> {
+  const wrapper = mount(LibraryFolderMenu, {
+    attachTo: document.body,
+    global: { plugins: [vuetify, i18n] },
+    slots: {
+      activator: `<template #activator="{ props }">
+        <button class="picker" v-bind="props">Libraries</button>
+      </template>`,
+    },
+  })
+  await wrapper.find('.picker').trigger('click')
+  await flushPromises()
+}
+
+function entry(title: string): HTMLElement {
+  const found = [
+    ...document.querySelectorAll<HTMLElement>('.v-overlay-container .v-list-item'),
+  ].find((item) => item.querySelector('.v-list-item-title')?.textContent?.trim() === title)
+  if (!found) throw new Error(`no entry ${title}`)
+  return found
+}
+
+describe('the library menu', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    useLibraryFoldersStore().setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+      { id: '3', name: 'Vinyl' },
+    ])
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('narrows to just the library ticked while all are shown', async () => {
+    await openMenu()
+    entry('Live').click()
+    expect(useLibraryFoldersStore().active).toEqual(['2'])
+  })
+
+  it('adds and removes libraries, and is back to all once none is left', async () => {
+    const folders = useLibraryFoldersStore()
+    folders.adopt(['2'])
+    await openMenu()
+
+    entry('Vinyl').click()
+    expect(folders.active).toEqual(['2', '3'])
+    entry('Live').click()
+    entry('Vinyl').click()
+    expect(folders.active).toEqual([])
+  })
+
+  it('goes back to all libraries from its own entry', async () => {
+    const folders = useLibraryFoldersStore()
+    folders.adopt(['1'])
+    await openMenu()
+    entry(i18n.global.t('library.allLibraries')).click()
+    expect(folders.active).toEqual([])
+  })
+})

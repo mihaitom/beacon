@@ -26,7 +26,10 @@ frontend, which hides the UI for these before they'd ever be called; the
 safety net, not the primary mechanism.
 """
 
+import asyncio
+import heapq
 import logging
+import random
 import time
 from collections.abc import Awaitable, Callable
 from urllib.parse import quote
@@ -278,13 +281,15 @@ def _map_artist(item: dict) -> dict:
         "name": item.get("Name", "Unknown"),
         "coverArt": _cover_art_id(item),
     }
+    # Only there when the listing asked for it (Fields=SortName).
+    set_field(artist, "sortName", item.get("SortName"))
     if _is_favorite(item):
         artist["starred"] = "true"
     return artist
 
 
 async def _map_artists(
-    media: JellyfinClient, items: list[dict], *, every: bool = False
+    media: JellyfinClient, items: list[dict], *, every: bool = False, folder_id: str = ""
 ) -> list[dict]:
     """Artists with a real albumCount. An artist's own ChildCount can't give
     one: on the item itself it counts albums *and* songs, and in a listing it
@@ -292,11 +297,14 @@ async def _map_artists(
     track artist on. Counting the albums instead, by the same rule as
     get_artist()'s ArtistIds lookup, keeps a card and its page in agreement.
     `every` tallies the whole library in one listing instead of naming the
-    artists, for getArtists, where the id list would be the library."""
+    artists, for getArtists, where the id list would be the library.
+    `folder_id` counts only the albums in that one library."""
     artists = _map_all(_map_artist, items)
     if not artists:
         return artists
     scope = {} if every else {"ArtistIds": ",".join(a["id"] for a in artists)}
+    if folder_id:
+        scope["ParentId"] = folder_id
     albums = await _jf_get_items(
         media,
         IncludeItemTypes="MusicAlbum",
@@ -406,6 +414,132 @@ async def _jf_get_items(media: JellyfinClient, item_id: str = "", **params: str)
     return await _jf_get(media, path, userId=media.user_id, **params)
 
 
+async def _jf_get_artists(media: JellyfinClient, folder_id: str, **params: str) -> dict:
+    """The artists of one library. Jellyfin keeps its MusicArtist items
+    outside the library folders, so ParentId on /Items finds none of them.
+    /Artists resolves a library's parentId to its track artists and
+    /Artists/AlbumArtists to its album artists; neither alone is the whole
+    list. On a live server the two together matched the unscoped artist
+    list exactly, while /Artists alone missed 1,282 of 8,663 - artists that
+    only ever appear as an album's artist. Merged and sorted here, so
+    StartIndex/Limit apply to the merged list."""
+    start = int(params.pop("StartIndex", "0"))
+    limit = params.pop("Limit", None)
+    track_artists, album_artists = await asyncio.gather(
+        *(
+            _jf_get(
+                media,
+                path,
+                userId=media.user_id,
+                parentId=folder_id,
+                SortBy="SortName",
+                Fields="SortName",
+                **params,
+            )
+            for path in ("/Artists", "/Artists/AlbumArtists")
+        )
+    )
+    merged = {
+        item["Id"]: item
+        for item in (*track_artists.get("Items", []), *album_artists.get("Items", []))
+        if item.get("Id")
+    }
+    every = sorted(
+        merged.values(),
+        key=lambda item: (item.get("SortName") or item.get("Name") or "").casefold(),
+    )
+    end = None if limit is None else start + int(limit)
+    return {"Items": every[start:end], "TotalRecordCount": len(every)}
+
+
+# ── Libraries (musicFolderId) ────────────────────────────────────────────────
+# Navidrome's behaviour is the reference: no musicFolderId means every
+# library the user may see, several mean their union, and one the user cannot
+# see fails the whole request. Without an id every handler sends exactly the
+# request it always has - recursive over the user, which already spans all of
+# their libraries.
+
+
+async def _user_music_folders(media: JellyfinClient, *, refresh: bool = False) -> list[dict]:
+    """The signed-in user's music libraries. From their own views, not
+    /Library/VirtualFolders, which only an admin may call."""
+    if media.music_folders is None or refresh:
+        views = await _jf_get(media, "/UserViews", userId=media.user_id)
+        media.music_folders = [
+            {"id": view["Id"], "name": view.get("Name", "")}
+            for view in views.get("Items", [])
+            if view.get("CollectionType") == "music" and view.get("Id")
+        ]
+    return media.music_folders
+
+
+async def _requested_folders(params, media: JellyfinClient) -> list[str]:
+    """The libraries a request is narrowed to, [] for all of them."""
+    wanted = list(dict.fromkeys(bridge.folder_ids(params)))
+    if not wanted:
+        return []
+    known = {folder["id"] for folder in await _user_music_folders(media)}
+    if not known.issuperset(wanted):
+        # Possibly a library added since the list was cached.
+        known = {folder["id"] for folder in await _user_music_folders(media, refresh=True)}
+    for folder_id in wanted:
+        if folder_id not in known:
+            raise bridge.SubsonicError(70, f"Library {folder_id} not found or not accessible")
+    return wanted
+
+
+async def _per_folder(folders: list[str], fetch: Callable[[str], Awaitable]) -> list:
+    return list(await asyncio.gather(*(fetch(folder_id) for folder_id in folders)))
+
+
+async def _page_across(
+    folders: list[str],
+    fetch: Callable[[str, int, int], Awaitable[dict]],
+    offset: int,
+    count: int,
+) -> tuple[list[dict], int]:
+    """One page of a listing that runs through the libraries one after
+    another, and the listing's total. Every library is asked once, also
+    after the page is full: the total is what the frontend's bulk load
+    shows its progress against."""
+    items: list[dict] = []
+    total = 0
+    for folder_id in folders:
+        start = max(offset - total, 0)
+        need = count - len(items)
+        # Limit=1 rather than 0 when only the total is wanted: what 0 means
+        # is not the same on every Jellyfin version.
+        data = await fetch(folder_id, start, max(need, 1))
+        found = data.get("Items", [])
+        if need > 0:
+            items.extend(found[:need])
+        total += data.get("TotalRecordCount", start + len(found))
+    return items, total
+
+
+def _merge_artists(per_folder: list[list[dict]]) -> list[dict]:
+    """The same artist credited in two libraries, once, with both
+    libraries' albums counted (an album sits in exactly one library)."""
+    merged: dict[str, dict] = {}
+    for artists in per_folder:
+        for artist in artists:
+            seen = merged.get(artist["id"])
+            if seen is None:
+                merged[artist["id"]] = dict(artist)
+            else:
+                seen["albumCount"] += artist["albumCount"]
+    return list(merged.values())
+
+
+async def _map_artists_in(
+    media: JellyfinClient, items: list[dict], folders: list[str]
+) -> list[dict]:
+    """_map_artists, with album counts that cover just these libraries."""
+    return _merge_artists(
+        await _per_folder(folders, lambda f: _map_artists(media, items, folder_id=f))
+    )
+
+
 # ── JSON handlers ─────────────────────────────────────────────────────────────
 # Each takes the raw query params (as a plain dict) + the session's
 # JellyfinClient, and returns a dict merged into the standard envelope.
@@ -422,19 +556,73 @@ _ALBUM_SORT_PARAMS: dict[str, dict[str, str]] = {
 }
 
 
+# The same orders again, for putting several libraries' pages back into one:
+# (key, descending). Each reads a field the request below asks for.
+_ALBUM_MERGE_KEYS: dict[str, tuple[Callable[[dict], object], bool]] = {
+    "alphabeticalByName": (
+        lambda item: (item.get("SortName") or item.get("Name") or "").casefold(),
+        False,
+    ),
+    "newest": (lambda item: item.get("DateCreated") or "", True),
+    "recent": (lambda item: (item.get("UserData") or {}).get("LastPlayedDate") or "", True),
+    "frequent": (lambda item: (item.get("UserData") or {}).get("PlayCount") or 0, True),
+}
+
+
 async def get_album_list2(params: dict, media: JellyfinClient) -> dict:
     sort_type = params.get("type", "alphabeticalByName")
-    sort_params = _ALBUM_SORT_PARAMS.get(sort_type, _ALBUM_SORT_PARAMS["alphabeticalByName"])
-    data = await _jf_get_items(
-        media,
-        IncludeItemTypes="MusicAlbum",
-        Recursive="true",
-        StartIndex=params.get("offset", "0"),
-        Limit=params.get("size", "100"),
-        Fields="Genres,DateCreated,ChildCount",
-        **sort_params,
-    )
-    return {"albumList2": {"album": _map_all(_map_album, data.get("Items", []))}}
+    if sort_type not in _ALBUM_SORT_PARAMS:
+        sort_type = "alphabeticalByName"
+    offset = int(params.get("offset", "0"))
+    size = int(params.get("size", "100"))
+    folders = await _requested_folders(params, media)
+
+    async def page(start: int, limit: int, **scope: str) -> list[dict]:
+        data = await _jf_get_items(
+            media,
+            IncludeItemTypes="MusicAlbum",
+            Recursive="true",
+            StartIndex=str(start),
+            Limit=str(limit),
+            # SortName is not in Jellyfin's default answer, and both the
+            # frontend's A-Z dividers and the merge below need it.
+            Fields="Genres,DateCreated,ChildCount,SortName",
+            **_ALBUM_SORT_PARAMS[sort_type],
+            **scope,
+        )
+        return data.get("Items", [])
+
+    if len(folders) <= 1:
+        scope = {"ParentId": folders[0]} if folders else {}
+        items = await page(offset, size, **scope)
+    elif sort_type == "random":
+        # A random sample of each library, shuffled together: no offset to
+        # keep, every call is a new draw anyway.
+        items = [
+            i
+            for found in await _per_folder(folders, lambda f: page(0, size, ParentId=f))
+            for i in found
+        ]
+        random.shuffle(items)
+        items = items[:size]
+    else:
+        # The first offset+size of every library holds the merged page,
+        # whichever library its albums come from.
+        found = await _per_folder(
+            folders,
+            lambda f: bridge.listing_prefix(
+                (id(media), f, sort_type),
+                offset + size,
+                lambda start, limit: page(start, limit, ParentId=f),
+            ),
+        )
+        # Zipped, each library kept in Jellyfin's own order rather than
+        # re-sorted by the key, so consecutive pages join up even where
+        # Jellyfin's order and the key disagree (see plex_bridge._merged).
+        key, descending = _ALBUM_MERGE_KEYS[sort_type]
+        merged = heapq.merge(*found, key=key, reverse=descending)
+        items = list(merged)[offset : offset + size]
+    return {"albumList2": {"album": _map_all(_map_album, items)}}
 
 
 async def get_album(params: dict, media: JellyfinClient) -> dict:
@@ -463,17 +651,29 @@ async def get_song(params: dict, media: JellyfinClient) -> dict:
     return {"song": _map_song_detail(item)}
 
 
-async def get_artists(_params: dict, media: JellyfinClient) -> dict:
-    data = await _jf_get_items(
-        media,
-        IncludeItemTypes="MusicArtist",
-        Recursive="true",
-        SortBy="SortName",
-    )
+async def get_artists(params: dict, media: JellyfinClient) -> dict:
+    folders = await _requested_folders(params, media)
+    if folders:
+
+        async def in_folder(folder_id: str) -> list[dict]:
+            data = await _jf_get_artists(media, folder_id)
+            return await _map_artists(media, data.get("Items", []), every=True, folder_id=folder_id)
+
+        artists = _merge_artists(await _per_folder(folders, in_folder))
+        artists.sort(key=lambda artist: (artist.get("sortName") or artist["name"]).casefold())
+    else:
+        data = await _jf_get_items(
+            media,
+            IncludeItemTypes="MusicArtist",
+            Recursive="true",
+            SortBy="SortName",
+            Fields="SortName",
+        )
+        artists = await _map_artists(media, data.get("Items", []), every=True)
     # Jellyfin has no native indexed-by-letter grouping (unlike Subsonic's
     # own getArtists.view shape) — bucket client(python)-side.
     buckets: dict[str, list[dict]] = {}
-    for artist in await _map_artists(media, data.get("Items", []), every=True):
+    for artist in artists:
         name = artist["name"]
         letter = name[0].upper() if name else "#"
         buckets.setdefault(letter, []).append(artist)
@@ -494,6 +694,57 @@ async def get_artist(params: dict, media: JellyfinClient) -> dict:
     artist["album"] = [_map_album(a) for a in albums.get("Items", [])]
     artist["albumCount"] = len(artist["album"])
     return {"artist": artist}
+
+
+async def _search_in_folders(
+    params: dict, media: JellyfinClient, folders: list[str], query: str
+) -> dict:
+    """search3 narrowed to some libraries. Each type is asked on its own,
+    with its own count and offset as Subsonic means them - the artists have
+    to come from /Artists anyway (see _jf_get_artists). A type's results run
+    through the libraries one after another rather than interleaved, which
+    keeps paging exact, and totalRecordCount is the sum over every type
+    asked for, so the bulk load's progress (songs only) still adds up."""
+    term = {"searchTerm": query} if query else {}
+
+    async def items_of(item_type: str, folder_id: str, start: int, limit: int) -> dict:
+        return await _jf_get_items(
+            media,
+            ParentId=folder_id,
+            IncludeItemTypes=item_type,
+            Recursive="true",
+            StartIndex=str(start),
+            Limit=str(limit),
+            Fields=_SONG_LIST_FIELDS,
+            **term,
+        )
+
+    async def artists_of(folder_id: str, start: int, limit: int) -> dict:
+        return await _jf_get_artists(
+            media, folder_id, StartIndex=str(start), Limit=str(limit), **term
+        )
+
+    found: dict[str, list[dict]] = {"song": [], "album": [], "artist": []}
+    total = 0
+    for name, fetch in (
+        ("song", lambda f, s, n: items_of("Audio", f, s, n)),
+        ("album", lambda f, s, n: items_of("MusicAlbum", f, s, n)),
+        ("artist", artists_of),
+    ):
+        count = int(params.get(f"{name}Count", 25))
+        if count <= 0:
+            continue
+        offset = int(params.get(f"{name}Offset", "0"))
+        found[name], type_total = await _page_across(folders, fetch, offset, count)
+        total += type_total
+    return {
+        "searchResult3": {
+            "song": _map_all(_map_song, found["song"]),
+            "album": _map_all(_map_album, found["album"]),
+            "artist": await _map_artists_in(media, found["artist"], folders),
+            "totalRecordCount": total,
+        }
+    }
 
 
 def _search_offset(params: dict, song_count: int, album_count: int, artist_count: int) -> str:
@@ -517,6 +768,9 @@ async def search3(params: dict, media: JellyfinClient) -> dict:
     song_count = int(params.get("songCount", 25))
     album_count = int(params.get("albumCount", 25))
     artist_count = int(params.get("artistCount", 25))
+    folders = await _requested_folders(params, media)
+    if folders:
+        return await _search_in_folders(params, media, folders, query)
 
     # Only ask Jellyfin for types actually wanted — fetchAllTracks()'s bulk
     # load sets albumCount=artistCount=0, and previously this still asked
@@ -585,7 +839,10 @@ async def search3(params: dict, media: JellyfinClient) -> dict:
 # ── Favorites ─────────────────────────────────────────────────────────────────
 
 
-async def get_starred2(_params: dict, media: JellyfinClient) -> dict:
+async def get_starred2(params: dict, media: JellyfinClient) -> dict:
+    folders = await _requested_folders(params, media)
+    if folders:
+        return await _starred_in_folders(media, folders)
     # Three separate calls rather than one combined IncludeItemTypes=Audio,
     # MusicAlbum,MusicArtist&Filters=IsFavorite request — unverified whether
     # a given Jellyfin version actually combines Filters with a multi-type
@@ -615,6 +872,42 @@ async def get_starred2(_params: dict, media: JellyfinClient) -> dict:
             "song": _map_all(_map_song, songs.get("Items", [])),
             "album": _map_all(_map_album, albums.get("Items", [])),
             "artist": await _map_artists(media, artists.get("Items", [])),
+        }
+    }
+
+
+async def _starred_in_folders(media: JellyfinClient, folders: list[str]) -> dict:
+    """getStarred2 narrowed to some libraries: the same three calls per
+    library, the artists through /Artists (see _jf_get_artists), and the
+    union of all of them. Only an artist can turn up in two libraries; a
+    song or album sits in exactly one."""
+
+    async def in_folder(folder_id: str) -> tuple[list[dict], list[dict], list[dict]]:
+        songs = await _jf_get_items(
+            media,
+            ParentId=folder_id,
+            IncludeItemTypes="Audio",
+            Filters="IsFavorite",
+            Recursive="true",
+            Fields=_SONG_LIST_FIELDS,
+        )
+        albums = await _jf_get_items(
+            media,
+            ParentId=folder_id,
+            IncludeItemTypes="MusicAlbum",
+            Filters="IsFavorite",
+            Recursive="true",
+        )
+        artists = await _jf_get_artists(media, folder_id, Filters="IsFavorite")
+        return songs.get("Items", []), albums.get("Items", []), artists.get("Items", [])
+
+    found = await _per_folder(folders, in_folder)
+    songs, albums, artists = ([item for one in found for item in one[kind]] for kind in range(3))
+    return {
+        "starred2": {
+            "song": _map_all(_map_song, songs),
+            "album": _map_all(_map_album, albums),
+            "artist": await _map_artists_in(media, artists, folders),
         }
     }
 
@@ -833,8 +1126,16 @@ async def _music_libraries(media: JellyfinClient) -> list[dict]:
     return [folder for folder in folders if folder.get("CollectionType") == "music"]
 
 
-async def start_scan(_params: dict, media: JellyfinClient) -> dict:
-    """Kicks off a scan of the music libraries, one refresh per library.
+async def get_music_folders(_params: dict, media: JellyfinClient) -> dict:
+    """The libraries the frontend's selector offers. Asked afresh each time,
+    which also refreshes the list musicFolderId is checked against."""
+    folders = await _user_music_folders(media, refresh=True)
+    return {"musicFolders": {"musicFolder": [dict(folder) for folder in folders]}}
+
+
+async def start_scan(params: dict, media: JellyfinClient) -> dict:
+    """Kicks off a scan of the music libraries, one refresh per library -
+    or of the ones `target` names (bridge.scan_targets()).
 
     Deliberately not /Library/Refresh, which is what Jellyfin's own
     "scan all libraries" does: that would drag every film and series on the
@@ -851,6 +1152,15 @@ async def start_scan(_params: dict, media: JellyfinClient) -> dict:
     libraries = await _music_libraries(media)
     if not libraries:
         raise ValueError("This Jellyfin server has no music library to scan")
+    # A library's ItemId here is the id its user view (the musicFolderId)
+    # carries, verified live 2026-11-30.
+    targets = bridge.scan_targets(params)
+    if targets:
+        known = {library["ItemId"] for library in libraries}
+        for target in targets:
+            if target not in known:
+                raise bridge.SubsonicError(70, f"Library {target} not found")
+        libraries = [library for library in libraries if library["ItemId"] in targets]
     for library in libraries:
         await _jf_request("POST", media, f"/Items/{quote_id(library['ItemId'])}/Refresh")
     return {"scanStatus": {"scanning": True}}
@@ -1022,6 +1332,7 @@ async def scrobble(params: dict, media: JellyfinClient) -> dict:
 
 
 _HANDLERS: dict[str, Callable[[dict, JellyfinClient], Awaitable[dict]]] = {
+    "getMusicFolders.view": get_music_folders,
     "getAlbumList2.view": get_album_list2,
     "getAlbum.view": get_album,
     "getSong.view": get_song,

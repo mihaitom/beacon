@@ -1,6 +1,7 @@
 {
   "name": "Beacon",
   "short_name": "Beacon",
+  "start_url": "./",
   "icons": [
     {
       "src": "favicon-16x16.png",

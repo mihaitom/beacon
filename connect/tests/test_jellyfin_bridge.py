@@ -1492,6 +1492,34 @@ def test_start_scan_covers_every_music_library(client, jellyfin_session, monkeyp
     ]
 
 
+def test_start_scan_of_one_library_leaves_the_others_alone(client, jellyfin_session, monkeypatch):
+    fake_client, calls = _fake_jf_client(
+        {
+            "/Library/VirtualFolders": [
+                {"CollectionType": "music", "ItemId": "lib-a"},
+                {"CollectionType": "music", "ItemId": "lib-b"},
+            ]
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    client.get("/rest/startScan.view", params={"target": "lib-b:"})
+
+    refreshes = [c[1] for c in calls if c[0] == "POST" and c[1].endswith("/Refresh")]
+    assert refreshes == ["http://jf:8096/Items/lib-b/Refresh"]
+
+
+def test_start_scan_of_an_unknown_library_scans_nothing(client, jellyfin_session, monkeypatch):
+    fake_client, calls = _fake_jf_client(
+        {"/Library/VirtualFolders": [{"CollectionType": "music", "ItemId": "lib-a"}]}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    body = client.get("/rest/startScan.view", params={"target": "lib-z:"}).json()
+    assert body["subsonic-response"]["error"]["code"] == 70
+    assert not [c for c in calls if c[0] == "POST"]
+
+
 def test_start_scan_says_so_when_there_is_no_music_library(client, jellyfin_session, monkeypatch):
     fake_client, _calls = _fake_jf_client(
         {"/Library/VirtualFolders": [{"CollectionType": "movies", "ItemId": "lib-movies"}]}
@@ -1815,3 +1843,380 @@ def test_cover_art_never_forwards_a_length(client, jellyfin_session, monkeypatch
     r = client.get("/rest/getCoverArt.view?id=2001")
 
     assert r.headers.get("content-length") != "999"
+
+
+# ── Libraries (musicFolderId) ────────────────────────────────────────────────
+
+_VIEWS = {
+    "Items": [
+        {"Id": "lib1", "Name": "Music", "CollectionType": "music"},
+        {"Id": "films", "Name": "Films", "CollectionType": "movies"},
+        {"Id": "lib2", "Name": "Audiophile", "CollectionType": "music"},
+        {"Id": "mixed", "Name": "Mixed"},
+    ]
+}
+
+
+def _library_client(libraries: dict[tuple, list[dict]]):
+    """A Jellyfin that answers /UserViews with _VIEWS, and an /Items or
+    /Artists listing from `libraries`, keyed by (path, parent id) or
+    (path, parent id, IncludeItemTypes) - "" as parent for the unscoped
+    listing. Listings honour StartIndex/Limit and report their
+    TotalRecordCount, so paging across libraries is checked against real
+    slices rather than canned pages."""
+    calls: list[tuple[str, dict]] = []
+
+    async def fake_request(method, url, headers=None, params=None, json=None):
+        params = params or {}
+        path = url.removeprefix("http://jf:8096")
+        calls.append((path, params))
+        if path == "/UserViews":
+            payload = _VIEWS
+        else:
+            parent = params.get("ParentId") or params.get("parentId") or ""
+            kind = params.get("IncludeItemTypes", "")
+            items = libraries.get((path, parent, kind), libraries.get((path, parent), []))
+            start = int(params.get("StartIndex", 0))
+            limit = int(params.get("Limit", len(items)))
+            payload = {"Items": items[start : start + limit], "TotalRecordCount": len(items)}
+        response = MagicMock()
+        response.raise_for_status = MagicMock()
+        response.content = b"1"
+        response.json = MagicMock(return_value=payload)
+        return response
+
+    fake = MagicMock()
+    fake.request = fake_request
+    return fake, calls
+
+
+def _albums(*names: str) -> list[dict]:
+    return [{"Id": n, "Name": n.upper(), "SortName": n, "Type": "MusicAlbum"} for n in names]
+
+
+def test_get_music_folders_lists_only_the_users_music_libraries(
+    client, jellyfin_session, monkeypatch
+):
+    fake, calls = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    body = client.get("/rest/getMusicFolders.view").json()["subsonic-response"]
+
+    assert body["musicFolders"]["musicFolder"] == [
+        {"id": "lib1", "name": "Music"},
+        {"id": "lib2", "name": "Audiophile"},
+    ]
+    # The user's own views, not the admin-only library list.
+    assert calls == [("/UserViews", {"userId": "u1"})]
+
+
+def test_scoped_handlers_without_an_id_send_todays_request(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    for url in (
+        "/rest/getAlbumList2.view?type=newest",
+        "/rest/getArtists.view",
+        "/rest/search3.view?query=&songCount=10&albumCount=0&artistCount=0",
+        "/rest/getStarred2.view",
+    ):
+        calls.clear()
+        assert client.get(url).json()["subsonic-response"]["status"] == "ok", url
+        assert calls, url
+        for path, params in calls:
+            assert path == "/Items", url
+            assert "ParentId" not in params, url
+
+
+def test_one_folder_scopes_the_album_list_with_parent_id(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client({("/Items", "lib2"): _albums("x", "y", "z")})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get("/rest/getAlbumList2.view?type=newest&size=2&offset=1&musicFolderId=lib2")
+
+    albums = r.json()["subsonic-response"]["albumList2"]["album"]
+    assert [a["id"] for a in albums] == ["y", "z"]
+    listing = [params for path, params in calls if path == "/Items"]
+    assert len(listing) == 1
+    assert listing[0]["ParentId"] == "lib2"
+    assert (listing[0]["StartIndex"], listing[0]["Limit"]) == ("1", "2")
+    assert listing[0]["SortBy"] == "DateCreated"
+
+
+def test_two_folders_merge_the_album_list_in_sort_order(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client(
+        {
+            ("/Items", "lib1"): _albums("a", "c", "e", "g"),
+            ("/Items", "lib2"): _albums("b", "d", "f"),
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get(
+        "/rest/getAlbumList2.view?type=alphabeticalByName&size=3&offset=2"
+        "&musicFolderId=lib1&musicFolderId=lib2"
+    )
+
+    albums = r.json()["subsonic-response"]["albumList2"]["album"]
+    assert [a["id"] for a in albums] == ["c", "d", "e"]
+    # Every library from the top, as far as the page reaches.
+    listing = [params for path, params in calls if path == "/Items"]
+    assert sorted(p["ParentId"] for p in listing) == ["lib1", "lib2"]
+    assert all((p["StartIndex"], p["Limit"]) == ("0", "5") for p in listing)
+
+
+def test_paging_the_album_list_across_folders_loses_nothing(client, jellyfin_session, monkeypatch):
+    """Jellyfin's own sort order can disagree with the merge's key (here
+    lib1 lists "z" before "a"); paged one album at a time, every album still
+    turns up exactly once."""
+    fake, _ = _library_client(
+        {
+            ("/Items", "lib1"): _albums("z", "a", "m"),
+            ("/Items", "lib2"): _albums("k", "l"),
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    seen = []
+    for offset in range(5):
+        r = client.get(
+            "/rest/getAlbumList2.view?type=alphabeticalByName&size=1"
+            f"&offset={offset}&musicFolderId=lib1&musicFolderId=lib2"
+        )
+        seen += [a["id"] for a in r.json()["subsonic-response"]["albumList2"]["album"]]
+
+    assert sorted(seen) == ["a", "k", "l", "m", "z"]
+
+
+def test_two_folders_merge_newest_first(client, jellyfin_session, monkeypatch):
+    def dated(name: str, date: str) -> dict:
+        return {"Id": name, "Name": name, "DateCreated": date}
+
+    fake, _ = _library_client(
+        {
+            ("/Items", "lib1"): [dated("old", "2020-01-01"), dated("older", "2019-01-01")],
+            ("/Items", "lib2"): [dated("new", "2024-01-01"), dated("mid", "2021-01-01")],
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get(
+        "/rest/getAlbumList2.view?type=newest&size=3&musicFolderId=lib1&musicFolderId=lib2"
+    )
+
+    albums = r.json()["subsonic-response"]["albumList2"]["album"]
+    assert [a["id"] for a in albums] == ["new", "mid", "old"]
+
+
+def test_two_folders_draw_random_albums_from_both(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client(
+        {("/Items", "lib1"): _albums("a", "b", "c"), ("/Items", "lib2"): _albums("x", "y", "z")}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get(
+        "/rest/getAlbumList2.view?type=random&size=4&musicFolderId=lib1&musicFolderId=lib2"
+    )
+
+    albums = r.json()["subsonic-response"]["albumList2"]["album"]
+    assert len(albums) == 4
+    assert {a["id"] for a in albums} <= {"a", "b", "c", "x", "y", "z"}
+    listing = [params for path, params in calls if path == "/Items"]
+    assert sorted(p["ParentId"] for p in listing) == ["lib1", "lib2"]
+    assert all(p["SortBy"] == "Random" and p["Limit"] == "4" for p in listing)
+
+
+def test_a_library_the_user_cannot_see_fails_the_request_with_70(
+    client, jellyfin_session, monkeypatch
+):
+    fake, calls = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    for url in (
+        "/rest/getAlbumList2.view?musicFolderId=lib1&musicFolderId=films",
+        "/rest/getArtists.view?musicFolderId=nope",
+        "/rest/search3.view?query=a&musicFolderId=nope",
+        "/rest/getStarred2.view?musicFolderId=nope",
+    ):
+        calls.clear()
+        body = client.get(url).json()["subsonic-response"]
+        assert body["status"] == "failed", url
+        assert body["error"]["code"] == 70, url
+        assert "not found or not accessible" in body["error"]["message"]
+        # Refused before anything was listed.
+        assert all(path == "/UserViews" for path, _ in calls), url
+
+
+def test_the_library_list_is_asked_once_per_session(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    client.get("/rest/getAlbumList2.view?musicFolderId=lib1")
+    client.get("/rest/getStarred2.view?musicFolderId=lib2")
+
+    assert [path for path, _ in calls].count("/UserViews") == 1
+
+
+def test_a_library_added_since_the_list_was_cached_is_found(client, jellyfin_session, monkeypatch):
+    fake, _ = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+    jellyfin_session.media.music_folders = [{"id": "lib1", "name": "Music"}]
+
+    body = client.get("/rest/getAlbumList2.view?musicFolderId=lib2").json()["subsonic-response"]
+
+    assert body["status"] == "ok"
+
+
+def test_two_folders_merge_their_artists(client, jellyfin_session, monkeypatch):
+    shared = {"Id": "both", "Name": "Both", "SortName": "both"}
+    fake, calls = _library_client(
+        {
+            ("/Artists", "lib1"): [
+                {"Id": "zed", "Name": "Zed", "SortName": "zed"},
+                shared,
+                {"Id": "air", "Name": "Air", "SortName": "air"},
+            ],
+            ("/Artists", "lib2"): [shared, {"Id": "abba", "Name": "ABBA", "SortName": "abba"}],
+            ("/Items", "lib1", "MusicAlbum"): [
+                {"Id": "al1", "AlbumArtists": [{"Id": "both"}]},
+                {"Id": "al2", "AlbumArtists": [{"Id": "zed"}]},
+            ],
+            ("/Items", "lib2", "MusicAlbum"): [{"Id": "al3", "AlbumArtists": [{"Id": "both"}]}],
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get("/rest/getArtists.view?musicFolderId=lib1&musicFolderId=lib2")
+
+    index = r.json()["subsonic-response"]["artists"]["index"]
+    artists = [a for entry in index for a in entry["artist"]]
+    # One alphabet across both libraries, not one library after the other.
+    assert [a["id"] for a in artists] == ["abba", "air", "both", "zed"]
+    counts = {a["id"]: a["albumCount"] for a in artists}
+    assert counts == {"abba": 0, "air": 0, "both": 2, "zed": 1}
+    # Artists sit outside the library folders: /Artists, never /Items.
+    artist_calls = [params for path, params in calls if path == "/Artists"]
+    assert sorted(p["parentId"] for p in artist_calls) == ["lib1", "lib2"]
+    assert not any(p.get("IncludeItemTypes") == "MusicArtist" for _, p in calls)
+
+
+def test_two_folders_page_search_results_through_both(client, jellyfin_session, monkeypatch):
+    def songs(*ids: str) -> list[dict]:
+        return [{"Id": i, "Name": i, "Type": "Audio"} for i in ids]
+
+    fake, calls = _library_client(
+        {("/Items", "lib1"): songs("s1", "s2", "s3"), ("/Items", "lib2"): songs("t1", "t2")}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    def page(offset: int) -> dict:
+        return client.get(
+            f"/rest/search3.view?query=&songCount=2&albumCount=0&artistCount=0"
+            f"&songOffset={offset}&musicFolderId=lib1&musicFolderId=lib2"
+        ).json()["subsonic-response"]["searchResult3"]
+
+    pages = [page(offset) for offset in (0, 2, 4)]
+
+    assert [[s["id"] for s in p["song"]] for p in pages] == [["s1", "s2"], ["s3", "t1"], ["t2"]]
+    # The bulk load's progress bar counts against every library's songs.
+    assert {p["totalRecordCount"] for p in pages} == {5}
+    assert all(p.get("ParentId") in ("lib1", "lib2") for path, p in calls if path == "/Items")
+
+
+def test_scoped_search_finds_artists_through_the_artists_endpoint(
+    client, jellyfin_session, monkeypatch
+):
+    fake, calls = _library_client({("/Artists", "lib1"): [{"Id": "a1", "Name": "Air"}]})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get(
+        "/rest/search3.view?query=air&songCount=0&albumCount=0&artistCount=5&musicFolderId=lib1"
+    )
+
+    result = r.json()["subsonic-response"]["searchResult3"]
+    assert [a["id"] for a in result["artist"]] == ["a1"]
+    artist_call = next(params for path, params in calls if path == "/Artists")
+    assert artist_call["searchTerm"] == "air" and artist_call["parentId"] == "lib1"
+
+
+def test_two_folders_merge_starred_items(client, jellyfin_session, monkeypatch):
+    fake, calls = _library_client(
+        {
+            ("/Items", "lib1", "Audio"): [{"Id": "s1", "Name": "S", "Type": "Audio"}],
+            ("/Items", "lib2", "Audio"): [{"Id": "s2", "Name": "T", "Type": "Audio"}],
+            ("/Items", "lib2", "MusicAlbum"): _albums("b"),
+            ("/Artists", "lib1"): [{"Id": "a1", "Name": "A"}],
+            ("/Artists", "lib2"): [{"Id": "a1", "Name": "A"}],
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get("/rest/getStarred2.view?musicFolderId=lib1&musicFolderId=lib2")
+
+    starred = r.json()["subsonic-response"]["starred2"]
+    assert [s["id"] for s in starred["song"]] == ["s1", "s2"]
+    assert [a["id"] for a in starred["album"]] == ["b"]
+    assert [a["id"] for a in starred["artist"]] == ["a1"]
+    listings = [p for path, p in calls if "Filters" in p]
+    assert all(p["Filters"] == "IsFavorite" for p in listings)
+    parents = sorted(p.get("ParentId") or p.get("parentId") for p in listings)
+    # Songs, albums, track artists and album artists, in each library.
+    assert parents == ["lib1"] * 4 + ["lib2"] * 4
+
+
+def test_a_librarys_artists_include_those_only_credited_on_albums(
+    client, jellyfin_session, monkeypatch
+):
+    # /Artists alone left out every artist that only appears as an album's
+    # artist - over a thousand on the live test library.
+    fake, _ = _library_client(
+        {
+            ("/Artists", "lib1"): [
+                {"Id": "air", "Name": "Air", "SortName": "air"},
+                {"Id": "cat", "Name": "Cat", "SortName": "cat"},
+            ],
+            ("/Artists/AlbumArtists", "lib1"): [
+                {"Id": "bjork", "Name": "Björk", "SortName": "bjork"},
+                {"Id": "cat", "Name": "Cat", "SortName": "cat"},
+            ],
+        }
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    r = client.get("/rest/getArtists.view?musicFolderId=lib1")
+    index = r.json()["subsonic-response"]["artists"]["index"]
+    assert [a["id"] for i in index for a in i["artist"]] == ["air", "bjork", "cat"]
+
+    r = client.get(
+        "/rest/search3.view?query=a&musicFolderId=lib1"
+        "&songCount=0&albumCount=0&artistCount=2&artistOffset=1"
+    )
+    found = r.json()["subsonic-response"]["searchResult3"]
+    assert [a["id"] for a in found["artist"]] == ["bjork", "cat"]
+
+
+async def test_party_library_dict_params_carry_several_folders(jellyfin_session, monkeypatch):
+    """core/party_library.py calls the bridge with a plain dict, where
+    several ids arrive as a list rather than as repeated query keys."""
+    fake, _ = _library_client({("/Items", "lib1"): _albums("a"), ("/Items", "lib2"): _albums("b")})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+    media = jellyfin_session.media
+
+    both = await jellyfin_bridge.call(
+        "getAlbumList2.view", {"musicFolderId": ["lib1", "lib2"]}, media
+    )
+    one = await jellyfin_bridge.call("getAlbumList2.view", {"musicFolderId": "lib2"}, media)
+
+    assert [a["id"] for a in both["albumList2"]["album"]] == ["a", "b"]
+    assert [a["id"] for a in one["albumList2"]["album"]] == ["b"]
+
+
+def test_folder_ids_reads_query_params_and_plain_dicts():
+    from starlette.datastructures import QueryParams
+
+    assert bridge.folder_ids(QueryParams("musicFolderId=1&musicFolderId=2")) == ["1", "2"]
+    assert bridge.folder_ids(QueryParams("type=random")) == []
+    assert bridge.folder_ids({"musicFolderId": ["1", "2"]}) == ["1", "2"]
+    assert bridge.folder_ids({"musicFolderId": "3"}) == ["3"]
+    assert bridge.folder_ids({"musicFolderId": ""}) == []
+    assert bridge.folder_ids({}) == []

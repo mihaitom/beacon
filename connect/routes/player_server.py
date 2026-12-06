@@ -432,23 +432,17 @@ async def _play(session: SessionState, ids: list[str], index: int, targets: list
         autoplay_batch_size=st.autoplay_batch_size,
         targets=targets,
         seq=_seq(session),
-        # The listener's standing choices, as the window last sent them.
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
         transitions=st.transitions if st.mix is not None else None,
     )
     _refused(await playback.play_tracks(request, session))
 
 
 async def _play_station(session: SessionState, station: dict, targets: list[dict]) -> None:
-    st = session.state
     request = playback.PlayUrlRequest(
         url=station["stream_url"],
         title=station["name"],
         targets=targets,
         seq=_seq(session),
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
     )
     _refused(await playback.play_url(request, session))
 

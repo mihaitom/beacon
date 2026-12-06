@@ -920,6 +920,7 @@ def _stream_info(st) -> dict:
         "target_channels": fmt.target_channels,
         "target_bitrate_kbps": fmt.target_bitrate_kbps,
         "transcode_reason": fmt.transcode_reason,
+        "transcode_reasons": fmt.transcode_reasons,
         "active_connections": st.active_stream_connections,
         # Process-wide, not session-scoped — see core/loop_health.py. A short
         # window (30s) rather than the module's full 120s history: this is

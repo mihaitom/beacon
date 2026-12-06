@@ -15,12 +15,11 @@ Sonos, Chromecast and DLNA pull the audio from Beacon over HTTP, so Beacon decid
 
 The rule is **change as little as possible, and never in a way that makes the stream bigger and worse.** For each track, the first of these that applies wins:
 
-1. **A quality limit you set**, if the track is above it. Settings -> Casting caps what gets sent. Being a cap is the whole point: a 128kbps file under a "MP3 320" limit is left alone, because re-encoding it would lose quality _and_ produce a larger stream. Only a track above the limit is brought down to it.
-2. **Sent as it is**, if the speaker plays that format. Nothing is decoded or re-encoded and nothing is lost - a 320kbps MP3 arrives as exactly that MP3.
-3. **Repacked to FLAC**, if the track is lossless but in a wrapper the speaker will not open. Every bit is kept, only the container changes.
-4. **Re-encoded to 192kbps MP3**, when none of the above fits. The last resort, and the one format every device here plays.
+1. **Sent as it is**, if the speaker plays that format. Nothing is decoded or re-encoded and nothing is lost - a 320kbps MP3 arrives as exactly that MP3.
+2. **Repacked to FLAC**, if the track is lossless but in a wrapper the speaker will not open. Every bit is kept, only the container changes.
+3. **Re-encoded to 192kbps MP3**, when none of the above fits. The last resort, and the one format every device here plays. With formats ticked for the speaker (below), the best of those instead.
 
-Steps 2 and 3 depend on the speaker, and this is the whole of that difference:
+Steps 1 and 2 depend on the speaker, and this is the whole of that difference:
 
 | Plays      | MP3 | AAC | FLAC | Ogg Vorbis | Opus |
 | ---------- | --- | --- | ---- | ---------- | ---- |
@@ -33,15 +32,26 @@ Which lands sources in three groups. Already in the table: MP3, AAC, FLAC, Ogg V
 
 Three things are worth knowing because they surprise people:
 
-- **Opus is only sent untouched to a Chromecast.** A Sonos accepts an Opus stream and then plays silence rather than refusing it, and nothing downstream can notice that, so Beacon does not try. An Opus file becomes MP3 there. This is separate from Beacon being able to _encode_ to Opus, which it does for any device that plays it.
-- **ReplayGain rules out step 2.** Adjusting the volume means decoding the audio, and a track sent as it is never gets decoded. With ReplayGain on, a track that would have been passed through is re-encoded instead.
+- **Opus is only sent untouched to a Chromecast.** A Sonos accepts an Opus stream and then plays silence rather than refusing it, and nothing downstream can notice that, so Beacon does not try. An Opus file becomes MP3 there.
+- **ReplayGain rules out step 1.** Adjusting the volume means decoding the audio, and a track sent as it is never gets decoded. With ReplayGain on, a track that would have been passed through is re-encoded instead.
 - **A speaker's sample-rate and bit-depth limits apply on top of all of this.** A 96kHz/24-bit FLAC sent to a device that stops at 48kHz is resampled down rather than sent and cut off a second in. DSD is brought down the same way: it decodes to 352.8kHz, which nothing plays, so it lands at 88.2kHz - the same conversion a DSD player makes.
+
+## A speaker stays silent with one format
+
+Some speakers - DLNA receivers above all - say they play a format and then stay silent with it, and nothing they report back tells Beacon whether sound comes out. Under Settings -> Casting, **Formats per speaker** lets you tick what a speaker plays reliably:
+
+- A track in a ticked format is sent as it is.
+- Anything else is converted to the best ticked format: FLAC first (lossless, nothing is lost a second time), then AAC at 256 kbps, then MP3 at 320 kbps.
+- With FLAC ticked, gapless and crossfade go out lossless too - only tick it if the speaker plays them.
+- MP3 is always included, since it plays everywhere. Nothing ticked is automatic: the speaker's own word counts, so a speaker that stays silent on a format it claims stays silent on it until you tick its formats - Beacon cannot hear that nothing comes out.
+
+A receiver that plays FLAC and MP3 but stays silent on AAC gets FLAC and MP3 ticked: its FLAC and MP3 files go out as they are, and AAC files arrive as FLAC. A change takes effect from the next song.
 
 The whole decision, for this app's own player, radio and transitions too, is in [What gets converted, and why](../reference/transcoding-decisions.md).
 
 ## And in Beacon's own player?
 
-Same idea, one step shorter, because there is no speaker to negotiate with - only the browser. Settings -> Playback has its own limit for this, separate from the casting one:
+Same idea, one step shorter, because there is no speaker to negotiate with - only the browser. Settings -> Playback has a limit for this, worth setting on a phone away from home:
 
 1. **Converted, whatever the setting says**, if the browser cannot decode the file at all. On "Original" it is repacked to FLAC rather than re-encoded, so nothing is lost; only where even FLAC is refused does it become MP3 or AAC. This is what makes an ALAC, APE, WavPack, AIFF or DSD library playable in a browser at all.
 2. **Brought down to your limit**, if the track is above it. A lossless track always is, whatever number the limit names.

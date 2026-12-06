@@ -19,6 +19,7 @@
       :scrim="false"
       transition="slide-x-reverse-transition"
       class="guest-milkdrop-overlay"
+      :attach="overlayAttach"
       :style="{ '--guest-milkdrop-right': `${rightInset}px` }"
     >
       <v-card class="beacon-dialog">
@@ -43,6 +44,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import MilkdropPresetPicker from '@/components/milkdrop/MilkdropPresetPicker.vue'
+import { fullscreenOverlayMixin } from '@/components/now-playing/fullscreenOverlay'
 import { nowPlayingSourceMixin } from '@/components/now-playing/useSource'
 import { BUILTIN_PRESETS } from '@/services/milkdrop/presets'
 
@@ -52,7 +54,7 @@ import { BUILTIN_PRESETS } from '@/services/milkdrop/presets'
 export default {
   name: 'GuestMilkdropButton',
   components: { MilkdropPresetPicker },
-  mixins: [nowPlayingSourceMixin],
+  mixins: [nowPlayingSourceMixin, fullscreenOverlayMixin],
   props: {
     /** The preset on screen right now. */
     current: {

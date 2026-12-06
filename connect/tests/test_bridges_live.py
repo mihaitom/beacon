@@ -128,9 +128,9 @@ class MultiParams(dict):
 
 async def _plex_song_ids(plex: PlexClient, count: int) -> list[str]:
     """A few real track ids to build a playlist from."""
-    from media.plex_bridge import _music_section, _px_get
+    from media.plex_bridge import _music_sections, _px_get
 
-    section = await _music_section(plex)
+    section, _title = (await _music_sections(plex))[0]
     data = await _px_get(plex, f"/library/sections/{section}/all", type="10", limit=str(count))
     tracks = data.get("MediaContainer", {}).get("Metadata", [])
     assert len(tracks) >= count, f"library has fewer than {count} tracks"
@@ -333,7 +333,7 @@ async def test_plex_favorites_round_trip(plex):
         assert any(entry["id"] == song_id for entry in starred["song"]), "starring did not stick"
 
         # The server-side filter itself: everything it hands back is five stars.
-        section = item.get("librarySectionID") or plex.music_section_key
+        section = item.get("librarySectionID") or plex.music_sections[0][0]
         raw = await _px_get(plex, f"/library/sections/{section}/all", type="10", userRating="10")
         ratings = {m.get("userRating") for m in raw["MediaContainer"].get("Metadata", [])}
         assert ratings == {10}, f"the rating filter was ignored: {ratings}"

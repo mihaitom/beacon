@@ -147,7 +147,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
    * playing the song on its own if connect cannot start one. */
   async startLocalMix(song: Song, position: number, autoplay: boolean): Promise<void> {
     const quality = mixQuality(this.localQuality)
-    this.activeLocalStream = { quality, reason: 'transitions' }
+    this.activeLocalStream = { quality, reasons: ['transitions'] }
     this.duration = song.duration
     // The previous run's lock is not this one's: until its first
     // timeupdate the new song would otherwise inherit it.

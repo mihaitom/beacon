@@ -17,6 +17,11 @@ const SONG_ROWS = 5;
 /** Two columns of three: what fits under the hero on a common phone. */
 const RECENT_TILES = 6;
 
+// The last answer, kept while the remote is open: coming back from another
+// tab shows it at once while the desktop is asked again, instead of
+// starting from "Loading" every time.
+let keptHome = null;
+
 export function renderHome(root) {
   root.innerHTML = `
     <div class="home">
@@ -44,7 +49,7 @@ export function renderHome(root) {
   const heroPlay = root.querySelector('#home-hero-play');
   const sections = root.querySelector('#home-sections');
 
-  let data = null;
+  let data = keptHome;
   let loading = false;
   let discoverLoading = false;
   const expanded = { top: false, rediscover: false };
@@ -316,19 +321,26 @@ export function renderHome(root) {
     if (loading) return;
     loading = true;
     if (!data) sections.innerHTML = `<div class="empty-state">${t('common.loading')}</div>`;
+    let fresh;
     try {
-      data = await fetchHome();
+      fresh = await fetchHome();
     } catch {
       if (!data) sections.innerHTML = `<div class="empty-state">${t('home.failed')}</div>`;
       return;
     } finally {
       loading = false;
     }
+    // The kept answer drawn again unchanged would only make the covers blink.
+    const changed = JSON.stringify(fresh) !== JSON.stringify(data);
+    data = fresh;
+    keptHome = fresh;
+    if (!changed) return;
     renderSections();
     renderHero();
   }
 
   const unsubscribe = subscribe(renderHero);
+  if (data) renderSections();
   renderHero();
   load();
 

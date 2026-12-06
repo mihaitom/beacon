@@ -1,6 +1,9 @@
 <template>
   <section>
-    <h2 class="section-title stats-collection__heading">{{ $t('stats.collectionTitle') }}</h2>
+    <h2 class="section-title stats-collection__heading">
+      {{ $t('stats.collectionTitle') }}
+      <span v-if="scope" class="text-medium-emphasis">· {{ scope }}</span>
+    </h2>
     <div class="stats-collection">
       <div class="beacon-panel">
         <h3 class="eyebrow-label panel-title">{{ $t('stats.inventoryTitle') }}</h3>
@@ -75,6 +78,8 @@ export default {
   name: 'StatsCollection',
   components: { StatsTips },
   props: {
+    /** Which libraries it covers, when not all of them. */
+    scope: { type: String as PropType<string | null>, default: null },
     facts: { type: Array as PropType<{ value: string; label: string }[]>, required: true },
     decades: { type: Array as PropType<ChartItem[]>, default: () => [] },
     quality: { type: Array as PropType<ChartItem[]>, default: () => [] },

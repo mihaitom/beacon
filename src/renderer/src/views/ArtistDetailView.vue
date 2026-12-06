@@ -39,13 +39,9 @@
         <template #description>
           <artist-bio v-if="bio" :text="bio.text" :url="bio.url" :lang="bio.lang" />
         </template>
-        <!-- v-if on the template tag itself, not just the content inside —
-         - DetailHero.vue only renders its own #actions wrapper when this
-         - slot is provided at all, regardless of what's actually inside it.
-         - Guarding here means neither Artist Radio nor the external-link
-         - icons existing yet (capability off, still loading, nothing found)
-         - doesn't reserve a gap for nothing. -->
-        <template v-if="authStore.capabilities.songRadio || externalLinks.length" #actions>
+        <!-- Always there: the preview needs nothing but Deezer, which
+         - needs no setup. -->
+        <template #actions>
           <div class="detail-hero__actions-row">
             <v-btn
               v-if="authStore.capabilities.songRadio"
@@ -56,26 +52,10 @@
             >
               {{ $t('library.artistRadio') }}
             </v-btn>
-            <v-btn
-              v-for="link in externalLinks"
-              :key="link.key"
-              icon
-              size="small"
-              variant="text"
-              :href="link.url"
-              target="_blank"
-              rel="noopener"
-              :title="$t('library.viewOnService', { service: link.name })"
-            >
-              <img
-                :src="link.icon"
-                :alt="link.name"
-                class="external-link-icon"
-                :class="{
-                  'external-link-icon--invert': link.invert && !onLight,
-                }"
-              />
-            </v-btn>
+            <!-- Keyed by artist: the page stays mounted from one artist to
+             - the next, and one without previews must not leave it off. -->
+            <preview-button :key="artist.id" :load="loadPreview" tracks />
+            <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
           </div>
         </template>
       </detail-hero>
@@ -93,15 +73,11 @@
         @update:wrap="setAlbumGridView"
       >
         <template #action>
-          <v-btn
-            :icon="
-              albumSortAscending ? 'mdi-sort-calendar-descending' : 'mdi-sort-calendar-ascending'
-            "
-            variant="text"
-            size="small"
-            density="comfortable"
-            :title="albumSortAscending ? $t('library.newestFirst') : $t('library.oldestFirst')"
-            @click="albumSortAscending = !albumSortAscending"
+          <album-sort-menu
+            :model-value="albumSort"
+            :keys="albumSortKeys"
+            location="end"
+            @update:model-value="setAlbumSort"
           />
         </template>
       </album-shelf>
@@ -151,10 +127,18 @@ import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
 import { artistNameKey } from '@/services/artistCredits'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
-import { useAppearanceStore } from '@/stores/appearance'
 import DetailHero from '@/components/library/DetailHero.vue'
 import DetailPageBackdrop from '@/components/library/DetailPageBackdrop.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
+import AlbumSortMenu from '@/components/library/AlbumSortMenu.vue'
+import {
+  ARTIST_ALBUM_SORT_KEYS,
+  loadArtistAlbumSort,
+  saveArtistAlbumSort,
+  sortArtistAlbums,
+  type AlbumSort,
+  type AlbumSortKey,
+} from '@/services/albumSort'
 import { readCardGridView, writeCardGridView } from '@/services/cardGridView'
 import SongTable from '@/components/library/SongTable.vue'
 import SonicSimilarArtists from '@/components/library/SonicSimilarArtists.vue'
@@ -166,6 +150,9 @@ import {
   type ArtistBio as ArtistBioData,
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
+import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
+import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   getArtistArt,
   nextBackground,
@@ -175,7 +162,7 @@ import {
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
-import type { Song } from '@/types/library'
+import type { Album, Song } from '@/types/library'
 
 // Artist detail (with its own .albums, unlike the plain library-store
 // Artist type) — named here so data()'s own field below doesn't have to
@@ -192,19 +179,19 @@ export default {
     DetailHero,
     DetailPageBackdrop,
     AlbumShelf,
+    AlbumSortMenu,
     SongTable,
     PageLoader,
     ArtistBio,
     SonicSimilarArtists,
+    PreviewButton,
+    ExternalLinksMenu,
   },
   data() {
     return {
       artist: null as ArtistDetail | null,
       albumGridView: readCardGridView(ALBUM_GRID_VIEW_KEY),
-      // Newest-first (descending by year) by default — see this file's own
-      // #action template comment. Reset per artist in loadArtist() so a
-      // toggle made on one artist page doesn't carry over to the next.
-      albumSortAscending: false,
+      albumSort: loadArtistAlbumSort(),
       // The default capped fetch (top TOP_SONGS_LIMIT by playCount) —
       // always loaded, and what's shown while allSongsShown is false. See
       // displayedTopSongs for which of this/allTopSongs actually renders.
@@ -243,12 +230,6 @@ export default {
     },
     authStore() {
       return useAuthStore()
-    },
-    /** TIDAL's and Discogs' black glyphs are inverted to white only on a
-     * dark theme. */
-    onLight(): boolean {
-      const appearance = useAppearanceStore()
-      return appearance.nightTheme !== appearance.theme
     },
     /** How many songs this artist has, for the header and for deciding
      * whether the "show all" toggle has anything to offer.
@@ -306,18 +287,15 @@ export default {
     fanartEnabled(): boolean {
       return useFanartStore().enabled
     },
-    // Undated albums (year === null) sort last regardless of direction —
-    // there's no sensible position for "unknown" between two known years,
-    // and burying them at the end keeps the shelf's front consistently
-    // meaningful either way round.
-    sortedAlbums() {
+    /** Rating only where the server has a 1-5 scale, as in the album list. */
+    albumSortKeys(): AlbumSortKey[] {
+      return ARTIST_ALBUM_SORT_KEYS.filter(
+        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+      )
+    },
+    sortedAlbums(): Album[] {
       if (!this.artist) return []
-      const direction = this.albumSortAscending ? 1 : -1
-      return [...this.artist.albums].sort((a, b) => {
-        if (a.year === null) return b.year === null ? 0 : 1
-        if (b.year === null) return -1
-        return (a.year - b.year) * direction
-      })
+      return sortArtistAlbums(this.libraryStore.albumsInScope(this.artist.albums), this.albumSort)
     },
   },
   created() {
@@ -342,6 +320,10 @@ export default {
       this.albumGridView = value
       writeCardGridView(ALBUM_GRID_VIEW_KEY, value)
     },
+    setAlbumSort(sort: AlbumSort) {
+      this.albumSort = sort
+      saveArtistAlbumSort(sort)
+    },
     async loadArtist() {
       const id = this.$route.params.id as string
       this.topSongs = []
@@ -351,7 +333,6 @@ export default {
       this.bio = null
       this.artistArt = null
       this.artResolved = false
-      this.albumSortAscending = false
       // A newer navigation may resolve before this one, or move the route
       // on while a fetch is still in flight — the `$route.params.id === id`
       // checks below make sure a slower, now-stale response can't overwrite
@@ -507,6 +488,9 @@ export default {
     async setRating(rating: number) {
       if (this.artist) await this.libraryStore.rate(this.artist, rating)
     },
+    loadPreview(): Promise<Song[]> {
+      return artistPreviewSongs(this.artist?.name ?? '')
+    },
     async startArtistRadio() {
       if (!this.artist) return
       try {
@@ -532,23 +516,13 @@ export default {
   gap: 12px;
 }
 
-/* Artist Radio + the external-link icons share one row, wrapping onto a
- * second line rather than overflowing/squeezing on a narrow window. */
+/* Artist Radio, the preview and the links menu share one row, wrapping
+ * onto a second line rather than overflowing on a narrow window. */
 .detail-hero__actions-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.external-link-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-
-.external-link-icon--invert {
-  filter: invert(1);
 }
 
 /* Its own block, set apart from the tracks above it. */

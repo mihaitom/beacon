@@ -12,6 +12,7 @@
         <h1 class="page-title">{{ artist.name }}</h1>
         <div class="text-body-small text-medium-emphasis">{{ meta }}</div>
       </div>
+      <preview-button :key="artist.id" :load="loadPreview" tracks compact />
       <v-btn
         v-if="authStore.capabilities.favorites"
         :icon="artist.starred ? 'mdi-heart' : 'mdi-heart-outline'"
@@ -53,7 +54,14 @@
     </div>
 
     <template v-if="albums.length">
-      <h2 class="section-title">{{ $t('library.albums') }}</h2>
+      <div class="mobile-artist-detail__section-header">
+        <h2 class="section-title">{{ $t('library.albums') }}</h2>
+        <album-sort-menu
+          :model-value="albumSort"
+          :keys="albumSortKeys"
+          @update:model-value="setAlbumSort"
+        />
+      </div>
       <div class="mobile-artist-detail__list">
         <mobile-album-row
           v-for="album in albums"
@@ -87,6 +95,17 @@ import MobileSongRow from '@/components/mobile/MobileSongRow.vue'
 import MobileAlbumRow from '@/components/mobile/MobileAlbumRow.vue'
 import MobileSongActionSheet from '@/components/mobile/MobileSongActionSheet.vue'
 import SonicSimilarArtists from '@/components/library/SonicSimilarArtists.vue'
+import AlbumSortMenu from '@/components/library/AlbumSortMenu.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
+import { artistPreviewSongs } from '@/services/playback/preview'
+import {
+  ARTIST_ALBUM_SORT_KEYS,
+  loadArtistAlbumSort,
+  saveArtistAlbumSort,
+  sortArtistAlbums,
+  type AlbumSort,
+  type AlbumSortKey,
+} from '@/services/albumSort'
 import type { Album, Song } from '@/types/library'
 
 type ArtistDetail = Awaited<ReturnType<ReturnType<typeof useLibraryStore>['fetchArtist']>>
@@ -99,6 +118,8 @@ export default {
     MobileAlbumRow,
     MobileSongActionSheet,
     SonicSimilarArtists,
+    AlbumSortMenu,
+    PreviewButton,
   },
   data() {
     return {
@@ -107,6 +128,7 @@ export default {
       loadingTopSongs: false,
       actionsOpen: false,
       activeSong: null as Song | null,
+      albumSort: loadArtistAlbumSort(),
     }
   },
   computed: {
@@ -116,13 +138,17 @@ export default {
     authStore() {
       return useAuthStore()
     },
-    /** Newest first, as on the desktop page; undated albums last. */
+    /** The same order as the desktop page, and remembered with it. */
+    albumSortKeys(): AlbumSortKey[] {
+      return ARTIST_ALBUM_SORT_KEYS.filter(
+        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+      )
+    },
     albums(): Album[] {
-      return [...(this.artist?.albums ?? [])].sort((a, b) => {
-        if (a.year == null) return b.year == null ? 0 : 1
-        if (b.year == null) return -1
-        return b.year - a.year
-      })
+      return sortArtistAlbums(
+        this.libraryStore.albumsInScope(this.artist?.albums ?? []),
+        this.albumSort,
+      )
     },
     meta(): string {
       const count = this.artist?.albums.length ?? 0
@@ -136,6 +162,10 @@ export default {
     this.loadArtist()
   },
   methods: {
+    setAlbumSort(sort: AlbumSort) {
+      this.albumSort = sort
+      saveArtistAlbumSort(sort)
+    },
     async loadArtist() {
       const id = this.$route.params.id as string
       this.topSongs = []
@@ -178,6 +208,9 @@ export default {
     async toggleFavorite() {
       if (this.artist) await this.libraryStore.toggleFavorite('artist', this.artist)
     },
+    loadPreview(): Promise<Song[]> {
+      return artistPreviewSongs(this.artist?.name ?? '')
+    },
     async startArtistRadio() {
       if (!this.artist) return
       try {
@@ -208,6 +241,13 @@ export default {
   display: flex;
   justify-content: center;
   padding: 24px;
+}
+
+.mobile-artist-detail__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .mobile-artist-detail__list {

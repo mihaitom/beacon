@@ -94,6 +94,9 @@ class Settings:
     # Listening along (core/party_broadcast.py): the AAC bitrate guests get,
     # one of BITRATES_KBPS, or 0 for off.
     listen_kbps: int = 0
+    # The media server's libraries guests may search and wish from; empty
+    # means all of them. Independent of what the host's own app shows.
+    library_folders: list[str] = field(default_factory=list)
 
 
 def listen_kbps_allowed(kbps: int) -> bool:

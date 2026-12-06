@@ -14,6 +14,7 @@ import { useAutoplayStore } from '@/stores/autoplay'
 import { useFanartStore } from '@/stores/fanart'
 import { useLyricsStore } from '@/stores/lyrics'
 import { speakerKey, useEqualizerStore } from '@/stores/equalizer'
+import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLightsStore } from '@/stores/lights'
 import { discoverBridges, getLights, type LightsUpdate } from '@/services/connect/lights'
 import { PartyRefusal, usePartyStore } from '@/stores/party'
@@ -292,13 +293,13 @@ async function loadHalf(view: LibraryTab, favorites: boolean): Promise<LibraryIt
   }
   if (view === 'albums') {
     if (!library.albums.length) await library.fetchAlbums()
-    return library.albums
+    return library.visibleAlbums
   }
   if (view === 'artists') {
     if (!library.artists.length) await library.fetchArtists()
-    return library.artists
+    return library.visibleArtists
   }
-  return library.allSongs
+  return library.visibleSongs
 }
 
 /** The same list the phone shell's library shows (MobileLibraryView.vue),
@@ -396,6 +397,22 @@ const SEARCH_KINDS = ['songs', 'albums', 'artists'] as const
 
 let stationsAsked = false
 
+/** The libraries a party guest's request may draw from: connect sends them
+ * with every guest request (core/party.py's library_folders), and the
+ * phone remote's requests carry none and follow the host's own choice.
+ * Undefined for the remote, null for a guest with every library open,
+ * otherwise a strict filter over album ids. */
+async function partyScope(
+  payload: Record<string, unknown>,
+): Promise<((albumId: string) => boolean) | null | undefined> {
+  if (!Array.isArray(payload.folders)) return undefined
+  const folders = sanitizeFolderIds(payload.folders) ?? []
+  if (!folders.length) return null
+  const library = useLibraryStore()
+  if (!library.folderMembership.length) await library.fetchFolderMembership()
+  return library.albumInFolders(folders)
+}
+
 /** The remote's search page: every kind at once, best fit first, or one
  * kind's every match for its "show all" - the phone shell's search page
  * (MobileSearchView.vue) over the same matcher. */
@@ -419,9 +436,9 @@ async function searchLibrary(payload: Record<string, unknown>) {
     askStations ? library.fetchRadioStations() : null,
   ])
   const sources = {
-    artists: library.artists,
-    albums: library.albums,
-    songs: library.allSongs,
+    artists: library.visibleArtists,
+    albums: library.visibleAlbums,
+    songs: library.visibleSongs,
     playlists: library.playlists,
     stations: hasRadio ? library.radioStations : [],
   }
@@ -592,7 +609,10 @@ export async function handleRemoteCommand(
     }
     case 'party-wish': {
       const song = await resolveSong(String(payload.songId))
-      if (!song) throw new PartyRefusal('not-found')
+      // A song from a library guests may not use is refused like one that
+      // does not exist: what else the host has is not the guests' business.
+      const guestScope = await partyScope(payload)
+      if (!song || (guestScope && !guestScope(song.albumId))) throw new PartyRefusal('not-found')
       usePartyStore().wish(
         song,
         String(payload.guestId),
@@ -606,6 +626,12 @@ export async function handleRemoteCommand(
       return
     // The speaker's curve, from the phone's Now Playing. `target` is the
     // speaker being cast to; null would mean this device's own curve.
+    // The phone switching libraries switches them here, the same as the
+    // sidebar's picker would - and with it the account's choice.
+    case 'set-library-folders': {
+      useLibraryFoldersStore().select(sanitizeFolderIds(payload.ids) ?? [])
+      return
+    }
     case 'set-equalizer': {
       const setting = sanitizeSetting(payload.setting)
       const target = payload.target as { type: DeviceType; name: string } | null | undefined
@@ -848,12 +874,15 @@ export async function resolveRemoteQuery(
       // guests, an integration): see routes/remote.py's list_songs.
       if (payload.browse === true) return browseHalf('songs', payload)
       if (!library.allSongsLoaded) await library.fetchAllSongs()
+      const guestScope = await partyScope(payload)
+      const songs =
+        guestScope === undefined
+          ? library.visibleSongs
+          : library.allSongs.filter((song) => !guestScope || guestScope(song.albumId))
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.allSongs.filter((t) =>
-            matchesAllTerms(search, [t.title, t.artist], { exact: true }),
-          )
-        : library.allSongs
+        ? songs.filter((t) => matchesAllTerms(search, [t.title, t.artist], { exact: true }))
+        : songs
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -864,10 +893,15 @@ export async function resolveRemoteQuery(
     case 'albums-request': {
       if (payload.browse === true) return browseHalf('albums', payload)
       if (!library.albums.length) await library.fetchAlbums()
+      const guestScope = await partyScope(payload)
+      const albums =
+        guestScope === undefined
+          ? library.visibleAlbums
+          : library.albums.filter((album) => !guestScope || guestScope(album.id))
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.albums.filter((a) => matchesAllTerms(search, [a.name, a.artist], { exact: true }))
-        : library.albums
+        ? albums.filter((a) => matchesAllTerms(search, [a.name, a.artist], { exact: true }))
+        : albums
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -878,6 +912,8 @@ export async function resolveRemoteQuery(
     case 'search-request':
       return searchLibrary(payload)
     case 'album-request': {
+      const guestScope = await partyScope(payload)
+      if (guestScope && !guestScope(String(payload.albumId))) return { album: null, songs: [] }
       try {
         const album = await library.fetchAlbum(String(payload.albumId))
         return {
@@ -893,8 +929,8 @@ export async function resolveRemoteQuery(
       if (!library.artists.length) await library.fetchArtists()
       const search = String(payload.search ?? '').trim()
       const filtered = search
-        ? library.artists.filter((a) => matchesAllTerms(search, [a.name], { exact: true }))
-        : library.artists
+        ? library.visibleArtists.filter((a) => matchesAllTerms(search, [a.name], { exact: true }))
+        : library.visibleArtists
       const offset = Number(payload.offset ?? 0)
       const limit = Number(payload.limit ?? 50)
       return {
@@ -934,7 +970,7 @@ export async function resolveRemoteQuery(
       // remote has no page for.
       const shelves = await Promise.allSettled([
         library.fetchRecentlyPlayedAlbums(12),
-        library.client().getAlbumList2('newest', 15),
+        library.fetchNewestAlbums(15),
         library.fetchRandomAlbums(15),
         (async () => {
           await library.fetchAllSongs()
@@ -1084,6 +1120,10 @@ export async function resolveRemoteQuery(
         },
         songs: playlist.songs.map(toRemoteSong),
       }
+    }
+    case 'library-folders-request': {
+      const folders = useLibraryFoldersStore()
+      return { folders: folders.folders, active: folders.active }
     }
     case 'favorites-request': {
       // Songs, albums and artists, as the phone shell's library shows them

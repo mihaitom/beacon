@@ -9,6 +9,7 @@ import { useConnectStore } from '../connect'
 import { useAutoplayStore } from '../autoplay'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import type { ConnectDeviceRef, ConnectStatus } from '@/services/connect/types'
@@ -372,7 +373,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           targets,
           force: f,
           castDirectly: useRadioSettingsStore().castDirectly,
-          ...this.castQualityPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
         })
         // Superseded by a newer dispatch — another client sharing this
         // connect session, most likely (see startCurrent()'s identical
@@ -409,15 +410,9 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           force: f,
           gain,
           replayGainMode: this.replayGainMode,
-          // The same ceiling every other dispatch carries (startCurrent(),
-          // and the radio branch above). Missing here, the track already
-          // playing was handed to the speaker untouched however this
-          // device's quality was set, and the setting only appeared to
-          // work from the *next* track on - which is the one that goes
-          // through startCurrent(). Reported live 2026-09-06.
-          ...this.castQualityPayload,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
           fullQueue,
           queueIndex,
           originalQueue,

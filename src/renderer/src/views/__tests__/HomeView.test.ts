@@ -13,6 +13,7 @@ import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
 import { useHomeStore } from '@/stores/home'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { usePlaybackStore } from '@/stores/playback'
 import HomeView from '../HomeView.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
@@ -319,6 +320,76 @@ describe('HomeView top songs', () => {
   })
 })
 
+describe('HomeView discover shelf with several libraries', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('takes an owned artist’s album only from the selected libraries', async () => {
+    const wrapper = await mountHome()
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(['2'])
+    const library = useLibraryStore()
+    library.folderMembership = [
+      { id: '1', albumIds: ['al-official'], artistIds: ['ar-both', 'ar-official'] },
+      { id: '2', albumIds: ['al-live'], artistIds: ['ar-both'] },
+    ]
+    vi.spyOn(library, 'fetchArtist').mockImplementation(
+      async (id) =>
+        ({
+          id,
+          albums:
+            id === 'ar-both' ? [{ id: 'al-official' }, { id: 'al-live' }] : [{ id: 'al-official' }],
+        }) as never,
+    )
+
+    const picked = await (
+      wrapper.vm as unknown as { albumsForOwnedArtists: (a: unknown[]) => Promise<Album[]> }
+    ).albumsForOwnedArtists([{ id: 'ar-both' }, { id: 'ar-official' }])
+
+    expect(picked.map((album) => album.id)).toEqual(['al-live'])
+  })
+
+  it.each([false, true])(
+    'draws Discover again from the new choice of libraries (personal: %s)',
+    async (personal) => {
+      const wrapper = await mountHome()
+      const vm = wrapper.vm as unknown as {
+        personalized: boolean
+        rerollDiscover: (albums?: Album[]) => Promise<void>
+        loadPersonalShelves: (seeds: Promise<Album[]>) => Promise<void>
+      }
+      const reroll = vi.spyOn(vm, 'rerollDiscover').mockResolvedValue()
+      const personalShelves = vi.spyOn(vm, 'loadPersonalShelves').mockResolvedValue()
+      vi.spyOn(vm, 'personalized', 'get').mockReturnValue(personal)
+      const library = useLibraryStore()
+      const seeds = [album('live-favourite')]
+      vi.mocked(library.fetchFrequentAlbums).mockResolvedValue(seeds)
+      const folders = useLibraryFoldersStore()
+      folders.setFolders([
+        { id: '1', name: 'Official' },
+        { id: '2', name: 'Live' },
+      ])
+
+      folders.adopt(['2'])
+      await flushPromises()
+
+      // The seeds are the new choice's most played, not the old ones.
+      expect(library.fetchFrequentAlbums).toHaveBeenCalledTimes(2)
+      if (personal) expect(await personalShelves.mock.calls[0]![0]).toEqual(seeds)
+      else expect(reroll).toHaveBeenCalledWith(seeds)
+    },
+  )
+})
+
 describe('HomeView rediscover shelf', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -339,6 +410,27 @@ describe('HomeView rediscover shelf', () => {
     wrapper.findComponent(SongShelf).vm.$emit('play-all')
 
     expect(play).toHaveBeenCalledWith(drawn, 0, false, true)
+  })
+
+  it('draws again once the selected libraries can be told apart', async () => {
+    // The map of which album is in which library arrives seconds after the
+    // start; until then nothing is filtered, and a draw made then had songs
+    // of every library.
+    await mountHome()
+    const fetch = vi.mocked(useLibraryStore().fetchRediscoverSongs)
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(['2'])
+    await flushPromises()
+    const callsBefore = fetch.mock.calls.length
+
+    useLibraryStore().folderMembership = [{ id: '2', albumIds: ['al-live'], artistIds: [] }]
+    await flushPromises()
+
+    expect(fetch.mock.calls.length).toBe(callsBefore + 1)
   })
 
   it('draws again when shuffled', async () => {

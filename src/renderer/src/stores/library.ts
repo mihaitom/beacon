@@ -3,6 +3,7 @@ import { toRaw } from 'vue'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { useAuthStore } from './auth'
+import { useLibraryFoldersStore } from './libraryFolders'
 import { SubsonicClient, type PlaylistChanges } from '@/services/subsonic/client'
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import {
@@ -65,15 +66,25 @@ const SEARCH_ARTIST_LIMIT = 40
 // between app launches. One record per kind (see
 // services/library/libraryCacheStore.ts for why it is IndexedDB and no
 // longer one localStorage blob), keyed per account.
-type LibraryCacheField = 'songs' | 'artists' | 'albums' | 'playlists'
+type LibraryCacheField = 'songs' | 'artists' | 'albums' | 'playlists' | 'folders'
 
-const CACHE_FIELDS: LibraryCacheField[] = ['songs', 'artists', 'albums', 'playlists']
+const CACHE_FIELDS: LibraryCacheField[] = ['songs', 'artists', 'albums', 'playlists', 'folders']
+
+/** Which albums and artists one library holds. No server says which library
+ * a song or album is in, so this is asked library by library and kept
+ * beside the catalogue, which itself stays whole. */
+export interface FolderMembership {
+  id: string
+  albumIds: string[]
+  artistIds: string[]
+}
 
 interface LibraryCacheTypes {
   songs: Song
   artists: Artist
   albums: Album
   playlists: Playlist
+  folders: FolderMembership
 }
 
 // How long a cached field is used without a background refresh behind it.
@@ -309,12 +320,13 @@ async function fetchAlbumPages(
   client: SubsonicClient,
   pageSize: number,
   onPage?: (page: Album[]) => void,
+  folders: string[] = [],
 ): Promise<Album[]> {
   // The first page on its own: it is what paints the view (see
   // fetchAlbums()'s no-cache branch), so nothing else should be competing
   // with it, and until it comes back there is no way to know whether there
   // is a second one at all.
-  const first = await client.getAlbumList2('alphabeticalByName', pageSize, 0)
+  const first = await client.getAlbumList2('alphabeticalByName', pageSize, 0, folders)
   onPage?.(first)
   if (first.length < pageSize) return first
 
@@ -323,7 +335,7 @@ async function fetchAlbumPages(
   for (;;) {
     const wave = await Promise.all(
       Array.from({ length: ALBUM_PAGE_CONCURRENCY }, (_, index) =>
-        client.getAlbumList2('alphabeticalByName', pageSize, offset + index * pageSize),
+        client.getAlbumList2('alphabeticalByName', pageSize, offset + index * pageSize, folders),
       ),
     )
     // Emitted in page order, not completion order — the list is
@@ -356,6 +368,59 @@ async function withRetry<T>(fetcher: () => Promise<T>, attempts = 3, delayMs = 2
     }
   }
   throw lastError
+}
+
+const SEEN_FOLDERS_KEY = 'beacon.library-folders-seen'
+
+/** Whether the server lists other libraries than at the last start, and
+ * remembers the new list. An empty list says nothing - the server does not
+ * know the call, or it failed - so it neither counts nor is kept. */
+function foldersChangedSinceLastStart(ids: string[]): boolean {
+  if (!ids.length) return false
+  const now = [...ids].sort().join(',')
+  try {
+    const key = accountScopedKey(SEEN_FOLDERS_KEY)
+    const before = localStorage.getItem(key)
+    localStorage.setItem(key, now)
+    return before !== null && before !== now
+  } catch {
+    return false
+  }
+}
+
+/** One library's albums and artists, for the membership map. */
+async function fetchMembership(client: SubsonicClient, folder: string): Promise<FolderMembership> {
+  const [albums, artists] = await Promise.all([
+    fetchAlbumPages(client, albumPageSize(), undefined, [folder]),
+    client.getArtists([folder]),
+  ])
+  return {
+    id: folder,
+    albumIds: albums.map((album) => album.id),
+    artistIds: artists.map((artist) => artist.id),
+  }
+}
+
+/** A filter over ids for the active selection, or null when nothing is
+ * filtered. An id no library claims passes: the map is fetched separately
+ * from the catalogue and can be older than it, and an album scanned in
+ * since is better shown than missing until the next refresh. */
+function scopeFilter(
+  membership: FolderMembership[],
+  active: string[],
+  ids: (entry: FolderMembership) => string[],
+): ((id: string) => boolean) | null {
+  if (!active.length || !membership.length) return null
+  const wanted = new Set(active)
+  const inSelection = new Set<string>()
+  const claimed = new Set<string>()
+  for (const entry of membership) {
+    for (const id of ids(entry)) {
+      claimed.add(id)
+      if (wanted.has(entry.id)) inSelection.add(id)
+    }
+  }
+  return (id) => inSelection.has(id) || !claimed.has(id)
 }
 
 /** Shows a cached value instantly (if there is one) while `fetcher` refreshes
@@ -394,10 +459,14 @@ async function cachedFetch<K extends LibraryCacheField>(
 }
 
 interface LibraryState {
+  // The whole catalogue, whatever libraries are selected - lookups by id
+  // (the queue, a playlist, a link) must find a song from any of them.
+  // Browsing reads the visible* getters instead.
   artists: Artist[]
   albums: Album[]
   allSongs: Song[]
   allSongsLoaded: boolean
+  folderMembership: FolderMembership[]
   // Non-null only while refreshLibrary()'s manual "rescan" is actively
   // paging through the song catalog — drives SettingsView's progress bar.
   // `total` stays null on a real Subsonic/Navidrome server (no such
@@ -411,6 +480,9 @@ interface LibraryState {
    * scan outlives that view - a Plex scan runs for minutes, and nobody
    * stays on the settings page for it. */
   scanning: boolean
+  /** The one library this app asked to scan, null for all of them or for
+   * a scan it did not start. */
+  scanFolder: string | null
   scanCount: number | null
   scanPercent: number | null
   /** Ticks when a scan has finished and when a play has reached the
@@ -481,8 +553,10 @@ export const useLibraryStore = defineStore('library', {
     albums: [],
     allSongs: [],
     allSongsLoaded: false,
+    folderMembership: [],
     songScanProgress: null,
     scanning: false,
+    scanFolder: null,
     scanCount: null,
     scanPercent: null,
     scansFinished: 0,
@@ -499,6 +573,79 @@ export const useLibraryStore = defineStore('library', {
   }),
 
   getters: {
+    /** Whether an album is in the selected libraries; null when all are
+     * shown. */
+    /** Changes whenever what the scoped getters let through changes: another
+     * choice of libraries, or the membership map arriving for the current
+     * one - until then they let everything through, so whatever was drawn
+     * from them in the first seconds after a start has to be drawn again. */
+    scopeKey(): string {
+      const active = useLibraryFoldersStore().active.join(',')
+      return this.albumInScope ? active : `${active}?`
+    },
+    albumInScope(state): ((albumId: string) => boolean) | null {
+      return scopeFilter(
+        state.folderMembership,
+        useLibraryFoldersStore().active,
+        (entry) => entry.albumIds,
+      )
+    },
+    artistInScope(state): ((artistId: string) => boolean) | null {
+      return scopeFilter(
+        state.folderMembership,
+        useLibraryFoldersStore().active,
+        (entry) => entry.artistIds,
+      )
+    },
+    /** The catalogue as browsing shows it: only the selected libraries. */
+    visibleSongs(state): Song[] {
+      const inScope = this.albumInScope
+      return inScope ? state.allSongs.filter((song) => inScope(song.albumId)) : state.allSongs
+    },
+    visibleAlbums(state): Album[] {
+      const inScope = this.albumInScope
+      return inScope ? state.albums.filter((album) => inScope(album.id)) : state.albums
+    },
+    visibleArtists(state): Artist[] {
+      const inScope = this.artistInScope
+      return inScope ? state.artists.filter((artist) => inScope(artist.id)) : state.artists
+    },
+    /** For party guests: only albums in the given libraries, and strictly -
+     * an album no library claims is not let through, nor is anything while
+     * the map is missing. Null with every library open. */
+    albumInFolders(state): (folders: string[]) => ((albumId: string) => boolean) | null {
+      return (folders) => {
+        if (!folders.length) return null
+        const wanted = new Set(folders)
+        const allowed = new Set<string>()
+        for (const entry of state.folderMembership) {
+          if (wanted.has(entry.id)) for (const id of entry.albumIds) allowed.add(id)
+        }
+        return (albumId) => allowed.has(albumId)
+      }
+    },
+    /** An artist's own albums, narrowed to the selected libraries - or all
+     * of them when none is in there, which is how a page opened from
+     * somewhere unfiltered (a playlist, the queue) stays useful. */
+    albumsInScope(): (albums: Album[]) => Album[] {
+      return (albums) => {
+        const inScope = this.albumInScope
+        const scoped = inScope ? albums.filter((album) => inScope(album.id)) : albums
+        return scoped.length ? scoped : albums
+      }
+    },
+    /** The name of the library an album is in, for its header while every
+     * library is shown; null when there is nothing to tell apart. */
+    albumLibraryName(state): (albumId: string) => string | null {
+      const folders = useLibraryFoldersStore()
+      return (albumId) => {
+        if (!folders.choosable || folders.active.length === 1) return null
+        const entry = state.folderMembership.find((membership) =>
+          membership.albumIds.includes(albumId),
+        )
+        return folders.folders.find((folder) => folder.id === entry?.id)?.name ?? null
+      }
+    },
     /**
      * How many tracks each artist is credited on, keyed by name.
      *
@@ -522,8 +669,8 @@ export const useLibraryStore = defineStore('library', {
     /** Everything else the artist list shows about an artist, out of the
      * same one pass - see services/library/artistStats.ts. Empty until the
      * catalogue is loaded, like trackCountByArtistName. */
-    artistStatsByName(state): Map<string, ArtistStats> {
-      return artistStatsByName(state.allSongs)
+    artistStatsByName(): Map<string, ArtistStats> {
+      return artistStatsByName(this.visibleSongs)
     },
     /** Every artist's id by name, for splitCredit() - how a credit on a
      * song turns into one link per performer. */
@@ -543,15 +690,17 @@ export const useLibraryStore = defineStore('library', {
      * 21 requests and missed a favourite on an album that is otherwise
      * rarely played. notePlayed() counts a play here as it happens, so the
      * list moves while the music does. */
-    mostPlayedSongs(state): Song[] {
-      return state.allSongs
+    mostPlayedSongs(): Song[] {
+      return this.visibleSongs
         .filter((song) => song.playCount > 0)
         .sort((a, b) => b.playCount - a.playCount)
         .slice(0, HOME_TOP_SONGS)
     },
     /** What "Sounds like you" draws its seeds from, on Home and in the
      * playlist builder. */
-    soundsLikeYouPool: (state): Song[] => soundsLikeYouPool(state.allSongs),
+    soundsLikeYouPool(): Song[] {
+      return soundsLikeYouPool(this.visibleSongs)
+    },
     loading: (state): boolean => state.loadingCount > 0,
     /** What "Add to playlist" offers. Not filtered by owner: Jellyfin and
      * Plex playlists carry none, and those are still the user's own. */
@@ -563,9 +712,9 @@ export const useLibraryStore = defineStore('library', {
      * (and cache entry) would just be duplicating data we're loading
      * anyway. See fetchGenres(), which just makes sure allSongs is
      * populated first. */
-    genres(state): Genre[] {
+    genres(): Genre[] {
       const byName = new Map<string, { albumIds: Set<string>; songCount: number }>()
-      for (const song of state.allSongs) {
+      for (const song of this.visibleSongs) {
         if (!song.genre) continue
         let entry = byName.get(song.genre)
         if (!entry) {
@@ -623,7 +772,52 @@ export const useLibraryStore = defineStore('library', {
       this.allSongsLoaded = false
       this.albumCache = {}
       this.artistCache = {}
+      this.folderMembership = []
       return cleared
+    },
+
+    /** Asks the server for its libraries, and with more than one, which
+     * albums and artists each holds. The list itself is asked afresh on every
+     * start: it is one cheap call, and a library unshared since must not be
+     * sent to the server again. */
+    async fetchMusicFolders(): Promise<void> {
+      const folders = useLibraryFoldersStore()
+      folders.setFolders(await this.client().getMusicFolders())
+      // A library shared with or taken from this user since the last start
+      // changes the catalogue itself: what was taken would otherwise stay
+      // listed, and unplayable, until the next refresh.
+      if (foldersChangedSinceLastStart(folders.folders.map((folder) => folder.id))) {
+        await this.reloadAfterScan()
+      }
+      if (folders.choosable) await this.fetchFolderMembership()
+      else this.folderMembership = []
+    },
+
+    async fetchFolderMembership(force = false): Promise<void> {
+      const ids = useLibraryFoldersStore().folders.map((folder) => folder.id)
+      const fetcher = () => {
+        const client = this.client()
+        return Promise.all(ids.map((id) => fetchMembership(client, id)))
+      }
+      const cached = force ? null : await readCacheField('folders')
+      // A library added or removed since the map was cached: the map has to
+      // match the list, or a new library's albums count as unclaimed.
+      const matches =
+        cached &&
+        cached.items.length === ids.length &&
+        cached.items.every((entry) => ids.includes(entry.id))
+      if (cached && matches) {
+        this.folderMembership = cached.items
+        if (isFresh('folders', cached.fetchedAt)) return
+      }
+      try {
+        const fresh = await withRetry(fetcher)
+        this.folderMembership = fresh
+        await saveLibraryCacheField('folders', fresh)
+      } catch (error) {
+        // Without a map everything stays visible, which is the safe side.
+        console.error('[library] Fetching what each library holds failed:', error)
+      }
     },
 
     /** Brings everything a finished scan may have changed up to date.
@@ -680,6 +874,7 @@ export const useLibraryStore = defineStore('library', {
           () => client.getArtists(),
           (artists) => (this.artists = artists),
         ),
+        this.folderMembership.length > 0 ? this.fetchFolderMembership(true) : undefined,
       ])
     },
 
@@ -695,13 +890,14 @@ export const useLibraryStore = defineStore('library', {
      *
      * Rejects only when the scan could not be *started*; a scan that is
      * running is then followed by pollScanStatus() below. */
-    async startScan(): Promise<void> {
+    async startScan(folderId: string | null = null): Promise<void> {
       this.scanning = true
+      this.scanFolder = folderId
       this.scanCount = null
       this.scanPercent = null
       scanPollFailures = 0
       try {
-        const status = await this.client().startScan()
+        const status = await this.client().startScan(false, folderId)
         this.scanCount = status.count
         this.scanPercent = status.percent
       } catch (error) {
@@ -783,6 +979,7 @@ export const useLibraryStore = defineStore('library', {
       scanTimer = null
       scanPollFailures = 0
       this.scanning = false
+      this.scanFolder = null
     },
 
     /** Called from authStore.logout() — without this, a different account
@@ -945,7 +1142,13 @@ export const useLibraryStore = defineStore('library', {
       // the album endpoint with whatever that fills in more completely.
       const byId = new Map(credited.map((song) => [song.id, song]))
       for (const song of fromAlbums) byId.set(song.id, song)
-      return [...byId.values()]
+      const songs = [...byId.values()]
+      // Narrowed to the selected libraries - unless the artist has nothing
+      // there, which happens when the page was opened from somewhere
+      // unfiltered (a playlist, the queue). A blank page helps nobody then.
+      const inScope = this.albumInScope
+      const scoped = inScope ? songs.filter((song) => inScope(song.albumId)) : songs
+      return scoped.length ? scoped : songs
     },
 
     /** Top songs for an artist by local playCount, sorted descending.
@@ -961,13 +1164,24 @@ export const useLibraryStore = defineStore('library', {
      * to feel current; stores/home.ts only keeps the last answer on screen
      * until the new one is in. */
     async fetchFrequentAlbums(size = 15): Promise<Album[]> {
-      return this.withLoading(() => this.client().getAlbumList2('frequent', size))
+      return this.fetchAlbumList('frequent', size)
     },
     async fetchRecentlyPlayedAlbums(size = 15): Promise<Album[]> {
-      return this.withLoading(() => this.client().getAlbumList2('recent', size))
+      return this.fetchAlbumList('recent', size)
     },
     async fetchRandomAlbums(size = 15): Promise<Album[]> {
-      return this.withLoading(() => this.client().getAlbumList2('random', size))
+      return this.fetchAlbumList('random', size)
+    },
+    /** Without the loading flag, like the plain call it replaces. */
+    async fetchNewestAlbums(size = 15): Promise<Album[]> {
+      return this.client().getAlbumList2('newest', size, 0, useLibraryFoldersStore().active)
+    },
+    /** A server-sorted album list, narrowed by the server to the selected
+     * libraries: sorting by plays or at random cannot be filtered after the
+     * fact without coming up short. */
+    async fetchAlbumList(type: 'frequent' | 'recent' | 'random', size: number): Promise<Album[]> {
+      const folders = useLibraryFoldersStore().active
+      return this.withLoading(() => this.client().getAlbumList2(type, size, 0, folders))
     },
 
     /** Home's Rediscover shelf. From the full catalogue rather than a
@@ -975,7 +1189,7 @@ export const useLibraryStore = defineStore('library', {
      * ago", and allSongs carries both fields on all three backends. */
     async fetchRediscoverSongs(size: number): Promise<Song[]> {
       await this.fetchAllSongs()
-      return pickRediscoverSongs(this.allSongs, { size })
+      return pickRediscoverSongs(this.visibleSongs, { size })
     },
 
     /** A scrobble that went through, reflected locally until the next
@@ -1012,7 +1226,7 @@ export const useLibraryStore = defineStore('library', {
      * it (or the proxy in front of it) falls over with a 502. */
     async fetchSongsByGenre(genre: string): Promise<Song[]> {
       await this.fetchAllSongs()
-      return this.allSongs.filter((song) => song.genre === genre)
+      return this.visibleSongs.filter((song) => song.genre === genre)
     },
 
     /** The complete song catalog — used by SongsView so filtering/sorting
@@ -1274,7 +1488,7 @@ export const useLibraryStore = defineStore('library', {
         const options: MatchOptions = { exact: this.searchExact }
         this.searchResults = {
           songs: rankByMatch(
-            this.allSongs,
+            this.visibleSongs,
             query,
             (song) => [
               { text: song.title, weight: 2 },
@@ -1284,13 +1498,13 @@ export const useLibraryStore = defineStore('library', {
             options,
           ).slice(0, SEARCH_SONG_LIMIT),
           albums: rankByMatch(
-            this.albums,
+            this.visibleAlbums,
             query,
             (album) => [{ text: album.name, weight: 2 }, { text: album.artist }],
             options,
           ).slice(0, SEARCH_ALBUM_LIMIT),
           artists: rankByMatch(
-            this.artists,
+            this.visibleArtists,
             query,
             (artist) => [{ text: artist.name }],
             options,
@@ -1323,7 +1537,7 @@ export const useLibraryStore = defineStore('library', {
 
     async fetchStarred(): Promise<void> {
       await this.withLoading(async () => {
-        this.starred = await this.client().getStarred2()
+        this.starred = await this.client().getStarred2(useLibraryFoldersStore().active)
       })
     },
 

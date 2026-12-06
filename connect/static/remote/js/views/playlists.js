@@ -35,6 +35,10 @@ function sectionsFor(items, username) {
   ].filter((section) => section.playlists.length);
 }
 
+// The last list, kept while the remote is open, so coming back from
+// another tab shows it at once - see home.js's keptHome.
+let keptPlaylists = null;
+
 export function renderPlaylists(root) {
   root.innerHTML = `
     <h1 class="view-title">${t('playlists.title')}</h1>
@@ -105,14 +109,22 @@ export function renderPlaylists(root) {
     searchInput.focus();
   });
 
+  if (keptPlaylists) {
+    all = keptPlaylists.items ?? [];
+    username = keptPlaylists.username ?? '';
+    render();
+  }
   fetchPlaylists()
     .then((answer) => {
+      const changed = JSON.stringify(answer) !== JSON.stringify(keptPlaylists);
+      keptPlaylists = answer;
+      if (!changed) return;
       all = answer.items ?? [];
       username = answer.username ?? '';
       render();
     })
     .catch(() => {
-      list.innerHTML = `<div class="empty-state">${t('playlists.failed')}</div>`;
+      if (!keptPlaylists) list.innerHTML = `<div class="empty-state">${t('playlists.failed')}</div>`;
     });
 
   return () => clearTimeout(debounceTimer);

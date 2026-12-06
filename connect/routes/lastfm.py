@@ -76,6 +76,10 @@ async def tracks(
                 raise HTTPException(status_code=422, detail="mytop needs a Last.fm username")
             result = await lastfm.get_user_top_tracks(username, period, limit)
     except lastfm.LastfmError as e:
+        # A code rather than Last.fm's English sentence, so the app can say
+        # it in the user's language.
+        if e.pro_required:
+            raise HTTPException(status_code=403, detail="lastfm_pro_required") from e
         # 404 for something the user can correct (an unknown username,
         # artist or tag), 502 for anything upstream they cannot.
         raise HTTPException(status_code=404 if e.not_found else 502, detail=str(e)) from e

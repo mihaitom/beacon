@@ -16,7 +16,7 @@
             rounded="pill"
             prepend-icon="mdi-shuffle-variant"
             :loading="playingRandomAlbum"
-            :disabled="!libraryStore.albums.length"
+            :disabled="!libraryStore.visibleAlbums.length"
             @click="playRandomAlbum"
           >
             {{ $t('library.playRandom') }}
@@ -26,7 +26,7 @@
             rounded="pill"
             prepend-icon="mdi-trending-up"
             :loading="playingTopAlbum"
-            :disabled="!libraryStore.albums.length"
+            :disabled="!libraryStore.visibleAlbums.length"
             @click="playTopAlbum"
           >
             {{ $t('library.playFromTopPlayed') }}
@@ -69,7 +69,7 @@
           </v-btn-toggle>
           <library-filter-menu
             v-model="filters"
-            :items="libraryStore.albums"
+            :items="libraryStore.visibleAlbums"
             :fields="filterFields"
           />
           <library-sort-select
@@ -411,7 +411,7 @@ export default {
       return this.listView ? 0 : ALBUM_GAP
     },
     sortedAlbums(): Album[] {
-      return sortAlbums(this.libraryStore.albums, this.sort)
+      return sortAlbums(this.libraryStore.visibleAlbums, this.sort)
     },
     browsedAlbums(): Album[] {
       return filterItems(this.sortedAlbums, ALBUM_FILTER_FIELDS, this.filters)
@@ -634,11 +634,11 @@ export default {
       })
     },
     async playRandomAlbum() {
-      if (!this.libraryStore.albums.length || this.playingRandomAlbum) return
+      if (!this.libraryStore.visibleAlbums.length || this.playingRandomAlbum) return
       // Picks from the full unfiltered catalog, same as SongsView's own
       // playRandom() — an active filter narrows what's browsable, not what
       // "random" draws from.
-      const albums = this.libraryStore.albums
+      const albums = this.libraryStore.visibleAlbums
       const pick = albums[Math.floor(Math.random() * albums.length)]
       if (!pick) return
       this.playingRandomAlbum = true
@@ -657,7 +657,7 @@ export default {
       }
     },
     async playTopAlbum() {
-      if (!this.libraryStore.albums.length || this.playingTopAlbum) return
+      if (!this.libraryStore.visibleAlbums.length || this.playingTopAlbum) return
       this.playingTopAlbum = true
       try {
         // getAlbumList2('frequent', ...) — server-side playCount-sorted,

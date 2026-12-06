@@ -261,8 +261,9 @@ Connections (the Beacon server, apps and devices), System and About Beacon. A ta
 settings are about, never after who may change them: there is no
 "Advanced" tab to collect whatever is left over. The tab is part of the
 address (`/settings/casting`), so a link or a help page can open the right
-one; without one, Settings opens on General, or on About while it has an
-update notice nobody has seen.
+one; without one, Settings opens on General. A newer version of Beacon
+shows as a card above the tabs, on every tab, for as long as there is one -
+the dot on the Settings button points at it wherever Settings opens.
 
 What only an administrator may change sits in the tab it belongs to and
 keeps itself out of everyone else's way, and a tab left with nothing in it
@@ -391,6 +392,14 @@ entry.
 The split that keeps getting redrawn by hand is Add to queue vs. Add to
 playlist. They sound alike and belong in different sections: the queue is
 undone by playing something else, a playlist is not.
+
+A menu that a control opens is not a context menu, even with the same
+section heading inside: it drops from the control (`v-menu` with an
+activator, as `LibraryFilterMenu.vue` and `LibraryFolderMenu.vue` do), not
+from the pointer. Opened where the pointer happened to be, the sidebar's
+library picker read as a right-click menu. In the nav rail such a control
+is a filled field with the select's up-and-down mark at its end, so it does
+not pass for one more place to go.
 
 ## The artwork backdrop
 
@@ -756,6 +765,14 @@ one fact and stays plain text - chipping those turns a spec sheet into
 confetti. A list of identifiers (ISRC) stays text too: it is there to be
 copied, not scanned.
 
+What a multiple `v-select` has picked is chips (`chips`, `closable-chips`
+or a `#chip` slot with the same look), whatever the values are - the lyrics
+providers, the accounts in the casting permissions, the formats per
+speaker. There they are a set to scan and take things out of, not a spec
+sheet. One that cannot be taken out carries `mdi-lock-outline` instead of
+the close button, at full colour rather than disabled grey: it is chosen,
+just not removable.
+
 ## Advice on a setting
 
 A setting says what it is in its label, and what it does in the `.setting__hint`
@@ -954,21 +971,22 @@ what the app does is not drift - each of these is a different _kind_ of
 movement, and they are listed here so the next one reuses a duration instead
 of inventing a neighbouring one:
 
-| Duration           | Where                                                                     | Why not 0.15s                                                                       |
-| ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 0.1s               | Device rows in the cast pickers                                           | A dense list; the standard speed reads as lag when the pointer crosses several rows |
-| 0.3s in / 0.2s out | Toasts, queue rows entering and leaving, the phone library's section grip | Something arriving should be noticed, something leaving should get out of the way   |
-| 0.2s               | The login form swapping between server types                              | A whole panel changing, not one control                                             |
-| 0.25s              | Lyrics lines, a queue row being cleared                                   | Reads as the line changing rather than blinking                                     |
-| 0.26s              | The login card's own height                                               | Paired with the 0.2s form swap inside it                                            |
-| 0.35s / 0.45s      | The lyrics column opening beside the artwork                              | A layout change, and the artwork drifts sideways with it                            |
-| 0.4s               | The visualizer row's height                                               | Same: layout, not feedback                                                          |
-| 0.5s               | A queue row landing after a drag                                          | Confirms a drop the person made themselves                                          |
-| 0.7s               | Now Playing's flip card (artwork <-> lyrics)                              | The one deliberate showpiece; it is meant to be watched                             |
-| 0.9s               | The release-notes icon                                                    | A one-off flourish on a dialog seen once per version                                |
-| 1.2s               | Now Playing's scrim and glow                                              | Follows the colour extracted from the cover; a fast change reads as a flicker       |
-| 1.1s / 1.3s        | The Stats hero: tonearm, count-up                                         | The page's one entrance, once per visit                                             |
-| 3.7s in all        | A Stats milestone moment                                                  | Rare by design (round numbers only) and closed by a click or Esc                    |
+| Duration           | Where                                                                                | Why not 0.15s                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| 0.1s               | Device rows in the cast pickers                                                      | A dense list; the standard speed reads as lag when the pointer crosses several rows |
+| 0.3s in / 0.2s out | Toasts, queue rows entering and leaving, the phone library's section grip            | Something arriving should be noticed, something leaving should get out of the way   |
+| 0.2s               | The login form swapping between server types                                         | A whole panel changing, not one control                                             |
+| 0.25s              | Lyrics lines, a queue row being cleared                                              | Reads as the line changing rather than blinking                                     |
+| 0.26s              | The login card's own height                                                          | Paired with the 0.2s form swap inside it                                            |
+| 0.35s / 0.45s      | The lyrics column opening beside the artwork                                         | A layout change, and the artwork drifts sideways with it                            |
+| 0.4s               | The visualizer row's height                                                          | Same: layout, not feedback                                                          |
+| 0.5s               | A queue row landing after a drag                                                     | Confirms a drop the person made themselves                                          |
+| 0.6s               | The waveform's bars changing shape for a new song, its playhead gliding after a jump | The bars filling, as on the Stats page; a jump that snaps reads as a glitch         |
+| 0.7s               | Now Playing's flip card (artwork <-> lyrics)                                         | The one deliberate showpiece; it is meant to be watched                             |
+| 0.9s               | The release-notes icon                                                               | A one-off flourish on a dialog seen once per version                                |
+| 1.2s               | Now Playing's scrim and glow                                                         | Follows the colour extracted from the cover; a fast change reads as a flicker       |
+| 1.1s / 1.3s        | The Stats hero: tonearm, count-up                                                    | The page's one entrance, once per visit                                             |
+| 3.7s in all        | A Stats milestone moment                                                             | Rare by design (round numbers only) and closed by a click or Esc                    |
 
 Loops are their own thing - they show a state rather than a change, so they
 are slow enough not to nag: 1.8s for the page loader, 2.4s for radio's "on
@@ -977,5 +995,5 @@ air" pulse, 3.5s for the beacon on the sign-in screen.
 **Every loop and every showpiece above answers `prefers-reduced-motion`**
 with `animation: none` or `transition: none` - the page loader, the radio
 pulse, the sign-in beacon, the flip card, the lyrics lines, the genre grid,
-the search box, the visualizer and the Stats record and milestone moment. A new
+the search box, the visualizer, the waveform's song change and the Stats record and milestone moment. A new
 one is expected to do the same.

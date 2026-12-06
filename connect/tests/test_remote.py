@@ -511,6 +511,29 @@ def test_lyrics_query_relays_the_song_id(client, monkeypatch):
     assert seen == {"event": "lyrics-request", "payload": {"songId": "s1"}}
 
 
+def test_library_folders_query_is_relayed_to_the_renderer(client, monkeypatch):
+    client.post("/remote/enable")
+    remote.renderer_connected = True
+    seen = {}
+
+    async def capture(event, payload):
+        seen["event"] = event
+        return {"folders": [{"id": "1", "name": "Official"}], "active": []}
+
+    monkeypatch.setattr(remote_routes, "relay_query", capture)
+    resp = client.get("/remote/library-folders", headers={"X-Remote-Password": remote.password})
+
+    assert resp.status_code == 200
+    assert resp.json()["folders"] == [{"id": "1", "name": "Official"}]
+    assert seen == {"event": "library-folders-request"}
+
+
+def test_library_folders_need_the_remote_password(client):
+    client.post("/remote/enable")
+    remote.renderer_connected = True
+    assert client.get("/remote/library-folders").status_code == 401
+
+
 def test_equalizer_query_is_relayed_to_the_renderer(client, monkeypatch):
     client.post("/remote/enable")
     remote.renderer_connected = True

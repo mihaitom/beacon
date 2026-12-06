@@ -1,10 +1,10 @@
 import { fetchConnect } from './http'
 import type { LocalMixSong } from './localMix'
 import type { ConnectDeviceRef, PlayResponse, QueueResponse } from './types'
-import type { TranscodeFormat } from '@/services/streamQuality'
 import type { SongHint } from '@/services/playback/castPayload'
 import type { TransitionsPayload } from '@/stores/transitions'
 import type { EqualizerBand } from '@/services/equalizer'
+import type { DeviceFormat } from '@/stores/deviceFormats'
 import type { ReplayGainMode } from '@/services/replayGain'
 
 /** Transitions and song hints for a mix - see buildCastMixPayload().
@@ -73,21 +73,13 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
    * backs up rather than replaces. */
   autoplayEnabled?: boolean
   autoplayBatchSize?: number
-  /** The listener's quality ceiling for casting (see
-   * services/streamQuality.ts). A *cap* on connect's own tier choice, not a
-   * replacement for it: a source that already fits is still stream-copied
-   * untouched, and the cast device's own format limits still win over both
-   * (see resolve_output_format()). Both must be sent together — connect
-   * ignores a half-set pair rather than guessing the other half. Omitting
-   * them means no ceiling, which is what every call did before they
-   * existed. Named in connect's snake_case because they go into the request
-   * body verbatim, unlike the camelCase options above. */
-  max_lossy_format?: TranscodeFormat
-  max_lossy_bitrate_kbps?: number
   /** Each speaker's equalizer, keyed `type:name` - see
    * stores/equalizer.ts's castPayload. Left out, connect keeps what the
    * session already has. */
   equalizers?: Record<string, EqualizerBand[]>
+  /** The formats ticked per speaker - see stores/deviceFormats.ts. Left
+   * out, connect keeps what the session already has. */
+  deviceFormats?: Record<string, DeviceFormat[]>
 }
 
 // Shared, strictly-increasing dispatch counter for /play and /play-url (both
@@ -150,20 +142,16 @@ export async function play(songId: string, options: PlayOptions = {}): Promise<P
       force: options.force ?? false,
       paused: options.paused ?? false,
       seq: nextSeq(),
-      // Left out entirely rather than sent as null when there is no
-      // ceiling — connect reads "both absent" as "don't cap", and a
-      // half-present pair as a caller bug.
-      ...(options.max_lossy_format && options.max_lossy_bitrate_kbps
-        ? {
-            max_lossy_format: options.max_lossy_format,
-            max_lossy_bitrate_kbps: options.max_lossy_bitrate_kbps,
-          }
-        : {}),
       ...mixBody(options),
       ...replayGainBody(options),
       ...(options.equalizers ? { equalizers: options.equalizers } : {}),
+      ...deviceFormatsBody(options.deviceFormats),
     },
   })
+}
+
+function deviceFormatsBody(formats?: Record<string, DeviceFormat[]>) {
+  return formats ? { device_formats: formats } : {}
 }
 
 function mixBody(options: MixOptions): MixOptions {
@@ -179,14 +167,8 @@ export async function playUrl(
     targets?: ConnectDeviceRef[]
     force?: boolean
     castDirectly?: boolean
-    /** The cast-quality setting, the same pair play() takes — see
-     * buildCastQualityPayload(). Both halves reach a station: the bitrate
-     * as a ceiling, and the format as what a conversion comes out as — and
-     * as what lets a station already in that format through untouched (see
-     * connect's own PlayUrlRequest). Leaving the format out therefore
-     * costs the AAC passthrough, it does not merely go unused. */
-    max_lossy_format?: TranscodeFormat
-    max_lossy_bitrate_kbps?: number
+    /** As for play(): the relay is made for what the device was set to. */
+    deviceFormats?: Record<string, DeviceFormat[]>
   } = {},
 ): Promise<PlayResponse> {
   return fetchConnect<PlayResponse>('/play-url', {
@@ -197,17 +179,11 @@ export async function playUrl(
       targets: options.targets?.map((t) => ({ name: t.name, type: t.type })),
       force: options.force ?? false,
       seq: nextSeq(),
-      // Same all-or-nothing shape as play() above.
-      ...(options.max_lossy_format && options.max_lossy_bitrate_kbps
-        ? {
-            max_lossy_format: options.max_lossy_format,
-            max_lossy_bitrate_kbps: options.max_lossy_bitrate_kbps,
-          }
-        : {}),
       // See connect/routes/playback.py's PlayUrlRequest.cast_directly —
       // omitted keeps the backend's own default (false, i.e. relayed)
       // rather than this call site needing to know it.
       ...(options.castDirectly !== undefined ? { cast_directly: options.castDirectly } : {}),
+      ...deviceFormatsBody(options.deviceFormats),
     },
   })
 }
@@ -251,6 +227,17 @@ export async function endPreview(): Promise<void> {
  * - see connect/routes/playback.py's /equalizers. */
 export async function updateEqualizers(equalizers: Record<string, EqualizerBand[]>): Promise<void> {
   await fetchConnect('/equalizers', { method: 'POST', body: { equalizers } })
+}
+
+/** The formats ticked per speaker, for whatever this session starts from
+ * here on - see connect/routes/playback.py's /device-formats. */
+export async function updateDeviceFormats(
+  deviceFormats: Record<string, DeviceFormat[]>,
+): Promise<void> {
+  await fetchConnect('/device-formats', {
+    method: 'POST',
+    body: { device_formats: deviceFormats },
+  })
 }
 
 export async function stop(): Promise<void> {

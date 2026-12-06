@@ -91,6 +91,7 @@
       </div>
 
       <stats-collection
+        :scope="collectionScope"
         :facts="collectionFacts"
         :decades="decadeBreakdown"
         :quality="qualityBreakdown"
@@ -112,6 +113,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { usePlaybackStore } from '@/stores/playback'
 import EmptyState from '@/components/EmptyState.vue'
@@ -127,6 +129,7 @@ import { dayBounds, streaks } from '@/services/library/listeningYear'
 import { STACK_COVERS } from '@/services/library/stackCovers'
 import {
   importAction,
+  importFailure,
   importOptions,
   type ImportOption,
 } from '@/services/library/playHistoryImport'
@@ -158,6 +161,7 @@ import {
   type PlayHistoryTop,
 } from '@/services/connect/playHistory'
 import { pollingAllowed } from '@/services/connect/pollGate'
+import { emitter } from '@/emitter'
 import type { Album, Artist, Song } from '@/types/library'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
@@ -305,6 +309,15 @@ export default {
     songs(): Song[] {
       return this.libraryStore.allSongs
     },
+    /** "Your collection" is what is in the libraries chosen in the sidebar;
+     * everything about listening stays with every library. */
+    collectionSongs(): Song[] {
+      return this.libraryStore.visibleSongs
+    },
+    collectionScope(): string | null {
+      const folders = useLibraryFoldersStore()
+      return folders.active.length ? folders.label : null
+    },
     isOwnView(): boolean {
       return this.viewedAccount === null
     },
@@ -350,19 +363,19 @@ export default {
       )
     },
     totalSongs(): number {
-      return this.songs.length
+      return this.collectionSongs.length
     },
     totalArtists(): number {
-      return new Set(this.songs.map((t) => t.artistId).filter(Boolean)).size
+      return new Set(this.collectionSongs.map((t) => t.artistId).filter(Boolean)).size
     },
     totalAlbums(): number {
-      return new Set(this.songs.map((t) => t.albumId).filter(Boolean)).size
+      return new Set(this.collectionSongs.map((t) => t.albumId).filter(Boolean)).size
     },
     totalGenres(): number {
-      return new Set(this.songs.map((t) => t.genre).filter(Boolean)).size
+      return new Set(this.collectionSongs.map((t) => t.genre).filter(Boolean)).size
     },
     libraryDuration(): number {
-      return this.songs.reduce((sum, t) => sum + (t.duration || 0), 0)
+      return this.collectionSongs.reduce((sum, t) => sum + (t.duration || 0), 0)
     },
     totalPlays(): number {
       return this.songs.reduce((sum, t) => sum + (t.playCount || 0), 0)
@@ -374,13 +387,13 @@ export default {
       return this.songs.reduce((sum, t) => sum + (t.duration || 0) * (t.playCount || 0), 0)
     },
     storageBytes(): number {
-      return this.songs.reduce((sum, t) => sum + (t.size || 0), 0)
+      return this.collectionSongs.reduce((sum, t) => sum + (t.size || 0), 0)
     },
     playedCount(): number {
       return this.songs.filter((t) => (t.playCount || 0) > 0).length
     },
     ratings(): { count: number; average: number } {
-      const rated = this.songs.filter((t) => t.rating > 0)
+      const rated = this.collectionSongs.filter((t) => t.rating > 0)
       if (rated.length === 0) return { count: 0, average: 0 }
       const total = rated.reduce((sum, t) => sum + t.rating, 0)
       return { count: rated.length, average: total / rated.length }
@@ -540,7 +553,7 @@ export default {
     },
     formatBreakdown(): ChartItem[] {
       const counts = new Map<string, number>()
-      for (const t of this.songs) {
+      for (const t of this.collectionSongs) {
         const key = (t.format || '—').toUpperCase()
         counts.set(key, (counts.get(key) ?? 0) + 1)
       }
@@ -550,7 +563,7 @@ export default {
     },
     qualityBreakdown(): ChartItem[] {
       const counts = new Map<AudioQuality, number>()
-      for (const t of this.songs) {
+      for (const t of this.collectionSongs) {
         const quality = audioQuality(t)
         if (quality) counts.set(quality, (counts.get(quality) ?? 0) + 1)
       }
@@ -562,7 +575,7 @@ export default {
     // "unknown" bucket sized by tagging gaps. Oldest first: it is a timeline.
     decadeBreakdown(): ChartItem[] {
       const counts = new Map<number, number>()
-      for (const t of this.songs) {
+      for (const t of this.collectionSongs) {
         if (!t.year) continue
         const decade = Math.floor(t.year / 10) * 10
         counts.set(decade, (counts.get(decade) ?? 0) + 1)
@@ -892,7 +905,19 @@ export default {
         }
         if (this.importStatus.status === 'running') this.pollImport()
         else void this.loadOwn()
+        this.reportFailure()
       }, IMPORT_POLL_MS)
+    },
+    /** An import often starts by itself, with its dialog closed: without
+     * this, a failure would only turn the button red. */
+    reportFailure(): void {
+      const failure = importFailure(this.importStatus)
+      if (!failure) return
+      emitter.emit('toast', {
+        level: 'error',
+        title: this.$t('stats.importFailedTitle'),
+        message: this.$t(failure.key, failure.params),
+      })
     },
     /** All four rankings from one set of log counts. */
     logCharts(top: PlayHistoryCharts['top'] | undefined): Record<ChartKind, ChartItem[]> {

@@ -9,25 +9,8 @@
 import { AUTOPLAY_BATCH_SIZE, useAutoplayStore } from '@/stores/autoplay'
 import { useTransitionsStore, type TransitionsPayload } from '@/stores/transitions'
 import { calculateReplayGain, type ReplayGainMode } from '@/services/replayGain'
-import type { StreamQuality, TranscodeFormat } from '@/services/streamQuality'
 import type { Song } from '@/types/library'
 import type { RepeatMode } from './types'
-
-/** The cast quality ceiling in the shape connect's /play expects, or an
- * empty object when there is none — connect treats both fields missing
- * as "no ceiling" and behaves exactly as it did before they existed
- * (see resolve_output_format()), so spreading nothing is the correct
- * way to say "don't cap this". */
-export function buildCastQualityPayload(castQuality: StreamQuality): {
-  max_lossy_format?: TranscodeFormat
-  max_lossy_bitrate_kbps?: number
-} {
-  if (castQuality.format === 'original') return {}
-  return {
-    max_lossy_format: castQuality.format,
-    max_lossy_bitrate_kbps: castQuality.bitrate,
-  }
-}
 
 /** The full queue (history included) + current index, plus the standing
  * shuffle/repeat/originalQueue preferences — everything

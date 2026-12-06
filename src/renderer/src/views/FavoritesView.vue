@@ -62,6 +62,7 @@
 
 <script lang="ts">
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import EmptyState from '@/components/EmptyState.vue'
 import DetailHeader from '@/components/library/DetailHeader.vue'
 import AlbumCard from '@/components/library/AlbumCard.vue'
@@ -95,6 +96,9 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    libraryScope(): string {
+      return useLibraryFoldersStore().active.join(',')
+    },
     starred() {
       return this.libraryStore.starred
     },
@@ -116,6 +120,12 @@ export default {
         .filter(([, n]) => n > 0)
         .map(([key, n]) => this.$t(key, { n: this.$n(n) }, n))
         .join(' · ')
+    },
+  },
+  watch: {
+    // The server narrows the favourites to the selected libraries.
+    libraryScope() {
+      this.libraryStore.fetchStarred()
     },
   },
   created() {

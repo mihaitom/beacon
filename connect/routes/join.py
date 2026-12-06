@@ -19,6 +19,7 @@ from core.session import (
 )
 from core.state import (
     audio_capability_limits,
+    conversion_target,
     find_sonos,
     playable_codecs,
     resolve_target,
@@ -86,7 +87,7 @@ def _prospective_deliveries(st, new_d: BaseDelivery) -> list[BaseDelivery]:
     return [*current, new_d]
 
 
-def _encode_capabilities(delivery, curves: dict) -> tuple:
+def _encode_capabilities(delivery, curves: dict, formats: dict[str, list[str]]) -> tuple:
     """Everything about a delivery set that resolve_output_format() reads.
     Two sets with the same signature cannot resolve to different formats,
     which is what lets the common join skip re-probing the source. Whether
@@ -94,7 +95,8 @@ def _encode_capabilities(delivery, curves: dict) -> tuple:
     into a re-encode."""
     return (
         audio_capability_limits(delivery),
-        playable_codecs(delivery),
+        playable_codecs(delivery, formats),
+        conversion_target(delivery, formats),
         equalizer.any_active(curves, delivery),
     )
 
@@ -120,8 +122,8 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
     if st.current_track is None:
         return False
     prospective = DeliveryManager.from_deliveries(_prospective_deliveries(st, new_d))
-    if _encode_capabilities(prospective, st.equalizers) == _encode_capabilities(
-        st.active_delivery, st.equalizers
+    if _encode_capabilities(prospective, st.equalizers, st.device_formats) == _encode_capabilities(
+        st.active_delivery, st.equalizers, st.device_formats
     ):
         return False
 
@@ -142,9 +144,8 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
         max_sample_rate=max_rate,
         max_bit_depth=max_depth,
         max_channels=max_channels,
-        max_lossy_format=st.max_lossy_format,
-        max_lossy_bitrate_kbps=st.max_lossy_bitrate_kbps,
-        device_codecs=playable_codecs(prospective),
+        device_codecs=playable_codecs(prospective, st.device_formats),
+        convert_to=conversion_target(prospective, st.device_formats),
     )
     # The args, not the whole dataclass: source_* and duration are the same
     # track either way, and a difference there would not change a byte of
@@ -208,6 +209,7 @@ async def join_stream(
         # it — leaving the re-dispatch's rollback nothing to put back
         # unless it is held onto here.
         previous_format = st.current_output_format
+        await new_d.prepare()
         refitted = not st.radio_info and await _refit_output_format(session, new_d)
 
         # Nothing to dispatch to a device joining a *paused* session: it

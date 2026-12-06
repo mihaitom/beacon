@@ -406,6 +406,28 @@ async def test_advance_or_end_dispatches_next_queued_track(default_session):
     assert default_session.state.track_ended is False
 
 
+async def test_the_next_song_keeps_the_formats_ticked_for_the_speaker(default_session):
+    """The songs connect starts by itself carry no request of their own: the
+    ticked formats come off the session, conversion target included."""
+    target = ChromecastDelivery("TV")
+    generation = _playing_session(default_session, ["1", "2"], target=target)
+    default_session.state.device_formats = {"chromecast:TV": ["flac", "mp3"]}
+    next_track = Track(id="2", title="Next", artist="Artist", duration=200, cover_art_id="c")
+
+    with (
+        patch.object(default_session.media, "get_track", return_value=next_track),
+        patch(
+            "routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
+        ) as resolve,
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+    ):
+        await _advance_or_end(default_session, generation)
+
+    kwargs = resolve.await_args.kwargs
+    assert kwargs["device_codecs"] == frozenset({"flac", "mp3"})
+    assert kwargs["convert_to"] == ("flac", None)
+
+
 async def test_advance_or_end_marks_ended_when_queue_exhausted(default_session):
     target = ChromecastDelivery("TV")
     generation = _playing_session(default_session, ["1"], target=target)

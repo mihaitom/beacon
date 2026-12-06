@@ -2,6 +2,7 @@
  * docs/plans/preview-with-transitions.md. connect picks which part of each
  * one (connect/core/preview.py). */
 
+import { getDeezerTracks } from '@/services/connect/deezer'
 import type { Song } from '@/types/library'
 
 export const PREVIEW_SONGS = 6
@@ -71,4 +72,14 @@ export function deezerPreviewSong(
     bitRate: null,
     replayGain: null,
   }
+}
+
+/** An artist's top tracks on Deezer, as songs a preview can play - empty
+ * when Deezer has none with a preview. Looked up by name, so it works for
+ * an artist outside the library too. */
+export async function artistPreviewSongs(artist: string): Promise<Song[]> {
+  const tracks = await getDeezerTracks({ op: 'artist', artist, limit: PREVIEW_SONGS })
+  return tracks
+    .filter((track) => track.deezerId)
+    .map((track) => deezerPreviewSong(track.deezerId, track))
 }

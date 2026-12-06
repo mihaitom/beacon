@@ -40,6 +40,9 @@ endpoint is left alone), plus ratings and playlist CRUD:
     rather than an error. services/capabilities.ts's songRadio is true for
     Plex accordingly, same as Jellyfin, even though it silently does
     nothing for a listener without Plex Pass.
+  - Every music section is a Subsonic music folder (getMusicFolders.view),
+    and the list handlers narrow by musicFolderId the way Navidrome does
+    (see _scoped_sections()). Lookups by id need no section at all.
 
 Field names below are this module's best understanding of Plex's
 Metadata/MediaContainer JSON shape, not yet fully confirmed against a live
@@ -48,9 +51,12 @@ needed (three rounds: wrong endpoint version, DNS, then TLS).
 """
 
 import asyncio
+import heapq
 import logging
+import random
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 from fastapi import Request
@@ -113,20 +119,48 @@ async def _px_get(media: PlexClient, path: str, **params: str) -> dict:
     return await _px_request("GET", media, path, params=params)
 
 
-async def _music_section(media: PlexClient) -> str:
-    """Resolves (and caches on `media`) this server's music library
-    section key — every /library/sections/{key}/... call below needs it,
-    and a server can mix music in with other, non-music sections (movies,
-    TV, ...). Cached for the session's lifetime since the set of sections
-    essentially never changes mid-session."""
-    if media.music_section_key:
-        return media.music_section_key
+async def _music_sections(media: PlexClient, refresh: bool = False) -> list[tuple[str, str]]:
+    """This server's music libraries as (section key, title), the ones the
+    signed-in user can see - a server can hold several, next to films and
+    series. Cached on `media`, since the set of sections rarely changes
+    mid-session; `refresh` reads it again."""
+    if media.music_sections and not refresh:
+        return media.music_sections
     data = await _px_get(media, "/library/sections")
-    for section in data.get("MediaContainer", {}).get("Directory", []):
-        if section.get("type") == "artist":
-            media.music_section_key = str(section["key"])
-            return media.music_section_key
-    raise ValueError("No music library section found on this Plex server")
+    sections = [
+        (str(section["key"]), str(section.get("title") or section["key"]))
+        for section in data.get("MediaContainer", {}).get("Directory", [])
+        if section.get("type") == "artist"
+    ]
+    if not sections:
+        raise ValueError("No music library section found on this Plex server")
+    media.music_sections = sections
+    return sections
+
+
+async def _scoped_sections(params, media: PlexClient) -> list[str]:
+    """The section keys a request covers: every music section, or only
+    those its musicFolderId values name. An id that is not one of them
+    fails the whole request, as Navidrome does."""
+    keys = [key for key, _title in await _music_sections(media)]
+    wanted = bridge.folder_ids(params)
+    if not wanted:
+        return keys
+    if not set(wanted) <= set(keys):
+        # A library added since the list was cached is not an unknown one.
+        keys = [key for key, _title in await _music_sections(media, refresh=True)]
+    for folder_id in wanted:
+        if folder_id not in keys:
+            raise bridge.SubsonicError(70, f"Library {folder_id} not found or not accessible")
+    return [key for key in keys if key in wanted]
+
+
+async def _per_section(sections: list[str], fetch: Callable[[str], Awaitable[Any]]) -> list:
+    """`fetch` for every section at once, the results in section order.
+    The sections' items never overlap - a ratingKey names one item on the
+    whole server - so a union needs no de-duplicating beyond the sections
+    themselves, which _scoped_sections() already lists once each."""
+    return list(await asyncio.gather(*(fetch(section) for section in sections)))
 
 
 # ── Plex field mapping ───────────────────────────────────────────────────────
@@ -367,20 +401,76 @@ _ALBUM_SORT_PARAMS: dict[str, str] = {
 }
 
 
+def _sort_title(item: dict) -> str:
+    return (item.get("titleSort") or item.get("title") or "").casefold()
+
+
+# Puts lists from several sections back into the order a single section's
+# list comes in, per Plex sort: (key, descending).
+_MERGE_ORDER: dict[str, tuple[Callable[[dict], Any], bool]] = {
+    "titleSort": (_sort_title, False),
+    "addedAt:desc": (lambda item: item.get("addedAt") or 0, True),
+    "lastViewedAt:desc": (lambda item: item.get("lastViewedAt") or 0, True),
+    "viewCount:desc": (lambda item: item.get("viewCount") or 0, True),
+}
+
+
+def _merged(per_section: list[list[dict]], sort: str) -> list[dict]:
+    """The sections' lists zipped together, each kept in Plex's own order.
+    Not re-sorted: Plex's order is not quite the key's (it files some names
+    by rules of its own), and a re-sort then moved the page boundaries from
+    one page to the next - 146 albums of a live two-library server never
+    turned up. Zipped, the first n of the result depend only on the first n
+    of each section, so consecutive pages always join up."""
+    key, descending = _MERGE_ORDER[sort]
+    return list(heapq.merge(*per_section, key=key, reverse=descending))
+
+
+async def get_music_folders(_params: dict, media: PlexClient) -> dict:
+    # Read fresh: this is where a library added mid-session shows up.
+    sections = await _music_sections(media, refresh=True)
+    folders = [{"id": key, "name": title} for key, title in sections]
+    return {"musicFolders": {"musicFolder": folders}}
+
+
 async def get_album_list2(params: dict, media: PlexClient) -> dict:
-    section = await _music_section(media)
-    sort_type = params.get("type", "alphabeticalByName")
-    data = await _px_get(
-        media,
-        f"/library/sections/{section}/all",
-        type="9",
-        sort=_ALBUM_SORT_PARAMS.get(sort_type, "titleSort"),
-        **{
-            "X-Plex-Container-Start": params.get("offset", "0"),
-            "X-Plex-Container-Size": params.get("size", "100"),
-        },
-    )
-    items = data.get("MediaContainer", {}).get("Metadata", [])
+    sections = await _scoped_sections(params, media)
+    sort = _ALBUM_SORT_PARAMS.get(params.get("type", "alphabeticalByName"), "titleSort")
+    offset = int(params.get("offset", "0"))
+    size = int(params.get("size", "100"))
+
+    async def fetch(section: str, start: int, count: int) -> list[dict]:
+        data = await _px_get(
+            media,
+            f"/library/sections/{section}/all",
+            type="9",
+            sort=sort,
+            **{"X-Plex-Container-Start": str(start), "X-Plex-Container-Size": str(count)},
+        )
+        return data.get("MediaContainer", {}).get("Metadata", [])
+
+    if len(sections) == 1:
+        items = await fetch(sections[0], offset, size)
+    elif sort == "random":
+        # A random list has no position to continue from, so the offset
+        # means nothing here: a sample from each section, shuffled together.
+        per_section = await _per_section(sections, lambda section: fetch(section, 0, size))
+        items = [item for section_items in per_section for item in section_items]
+        random.shuffle(items)
+        items = items[:size]
+    else:
+        # Where the page starts in the merged order is only known once every
+        # section has said what comes before it, so each one is asked for
+        # everything up to the end of the page.
+        per_section = await _per_section(
+            sections,
+            lambda section: bridge.listing_prefix(
+                (id(media), section, sort),
+                offset + size,
+                lambda start, count: fetch(section, start, count),
+            ),
+        )
+        items = _merged(per_section, sort)[offset : offset + size]
     return {"albumList2": {"album": _map_all(_map_album, items)}}
 
 
@@ -466,20 +556,26 @@ async def machine_identifier(media: PlexClient) -> str:
 _SCAN_ACTIVITY_TYPE = "library.update.section"
 
 
-async def start_scan(_params: dict, media: PlexClient) -> dict:
-    """Kicks off a scan of the music section. Owner-only, same as
+async def start_scan(params: dict, media: PlexClient) -> dict:
+    """Kicks off a scan of every music section, or of the ones `target`
+    names (bridge.scan_targets()), which are the musicFolderIds. Owner-only, same as
     Jellyfin's (see that bridge's start_scan) — the button leading here is
     hidden for a shared user rather than failing when pressed.
 
-    Scoped to the music section rather than the whole server: everything
+    Scoped to the music sections rather than the whole server: everything
     else in a Plex library (films, series) is none of Beacon's business."""
-    section = await _music_section(media)
-    await _px_request("GET", media, f"/library/sections/{quote_id(section)}/refresh")
+    sections = [key for key, _title in await _music_sections(media)]
+    targets = bridge.scan_targets(params)
+    for target in targets:
+        if target not in sections:
+            raise bridge.SubsonicError(70, f"Library {target} not found")
+    for section in targets or sections:
+        await _px_request("GET", media, f"/library/sections/{quote_id(section)}/refresh")
     return {"scanStatus": {"scanning": True}}
 
 
 async def get_scan_status(_params: dict, media: PlexClient) -> dict:
-    """Whether a scan of the *music* section is still running, and how far
+    """Whether a scan of a *music* section is still running, and how far
     along it is, read from Plex's own list of background activities.
 
     Matched on the section as well as the activity type: a server that also
@@ -491,18 +587,19 @@ async def get_scan_status(_params: dict, media: PlexClient) -> dict:
     No count of processed items — Plex reports a percentage per activity
     instead, passed through as `progress` so the UI has something to show;
     `count` is left out rather than filled with a wrong number."""
-    section = await _music_section(media)
+    sections = {key for key, _title in await _music_sections(media)}
     data = await _px_get(media, "/activities")
     activities = data.get("MediaContainer", {}).get("Activity", [])
-    scan = next(
-        (
-            a
-            for a in activities
-            if a.get("type") == _SCAN_ACTIVITY_TYPE
-            and str((a.get("Context") or {}).get("librarySectionID", section)) == section
-        ),
-        None,
-    )
+
+    def is_music_scan(activity: dict) -> bool:
+        # An activity without a section context is taken as ours rather
+        # than missed.
+        section = (activity.get("Context") or {}).get("librarySectionID")
+        return activity.get("type") == _SCAN_ACTIVITY_TYPE and (
+            section is None or str(section) in sections
+        )
+
+    scan = next((a for a in activities if is_music_scan(a)), None)
     status: dict = {"scanning": scan is not None}
     progress = (scan or {}).get("progress")
     # Plex uses -1 for an activity that cannot say how far along it is.
@@ -619,20 +716,31 @@ async def get_similar_songs2(params: dict, media: PlexClient) -> dict:
     return {"similarSongs2": {"song": _map_all(_map_song, songs)}}
 
 
-async def get_artists(_params: dict, media: PlexClient) -> dict:
-    section = await _music_section(media)
-    data = await _px_get(media, f"/library/sections/{section}/all", type="8", sort="titleSort")
-    items = data.get("MediaContainer", {}).get("Metadata", [])
-    # childCount turned out unreliable on this server's artist Directory
-    # items (see get_artist()'s identical fix, confirmed live 2026-08-17 —
-    # every artist card showed "0 albums"). One extra bulk album listing
-    # here (not one call per artist — that wouldn't be affordable across
-    # an entire library's worth of artists) gives a real per-artist album
-    # tally instead, at a fixed cost regardless of how many artists there
-    # are.
-    album_data = await _px_get(media, f"/library/sections/{section}/all", type="9")
+async def get_artists(params: dict, media: PlexClient) -> dict:
+    sections = await _scoped_sections(params, media)
+
+    async def artists_and_albums(section: str) -> tuple[list[dict], list[dict]]:
+        data = await _px_get(media, f"/library/sections/{section}/all", type="8", sort="titleSort")
+        # childCount turned out unreliable on this server's artist Directory
+        # items (see get_artist()'s identical fix, confirmed live 2026-08-17 —
+        # every artist card showed "0 albums"). One extra bulk album listing
+        # here (not one call per artist — that wouldn't be affordable across
+        # an entire library's worth of artists) gives a real per-artist album
+        # tally instead, at a fixed cost regardless of how many artists there
+        # are.
+        album_data = await _px_get(media, f"/library/sections/{section}/all", type="9")
+        return (
+            data.get("MediaContainer", {}).get("Metadata", []),
+            album_data.get("MediaContainer", {}).get("Metadata", []),
+        )
+
+    per_section = await _per_section(sections, artists_and_albums)
+    if len(per_section) == 1:
+        items = per_section[0][0]
+    else:
+        items = _merged([artists for artists, _albums in per_section], "titleSort")
     album_counts: dict[str, int] = {}
-    for album in album_data.get("MediaContainer", {}).get("Metadata", []):
+    for album in (album for _artists, albums in per_section for album in albums):
         artist_id = str(album.get("parentRatingKey") or "")
         if artist_id:
             album_counts[artist_id] = album_counts.get(artist_id, 0) + 1
@@ -682,6 +790,32 @@ async def get_artist(params: dict, media: PlexClient) -> dict:
     return {"artist": artist}
 
 
+async def _walk_sections(
+    sections: list[str],
+    offset: int,
+    count: int,
+    page: Callable[[str, int, int], Awaitable[tuple[list[dict], Any]]],
+) -> list[dict]:
+    """Items [offset:offset+count] of the sections' lists laid end to end.
+    `page(section, start, size)` answers (items, the section's total size);
+    a section wholly before the offset is skipped by that size."""
+    items: list[dict] = []
+    for section in sections:
+        if len(items) >= count:
+            break
+        page_items, total = await page(section, offset, count - len(items))
+        items += page_items
+        if page_items:
+            offset = 0
+            continue
+        if total is None:
+            # Without a reported size, the section's own list up to the
+            # offset says it: this section ends before it.
+            total = len((await page(section, 0, offset))[0]) if offset else 0
+        offset = max(offset - int(total), 0)
+    return items
+
+
 async def search3(params: dict, media: PlexClient) -> dict:
     # An empty query means "match everything" here for free — unlike
     # Jellyfin, which needed a special case (see jellyfin_bridge.py's
@@ -695,28 +829,54 @@ async def search3(params: dict, media: PlexClient) -> dict:
     # server; /all already has a known, predictable Metadata-list shape
     # (used by every other handler here too), so reusing it avoids taking
     # on a second unverified response format.
+    #
+    # Across several sections, a search with a query merges every section's
+    # matches by title, which needs each section's matches up to the end of
+    # the page - cheap at the sizes a search box asks for. The empty query
+    # is the bulk catalog load instead, paged through the whole library, so
+    # it walks the sections one after the other rather than re-fetching
+    # everything before each page: same items, each exactly once, in
+    # section order.
     query = params.get("query", "")
-    song_count = int(params.get("songCount", 25))
-    album_count = int(params.get("albumCount", 25))
-    artist_count = int(params.get("artistCount", 25))
-    section = await _music_section(media)
+    sections = await _scoped_sections(params, media)
 
-    async def fetch(item_type: str, limit: int, offset: str) -> list[dict]:
-        if limit <= 0:
-            return []
+    async def fetch_page(section: str, item_type: str, start: int, count: int, **extra: str):
         px_params = {
             "type": item_type,
-            "X-Plex-Container-Size": str(limit),
-            "X-Plex-Container-Start": offset,
+            "X-Plex-Container-Size": str(count),
+            "X-Plex-Container-Start": str(start),
+            **extra,
         }
         if query:
             px_params["title"] = query
         data = await _px_get(media, f"/library/sections/{section}/all", **px_params)
-        return data.get("MediaContainer", {}).get("Metadata", [])
+        container = data.get("MediaContainer", {})
+        return container.get("Metadata", []), container.get("totalSize")
 
-    songs = await fetch("10", song_count, params.get("songOffset", "0"))
-    albums = await fetch("9", album_count, params.get("albumOffset", "0"))
-    artists = await fetch("8", artist_count, params.get("artistOffset", "0"))
+    async def fetch(item_type: str, kind: str) -> list[dict]:
+        count = int(params.get(f"{kind}Count", 25))
+        offset = int(params.get(f"{kind}Offset", 0))
+        if count <= 0:
+            return []
+        if len(sections) == 1:
+            items, _total = await fetch_page(sections[0], item_type, offset, count)
+            return items
+        if query:
+            pages = await _per_section(
+                sections,
+                lambda section: fetch_page(section, item_type, 0, offset + count, sort="titleSort"),
+            )
+            return _merged([items for items, _total in pages], "titleSort")[offset : offset + count]
+        return await _walk_sections(
+            sections,
+            offset,
+            count,
+            lambda section, start, size: fetch_page(section, item_type, start, size),
+        )
+
+    songs = await fetch("10", "song")
+    albums = await fetch("9", "album")
+    artists = await fetch("8", "artist")
     logger.info(
         f"[plex-bridge] search3 query={query!r} -> {len(songs)} song(s), "
         f"{len(albums)} album(s), {len(artists)} artist(s)"
@@ -786,10 +946,10 @@ async def unstar(params, media: PlexClient) -> dict:
     return {}
 
 
-async def get_starred2(_params: dict, media: PlexClient) -> dict:
-    section = await _music_section(media)
+async def get_starred2(params: dict, media: PlexClient) -> dict:
+    sections = await _scoped_sections(params, media)
 
-    async def favorites(item_type: str) -> list[dict]:
+    async def section_favorites(section: str, item_type: str) -> list[dict]:
         data = await _px_get(
             media,
             f"/library/sections/{section}/all",
@@ -801,6 +961,12 @@ async def get_starred2(_params: dict, media: PlexClient) -> dict:
         # server, and one that ignored it would otherwise hand back the
         # whole library as favorites.
         return [item for item in items if item.get("userRating") == _FAVORITE_RATING]
+
+    async def favorites(item_type: str) -> list[dict]:
+        per_section = await _per_section(
+            sections, lambda section: section_favorites(section, item_type)
+        )
+        return [item for items in per_section for item in items]
 
     return {
         "starred2": {
@@ -1021,6 +1187,7 @@ async def delete_playlist(params: dict, media: PlexClient) -> dict:
 
 
 _HANDLERS: dict[str, Callable[[dict, PlexClient], Awaitable[dict]]] = {
+    "getMusicFolders.view": get_music_folders,
     "getAlbumList2.view": get_album_list2,
     "getAlbum.view": get_album,
     "getSong.view": get_song,

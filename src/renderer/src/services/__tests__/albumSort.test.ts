@@ -1,11 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { ALPHABET_SECTIONS } from '../alphabetIndex'
 import {
   UNKNOWN_YEAR_SECTION,
   defaultAlbumDirection,
+  loadArtistAlbumSort,
+  saveArtistAlbumSort,
   sectionFor,
   sectionsFor,
   sortAlbums,
+  sortArtistAlbums,
   type AlbumSortKey,
 } from '../albumSort'
 import { RATING_SECTIONS, UNRATED_SECTION } from '../ratingSort'
@@ -176,5 +180,54 @@ describe('sectionsFor', () => {
     expect(sectionsFor([album('a')], by('name'))).toEqual(ALPHABET_SECTIONS)
     expect(sectionsFor([album('a')], by('artist'))).toEqual(ALPHABET_SECTIONS)
     expect(sectionsFor([album('a')], by('rating'))).toEqual(RATING_SECTIONS)
+  })
+})
+
+describe('sortArtistAlbums', () => {
+  it('sorts by name itself, since an artist page does not arrive in name order', () => {
+    const list = [album('b'), album('C'), album('a')]
+
+    expect(sortArtistAlbums(list, by('name')).map((a) => a.id)).toEqual(['a', 'b', 'C'])
+    expect(sortArtistAlbums(list, { key: 'name', direction: 'desc' }).map((a) => a.id)).toEqual([
+      'C',
+      'b',
+      'a',
+    ])
+    expect(list.map((a) => a.id)).toEqual(['b', 'C', 'a'])
+  })
+
+  it('goes by the sort name where there is one', () => {
+    const list = [album('the-zebras', { name: 'The Zebras', sortName: 'Zebras' }), album('yak')]
+
+    expect(sortArtistAlbums(list, by('name')).map((a) => a.id)).toEqual(['yak', 'the-zebras'])
+  })
+
+  it('orders every other key the way the album list does', () => {
+    const list = [album('old', { year: 1990 }), album('none'), album('new', { year: 2020 })]
+
+    expect(sortArtistAlbums(list, by('year')).map((a) => a.id)).toEqual(['new', 'old', 'none'])
+  })
+})
+
+describe('the artist page order', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('starts newest first', () => {
+    expect(loadArtistAlbumSort()).toEqual({ key: 'year', direction: 'desc' })
+  })
+
+  it('comes back as it was saved', () => {
+    saveArtistAlbumSort({ key: 'name', direction: 'desc' })
+
+    expect(loadArtistAlbumSort()).toEqual({ key: 'name', direction: 'desc' })
+  })
+
+  it('ignores an order the artist page does not offer', () => {
+    saveArtistAlbumSort({ key: 'artist', direction: 'asc' })
+
+    expect(loadArtistAlbumSort()).toEqual({ key: 'year', direction: 'desc' })
   })
 })

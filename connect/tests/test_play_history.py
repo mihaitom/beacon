@@ -580,6 +580,14 @@ async def test_a_failed_import_leaves_nothing_and_may_run_again():
     assert play_history.import_state(ALICE)["status"] == "done"
 
 
+async def test_a_key_without_pro_is_reported_as_such():
+    failing = AsyncMock(side_effect=lastfm.LastfmError("Pro Required", pro_required=True))
+    with patch.object(lastfm, "get_recent_listens", failing):
+        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+        await _finish(ALICE)
+    assert play_history.import_state(ALICE)["error"] == "pro_required"
+
+
 async def test_an_upstream_failure_is_reported_as_unavailable():
     failing = AsyncMock(side_effect=listenbrainz.ListenbrainzError("down"))
     with patch.object(listenbrainz, "get_listens", failing):

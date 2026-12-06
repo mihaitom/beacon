@@ -1,26 +1,18 @@
 /**
- * The listener's audio-quality preferences, for their own player and for
- * casting — the visible replacement for connect's old FORCE_FALLBACK_FORMAT
- * environment variable, which forced mp3 192k on everything and needed a
- * container restart to change.
+ * The listener's audio-quality preference for their own player - what this
+ * device's `<audio>` element fetches, decided here (see plan()) because
+ * only the client knows which URL it is about to play. Stored per device,
+ * since the phone on a mobile connection and the desktop on the LAN have no
+ * reason to agree.
  *
- * Both are **ceilings**, not instructions: naming a format caps what gets
- * sent, and a source that already fits under it is left exactly as it was.
- * Converting a 128 kbps MP3 to "MP3 320" would re-encode it — losing
- * quality — and hand over a *larger* file than the original, which is the
- * opposite of everything either setting is for.
+ * A **ceiling**, not an instruction: naming a format caps what gets sent,
+ * and a source that already fits under it is left exactly as it was.
+ * Converting a 128 kbps MP3 to "MP3 320" would re-encode it - losing
+ * quality - and hand over a *larger* file than the original, which is the
+ * opposite of what the setting is for.
  *
- * Two of them rather than one, because they cap different paths and are
- * applied in different places:
- *
- * - `local` caps what this device's own `<audio>` element fetches, decided
- *   here (see plan()) because only the client knows which URL it is about
- *   to play. Stored per device, since the phone on a mobile connection and
- *   the desktop on the LAN have no reason to agree.
- * - `cast` caps what connect sends to a speaker, decided there (see
- *   _exceeds_quality_ceiling() in core/streamer.py) on top of the tier it
- *   would have picked anyway, and with each device's own format limits
- *   still winning over both.
+ * Speakers have no such ceiling: what they get is decided by connect from
+ * the formats each one plays (stores/deviceFormats.ts).
  */
 
 import { accountScopedKey } from '@/services/accountKey'
@@ -69,7 +61,7 @@ export const BITRATES: Record<TranscodeFormat, number[]> = {
 }
 
 /**
- * Which formats each side can actually offer.
+ * Which formats the local player can offer.
  *
  * Local playback was mp3-only for a long time, and the reason is worth
  * knowing because it no longer applies: seeking in a transcode used to
@@ -87,17 +79,8 @@ export const BITRATES: Record<TranscodeFormat, number[]> = {
  * what the other two need 192k for, which is the difference that matters
  * on a phone away from home. What it needs on this side is a browser that
  * decodes Ogg, which not every one does — see localFormats().
- *
- * Casting offers all three as well, and none of them is a promise about
- * the speaker: connect knows what each target can decode
- * (BaseDelivery.PLAYABLE_CODECS) and encodes the best format that target
- * actually plays, so Opus reaches a Chromecast as Opus, a Sonos as AAC and
- * an AirPlay device as MP3 rather than as silence (see _codec_for_ceiling()
- * in core/streamer.py). The bitrate is kept either way — it is a ceiling
- * somebody set for their connection, not a quality target to make up for.
  */
 const ALL_LOCAL_FORMATS: StreamFormat[] = ['original', 'mp3', 'aac', 'opus']
-export const CAST_FORMATS: StreamFormat[] = ['original', 'mp3', 'aac', 'opus']
 
 /**
  * What a media element in *this* browser says it can decode, for the
@@ -172,19 +155,16 @@ const DEFAULT_BITRATE: Record<TranscodeFormat, number> = {
   opus: 128,
 }
 
-/** Where a format that isn't available lands, best first — the same order
- * connect uses for a cast device that can't decode what was asked for (see
- * _LOSSY_FALLBACK_ORDER in core/streamer.py). */
+/** Where a format this browser cannot play lands, best first. */
 const FORMAT_FALLBACK_ORDER: TranscodeFormat[] = ['aac', 'mp3']
 
 /**
- * Untouched audio on both paths. Not a conservative placeholder: it is the
- * only setting that is never wrong for anyone, on any device, and every
- * install before this feature existed behaved exactly this way.
+ * Untouched audio. Not a conservative placeholder: it is the only setting
+ * that is never wrong for anyone, on any device, and every install before
+ * this feature existed behaved exactly this way.
  */
 const DEFAULTS = {
   local: { format: 'original' as StreamFormat, bitrate: 192 },
-  cast: { format: 'original' as StreamFormat, bitrate: 192 },
 }
 
 /**
@@ -204,13 +184,12 @@ const STORAGE_KEY = 'beacon.quality'
 
 export interface StreamQualitySettings {
   local: StreamQuality
-  cast: StreamQuality
 }
 
 function sanitize(
   value: unknown,
   fallback: StreamQuality,
-  available: StreamFormat[] = ALL_LOCAL_FORMATS,
+  available: StreamFormat[],
 ): StreamQuality {
   const raw = value as Partial<StreamQuality> | undefined
   const format = raw?.format
@@ -237,17 +216,14 @@ export function load(): StreamQualitySettings {
     const raw = localStorage.getItem(accountScopedKey(STORAGE_KEY))
     const parsed = raw ? JSON.parse(raw) : {}
     return {
-      // Only the local half is judged against this browser: the cast half
-      // describes what a speaker gets, and connect narrows that to the
-      // target's own codecs (see CAST_FORMATS above).
+      // A `cast` half stored by older versions is left to lie unread.
       local: sanitize(parsed?.local, DEFAULTS.local, localFormats()),
-      cast: sanitize(parsed?.cast, DEFAULTS.cast),
     }
   } catch {
     // Unreadable or corrupt storage falls back to untouched audio, which is
     // the one answer that is never wrong — just possibly larger than the
     // listener wanted.
-    return { local: { ...DEFAULTS.local }, cast: { ...DEFAULTS.cast } }
+    return { local: { ...DEFAULTS.local } }
   }
 }
 
@@ -389,12 +365,14 @@ export interface LocalStreamPlan {
   /** What to actually request. `original` means the untouched file, even
    * where the setting names a format — see plan(). */
   quality: LocalStreamQuality
-  reason: LocalTranscodeReason | null
+  /** Every reason that on its own forces the conversion, weightiest first.
+   * Empty while the file plays untouched. */
+  reasons: LocalTranscodeReason[]
 }
 
 const PLAY_ORIGINAL: LocalStreamPlan = {
   quality: { format: 'original', bitrate: 0 },
-  reason: null,
+  reasons: [],
 }
 
 /**
@@ -424,10 +402,9 @@ function losslessRescue(): LocalStreamQuality {
  * MP3 to "MP3 320" would re-encode it — losing quality — and produce a
  * *larger* file than the original, achieving the opposite of everything
  * the setting is for. A source that already fits is fetched untouched, and
- * the stream-info panel then correctly reports no conversion. Same rule
- * connect applies to casting (see _exceeds_quality_ceiling() in
- * core/streamer.py); this is the local half of it, decided here because
- * only the client knows which URL it is about to put in an `<audio>` tag.
+ * the stream-info panel then correctly reports no conversion. Decided here
+ * because only the client knows which URL it is about to put in an
+ * `<audio>` tag.
  *
  * Judged on the media server's own metadata rather than a probe, since
  * this has to be answered synchronously while starting a track. That is
@@ -460,19 +437,16 @@ export function plan(
   // that comes out. See LOSSLESS_FORMAT in connect/routes/local_stream.py.
   if (setting.format === 'original') {
     if (!undecodable) return PLAY_ORIGINAL
-    return { quality: losslessRescue(), reason: 'browser_unsupported' }
+    return { quality: losslessRescue(), reasons: ['browser_unsupported'] }
   }
 
-  if (undecodable) {
-    return { quality: { ...setting }, reason: 'browser_unsupported' }
-  }
-  if (suffix && LOSSLESS.has(suffix)) {
-    return { quality: { ...setting }, reason: 'quality_limit' }
-  }
-  if (source.bitRate != null && source.bitRate > setting.bitrate) {
-    return { quality: { ...setting }, reason: 'quality_limit' }
-  }
-  return PLAY_ORIGINAL
+  const overLimit =
+    (suffix != null && LOSSLESS.has(suffix)) ||
+    (source.bitRate != null && source.bitRate > setting.bitrate)
+  const reasons: LocalTranscodeReason[] = []
+  if (undecodable) reasons.push('browser_unsupported')
+  if (overLimit) reasons.push('quality_limit')
+  return reasons.length > 0 ? { quality: { ...setting }, reasons } : PLAY_ORIGINAL
 }
 
 /**

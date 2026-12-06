@@ -10,6 +10,7 @@ covered in test_remote.py.
 import asyncio
 import re
 import time
+from pathlib import Path
 
 import pytest
 from fastapi import Response
@@ -358,6 +359,14 @@ def test_writes_from_another_origin_are_refused(client, guest_client, relay):
     )
     assert resp.status_code == 403
     assert relay["commands"] == []
+
+
+def test_the_docker_nginx_keeps_the_port_in_host():
+    # #114: nginx's $host drops the port, so a guest on http://<ip>:7070
+    # sent an Origin that never matched Host and every join got a 403.
+    template = (Path(__file__).parents[2] / "ng.conf.template").read_text()
+    assert "proxy_set_header Host $http_host;" in template
+    assert "proxy_set_header Host $host;" not in template
 
 
 # ── What a guest can make the renderer do ───────────────────────────────────
@@ -2382,3 +2391,56 @@ async def test_an_encoder_that_will_not_start_means_no_listening_along(monkeypat
     _listening_party()
     assert await party.listen() is None
     assert party.broadcaster is None
+
+
+# ── Libraries guests may use (#108) ──────────────────────────────────────────
+
+
+def test_the_host_picks_the_libraries_guests_may_use(client):
+    _start(client, library_folders=["2", "2"])
+    assert client.get("/party-host/status").json()["library_folders"] == ["2"]
+    body = {"max_pending_per_guest": 3, "skip_ratio": 0.5, "library_folders": []}
+    assert client.post("/party-host/settings", json=body).json()["library_folders"] == []
+
+
+def test_a_library_selection_that_is_no_library_id_is_refused(client):
+    _start(client)
+    body = {"max_pending_per_guest": 3, "skip_ratio": 0.5, "library_folders": ["x" * 65]}
+    assert client.post("/party-host/settings", json=body).status_code == 422
+
+
+def test_the_window_is_told_which_libraries_guests_may_search(client, guest_client, relay):
+    token = _start(client, library_folders=["2"])
+    _join(guest_client, token)
+    guest_client.get("/party/api/songs", params={"search": "harbor"})
+    guest_client.get("/party/api/albums/al-1")
+    guest_client.post("/party/api/wishes", json={"song_id": "s1"})
+    assert [payload["folders"] for _, payload in relay["queries"]] == [["2"], ["2"]]
+    assert relay["commands"][-1][1]["folders"] == ["2"]
+
+
+def test_with_every_library_open_the_window_is_told_so(client, guest_client, relay):
+    # An empty list rather than nothing: the window would otherwise apply the
+    # host's own choice of libraries to the guests.
+    token = _start(client)
+    _join(guest_client, token)
+    guest_client.get("/party/api/songs", params={"search": "harbor"})
+    assert relay["queries"][0][1]["folders"] == []
+
+
+def test_a_wish_from_another_library_is_refused_on_the_cast(casting_party, monkeypatch, client):
+    token, session = casting_party
+    body = {"max_pending_per_guest": 3, "skip_ratio": 0.5, "library_folders": ["2"]}
+    client.post("/party-host/settings", json=body)
+    (anna,) = _guests(token, ["Anna"])
+    asked = []
+
+    async def allowed(media, song_id, folders):
+        asked.append((song_id, folders))
+        return song_id == "mine"
+
+    monkeypatch.setattr(party_routes.party_library, "song_allowed", allowed)
+    assert _wish(anna, "elsewhere").status_code == 404
+    assert _wish(anna, "mine").status_code == 200
+    assert asked == [("elsewhere", ["2"]), ("mine", ["2"])]
+    assert _queue(session) == ["now", "mine", "h1", "h2"]

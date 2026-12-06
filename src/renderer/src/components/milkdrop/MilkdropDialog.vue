@@ -9,6 +9,7 @@
     :scrim="false"
     transition="slide-x-reverse-transition"
     class="milkdrop-menu-overlay"
+    :attach="overlayAttach"
     :style="{ '--milkdrop-menu-right': `${rightInset}px` }"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -88,6 +89,7 @@
 <script lang="ts">
 import { wheelStep } from '@/services/volumeWheel'
 import MilkdropPresetPicker from './MilkdropPresetPicker.vue'
+import { fullscreenOverlayMixin } from '@/components/now-playing/fullscreenOverlay'
 import {
   INTERVAL_STEPS,
   intervalStep,
@@ -98,6 +100,7 @@ import type { PropType } from 'vue'
 
 export default {
   name: 'MilkdropDialog',
+  mixins: [fullscreenOverlayMixin],
   components: { MilkdropPresetPicker },
   props: {
     modelValue: {

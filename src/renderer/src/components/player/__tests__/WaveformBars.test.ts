@@ -178,6 +178,22 @@ describe('WaveformBars', () => {
       expect(playhead()).toBeCloseTo(xAt(10), 5)
     })
 
+    it('moves once a length arrives after playback has started', async () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const playhead = trackPlayhead()
+      appAccent.value = DEFAULT_APP_ACCENT
+      const wrapper = mount(WaveformBars, {
+        props: { peaks: [0.5, 0.5], modelValue: 0, duration: 0, playing: true },
+      })
+
+      await wrapper.setProps({ duration: DURATION })
+      await wrapper.setProps({ modelValue: 10 })
+      // Past the glide to the new position, then the half second of lead.
+      vi.advanceTimersByTime(1000)
+
+      expect(playhead()).toBeCloseTo(xAt(10.5), 0)
+    })
+
     it('does not step back for an update just behind it, but does for a seek', async () => {
       vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
       const playhead = trackPlayhead()
@@ -190,8 +206,64 @@ describe('WaveformBars', () => {
       expect(playhead()).toBeGreaterThanOrEqual(ahead)
 
       await wrapper.setProps({ modelValue: 2 })
-      vi.advanceTimersByTime(20)
+      vi.advanceTimersByTime(700)
       expect(playhead()).toBeLessThan(xAt(3))
+    })
+
+    it('glides back to the start when the next track begins', async () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const playhead = trackPlayhead()
+      const wrapper = mountPlaying(DURATION, false)
+
+      await wrapper.setProps({ modelValue: 0 })
+      vi.advanceTimersByTime(300)
+      expect(playhead()).toBeGreaterThan(xAt(5))
+      expect(playhead()).toBeLessThan(xAt(25))
+
+      vi.advanceTimersByTime(400)
+      expect(playhead()).toBe(0)
+    })
+
+    it('jumps straight there for someone who asked for less motion', async () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      const playhead = trackPlayhead()
+      const wrapper = mountPlaying(DURATION, false)
+
+      await wrapper.setProps({ modelValue: 0 })
+
+      expect(playhead()).toBe(0)
+      vi.unstubAllGlobals()
+    })
+  })
+
+  describe('a new song', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    /** The tallest bar of the latest paint, in canvas pixels. */
+    function tallest(calls: BarCall[]): number {
+      return Math.max(...calls.slice(-BAR_COUNT).map((call) => call.h))
+    }
+    // 201px at 2px bars with 1px gaps.
+    const BAR_COUNT = 67
+
+    it("grows its bars out of the last song's instead of redrawing them", async () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const calls = stubCanvas()
+      const wrapper = mountBars([0.2, 0.2])
+      const low = tallest(calls)
+
+      await wrapper.setProps({ peaks: [1, 1] })
+      vi.advanceTimersByTime(300)
+      const between = tallest(calls)
+      vi.advanceTimersByTime(400)
+      const high = tallest(calls)
+
+      expect(between).toBeGreaterThan(low)
+      expect(between).toBeLessThan(high)
+      expect(high).toBeGreaterThan(low * 4)
     })
   })
 })

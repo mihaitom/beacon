@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { importAction, importOptions, type ImportOption } from '../playHistoryImport'
+import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
+import { importAction, importFailure, importOptions, type ImportOption } from '../playHistoryImport'
 
 const lastfm: ImportOption = { source: 'lastfm', username: 'a' }
 const listenbrainz: ImportOption = { source: 'listenbrainz', username: 'b' }
@@ -43,5 +44,27 @@ describe('importAction', () => {
   it('offers a finished one again, without starting it', () => {
     expect(importAction('done', [lastfm])).toBe('again')
     expect(importAction('done', [])).toBe('nothing')
+  })
+})
+
+describe('importFailure', () => {
+  it('says nothing unless an import has failed', () => {
+    expect(importFailure(null)).toBeNull()
+    expect(importFailure({ status: 'running', source: 'lastfm' })).toBeNull()
+  })
+
+  it('names what went wrong', () => {
+    const failed = (error: PlayHistoryImportStatus['error']) =>
+      importFailure({ status: 'failed', source: 'lastfm', error })?.key
+    expect(failed('pro_required')).toBe('lastfm.proRequired')
+    expect(failed('not_found')).toBe('stats.importNotFound')
+    expect(failed('not_an_export')).toBe('stats.exportWrong')
+    expect(failed('unavailable')).toBe('stats.importFailed')
+  })
+
+  it('names the source', () => {
+    expect(importFailure({ status: 'failed', source: 'listenbrainz' })?.params.source).toBe(
+      'ListenBrainz',
+    )
   })
 })

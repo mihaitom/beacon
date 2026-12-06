@@ -7,7 +7,8 @@ order: 5
 
 Four things decide whether audio is converted before it reaches an ear: what
 the source is, where it is going, what the listener asked for under Audio
-quality, and — when casting — what that particular device can decode. Nobody
+quality for this app's own player, and - when casting - what that
+particular device can decode, or the formats ticked for it. Nobody
 can play through every combination by hand, which is how a station arriving
 as AAC ended up leaving as MP3 for a listener who had asked for nothing at
 all (fixed 2026-09-06, see the tables below).
@@ -63,7 +64,6 @@ as playable in Chrome and not in Safari.
 | Situation                                                 | Result                            | Told as              |
 | --------------------------------------------------------- | --------------------------------- | -------------------- |
 | the probe could not say what the source is                | MP3 fallback                      | `probe_failed`       |
-| above the quality ceiling that was set                    | re-encoded to the chosen one      | `quality_limit`      |
 | the device does not list the source's codec               | MP3/AAC fallback                  | `codec_not_castable` |
 | source past the device's sample rate or bit depth         | resampled FLAC, or fallback       | `device_limit`       |
 | a speaker has an equalizer and the source would be copied | FLAC re-encoded as FLAC, else MP3 | `equalizer`          |
@@ -72,11 +72,19 @@ as playable in Chrome and not in Safari.
 | nothing recognised it                                     | MP3 fallback                      | `codec_unknown`      |
 | none of the above                                         | copied untouched                  | -                    |
 
-The chosen format is narrowed to what the device declares
-(`PLAYABLE_CODECS` per delivery class): Opus asks for AAC on anything but a
-Chromecast, and AAC asks for MP3 on AirPlay. The order of the fallback is
-efficiency, not preference — AAC first, then MP3 — and Opus is never
-_chosen_ for somebody who did not pick it.
+What the device plays is what it declares (`PLAYABLE_CODECS` per delivery
+class, and for DLNA what the renderer lists in GetProtocolInfo). There is no
+quality ceiling for casting: a speaker sits on the same network as Beacon,
+and a format it fails on is answered by ticking formats for it.
+
+Formats ticked per speaker (Settings > Casting, `DEVICE_FORMATS` in
+`core/state.py`) replace what the device says about itself, MP3 always
+among them. Only those are copied; whatever would otherwise land on the
+MP3 192 fallback (a codec not ticked, ReplayGain, an equalizer, an unknown
+codec) is converted to the best one ticked instead - FLAC, else AAC 256,
+else MP3 320 (`conversion_target()`, `convert_to` in
+`resolve_output_format()`). FLAC ticked also stands for the endless FLAC of
+a mix.
 
 ## C. A radio station
 
@@ -84,33 +92,35 @@ A station is relayed rather than transcoded per track, and the relay's own
 repertoire is MP3 and AAC only. Opus asks for AAC: a station is already
 lossy, and a second lossy pass into Opus gains nothing back.
 
-| Station arrives as                | Setting  | Result                             | Told as                  |
-| --------------------------------- | -------- | ---------------------------------- | ------------------------ |
-| MP3                               | any      | copied                             | -                        |
-| AAC                               | Original | copied, where the target takes AAC | -                        |
-| AAC                               | AAC      | copied                             | -                        |
-| AAC                               | MP3      | re-encoded to MP3                  | `relay_format_limit`     |
-| anything else                     | any      | re-encoded to AAC, else MP3        | `relay_format_limit`     |
-| above the ceiling                 | any      | re-encoded down to it              | `quality_limit`          |
-| the device refused the raw stream | any      | re-encoded                         | `device_rejected_stream` |
+The relay aims at a format. Cast, that is AAC where the speaker plays it (or
+has it ticked), else MP3. Played in this app, it is the format of the
+quality setting, and AAC on Original.
 
-"Original" aims at AAC wherever the target takes it. That reads oddly until
-you see that aiming at a format is what _stops_ a station already in it from
-being converted — before this, Original converted an AAC station to MP3.
-Picking MP3 by hand still forces MP3, which is the escape hatch for a device
-whose declared codecs turn out to be optimistic.
+| Station arrives as                | Aimed at | Result                      | Told as                  |
+| --------------------------------- | -------- | --------------------------- | ------------------------ |
+| MP3                               | any      | copied                      | -                        |
+| AAC                               | AAC      | copied                      | -                        |
+| AAC                               | MP3      | re-encoded to MP3           | `relay_format_limit`     |
+| anything else                     | any      | re-encoded to AAC, else MP3 | `relay_format_limit`     |
+| above this app's quality limit    | any      | re-encoded down to it       | `quality_limit`          |
+| the device refused the raw stream | any      | re-encoded                  | `device_rejected_stream` |
+
+Aiming at AAC without being asked reads oddly until you see that aiming at a
+format is what _stops_ a station already in it from being converted - before
+this, Original converted an AAC station to MP3. A speaker that turns out to
+be silent on AAC gets MP3 by ticking only MP3 for it.
 
 ## D. With transitions on (gapless or crossfade)
 
 Songs are mixed into one stream (`core/mix_engine.py`), so nothing is ever
 copied: every row is a conversion, told as `transitions`.
 
-| Path        | Setting  | Result                                                                                  |
-| ----------- | -------- | --------------------------------------------------------------------------------------- |
-| cast        | a limit  | the limit's format and bitrate, narrowed to what the device plays                       |
-| cast        | Original | FLAC where the device class takes an endless FLAC stream, else AAC 256, else MP3 320    |
-| this device | Original | FLAC (the lossless re-wrap target, or its lossy stand-in where the browser has no FLAC) |
-| this device | a format | that format at that bitrate                                                             |
+| Path        | Setting     | Result                                                                                  |
+| ----------- | ----------- | --------------------------------------------------------------------------------------- |
+| cast        | automatic   | FLAC where the device class takes an endless FLAC stream, else AAC 256, else MP3 320    |
+| cast        | per speaker | FLAC where ticked for that speaker, else AAC 256 where ticked, else MP3 320             |
+| this device | Original    | FLAC (the lossless re-wrap target, or its lossy stand-in where the browser has no FLAC) |
+| this device | a format    | that format at that bitrate                                                             |
 
 Decided in `resolve_mix_format()` (`core/streamer.py`) for casts and
 `mixQuality()` (`services/streamQuality.ts`) locally. A device class

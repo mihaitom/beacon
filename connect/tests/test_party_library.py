@@ -127,3 +127,71 @@ async def test_a_song_is_looked_up_by_id(monkeypatch):
     )
     song = await party_library.get_song(media, "z")
     assert (song["id"], song["title"], song["artist"]) == ("z", "T", "A")
+
+
+# ── Libraries guests may use (#108) ──────────────────────────────────────────
+
+
+@pytest.fixture
+def two_libraries(monkeypatch):
+    """Album al-1 is in library 1, al-2 in library 2; song s1 is on al-1."""
+    party_library.forget_allowed()
+    media = SubsonicClient("http://navidrome:4533", user="u", password="p")
+    asked = []
+    albums = {"1": [{"id": "al-1"}], "2": [{"id": "al-2"}]}
+
+    def fake_get(endpoint, **params):
+        asked.append((endpoint, params))
+        if endpoint == "getAlbumList2.view":
+            folders = params.get("musicFolderId") or ["1", "2"]
+            every = [a for f in folders for a in albums[f]]
+            offset, size = int(params["offset"]), int(params["size"])
+            return {"albumList2": {"album": every[offset : offset + size]}}
+        if endpoint == "getSong.view":
+            return {"song": {"id": params["id"], "albumId": "al-1"}}
+        if endpoint == "getAlbum.view":
+            return {"album": {"id": params["id"], "name": "Low Water", "song": []}}
+        return SEARCH_RESULT
+
+    monkeypatch.setattr(media, "_get", fake_get)
+    yield media, asked
+    party_library.forget_allowed()
+
+
+async def test_guests_search_only_the_allowed_libraries(two_libraries):
+    media, asked = two_libraries
+    await party_library.search_songs(media, "harbor", 0, 10, ["2", "3"])
+    await party_library.search_albums(media, "harbor", 0, 10, [])
+    assert asked[0][1]["musicFolderId"] == ["2", "3"]
+    assert "musicFolderId" not in asked[1][1]
+
+
+async def test_an_album_outside_the_allowed_libraries_is_not_there(two_libraries):
+    media, _ = two_libraries
+    assert (await party_library.get_album(media, "al-1", ["2"]))["album"] is None
+    assert (await party_library.get_album(media, "al-2", ["2"]))["album"] is not None
+    assert (await party_library.get_album(media, "al-1", []))["album"] is not None
+
+
+async def test_a_song_may_be_wished_for_only_from_an_allowed_library(two_libraries):
+    media, asked = two_libraries
+    assert await party_library.song_allowed(media, "s1", []) is True
+    assert asked == []  # every library open: nothing to look up
+    assert await party_library.song_allowed(media, "s1", ["2"]) is False
+    assert await party_library.song_allowed(media, "s1", ["1"]) is True
+
+
+async def test_the_allowed_albums_are_asked_for_once_until_forgotten(two_libraries):
+    media, asked = two_libraries
+    await party_library.allowed_albums(media, ["2"])
+    await party_library.allowed_albums(media, ["2"])
+    assert sum(1 for endpoint, _ in asked if endpoint == "getAlbumList2.view") == 1
+    party_library.forget_allowed()
+    await party_library.allowed_albums(media, ["2"])
+    assert sum(1 for endpoint, _ in asked if endpoint == "getAlbumList2.view") == 2
+
+
+async def test_the_allowed_albums_are_read_page_by_page(two_libraries, monkeypatch):
+    media, _ = two_libraries
+    monkeypatch.setattr(party_library, "_ALBUM_PAGE", 1)
+    assert await party_library.allowed_albums(media, ["1", "2"]) == {"al-1", "al-2"}

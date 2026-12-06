@@ -54,6 +54,7 @@ describe('checkForUpdate', () => {
       available: true,
       latestVersion: '1.15.0',
       releaseUrl: 'https://example.com/v1.15.0',
+      tag: 'v1.15.0',
     })
   })
 
@@ -92,5 +93,20 @@ describe('checkForUpdate', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
 
     expect((await checkForUpdate('1.15.0-dev.1')).available).toBe(false)
+  })
+
+  it('keeps a development build on the release channel to releases', async () => {
+    const fetchMock = serve(release('v1.14.0'))
+
+    const result = await checkForUpdate('1.15.0-dev.3', 'release')
+
+    expect(fetchMock.mock.calls[0]![0]).toMatch(/\/releases\/latest$/)
+    expect(result.available).toBe(false)
+  })
+
+  it('tells a release build on the dev channel of development builds', async () => {
+    serve([release('v1.15.0-dev.1'), release('v1.14.0')])
+
+    expect((await checkForUpdate('1.14.0', 'dev')).tag).toBe('v1.15.0-dev.1')
   })
 })

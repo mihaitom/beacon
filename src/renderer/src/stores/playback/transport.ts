@@ -4,6 +4,7 @@ import { prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
@@ -251,9 +252,9 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           startPosition,
           gain: this.replayGainMultiplier,
           replayGainMode: this.replayGainMode,
-          ...this.castQualityPayload,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
+          deviceFormats: useDeviceFormatsStore().castPayload,
           fullQueue,
           queueIndex,
           originalQueue,

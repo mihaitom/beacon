@@ -214,15 +214,6 @@ class AppState:
         # (play_generation, target, position, moved since) - see
         # core/cast_position.py's _position_frozen().
         self.first_device_reading: tuple[int, str, float, bool] | None = None
-        # The listener's standing quality ceiling for this cast, as last set
-        # by a /play (see routes/playback.py's PlayRequest). Held on the
-        # session rather than only per request because auto-advance
-        # (routes/stream.py) resolves the *next* track's format with no
-        # request of its own to read it from, and because a second client
-        # controlling the same cast should not silently re-cap it to its own
-        # setting mid-queue. Both None means no ceiling.
-        self.max_lossy_format: str | None = None
-        self.max_lossy_bitrate_kbps: int | None = None
         # The app's ReplayGain setting ("off"/"song"/"album"), set by /play
         # and /queue, for the gain of every song connect starts by itself
         # (core/replay_gain.py).
@@ -296,6 +287,10 @@ class AppState:
         # device_volumes below - see core/equalizer.py. Set by /play and
         # /equalizers; a speaker missing here plays without one.
         self.equalizers: dict[str, list[dict[str, float]]] = {}
+        # The formats the listener ticked per speaker, keyed the same way -
+        # see DEVICE_FORMATS. Set by /play and /device-formats; a speaker
+        # missing here gets what it says it plays.
+        self.device_formats: dict[str, list[str]] = {}
         # Last-known (volume, muted) per claimed device, keyed like
         # core/claims.py's own "type:name" — pushed by routes/upnp.py's
         # RenderingControl NOTIFY handler (Sonos only for now) and by
@@ -678,21 +673,88 @@ def audio_capability_limits(
     )
 
 
-def plays_continuous_flac(delivery: BaseDelivery | DeliveryManager | None) -> bool:
-    """Whether every active delivery takes an endless FLAC stream - see
-    BaseDelivery.CONTINUOUS_FLAC_OK. False with nothing active: a mix with
-    no device to judge goes out in a format everything plays."""
+# The formats the listener ticked for one device (Settings > Casting), keyed
+# "type:name" like SessionState.equalizers. A device's own answer is not
+# always true - a DLNA receiver can list AAC and play it as silence (#115) -
+# and nothing a device reports says whether sound comes out, so the listener
+# decides. A ticked list replaces the device's own for everything sent to
+# it: only those formats pass untouched, the rest is converted to the best
+# of them (conversion_target()), and FLAC also vouches for the endless FLAC
+# of a mix. MP3 is always in: every fallback in connect lands on it.
+DEVICE_FORMATS = ("flac", "aac", "mp3", "vorbis", "opus")
+# What anything else is converted to, best first, with its bitrate. Vorbis
+# and Opus are passed through where ticked but never encoded to: FLAC keeps
+# everything, and AAC and MP3 play wider.
+_CONVERSION_ORDER: tuple[tuple[str, int | None], ...] = (
+    ("flac", None),
+    ("aac", 256),
+    ("mp3", 320),
+)
+
+
+def device_key(delivery: BaseDelivery) -> str:
+    """A delivery's "type:name", the key of every per-speaker setting."""
+    return f"{type(delivery).__name__.replace('Delivery', '').lower()}:{delivery.target}"
+
+
+def _deliveries(delivery: BaseDelivery | DeliveryManager | None) -> list[BaseDelivery]:
     if isinstance(delivery, DeliveryManager):
-        deliveries = delivery.deliveries
-    elif delivery is not None:
-        deliveries = [delivery]
-    else:
-        return False
-    return bool(deliveries) and all(d.CONTINUOUS_FLAC_OK for d in deliveries)
+        return list(delivery.deliveries)
+    return [delivery] if delivery is not None else []
+
+
+def device_formats(
+    delivery: BaseDelivery, formats: dict[str, list[str]] | None
+) -> frozenset[str] | None:
+    """The formats ticked for this device, or None for its own answer. Only
+    what its class can play at all counts (no AAC on AirPlay), and MP3 always."""
+    ticked = (formats or {}).get(device_key(delivery))
+    if not ticked:
+        return None
+    return (frozenset(ticked) & frozenset(type(delivery).PLAYABLE_CODECS)) | {"mp3"}
+
+
+def _codecs_of(delivery: BaseDelivery, formats: dict[str, list[str]] | None) -> frozenset[str]:
+    # The ticked list over the instance's own: delivery/dlna.py narrows the
+    # instance to what the renderer lists, which is the answer a tick replaces.
+    ticked = device_formats(delivery, formats)
+    return frozenset(delivery.PLAYABLE_CODECS) if ticked is None else ticked
+
+
+def plays_continuous_flac(
+    delivery: BaseDelivery | DeliveryManager | None, formats: dict[str, list[str]] | None = None
+) -> bool:
+    """Whether every active delivery takes an endless FLAC stream - see
+    BaseDelivery.CONTINUOUS_FLAC_OK, or FLAC ticked for it. False with
+    nothing active: a mix with no device to judge goes out in a format
+    everything plays."""
+    deliveries = _deliveries(delivery)
+
+    def takes_it(d: BaseDelivery) -> bool:
+        ticked = device_formats(d, formats)
+        return d.CONTINUOUS_FLAC_OK if ticked is None else "flac" in ticked
+
+    return bool(deliveries) and all(takes_it(d) for d in deliveries)
+
+
+def conversion_target(
+    delivery: BaseDelivery | DeliveryManager | None,
+    formats: dict[str, list[str]] | None,
+) -> tuple[str, int | None] | None:
+    """What a source the devices may not get as it is is converted to, for
+    resolve_output_format()'s `convert_to`: the best format every device
+    has ticked. None - the MP3 192 fallback as before - unless one of them
+    has a ticked list."""
+    deliveries = _deliveries(delivery)
+    if not any(device_formats(d, formats) for d in deliveries):
+        return None
+    codecs = frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))
+    return next((c for c in _CONVERSION_ORDER if c[0] in codecs), ("mp3", 320))
 
 
 def playable_codecs(
     delivery: BaseDelivery | DeliveryManager | None,
+    formats: dict[str, list[str]] | None = None,
 ) -> frozenset[str] | None:
     """The codecs every currently active delivery can play, for
     core/streamer.py's resolve_output_format().
@@ -706,19 +768,16 @@ def playable_codecs(
     None means there is nothing to judge against (no delivery active at
     all), and resolve_output_format() then behaves exactly as it did before
     this existed. An *empty* set is a different answer and never occurs:
-    every delivery declares at least mp3 (see BaseDelivery.PLAYABLE_CODECS).
-    """
-    deliveries: list[BaseDelivery]
-    if isinstance(delivery, DeliveryManager):
-        deliveries = delivery.deliveries
-    elif delivery is not None:
-        deliveries = [delivery]
-    else:
-        return None
+    every delivery declares at least mp3 (see BaseDelivery.PLAYABLE_CODECS),
+    and a ticked list always has it.
 
+    `formats` is what the listener ticked per device (DEVICE_FORMATS above),
+    which replaces what that device says about itself.
+    """
+    deliveries = _deliveries(delivery)
     if not deliveries:
         return None
-    return frozenset.intersection(*(frozenset(d.PLAYABLE_CODECS) for d in deliveries))
+    return frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))
 
 
 def list_target_pairs(

@@ -589,3 +589,69 @@ def test_playable_codecs_empty_manager_is_the_same_as_no_delivery():
     from delivery import DeliveryManager
 
     assert playable_codecs(DeliveryManager.from_deliveries([])) is None
+
+
+# ── Formats ticked per device ─────────────────────────────────────────────────
+
+
+def test_ticked_formats_replace_what_the_device_says_it_plays():
+    """#115: a DLNA receiver that lists AAC and plays it as silence. What the
+    listener ticked wins over the renderer's own list, and MP3 is always in."""
+    from delivery import DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    assert "aac" in playable_codecs(receiver)
+    ticked = {"dlna:Receiver": ["flac"]}
+    assert playable_codecs(receiver, ticked) == frozenset({"flac", "mp3"})
+
+
+def test_flac_ticked_brings_back_what_the_device_narrowed_itself_to():
+    from delivery import DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    receiver.PLAYABLE_CODECS = frozenset({"mp3"})  # what its list said
+    assert "flac" in playable_codecs(receiver, {"dlna:Receiver": ["flac", "mp3"]})
+
+
+def test_a_format_the_device_class_cannot_play_is_not_ticked_in():
+    from delivery import AirPlayDelivery
+
+    homepod = AirPlayDelivery("HomePod")
+    assert playable_codecs(homepod, {"airplay:HomePod": ["aac", "mp3"]}) == frozenset({"mp3"})
+
+
+def test_ticked_formats_concern_only_their_own_device():
+    from delivery import DlnaDelivery
+
+    assert "aac" in playable_codecs(DlnaDelivery("Other"), {"dlna:Receiver": ["mp3"]})
+
+
+def test_flac_ticked_vouches_for_the_endless_flac_of_a_mix():
+    from core.state import plays_continuous_flac
+    from delivery import DlnaDelivery, SonosDelivery
+
+    assert not plays_continuous_flac(DlnaDelivery("Receiver"))
+    assert plays_continuous_flac(DlnaDelivery("Receiver"), {"dlna:Receiver": ["flac", "mp3"]})
+    # And a list without it takes it away from a class that has it.
+    assert not plays_continuous_flac(SonosDelivery("Kitchen"), {"sonos:Kitchen": ["aac", "mp3"]})
+
+
+def test_the_rest_is_converted_to_the_best_ticked_format():
+    from core.state import conversion_target
+    from delivery import DeliveryManager, DlnaDelivery
+
+    receiver = DlnaDelivery("Receiver")
+    assert conversion_target(receiver, {}) is None
+    assert conversion_target(receiver, {"dlna:Receiver": ["flac", "mp3"]}) == ("flac", None)
+    assert conversion_target(receiver, {"dlna:Receiver": ["flac", "aac", "mp3"]}) == (
+        "flac",
+        None,
+    )
+    assert conversion_target(receiver, {"dlna:Receiver": ["aac", "mp3"]}) == ("aac", 256)
+    assert conversion_target(receiver, {"dlna:Receiver": ["vorbis", "mp3"]}) == ("mp3", 320)
+    # Two devices sharing one stream: the best both have.
+    both = DeliveryManager.from_deliveries([DlnaDelivery("A"), DlnaDelivery("B")])
+    assert conversion_target(both, {"dlna:A": ["flac", "mp3"], "dlna:B": ["aac", "mp3"]}) == (
+        "mp3",
+        320,
+    )

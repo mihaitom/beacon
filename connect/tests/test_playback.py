@@ -120,6 +120,7 @@ def test_status_reports_stream_info_for_a_resampled_dispatch_as_transcoding(
         source_bit_depth=24,
         target_sample_rate=48000,
         transcode_reason="device_limit",
+        other_reasons=("replay_gain",),
     )
     body = client.get("/status").json()
     info = body["stream_info"]
@@ -129,6 +130,7 @@ def test_status_reports_stream_info_for_a_resampled_dispatch_as_transcoding(
     assert info["target_sample_rate"] == 48000
     assert info["target_bit_depth"] is None
     assert info["transcode_reason"] == "device_limit"
+    assert info["transcode_reasons"] == ["device_limit", "replay_gain"]
 
 
 # ── /play ─────────────────────────────────────────────────────────────────────

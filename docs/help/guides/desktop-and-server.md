@@ -19,7 +19,7 @@ the computer and sent when it can be reached again.
   concerned: the desktop app sends its plays and reads the server's, including
   the charts when a time window is picked.
 - **Settings that belong to you:** language, equalizer presets and each
-  speaker's equalizer, gapless and crossfade, table columns, lyrics providers,
+  speaker's equalizer and format, gapless and crossfade, table columns, lyrics providers,
   your Last.fm and ListenBrainz names and the like.
 - **Your own themes,** though which theme is on stays with each device.
 - **Lyrics timing you corrected,** song by song.

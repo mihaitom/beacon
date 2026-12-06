@@ -6,6 +6,7 @@ import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
+import { useDeviceFormatsStore } from '../deviceFormats'
 import { EQ_PRESETS, toBands } from '@/services/equalizer'
 import { getAudioEngine } from '@/services/audioEngine'
 import * as connectPlayback from '@/services/connect/playback'
@@ -349,6 +350,21 @@ describe('playback transport', () => {
             'sonos:Kitchen': toBands({ enabled: true, gains: [...EQ_PRESETS.treble] }),
           },
         }),
+      )
+    })
+
+    it('starts a song with the format picked for each speaker', async () => {
+      const playback = usePlaybackStore()
+      stubLibraryClient()
+      castTo()
+      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, ['mp3'])
+      playback.setQueue([makeSong('a')], 0)
+
+      await playback.startCurrent()
+
+      expect(connectPlayback.play).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': ['mp3'] } }),
       )
     })
 
@@ -820,6 +836,25 @@ describe('playback transport', () => {
     // client in this shared session having switched - so it switches back.
     // Each flip also resets the now-playing tag and the title log, which is
     // what made a station look like it never reported anything.
+    it('casts a station with the format picked for each speaker', async () => {
+      const playback = usePlaybackStore()
+      castTo()
+      useDeviceFormatsStore().set({ type: 'sonos', name: 'Living Room' }, ['mp3'])
+
+      await playback.playRadioStation({
+        id: 'r1',
+        name: 'Chill FM',
+        streamUrl: 'https://stream.example/chill',
+        homePageUrl: null,
+      })
+
+      expect(connectPlayback.playUrl).toHaveBeenCalledWith(
+        expect.any(String),
+        'Chill FM',
+        expect.objectContaining({ deviceFormats: { 'sonos:Living Room': ['mp3'] } }),
+      )
+    })
+
     it('ignores a status tick still naming the previous station while its own dispatch is in flight', async () => {
       const playback = usePlaybackStore()
       castTo()
@@ -1113,28 +1148,6 @@ describe('playback transport', () => {
       expect(engine.playLive).toHaveBeenCalledWith(
         expect.not.stringContaining('max_bitrate_kbps'),
         { holdsConnection: true },
-      )
-    })
-
-    it('casts a station under the same quality ceiling as a song', async () => {
-      // The setting only ever reached /play; a station went out at
-      // whatever the source was, and the stream-info panel said so by
-      // showing nothing.
-      const playback = usePlaybackStore()
-      castTo()
-      playback.setCastQuality('mp3', 96)
-
-      await playback.playRadioStation({
-        id: 'r1',
-        name: 'Chill FM',
-        streamUrl: 'https://stream.example/chill',
-        homePageUrl: null,
-      })
-
-      expect(connectPlayback.playUrl).toHaveBeenCalledWith(
-        'https://stream.example/chill',
-        'Chill FM',
-        expect.objectContaining({ max_lossy_format: 'mp3', max_lossy_bitrate_kbps: 96 }),
       )
     })
 

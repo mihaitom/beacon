@@ -10,10 +10,13 @@ name: Publish dev build (Manual)
 #
 # The version is worked out by scripts/dev-version.sh from the commits since
 # the last release. Once the image is pushed, the version is tagged on the
-# built commit and published as a GitHub pre-release carrying the
-# changelog's [Unreleased] section - which is what a running dev build
-# checks for newer builds (services/updateCheck.ts). The desktop builds
-# attach their files to that pre-release. GitHub's "latest" release never is
+# built commit and a GitHub pre-release carrying the changelog's
+# [Unreleased] section is drafted on it. The desktop builds attach their
+# files to that draft, and only then is it published - releases are
+# immutable, so nothing can be added once it is out. The published
+# pre-release is what a running dev build checks for newer builds
+# (services/updateCheck.ts). If a build fails, the draft stays a draft:
+# re-running the failed jobs finishes it. GitHub's "latest" release never is
 # a pre-release, so release builds hear nothing of these. Publishing a
 # release deletes the ones it makes obsolete (prune-dev-releases.yml).
 #
@@ -110,7 +113,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: ${{ needs.version.outputs.sha }}
-            - name: Publish the pre-release
+            - name: Draft the pre-release
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   VERSION: ${{ needs.version.outputs.version }}
@@ -122,14 +125,22 @@ jobs:
                       echo "\`docker pull ghcr.io/${{ github.repository }}:$VERSION\` (also \`:dev\` until the next one)"
                       if [ "${{ inputs.desktop }}" != none ]; then
                           echo
-                          echo "The desktop app is attached below for $( [ "${{ inputs.desktop }}" = macos ] && echo macOS || echo every platform ); it may take a while after this release appears."
+                          echo "The desktop app is attached below for $( [ "${{ inputs.desktop }}" = macos ] && echo macOS || echo every platform )."
                       fi
                       echo
                       awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
                   } > notes.md
-                  gh release create "v$VERSION" --repo "${{ github.repository }}" \
-                      --target "$SHA" --title "$VERSION" --notes-file notes.md \
-                      --prerelease --latest=false
+                  # The tag first: a draft has none of its own, and
+                  # dev-version.sh counts on from the tags - a draft left
+                  # behind by a failed run must still use up its number.
+                  # Skipped when it exists, so a re-run gets past it.
+                  gh api "repos/${{ github.repository }}/git/refs/tags/v$VERSION" > /dev/null 2>&1 \
+                      || gh api "repos/${{ github.repository }}/git/refs" \
+                          -f ref="refs/tags/v$VERSION" -f sha="$SHA" > /dev/null
+                  gh release view "v$VERSION" --repo "${{ github.repository }}" > /dev/null 2>&1 \
+                      || gh release create "v$VERSION" --repo "${{ github.repository }}" \
+                          --verify-tag --title "$VERSION" --notes-file notes.md \
+                          --prerelease --latest=false --draft
 
     publish-desktop-dev:
         needs: [version, pre-release]
@@ -141,3 +152,21 @@ jobs:
             matrix: ${{ needs.version.outputs.desktop }}
             ref: ${{ needs.version.outputs.sha }}
             version: ${{ needs.version.outputs.version }}
+
+    # Last, once everything is attached: a published release is immutable.
+    # Runs when the desktop builds were skipped, not when one failed.
+    publish-pre-release:
+        needs: [version, pre-release, publish-desktop-dev]
+        if: >-
+            !cancelled() && needs.pre-release.result == 'success' &&
+            contains(fromJSON('["success", "skipped"]'), needs.publish-desktop-dev.result)
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Publish the pre-release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh release edit "v${{ needs.version.outputs.version }}" \
+                      --repo "${{ github.repository }}" --draft=false

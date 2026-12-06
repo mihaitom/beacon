@@ -117,7 +117,7 @@ describe('playback with transitions', () => {
       }
       expect(options.songs.map((s) => s.id)).toEqual(['b', 'c'])
       expect(options.autoplay).toBe(true)
-      expect(playback.activeLocalStream?.reason).toBe('transitions')
+      expect(playback.activeLocalStream?.reasons).toEqual(['transitions'])
       expect(playback.isPlaying).toBe(true)
     })
 

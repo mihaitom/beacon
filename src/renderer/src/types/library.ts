@@ -90,6 +90,12 @@ export interface Album {
   created?: string | null
 }
 
+/** One of the server's music libraries (a Subsonic "music folder"). */
+export interface MusicFolder {
+  id: string
+  name: string
+}
+
 export interface Artist {
   id: string
   name: string

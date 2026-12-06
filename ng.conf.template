@@ -100,7 +100,7 @@ server {
   # directly (unprefixed), same as Electron's direct connection would hit.
   location /rest/ {
     proxy_pass http://127.0.0.1:${PORT}/rest/;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
@@ -110,7 +110,7 @@ server {
 
   location /auth/ {
     proxy_pass http://127.0.0.1:${PORT}/auth/;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
@@ -119,15 +119,17 @@ server {
   # Party mode's guest page and API (connect/routes/party.py). Its own
   # prefix so a reverse proxy can let exactly this past its login, and the
   # one location here that never injects X-Connect-Token: everything under
-  # it authenticates with the guest's own cookie instead.
+  # it authenticates with the guest's own cookie instead. Host is
+  # $http_host, not $host, throughout: $host drops the port, and connect
+  # compares a guest's Origin (which keeps it) with Host.
   location = /party {
     proxy_pass http://127.0.0.1:${PORT}/party;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
   }
 
   location /party/ {
     proxy_pass http://127.0.0.1:${PORT}/party/;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $party_forwarded_proto;
@@ -144,7 +146,7 @@ server {
   # injected token, the request stands on the device key it brought.
   location /device-link/ {
     proxy_pass http://127.0.0.1:${PORT}/device-link/;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "";
@@ -158,7 +160,7 @@ server {
   # twin above: same body limit, same standing as the rest of /device-link/.
   location = /device-link/import/listenbrainz-export {
     proxy_pass http://127.0.0.1:${PORT}/device-link/import/listenbrainz-export;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "";
@@ -173,7 +175,7 @@ server {
   # past its login: the page's requests carry no login cookie.
   location /external-ui/ {
     proxy_pass http://127.0.0.1:${PORT}/external-ui/;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "";

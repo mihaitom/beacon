@@ -11,8 +11,8 @@ import pytest
 from core import api_keys, lastfm
 
 
-def _response(payload: dict) -> httpx.Response:
-    return httpx.Response(200, json=payload, request=httpx.Request("GET", lastfm._BASE_URL))
+def _response(payload: dict, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, json=payload, request=httpx.Request("GET", lastfm._BASE_URL))
 
 
 @pytest.fixture(autouse=True)
@@ -35,8 +35,17 @@ def no_key(monkeypatch):
     api_keys._cache.clear()
 
 
-def _patch_get(payload: dict):
-    return patch.object(lastfm._client, "get", AsyncMock(return_value=_response(payload)))
+def _patch_get(payload: dict, status: int = 200):
+    return patch.object(lastfm._client, "get", AsyncMock(return_value=_response(payload, status)))
+
+
+# What Last.fm has answered since 1 December 2026 for any non-scrobble method
+# on a key whose owner has no Pro subscription - measured, HTTP 403.
+_PRO_REQUIRED = {
+    "error": 33,
+    "message": "Pro Required - The owner of this API key must have an active Pro "
+    "subscription to call this method",
+}
 
 
 # ── is_configured ────────────────────────────────────────────────────────────
@@ -283,6 +292,46 @@ async def test_a_suspended_key_names_the_installation_not_the_user():
 
 
 @pytest.mark.asyncio
+async def test_pro_required_on_a_403_is_recognised_from_the_body():
+    """The error number arrives with a 403, not a 200, so the body has to be
+    read before the status decides anything."""
+    with _patch_get(_PRO_REQUIRED, status=403):
+        with pytest.raises(lastfm.LastfmError) as excinfo:
+            await lastfm.get_global_top_tracks(10)
+
+    assert excinfo.value.pro_required is True
+    assert excinfo.value.not_found is False
+
+
+@pytest.mark.asyncio
+async def test_an_http_error_without_a_body_is_still_an_error():
+    garbage = httpx.Response(500, content=b"<html>", request=httpx.Request("GET", lastfm._BASE_URL))
+    with patch.object(lastfm._client, "get", AsyncMock(return_value=garbage)):
+        with pytest.raises(lastfm.LastfmError) as excinfo:
+            await lastfm.get_global_top_tracks(10)
+
+    assert excinfo.value.pro_required is False
+
+
+@pytest.mark.asyncio
+async def test_a_transport_error_never_carries_the_key(caplog):
+    """httpx names the request URL in its exception text, and that URL
+    carries the API key - neither the message nor the log may repeat it."""
+    failing = AsyncMock(
+        side_effect=httpx.ConnectError(f"no route to host for {lastfm._BASE_URL}?api_key=test-key")
+    )
+    with (
+        patch.object(lastfm._client, "get", failing),
+        caplog.at_level(logging.WARNING, logger="connect.lastfm"),
+    ):
+        with pytest.raises(lastfm.LastfmError) as excinfo:
+            await lastfm.get_global_top_tracks(10)
+
+    assert "test-key" not in str(excinfo.value)
+    assert "test-key" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_a_transport_error_becomes_a_lastfm_error():
     failing = AsyncMock(side_effect=httpx.ConnectError("no route to host"))
     with patch.object(lastfm._client, "get", failing):
@@ -359,6 +408,13 @@ def test_an_upstream_failure_becomes_a_502(client):
     with _patch_get({"error": 8, "message": "Operation failed"}):
         resp = client.get("/lastfm/songs", params={"op": "charts"})
     assert resp.status_code == 502
+
+
+def test_pro_required_becomes_a_403_with_a_code(client):
+    with _patch_get(_PRO_REQUIRED, status=403):
+        resp = client.get("/lastfm/songs", params={"op": "charts"})
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "lastfm_pro_required"
 
 
 def test_a_successful_query_returns_the_track_list(client):

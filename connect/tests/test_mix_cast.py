@@ -21,8 +21,8 @@ from core.cast_position import finish_orphaned_track, resync_position_once
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
 from core.session import build_status_dict, compute_position
-from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, resolve_mix_format
-from delivery import ChromecastDelivery
+from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, OutputFormat, resolve_mix_format
+from delivery import ChromecastDelivery, DlnaDelivery
 from media import Track
 from media.base import ReplayGain
 from routes import mix_cast
@@ -532,24 +532,38 @@ async def test_a_song_past_the_hints_gets_its_own_replay_gain(default_session):
 
 
 @pytest.mark.parametrize(
-    ("codecs", "ceiling", "flac_ok", "content_type"),
+    ("codecs", "flac_ok", "content_type"),
     [
-        (frozenset({"mp3", "aac", "flac"}), None, False, "audio/aac"),
-        (frozenset({"mp3", "flac"}), None, False, "audio/mpeg"),
-        (frozenset({"mp3", "aac", "flac"}), None, True, "audio/flac"),
-        (frozenset({"mp3", "aac"}), None, True, "audio/aac"),
-        (frozenset({"mp3", "aac", "flac"}), ("mp3", 128), True, "audio/mpeg"),
-        (frozenset({"mp3", "aac", "flac", "opus"}), ("opus", 96), True, "audio/ogg"),
+        (frozenset({"mp3", "aac", "flac"}), False, "audio/aac"),
+        (frozenset({"mp3", "flac"}), False, "audio/mpeg"),
+        (frozenset({"mp3", "aac", "flac"}), True, "audio/flac"),
+        (frozenset({"mp3", "aac"}), True, "audio/aac"),
     ],
 )
-def test_the_mix_goes_out_in_what_the_device_plays(codecs, ceiling, flac_ok, content_type):
-    fmt = resolve_mix_format(None, codecs, *(ceiling or (None, None)), continuous_flac=flac_ok)
+def test_the_mix_goes_out_in_what_the_device_plays(codecs, flac_ok, content_type):
+    fmt = resolve_mix_format(None, codecs, continuous_flac=flac_ok)
     assert fmt.content_type == content_type
     assert fmt.transcode_reason == REASON_TRANSITIONS
 
 
+def test_the_mix_still_says_why_the_song_would_be_converted_anyway():
+    # An MP3 song on a speaker ticked for AAC only: switching transitions
+    # off would not stop the conversion, and the panel has to show that.
+    song = OutputFormat(transcode_reason="codec_not_castable", other_reasons=("replay_gain",))
+    fmt = resolve_mix_format(song, frozenset({"aac"}), continuous_flac=False)
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "codec_not_castable", "replay_gain"]
+
+
+def test_a_mix_resolved_from_the_running_mix_names_transitions_once():
+    running = resolve_mix_format(
+        OutputFormat(transcode_reason="equalizer"), frozenset({"aac"}), continuous_flac=False
+    )
+    fmt = resolve_mix_format(running, frozenset({"aac"}), continuous_flac=False)
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "equalizer"]
+
+
 def test_an_endless_mp3_carries_no_length_header():
-    fmt = resolve_mix_format(None, frozenset({"mp3"}), None, None, continuous_flac=False)
+    fmt = resolve_mix_format(None, frozenset({"mp3"}), continuous_flac=False)
     assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-write_xing") + 1] == "0"
 
 
@@ -588,6 +602,108 @@ async def test_a_device_joining_a_mix_narrows_the_encode_for_the_whole_set(defau
     assert st.current_output_format.transcode_reason == REASON_TRANSITIONS
 
 
+def _renderer_without_adts(self):
+    """What DlnaDelivery.prepare() leaves behind for a renderer whose
+    GetProtocolInfo lists MP3 but no ADTS (#115)."""
+    self.PLAYABLE_CODECS = frozenset({"mp3"})
+
+
+def test_a_mix_is_encoded_for_what_the_renderer_lists(client, default_session, media):
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_without_adts)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()) as play,
+    ):
+        _play(client, target_type="dlna", target_name="Receiver")
+    assert play.await_args.args[0].endswith(".mp3")
+    assert default_session.state.current_output_format.content_type == "audio/mpeg"
+
+
+def test_a_renderer_joining_a_mix_is_asked_what_it_plays(client, default_session, media):
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()):
+        _play(client)
+    assert default_session.state.current_output_format.content_type == "audio/aac"
+    with (
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_without_adts)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+    ):
+        client.post("/join", json={"target_type": "dlna", "target_name": "Receiver"})
+    assert default_session.state.current_output_format.content_type == "audio/mpeg"
+
+
+def _renderer_listing_everything(self):
+    """#115's receiver: its GetProtocolInfo names AAC among everything else."""
+    self.PLAYABLE_CODECS = DlnaDelivery.PLAYABLE_CODECS
+
+
+@pytest.mark.parametrize(
+    ("ticked", "extension"),
+    [(["mp3"], ".mp3"), (["aac", "mp3"], ".aac"), (["flac", "mp3"], ".flac")],
+)
+def test_a_mix_is_encoded_in_the_best_format_ticked_for_the_device(
+    client, default_session, media, ticked, extension
+):
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()) as play,
+    ):
+        _play(
+            client,
+            target_type="dlna",
+            target_name="Receiver",
+            device_formats={"dlna:Receiver": ticked},
+        )
+    assert play.await_args.args[0].endswith(extension)
+
+
+def test_a_song_the_device_was_not_ticked_for_is_converted_to_the_best_ticked(
+    client, default_session, media
+):
+    """#115's receiver with FLAC and MP3 ticked: an AAC file is not copied as
+    ADTS it would play as silence, the conversion target is FLAC."""
+    with (
+        patch.object(DlnaDelivery, "prepare", new=_as_async(_renderer_listing_everything)),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+        patch(
+            "routes.playback.resolve_output_format", new=AsyncMock(return_value=FALLBACK_FORMAT)
+        ) as resolve,
+    ):
+        _play(
+            client,
+            target_type="dlna",
+            target_name="Receiver",
+            transitions=None,
+            device_formats={"dlna:Receiver": ["flac", "mp3"]},
+        )
+    kwargs = resolve.await_args.kwargs
+    assert kwargs["device_codecs"] == frozenset({"flac", "mp3"})
+    assert kwargs["convert_to"] == ("flac", None)
+
+
+def test_formats_ticked_while_casting_are_kept_for_what_starts_next(client, default_session):
+    r = client.post(
+        "/device-formats",
+        json={
+            "device_formats": {
+                "dlna:Receiver": ["flac", "wav"],
+                "sonos:Kitchen": [],
+                "chromecast:TV": ["nonsense"],
+            }
+        },
+    )
+    assert r.status_code == 200
+    assert default_session.state.device_formats == {"dlna:Receiver": ["flac", "mp3"]}
+    fmt = mix_cast.mix_output_format(default_session, DlnaDelivery("Receiver"), None)
+    assert fmt.content_type == "audio/flac"
+
+
+def _as_async(fn):
+    async def method(self):
+        fn(self)
+
+    return method
+
+
 @pytest.mark.parametrize("delivery", ["AirPlayDelivery", "SonosDelivery"])
 def test_a_mix_goes_out_lossless_where_endless_flac_was_measured(default_session, delivery):
     """Not the lossy fallback both used to get - see CONTINUOUS_FLAC_OK on
@@ -597,6 +713,26 @@ def test_a_mix_goes_out_lossless_where_endless_flac_was_measured(default_session
     target = getattr(deliveries, delivery)("Kitchen")
     fmt = mix_cast.mix_output_format(default_session, target, None)
     assert fmt.content_type == "audio/flac"
+
+
+def test_a_mix_made_lossy_by_the_ticked_formats_says_so(default_session):
+    # A Sonos takes the endless FLAC; only AAC and MP3 ticked turn it lossy.
+    from delivery import SonosDelivery
+
+    default_session.state.device_formats = {"sonos:Kitchen": ["aac", "mp3"]}
+    song = OutputFormat(transcode_reason="equalizer")
+    fmt = mix_cast.mix_output_format(default_session, SonosDelivery("Kitchen"), song)
+    assert fmt.content_type == "audio/aac"
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "equalizer", "device_formats"]
+
+    again = mix_cast.mix_output_format(default_session, SonosDelivery("Kitchen"), fmt)
+    assert again.transcode_reasons == fmt.transcode_reasons
+
+
+def test_a_device_that_never_took_flac_is_not_blamed_on_the_ticks(default_session):
+    default_session.state.device_formats = {"chromecast:TV": ["aac", "mp3"]}
+    fmt = mix_cast.mix_output_format(default_session, ChromecastDelivery("TV"), None)
+    assert "device_formats" not in fmt.transcode_reasons
 
 
 def test_a_station_ends_the_mix(client, default_session, media):

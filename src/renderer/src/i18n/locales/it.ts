@@ -237,8 +237,6 @@ export default {
     songCount: '{count} brani',
     albumsAndSongs: '{albums} album · {songs} brani',
     mostPlayed: 'Più ascoltati',
-    newestFirst: 'Più recenti prima',
-    oldestFirst: 'Più vecchi prima',
     showAllSongs: 'Mostra tutti',
     showMore: 'Mostra altro',
     showLess: 'Mostra meno',
@@ -307,6 +305,12 @@ export default {
     artistRadioError: "Impossibile avviare la radio dell'artista.",
     plexPassRequired:
       'Serve un abbonamento Plex Pass attivo - è Plex stesso a bloccare la propria funzione Sonic Analysis (Radio brano/artista, Autoplay) dietro questo abbonamento, Beacon non può aggirarlo.',
+    libraries: 'Librerie',
+    allLibraries: 'Tutte le librerie',
+    librariesShown: '{first} +{n}',
+    inLibrary: 'Libreria: {name}',
+    nothingInLibraries: 'Niente di simile nelle librerie selezionate.',
+    openIn: 'Apri in',
     viewOnService: 'Vedi su {service}',
     selected: 'selezionati',
     selectAll: 'Seleziona tutto',
@@ -509,10 +513,10 @@ export default {
       connected: 'Connesso',
       idle: 'Nessuna connessione attiva',
       serverLag: 'Reattività del server',
-      reason: 'Motivo',
+      reason: 'Motivo | Motivi',
       // Deliberately a couple of words at most: this is the value in a
       // two-column row, so anything longer wraps the row into a block of
-      // text. The matching `reasons` sentence below is the hover title.
+      // text. The matching `reasons` sentence below opens on a click.
       reasonsShort: {
         device_limit: 'Limite del dispositivo',
         lossless_container: 'Formato contenitore',
@@ -526,6 +530,7 @@ export default {
         device_rejected_stream: 'Rifiutato',
         relay_format_limit: 'Convertita per il dispositivo',
         transitions: 'Transizioni',
+        device_formats: "Formati dell'altoparlante",
       },
       reasons: {
         device_limit: 'La sorgente supera la qualità supportata da questo dispositivo',
@@ -544,6 +549,8 @@ export default {
           'La stazione non invia un formato che si possa inoltrare così com’è, quindi Beacon la converte; in Qualità audio puoi scegliere AAC invece di MP3',
         transitions:
           "Le transizioni sono attive, quindi Beacon unisce i brani in un unico flusso invece di inviare ogni file così com'è",
+        device_formats:
+          'Le transizioni uscirebbero senza perdita, ma FLAC non è spuntato per questo altoparlante in Impostazioni > Trasmissione',
       },
     },
   },
@@ -576,6 +583,7 @@ export default {
     serverSaveFailed: 'Impossibile salvare la coda sul server.',
   },
   party: {
+    libraries: 'Librerie per gli ospiti',
     copied: 'Copiato',
     copyLink: 'Copia link',
     title: 'Modalità festa',
@@ -933,6 +941,9 @@ export default {
     },
     libraryScanHint: 'Fai in modo che {server} cerchi file nuovi, modificati o rimossi.',
     rescanLibrary: 'Ripeti scansione libreria',
+    rescanAllLibraries: 'Ripeti scansione di tutte',
+    scanLibrary: 'Scansiona',
+    scanLibraryNamed: 'Scansiona la libreria «{name}»',
     scanning: 'Scansione in corso … ({count})',
     scanningPercent: 'Scansione in corso \u2026 ({percent}%)',
     scanningPlain: 'Scansione in corso \u2026',
@@ -1174,9 +1185,6 @@ export default {
     localQuality: 'Qualità audio (questo dispositivo)',
     localQualityHint:
       "Si applica solo alla riproduzione su questo dispositivo ed è salvata qui, non nell'account, quindi telefono e computer possono avere impostazioni diverse. «Originale» invia il file invariato; ogni altro formato viene convertito durante la riproduzione, il che riduce la banda usata e rende riproducibili file che il browser altrimenti non apre. Vengono offerti solo i formati che questo browser sa decodificare. La modifica ha effetto dal brano successivo.",
-    castQuality: 'Qualità audio (trasmissione)',
-    castQualityHint:
-      'Un limite massimo, non una scelta fissa: Beacon continua a scegliere il formato migliore accettato da ogni dispositivo, ma non invia mai nulla al di sopra di questa impostazione. Una registrazione già al di sotto viene inviata invariata. I limiti del dispositivo stesso valgono sempre in aggiunta. Ha effetto dal brano successivo.',
     qualityFormat: 'Formato',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbit/s',
@@ -1190,15 +1198,21 @@ export default {
       slow: 'Con una connessione lenta: Opus a 96 o 128 kbit/s è il più leggero a parità di qualità.',
       compatibility:
         "MP3 a 256 o 320 kbit/s è quello che si riproduce ovunque, ed è la risposta quando qualcos'altro dà problemi.",
-      castDefault:
-        "L'altoparlante è sulla stessa rete di Beacon, quindi qui la quantità di dati non è il punto: «Originale» di solito è la scelta giusta.",
-      castWhenNeeded:
-        'Un limite conviene solo quando qualcosa si inceppa: Wi-Fi debole in quella stanza, o un dispositivo che arranca con file senza perdita di grandi dimensioni. AAC a 256 kbit/s è più che sufficiente.',
-      castCompatibility:
-        'MP3 a 320 kbit/s è la risposta appena un dispositivo fa storie: si riproduce ovunque.',
-      castDevice:
-        "Beacon riduce la scelta a ciò che l'altoparlante riproduce davvero: a un dispositivo senza Opus viene inviato AAC, o MP3 se nemmeno quello è accettato, con il bitrate scelto.",
     },
+    deviceFormats: 'Formati per altoparlante',
+    deviceFormatFor: 'Formati per {name}',
+    deviceFormatAuto: 'Automatico',
+    deviceFormatConvertsTo: 'Tutto il resto come {format}',
+    deviceFormatNotes: {
+      flac: 'Senza perdite',
+      aac: 'Compatto, ottimo suono',
+      mp3: 'Funziona ovunque, sempre incluso',
+      vorbis: "Solo inoltrato così com'è",
+      opus: "Solo inoltrato così com'è",
+    },
+    deviceFormatsNone: 'Nessun altoparlante trovato finora.',
+    deviceFormatsHint:
+      'Alcuni altoparlanti dicono di riprodurre un formato e poi restano muti. Seleziona ciò che un altoparlante riproduce in modo affidabile: solo quei formati vengono inviati così come sono, tutto il resto viene convertito nel migliore di essi - prima FLAC, poi AAC, poi MP3. Con FLAC anche gapless e dissolvenza escono senza perdite. MP3 è sempre incluso. Vale dal brano successivo.',
     castRadioDirectly: 'Riprodurre la radio direttamente dalla stazione',
     castRadioDirectlyHint:
       "Per impostazione predefinita Beacon instrada la radio tramite il proprio backend, sia per un dispositivo di trasmissione sia per questo lettore. Un'unica connessione alla stazione alimenta l'audio e il titolo in riproduzione, e una stazione che cade viene riconnessa da Beacon senza interrompere la riproduzione qui. Se attivato, il dispositivo e questo lettore si collegano direttamente alla stazione: la riproduzione continua anche se Beacon si riavvia, ma un'interruzione si nota solo quando sparisce l'audio, e alcuni dispositivi rifiutano il flusso della stazione.",
@@ -1216,11 +1230,22 @@ export default {
     ffmpegFound: 'ffmpeg trovato',
     ffmpegMissing: 'ffmpeg mancante: la trasmissione non funzionerà senza di esso.',
     version: 'Versione {version}',
-    updateAvailable: 'La versione {version} è disponibile.',
-    updateDownloading:
-      'La versione {version} si sta scaricando in background e verrà installata automaticamente al prossimo riavvio di Beacon.',
+    updateTitle: 'È uscito Beacon {version}',
+    updateTitleDev: 'È disponibile una nuova build di sviluppo',
+    updateWeb: 'Aggiorna il server di Beacon per averla.',
+    updateWebDev: 'Scarica di nuovo l’immagine dev per averla.',
+    updateChannel: 'Aggiornamenti',
+    updateChannelLabel: 'Canale',
+    updateChannelRelease: 'Versioni pubblicate',
+    updateChannelDev: 'Versioni di sviluppo',
+    updateChannelReleaseHint: 'Vengono scaricate e installate solo le versioni finite.',
+    updateChannelDevHint:
+      'Le versioni di sviluppo portano correzioni e novità prima di una pubblicazione, per provarle. Possono avere problemi che una versione pubblicata non avrebbe. Il ritorno alle versioni pubblicate avviene solo con la prossima, non con una precedente.',
+    updateChannelReleaseFromDev:
+      'Questa copia è una versione di sviluppo. Resta così finché non esce la prossima versione, poi si aggiorna a quella. Non torna alla versione pubblicata precedente: quella andrebbe installata a mano.',
+    updateDownloading: 'Si scarica in background e si installa al prossimo riavvio di Beacon.',
     updateBadge: 'Aggiornamento disponibile',
-    updateAvailableLink: 'Vedi versione',
+    updateAvailableLink: 'Vedi su GitHub',
   },
   builder: {
     eyebrow: 'Playlist',
@@ -1302,6 +1327,8 @@ export default {
     missing: 'non in libreria',
     copyTrack: 'Copia brano',
     createFailed: 'Impossibile creare la playlist.',
+    proRequired:
+      'Last.fm ora risponde solo se la chiave API appartiene a un account con Last.fm Pro, e la chiave configurata qui non lo è.',
     playFailed: 'Impossibile avviare la riproduzione.',
     queueMenu: 'Coda',
     newQueue: 'Sostituisci la coda',
@@ -1673,7 +1700,7 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime.",
+          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito o dell'artista di cui hai aperto la pagina. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime.",
         sends:
           "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album.",
       },
@@ -1904,6 +1931,7 @@ export default {
     importFetch: 'Recupera',
     importPickZip: 'Scegli ZIP',
     importNotFound: '{source} non conosce questo profilo, oppure è privato.',
+    importFailedTitle: 'Importazione non riuscita',
     importFailed: '{source} non era raggiungibile.',
     exportOpen: 'Richiedila su ListenBrainz',
     exportWrong:

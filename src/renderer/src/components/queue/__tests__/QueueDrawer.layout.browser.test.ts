@@ -185,12 +185,19 @@ function revealRow(index: number) {
 
 /** The delay each row's opacity transition started with, read every frame
  * until all of them are running: the rows are not even rendered at first, and
- * Vue only starts their transitions a couple of frames in. */
+ * Vue only starts their transitions a couple of frames in.
+ *
+ * Scoped to `.queue-move-enter-active`, the one class the reveal transition
+ * actually runs on. Without it, `revealRow(index)` can still hand back the
+ * *previous* queue's row for the same index before Vue has marked it as
+ * leaving - it then reports that row's delay of 0, which under a loaded
+ * full-suite run made all three look unstaggered. */
 async function enterDelays(indexes: number[]): Promise<number[]> {
   const deadline = performance.now() + 5000
   while (performance.now() < deadline) {
     const running = indexes.map((index) =>
-      revealRow(index)
+      document
+        .querySelector(`[data-queue-index="${index}"].queue-move-enter-active`)
         ?.getAnimations()
         .find((animation) => (animation as CSSTransition).transitionProperty === 'opacity'),
     )
@@ -350,7 +357,20 @@ describe('QueueDrawer reveal animation layout', () => {
     playback.setQueue([makeSong('a'), makeSong('b')], 0)
     drawers.peekQueueDrawer(playback.queue)
     mountBoundToStore()
-    await new Promise((resolve) => setTimeout(resolve, 700)) // settled, still open
+    // Wait for the initial reveal to finish before replacing the queue,
+    // instead of a fixed 700ms: under load the drawer's opening reveal can
+    // still be running, and the replacement then lands mid-transition rather
+    // than into a settled drawer.
+    await expect
+      .poll(
+        () =>
+          [0, 1].map((index) => {
+            const row = revealRow(index)
+            return row ? getComputedStyle(row).opacity : '0'
+          }),
+        { timeout: 5000 },
+      )
+      .toEqual(['1', '1'])
 
     playback.setQueue([makeSong('x'), makeSong('y'), makeSong('z')], 0)
     drawers.peekQueueDrawer(playback.queue)
@@ -417,16 +437,17 @@ describe('QueueDrawer taking its space out of the page', () => {
 
     open.value = true
     await wrapper.setProps({})
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    const openWidth = pageWidth()
-
+    // Poll for the real width instead of sleeping a fixed 400ms: the width
+    // transition takes about that long on an idle machine, and under a loaded
+    // full-suite run it can finish later - the close below was observed still
+    // 400px short, with the drawer not yet gone. Waiting for the width itself
+    // removes the race without pinning a duration.
     // The whole point of this change: the page is smaller, by the drawer.
-    expect(closedWidth - openWidth).toBeGreaterThan(300)
+    await expect.poll(() => closedWidth - pageWidth(), { timeout: 5000 }).toBeGreaterThan(300)
 
     open.value = false
     await wrapper.setProps({})
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(pageWidth()).toBeCloseTo(closedWidth, 0)
+    await expect.poll(() => pageWidth(), { timeout: 5000 }).toBeCloseTo(closedWidth, 0)
   })
 
   /** A tablet in landscape (up to 1194px): handing 400px over from a page

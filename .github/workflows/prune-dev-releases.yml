@@ -11,13 +11,20 @@ name: Prune dev releases
 # out (and overwrite) the same image versions again. Images on GHCR are not
 # touched.
 #
-# Runs when a draft is published by hand. Releases created with GITHUB_TOKEN
-# - the dev pre-releases themselves - start no workflow, so this never runs
-# on those. By hand it prunes against the latest release.
+# Runs when a draft is published by hand. A release published with
+# GITHUB_TOKEN starts no workflow - neither the dev pre-releases nor a
+# release from publish.yml - so publish.yml calls this itself once its
+# release is out. Dispatched by hand it prunes against the latest release.
 
 on:
     release:
         types: [published]
+    workflow_call:
+        inputs:
+            released:
+                description: The version just released (`1.15.0`)
+                required: true
+                type: string
     workflow_dispatch:
 
 env:
@@ -34,7 +41,7 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   REPO: ${{ github.repository }}
-                  RELEASE_TAG: ${{ github.event.release.tag_name }}
+                  RELEASE_TAG: ${{ inputs.released && format('v{0}', inputs.released) || github.event.release.tag_name }}
               run: |
                   released="${RELEASE_TAG:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
                   released="${released#v}"

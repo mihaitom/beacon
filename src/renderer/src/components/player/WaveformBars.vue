@@ -53,6 +53,22 @@ const BAR_GAP = 1
 const MAX_LEAD_SECONDS = 0.5
 // Below this many device pixels of movement a frame isn't repainted.
 const MIN_REPAINT_PX = 0.25
+// A new song's bars grow out of the last one's, and a playhead that jumps
+// (the next track starting, a seek from elsewhere) glides there: the
+// styleguide's 0.6s, the same as the Stats chart bars filling.
+const TRANSITION_MS = 600
+// A jump of the playhead by more than this share of the width glides;
+// anything smaller is playback itself (a 200ms report on a 30s preview is
+// under 1%).
+const GLIDE_MIN_RATIO = 0.02
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
 
 /** Fits the peaks to `count` bars, each the loudest peak it covers, so a
  * single loud hit isn't averaged away when there are fewer bars than peaks.
@@ -112,6 +128,13 @@ export default {
       shownPosition: this.modelValue,
       paintedX: -1,
       frameId: 0,
+      // What the last frame drew, for a transition to start from: each
+      // bar's height (0..1) and the playhead as a share of the width.
+      drawnBars: [] as number[],
+      drawnRatio: -1,
+      morphFrom: null as number[] | null,
+      morphStart: 0,
+      glide: null as { from: number; start: number } | null,
     }
   },
 
@@ -123,9 +146,20 @@ export default {
     accentRgb(): string {
       return appAccent.value
     },
+    /** A computed, so the frame loop follows every one of its inputs: a
+     * length that arrives after playback has started has to start it too,
+     * or the playhead stays wherever it was first drawn. */
+    animating(): boolean {
+      return this.playing && !this.dragging && this.duration > 0
+    },
   },
   watch: {
     peaks() {
+      if (this.drawnBars.length && !reducedMotion()) {
+        this.morphFrom = this.drawnBars
+        this.morphStart = performance.now()
+        this.ensureFrame()
+      }
       this.paint()
     },
     // A new borrowed accent (a different track's artwork) redraws in it
@@ -135,12 +169,14 @@ export default {
     },
     modelValue() {
       this.setAnchor()
-      if (!this.animating()) this.paint()
+      if (!this.animating) this.paint()
     },
     playing() {
       this.setAnchor()
-      this.updateAnimation()
       this.paint()
+    },
+    animating() {
+      this.updateAnimation()
     },
     duration() {
       this.paint()
@@ -160,9 +196,6 @@ export default {
     cancelAnimationFrame(this.frameId)
   },
   methods: {
-    animating(): boolean {
-      return this.playing && !this.dragging && this.duration > 0
-    },
     setAnchor() {
       this.anchorValue = this.modelValue
       this.anchorTime = performance.now()
@@ -172,24 +205,81 @@ export default {
      * a report landing just behind the extrapolation doesn't jerk it
      * backwards. */
     playheadPosition(now: number): number {
-      if (!this.animating()) return this.modelValue
+      if (!this.animating) return this.modelValue
       const lead = Math.min(MAX_LEAD_SECONDS, Math.max(0, (now - this.anchorTime) / 1000))
       let position = Math.min(this.duration, this.anchorValue + lead)
       const behind = this.shownPosition - position
       if (behind > 0 && behind < MAX_LEAD_SECONDS) position = this.shownPosition
       return position
     },
+    transitioning(): boolean {
+      return this.morphFrom !== null || this.glide !== null
+    },
     updateAnimation() {
       cancelAnimationFrame(this.frameId)
       this.frameId = 0
-      if (this.animating()) this.frameId = requestAnimationFrame(this.onFrame)
+      this.ensureFrame()
     },
-    onFrame(now: number) {
+    ensureFrame() {
+      if (this.frameId || !(this.animating || this.transitioning())) return
       this.frameId = requestAnimationFrame(this.onFrame)
+    },
+    /** Runs while playing and while a transition is under way; paint()
+     * ends a transition once it has drawn its last step. */
+    onFrame(now: number) {
+      const transitioning = this.transitioning()
+      this.frameId = this.animating || transitioning ? requestAnimationFrame(this.onFrame) : 0
       const canvas = this.$refs.canvasEl as HTMLCanvasElement | undefined
       if (!canvas) return
+      if (transitioning) {
+        this.paint(now)
+        return
+      }
+      if (!this.animating) return
       const x = (this.playheadPosition(now) / this.duration) * canvas.width
       if (Math.abs(x - this.paintedX) >= MIN_REPAINT_PX) this.paint(now)
+    },
+    /** The playhead as a share of the width: where it is, or on its way
+     * there after a jump. */
+    playheadRatio(now: number): number {
+      this.shownPosition = this.playheadPosition(now)
+      const target = this.duration > 0 ? this.shownPosition / this.duration : 0
+      const last = this.drawnRatio
+      if (
+        !this.glide &&
+        !this.dragging &&
+        last >= 0 &&
+        Math.abs(target - last) > GLIDE_MIN_RATIO &&
+        !reducedMotion()
+      ) {
+        this.glide = { from: last, start: now }
+        this.ensureFrame()
+      }
+      let ratio = target
+      if (this.glide) {
+        const t = (now - this.glide.start) / TRANSITION_MS
+        if (t >= 1 || this.dragging) this.glide = null
+        else ratio = this.glide.from + (target - this.glide.from) * easeInOut(Math.max(0, t))
+      }
+      this.drawnRatio = ratio
+      return ratio
+    },
+    /** Each bar's height, 0..1: the song's peaks, none while they load, or
+     * on their way from what was drawn before. */
+    barHeights(count: number, now: number): number[] {
+      const target = this.peaks.length
+        ? resamplePeaks(this.peaks, count)
+        : Array<number>(count).fill(0)
+      const from = this.morphFrom
+      if (!from) return target
+      const t = (now - this.morphStart) / TRANSITION_MS
+      // A resize mid-way has nothing to blend with; it just lands.
+      if (t >= 1 || from.length !== count) {
+        this.morphFrom = null
+        return target
+      }
+      const step = easeInOut(Math.max(0, t))
+      return target.map((height, i) => from[i]! + (height - from[i]!) * step)
     },
     resizeCanvas() {
       const canvas = this.$refs.canvasEl as HTMLCanvasElement | undefined
@@ -211,7 +301,6 @@ export default {
     onPointerDown(e: PointerEvent) {
       if (this.disabled) return
       this.dragging = true
-      this.updateAnimation()
       ;(this.$refs.canvasEl as HTMLCanvasElement).setPointerCapture(e.pointerId)
       this.$emit('update:modelValue', this.positionFromEvent(e))
     },
@@ -222,7 +311,6 @@ export default {
     onPointerUp(e: PointerEvent) {
       if (!this.dragging) return
       this.dragging = false
-      this.updateAnimation()
       // Never calls seek() itself — committing once here (not on every
       // drag tick above) is what avoids overlapping seek round-trips while
       // casting, same reasoning as PlayerBar.vue's seekPreviewPosition.
@@ -275,9 +363,7 @@ export default {
       // Clamped to the canvas width so a position that ever lands past
       // duration (rounding, mostly) reads as fully played instead of
       // drawing a marker off the visible edge.
-      this.shownPosition = this.playheadPosition(now)
-      const playedRatio = this.duration > 0 ? this.shownPosition / this.duration : 0
-      const playedX = Math.min(width, playedRatio * width)
+      const playedX = Math.min(width, this.playheadRatio(now) * width)
       this.paintedX = playedX
       const bufferedRatio = this.duration > 0 ? this.buffered / this.duration : 0
       const bufferedX = Math.min(width, bufferedRatio * width)
@@ -301,7 +387,16 @@ export default {
         `rgba(${ink}, ${LOAD_TRACK_ALPHA})`,
       )
 
-      if (this.peaks.length === 0) {
+      const barWidth = BAR_WIDTH * ratio
+      const barCount = Math.max(
+        1,
+        Math.floor((width + BAR_GAP * ratio) / (barWidth + BAR_GAP * ratio)),
+      )
+      const bars = this.barHeights(barCount, now)
+      this.drawnBars = bars
+      // Once the last song's bars have sunk, a song still without peaks
+      // gets the plain band.
+      if (this.peaks.length === 0 && !this.morphFrom) {
         // A real track whose own waveform just hasn't loaded yet — radio
         // never reaches here at all now (see SeekBar.vue/
         // MobileTransportControls.vue, which swap this component out
@@ -318,16 +413,10 @@ export default {
         return
       }
 
-      const barWidth = BAR_WIDTH * ratio
-      const barCount = Math.max(
-        1,
-        Math.floor((width + BAR_GAP * ratio) / (barWidth + BAR_GAP * ratio)),
-      )
       // The leftover from flooring goes into the gaps, so the bars still
       // span the full width and line up with the playhead's time scale.
       const step = barCount > 1 ? (width - barWidth) / (barCount - 1) : 0
       const radius = barWidth / 2
-      const bars = resamplePeaks(this.peaks, barCount)
       const paintBars = (color: string, isPlayed: boolean) => {
         ctx.fillStyle = color
         ctx.beginPath()

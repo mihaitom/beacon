@@ -37,6 +37,7 @@ import { useRecommendationsStore } from '@/stores/recommendations'
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore, type TransitionSettings } from '@/stores/transitions'
 import { useEqualizerStore } from '@/stores/equalizer'
+import { useDeviceFormatsStore } from '@/stores/deviceFormats'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
@@ -50,6 +51,8 @@ import {
 import { useAutoplayStore } from '@/stores/autoplay'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { usePartyStore } from '@/stores/party'
 import { sanitizeColumns, useLibraryColumnsStore } from '@/stores/libraryColumns'
 import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
 import { useHomeStore } from '@/stores/home'
@@ -115,6 +118,10 @@ async function pullAccountSettings(): Promise<void> {
       useEqualizerStore().setSpeakers(remote.speakerEqualizers)
     }
 
+    if (remote.speakerFormats && typeof remote.speakerFormats === 'object') {
+      useDeviceFormatsStore().setAll(remote.speakerFormats)
+    }
+
     if (Array.isArray(remote.equalizerPresets)) {
       useEqualizerStore().setPresets(remote.equalizerPresets)
     }
@@ -153,6 +160,11 @@ async function pullAccountSettings(): Promise<void> {
         useSongColumnsStore().setColumns(valid)
       }
     }
+
+    const libraryFolders = sanitizeFolderIds(remote.libraryFolders)
+    if (libraryFolders) useLibraryFoldersStore().adopt(libraryFolders)
+    const partyFolders = sanitizeFolderIds(remote.partyLibraryFolders)
+    if (partyFolders) usePartyStore().adoptLibraryFolders(partyFolders)
 
     for (const [list, remoteColumns] of [
       ['album', remote.albumColumns],
@@ -228,8 +240,10 @@ export function initAccountScopedStores(): void {
     useRadioSettingsStore().reloadForAccount()
     useTransitionsStore().reloadForAccount()
     useEqualizerStore().reloadForAccount()
+    useDeviceFormatsStore().reloadForAccount()
     useDrawersStore().reloadForAccount()
     useSongColumnsStore().reloadForAccount()
+    useLibraryFoldersStore().reloadForAccount()
     useLibraryColumnsStore().reloadForAccount()
     useLastfmStore().reloadForAccount()
     useListenbrainzStore().reloadForAccount()

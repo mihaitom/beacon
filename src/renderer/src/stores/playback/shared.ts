@@ -22,6 +22,24 @@ export function notifyPlexPassRequired(titleKey: string): void {
   })
 }
 
+/** Only the songs in the selected libraries. Strict, unlike browsing's
+ * fallbacks: a radio is asked for more of the same, and a song from a
+ * library the listener has switched away from is not that. */
+export function songsInScope(songs: Song[]): Song[] {
+  const inScope = useLibraryStore().albumInScope
+  return inScope ? songs.filter((song) => inScope(song.albumId)) : songs
+}
+
+/** For a radio whose every suggestion lay outside the selected libraries:
+ * said, rather than silently playing from all of them. */
+export function notifyNothingInLibraries(titleKey: string): void {
+  emitter.emit('toast', {
+    level: 'information',
+    title: i18n.global.t(titleKey),
+    message: i18n.global.t('library.nothingInLibraries'),
+  })
+}
+
 // The seeds maybeAutoplay() already got nothing new for. Same question,
 // same answer: without this, a library whose whole similar-songs pool is
 // already in the queue is re-asked on every status tick — every ~2s while

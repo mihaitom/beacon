@@ -13,7 +13,7 @@
 // end as the scroll nears it, and a jump to a section outside it starts a
 // new window there - a 20,000-song library is not drawn whole on a phone.
 
-import { fetchLibrary, fireCommand } from '../api.js';
+import { fetchLibrary, fetchLibraryFolders, fireCommand, sendCommand } from '../api.js';
 import { navigate, registerRoute } from '../router.js';
 import { renderAlbumRow } from '../album-row.js';
 import { renderArtistRow } from '../artist-row.js';
@@ -84,11 +84,30 @@ function writeStored(key, value) {
 /** The order and the layout are remembered per half on this phone. With no
  * order of its own the list comes in the one Beacon last browsed by. */
 const sortKey = (view) => `beacon_remote_sort_${view}`;
+
+// The last answer to each window asked for, kept while the remote is open:
+// coming back from another tab draws it at once and only replaces it if the
+// desktop's answer has changed, instead of starting from "Loading" every
+// time. The desktop's library list too, for the same reason.
+const PAGES_KEPT = 20;
+const keptPages = new Map();
+let keptFolders = null;
+
+function keepPage(key, answer) {
+  keptPages.delete(key);
+  keptPages.set(key, answer);
+  if (keptPages.size > PAGES_KEPT) keptPages.delete(keptPages.keys().next().value);
+}
 const gridKey = (view) => `beacon_remote_grid_${view}`;
 
 export function renderLibrary(root, _params, queryParams) {
   root.innerHTML = `
-    <h1 class="view-title" id="library-title"></h1>
+    <div class="library-heading">
+      <h1 class="view-title" id="library-title"></h1>
+      <button type="button" class="library-folders hidden" id="library-folders">
+        <i class="mdi mdi-bookshelf"></i><span class="library-folders__label"></span>
+      </button>
+    </div>
     <div class="library-controls" id="library-controls">
       <div class="segmented" id="library-toggle">
         <button type="button" data-view="songs">${t('library.songs')}</button>
@@ -129,6 +148,8 @@ export function renderLibrary(root, _params, queryParams) {
   const controls = root.querySelector('#library-controls');
   const toggle = root.querySelector('#library-toggle');
   const favoritesBtn = root.querySelector('#library-favorites');
+  const foldersBtn = root.querySelector('#library-folders');
+  const foldersLabel = foldersBtn.querySelector('.library-folders__label');
   const layoutBtns = root.querySelectorAll('[data-layout]');
   const filterBtn = root.querySelector('#library-filter');
   const filterCount = filterBtn.querySelector('.library-filter__count');
@@ -386,21 +407,49 @@ export function renderLibrary(root, _params, queryParams) {
     emptyEl.classList.add('hidden');
   }
 
+  function pageKey(offset) {
+    return JSON.stringify([
+      view,
+      readStored(sortKey(view)),
+      session.favoritesOnly,
+      session.filters[view],
+      offset,
+    ]);
+  }
+
   /** A fresh window from `offset` - the top, or the section jumped to. */
   async function loadFrom(offset, { scrollToStart = false } = {}) {
     clearList();
-    const mine = token;
-    if (!meta) showEmpty('common.loading');
+    let mine = token;
+    const key = pageKey(offset);
+    const kept = keptPages.get(key);
+    if (kept) show(kept, offset, { scrollToStart });
+    else if (!meta) showEmpty('common.loading');
     let answer;
     try {
       answer = await request(offset, PAGE_SIZE);
     } catch {
-      if (mine !== token) return;
+      if (mine !== token || kept) return;
       list.innerHTML = '';
       showEmpty(VIEWS[view].failed);
       return;
     }
     if (mine !== token) return;
+    keepPage(key, answer);
+    if (kept) {
+      if (JSON.stringify(kept) === JSON.stringify(answer)) return;
+      // Changed meanwhile: drawn again where the reader is, and a page
+      // already grown onto the kept one is let go with it.
+      const scrolled = root.scrollTop;
+      clearList();
+      mine = token;
+      show(answer, offset, { scrollTo: scrolled });
+      return;
+    }
+    show(answer, offset, { scrollToStart });
+  }
+
+  function show(answer, offset, { scrollToStart = false, scrollTo = null } = {}) {
     emptyEl.classList.add('hidden');
     meta = answer;
     // The phone's own copy of what the desktop kept: a field the half no
@@ -423,7 +472,8 @@ export function renderLibrary(root, _params, queryParams) {
       if (session.favoritesOnly) showEmpty(VIEWS[view].favoritesEmpty, 'favorites.emptyHint');
       else showEmpty(VIEWS[view].empty);
     }
-    if (scrollToStart) scrollToBlock(blocks[0]);
+    if (scrollTo !== null) root.scrollTop = scrollTo;
+    else if (scrollToStart) scrollToBlock(blocks[0]);
     else root.scrollTop = 0;
     onScroll();
   }
@@ -540,6 +590,66 @@ export function renderLibrary(root, _params, queryParams) {
     const button = event.target.closest('button[data-view]');
     if (!button || button.dataset.view === view) return;
     switchView(button.dataset.view);
+  });
+
+  // Which of the server's libraries the desktop shows - only offered with
+  // more than one, and named the way the app's own picker names it.
+  function syncFolders(info) {
+    foldersBtn.classList.toggle('hidden', info.folders.length < 2);
+    const names = info.active.map(
+      (id) => info.folders.find((folder) => folder.id === id)?.name ?? id,
+    );
+    const label = !names.length
+      ? t('library.allLibraries')
+      : names.length === 1
+        ? names[0]
+        : t('library.librariesShown', { first: names[0], n: names.length - 1 });
+    foldersLabel.textContent = label;
+    foldersBtn.setAttribute('aria-label', `${t('library.libraries')}: ${label}`);
+  }
+
+  if (keptFolders) syncFolders(keptFolders);
+  fetchLibraryFolders().then((info) => {
+    keptFolders = info;
+    syncFolders(info);
+  }, () => {});
+
+  foldersBtn.addEventListener('click', async () => {
+    let info;
+    try {
+      info = await fetchLibraryFolders();
+    } catch {
+      return;
+    }
+    // The desktop's own rule: with all shown, a library means just that one;
+    // otherwise it is added or taken away, and none left is all again - as
+    // is every one ticked.
+    const choose = async (picked) => {
+      const ids = picked.length === info.folders.length ? [] : picked;
+      await sendCommand('set-library-folders', { ids });
+      keptFolders = { ...info, active: ids };
+      syncFolders(keptFolders);
+      // What was kept came from the libraries shown before.
+      keptPages.clear();
+      reload();
+    };
+    const toggled = (id) =>
+      info.active.includes(id) ? info.active.filter((other) => other !== id) : [...info.active, id];
+    openActionSheet(
+      [
+        {
+          label: t('library.allLibraries'),
+          icon: info.active.length ? 'mdi-blank' : 'mdi-check',
+          onSelect: () => choose([]),
+        },
+        ...info.folders.map((folder) => ({
+          label: folder.name,
+          icon: info.active.includes(folder.id) ? 'mdi-check' : 'mdi-blank',
+          onSelect: () => choose(toggled(folder.id)),
+        })),
+      ],
+      { title: t('library.libraries') },
+    );
   });
 
   favoritesBtn.addEventListener('click', () => {

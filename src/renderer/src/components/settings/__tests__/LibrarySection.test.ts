@@ -12,6 +12,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import LibrarySection from '../LibrarySection.vue'
 
 vi.mock('@/services/connect/accountSettings', () => ({
@@ -181,5 +182,51 @@ describe('LibrarySection without anything to offer', () => {
     auth.isAdmin = false
 
     expect(mountSection().text()).toContain(i18n.global.t('settings.refreshLibrary'))
+  })
+})
+
+/** A server with several libraries (#108) offers a scan of each one. */
+describe('LibrarySection with several libraries', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  async function mountWithLibraries() {
+    const wrapper = mountSection()
+    useAuthStore().serverType = 'subsonic'
+    useLibraryFoldersStore().setFolders([
+      { id: '1', name: 'Music' },
+      { id: '2', name: 'Import' },
+    ])
+    await wrapper.vm.$nextTick()
+    return wrapper
+  }
+
+  function rowOf(wrapper: Awaited<ReturnType<typeof mountWithLibraries>>, name: string) {
+    return wrapper.findAll('.library-scan-row').find((row) => row.text().includes(name))!
+  }
+
+  it('scans just the library whose button was pressed', async () => {
+    const wrapper = await mountWithLibraries()
+    const startScan = vi.spyOn(useLibraryStore(), 'startScan').mockResolvedValue()
+
+    await rowOf(wrapper, 'Import').find('button').trigger('click')
+
+    expect(startScan).toHaveBeenCalledWith('2')
+  })
+
+  it('shows the progress on the library being scanned, and holds the rest', async () => {
+    const wrapper = await mountWithLibraries()
+    Object.assign(useLibraryStore(), {
+      scanning: true,
+      scanFolder: '2',
+      scanCount: 1234,
+      scanPercent: null,
+    })
+    await wrapper.vm.$nextTick()
+
+    expect(rowOf(wrapper, 'Import').text()).toContain('1,234')
+    expect(rowOf(wrapper, 'Music').text()).not.toContain('1,234')
+    expect(rowOf(wrapper, 'Music').find('button').attributes('disabled')).toBeDefined()
   })
 })

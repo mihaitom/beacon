@@ -5,9 +5,20 @@ export interface UpdateCheckResult {
   available: boolean
   latestVersion: string | null
   releaseUrl: string | null
+  /** The release's tag (`v1.15.0-dev.3`), which the desktop app downloads. */
+  tag: string | null
 }
 
-const NONE: UpdateCheckResult = { available: false, latestVersion: null, releaseUrl: null }
+const NONE: UpdateCheckResult = {
+  available: false,
+  latestVersion: null,
+  releaseUrl: null,
+  tag: null,
+}
+
+/** Which builds a copy of Beacon hears of: releases only, or the
+ * development builds as well. */
+export type UpdateChannel = 'release' | 'dev'
 
 interface ParsedVersion {
   core: number[]
@@ -59,18 +70,24 @@ export function isPrerelease(version: string): boolean {
   return parseVersion(version).pre.length > 0
 }
 
+/** The channel a copy is on until somebody picks one: whatever kind of
+ * build it is. */
+export function defaultChannel(version: string): UpdateChannel {
+  return isPrerelease(version) ? 'dev' : 'release'
+}
+
 interface GithubRelease {
   tag_name?: unknown
   html_url?: unknown
   draft?: unknown
 }
 
-/** A release build hears only of releases - GitHub's "latest" never is a
- * pre-release. A development build hears of the highest version of all,
+/** The release channel hears only of releases - GitHub's "latest" never is
+ * a pre-release. The dev channel hears of the highest version of all,
  * which is the next development build or the release that ends its run. */
-async function fetchNewestRelease(currentVersion: string): Promise<GithubRelease | null> {
+async function fetchNewestRelease(channel: UpdateChannel): Promise<GithubRelease | null> {
   const base = `https://api.github.com/repos/${GITHUB_REPO}/releases`
-  if (!isPrerelease(currentVersion)) {
+  if (channel === 'release') {
     const response = await fetch(`${base}/latest`)
     return response.ok ? ((await response.json()) as GithubRelease) : null
   }
@@ -86,22 +103,19 @@ async function fetchNewestRelease(currentVersion: string): Promise<GithubRelease
 }
 
 /** Checks this repo's GitHub Releases for a version newer than the one
- * currently running — the only update-notification path available to the
- * Docker/web build at all (no electron-updater there to auto-download and
- * native-prompt the way Electron's own checkForUpdates() does, see
- * src/main/index.ts). Harmless to also surface in Electron: a quiet,
- * persistent confirmation in Settings that a newer version genuinely
- * exists, in case the native prompt was dismissed or DISABLE_AUTO_UPDATES
- * is set — this never downloads or installs anything itself, purely informational.
+ * running, on `channel`. The one place that decides what the newest version
+ * is: the Settings card shows it, and the desktop app downloads exactly that
+ * release (stores/update.ts, src/main/index.ts), so the two cannot disagree.
  *
  * Fails silently (network error, no releases published yet, rate-limited) —
  * this is a nice-to-have, not core functionality worth surfacing an error
  * for; the caller just gets `available: false`, same as "no update". */
 export async function checkForUpdate(
   currentVersion: string = packageJson.version,
+  channel: UpdateChannel = defaultChannel(currentVersion),
 ): Promise<UpdateCheckResult> {
   try {
-    const release = await fetchNewestRelease(currentVersion)
+    const release = await fetchNewestRelease(channel)
     const tag = typeof release?.tag_name === 'string' ? release.tag_name : null
     if (!tag) return NONE
     const latestVersion = tag.replace(/^v/, '')
@@ -110,6 +124,7 @@ export async function checkForUpdate(
       available: true,
       latestVersion,
       releaseUrl: typeof release?.html_url === 'string' ? release.html_url : null,
+      tag,
     }
   } catch {
     return NONE

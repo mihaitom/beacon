@@ -399,8 +399,10 @@ def _device_output_args(
 def relay_format_for_target(
     preferred_format: str | None, device_codecs: frozenset[str] | None
 ) -> str | None:
-    """The format half of the listener's quality setting, reduced to what
-    this relay can produce and the cast target can play.
+    """The format the relay aims at, reduced to what it can produce and
+    the cast target can play. `preferred_format` is the format of the local
+    player's quality setting; a cast passes None, and what the speaker
+    plays (or has ticked, see core/state.py's device_formats()) decides.
 
     Two narrowings, in that order:
 
@@ -424,9 +426,9 @@ def relay_format_for_target(
     played the station untouched. An MP3 station is copied under either
     answer, so this only ever changes what happens to one that is not MP3.
 
-    A listener who picks MP3 explicitly still gets MP3: that is the escape
-    hatch for a device whose declared codecs are optimistic, and narrowing
-    "no preference" must not take it away."""
+    A local listener who picks MP3 still gets MP3. For a speaker whose
+    declared codecs are optimistic, the escape hatch is ticking only MP3
+    for it, which takes AAC out of `device_codecs`."""
     if preferred_format is None:
         return "aac" if device_codecs is None or "aac" in device_codecs else "mp3"
     wanted = "aac" if preferred_format in ("aac", "opus") else "mp3"

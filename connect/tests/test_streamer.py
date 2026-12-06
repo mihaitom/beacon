@@ -672,6 +672,53 @@ def test_device_limit_reports_the_bit_depth_it_is_actually_reduced_to():
     assert fmt.target_sample_rate is None
 
 
+# Every obstacle is reported, not only the one the tier was chosen for: a
+# listener who switches the equalizer off has to be able to see beforehand
+# that the device limit would keep the conversion going anyway.
+
+
+def _reasons(source: SourceInfo, **kwargs) -> list[str]:
+    with patch("core.streamer._probe_source", AsyncMock(return_value=source)):
+        return asyncio.run(resolve_output_format("http://nav/stream", **kwargs)).transcode_reasons
+
+
+def test_every_obstacle_is_reported_with_the_deciding_one_first():
+    reasons = _reasons(
+        _info("flac", sample_rate=96000, bit_depth=24),
+        max_sample_rate=48000,
+        gain=0.8,
+        equalized=True,
+    )
+    assert reasons == ["device_limit", "equalizer", "replay_gain"]
+
+
+def test_equalizer_and_replay_gain_are_reported_together():
+    assert _reasons(_info("flac"), gain=0.8, equalized=True) == ["equalizer", "replay_gain"]
+
+
+def test_a_lossless_container_also_reports_what_the_listener_switched_on():
+    assert _reasons(_info("alac"), equalized=True) == ["lossless_container", "equalizer"]
+
+
+def test_a_codec_the_device_cannot_play_also_reports_replay_gain():
+    reasons = _reasons(_info("aac"), gain=0.8, device_codecs=frozenset({"mp3", "flac"}))
+    assert reasons == ["codec_not_castable", "replay_gain"]
+
+
+def test_a_single_obstacle_is_reported_alone():
+    assert _reasons(_info("flac"), gain=0.8) == ["replay_gain"]
+
+
+def test_nothing_is_listed_where_the_source_is_copied():
+    assert _reasons(_info("flac")) == []
+
+
+def test_a_failed_probe_reports_only_that():
+    with patch("core.streamer._probe_source", AsyncMock(return_value=None)):
+        fmt = asyncio.run(resolve_output_format("http://nav/stream", gain=0.8))
+    assert fmt.transcode_reasons == ["probe_failed"]
+
+
 # ── resolve_output_format device channel limit ─────────────────────────────
 # Regression tests for the second half of the same class of bug (measured
 # 2026-09-13 — see docs/investigations/casting/sonos-silent-on-surround-flac.md):
@@ -838,185 +885,12 @@ def test_every_reason_the_frontend_knows_about_is_one_this_module_can_produce():
     }
 
 
-# ── The listener's quality ceiling ───────────────────────────────────────────
-# resolve_output_format()'s max_lossy_format/max_lossy_bitrate_kbps — the
-# frontend's cast quality setting. It caps the tiers above rather than
-# replacing them, so most of what matters here is what it leaves alone.
+# ── Reported bitrates ────────────────────────────────────────────────────────
 
 
 def _resolve(info, **kwargs):
     with patch("core.streamer._probe_source", AsyncMock(return_value=info)):
         return asyncio.run(resolve_output_format("http://nav/stream", **kwargs))
-
-
-def test_quality_ceiling_downmixes_surround_too():
-    """The one place a device limit reaches into a *lossy* encode. aac and
-    opus both encode surround happily, so without this a 5.1 source reaches
-    the same silent speaker by a different route — mp3 only ever looked
-    fine because libmp3lame has no surround mode to fall into."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16, channels=6, duration=180.0),
-        max_sample_rate=48000,
-        max_channels=2,
-        max_lossy_format="aac",
-        max_lossy_bitrate_kbps=256,
-    )
-    assert "-ac" in fmt.ffmpeg_args
-    assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-ac") + 1] == "2"
-    assert fmt.target_channels == 2
-
-
-def test_quality_ceiling_leaves_a_stereo_source_at_its_own_channel_count():
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16, channels=2, duration=180.0),
-        max_channels=2,
-        max_lossy_format="aac",
-        max_lossy_bitrate_kbps=256,
-    )
-    assert "-ac" not in fmt.ffmpeg_args
-    assert fmt.target_channels is None
-
-
-def test_quality_ceiling_re_encodes_a_lossless_source():
-    """A FLAC is above every lossy ceiling there is, whatever number it
-    names — that's the whole reason someone sets one."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16, duration=180.0),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=192,
-    )
-
-    assert fmt.ffmpeg_args == [
-        "-acodec",
-        "libmp3lame",
-        "-b:a",
-        "192k",
-        "-ar",
-        "44100",
-        "-f",
-        "mp3",
-    ]
-    assert fmt.content_type == "audio/mpeg"
-    assert fmt.transcode_reason == REASON_QUALITY_LIMIT
-    # The source's own numbers still travel to the stream-info overlay.
-    assert fmt.source_codec == "flac"
-    assert fmt.source_duration == 180.0
-
-
-def test_quality_ceiling_leaves_a_lossy_source_under_it_copied():
-    """The point of a ceiling is to stop streams *bigger* than it. A
-    192kbps mp3 under a 320kbps ceiling already qualifies, and re-encoding
-    it would throw away quality for no reduction at all."""
-    fmt = _resolve(
-        _info("mp3", sample_rate=44100, bitrate_kbps=192),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=320,
-    )
-
-    assert fmt.ffmpeg_args == ["-acodec", "copy", "-f", "mp3"]
-    assert fmt.transcode_reason is None
-
-
-def test_quality_ceiling_re_encodes_a_lossy_source_above_it():
-    fmt = _resolve(
-        _info("mp3", sample_rate=44100, bitrate_kbps=320),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=128,
-    )
-
-    assert "-b:a" in fmt.ffmpeg_args
-    assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-b:a") + 1] == "128k"
-    assert fmt.transcode_reason == REASON_QUALITY_LIMIT
-
-
-def test_quality_ceiling_leaves_a_lossy_source_of_unknown_bitrate_alone():
-    """ffmpeg reports no bitrate for some sources (see SourceInfo). Acting
-    on a number we don't have would re-encode an already-small file for
-    nothing — the same rule the rest of this module follows."""
-    fmt = _resolve(
-        _info("mp3", sample_rate=44100, bitrate_kbps=None),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=96,
-    )
-
-    assert fmt.ffmpeg_args == ["-acodec", "copy", "-f", "mp3"]
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {},
-        {"max_lossy_format": "mp3"},
-        {"max_lossy_bitrate_kbps": 192},
-    ],
-)
-def test_no_ceiling_means_exactly_the_old_behaviour(kwargs):
-    """Both halves are needed for either to count — a half-set ceiling is a
-    caller bug, and guessing the missing half would silently downgrade
-    somebody's audio."""
-    fmt = _resolve(_info("flac", sample_rate=44100, bit_depth=16), **kwargs)
-
-    assert fmt.ffmpeg_args == ["-acodec", "copy", "-f", "flac"]
-
-
-def test_unknown_ceiling_format_is_ignored_rather_than_obeyed(caplog):
-    """A format this build has no encoder for can't be honoured. Falling
-    back to the untouched source is the safe reading; guessing a different
-    encoder is not."""
-    with caplog.at_level(logging.WARNING, logger="connect.streamer"):
-        fmt = _resolve(
-            _info("flac", sample_rate=44100, bit_depth=16),
-            max_lossy_format="wma",
-            max_lossy_bitrate_kbps=192,
-        )
-
-    assert fmt.ffmpeg_args == ["-acodec", "copy", "-f", "flac"]
-    assert any("wma" in r.message for r in caplog.records)
-
-
-def test_device_limit_still_caps_the_rate_the_ceiling_encodes_at():
-    """The device's own ceiling is what it can decode at all — a rate it
-    rejects produces silence, so it wins over the listener's preference
-    rather than being averaged with it."""
-    fmt = _resolve(
-        _info("flac", sample_rate=96000, bit_depth=24),
-        max_sample_rate=44100,
-        max_bit_depth=16,
-        max_lossy_format="aac",
-        max_lossy_bitrate_kbps=256,
-    )
-
-    assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-ar") + 1] == "44100"
-    assert fmt.target_sample_rate == 44100
-    # -sample_fmt belongs to the FLAC tiers; libmp3lame/aac reject it and
-    # pick their own sample format anyway.
-    assert "-sample_fmt" not in fmt.ffmpeg_args
-
-
-def test_ceiling_keeps_a_48khz_source_at_48khz():
-    """Resampling that isn't required is quality thrown away for nothing —
-    same rule _resample_plan() already follows for the FLAC tiers."""
-    fmt = _resolve(
-        _info("flac", sample_rate=48000, bit_depth=24),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=320,
-    )
-
-    assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-ar") + 1] == "48000"
-
-
-def test_the_ceiling_reports_the_bitrate_it_encoded_at():
-    """The stream-info panel used to hardcode "192 kb/s" against the mp3
-    content type, which was right while the fallback was the only way to
-    reach mp3. A ceiling can now land on that same content type at 320 or
-    96, so the number has to travel with the format."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=320,
-    )
-
-    assert fmt.target_bitrate_kbps == 320
 
 
 def test_the_fallback_tier_reports_its_own_fixed_bitrate():
@@ -1730,72 +1604,6 @@ def test_no_device_codecs_leaves_the_copy_tier_exactly_as_it_was():
     assert fmt.ffmpeg_args == ["-acodec", "copy", "-f", "adts"]
 
 
-def test_a_ceiling_the_target_cannot_decode_is_encoded_as_the_best_it_can():
-    """A listener on Opus casting to a Sonos gets AAC, not silence."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="opus",
-        max_lossy_bitrate_kbps=128,
-        device_codecs=frozenset({"mp3", "aac", "flac", "vorbis"}),
-    )
-
-    assert fmt.ffmpeg_args[:2] == ["-acodec", "aac"]
-    assert fmt.content_type == "audio/aac"
-    assert fmt.transcode_reason == REASON_QUALITY_LIMIT
-
-
-def test_a_ceiling_falls_all_the_way_to_mp3_where_that_is_all_there_is():
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="opus",
-        max_lossy_bitrate_kbps=128,
-        device_codecs=frozenset({"mp3", "flac", "vorbis"}),
-    )
-
-    assert fmt.ffmpeg_args[:2] == ["-acodec", "libmp3lame"]
-    assert fmt.content_type == "audio/mpeg"
-
-
-def test_the_fallback_keeps_the_bitrate_the_listener_asked_for():
-    """A ceiling is a ceiling: somebody who capped their stream at 96k
-    because of their connection must not be handed more than that just
-    because the format had to change under them."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="opus",
-        max_lossy_bitrate_kbps=96,
-        device_codecs=frozenset({"mp3", "aac", "flac", "vorbis"}),
-    )
-
-    assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-b:a") + 1] == "96k"
-    assert fmt.target_bitrate_kbps == 96
-
-
-def test_a_ceiling_the_target_can_decode_is_left_alone():
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="opus",
-        max_lossy_bitrate_kbps=128,
-        device_codecs=frozenset({"mp3", "aac", "flac", "vorbis", "opus"}),
-    )
-
-    assert fmt.ffmpeg_args[:2] == ["-acodec", "libopus"]
-    assert fmt.content_type == "audio/ogg"
-
-
-def test_a_listener_on_mp3_is_never_upgraded_behind_their_back():
-    """Falling back is not the same as choosing: mp3 is what somebody picks
-    when they want the format nothing argues with."""
-    fmt = _resolve(
-        _info("flac", sample_rate=44100, bit_depth=16),
-        max_lossy_format="mp3",
-        max_lossy_bitrate_kbps=192,
-        device_codecs=frozenset({"mp3", "aac", "flac", "vorbis", "opus"}),
-    )
-
-    assert fmt.ffmpeg_args[:2] == ["-acodec", "libmp3lame"]
-
-
 def test_a_target_that_does_not_play_flac_gets_the_mp3_fallback_instead():
     """The lossless tiers' landing place is FLAC; a device that cannot
     decode it must not be sent one for want of anywhere else to go."""
@@ -2027,3 +1835,56 @@ def test_stream_tracks_hands_on_each_progress_report():
     _run_reporting_ends(proc, on_progress=lambda seconds, size: seen.append((seconds, size)))
 
     assert seen == [(1.0, 40000), (2.0, 80000)]
+
+
+# ── Formats ticked for a device ──────────────────────────────────────────────
+# resolve_output_format()'s convert_to (core/state.py's conversion_target()):
+# where a source may not go as it is, the best format the listener ticked
+# instead of the MP3 192 fallback.
+
+
+def test_a_source_the_device_was_not_ticked_for_becomes_flac_where_flac_is_ticked():
+    """#115's receiver with FLAC and MP3 ticked, and an AAC file: decoded
+    and kept losslessly rather than encoded lossy a second time."""
+    fmt = _resolve(
+        _info("aac", sample_rate=44100, bitrate_kbps=256, duration=180.0),
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("flac", None),
+    )
+
+    assert fmt.content_type == "audio/flac"
+    assert fmt.transcode_reason == REASON_CODEC_NOT_CASTABLE
+    assert fmt.source_duration == 180.0
+
+
+def test_a_conversion_to_a_lossy_format_takes_its_bitrate():
+    fmt = _resolve(
+        _info("vorbis", sample_rate=44100, bitrate_kbps=192, duration=180.0),
+        device_codecs=frozenset({"aac", "mp3"}),
+        convert_to=("aac", 256),
+    )
+
+    assert fmt.content_type == "audio/aac"
+    assert fmt.target_bitrate_kbps == 256
+
+
+def test_replay_gain_converts_to_the_ticked_format_too():
+    fmt = _resolve(
+        _info("mp3", sample_rate=44100, bitrate_kbps=320, duration=180.0),
+        gain=0.5,
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("flac", None),
+    )
+
+    assert fmt.content_type == "audio/flac"
+    assert fmt.transcode_reason == REASON_REPLAY_GAIN
+
+
+def test_a_ticked_source_is_still_copied():
+    fmt = _resolve(
+        _info("flac", sample_rate=44100, bit_depth=16, duration=180.0),
+        device_codecs=frozenset({"flac", "mp3"}),
+        convert_to=("mp3", 320),
+    )
+
+    assert "copy" in fmt.ffmpeg_args
