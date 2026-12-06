@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - A newer Beacon version now shows as a card at the top of Settings, on every tab, with the version it brings and a button straight to its release notes, instead of a small line under About Beacon that the dot on the Settings button did not always lead to
 - The stream info lists every reason a track is being converted instead of only the first, so switching off the equalizer no longer leaves you wondering why the conversion carries on, and it also says when the formats ticked for a speaker are why it gets a lossy stream. Hovering or tapping a reason explains it
+- The waveform changes shape smoothly when the next song starts instead of being drawn anew, and its playhead glides back to the start rather than jumping
 - The links to an artist on Spotify, Apple Music, TIDAL, YouTube, Deezer, Discogs and MusicBrainz sit in one "Open in" menu instead of a row of icons: on the artist page, and behind the name of each suggested artist on Home
 
 ### Removed
