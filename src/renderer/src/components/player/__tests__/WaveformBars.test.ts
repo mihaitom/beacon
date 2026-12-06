@@ -178,6 +178,21 @@ describe('WaveformBars', () => {
       expect(playhead()).toBeCloseTo(xAt(10), 5)
     })
 
+    it('moves once a length arrives after playback has started', async () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const playhead = trackPlayhead()
+      appAccent.value = DEFAULT_APP_ACCENT
+      const wrapper = mount(WaveformBars, {
+        props: { peaks: [0.5, 0.5], modelValue: 0, duration: 0, playing: true },
+      })
+
+      await wrapper.setProps({ duration: DURATION })
+      await wrapper.setProps({ modelValue: 10 })
+      vi.advanceTimersByTime(100)
+
+      expect(playhead()).toBeCloseTo(xAt(10.1), 0)
+    })
+
     it('does not step back for an update just behind it, but does for a seek', async () => {
       vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
       const playhead = trackPlayhead()

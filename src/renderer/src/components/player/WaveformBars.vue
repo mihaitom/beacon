@@ -123,6 +123,12 @@ export default {
     accentRgb(): string {
       return appAccent.value
     },
+    /** A computed, so the frame loop follows every one of its inputs: a
+     * length that arrives after playback has started has to start it too,
+     * or the playhead stays wherever it was first drawn. */
+    animating(): boolean {
+      return this.playing && !this.dragging && this.duration > 0
+    },
   },
   watch: {
     peaks() {
@@ -135,12 +141,14 @@ export default {
     },
     modelValue() {
       this.setAnchor()
-      if (!this.animating()) this.paint()
+      if (!this.animating) this.paint()
     },
     playing() {
       this.setAnchor()
-      this.updateAnimation()
       this.paint()
+    },
+    animating() {
+      this.updateAnimation()
     },
     duration() {
       this.paint()
@@ -160,9 +168,6 @@ export default {
     cancelAnimationFrame(this.frameId)
   },
   methods: {
-    animating(): boolean {
-      return this.playing && !this.dragging && this.duration > 0
-    },
     setAnchor() {
       this.anchorValue = this.modelValue
       this.anchorTime = performance.now()
@@ -172,7 +177,7 @@ export default {
      * a report landing just behind the extrapolation doesn't jerk it
      * backwards. */
     playheadPosition(now: number): number {
-      if (!this.animating()) return this.modelValue
+      if (!this.animating) return this.modelValue
       const lead = Math.min(MAX_LEAD_SECONDS, Math.max(0, (now - this.anchorTime) / 1000))
       let position = Math.min(this.duration, this.anchorValue + lead)
       const behind = this.shownPosition - position
@@ -182,7 +187,7 @@ export default {
     updateAnimation() {
       cancelAnimationFrame(this.frameId)
       this.frameId = 0
-      if (this.animating()) this.frameId = requestAnimationFrame(this.onFrame)
+      if (this.animating) this.frameId = requestAnimationFrame(this.onFrame)
     },
     onFrame(now: number) {
       this.frameId = requestAnimationFrame(this.onFrame)
@@ -211,7 +216,6 @@ export default {
     onPointerDown(e: PointerEvent) {
       if (this.disabled) return
       this.dragging = true
-      this.updateAnimation()
       ;(this.$refs.canvasEl as HTMLCanvasElement).setPointerCapture(e.pointerId)
       this.$emit('update:modelValue', this.positionFromEvent(e))
     },
@@ -222,7 +226,6 @@ export default {
     onPointerUp(e: PointerEvent) {
       if (!this.dragging) return
       this.dragging = false
-      this.updateAnimation()
       // Never calls seek() itself — committing once here (not on every
       // drag tick above) is what avoids overlapping seek round-trips while
       // casting, same reasoning as PlayerBar.vue's seekPreviewPosition.
