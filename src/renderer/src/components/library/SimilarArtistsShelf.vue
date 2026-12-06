@@ -112,8 +112,7 @@
 import type { PropType } from 'vue'
 import { emitter } from '@/emitter'
 import type { SimilarArtist } from '@/services/connect/recommendations'
-import { getDeezerTracks } from '@/services/connect/deezer'
-import { deezerPreviewSong, PREVIEW_SONGS } from '@/services/playback/preview'
+import { artistPreviewSongs } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import { usePlaybackStore } from '@/stores/playback'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
@@ -217,14 +216,7 @@ export default {
       if (this.previewLoading) return
       this.previewLoading = artist.mbid
       try {
-        const tracks = await getDeezerTracks({
-          op: 'artist',
-          artist: artist.name,
-          limit: PREVIEW_SONGS,
-        })
-        const songs = tracks
-          .filter((track) => track.deezerId)
-          .map((track) => deezerPreviewSong(track.deezerId, track))
+        const songs = await artistPreviewSongs(artist.name)
         if (!songs.length) {
           this.noPreview.push(artist.mbid)
           return

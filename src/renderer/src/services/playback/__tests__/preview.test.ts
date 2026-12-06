@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { deezerPreviewSong, pickPreviewSongs } from '../preview'
+import * as deezer from '@/services/connect/deezer'
+import { artistPreviewSongs, deezerPreviewSong, pickPreviewSongs, PREVIEW_SONGS } from '../preview'
+
+vi.mock('@/services/connect/deezer', () => ({ getDeezerTracks: vi.fn() }))
 
 const songs = (...durations: number[]) =>
   durations.map((d, i) => makeSong(`s${i}`, { duration: d }))
@@ -33,5 +36,31 @@ describe('pickPreviewSongs', () => {
   it("does not take a Deezer preview's 30 seconds for an interlude", () => {
     const missing = deezerPreviewSong(7, { title: 'Bonus', artist: 'Artist' })
     expect(pickPreviewSongs([...songs(20, 200), missing])).toEqual([1, 2])
+  })
+})
+
+describe('artistPreviewSongs', () => {
+  const track = (deezerId: number, title: string) => ({
+    deezerId,
+    title,
+    artist: 'Band',
+    album: 'Record',
+    mbid: '',
+    coverArtUrl: '',
+    duration: 0,
+  })
+
+  it("asks Deezer for the artist's top tracks and keeps the ones with a preview", async () => {
+    vi.mocked(deezer.getDeezerTracks).mockResolvedValue([track(1, 'One'), track(0, 'None')])
+
+    const songs = await artistPreviewSongs('Band')
+
+    expect(deezer.getDeezerTracks).toHaveBeenCalledWith({
+      op: 'artist',
+      artist: 'Band',
+      limit: PREVIEW_SONGS,
+    })
+    expect(songs.map((song) => song.title)).toEqual(['One'])
+    expect(songs[0]!.id).toBe(deezerPreviewSong(1, track(1, 'One')).id)
   })
 })

@@ -35,26 +35,31 @@ import type { Song } from '@/types/library'
 /** Previews an album or playlist - see the playback store's
  * startPreview(). Given its `songs`, or, where they are not loaded yet (a
  * row in a list of playlists), `load` to fetch them on the click and
- * `songCount` to know beforehand whether there is anything. Its click stays
- * its own, so a button inside a link does not follow it. */
+ * `songCount` to know beforehand whether there is anything; without a
+ * count it stays on until a load comes back empty. With `tracks` it plays
+ * each song as it is (startTracksPreview()), for clips such as an
+ * artist's Deezer top tracks. Its click stays its own, so a button inside
+ * a link does not follow it. */
 export default {
   name: 'PreviewButton',
   props: {
     songs: { type: Array as PropType<Song[] | null>, default: null },
     load: { type: Function as PropType<(() => Promise<Song[]>) | null>, default: null },
-    songCount: { type: Number, default: 0 },
+    songCount: { type: Number as PropType<number | null>, default: null },
+    tracks: { type: Boolean, default: false },
     compact: { type: Boolean, default: false },
     size: { type: String, default: undefined },
     pill: { type: Boolean, default: true },
   },
   data() {
-    return { loading: false }
+    return { loading: false, empty: false }
   },
   computed: {
     /** Not while guests listening along to a party would hear it. */
     available(): boolean {
       const count = this.songs ? this.songs.length : this.songCount
-      return count > 0 && !previewHeardByGuests()
+      const any = count === null ? !this.empty : count > 0
+      return any && !previewHeardByGuests()
     },
   },
   methods: {
@@ -72,7 +77,12 @@ export default {
           this.loading = false
         }
       }
-      if (songs?.length) void usePlaybackStore().startPreview(songs)
+      if (!songs?.length) {
+        this.empty = true
+        return
+      }
+      const playback = usePlaybackStore()
+      void (this.tracks ? playback.startTracksPreview(songs) : playback.startPreview(songs))
     },
   },
 }

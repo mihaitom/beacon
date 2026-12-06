@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
@@ -34,6 +34,28 @@ describe('PreviewButton', () => {
 
   it('is off with nothing to preview', () => {
     expect(mountButton({ songs: [] }).get('button').attributes('disabled')).toBeDefined()
+  })
+
+  it('plays loaded clips as they are when told to', async () => {
+    const tracks = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
+    const picks = vi.spyOn(usePlaybackStore(), 'startPreview').mockResolvedValue()
+    const wrapper = mountButton({ songs: null, load: async () => songs, tracks: true })
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(tracks).toHaveBeenCalledWith(songs)
+    expect(picks).not.toHaveBeenCalled()
+  })
+
+  it('stays on without a count until a load finds nothing', async () => {
+    const wrapper = mountButton({ songs: null, load: async () => [] })
+    expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
   })
 
   it('is on while casting, and off when party guests listen to the cast', () => {

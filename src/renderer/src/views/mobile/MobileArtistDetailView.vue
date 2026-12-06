@@ -12,6 +12,7 @@
         <h1 class="page-title">{{ artist.name }}</h1>
         <div class="text-body-small text-medium-emphasis">{{ meta }}</div>
       </div>
+      <preview-button :key="artist.id" :load="loadPreview" tracks compact />
       <v-btn
         v-if="authStore.capabilities.favorites"
         :icon="artist.starred ? 'mdi-heart' : 'mdi-heart-outline'"
@@ -95,6 +96,8 @@ import MobileAlbumRow from '@/components/mobile/MobileAlbumRow.vue'
 import MobileSongActionSheet from '@/components/mobile/MobileSongActionSheet.vue'
 import SonicSimilarArtists from '@/components/library/SonicSimilarArtists.vue'
 import AlbumSortMenu from '@/components/library/AlbumSortMenu.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
+import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   ARTIST_ALBUM_SORT_KEYS,
   loadArtistAlbumSort,
@@ -116,6 +119,7 @@ export default {
     MobileSongActionSheet,
     SonicSimilarArtists,
     AlbumSortMenu,
+    PreviewButton,
   },
   data() {
     return {
@@ -203,6 +207,9 @@ export default {
     },
     async toggleFavorite() {
       if (this.artist) await this.libraryStore.toggleFavorite('artist', this.artist)
+    },
+    loadPreview(): Promise<Song[]> {
+      return artistPreviewSongs(this.artist?.name ?? '')
     },
     async startArtistRadio() {
       if (!this.artist) return

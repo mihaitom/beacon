@@ -39,13 +39,9 @@
         <template #description>
           <artist-bio v-if="bio" :text="bio.text" :url="bio.url" :lang="bio.lang" />
         </template>
-        <!-- v-if on the template tag itself, not just the content inside —
-         - DetailHero.vue only renders its own #actions wrapper when this
-         - slot is provided at all, regardless of what's actually inside it.
-         - Guarding here means neither Artist Radio nor the external-link
-         - icons existing yet (capability off, still loading, nothing found)
-         - doesn't reserve a gap for nothing. -->
-        <template v-if="authStore.capabilities.songRadio || externalLinks.length" #actions>
+        <!-- Always there: the preview needs nothing but Deezer, which
+         - needs no setup. -->
+        <template #actions>
           <div class="detail-hero__actions-row">
             <v-btn
               v-if="authStore.capabilities.songRadio"
@@ -56,6 +52,9 @@
             >
               {{ $t('library.artistRadio') }}
             </v-btn>
+            <!-- Keyed by artist: the page stays mounted from one artist to
+             - the next, and one without previews must not leave it off. -->
+            <preview-button :key="artist.id" :load="loadPreview" tracks />
             <v-btn
               v-for="link in externalLinks"
               :key="link.key"
@@ -171,6 +170,8 @@ import {
   type ArtistBio as ArtistBioData,
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
+import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   getArtistArt,
   nextBackground,
@@ -202,6 +203,7 @@ export default {
     PageLoader,
     ArtistBio,
     SonicSimilarArtists,
+    PreviewButton,
   },
   data() {
     return {
@@ -509,6 +511,9 @@ export default {
     },
     async setRating(rating: number) {
       if (this.artist) await this.libraryStore.rate(this.artist, rating)
+    },
+    loadPreview(): Promise<Song[]> {
+      return artistPreviewSongs(this.artist?.name ?? '')
     },
     async startArtistRadio() {
       if (!this.artist) return
