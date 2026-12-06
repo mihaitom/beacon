@@ -25,33 +25,36 @@
     <!-- Only while something is actually being converted, and only the
      - reasons this build knows a wording for — a key from a newer backend
      - is left out rather than leaking a raw "codec_unknown" into the UI.
-     - The full sentences open on a click instead of a hover title, which a
-     - touch screen never shows. -->
-    <template v-if="reasons.length > 0">
-      <button
-        type="button"
-        class="stream-info-row stream-info-reasons-toggle"
-        :aria-expanded="reasonsOpen"
-        @click="reasonsOpen = !reasonsOpen"
-      >
-        <span class="text-medium-emphasis">
-          {{ $t('connect.streamInfo.reason', reasons.length) }}
-        </span>
-        <span class="stream-info-value stream-info-reasons-value">
-          <span class="stream-info-reason-list">
-            <span v-for="reason in reasons" :key="reason.key" class="stream-info-reason">
+     - Chips because the reasons are a set to scan, each with its sentence
+     - as a tooltip that also opens on a tap, for the phone. -->
+    <div v-if="reasons.length > 0" class="stream-info-row stream-info-reasons">
+      <span class="text-medium-emphasis">
+        {{ $t('connect.streamInfo.reason', reasons.length) }}
+      </span>
+      <span class="stream-info-reason-chips">
+        <v-tooltip
+          v-for="reason in reasons"
+          :key="reason.key"
+          :text="reason.text"
+          location="top"
+          max-width="300"
+          open-on-click
+        >
+          <template #activator="{ props: tooltipProps }">
+            <v-chip
+              v-bind="tooltipProps"
+              class="stream-info-reason"
+              size="small"
+              variant="tonal"
+              color="primary"
+              tabindex="0"
+            >
               {{ reason.short }}
-            </span>
-          </span>
-          <v-icon :icon="reasonsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="small" />
-        </span>
-      </button>
-      <v-expand-transition>
-        <ul v-if="reasonsOpen" class="stream-info-reason-details text-medium-emphasis">
-          <li v-for="reason in reasons" :key="reason.key">{{ reason.text }}</li>
-        </ul>
-      </v-expand-transition>
-    </template>
+            </v-chip>
+          </template>
+        </v-tooltip>
+      </span>
+    </div>
     <div v-if="sourceLine" class="stream-info-row">
       <span class="text-medium-emphasis">{{ $t('connect.streamInfo.source') }}</span>
       <span>{{ sourceLine }}</span>
@@ -221,7 +224,6 @@ export default {
   data() {
     return {
       localSource: NO_LOCAL_SOURCE as LocalSourceInfo,
-      reasonsOpen: false,
     }
   },
   computed: {
@@ -420,38 +422,21 @@ export default {
   padding: 4px 0 2px;
 }
 
-/* A whole row as the button, so the label is part of the target too. */
-.stream-info-reasons-toggle {
-  align-items: flex-start;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* One reason per line, right-aligned like every other value. Its own
- * column rather than a comma list, which wrapped mid-reason at three. */
-.stream-info-reasons-value {
+.stream-info-reasons {
   align-items: flex-start;
 }
 
-.stream-info-reason-list {
+/* The label sits level with the first line of chips rather than with the
+ * middle of a wrapped block of them. */
+.stream-info-reasons > :first-child {
+  line-height: 24px;
+}
+
+.stream-info-reason-chips {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.3;
-  text-align: right;
-}
-
-.stream-info-reason-details {
-  margin: 0;
-  padding-left: 16px;
-  font-size: 0.75rem;
-  line-height: 1.4;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .stream-info-row {

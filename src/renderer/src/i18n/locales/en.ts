@@ -527,6 +527,7 @@ export default {
         device_rejected_stream: 'Device refused',
         relay_format_limit: 'Converted for the device',
         transitions: 'Transitions',
+        device_formats: 'Speaker formats',
       },
       reasons: {
         device_limit: "Source is beyond this device's supported quality",
@@ -544,6 +545,8 @@ export default {
           'The station does not send a format the device is handed as it is, so Beacon converts it - under Audio quality you can ask for AAC instead of MP3',
         transitions:
           'Transitions are on, so Beacon blends the songs into one stream instead of sending each file as it is',
+        device_formats:
+          'Transitions would go out lossless, but FLAC is not ticked for this speaker under Settings > Casting',
       },
     },
   },

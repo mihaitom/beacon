@@ -21,7 +21,7 @@ from core.cast_position import finish_orphaned_track, resync_position_once
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
 from core.session import build_status_dict, compute_position
-from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, resolve_mix_format
+from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, OutputFormat, resolve_mix_format
 from delivery import ChromecastDelivery, DlnaDelivery
 from media import Track
 from media.base import ReplayGain
@@ -546,6 +546,22 @@ def test_the_mix_goes_out_in_what_the_device_plays(codecs, flac_ok, content_type
     assert fmt.transcode_reason == REASON_TRANSITIONS
 
 
+def test_the_mix_still_says_why_the_song_would_be_converted_anyway():
+    # An MP3 song on a speaker ticked for AAC only: switching transitions
+    # off would not stop the conversion, and the panel has to show that.
+    song = OutputFormat(transcode_reason="codec_not_castable", other_reasons=("replay_gain",))
+    fmt = resolve_mix_format(song, frozenset({"aac"}), continuous_flac=False)
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "codec_not_castable", "replay_gain"]
+
+
+def test_a_mix_resolved_from_the_running_mix_names_transitions_once():
+    running = resolve_mix_format(
+        OutputFormat(transcode_reason="equalizer"), frozenset({"aac"}), continuous_flac=False
+    )
+    fmt = resolve_mix_format(running, frozenset({"aac"}), continuous_flac=False)
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "equalizer"]
+
+
 def test_an_endless_mp3_carries_no_length_header():
     fmt = resolve_mix_format(None, frozenset({"mp3"}), continuous_flac=False)
     assert fmt.ffmpeg_args[fmt.ffmpeg_args.index("-write_xing") + 1] == "0"
@@ -697,6 +713,26 @@ def test_a_mix_goes_out_lossless_where_endless_flac_was_measured(default_session
     target = getattr(deliveries, delivery)("Kitchen")
     fmt = mix_cast.mix_output_format(default_session, target, None)
     assert fmt.content_type == "audio/flac"
+
+
+def test_a_mix_made_lossy_by_the_ticked_formats_says_so(default_session):
+    # A Sonos takes the endless FLAC; only AAC and MP3 ticked turn it lossy.
+    from delivery import SonosDelivery
+
+    default_session.state.device_formats = {"sonos:Kitchen": ["aac", "mp3"]}
+    song = OutputFormat(transcode_reason="equalizer")
+    fmt = mix_cast.mix_output_format(default_session, SonosDelivery("Kitchen"), song)
+    assert fmt.content_type == "audio/aac"
+    assert fmt.transcode_reasons == [REASON_TRANSITIONS, "equalizer", "device_formats"]
+
+    again = mix_cast.mix_output_format(default_session, SonosDelivery("Kitchen"), fmt)
+    assert again.transcode_reasons == fmt.transcode_reasons
+
+
+def test_a_device_that_never_took_flac_is_not_blamed_on_the_ticks(default_session):
+    default_session.state.device_formats = {"chromecast:TV": ["aac", "mp3"]}
+    fmt = mix_cast.mix_output_format(default_session, ChromecastDelivery("TV"), None)
+    assert "device_formats" not in fmt.transcode_reasons
 
 
 def test_a_station_ends_the_mix(client, default_session, media):

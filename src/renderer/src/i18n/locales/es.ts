@@ -533,6 +533,7 @@ export default {
         device_rejected_stream: 'Rechazado',
         relay_format_limit: 'Convertida para el dispositivo',
         transitions: 'Transiciones',
+        device_formats: 'Formatos del altavoz',
       },
       reasons: {
         device_limit: 'La fuente supera la calidad que admite este dispositivo',
@@ -551,6 +552,8 @@ export default {
           'La emisora no envía un formato que pueda entregarse tal cual, por lo que Beacon la convierte; en Calidad de audio puedes elegir AAC en lugar de MP3',
         transitions:
           'Las transiciones están activadas, así que Beacon mezcla las canciones en un único stream en lugar de enviar cada archivo tal cual',
+        device_formats:
+          'Las transiciones saldrían sin pérdida, pero FLAC no está marcado para este altavoz en Ajustes > Emisión',
       },
     },
   },

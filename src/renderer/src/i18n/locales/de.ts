@@ -528,6 +528,7 @@ export default {
         device_rejected_stream: 'Gerät abgelehnt',
         relay_format_limit: 'Für das Gerät umgewandelt',
         transitions: 'Übergänge',
+        device_formats: 'Lautsprecher-Formate',
       },
       reasons: {
         device_limit: 'Quelle liegt über der Qualität, die dieses Gerät unterstützt',
@@ -546,6 +547,8 @@ export default {
           'Der Sender liefert kein Format, das so weitergereicht wird, deshalb wandelt Beacon ihn um - unter Audioqualität lässt sich statt MP3 auch AAC wählen',
         transitions:
           'Übergänge sind an, deshalb mischt Beacon die Titel zu einem durchgehenden Stream, statt jede Datei unverändert zu senden',
+        device_formats:
+          'Übergänge gingen verlustfrei raus, aber für diesen Lautsprecher ist unter Einstellungen > Casting kein FLAC angehakt',
       },
     },
   },

@@ -196,7 +196,7 @@ describe('StreamInfoSection', () => {
   })
 
   describe('transcoding reason', () => {
-    it('explains why the track is not being passed through untouched', async () => {
+    it('explains why the track is not being passed through untouched', () => {
       setStreamInfo({
         transcoding: true,
         transcode_reason: 'device_limit',
@@ -205,16 +205,9 @@ describe('StreamInfoSection', () => {
       const wrapper = mountSection()
 
       expect(wrapper.text()).toContain('Reason')
-      // Short enough to sit in the row's own right-hand column without
-      // wrapping it into a paragraph; the sentence opens on a click.
+      // Short enough for a chip; the sentence is its tooltip.
       expect(wrapper.get('.stream-info-reason').text()).toBe('Device limit')
-      expect(wrapper.text()).not.toContain("Source is beyond this device's supported quality")
-
-      await wrapper.get('.stream-info-reasons-toggle').trigger('click')
-
-      expect(wrapper.get('.stream-info-reason-details').text()).toContain(
-        "Source is beyond this device's supported quality",
-      )
+      expect(wrapper.vm.reasons[0]?.text).toBe("Source is beyond this device's supported quality")
     })
 
     it('lists every reason, not only the one that decided the format', () => {
@@ -275,6 +268,7 @@ describe('StreamInfoSection', () => {
         'codec_unknown',
         'relay_format_limit',
         'transitions',
+        'device_formats',
       ]) {
         setStreamInfo({ transcoding: true, transcode_reason: reason })
         const wrapper = mountSection()

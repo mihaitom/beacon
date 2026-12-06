@@ -532,6 +532,7 @@ export default {
         device_rejected_stream: 'Refusé',
         relay_format_limit: 'Convertie pour l’appareil',
         transitions: 'Transitions',
+        device_formats: "Formats de l'enceinte",
       },
       reasons: {
         device_limit: 'La source dépasse la qualité prise en charge par cet appareil',
@@ -549,6 +550,8 @@ export default {
           'La station n’envoie pas un format transmissible tel quel ; Beacon la convertit donc - dans Qualité audio, vous pouvez demander de l’AAC plutôt que du MP3',
         transitions:
           "Les transitions sont activées : Beacon mélange les morceaux en un seul flux au lieu d'envoyer chaque fichier tel quel",
+        device_formats:
+          "Les transitions sortiraient sans perte, mais FLAC n'est pas coché pour cette enceinte dans Paramètres > Diffusion",
       },
     },
   },

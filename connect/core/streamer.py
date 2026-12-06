@@ -761,6 +761,9 @@ REASON_DEVICE_REJECTED_STREAM = "device_rejected_stream"
 # Transitions are on: songs are mixed into one stream (core/mix_engine.py),
 # so nothing can be copied as it is, whatever the source.
 REASON_TRANSITIONS = "transitions"
+# Not why a conversion happens but why it is lossy: the device would take
+# the lossless stream, and the formats ticked for it leave FLAC out.
+REASON_DEVICE_FORMATS = "device_formats"
 
 # What a mix goes out as where nothing asks for less: lossless where the
 # device takes an endless FLAC stream, otherwise the best lossy encode it
@@ -1528,7 +1531,8 @@ def resolve_mix_format(
 
     A device that takes an endless FLAC stream gets FLAC, anything else
     AAC 256 or MP3 320. `source` is the first song's own resolved format,
-    kept only for what the stream-info panel shows about the source."""
+    kept only for what the stream-info panel shows about the source - and
+    why it would have been converted anyway, transitions or not."""
     bitrate: int | None
     if continuous_flac and _plays_flac(device_codecs):
         args, content_type = lossless_encode_args()
@@ -1559,4 +1563,7 @@ def resolve_mix_format(
         target_channels=2,
         target_bitrate_kbps=bitrate,
         transcode_reason=REASON_TRANSITIONS,
+        # Callers pass the running mix's own format too, so its transitions
+        # reason must not come round a second time.
+        other_reasons=tuple(r for r in base.transcode_reasons if r != REASON_TRANSITIONS),
     )
