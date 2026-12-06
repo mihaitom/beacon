@@ -26,6 +26,23 @@ function themeTriplet(canvas, variable, fallback) {
 const BAR_WIDTH = 2;
 const BAR_GAP = 1;
 
+// A song change grows the bars out of the last song's, and a playhead that
+// jumps (the next track, a seek from elsewhere) glides there - both over
+// the same 0.6s as WaveformBars.vue. Smaller jumps are ordinary playback.
+const TRANSITION_MS = 600;
+const GLIDE_MIN_RATIO = 0.02;
+// Snapshots built before a drag's seek landed still carry the old
+// position; gliding back to it and forward again would look like a bounce.
+const AFTER_DRAG_NO_GLIDE_MS = 2000;
+
+function easeInOut(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function reducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
 /** Fits the peaks to `count` bars, each the loudest peak it covers, so a
  * single loud hit isn't lost when there are fewer bars than peaks. */
 function resamplePeaks(source, count) {
@@ -60,6 +77,78 @@ export function createWaveform({ onPreview, onSeek }) {
   // arriving several times a second don't re-request the same ones.
   let loadedId = null;
 
+  // What the last paint showed, so a transition can start from it.
+  let drawnBars = [];
+  let drawnRatio = -1;
+  let morphFrom = null;
+  let morphStart = 0;
+  let glide = null;
+  let draggedAt = -Infinity;
+  let frame = 0;
+
+  function transitioning() {
+    return morphFrom !== null || glide !== null;
+  }
+
+  function ensureFrame() {
+    if (frame || !transitioning()) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      paint();
+      ensureFrame();
+    });
+  }
+
+  function playheadRatio(now) {
+    const target = duration > 0 ? Math.min(1, position / duration) : 0;
+    const jumped = Math.abs(target - (glide ? glide.to : drawnRatio)) > GLIDE_MIN_RATIO;
+    if (
+      jumped &&
+      !dragging &&
+      drawnRatio >= 0 &&
+      now - draggedAt > AFTER_DRAG_NO_GLIDE_MS &&
+      !reducedMotion()
+    ) {
+      glide = { from: drawnRatio, to: target, start: now };
+    }
+    let ratio = target;
+    if (glide && !dragging) {
+      const t = Math.min(1, (now - glide.start) / TRANSITION_MS);
+      // Playback keeps moving during the glide, so it heads for the live
+      // position rather than the one it started towards.
+      glide.to = target;
+      ratio = glide.from + (target - glide.from) * easeInOut(t);
+      if (t >= 1) glide = null;
+    } else {
+      glide = null;
+    }
+    drawnRatio = ratio;
+    return ratio;
+  }
+
+  function barHeights(count, now) {
+    const target = peaks.length ? resamplePeaks(peaks, count) : new Array(count).fill(0);
+    if (!morphFrom) return target;
+    const t = Math.min(1, (now - morphStart) / TRANSITION_MS);
+    if (t >= 1 || morphFrom.length !== count) {
+      morphFrom = null;
+      return target;
+    }
+    const k = easeInOut(t);
+    return target.map((peak, i) => morphFrom[i] + (peak - morphFrom[i]) * k);
+  }
+
+  /** Starts the bars on their way from what is on screen to the current
+   * peaks, the sinking while a new song loads and the growing once it has. */
+  function morph() {
+    if (drawnBars.length && !reducedMotion()) {
+      morphFrom = drawnBars;
+      morphStart = performance.now();
+    }
+    paint();
+    ensureFrame();
+  }
+
   function resize() {
     const rect = canvas.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
@@ -69,6 +158,7 @@ export function createWaveform({ onPreview, onSeek }) {
   }
 
   function paint() {
+    const now = performance.now();
     const ctx = canvas.getContext('2d');
     const { width, height } = canvas;
     if (!ctx || width <= 0 || height <= 0) return;
@@ -81,9 +171,18 @@ export function createWaveform({ onPreview, onSeek }) {
 
     // Clamped, so a position that lands a hair past duration (rounding,
     // mostly) reads as fully played instead of drawing off the edge.
-    const playedX = duration > 0 ? Math.min(width, (position / duration) * width) : 0;
+    const playedX = Math.min(width, playheadRatio(now) * width);
 
-    if (peaks.length === 0) {
+    const ratio = window.devicePixelRatio || 1;
+    const barWidth = BAR_WIDTH * ratio;
+    const gap = BAR_GAP * ratio;
+    const barCount = Math.max(1, Math.floor((width + gap) / (barWidth + gap)));
+    const bars = barHeights(barCount, now);
+    drawnBars = bars;
+
+    // Only once the last song's bars have sunk, so they don't vanish at
+    // the moment the next one starts.
+    if (peaks.length === 0 && !morphFrom) {
       // A real track whose peaks have not arrived yet - a flat line in the
       // same two colours, so the bar still reads as a seek bar rather than
       // as empty space. Radio never gets here; it swaps the whole row out.
@@ -93,14 +192,9 @@ export function createWaveform({ onPreview, onSeek }) {
       ctx.fillStyle = playedColor;
       ctx.fillRect(0, y, playedX, 2);
     } else {
-      const ratio = window.devicePixelRatio || 1;
-      const barWidth = BAR_WIDTH * ratio;
-      const gap = BAR_GAP * ratio;
-      const barCount = Math.max(1, Math.floor((width + gap) / (barWidth + gap)));
       // The leftover from flooring goes into the gaps, so the bars span the
       // full width and line up with the playhead.
       const step = barCount > 1 ? (width - barWidth) / (barCount - 1) : 0;
-      const bars = resamplePeaks(peaks, barCount);
       const paintBars = (color, isPlayed) => {
         ctx.fillStyle = color;
         ctx.beginPath();
@@ -145,6 +239,7 @@ export function createWaveform({ onPreview, onSeek }) {
   canvas.addEventListener('pointerup', (event) => {
     if (!dragging) return;
     dragging = false;
+    draggedAt = performance.now();
     onSeek?.(positionFromEvent(event));
   });
 
@@ -171,6 +266,7 @@ export function createWaveform({ onPreview, onSeek }) {
       position = nextPosition;
       duration = nextDuration;
       paint();
+      ensureFrame();
     },
     /** Peaks for whichever track is playing, fetched once each. A null id
      * (radio, or nothing loaded) clears them rather than leaving the
@@ -179,7 +275,7 @@ export function createWaveform({ onPreview, onSeek }) {
       if (songId === loadedId) return;
       loadedId = songId;
       peaks = [];
-      paint();
+      morph();
       if (!songId) return;
       try {
         const result = await fetchWaveform(songId, sessionId);
@@ -193,9 +289,10 @@ export function createWaveform({ onPreview, onSeek }) {
         // snapshot several times a second and the next track change asks
         // again anyway.
       }
-      paint();
+      morph();
     },
     destroy() {
+      cancelAnimationFrame(frame);
       observer.disconnect();
     },
   };
