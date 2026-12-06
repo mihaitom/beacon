@@ -55,11 +55,7 @@
             <!-- Keyed by artist: the page stays mounted from one artist to
              - the next, and one without previews must not leave it off. -->
             <preview-button :key="artist.id" :load="loadPreview" tracks />
-            <external-links-menu
-              v-if="externalLinks.length"
-              :links="externalLinks"
-              :dark="!onLight"
-            />
+            <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
           </div>
         </template>
       </detail-hero>
@@ -131,7 +127,6 @@ import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
 import { artistNameKey } from '@/services/artistCredits'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
-import { useAppearanceStore } from '@/stores/appearance'
 import DetailHero from '@/components/library/DetailHero.vue'
 import DetailPageBackdrop from '@/components/library/DetailPageBackdrop.vue'
 import AlbumShelf from '@/components/library/AlbumShelf.vue'
@@ -235,12 +230,6 @@ export default {
     },
     authStore() {
       return useAuthStore()
-    },
-    /** TIDAL's and Discogs' black glyphs are inverted to white only on a
-     * dark theme. */
-    onLight(): boolean {
-      const appearance = useAppearanceStore()
-      return appearance.nightTheme !== appearance.theme
     },
     /** How many songs this artist has, for the header and for deciding
      * whether the "show all" toggle has anything to offer.

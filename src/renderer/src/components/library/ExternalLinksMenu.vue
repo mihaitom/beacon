@@ -2,6 +2,16 @@
   <v-menu location="bottom start">
     <template #activator="{ props: menuProps }">
       <v-btn
+        v-if="compact"
+        v-bind="menuProps"
+        icon="mdi-open-in-new"
+        variant="text"
+        size="x-small"
+        :title="$t('library.openIn')"
+        :aria-label="$t('library.openIn')"
+      />
+      <v-btn
+        v-else
         v-bind="menuProps"
         variant="tonal"
         rounded="pill"
@@ -38,7 +48,8 @@ import type { PropType } from 'vue'
 import type { ExternalLinkMeta, ExternalLinkKey } from './externalArtistLinks'
 
 /** An artist's pages on other services, one menu instead of a row of
- * icons that grows with every service the artist is on. */
+ * icons that grows with every service the artist is on. A pill on the
+ * artist page, an icon behind the name on a card (`compact`). */
 export default {
   name: 'ExternalLinksMenu',
   props: {
@@ -46,8 +57,14 @@ export default {
       type: Array as PropType<(ExternalLinkMeta & { key: ExternalLinkKey; url: string })[]>,
       required: true,
     },
-    /** A dark menu, where the black glyphs (`invert`) are turned white. */
-    dark: { type: Boolean, default: false },
+    compact: { type: Boolean, default: false },
+  },
+  computed: {
+    /** The menu takes the theme's surface, where TIDAL's and Discogs'
+     * black glyphs (`invert`) have to turn white on a dark one. */
+    dark(): boolean {
+      return this.$vuetify.theme.current.dark
+    },
   },
 }
 </script>

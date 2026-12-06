@@ -7,15 +7,18 @@ import { i18n } from '@/i18n'
 import { toExternalLinkList } from '../externalArtistLinks'
 import ExternalLinksMenu from '../ExternalLinksMenu.vue'
 
-const vuetify = createVuetify({ components, directives })
-
 async function openMenu(dark: boolean) {
+  const vuetify = createVuetify({
+    components,
+    directives,
+    theme: { defaultTheme: dark ? 'dark' : 'light' },
+  })
   const links = toExternalLinkList({
     tidal: 'https://tidal.example/a',
     spotify: 'https://spotify.example/a',
   })
   const wrapper = mount(ExternalLinksMenu, {
-    props: { links, dark },
+    props: { links },
     global: { plugins: [vuetify, i18n] },
     attachTo: document.body,
   })
@@ -39,7 +42,7 @@ describe('ExternalLinksMenu', () => {
     expect(items.every((item) => item.target === '_blank')).toBe(true)
   })
 
-  it('turns the black glyphs white only in a dark menu', async () => {
+  it('turns the black glyphs white only on a dark theme', async () => {
     const inverted = () => document.querySelectorAll('.external-links-menu__icon--invert').length
     const light = await openMenu(false)
     expect(inverted()).toBe(0)

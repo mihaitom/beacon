@@ -15,6 +15,7 @@ import * as deezerApi from '@/services/connect/deezer'
 import type { DeezerTrack } from '@/services/connect/deezer'
 import { usePartyStore } from '@/stores/party'
 import { usePlaybackStore } from '@/stores/playback'
+import ExternalLinksMenu from '../ExternalLinksMenu.vue'
 import SimilarArtistsShelf, { type SimilarArtistDisplay } from '../SimilarArtistsShelf.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -108,13 +109,13 @@ describe('SimilarArtistsShelf', () => {
       expect(wrapper.find('.similar-artists-card-art').exists()).toBe(true)
     })
 
-    it('leaves the service links alone', () => {
-      // The icon row below the name has its own destinations — the artwork
+    it('leaves the links menu alone', () => {
+      // The menu behind the name has its own destinations — the artwork
       // click must not swallow those.
       const wrapper = mountShelf([makeArtist()])
 
       const views = shown(() => {
-        void wrapper.get('.similar-artists-card-link').trigger('click')
+        void wrapper.get('.similar-artists-card-title button').trigger('click')
       })
 
       expect(views).toEqual([])
@@ -167,7 +168,7 @@ describe('SimilarArtistsShelf', () => {
     expect(wrapper.findComponent({ name: 'CardShelf' }).exists()).toBe(false)
   })
 
-  it('links out to every service the lookup found, rather than picking one', () => {
+  it('offers every service the lookup found, rather than picking one', () => {
     const wrapper = mountShelf([
       makeArtist({
         links: {
@@ -177,18 +178,15 @@ describe('SimilarArtistsShelf', () => {
       }),
     ])
 
-    const links = wrapper.findAll('.similar-artists-card-link')
-    expect(links).toHaveLength(2)
-    expect(links.map((link) => link.attributes('href'))).toEqual([
+    // How the menu opens them is ExternalLinksMenu.test.ts's.
+    const links = wrapper.findComponent(ExternalLinksMenu).props('links')
+    expect(links.map((link) => link.url)).toEqual([
       'https://deezer.com/artist/1',
       'https://musicbrainz.org/artist/mb-1',
     ])
-    // Opened outside the app, never in place.
-    expect(links.every((link) => link.attributes('target') === '_blank')).toBe(true)
-    expect(links.every((link) => link.attributes('rel') === 'noopener')).toBe(true)
   })
 
-  it('is the icons that link, not the card itself', () => {
+  it('is the menu that links, not the card itself', () => {
     // Unlike an owned artist's card, there is no in-app page to navigate
     // to — the card deliberately isn't a link.
     const wrapper = mountShelf()
