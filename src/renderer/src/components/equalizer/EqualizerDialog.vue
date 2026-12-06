@@ -3,6 +3,7 @@
     :model-value="modelValue"
     max-width="600"
     :fullscreen="compact"
+    :attach="overlayAttach"
     scrollable
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -205,6 +206,7 @@
 </template>
 
 <script lang="ts">
+import { fullscreenOverlayMixin } from '@/components/now-playing/fullscreenOverlay'
 import { useEqualizerStore, speakerKey } from '@/stores/equalizer'
 import { useConnectStore } from '@/stores/connect'
 import { usePlaybackStore } from '@/stores/playback'
@@ -246,6 +248,7 @@ const SPEAKER_SAVE_DELAY_MS = 200
  * hear it now. */
 export default {
   name: 'EqualizerDialog',
+  mixins: [fullscreenOverlayMixin],
   components: { EqualizerGraph, EqualizerMiniCurve, SegmentedControl },
   props: {
     modelValue: { type: Boolean, default: false },

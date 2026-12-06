@@ -3,6 +3,7 @@
     :model-value="modelValue"
     max-width="420"
     :fullscreen="compact"
+    :attach="overlayAttach"
     scrollable
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -326,6 +327,7 @@
 </template>
 
 <script lang="ts">
+import { fullscreenOverlayMixin } from '@/components/now-playing/fullscreenOverlay'
 import { markRaw } from 'vue'
 import {
   discoverBridges,
@@ -389,6 +391,7 @@ const STYLES: { value: LightsStyle; icon: string }[] = [
  */
 export default {
   name: 'LightsDialog',
+  mixins: [fullscreenOverlayMixin],
   components: { LightsColourWheel, LightsStage, TouchVolumeSlider },
   props: {
     modelValue: { type: Boolean, default: false },
