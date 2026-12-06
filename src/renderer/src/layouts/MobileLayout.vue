@@ -62,6 +62,7 @@ import MobilePlayerBar from '@/components/mobile/MobilePlayerBar.vue'
 import MobileTopBarSearch from '@/components/mobile/MobileTopBarSearch.vue'
 import CastTakeoverConfirmDialog from '@/components/connect/CastTakeoverConfirmDialog.vue'
 import { phoneLandscapeMixin } from '@/composables/phoneLandscape'
+import { usePlaybackStore } from '@/stores/playback'
 
 /** Roughly how long iOS takes to animate a rotation; the reset is repeated
  * after it in case the offset is only applied at its end. */
@@ -79,15 +80,30 @@ export default {
   data() {
     return {
       scrollResetTimer: null as ReturnType<typeof setTimeout> | null,
+      /** Set while Now Playing was opened by turning the phone, so turning
+       * it upright again goes back to where it was turned from. */
+      openedByRotation: false,
     }
   },
   computed: {
+    playbackStore() {
+      return usePlaybackStore()
+    },
     onNowPlaying() {
       return this.$route.name === 'm-now-playing'
     },
     /** Now Playing on a phone held sideways gets the whole screen. */
     immersive(): boolean {
       return this.onNowPlaying && this.phoneLandscape
+    },
+  },
+  watch: {
+    phoneLandscape(sideways: boolean) {
+      if (sideways) this.openNowPlayingSideways()
+      else this.returnFromNowPlaying()
+    },
+    onNowPlaying(open: boolean) {
+      if (!open) this.openedByRotation = false
     },
   },
   // On <html> rather than in a scoped block: the rules below have to reach
@@ -110,6 +126,21 @@ export default {
     if (this.scrollResetTimer) clearTimeout(this.scrollResetTimer)
   },
   methods: {
+    /** A phone turned sideways anywhere in the app shows what is playing,
+     * full screen. A touch screen only: a short desktop window matches the
+     * same query without anything having turned. */
+    openNowPlayingSideways(): void {
+      if (this.onNowPlaying) return
+      if (!this.playbackStore.currentSong && !this.playbackStore.radioStation) return
+      if (!window.matchMedia('(pointer: coarse)').matches) return
+      this.openedByRotation = true
+      void this.$router.push({ name: 'm-now-playing' })
+    },
+    returnFromNowPlaying(): void {
+      if (!this.openedByRotation || !this.onNowPlaying) return
+      this.openedByRotation = false
+      this.$router.back()
+    },
     /** Installed to the home screen, iOS keeps the upright status bar's
      * 47px as the document's scroll offset after the phone turns, while
      * reporting scrollY 0 (measured on the phone: a tap's pageY was its
