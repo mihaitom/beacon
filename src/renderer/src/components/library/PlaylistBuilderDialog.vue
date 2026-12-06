@@ -525,6 +525,7 @@ import {
   withRecentCountry,
   type CountryDividerItem,
 } from '@/services/recentCountries'
+import { copyToClipboard } from '@/services/clipboard'
 
 /** Which service the builder reads from. Deezer, Last.fm and ListenBrainz
  * share the whole matcher/result/creation half and differ only in which
@@ -1162,20 +1163,14 @@ export default {
     /** Puts one track on the clipboard as "Artist - Title", the shape a
      * search box or a download program expects. Per track rather than in
      * bulk: a missing track is looked up on its own. The button flips to a
-     * checkmark for a moment - a failure only logs, the same as the other
-     * copy buttons in the app, and the checkmark simply not appearing says
-     * enough. */
+     * checkmark for a moment. */
     async copyTrack(entry: ResolvedTrack, index: number): Promise<void> {
-      try {
-        await navigator.clipboard.writeText(`${entry.track.artist} - ${entry.track.title}`)
-        clearTimeout(this.copyResetTimer)
-        this.copiedIndex = index
-        this.copyResetTimer = setTimeout(() => {
-          this.copiedIndex = -1
-        }, 2000)
-      } catch (error) {
-        console.error('[lastfm] Failed to copy the track:', error)
-      }
+      if (!(await copyToClipboard(`${entry.track.artist} - ${entry.track.title}`))) return
+      clearTimeout(this.copyResetTimer)
+      this.copiedIndex = index
+      this.copyResetTimer = setTimeout(() => {
+        this.copiedIndex = -1
+      }, 2000)
     },
 
     /** The name a playlist gets before anyone edits it — descriptive

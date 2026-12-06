@@ -43,6 +43,8 @@
 </template>
 
 <script lang="ts">
+import { copyToClipboard } from '@/services/clipboard'
+
 /**
  * The prompt an AI assistant gets, shown before it leaves: what will be
  * pasted into a chat is not something to copy blind. The textarea is the
@@ -67,13 +69,7 @@ export default {
   },
   methods: {
     async copy() {
-      try {
-        await navigator.clipboard.writeText(this.text)
-      } catch (error) {
-        // The text is on screen and selectable, so this is not worth a toast.
-        console.error('[settings] Failed to copy instructions:', error)
-        return
-      }
+      if (!(await copyToClipboard(this.text))) return
       clearTimeout(this.copiedTimer)
       this.copied = true
       this.copiedTimer = setTimeout(() => {

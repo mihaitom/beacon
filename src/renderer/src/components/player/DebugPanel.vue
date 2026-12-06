@@ -41,6 +41,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import { copyToClipboard } from '@/services/clipboard'
 
 /**
  * The frame both of Now Playing's debug overlays sit in - the visualizer's
@@ -77,22 +78,15 @@ export default {
   methods: {
     /** One timestamped snapshot. The numbers change faster than a pointer
      * can select them (reported 2026-09-07), and the time is what lines a
-     * pasted reading up against connect's log. navigator.clipboard is
-     * absent outside a secure context - the throw comes from the property
-     * access, hence try/catch rather than a promise chain; the readings
-     * stay on screen either way, so a failure is only logged. */
+     * pasted reading up against connect's log. */
     async copyReading(): Promise<void> {
       const at = new Date().toLocaleTimeString()
-      try {
-        await navigator.clipboard.writeText(`${this.title} @ ${at}\n${this.copyText()}`)
-        clearTimeout(this.copiedTimer)
-        this.copied = true
-        this.copiedTimer = setTimeout(() => {
-          this.copied = false
-        }, 2000)
-      } catch (error) {
-        console.error('[debug-panel] Failed to copy the reading:', error)
-      }
+      if (!(await copyToClipboard(`${this.title} @ ${at}\n${this.copyText()}`))) return
+      clearTimeout(this.copiedTimer)
+      this.copied = true
+      this.copiedTimer = setTimeout(() => {
+        this.copied = false
+      }, 2000)
     },
   },
 }
