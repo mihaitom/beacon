@@ -47,6 +47,13 @@ const SEEK_TOLERANCE_SECONDS = 0.5
 // exactly what a cellular dead spot looks like. The other three (aborted,
 // decode, src-not-supported) would just fail the same way again.
 const MEDIA_ERR_NETWORK = 2
+const MEDIA_ERR_DECODE = 3
+const MEDIA_ERR_SRC_NOT_SUPPORTED = 4
+
+// A decode error this close to the end is a damaged last frame, not a broken
+// song: Electron's Chromium rejects a short final AAC packet that browsers
+// and ffmpeg play past (seen 0.2s before the end).
+const DECODE_END_TOLERANCE_SECONDS = 1
 
 // How many times reconnectOnDrop() below retries a dropped connection
 // before giving up and reporting a real error, and how the wait between
@@ -324,6 +331,12 @@ export class AudioEngine {
   private positionAtLastEarlyEnd = 0
   // The loaded source failed for good - see `failed`.
   private sourceFailed = false
+  // Set with sourceFailed when the failure was only the song's last frame
+  // (see failedAtSongEnd()): the element never reports `ended` for it.
+  private endedByError = false
+  // Counts the sources loaded, so a late answer about one can be told from
+  // one about the source playing now.
+  private sourceSeq = 0
   // The stall watchdog: the interval itself, and when the reported position
   // last actually moved. See LIVE_STALL_SECONDS.
   private stallTimer: ReturnType<typeof setInterval> | null = null
@@ -368,6 +381,11 @@ export class AudioEngine {
    * "and there is a way back from here" half, which is true for a station
    * and not for much else. */
   onConnectionLost: (() => void) | null = null
+  /** Fires when what should be playing cannot be played: broken, missing or
+   * in a format this browser does not know. Alongside onError, like
+   * onConnectionLost, and never for a source that is only loaded - whoever
+   * moves on from here starts sound. */
+  onUnplayable: (() => void) | null = null
   /** Fires once the sound is back after a live stream went quiet while it
    * was meant to be playing, with how long that lasted. The one measurement
    * of a gap that holds from wherever the listener is: a stall on the link
@@ -513,7 +531,15 @@ export class AudioEngine {
       }
       this.reconnectUrl = null
       this.sourceFailed = true
+      if (code === MEDIA_ERR_DECODE && this.failedAtSongEnd()) {
+        console.warn('[audio-engine] decode error at the very end, treating the song as ended')
+        this.endedByError = true
+        this.onEnded?.()
+        return
+      }
       this.onError?.(this.audio.error?.message ?? 'Playback error')
+      const unplayable = code === MEDIA_ERR_DECODE || code === MEDIA_ERR_SRC_NOT_SUPPORTED
+      if (unplayable && this.playWanted) this.onUnplayable?.()
     })
     this.audio.addEventListener('durationchange', () => {
       // Never from an offset stream, however finite the number looks. Its
@@ -583,6 +609,19 @@ export class AudioEngine {
     // to the start of this stream", and shifting it would claim a band
     // that isn't there.
     this.onBufferedChange?.(end === 0 ? 0 : end + this.positionOffset)
+  }
+
+  /** Whether playback had reached the song's last moments. Never for a
+   * station or a mix, whose stream does not end with a song. */
+  private failedAtSongEnd(): boolean {
+    if (this.liveStream || this.mixStream) return false
+    const length = this.offsetStream ? this.expectedDuration : this.audio.duration
+    if (length === null || !Number.isFinite(length)) return false
+    // A file that fails before playing anything has not ended, however short
+    // it is - under repeat-one it would be started over forever.
+    if (this.audio.currentTime <= 0) return false
+    const position = this.audio.currentTime + this.positionOffset
+    return position >= length - DECODE_END_TOLERANCE_SECONDS
   }
 
   /** Whether the stream that just ended stopped short of the track's own
@@ -1071,6 +1110,8 @@ export class AudioEngine {
     this.earlyEnds = 0
     this.positionAtLastEarlyEnd = startPosition
     this.sourceFailed = false
+    this.endedByError = false
+    this.sourceSeq++
     this.reconnectUrl = url
     this.reconnectAttempts = 0
     this.dropStartedAt = null
@@ -1184,7 +1225,11 @@ export class AudioEngine {
     this.armStallWatchdog()
     // Starting, or resuming, takes as long as it takes and is not a gap.
     this.silenceAnchor = null
+    const source = this.sourceSeq
     void this.audio.play().catch((error: unknown) => {
+      // A source that fails to load rejects this as well as firing 'error',
+      // and by then onUnplayable may have started the next one.
+      if (source !== this.sourceSeq) return
       // Read off the value rather than narrowing by `instanceof Error`:
       // what lands here is a DOMException, which isn't reliably an Error
       // subclass everywhere (jsdom's isn't), and losing the real message to
@@ -1247,6 +1292,9 @@ export class AudioEngine {
     // otherwise a seek made before metadata arrived would be undone by that
     // retry a moment later.
     this.cancelStartPositionRetry?.()
+    // As with `ended` itself, seeking back means the song is no longer over.
+    // The source stays failed, so play loads it again from here.
+    this.endedByError = false
     this.lastKnownPosition = position
     const ready = this.hlsStream
       ? HTMLMediaElement.HAVE_FUTURE_DATA
@@ -1295,7 +1343,7 @@ export class AudioEngine {
    * callers should do a full play()/load() instead of resume() when this is
    * true. */
   get hasEnded(): boolean {
-    return this.audio.ended
+    return this.audio.ended || this.endedByError
   }
 
   /** True once the loaded source has failed for good: an error nothing

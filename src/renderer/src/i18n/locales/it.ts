@@ -382,6 +382,10 @@ export default {
     live: 'In diretta',
     radioConnectionLost: 'Connessione persa',
     radioReconnect: 'Riconnetti',
+    unplayable: 'Impossibile riprodurre il brano',
+    unplayableSkipped: '«{title}» è stato saltato.',
+    unplayableStopped:
+      'Diversi brani di seguito non sono riusciti, la riproduzione è stata fermata.',
   },
   shortcuts: {
     title: 'Scorciatoie da tastiera',

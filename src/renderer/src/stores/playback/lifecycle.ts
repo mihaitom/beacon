@@ -37,6 +37,11 @@ const endedEdge = createEdgeDetector()
 // a reload doesn't make the song in progress count a second time.
 let seenSongStarts: number | null = null
 
+// How far into a song playback has to get for the songs that failed before it
+// to no longer count as a row. Not just "it started": a file can fail on its
+// first seconds, and a repeating queue of those would go round forever.
+const PLAYS_FINE_SECONDS = 10
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 
 // Sequences with connect's first SSE status tick (or a timeout, whichever
@@ -148,6 +153,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       if (!this.isCasting) {
         if (getLocalMix().active) this.followLocalMix(position)
         else this.localPosition = position
+        if (position >= PLAYS_FINE_SECONDS) runtime.unplayableInARow = 0
         this.checkScrobbleThreshold()
       }
     }
@@ -171,6 +177,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       this.bufferedPosition = getLocalMix().active ? this.mixBufferedPosition() : end
     }
     engine.onEnded = () => {
+      runtime.unplayableInARow = 0
       if (this.preview) this.endPreview()
       else if (!this.isCasting) void this.advanceOnSongEnd()
     }
@@ -186,6 +193,12 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     engine.onError = (message) => {
       console.error('[playback]', message)
       this.isPlaying = false
+    }
+    engine.onUnplayable = () => {
+      // A station has nothing to move on to, and a mix or a preview is many
+      // songs in one stream: which of them failed is connect's to know.
+      if (this.isCasting || this.radioStation || this.preview || getLocalMix().active) return
+      void this.skipUnplayable()
     }
     // Radio only, same as radioBuffering's own cast-side source (SSE
     // status.radio_buffering, see applyCastStatus()) — a song's own reconnect stays

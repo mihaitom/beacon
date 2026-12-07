@@ -9,6 +9,8 @@ import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import { recordListen } from '@/services/connect/playHistory'
+import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
 import type { PlayResponse } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { createSequenceGuard } from '@/services/playback/sequenceGuard'
@@ -84,6 +86,10 @@ const SCROBBLE_PERCENT = 0.5
 
 const SCROBBLE_MAX_SECONDS = 240
 
+// This many songs failing in a row is the server or the connection rather
+// than the files, and skipping on would run through the whole queue.
+const MAX_UNPLAYABLE_IN_A_ROW = 3
+
 export interface TransportActions {
   switchToIndex(index: number, preservePause?: boolean): Promise<void>
   startCurrent(startPosition?: number): Promise<boolean>
@@ -91,6 +97,7 @@ export interface TransportActions {
   togglePlay(): Promise<void>
   playNext(): Promise<void>
   advanceOnSongEnd(): Promise<void>
+  skipUnplayable(): Promise<void>
   playPrevious(): Promise<void>
   playAtIndex(index: number): Promise<void>
   seek(position: number): Promise<void>
@@ -441,6 +448,31 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       return
     }
     await advanceToNext.call(this, false)
+  },
+
+  /** Moves on from a song this device could not play, and says so. Also
+   * under repeat-one, where playing it again would only fail again. */
+  async skipUnplayable(): Promise<void> {
+    const song = this.currentSong
+    if (!song) return
+    runtime.unplayableInARow++
+    const giveUp = runtime.unplayableInARow >= MAX_UNPLAYABLE_IN_A_ROW
+    const skips = !giveUp && this.nextIndex(1) !== null
+    let message = song.title
+    if (giveUp) message = i18n.global.t('player.unplayableStopped')
+    else if (skips) message = i18n.global.t('player.unplayableSkipped', { title: song.title })
+    emitter.emit('toast', {
+      level: 'error',
+      title: i18n.global.t('player.unplayable'),
+      message,
+    })
+    if (skips) {
+      await advanceToNext.call(this, false)
+      return
+    }
+    // Pressing play after this is a new attempt with its own count.
+    runtime.unplayableInARow = 0
+    this.isPlaying = false
   },
 
   async playPrevious(): Promise<void> {

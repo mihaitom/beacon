@@ -382,6 +382,10 @@ export default {
     live: 'Live',
     radioConnectionLost: 'Verbindung verloren',
     radioReconnect: 'Neu verbinden',
+    unplayable: 'Song nicht abspielbar',
+    unplayableSkipped: '„{title}“ wurde übersprungen.',
+    unplayableStopped:
+      'Mehrere Songs hintereinander sind fehlgeschlagen, die Wiedergabe wurde angehalten.',
   },
   shortcuts: {
     title: 'Tastenbelegungen',

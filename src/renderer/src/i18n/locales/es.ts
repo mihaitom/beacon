@@ -386,6 +386,9 @@ export default {
     live: 'En directo',
     radioConnectionLost: 'Conexión perdida',
     radioReconnect: 'Reconectar',
+    unplayable: 'No se pudo reproducir la canción',
+    unplayableSkipped: 'Se ha omitido «{title}».',
+    unplayableStopped: 'Han fallado varias canciones seguidas y la reproducción se ha detenido.',
   },
   shortcuts: {
     title: 'Atajos de teclado',

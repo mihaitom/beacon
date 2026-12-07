@@ -706,6 +706,129 @@ describe('AudioEngine', () => {
       expect(engine.failed).toBe(true)
     })
 
+    describe('a source that cannot be played', () => {
+      function fail(code: number): void {
+        audio.error = { message: 'failed', code }
+        audio.dispatchEvent(new Event('error'))
+      }
+
+      it.each([3, 4])('is reported as such (MediaError %i)', (code) => {
+        const onUnplayable = vi.fn()
+        engine.onUnplayable = onUnplayable
+        engine.play('song.mp3')
+        fail(code)
+
+        expect(onUnplayable).toHaveBeenCalledOnce()
+      })
+
+      it('is not while only loaded or paused, where moving on would start sound', () => {
+        const onUnplayable = vi.fn()
+        engine.onUnplayable = onUnplayable
+        engine.load('song.mp3')
+        fail(4)
+        engine.play('other.mp3')
+        engine.pause()
+        fail(3)
+
+        expect(onUnplayable).not.toHaveBeenCalled()
+      })
+
+      it('does not report its rejected play() against the song started instead', async () => {
+        const onError = vi.fn()
+        let reject: (error: unknown) => void = () => {}
+        audio.playImpl = () => new Promise((_, r) => (reject = r))
+        engine.play('broken.mp3')
+        const rejectBroken = reject
+        engine.onUnplayable = () => engine.play('next.mp3')
+        fail(4)
+        engine.onError = onError
+
+        rejectBroken(new DOMException('no supported source', 'NotSupportedError'))
+        await Promise.resolve()
+        await Promise.resolve()
+
+        expect(onError).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('a decode error at the very end of a song', () => {
+      let onError: ReturnType<typeof vi.fn<(message: string) => void>>
+      let onEnded: ReturnType<typeof vi.fn<() => void>>
+
+      beforeEach(() => {
+        onError = vi.fn<(message: string) => void>()
+        onEnded = vi.fn<() => void>()
+        engine.onError = onError
+        engine.onEnded = onEnded
+      })
+
+      function failDecodingAt(position: number, duration: number): void {
+        audio.duration = duration
+        audio.currentTime = position
+        audio.error = { message: 'decode failed', code: 3 }
+        audio.dispatchEvent(new Event('error'))
+      }
+
+      it('counts as the song ending', () => {
+        engine.play('song.m4a')
+        failDecodingAt(222.19, 222.4)
+
+        expect(onEnded).toHaveBeenCalledOnce()
+        expect(onError).not.toHaveBeenCalled()
+        // What play goes by on the last song of a queue: start it over.
+        expect(engine.hasEnded).toBe(true)
+      })
+
+      it('measures a transcode against the length of the whole song', () => {
+        engine.playFrom((s) => `song?start=${s}`, 180, 1, 222)
+        failDecodingAt(41.8, Number.POSITIVE_INFINITY)
+
+        expect(onEnded).toHaveBeenCalledOnce()
+      })
+
+      it('stays an error earlier in the song', () => {
+        engine.play('song.m4a')
+        failDecodingAt(120, 222.4)
+
+        expect(onError).toHaveBeenCalledWith('decode failed')
+        expect(onEnded).not.toHaveBeenCalled()
+        expect(engine.hasEnded).toBe(false)
+      })
+
+      it('stays an error for a file that never played, however short', () => {
+        engine.play('blip.m4a')
+        failDecodingAt(0, 0.5)
+
+        expect(onError).toHaveBeenCalledOnce()
+        expect(onEnded).not.toHaveBeenCalled()
+      })
+
+      it('stays an error in a mix, whose stream is not one song', () => {
+        engine.play('mix.m3u8', 0, 1, { mix: true })
+        failDecodingAt(222.19, 222.4)
+
+        expect(onError).toHaveBeenCalledOnce()
+      })
+
+      it('is no longer the end once the listener seeks back, but needs a reload', () => {
+        engine.play('song.m4a')
+        failDecodingAt(222.19, 222.4)
+        engine.seek(60)
+
+        expect(engine.hasEnded).toBe(false)
+        expect(engine.failed).toBe(true)
+      })
+
+      it('is forgotten with the next song', () => {
+        engine.play('song.m4a')
+        failDecodingAt(222.19, 222.4)
+        engine.play('next.m4a')
+
+        expect(engine.hasEnded).toBe(false)
+        expect(engine.failed).toBe(false)
+      })
+    })
+
     it('does not resurrect playback a pause already stopped', async () => {
       engine.play('song.mp3')
       dropConnection()

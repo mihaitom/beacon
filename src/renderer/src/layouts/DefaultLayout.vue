@@ -164,6 +164,7 @@ import { useExternalSourceStore } from '@/stores/externalSource'
 import { useUpdateStore } from '@/stores/update'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import LibraryFolderMenu from '@/components/library/LibraryFolderMenu.vue'
+import { getAccountKey } from '@/services/accountKey'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/services/sidebarSetting'
 
 // How wide the rail is with its labels showing — see the drawer's own
@@ -217,6 +218,9 @@ export default {
     authStore() {
       return useAuthStore()
     },
+    accountKey(): string | null {
+      return getAccountKey()
+    },
     externalSourceStore() {
       return useExternalSourceStore()
     },
@@ -256,6 +260,11 @@ export default {
     },
   },
   watch: {
+    // This layout is on screen before the saved login is restored, so the
+    // read in data() cannot know whose setting to take.
+    accountKey() {
+      this.sidebarCollapsed = loadSidebarCollapsed()
+    },
     // Immediate: this layout can mount with the drawer already open - an
     // iPad turned from the phone shell, where it was opened or remembered
     // open out of sight. Without it the button showed the queue open and

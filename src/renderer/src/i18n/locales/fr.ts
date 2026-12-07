@@ -385,6 +385,9 @@ export default {
     live: 'En direct',
     radioConnectionLost: 'Connexion perdue',
     radioReconnect: 'Se reconnecter',
+    unplayable: 'Impossible de lire le titre',
+    unplayableSkipped: '« {title} » a été ignoré.',
+    unplayableStopped: 'Plusieurs titres de suite ont échoué, la lecture est arrêtée.',
   },
   shortcuts: {
     title: 'Raccourcis clavier',

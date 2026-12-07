@@ -383,6 +383,9 @@ export default {
     live: 'Live',
     radioConnectionLost: 'Connection lost',
     radioReconnect: 'Reconnect',
+    unplayable: 'Song could not be played',
+    unplayableSkipped: '“{title}” was skipped.',
+    unplayableStopped: 'Several songs in a row failed, so playback has stopped.',
   },
   shortcuts: {
     title: 'Keyboard shortcuts',

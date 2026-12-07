@@ -9,6 +9,7 @@ import { useDrawersStore } from '../drawers'
 import { getAudioEngine } from '@/services/audioEngine'
 import * as radioMetadata from '@/services/connect/radioMetadata'
 import type { SubsonicClient } from '@/services/subsonic/client'
+import { emitter } from '@/emitter'
 import { makeSong, makeStatus } from './fixtures'
 import { useRadioMetadataStore } from '../radioMetadata'
 import { useRadioSettingsStore } from '../radioSettings'
@@ -53,6 +54,7 @@ interface WiredEngine {
   onDurationChange: ((duration: number) => void) | null
   onReconnectStateChange: ((reconnecting: boolean) => void) | null
   onConnectionLost: (() => void) | null
+  onUnplayable: (() => void) | null
   onSilence: ((seconds: number) => void) | null
   onPlaying: (() => void) | null
   onExternalPause: (() => void) | null
@@ -105,6 +107,7 @@ describe('the store wiring the audio engine', () => {
       onDurationChange: null,
       onReconnectStateChange: null,
       onConnectionLost: null,
+      onUnplayable: null,
       onSilence: null,
       onPlaying: null,
       onExternalPause: null,
@@ -410,6 +413,109 @@ describe('the store wiring the audio engine', () => {
 
     expect(playback.isPlaying).toBe(false)
     expect(logged).toHaveBeenCalled()
+  })
+
+  describe('a song that cannot be played', () => {
+    const toast = vi.fn()
+
+    beforeEach(() => {
+      stubLibraryClient()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      toast.mockClear()
+      emitter.on('toast', toast)
+      // The count outlives a store on purpose, so each test starts it over.
+      usePlaybackStore().init()
+      engine.onEnded?.()
+    })
+
+    afterEach(() => emitter.off('toast', toast))
+
+    function queue(count: number, index = 0) {
+      const playback = usePlaybackStore()
+      const songs = Array.from({ length: count }, (_, i) => makeSong(`s${i}`))
+      playback.setQueue(songs, index)
+      playback.isPlaying = true
+      return playback
+    }
+
+    async function fail(): Promise<void> {
+      engine.onError?.('broken')
+      engine.onUnplayable?.()
+      await flushPromises()
+    }
+
+    it('is skipped, and the listener told', async () => {
+      const playback = queue(3)
+      await fail()
+
+      expect(playback.currentIndex).toBe(1)
+      expect(playback.isPlaying).toBe(true)
+      expect(engine.play).toHaveBeenCalledOnce()
+      expect(toast).toHaveBeenCalledOnce()
+    })
+
+    it('is skipped under repeat-one too, rather than failing again', async () => {
+      const playback = queue(3)
+      playback.repeatMode = 'one'
+      await fail()
+
+      expect(playback.currentIndex).toBe(1)
+    })
+
+    it('stops at the end of the queue, still with a word about it', async () => {
+      const playback = queue(2, 1)
+      await fail()
+
+      expect(playback.currentIndex).toBe(1)
+      expect(playback.isPlaying).toBe(false)
+      expect(toast).toHaveBeenCalledOnce()
+    })
+
+    it('stops after three in a row instead of running through the queue', async () => {
+      const playback = queue(10)
+      for (let i = 0; i < 3; i++) await fail()
+
+      expect(playback.currentIndex).toBe(2)
+      expect(playback.isPlaying).toBe(false)
+
+      // Play again is a fresh attempt.
+      await fail()
+      expect(playback.currentIndex).toBe(3)
+    })
+
+    it('does not count songs as a row with one that played in between', async () => {
+      const playback = queue(10)
+      await fail()
+      await fail()
+      engine.onTimeUpdate?.(30)
+      await fail()
+
+      expect(playback.currentIndex).toBe(3)
+      expect(playback.isPlaying).toBe(true)
+    })
+
+    it('leaves a cast alone', async () => {
+      const playback = queue(3)
+      castTo()
+      await fail()
+
+      expect(playback.currentIndex).toBe(0)
+      expect(toast).not.toHaveBeenCalled()
+    })
+
+    it('leaves the queue alone when it is a station that failed', async () => {
+      const playback = queue(3)
+      playback.radioStation = {
+        id: 'r1',
+        name: 'Chill FM',
+        streamUrl: 'https://stream.example/chill',
+        homePageUrl: null,
+      }
+      await fail()
+
+      expect(playback.currentIndex).toBe(0)
+      expect(engine.play).not.toHaveBeenCalled()
+    })
   })
 
   describe('radio reconnect buffering', () => {

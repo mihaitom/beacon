@@ -8,6 +8,8 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { VNavigationDrawer } from 'vuetify/components'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
+import { useAuthStore } from '@/stores/auth'
+import { saveSidebarCollapsed } from '@/services/sidebarSetting'
 import DefaultLayout from '../DefaultLayout.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -75,6 +77,20 @@ describe('DefaultLayout sidebar', () => {
     const second = await mountLayout()
 
     expect(rail(second).props('rail')).toBe(false)
+  })
+
+  it('takes the saved choice once the login is restored, after it is already on screen', async () => {
+    const account = { serverUrl: 'https://music.example', username: 'me' }
+    useAuthStore().$patch(account)
+    saveSidebarCollapsed(false)
+    setActivePinia(createPinia())
+
+    const wrapper = await mountLayout()
+    expect(rail(wrapper).props('rail')).toBe(true)
+    useAuthStore().$patch(account)
+    await wrapper.vm.$nextTick()
+
+    expect(rail(wrapper).props('rail')).toBe(false)
   })
 
   it('is no wider than its longest label needs', async () => {
