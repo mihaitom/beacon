@@ -80,6 +80,8 @@
 </template>
 
 <script lang="ts">
+import { GITHUB_URL } from '@/services/project'
+
 // What Beacon says out loud about the connections it makes to services
 // that are not yours. Deliberately not called a privacy policy: that is a
 // legal document making commitments on someone's behalf, and this is a
@@ -98,18 +100,18 @@ const SERVICES = {
     {
       key: 'updateCheck',
       host: 'api.github.com',
-      url: 'https://github.com/mihaitom/beacon/releases',
+      url: `${GITHUB_URL}/releases`,
     },
     {
       key: 'changelog',
       host: 'raw.githubusercontent.com',
-      url: 'https://github.com/mihaitom/beacon/blob/development/CHANGELOG.md',
+      url: `${GITHUB_URL}/blob/development/CHANGELOG.md`,
     },
     {
       key: 'contributorAvatars',
       // github.com/<login>.png answers with a redirect to the picture itself.
       host: 'github.com, avatars.githubusercontent.com',
-      url: 'https://github.com/mihaitom/beacon/graphs/contributors',
+      url: `${GITHUB_URL}/graphs/contributors`,
     },
     { key: 'radioStream', host: '', url: '' },
   ],
