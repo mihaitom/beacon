@@ -144,8 +144,8 @@ pnpm run dev   # starts both the Connect backend (uv run python main.py) and Ele
 **Packaging** (builds the Connect backend into a standalone binary via PyInstaller first, then the Electron app):
 
 ```bash
-pnpm run package        # current platform
-pnpm run package:linux  # or publish:linux / publish:mac / publish:win, etc. - see package.json
+pnpm run package      # installers for the current platform
+pnpm run package:dir  # just the unpacked app
 ```
 
 **ffmpeg** is built and bundled with the app - nothing to install. The build runs as part of every `package`/`publish` script and is skipped when it is already up to date; see [build/ffmpeg/README.md](build/ffmpeg/README.md) for what it needs per platform. Setting `FFMPEG_PATH` points Beacon at your own build instead.
@@ -260,25 +260,12 @@ Everything below is also the app's own help (the `?` in the party dialog, Settin
 
 Built with Vue 3 (Options API) + Vuetify + Pinia on the frontend, and Python/FastAPI (`connect/`) on the backend. Uses [electron-vite](https://github.com/alex8088/electron-vite) and pnpm.
 
-- `pnpm run dev` - start frontend + backend for development
-- `pnpm run type-check` - type-check the frontend
-- `pnpm run lint` - lint the frontend
-- `pnpm test:unit` - run the frontend unit test suite (jsdom); `pnpm test:layout` runs the real-browser layout suite alongside it
-- `cd connect && uv run pytest` - run the backend test suite
-- `docs/styleguide.md` + `docs/styleguide.html` - the design system, in words and rendered by the app's own stylesheet. Worth a look before changing anything visual
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and the conventions.
 
 ## Contributing
 
-Bug reports are genuinely welcome. If something is broken, or misbehaves against a server, speaker or phone I have no way to test here, please open an issue - that kind of report is the most useful thing anyone can send me, and fixes for it are the easiest kind of pull request to merge.
-
-Features are a different matter, and it is only fair to say so up front: Beacon is deliberately opinionated. It is the player I want to use, and a good deal of what it deliberately does _not_ do is a decision rather than an oversight. So a feature PR may well get a friendly "thanks, but this one isn't for Beacon" - and if that happens it is almost never about the quality of the work, only about whether the feature belongs in this particular app.
-
-A lot of that comes down to keeping Beacon lean. Every setting is a question the app asks you instead of quietly answering itself, and every option is one more combination to build, test and live with for years. So the bar for adding one is deliberately high: a feature that simply does the right thing for most people is nearly always better than the same feature with a switch next to it, and "make it configurable" is usually the answer I am trying hardest to avoid.
-
-Which is why, if you have an idea you would like to build, please open an issue and let's talk it through before you spend your evenings on it. I would much rather say "yes, and here is how it should fit" early than turn down something you have already finished.
-
-And if we simply want different things from a music player, that is fine too: GPL-3.0 exists precisely so you can take this in your own direction.
+Bug reports and fixes are genuinely welcome, above all for servers, speakers and phones I have no way to test here. Beacon is deliberately opinionated about features, so please open an issue and let's talk an idea through before you build it. [CONTRIBUTING.md](CONTRIBUTING.md) says more about both.
 
 ## License
 
-GPL-3.0, per `package.json`.
+[GPL-3.0](LICENSE).
