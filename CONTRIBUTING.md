@@ -6,6 +6,8 @@ Thanks for wanting to help. This page says what is most useful, what to talk abo
 
 Bug reports are genuinely welcome. If something is broken, or misbehaves against a server, speaker or phone I have no way to test here, please [open an issue](https://github.com/mihaitom/beacon/issues/new/choose) - that kind of report is the most useful thing anyone can send me. [Reporting a problem](docs/help/faq/reporting.md) explains which log helps and where to find it.
 
+A security problem is the exception: please report it privately, as [SECURITY.md](SECURITY.md) describes.
+
 ## Fixes
 
 Fixes are the easiest kind of pull request to merge, and a small one needs no issue first. One fix per pull request, please, with what went wrong and how to see it.
