@@ -1,5 +1,5 @@
 """routes/fanart.py — GET /fanart/artist, GET /fanart/image,
-POST /fanart/stored-images
+GET /fanart/login-backdrops, POST /fanart/stored-images
 
 Artist images from Fanart.tv (core/fanart.py). Machine-to-machine
 (CONNECT_TOKEN), not session-scoped: like routes/recommendations.py, nothing
@@ -19,7 +19,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from core import fanart
+from core import fanart, login_backdrops
 from core.auth import require_token
 
 router = APIRouter(prefix="/fanart", dependencies=[Depends(require_token)])
@@ -49,6 +49,12 @@ async def stored_images(body: StoredImagesRequest) -> dict:
     # the audio streams connect is serving at the same time.
     images = await asyncio.to_thread(fanart.stored_images, body.artists, body.kind)
     return {"images": images}
+
+
+@router.get("/login-backdrops")
+async def backdrops_for_login() -> dict:
+    """The pictures behind the login page, see core/login_backdrops.py."""
+    return await login_backdrops.backdrops()
 
 
 @router.get("/image")

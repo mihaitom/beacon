@@ -1750,14 +1750,14 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, ainsi que le fond derrière « Lecture en cours ».",
+          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, ainsi que le fond derrière « Lecture en cours ». Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer.",
         sends:
           "Le nom de l'artiste dont vous avez la page ouverte, pour en trouver d'abord l'identifiant MusicBrainz. Rien sur votre bibliothèque.",
       },
       deezer: {
         name: 'Deezer',
         purpose:
-          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits.",
+          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion.",
         sends:
           "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album.",
       },

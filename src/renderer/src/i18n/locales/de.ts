@@ -1742,14 +1742,14 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          'Sucht Hintergrundbild und Logo für die Künstlerseite, die du geöffnet hast, sowie den Hintergrund hinter „Läuft gerade“.',
+          'Sucht Hintergrundbild und Logo für die Künstlerseite, die du geöffnet hast, sowie den Hintergrund hinter „Läuft gerade“. Auf einer neuen Installation auch die Bilder hinter der Anmeldeseite, von Künstlern aus den Deezer-Charts.',
         sends:
           'Den Namen des Künstlers, dessen Seite du geöffnet hast - erst um dessen MusicBrainz-ID zu finden. Nichts über deine Bibliothek.',
       },
       deezer: {
         name: 'Deezer',
         purpose:
-          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers oder des Künstlers, dessen Seite du geöffnet hast. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau.',
+          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers oder des Künstlers, dessen Seite du geöffnet hast. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau. Auf einer neuen Installation liefern die Charts außerdem die Künstler für die Bilder hinter der Anmeldeseite.',
         sends:
           'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel.',
       },

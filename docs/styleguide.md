@@ -517,6 +517,11 @@ as a colour cast on a photo. Now Playing drops its colour wash over the artist's
 the same reason. No new image is fetched for any of it; a hidden tab and
 reduced motion hold the cycling still.
 
+The login page (`LoginBackdrop.vue`) shows backgrounds sharp and across the
+whole window, cycling like the list pages' headers, under an even veil in the
+theme's background colour (45% at the top, 85% at the bottom). The card on top is the chrome's tone at 65%, without blur, so that a face behind it still shows; its server tiles and fields stay opaque. The artist's logo sits in the bottom right corner, where there is room beside the card. Its amber glow
+only shows while there is no photo.
+
 Where the backdrop can _change_ while the surface stays (navigating from one
 album to the next, the next track starting), it needs two stacked layers and
 `services/crossfadeBackdrop.ts` - `background-image` cannot transition. A

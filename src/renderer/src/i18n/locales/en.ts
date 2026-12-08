@@ -1725,14 +1725,14 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          'Finding the background image and logo for the artist page you have open, and the background behind Now Playing.',
+          "Finding the background image and logo for the artist page you have open, and the background behind Now Playing. On a new installation, also the pictures behind the login page, of artists from Deezer's charts.",
         sends:
           'The name of the artist whose page you have open, to look up its MusicBrainz id first. Nothing about your library.',
       },
       deezer: {
         name: 'Deezer',
         purpose:
-          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews.",
+          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews. On a new installation, its charts also provide the artists for the pictures behind the login page.",
         sends:
           "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title.",
       },

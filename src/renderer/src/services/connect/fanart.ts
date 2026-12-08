@@ -124,3 +124,25 @@ export async function getStoredImages(
   })
   return data.images.map((image) => ({ ...image, url: fanartImageUrl(image.url) }))
 }
+
+/** An artist's photo behind the login page, and the artist's logo. */
+export interface LoginBackdropImage {
+  url: string
+  logo: string | null
+}
+
+/** The pictures behind the login page, and whether connect is still fetching
+ * more (see its core/login_backdrops.py). Needs no login. */
+export async function getLoginBackdrops(): Promise<{
+  images: LoginBackdropImage[]
+  more: boolean
+}> {
+  const data = await fetchConnect<{ images: LoginBackdropImage[]; more: boolean }>(
+    '/fanart/login-backdrops',
+  )
+  const images = data.images.map(({ url, logo }) => ({
+    url: fanartImageUrl(url),
+    logo: logo ? fanartImageUrl(logo) : null,
+  }))
+  return { images, more: data.more }
+}

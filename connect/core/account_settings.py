@@ -107,6 +107,11 @@ def _load_all() -> dict[str, dict]:
     return {} if data is None else data
 
 
+def load_all() -> dict[str, dict]:
+    """Every account's settings, for a question about the installation."""
+    return {key: value for key, value in _load_all().items() if isinstance(value, dict)}
+
+
 def _save_all(data: dict[str, dict]) -> None:
     """Write-to-temp + os.replace(), never a truncate-in-place: this file
     holds *every* account's settings, so a write interrupted halfway

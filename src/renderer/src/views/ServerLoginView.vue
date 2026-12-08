@@ -1,5 +1,10 @@
 <template>
-  <v-card width="440" max-width="calc(100vw - 32px)" class="login-card">
+  <v-card
+    width="440"
+    max-width="calc(100vw - 32px)"
+    class="login-card"
+    @animationstart="noticeAutofill"
+  >
     <div class="login-header">
       <div class="login-icon-badge">
         <v-icon icon="mdi-lighthouse-on" size="26" color="primary" />
@@ -456,6 +461,7 @@
                   type="submit"
                   color="primary"
                   block
+                  :disabled="!canSubmit"
                   :loading="submitting"
                 >
                   {{ submitLabel }}
@@ -575,6 +581,7 @@ export default {
       certificatePassword: '' as string | null,
       certificateFileTypes: '.p12,.pfx,.pem,.crt,.cer,.key',
       submitting: false,
+      autofilled: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
       // own comment.
@@ -752,6 +759,22 @@ export default {
       if (this.plexMode) return !this.plexWaiting && !this.plexPickingServer
       return !(this.quickConnectMode && this.quickConnectCode)
     },
+    /** Whether everything the chosen way of signing in needs is there. */
+    canSubmit(): boolean {
+      if (this.plexMode) return true
+      if (!this.serverUrl?.trim() || !this.accessComplete) return false
+      if (this.quickConnectMode || this.autofilled) return true
+      // Jellyfin has accounts without a password.
+      return !!this.username?.trim() && (!!this.password || this.selectedServerType === 'jellyfin')
+    },
+    /** Left empty counts too: the account may have an access stored, and the
+     * fields open by themselves when a login page answers. */
+    accessComplete(): boolean {
+      const { username, password, clientId, clientSecret } = this.accessFields
+      if (this.accessKind === 'basic') return !username?.trim() === !password?.trim()
+      if (this.accessKind === 'cloudflare') return !clientId?.trim() === !clientSecret?.trim()
+      return true
+    },
     submitLabel() {
       if (this.plexMode) return this.$t('auth.plexSignIn')
       if (this.quickConnectMode) return this.$t('auth.quickConnectRequestCode')
@@ -759,6 +782,12 @@ export default {
     },
   },
   watch: {
+    // From here on the values themselves are known.
+    password: {
+      handler() {
+        this.autofilled = false
+      },
+    },
     /** What this device knows to be set for the server, shown rather than
      * hidden behind the toggle. */
     serverUrl: {
@@ -856,6 +885,15 @@ export default {
         ? await certificateToSend(this.certificateFiles, this.certificatePassword)
         : undefined
       return accessToSend(this.accessKind, this.accessFields, certificate)
+    },
+    /** Chrome shows a saved login right away but hands the values over only
+     * with the first click or key, which may be the one on the button. The
+     * style below starts an animation on such a field. */
+    noticeAutofill(event: AnimationEvent) {
+      const field = event.target as HTMLInputElement
+      if (event.animationName.startsWith('login-autofill') && field.name === 'password') {
+        this.autofilled = true
+      }
     },
     /** Opens what the form needs to get past the reason a login failed. */
     showWhatIsMissing(error: unknown) {
@@ -1168,16 +1206,23 @@ export default {
   margin: 24px 0;
 }
 
-/* --beacon-chrome (base.css) — same solid dark tone as the rest of the
- * app's chrome, not the semi-transparent blur this used before. Opaque now,
- * so backdrop-filter: blur() has nothing left to blur — dropped along with
- * it. --beacon-hairline is the same subtle amber-tinted 1px border every
- * other card/panel in the app already uses (StatsView.vue's .stat-tile,
- * SettingsView.vue's .account-strip, ConnectDevicePicker.vue, ...) — this
- * was the one card that never actually had it. */
+/* The chrome's tone, see-through: a face behind the card (LoginBackdrop.vue)
+ * stays a face instead of being cut out. Not blurred, which would undo that,
+ * and no thinner, for the text over a bright photo. */
 .login-card {
-  background: var(--beacon-chrome);
+  background: rgba(var(--v-theme-chrome), 0.65);
   border: 1px solid var(--beacon-hairline);
+}
+
+/* Only for noticeAutofill(): nothing to see. */
+@keyframes login-autofill {
+  from {
+    outline-color: transparent;
+  }
+}
+
+.login-card :deep(input:autofill) {
+  animation: login-autofill 1ms;
 }
 
 .login-header {
@@ -1283,13 +1328,13 @@ export default {
   padding: 16px 8px 12px;
   border-radius: 12px;
   border: 1px solid var(--beacon-hairline);
-  background: rgba(var(--v-theme-on-surface), 0.03);
+  /* Opaque on the see-through card, with the tint on top. */
+  --tile-tint: rgba(var(--v-theme-on-surface), 0.03);
+  background: linear-gradient(var(--tile-tint), var(--tile-tint)) var(--beacon-chrome);
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
 .server-type-tile:focus-visible {
@@ -1325,7 +1370,7 @@ export default {
  * here to "this is the signal you're tuned to" instead. */
 .server-type-tile--selected {
   border-color: rgba(var(--v-theme-primary), 0.5);
-  background: rgba(var(--v-theme-primary), 0.08);
+  --tile-tint: rgba(var(--v-theme-primary), 0.08);
   box-shadow: 0 0 20px rgba(var(--v-theme-primary), 0.18);
 }
 

@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 import { ConnectApiError } from '@/services/connect/http'
-import type { AccessFields, AccessKind } from '@/services/loginAccess'
+import { emptyAccessFields, type AccessFields, type AccessKind } from '@/services/loginAccess'
 import type { PlexServer } from '@/services/connect/types'
 import ServerLoginView from '../ServerLoginView.vue'
 
@@ -219,6 +219,57 @@ describe('ServerLoginView access through a login page', () => {
     vm.accessFields.password = 'app'
     await vm.submit()
     expect(sent(auth).access).toBeUndefined()
+  })
+})
+
+describe('ServerLoginView submit button', () => {
+  const filled = { serverUrl: 'https://music.example.com', username: 'me', password: 'secret' }
+
+  async function canSubmit(given: Partial<LoginVm>) {
+    const { wrapper, vm } = await mountLogin()
+    const { serverUrl, ...rest } = { ...filled, ...given }
+    vm.serverUrl = serverUrl
+    await flushPromises()
+    Object.assign(vm, rest)
+    await flushPromises()
+    return wrapper.find('button[type="submit"]').attributes('disabled') === undefined
+  }
+
+  it.each([
+    ['everything is there', {}, true],
+    ['the address is missing', { serverUrl: ' ' }, false],
+    ['the user name is missing', { username: '' }, false],
+    ['the password is missing', { password: '' }, false],
+    ['a Jellyfin account has no password', { password: '', selectedServerType: 'jellyfin' }, true],
+    [
+      'Quick Connect needs the address only',
+      { username: '', password: '', selectedServerType: 'jellyfin', authMode: 'quickconnect' },
+      true,
+    ],
+    [
+      'Plex asks for nothing here',
+      { serverUrl: '', username: '', password: '', selectedServerType: 'plex' },
+      true,
+    ],
+    ['the access is left empty', { accessKind: 'basic' }, true],
+    [
+      'the access is half filled in',
+      { accessKind: 'basic', accessFields: { ...emptyAccessFields(), username: 'me' } },
+      false,
+    ],
+  ] as [string, Partial<LoginVm>, boolean][])('when %s', async (_, given, expected) => {
+    expect(await canSubmit(given)).toBe(expected)
+  })
+
+  it('works for a login the browser has filled in but not handed over', async () => {
+    const { wrapper, vm } = await mountLogin()
+    vm.serverUrl = filled.serverUrl
+    await flushPromises()
+    const event = new Event('animationstart', { bubbles: true })
+    Object.assign(event, { animationName: 'login-autofill-1a2b' })
+    wrapper.find('input[name="password"]').element.dispatchEvent(event)
+    await flushPromises()
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined()
   })
 })
 
