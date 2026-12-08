@@ -213,6 +213,7 @@ that overlaps. Then everything appears twice.
    first one again, and the first would receive the second's login. Since phase
    0 `build_client()` only uses an internal address it is given; a linked server
    gets none. `MEDIA_SERVER_CLIENT_CERT` still goes to every server.
+   `login-connection-options.md` replaces it with one per login.
 3. **Party guests see more than intended.** For guests an empty choice means
    "all libraries". Linking a private server would open it to everyone with the
    invite. For guests, linked servers are off until the host ticks them.
