@@ -608,6 +608,16 @@ def test_a_new_access_has_to_work_even_with_an_internal_address(signing_in, clie
     assert r.json()["reason"] == "access_rejected"
 
 
+def test_the_login_page_is_not_taken_for_the_servers_address(signing_in, client, world):
+    world.open_to_all = True
+    inside = {"internal_url": "http://nd.lan:4533"}
+    assert _config(client, "secret", **inside).status_code == 200
+    world.open_to_all = False
+    r = _config(client, "secret")
+    assert r.status_code == 200
+    assert "resolved_url" not in r.json()
+
+
 def test_a_login_the_server_refuses_keeps_no_access(signing_in, client):
     r = _config(client, "wrong", access=BASIC)
     assert r.json()["reason"] == "rejected"

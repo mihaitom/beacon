@@ -62,17 +62,6 @@ class SubsonicClient:
         url = f"{self.internal_url}/rest/{endpoint}"
         response = http_client.get(url, params={**self._auth_params(), **params}, timeout=10)
         response.raise_for_status()
-        # A server behind a reverse proxy commonly answers http:// with a 301
-        # to https://, and every client here follows redirects (see
-        # media/http_client.py) — so a login typed with the wrong scheme
-        # works, but pays an extra round trip on every single request from
-        # then on. Recording where the request really landed lets /config
-        # hand the frontend the address that actually answered. Only
-        # meaningful when we asked the login URL itself: with an internal
-        # override in play, this resolves to a LAN address the browser may
-        # not be able to reach at all.
-        if self.internal_url == self.base_url:
-            self.resolved_url = str(response.url).split("/rest/")[0]
         data = json_answer(response)
 
         subsonic = data.get("subsonic-response") if isinstance(data, dict) else None
@@ -82,6 +71,18 @@ class SubsonicClient:
             error = subsonic.get("error", {})
             raise SubsonicError(error.get("code"), error.get("message", ""))
 
+        # A server behind a reverse proxy commonly answers http:// with a 301
+        # to https://, and every client here follows redirects (see
+        # media/http_client.py) — so a login typed with the wrong scheme
+        # works, but pays an extra round trip on every single request from
+        # then on. Recording where the request really landed lets /config
+        # hand the frontend the address that actually answered. Only
+        # meaningful when we asked the login URL itself: with an internal
+        # override in play, this resolves to a LAN address the browser may
+        # not be able to reach at all. After the checks above: a login page the
+        # request was redirected to is not the server's address.
+        if self.internal_url == self.base_url:
+            self.resolved_url = str(response.url).split("/rest/")[0]
         return subsonic
 
     @routes_external
