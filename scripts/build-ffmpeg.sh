@@ -135,6 +135,14 @@ fetch_ffmpeg_source() {
     sh "$repo_root/scripts/check-ffmpeg-recipe.sh" "$work/ffmpeg-src" "$ffmpeg_dir/configure-flags"
 }
 
+# configure says which check failed; config.log says why, and without it a CI
+# failure here is unreadable.
+configure_failed() {
+    echo "[ffmpeg] configure failed — tail of ffbuild/config.log:" >&2
+    tail -40 ffbuild/config.log >&2 || true
+    exit 1
+}
+
 # Linux goes through the Docker image's own builder stage rather than
 # building against the host: a glibc ffmpeg linked statically cannot resolve
 # a hostname (getaddrinfo needs NSS modules a static link leaves out) and
@@ -193,18 +201,12 @@ build_macos() {
     # shellcheck disable=SC2046  # word splitting is what turns the file into flags
     # --extra-libs, not --extra-ldflags: configure's own link tests use it,
     # which is where the missing mpg123 symbols surface.
-    if ! PKG_CONFIG_PATH="$deps/lib/pkgconfig" PKG_CONFIG_LIBDIR="$deps/lib/pkgconfig" ./configure \
+    PKG_CONFIG_PATH="$deps/lib/pkgconfig" PKG_CONFIG_LIBDIR="$deps/lib/pkgconfig" ./configure \
         $(configure_flags) \
         --pkg-config-flags="--static" \
         --extra-cflags="-I$deps/include" \
         --extra-ldflags="-L$deps/lib" \
-        --extra-libs="-lmpg123"; then
-        # configure says which check failed; config.log says why, and without
-        # it a CI failure here is unreadable.
-        echo "[ffmpeg] configure failed — tail of ffbuild/config.log:" >&2
-        tail -40 ffbuild/config.log >&2 || true
-        exit 1
-    fi
+        --extra-libs="-lmpg123" || configure_failed
     make -j"$(sysctl -n hw.ncpu)"
     cp ffmpeg "$output"
 }
@@ -217,6 +219,7 @@ build_windows() {
     pacman -S --needed --noconfirm \
         mingw-w64-x86_64-gcc \
         mingw-w64-x86_64-lame \
+        mingw-w64-x86_64-mpg123 \
         mingw-w64-x86_64-opus \
         mingw-w64-x86_64-openssl \
         mingw-w64-x86_64-pkgconf \
@@ -224,11 +227,14 @@ build_windows() {
         make diffutils tar xz curl
     fetch_ffmpeg_source
     cd "$work/ffmpeg-src"
+    # mpg123 for lame 4.0, as on macOS (see stage_macos_deps), and shlwapi -
+    # one of Windows' own DLLs - for mpg123.
     # shellcheck disable=SC2046  # word splitting is what turns the file into flags
     ./configure \
         $(configure_flags) \
         --pkg-config-flags="--static" \
-        --extra-ldflags="-static"
+        --extra-ldflags="-static" \
+        --extra-libs="-lmpg123 -lshlwapi" || configure_failed
     make -j"$(nproc)"
     cp ffmpeg.exe "$output"
 }
