@@ -8,10 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- The login page takes an internal address for Navidrome and Jellyfin under Advanced, in the desktop app too: music then comes straight from the server instead of through a reverse proxy, and devices that are already signed in keep working while the public address is down. It belongs to your account and applies on all your devices. `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL` and `SERVER_LOCK` still take precedence
-- Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used, in the desktop app too: the login page takes an app password, a Cloudflare service token or headers of your own for it under Advanced, and says when a login page is in the way. Beacon keeps the access encrypted, and your other devices only need your normal password (Jellyfin's Quick Connect needs it entered on each device). Not available with `SERVER_LOCK`
-- Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) can be used from the login page, in the desktop app too: choose a .p12 file or the certificate and its key under Advanced. Beacon keeps it encrypted for your account like the access above. `MEDIA_SERVER_CLIENT_CERT` still works and takes precedence
-- The login page shows artist photos with the artist's logo in the background, one fading into the next: those your Beacon has already loaded, and on a new installation artists from the charts. The connection options are compact rows under Advanced, and the button is only active once everything needed is filled in
+- Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page
+- Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
+- An internal address for Navidrome and Jellyfin can be entered there too, so that music comes straight from the server instead of through a reverse proxy
+- All three are kept for your account, so your other devices only need your normal login. The Docker variables and `SERVER_LOCK` still take precedence
+- The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
 ### Fixed
 
