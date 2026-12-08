@@ -35,7 +35,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from core import api_keys
+from core import api_keys, media_gate
 from core.paths import data_dir
 from lyrics.shared import USER_AGENT
 from media import server_type_name
@@ -325,8 +325,7 @@ def _host_port(url: str) -> tuple[str, int | None] | None:
 
 def _media_addresses(media) -> set[tuple[str, int | None]]:
     addresses = set()
-    for attr in ("base_url", "internal_url"):
-        value = getattr(media, attr, "")
+    for value in (getattr(media, "base_url", ""), media_gate.source_address(media)):
         address = _host_port(value) if isinstance(value, str) and value else None
         if address:
             addresses.add(address)
@@ -374,7 +373,7 @@ async def _probe(media, server: dict) -> bool:
 def _mapping_key(media) -> tuple:
     # Where the ids come from, not where the login went: an account can
     # choose its own internal address (core/login_addresses.py).
-    return (server_type_name(media), getattr(media, "internal_url", ""))
+    return (server_type_name(media), media_gate.source_address(media))
 
 
 async def server_for(media) -> dict:

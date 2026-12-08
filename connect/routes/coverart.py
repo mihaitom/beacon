@@ -60,7 +60,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from core import external_source
+from core import external_source, media_gate
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 from media import MediaClient, server_type_name
@@ -285,7 +285,7 @@ def _scope(media: MediaClient) -> str:
 
     By the address the picture comes from: an account can choose its own
     internal address, and that server must not fill in everyone's covers."""
-    return f"{server_type_name(media)}|{getattr(media, 'internal_url', '')}"
+    return f"{server_type_name(media)}|{media_gate.source_address(media)}"
 
 
 def _slots() -> asyncio.Semaphore:
@@ -428,7 +428,7 @@ async def _fetch_image_url(url: str, media: MediaClient) -> str | None:
             logger.warning(f"[cover-art-batch] refusing internal image URL: {current}")
             return None
         try:
-            response = await _image_client.get(current, timeout=10)
+            response = await _image_client.get(media_gate.through_gate(current, media), timeout=10)
         except Exception as e:
             raise _FetchUnavailable(f"{url}: {e}") from e
         if not response.is_redirect:
@@ -449,7 +449,7 @@ def _media_hosts(media: MediaClient) -> set[str]:
     it from whichever of its own addresses the request came in on, and
     checking only the login URL refused the picture whenever that was the
     other one."""
-    urls = (getattr(media, "base_url", ""), getattr(media, "internal_url", ""))
+    urls = (getattr(media, "base_url", ""), media_gate.source_address(media))
     return {(httpx.URL(url).host or "").lower() for url in urls if url}
 
 

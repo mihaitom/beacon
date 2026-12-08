@@ -73,6 +73,21 @@ export default {
       'A more direct address of the same server, without the detour through a reverse proxy. Music then comes from there, while signing in still uses the address above. Beacon and your speakers have to be able to reach it.',
     internalUrlSet: 'The internal address is set by whoever runs this Beacon.',
     internalUrlFailed: 'Internal address: {message}',
+    access: 'Login page in front of the server',
+    accessNone: 'None',
+    accessBasic: 'User name and app password',
+    accessCloudflare: 'Cloudflare service token',
+    accessHeaders: 'Own headers',
+    accessUsername: 'User name there',
+    accessPassword: 'App password',
+    accessHint:
+      'For a server behind Authentik, Authelia or Cloudflare Access. Beacon keeps the access encrypted; other devices only need your normal login.',
+    accessBasicHint:
+      'Create an app password at the login page, ideally one just for Beacon and this server. Your normal password there does not work with two-factor sign-in.',
+    accessHeadersHint: 'One per line, as Name: value.',
+    accessNeedsHttps: 'Only possible when Beacon itself is opened over HTTPS.',
+    repeatPassword: 'Repeat password',
+    passwordsDiffer: 'The two passwords are not the same.',
     loginFailed: {
       rejected: 'Wrong username or password.',
       forbidden: 'The server knows this account but does not allow it to sign in here.',
@@ -94,6 +109,16 @@ export default {
       auth_unsupported:
         'The server does not support the way Beacon signs in for this account (for example an LDAP account on Navidrome).',
       quick_connect_disabled: 'Quick Connect is not enabled on this Jellyfin server.',
+      login_page:
+        'A login page is in front of this server. Enter an access for it under Advanced. If you already did on another device, check your password.',
+      access_rejected: 'The login page in front of the server did not accept the access.',
+      access_invalid:
+        'The access for the login page is incomplete or contains a header that is not allowed.',
+      access_needs_https: 'An access for a login page can only be used with an https:// address.',
+      confirm_password:
+        'This server leaves the sign-in to the login page and does not check your password. Enter it a second time, because it protects the stored access.',
+      other_account:
+        'The access for the login page belongs to a different user than the one entered here.',
       unknown: 'Sign-in failed for an unknown reason.',
       connectUnreachable: "Beacon's own backend is not responding. Restart Beacon and try again.",
     },

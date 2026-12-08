@@ -51,6 +51,19 @@ REASON_INCOMPATIBLE = "incompatible"
 REASON_AUTH_UNSUPPORTED = "auth_unsupported"
 #: Jellyfin has Quick Connect switched off.
 REASON_QUICK_CONNECT_DISABLED = "quick_connect_disabled"
+#: A login page in front of the server answered instead of the server.
+REASON_LOGIN_PAGE = "login_page"
+#: The same, although Beacon had an access to get past it.
+REASON_ACCESS_REJECTED = "access_rejected"
+#: What was entered as access cannot be one, e.g. a reserved header.
+REASON_ACCESS_INVALID = "access_invalid"
+#: An access is only sent to an https:// address.
+REASON_ACCESS_NEEDS_HTTPS = "access_needs_https"
+#: The server takes the user from the login page and checks no password, so
+#: a typo in it would go unnoticed and lock the access away with it.
+REASON_CONFIRM_PASSWORD = "confirm_password"
+#: The login page signed in somebody else than the user name entered.
+REASON_OTHER_ACCOUNT = "other_account"
 #: Anything this can't place.
 REASON_UNKNOWN = "unknown"
 
@@ -66,6 +79,8 @@ NO_VERDICT = frozenset(
         REASON_SERVER_UNAVAILABLE,
         REASON_SERVER_ERROR,
         REASON_RATE_LIMITED,
+        REASON_LOGIN_PAGE,
+        REASON_ACCESS_REJECTED,
     }
 )
 
@@ -85,6 +100,12 @@ _MESSAGES = {
     REASON_INCOMPATIBLE: "Media server's API version is not compatible",
     REASON_AUTH_UNSUPPORTED: "Media server does not support this sign-in method",
     REASON_QUICK_CONNECT_DISABLED: "Quick Connect is not enabled on this Jellyfin server",
+    REASON_LOGIN_PAGE: "A login page is in front of the media server",
+    REASON_ACCESS_REJECTED: "The login page in front of the media server refused the access",
+    REASON_ACCESS_INVALID: "The access for the login page is not valid",
+    REASON_ACCESS_NEEDS_HTTPS: "An access for a login page needs an https:// address",
+    REASON_CONFIRM_PASSWORD: "The media server does not check the password, confirm it",
+    REASON_OTHER_ACCOUNT: "The login page signs in a different user",
     REASON_UNKNOWN: "Sign-in failed",
 }
 
@@ -94,6 +115,10 @@ _STATUS = {
     REASON_REJECTED: 401,
     REASON_FORBIDDEN: 403,
     REASON_INVALID_URL: 400,
+    REASON_ACCESS_INVALID: 400,
+    REASON_ACCESS_NEEDS_HTTPS: 400,
+    REASON_CONFIRM_PASSWORD: 400,
+    REASON_OTHER_ACCOUNT: 400,
     REASON_TIMEOUT: 504,
 }
 
@@ -198,6 +223,29 @@ def _status_reason(status: int) -> str:
     return REASON_UNKNOWN
 
 
+def is_login_page(response: httpx.Response) -> bool:
+    """Whether a login page answered a request that followed redirects: it
+    ended on another host, or was turned away with a web page. A page at the
+    address itself is more likely a wrong address."""
+    html = response.headers.get("content-type", "").lower().startswith("text/html")
+    if not html:
+        return False
+    if response.status_code in (401, 403):
+        return True
+    asked = response.history[0].request.url.host if response.history else None
+    return asked is not None and asked != response.url.host
+
+
+def json_answer(response: httpx.Response):
+    """The parsed body. Raises LoginFailed if it is a login page's."""
+    try:
+        return response.json()
+    except ValueError as e:
+        if is_login_page(response):
+            raise LoginFailed(REASON_LOGIN_PAGE, response.url.host) from e
+        raise
+
+
 def classify_login_error(error: BaseException) -> str:
     """One of the REASON_* constants for anything a login check can raise."""
     if isinstance(error, LoginFailed):
@@ -207,6 +255,13 @@ def classify_login_error(error: BaseException) -> str:
             return REASON_UNEXPECTED_RESPONSE
         return _SUBSONIC_REASONS.get(error.code, REASON_UNKNOWN)
     if isinstance(error, httpx.HTTPStatusError):
+        # Set by connect's own gate (core/media_gate.py), which knows better
+        # than a status code what went wrong behind it.
+        reason = error.response.headers.get("x-beacon-gate-reason")
+        if reason in _MESSAGES:
+            return reason
+        if is_login_page(error.response):
+            return REASON_LOGIN_PAGE
         return _status_reason(error.response.status_code)
     # Before ConnectError's parent: a timeout is a TransportError too.
     if isinstance(error, httpx.TimeoutException):

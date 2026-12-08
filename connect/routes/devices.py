@@ -6,6 +6,7 @@ of it together.
 """
 
 import asyncio
+import hashlib
 import logging
 import os
 from urllib.parse import parse_qs, urlsplit
@@ -13,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import cast_permissions, login_addresses, media_login
+from core import cast_permissions, login_access, login_addresses, media_login
 from core.auth import require_token
 from core.cast_position import resync_position_periodically
 from core.claims import claims
@@ -45,10 +46,13 @@ from media import (
 )
 from media.login_errors import (
     NO_VERDICT,
+    REASON_CONFIRM_PASSWORD,
     REASON_INVALID_URL,
+    REASON_OTHER_ACCOUNT,
     REASON_REJECTED,
     REASON_UNREACHABLE,
     LoginFailed,
+    login_failed,
 )
 from media.plex import account_username_for_server_token
 
@@ -107,6 +111,14 @@ class ConfigRequest(BaseModel):
     # login page (core/login_addresses.py). None leaves the account's choice
     # as it is, which is what a reload or another device sends; "" removes it.
     internal_url: str | None = None
+    # What gets past a login page in front of the server: entered on the login
+    # page, or opened with this device's key or the account's password
+    # (core/login_access.py). The password comes along only for this, and
+    # `password_confirmed` says it was typed twice.
+    access: dict | None = None
+    access_key: str = ""
+    password: str = ""
+    password_confirmed: bool = False
 
 
 async def _resolve_plex_name(
@@ -160,8 +172,43 @@ def _login_name(account: ResolvedAccount | None, req: ConfigRequest) -> str:
     if account and account.username:
         return account.username
     if req.server_type.lower() == "subsonic":
-        return parse_qs(req.credential).get("u", [""])[0]
+        return _subsonic_param(req, "u")
     return ""
+
+
+def _subsonic_param(req: ConfigRequest, name: str) -> str:
+    return parse_qs(req.credential).get(name, [""])[0]
+
+
+def _login_password(req: ConfigRequest) -> str:
+    """The password sent along, if it is the one in the login. Jellyfin's
+    login is a token by now, and routes/jellyfin_auth.py saw the password."""
+    if req.server_type.lower() != "subsonic" or not req.password:
+        return ""
+    salted = f"{req.password}{_subsonic_param(req, 's')}".encode()
+    return req.password if hashlib.md5(salted).hexdigest() == _subsonic_param(req, "t") else ""
+
+
+async def _check_access_account(media, account: ResolvedAccount | None, req: ConfigRequest) -> None:
+    """A Subsonic server can take the user from the login page in front of it
+    and check no password. It then signs in whoever the access belongs to,
+    which has to be who was typed in; and a mistyped password would go
+    unnoticed and become the one the access is sealed with."""
+    typed = _subsonic_param(req, "u")
+    if account and account.username:
+        if account.username.casefold() != typed.casefold():
+            raise LoginFailed(REASON_OTHER_ACCOUNT, account.username)
+        if req.access is None or not _login_password(req) or req.password_confirmed:
+            return
+        reason = REASON_CONFIRM_PASSWORD
+    else:
+        reason = REASON_OTHER_ACCOUNT
+    try:
+        checks_password = await asyncio.to_thread(media.checks_password)
+    except Exception as e:
+        raise login_failed(e) from e
+    if not checks_password:
+        raise LoginFailed(reason)
 
 
 async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:
@@ -178,7 +225,8 @@ async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | N
         await asyncio.to_thread(media.ping)
     except LoginFailed as e:
         known = None
-        if media_login.takes_own_internal_url(server_type):
+        # An access just entered has to work, whatever was confirmed before.
+        if media_login.takes_own_internal_url(server_type) and req.access is None:
             if e.reason in NO_VERDICT:
                 known = await asyncio.to_thread(
                     login_addresses.confirmed_login, server_type, req.url, req.credential
@@ -239,11 +287,33 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         raise HTTPException(
             status_code=403, detail="This deployment does not allow an internal address"
         )
+    if _SERVER_LOCK and req.access:
+        logger.warning("[config] Rejected — SERVER_LOCK allows no access of one's own")
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an access of one's own"
+        )
     own_internal_url = media_login.takes_own_internal_url(server_type)
     # None: keep what the account has chosen before.
     entered = None
     if own_internal_url and req.internal_url is not None:
         entered = _clean_internal_url(req.internal_url, req.url)
+
+    # See config_seq's own comment — claimed before anything slow below so
+    # a second, newer /config call landing while this one is still verifying
+    # its credential is what actually gets applied, not whichever of the two
+    # happens to finish last.
+    session.config_seq += 1
+    seq = session.config_seq
+
+    access, access_key = await asyncio.to_thread(
+        media_login.access_for,
+        server_type,
+        req.url,
+        _login_name(None, req),
+        req.access,
+        req.access_key,
+        _login_password(req),
+    )
 
     # With an internal address of the operator's this one asks there, who it
     # is included. One the account chose only comes in below, after that.
@@ -254,16 +324,12 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         req.user_id,
         req.machine_identifier,
         internal_url=media_login.configured_internal_url(server_type),
+        access=access,
     )
 
-    # See config_seq's own comment — claimed before the slow ping() below so
-    # a second, newer /config call landing while this one is still verifying
-    # its credential is what actually gets applied, not whichever of the two
-    # happens to finish last.
-    session.config_seq += 1
-    seq = session.config_seq
-
     account, reached = await _who_signed_in(media, req)
+    if access and reached and server_type == "subsonic":
+        await _check_access_account(media, account, req)
     resolved = getattr(media, "resolved_url", "") or ""
 
     login_name = _login_name(account, req)
@@ -328,6 +394,11 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
                 session.account_is_admin,
             )
 
+    if access and not access_key and login_name:
+        access_key = await asyncio.to_thread(
+            login_access.store, server_type, req.url, login_name, _login_password(req), access
+        )
+
     if server_type == "jellyfin":
         logger.info(
             f"[config] Jellyfin configured & verified: {req.url} "
@@ -356,6 +427,8 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     # The account's choice, so the next sign-in on this device can show it.
     if internal_url:
         answer["internal_url"] = internal_url
+    if access_key:
+        answer["access_key"] = access_key
     return answer
 
 

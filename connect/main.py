@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 # or exported manually), never via a plain .env file alone.
 load_dotenv()
 
-from core import client_cert, local_mixes, mdns, server_link, shared_claims
+from core import client_cert, local_mixes, mdns, media_gate, server_link, shared_claims
 from core.device_volume import capture_main_loop
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
 from core.http_diagnostics import UVICORN_INVALID_REQUEST_MESSAGE, DiagnosticHTTPProtocol
@@ -75,6 +75,7 @@ from routes.local_stream import router as local_stream_router
 from routes.log_level import router as log_level_router
 from routes.lyrics import router as lyrics_router
 from routes.lyrics_offsets import router as lyrics_offsets_router
+from routes.media_gate import router as media_gate_router
 from routes.milkdrop_presets import router as milkdrop_presets_router
 from routes.navidrome import router as navidrome_router
 from routes.now_playing import router as now_playing_router
@@ -392,6 +393,7 @@ async def lifespan(_: FastAPI):
         await close_proxy_client()
         await close_external_source_client()
         await jellyfin_bridge.close()
+        await media_gate.close()
         await plex_bridge.close()
         reset_hls_encodes()
         local_mixes.stop_all()
@@ -554,6 +556,7 @@ app.include_router(external_source_router)
 app.include_router(external_ui_router)
 app.include_router(coverart_router)
 app.include_router(upnp_router)
+app.include_router(media_gate_router)
 # Diagnostic-only (routes/debug.py) — registered at Debug log level or
 # louder (see _INITIAL_LOG_LEVEL's own comment), not something a real
 # deployment running at its default Info needs exposed. A startup-time

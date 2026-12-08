@@ -300,6 +300,19 @@ def _own_login_addresses(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _own_login_access(monkeypatch, tmp_path):
+    """/config and /jellyfin/login keep the access through a login page, and
+    the gates it opens live as long as the process."""
+    from core import login_access, media_gate
+
+    monkeypatch.setattr(login_access, "_PATH", str(tmp_path / "login_access.json"))
+    login_access._limiter.clear()
+    media_gate._gates.clear()
+    media_gate._by_secret.clear()
+    media_gate._covers.clear()
+
+
+@pytest.fixture(autouse=True)
 def _stub_media_ping(monkeypatch):
     """/config now calls media.ping() to verify the supplied credential
     actually authenticates before accepting it (see routes/devices.py) — but

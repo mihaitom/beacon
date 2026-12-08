@@ -9,6 +9,8 @@ import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
+import { ConnectApiError } from '@/services/connect/http'
+import type { AccessFields, AccessKind } from '@/services/loginAccess'
 import type { PlexServer } from '@/services/connect/types'
 import ServerLoginView from '../ServerLoginView.vue'
 
@@ -29,6 +31,9 @@ interface LoginVm {
   submitting: boolean
   internalUrl: string | null
   advancedOpen: boolean
+  accessKind: AccessKind
+  accessFields: AccessFields
+  passwordRepeated: string | null
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
   checkingLock: boolean
@@ -140,6 +145,74 @@ describe('ServerLoginView server-lock check', () => {
   })
 })
 
+describe('ServerLoginView access through a login page', () => {
+  const health: Partial<Health> = { own_internal_url: ['subsonic', 'jellyfin'] }
+  const failing = (reason: string) =>
+    vi
+      .fn()
+      .mockRejectedValue(new ConnectApiError(reason, { error: 'login_failed', reason, detail: '' }))
+  const sent = (auth: ReturnType<typeof useAuthStore>) => vi.mocked(auth.login).mock.lastCall![0]
+
+  beforeEach(() => vi.stubGlobal('isSecureContext', true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function fill(vm: LoginVm) {
+    vm.serverUrl = 'https://music.example.com'
+    vm.username = 'me'
+    vm.password = 'secret'
+    await flushPromises()
+  }
+
+  it('opens the fields when a login page answered, and sends them', async () => {
+    const { vm, auth } = await mountLogin({ health })
+    await fill(vm)
+    auth.login = failing('login_page')
+    await vm.submit()
+    expect(vm.advancedOpen).toBe(true)
+    expect(vm.accessKind).toBe('basic')
+
+    vm.accessFields.username = 'me'
+    vm.accessFields.password = 'app'
+    await vm.submit()
+    expect(sent(auth).access).toEqual({ kind: 'basic', username: 'me', password: 'app' })
+  })
+
+  it("does not take one server's access to another", async () => {
+    const { vm, auth } = await mountLogin({ health })
+    await fill(vm)
+    vm.accessKind = 'basic'
+    vm.accessFields.password = 'app'
+    vm.serverUrl = 'https://other.example.com'
+    await flushPromises()
+    await vm.submit()
+    expect(sent(auth).access).toBeUndefined()
+  })
+
+  it('has an unchecked password typed twice', async () => {
+    const { vm, auth } = await mountLogin({ health })
+    await fill(vm)
+    auth.login = failing('confirm_password')
+    await vm.submit()
+    vm.passwordRepeated = 'secrte'
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledTimes(1)
+
+    vm.passwordRepeated = 'secret'
+    await vm.submit()
+    expect(sent(auth).passwordConfirmed).toBe(true)
+  })
+
+  it('sends none from an insecure page', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    const { vm, auth } = await mountLogin({ health })
+    await fill(vm)
+    vm.accessKind = 'basic'
+    vm.accessFields.password = 'app'
+    await vm.submit()
+    expect(sent(auth).access).toBeUndefined()
+  })
+})
+
 describe('ServerLoginView internal address', () => {
   const URL = 'https://music.example.com'
   const health: Partial<Health> = { own_internal_url: ['subsonic', 'jellyfin'] }
@@ -202,7 +275,7 @@ describe('ServerLoginView internal address', () => {
     vm.internalUrl = 'http://jf:8096'
     vm.quickConnectSecret = 's'
     await vm.pollQuickConnect()
-    expect(auth.pollJellyfinQuickConnect).toHaveBeenCalledWith('s', 'http://jf:8096')
+    expect(auth.pollJellyfinQuickConnect).toHaveBeenCalledWith('s', 'http://jf:8096', undefined)
   })
 
   it.each([

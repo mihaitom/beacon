@@ -242,6 +242,8 @@ The browser itself is never the problem: it always talks to Beacon's own Connect
    ```
 3. The media server itself no longer needs to be reachable from the browser at all - Beacon is the only entry point.
 
+**Without an internal address**, for example in the desktop app away from home, Beacon can also go through the login page: with an app password, a service token or headers of your own, entered under Advanced when signing in. See [A media server behind a login page](docs/help/guides/networking.md#a-media-server-behind-a-login-page).
+
 **Note:** This isn't needed if the media server is already reachable from wherever you log in (publicly reachable, or on the same network as the browser). In that case, leave the internal-URL variable unset - Beacon just uses whatever URL you log in with.
 
 ---

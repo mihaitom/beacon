@@ -1,6 +1,11 @@
 import { i18n } from '@/i18n'
 import { ConnectApiError, ConnectUnreachableError } from './http'
-import { isCastForbiddenError, isDeliveryFailedError, isLoginFailedError } from './types'
+import {
+  isCastForbiddenError,
+  isDeliveryFailedError,
+  isLoginFailedError,
+  type LoginFailedError,
+} from './types'
 
 /** What a failed cast should actually say to the person who tried it, and
  * the technical line that belongs under it.
@@ -32,6 +37,12 @@ export function connectErrorMessage(error: unknown): { message: string; detail: 
     message: error instanceof Error ? error.message : String(error),
     detail: null,
   }
+}
+
+/** Why the address signed in with turned the login away, if connect said so. */
+export function loginFailureReason(error: unknown): LoginFailedError['reason'] | null {
+  if (!(error instanceof ConnectApiError) || !isLoginFailedError(error.body)) return null
+  return error.body.address === 'internal' ? null : error.body.reason
 }
 
 /** What the login screen says about a failed sign-in. A server too busy to

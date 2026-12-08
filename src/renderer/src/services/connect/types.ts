@@ -142,6 +142,12 @@ export interface LoginFailedError {
     | 'incompatible'
     | 'auth_unsupported'
     | 'quick_connect_disabled'
+    | 'login_page'
+    | 'access_rejected'
+    | 'access_invalid'
+    | 'access_needs_https'
+    | 'confirm_password'
+    | 'other_account'
     | 'unknown'
   // Set when the internal address failed, not the one signed in with.
   address?: 'internal'
@@ -193,6 +199,11 @@ export interface HealthResponse {
   session_is_admin?: boolean | null
 }
 
+/** What gets connect past a login page in front of the media server. */
+export type LoginAccess =
+  | { kind: 'basic'; username: string; password: string }
+  | { kind: 'headers'; headers: Record<string, string> }
+
 export interface ConfigRequest {
   credential: string
   url: string
@@ -208,27 +219,39 @@ export interface ConfigRequest {
   // Where connect reaches the server instead of `url`. Left out, the
   // account's earlier choice stays; empty removes it.
   internal_url?: string
+  // Entered on the login page, or opened with this device's key or the
+  // password (see connect/core/login_access.py). The password is sent for
+  // nothing else.
+  access?: LoginAccess
+  access_key?: string
+  password?: string
+  password_confirmed?: boolean
 }
 
 export interface ConfigResponse {
   status: string
   // The account's internal address, if it has chosen one.
   internal_url?: string
+  // Opens the account's access through a login page from this device.
+  access_key?: string
 }
 
 export interface JellyfinLoginRequest {
   url: string
   username: string
   password: string
+  access?: LoginAccess
 }
 
 export interface JellyfinLoginResponse {
   token: string
   user_id: string
+  access_key?: string
 }
 
 export interface JellyfinQuickConnectInitiateRequest {
   url: string
+  access?: LoginAccess
 }
 
 export interface JellyfinQuickConnectInitiateResponse {
@@ -239,6 +262,7 @@ export interface JellyfinQuickConnectInitiateResponse {
 export interface JellyfinQuickConnectConnectRequest {
   url: string
   secret: string
+  access?: LoginAccess
 }
 
 export interface JellyfinQuickConnectConnectResponse {
@@ -247,6 +271,7 @@ export interface JellyfinQuickConnectConnectResponse {
   token?: string
   user_id?: string
   username?: string
+  access_key?: string
 }
 
 export interface PlexPinInitiateResponse {

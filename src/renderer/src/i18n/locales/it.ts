@@ -73,6 +73,21 @@ export default {
       "Un indirizzo più diretto dello stesso server, senza passare da un reverse proxy. La musica arriva da lì, mentre l'accesso usa ancora l'indirizzo qui sopra. Beacon e i tuoi altoparlanti devono poterlo raggiungere.",
     internalUrlSet: "L'indirizzo interno è impostato da chi gestisce questo Beacon.",
     internalUrlFailed: 'Indirizzo interno: {message}',
+    access: 'Pagina di accesso davanti al server',
+    accessNone: 'Nessuna',
+    accessBasic: 'Nome utente e password per app',
+    accessCloudflare: 'Token di servizio Cloudflare',
+    accessHeaders: 'Header personalizzati',
+    accessUsername: 'Nome utente su quella pagina',
+    accessPassword: 'Password per app',
+    accessHint:
+      'Per un server dietro Authentik, Authelia o Cloudflare Access. Beacon conserva le credenziali cifrate; gli altri dispositivi richiedono solo il tuo accesso normale.',
+    accessBasicHint:
+      "Crea una password per app nella pagina di accesso, meglio se solo per Beacon e questo server. La tua password normale lì non funziona con l'autenticazione a due fattori.",
+    accessHeadersHint: 'Uno per riga, come Nome: valore.',
+    accessNeedsHttps: 'Possibile solo se Beacon stesso è aperto tramite HTTPS.',
+    repeatPassword: 'Ripeti password',
+    passwordsDiffer: 'Le due password non coincidono.',
     loginFailed: {
       rejected: 'Nome utente o password errati.',
       forbidden: 'Il server conosce questo account, ma non gli consente di accedere qui.',
@@ -94,6 +109,17 @@ export default {
       auth_unsupported:
         'Il server non supporta il modo in cui Beacon accede con questo account (per esempio un account LDAP su Navidrome).',
       quick_connect_disabled: 'Quick Connect non è attivo su questo server Jellyfin.',
+      login_page:
+        "Davanti a questo server c'è una pagina di accesso. Inserisci le credenziali per quella pagina in Avanzate. Se lo hai già fatto su un altro dispositivo, controlla la tua password.",
+      access_rejected: 'La pagina di accesso davanti al server non ha accettato le credenziali.',
+      access_invalid:
+        'Le credenziali per la pagina di accesso sono incomplete o contengono un header non consentito.',
+      access_needs_https:
+        'Le credenziali per una pagina di accesso funzionano solo con un indirizzo https://.',
+      confirm_password:
+        "Questo server lascia l'accesso alla pagina di accesso e non controlla la tua password. Inseriscila una seconda volta, perché protegge le credenziali salvate.",
+      other_account:
+        'Le credenziali per la pagina di accesso appartengono a un utente diverso da quello inserito qui.',
       unknown: "L'accesso non è riuscito per un motivo sconosciuto.",
       connectUnreachable: 'Il backend di Beacon non risponde. Riavvia Beacon e riprova.',
     },

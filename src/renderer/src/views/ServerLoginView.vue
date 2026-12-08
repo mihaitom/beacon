@@ -253,6 +253,17 @@
                     autocomplete="current-password"
                     @click:append-inner="showPassword = !showPassword"
                   />
+                  <v-text-field
+                    v-if="confirmPassword"
+                    v-model="passwordRepeated"
+                    :label="$t('auth.repeatPassword')"
+                    :type="showPassword ? 'text' : 'password'"
+                    variant="solo-filled"
+                    clearable
+                    class="login-field"
+                    name="password-repeated"
+                    autocomplete="off"
+                  />
                 </template>
 
                 <!-- Also while a Quick Connect code shows: the address is
@@ -290,6 +301,86 @@
                           takesInternalUrl ? $t('auth.internalUrlHint') : $t('auth.internalUrlSet')
                         }}
                       </p>
+
+                      <!-- With an internal address of the operator's, connect
+                       - never meets the login page. -->
+                      <template v-if="takesInternalUrl">
+                        <v-select
+                          v-model="accessKind"
+                          :items="accessKindOptions"
+                          :label="$t('auth.access')"
+                          :disabled="!accessPossible"
+                          variant="solo-filled"
+                          hide-details
+                          class="login-field"
+                        />
+                        <p class="text-body-small text-medium-emphasis login-note">
+                          {{ accessHint }}
+                        </p>
+                        <template v-if="accessKind === 'basic'">
+                          <v-text-field
+                            v-model="accessFields.username"
+                            :label="$t('auth.accessUsername')"
+                            variant="solo-filled"
+                            clearable
+                            class="login-field"
+                            name="access-username"
+                            autocapitalize="off"
+                            autocorrect="off"
+                            spellcheck="false"
+                            autocomplete="off"
+                          />
+                          <v-text-field
+                            v-model="accessFields.password"
+                            :label="$t('auth.accessPassword')"
+                            type="password"
+                            variant="solo-filled"
+                            clearable
+                            class="login-field"
+                            name="access-password"
+                            autocomplete="off"
+                          />
+                        </template>
+                        <template v-else-if="accessKind === 'cloudflare'">
+                          <v-text-field
+                            v-model="accessFields.clientId"
+                            label="CF-Access-Client-Id"
+                            variant="solo-filled"
+                            clearable
+                            class="login-field"
+                            name="access-client-id"
+                            autocapitalize="off"
+                            autocorrect="off"
+                            spellcheck="false"
+                            autocomplete="off"
+                          />
+                          <v-text-field
+                            v-model="accessFields.clientSecret"
+                            label="CF-Access-Client-Secret"
+                            type="password"
+                            variant="solo-filled"
+                            clearable
+                            class="login-field"
+                            name="access-client-secret"
+                            autocomplete="off"
+                          />
+                        </template>
+                        <v-textarea
+                          v-else-if="accessKind === 'headers'"
+                          v-model="accessFields.headers"
+                          :label="$t('auth.accessHeaders')"
+                          placeholder="X-Access-Token: ..."
+                          variant="solo-filled"
+                          rows="2"
+                          auto-grow
+                          class="login-field"
+                          name="access-headers"
+                          autocapitalize="off"
+                          autocorrect="off"
+                          spellcheck="false"
+                          autocomplete="off"
+                        />
+                      </template>
                     </div>
                   </v-expand-transition>
                 </div>
@@ -330,14 +421,20 @@
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
-import { loginErrorMessage } from '@/services/connect/errorMessage'
+import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import type { PlexServer } from '@/services/connect/types'
+import type { LoginAccess, PlexServer } from '@/services/connect/types'
 import { copyToClipboard } from '@/services/clipboard'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
+import {
+  accessToSend,
+  canSendAccess,
+  emptyAccessFields,
+  type AccessKind,
+} from '@/services/loginAccess'
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -397,6 +494,14 @@ export default {
       advancedOpen: false,
       // From /health: the types whose internal address is the user's to set.
       ownInternalUrl: [] as string[],
+      // For a login page in front of the server. Never filled in again:
+      // connect keeps what was entered, sealed (see services/loginAccess.ts).
+      accessKind: 'none' as AccessKind,
+      accessFields: emptyAccessFields(),
+      accessPossible: canSendAccess(),
+      // Asked for once connect found that the server checks no password.
+      confirmPassword: false,
+      passwordRepeated: '' as string | null,
       submitting: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
@@ -514,6 +619,20 @@ export default {
     takesInternalUrl(): boolean {
       return this.ownInternalUrl.includes(this.selectedServerType)
     },
+    accessKindOptions(): { title: string; value: AccessKind }[] {
+      return [
+        { title: this.$t('auth.accessNone'), value: 'none' },
+        { title: this.$t('auth.accessBasic'), value: 'basic' },
+        { title: this.$t('auth.accessCloudflare'), value: 'cloudflare' },
+        { title: this.$t('auth.accessHeaders'), value: 'headers' },
+      ]
+    },
+    accessHint(): string {
+      if (!this.accessPossible) return this.$t('auth.accessNeedsHttps')
+      if (this.accessKind === 'basic') return this.$t('auth.accessBasicHint')
+      if (this.accessKind === 'headers') return this.$t('auth.accessHeadersHint')
+      return this.$t('auth.accessHint')
+    },
     quickConnectMode(): boolean {
       return this.selectedServerType === 'jellyfin' && this.authMode === 'quickconnect'
     },
@@ -541,8 +660,13 @@ export default {
       handler(url: string | null) {
         this.internalUrl = internalAddressOf(url ?? '')
         if (this.internalUrl) this.advancedOpen = true
+        // Meant for the server it was entered for, and for no other.
+        this.accessKind = 'none'
+        this.accessFields = emptyAccessFields()
+        this.forgetConfirmation()
       },
     },
+    username: 'forgetConfirmation',
   },
   async created() {
     this.serverUrl = this.authStore.serverUrl
@@ -619,6 +743,22 @@ export default {
       const entered = (this.internalUrl ?? '').trim()
       return entered || (internalAddressOf(this.serverUrl) ? '' : undefined)
     },
+    accessToSend(): LoginAccess | undefined {
+      if (!this.takesInternalUrl || !this.accessPossible) return undefined
+      return accessToSend(this.accessKind, this.accessFields)
+    },
+    forgetConfirmation() {
+      this.confirmPassword = false
+      this.passwordRepeated = ''
+    },
+    /** Opens what the form needs to get past the reason a login failed. */
+    showWhatIsMissing(error: unknown) {
+      const reason = loginFailureReason(error)
+      if (reason === 'confirm_password') this.confirmPassword = true
+      if (reason !== 'login_page' || !this.takesInternalUrl) return
+      this.advancedOpen = true
+      if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
+    },
     async submit() {
       if (this.plexMode) {
         await this.startPlexLogin()
@@ -626,6 +766,10 @@ export default {
       }
       if (this.quickConnectMode) {
         await this.startQuickConnect()
+        return
+      }
+      if (this.confirmPassword && this.passwordRepeated !== this.password) {
+        this.authStore.loginError = this.$t('auth.passwordsDiffer')
         return
       }
       this.submitting = true
@@ -639,6 +783,8 @@ export default {
           password: this.password,
           serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
           internalUrl: this.internalUrlToSend(),
+          access: this.accessToSend(),
+          passwordConfirmed: this.confirmPassword,
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should
@@ -646,7 +792,8 @@ export default {
         // accumulating both forms of the same URL as separate entries.
         this.rememberServerUrl(this.authStore.serverUrl)
         this.goToRedirect()
-      } catch {
+      } catch (error) {
+        this.showWhatIsMissing(error)
         // authStore.loginError already holds the message, shown in the template.
       } finally {
         this.submitting = false
@@ -685,11 +832,13 @@ export default {
       try {
         const { code, secret } = await this.authStore.startJellyfinQuickConnect({
           serverUrl: this.serverUrl,
+          access: this.accessToSend(),
         })
         this.quickConnectCode = code
         this.quickConnectSecret = secret
         this.pollQuickConnect()
       } catch (error) {
+        this.showWhatIsMissing(error)
         this.authStore.loginError = loginErrorMessage(error)
       } finally {
         this.submitting = false
@@ -700,7 +849,11 @@ export default {
       const secret = this.quickConnectSecret
       let done: boolean
       try {
-        done = await this.authStore.pollJellyfinQuickConnect(secret, this.internalUrlToSend())
+        done = await this.authStore.pollJellyfinQuickConnect(
+          secret,
+          this.internalUrlToSend(),
+          this.accessToSend(),
+        )
       } catch (error) {
         // authStore.loginError is already set by pollJellyfinQuickConnect —
         // just fall back to the code-request screen instead of leaving a

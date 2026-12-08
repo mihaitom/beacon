@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlencode
 
 from . import http_client
 from .base import ReplayGain, Track, routes_external
-from .login_errors import SubsonicError, login_failed
+from .login_errors import SubsonicError, json_answer, login_failed
 
 logger = logging.getLogger("connect.subsonic")
 
@@ -23,6 +23,9 @@ class SubsonicClient:
     ):
         self.base_url = url.rstrip("/")
         self.internal_url = (internal_url or url).rstrip("/")
+        # What gets past a login page in front of the server, if this login
+        # has one (core/media_gate.py).
+        self.access: dict | None = None
         # Where requests actually ended up, once redirects were followed —
         # see _get(). Empty until the first successful call.
         self.resolved_url = ""
@@ -70,7 +73,7 @@ class SubsonicClient:
         # not be able to reach at all.
         if self.internal_url == self.base_url:
             self.resolved_url = str(response.url).split("/rest/")[0]
-        data = response.json()
+        data = json_answer(response)
 
         subsonic = data.get("subsonic-response") if isinstance(data, dict) else None
         if not isinstance(subsonic, dict):
@@ -150,6 +153,14 @@ class SubsonicClient:
         except Exception as e:
             logger.warning(f"[ping] {self.internal_url}/rest/ping.view failed: {e}")
             raise login_failed(e) from e
+
+    def checks_password(self) -> bool:
+        """False for a server that takes the user from the proxy in front of
+        it (Navidrome's ExtAuth) and accepts a request without any login."""
+        params = {"v": self.api_version, "c": self.app_name, "f": "json"}
+        response = http_client.get(f"{self.internal_url}/rest/ping.view", params=params, timeout=10)
+        response.raise_for_status()
+        return json_answer(response).get("subsonic-response", {}).get("status") != "ok"
 
     def get_user(self, username: str) -> dict:
         """The server's own record for `username`, authenticated with this

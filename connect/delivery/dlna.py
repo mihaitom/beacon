@@ -16,6 +16,7 @@ from didl_lite.didl_lite import MusicTrack, Resource, to_xml_string
 
 from core.device_reports import note_problem, note_state
 from core.local_address import for_device
+from core.media_gate import cover_for_device
 from core.upnp_events import problem_in
 
 from .base import BaseDelivery
@@ -366,6 +367,7 @@ class DlnaDelivery(BaseDelivery):
         device = await self._get_device_or_evict()
         self.stream_peer = urlsplit(device.profile_device.device_url).hostname
         stream_url = for_device(stream_url, self.stream_peer)
+        album_art_url = cover_for_device(album_art_url, self.stream_peer)
         # Built ourselves rather than via DmrDevice.construct_play_media_metadata()
         # — that helper auto-detects a DIDL-Lite class from the stream's
         # Content-Type via MIME_TO_UPNP_CLASS_MAPPING, which only has a coarse

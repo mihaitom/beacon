@@ -71,6 +71,21 @@ export default {
       'Eine direktere Adresse desselben Servers, ohne Umweg über einen Reverse Proxy. Die Musik kommt dann von dort, die Anmeldung läuft weiter über die Adresse oben. Beacon und deine Lautsprecher müssen sie erreichen können.',
     internalUrlSet: 'Die interne Adresse gibt der Betreiber dieses Beacon vor.',
     internalUrlFailed: 'Interne Adresse: {message}',
+    access: 'Anmeldeseite vor dem Server',
+    accessNone: 'Keine',
+    accessBasic: 'Benutzername und App-Passwort',
+    accessCloudflare: 'Cloudflare-Service-Token',
+    accessHeaders: 'Eigene Header',
+    accessUsername: 'Benutzername dort',
+    accessPassword: 'App-Passwort',
+    accessHint:
+      'Für einen Server hinter Authentik, Authelia oder Cloudflare Access. Beacon speichert den Zugang verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
+    accessBasicHint:
+      'Leg bei der Anmeldeseite ein App-Passwort an, am besten eins nur für Beacon und diesen Server. Dein normales Passwort dort funktioniert mit Zwei-Faktor-Anmeldung nicht.',
+    accessHeadersHint: 'Einer pro Zeile, als Name: Wert.',
+    accessNeedsHttps: 'Nur möglich, wenn Beacon selbst über HTTPS geöffnet ist.',
+    repeatPassword: 'Passwort wiederholen',
+    passwordsDiffer: 'Die beiden Passwörter sind nicht gleich.',
     loginFailed: {
       rejected: 'Benutzername oder Passwort ist falsch.',
       forbidden: 'Der Server kennt dieses Konto, erlaubt ihm aber keine Anmeldung hier.',
@@ -93,6 +108,16 @@ export default {
       auth_unsupported:
         'Der Server unterstützt die Anmeldeart von Beacon für dieses Konto nicht (zum Beispiel ein LDAP-Konto bei Navidrome).',
       quick_connect_disabled: 'Quick Connect ist auf diesem Jellyfin-Server nicht aktiviert.',
+      login_page:
+        'Vor diesem Server liegt eine Anmeldeseite. Trag unter Erweitert einen Zugang dafür ein. Hast du das auf einem anderen Gerät schon getan, prüf dein Passwort.',
+      access_rejected: 'Die Anmeldeseite vor dem Server hat den Zugang nicht akzeptiert.',
+      access_invalid:
+        'Der Zugang für die Anmeldeseite ist unvollständig oder enthält einen Header, der nicht erlaubt ist.',
+      access_needs_https: 'Ein Zugang für eine Anmeldeseite geht nur mit einer https://-Adresse.',
+      confirm_password:
+        'Dieser Server überlässt die Anmeldung der Anmeldeseite und prüft dein Passwort nicht. Gib es ein zweites Mal ein, denn es schützt den gespeicherten Zugang.',
+      other_account:
+        'Der Zugang für die Anmeldeseite gehört zu einem anderen Benutzer als dem hier eingegebenen.',
       unknown: 'Die Anmeldung ist aus unbekanntem Grund fehlgeschlagen.',
       connectUnreachable:
         'Beacons eigenes Backend antwortet nicht. Starte Beacon neu und versuch es noch einmal.',

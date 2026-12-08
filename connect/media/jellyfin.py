@@ -12,7 +12,7 @@ from lyrics.shared import CONNECT_VERSION
 
 from . import http_client
 from .base import ReplayGain, Track, routes_external, split_artwork_id
-from .login_errors import login_failed
+from .login_errors import json_answer, login_failed
 
 logger = logging.getLogger("connect.jellyfin")
 
@@ -52,7 +52,7 @@ def authenticate_by_name(url: str, username: str, password: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {"token": data["AccessToken"], "user_id": data["User"]["Id"]}
 
 
@@ -73,7 +73,7 @@ def initiate_quick_connect(url: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {"secret": data["Secret"], "code": data["Code"]}
 
 
@@ -89,7 +89,7 @@ def check_quick_connect_authenticated(url: str, secret: str) -> bool:
         timeout=10,
     )
     response.raise_for_status()
-    return bool(response.json().get("Authenticated"))
+    return bool(json_answer(response).get("Authenticated"))
 
 
 def authenticate_with_quick_connect(url: str, secret: str) -> dict:
@@ -108,7 +108,7 @@ def authenticate_with_quick_connect(url: str, secret: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {
         "token": data["AccessToken"],
         "user_id": data["User"]["Id"],
@@ -156,6 +156,9 @@ class JellyfinClient:
         # media/jellyfin_bridge.py on the first musicFolderId it has to check
         # and kept for the session instead of a lookup per scoped call.
         self.music_folders: list[dict] | None = None
+        # What gets past a login page in front of the server, if this login
+        # has one (core/media_gate.py).
+        self.access: dict | None = None
 
     def _auth_header(self) -> dict:
         if not self.token:
@@ -182,7 +185,7 @@ class JellyfinClient:
         url = f"{self.internal_url}{path}"
         response = http_client.get(url, headers=self._auth_header(), params=params, timeout=10)
         response.raise_for_status()
-        return response.json()
+        return json_answer(response)
 
     @routes_external
     def get_track(self, track_id: str) -> Track:

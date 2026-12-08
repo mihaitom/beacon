@@ -1,7 +1,7 @@
 # Plan: connection options on the login page
 
-Status: planned 2026-12-08. The internal address is built, the login page and
-the certificate are not. Read against the code and the
+Status: planned 2026-12-08. The internal address and the login page are built
+(the latter not yet tried against a real Authentik), the certificate is not. Read against the code and the
 documentation of Authentik, Authelia and Cloudflare Access. Authentik is
 measured, the other two are not.
 
@@ -204,6 +204,25 @@ with `connect/scripts/login_page_probe.py`:
 - **Recognising it.** A redirect to another host or an HTML page now ends in
   "answered, but not like a media server". It becomes a reason of its own that
   names the login page and opens Advanced.
+
+### As built
+
+- **One gate instead of a client per place** (`core/media_gate.py`). For a login
+  with an access connect opens a loopback address to itself that adds it, and
+  that is the media client's internal address. The proxy, the bridges and every
+  ffmpeg use it without knowing. Each access has its own connections and session.
+  The certificate can go the same way.
+- **The password is only sent when it is needed.** A Subsonic login has no
+  password in it. The app repeats `/config` with it only after a login page
+  answered, so connect never sees that of anybody without one in the way.
+- **Once there is a session, only its cookie is sent**, to Navidrome too. The app
+  password next to an expired cookie would get in by itself and keep the next
+  session from opening for a minute.
+- **No button to remove an access.** It is only used where a login page answers or
+  a device already signed in with it, and a new one replaces it.
+
+Still to try live, from outside the network: Jellyfin signed in, playing and
+casting, how long a session lasts, and that it is renewed without a gap.
 
 ### The other ways stay
 

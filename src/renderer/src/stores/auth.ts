@@ -3,8 +3,9 @@ import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
 import { useAudioMuseStore } from './audiomuse'
-import { loginErrorMessage } from '@/services/connect/errorMessage'
+import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import { rememberInternalAddress } from '@/services/internalAddresses'
+import { canSendAccess } from '@/services/loginAccess'
 import {
   postJellyfinLogin,
   postJellyfinQuickConnectInitiate,
@@ -15,7 +16,13 @@ import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
 import { capabilitiesFor, type ServerCapabilities } from '@/services/capabilities'
-import type { HealthResponse, PlexServer } from '@/services/connect/types'
+import type {
+  ConfigRequest,
+  ConfigResponse,
+  HealthResponse,
+  LoginAccess,
+  PlexServer,
+} from '@/services/connect/types'
 
 const STORAGE_KEY = 'beacon.auth'
 
@@ -47,6 +54,7 @@ interface StoredCredentials {
   serverType: 'subsonic' | 'jellyfin' | 'plex'
   userId: string
   machineIdentifier: string
+  accessKey?: string
 }
 
 interface AuthState {
@@ -66,6 +74,9 @@ interface AuthState {
   // needed for playlist writes (see connect/media/plex_bridge.py's
   // _playlist_item_uri()). Unused/empty for Subsonic and Jellyfin.
   machineIdentifier: string
+  // Opens the account's access through a login page in front of the media
+  // server, which connect keeps sealed (connect/core/login_access.py).
+  accessKey: string
   // Base for Subsonic-proxy calls (/rest, /auth, stream.view/getCoverArt.view
   // URLs — see services/subsonic/client.ts). Electron talks to the connect
   // backend directly, so this and apiUrl below are always equal there; the
@@ -97,6 +108,7 @@ export const useAuthStore = defineStore('auth', {
     serverType: 'subsonic',
     userId: '',
     machineIdentifier: '',
+    accessKey: '',
     connectUrl: 'http://localhost:7071',
     apiUrl: 'http://localhost:7071',
     connectToken: '',
@@ -144,8 +156,13 @@ export const useAuthStore = defineStore('auth', {
      * remembers it (for cast permissions), so it is never kept here.
      *
      * `internalUrl` comes only from the login form. Everything else leaves
-     * it out, which keeps what the account has chosen. */
-    async _authenticate(plexAccountToken = '', internalUrl?: string): Promise<void> {
+     * it out, which keeps what the account has chosen. So does `access`,
+     * entered there for a login page in front of the server. */
+    async _authenticate(
+      plexAccountToken = '',
+      internalUrl?: string,
+      access: Pick<ConfigRequest, 'access' | 'password' | 'password_confirmed'> = {},
+    ): Promise<void> {
       // Guards against services/connect/http.ts's 401-retry path firing
       // this before the router guard's restore() has populated serverUrl/
       // credential (e.g. a Remote-Control status poll racing ahead of
@@ -172,7 +189,7 @@ export const useAuthStore = defineStore('auth', {
       // ever reach a fixed NAVIDROME_INTERNAL_URL — not necessarily the
       // server the user just typed in — same reasoning as why Jellyfin
       // never had one of these either.
-      const configured = await postConfig({
+      const configured = await this._configure({
         credential: this.credential,
         url: this.serverUrl,
         server_type: this.serverType,
@@ -181,7 +198,10 @@ export const useAuthStore = defineStore('auth', {
         username: this.username,
         ...(plexAccountToken ? { plex_account_token: plexAccountToken } : {}),
         ...(internalUrl === undefined ? {} : { internal_url: internalUrl }),
+        ...(this.accessKey && !access.access ? { access_key: this.accessKey } : {}),
+        ...access,
       })
+      if (configured?.access_key) this.accessKey = configured.access_key
       rememberInternalAddress(this.serverUrl, configured?.internal_url ?? '')
 
       this.health = await getHealth()
@@ -192,6 +212,24 @@ export const useAuthStore = defineStore('auth', {
       useAudioMuseStore().reset()
       void useAudioMuseStore().ensure()
       await this.resolveAdminRole()
+    },
+
+    /** /config, and once more with the password if a login page answered: it
+     * opens the access the account may have stored from another device. Only
+     * then, so that connect never sees the password of anybody else. */
+    async _configure(request: ConfigRequest): Promise<ConfigResponse> {
+      try {
+        return await postConfig(request)
+      } catch (error) {
+        const opens =
+          loginFailureReason(error) === 'login_page' &&
+          this.serverType === 'subsonic' &&
+          !!this.password &&
+          !request.access &&
+          canSendAccess()
+        if (!opens) throw error
+        return await postConfig({ ...request, password: this.password })
+      }
     },
 
     /** Asks the server whether this account is an administrator, which
@@ -254,6 +292,9 @@ export const useAuthStore = defineStore('auth', {
       password: string
       serverType?: 'subsonic' | 'jellyfin'
       internalUrl?: string
+      access?: LoginAccess
+      /** Typed twice, after connect said that the server checks none. */
+      passwordConfirmed?: boolean
     }): Promise<void> {
       this.loginError = null
       await this.loadConnectDefaults()
@@ -262,24 +303,36 @@ export const useAuthStore = defineStore('auth', {
       this.password = params.password
       this.serverType = params.serverType ?? 'subsonic'
       this.machineIdentifier = ''
+      this.accessKey = ''
+      const { access } = params
       try {
         // A genuinely new login (form submission with a password) is the
         // only place the credential should be rebuilt — see
         // _authenticate()'s comment.
         if (this.serverType === 'jellyfin') {
-          const { token, user_id: userId } = await postJellyfinLogin({
+          const login = await postJellyfinLogin({
             url: this.serverUrl,
             username: this.username,
             password: this.password,
+            ...(access ? { access } : {}),
           })
-          this.credential = token
-          this.userId = userId
+          this.credential = login.token
+          this.userId = login.user_id
+          this.accessKey = login.access_key ?? ''
         } else {
           this.credential = buildSubsonicCredential(this.username, this.password)
           this.userId = ''
         }
 
-        await this._authenticate('', params.internalUrl)
+        const entered =
+          access && this.serverType === 'subsonic'
+            ? {
+                access,
+                password: this.password,
+                password_confirmed: params.passwordConfirmed ?? false,
+              }
+            : {}
+        await this._authenticate('', params.internalUrl, entered)
         await this.persist()
       } catch (error) {
         this.authenticated = false
@@ -297,13 +350,18 @@ export const useAuthStore = defineStore('auth', {
      * point. */
     async startJellyfinQuickConnect(params: {
       serverUrl: string
+      access?: LoginAccess
     }): Promise<{ code: string; secret: string }> {
       this.loginError = null
       await this.loadConnectDefaults()
       this.serverUrl = params.serverUrl.replace(/\/+$/, '')
       this.serverType = 'jellyfin'
       this.machineIdentifier = ''
-      const { code, secret } = await postJellyfinQuickConnectInitiate({ url: this.serverUrl })
+      this.accessKey = ''
+      const { code, secret } = await postJellyfinQuickConnectInitiate({
+        url: this.serverUrl,
+        ...(params.access ? { access: params.access } : {}),
+      })
       return { code, secret }
     },
 
@@ -315,13 +373,22 @@ export const useAuthStore = defineStore('auth', {
      * unreachable, secret expired/rejected) — a plain "not yet approved"
      * is a normal false, not an error, so the caller's polling loop can
      * keep going without special-casing it. */
-    async pollJellyfinQuickConnect(secret: string, internalUrl?: string): Promise<boolean> {
-      const status = await postJellyfinQuickConnectStatus({ url: this.serverUrl, secret })
+    async pollJellyfinQuickConnect(
+      secret: string,
+      internalUrl?: string,
+      access?: LoginAccess,
+    ): Promise<boolean> {
+      const status = await postJellyfinQuickConnectStatus({
+        url: this.serverUrl,
+        secret,
+        ...(access ? { access } : {}),
+      })
       if (!status.authenticated || !status.token || !status.user_id) return false
 
       this.credential = status.token
       this.userId = status.user_id
       this.username = status.username ?? ''
+      this.accessKey = status.access_key ?? ''
 
       try {
         await this._authenticate('', internalUrl)
@@ -379,6 +446,7 @@ export const useAuthStore = defineStore('auth', {
       this.credential = server.token
       this.userId = ''
       this.machineIdentifier = server.machine_identifier
+      this.accessKey = ''
       this.username = username
       try {
         await this._authenticate(accountToken)
@@ -412,6 +480,8 @@ export const useAuthStore = defineStore('auth', {
       this.serverType = stored.serverType || 'subsonic'
       this.userId = stored.userId || ''
       this.machineIdentifier = stored.machineIdentifier || ''
+      this.accessKey = stored.accessKey || ''
+      const storedAccessKey = this.accessKey
       await this.loadConnectDefaults()
       // Reuse the persisted credential as-is (see _authenticate()'s comment
       // on why — this replays the previously-issued Jellyfin AccessToken
@@ -428,6 +498,8 @@ export const useAuthStore = defineStore('auth', {
 
       try {
         await this._authenticate()
+        // Opened with the password just now, so the next start has the key.
+        if (this.accessKey !== storedAccessKey) await this.persist()
         // Only here, not in App.vue's `authStore.authenticated` watcher —
         // that watcher also fires after a genuine fresh login (typing
         // credentials, Quick Connect, Plex), and blasting out whatever
@@ -508,6 +580,7 @@ export const useAuthStore = defineStore('auth', {
         serverType: this.serverType,
         userId: this.userId,
         machineIdentifier: this.machineIdentifier,
+        accessKey: this.accessKey,
       }
       await secureStorage.set(STORAGE_KEY, JSON.stringify(stored))
     },
@@ -522,6 +595,7 @@ export const useAuthStore = defineStore('auth', {
       this.password = ''
       this.userId = ''
       this.machineIdentifier = ''
+      this.accessKey = ''
       this.credential = ''
       this.sessionId = ''
       this.health = null

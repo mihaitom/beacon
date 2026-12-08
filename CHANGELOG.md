@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - The login page takes an internal address for Navidrome and Jellyfin under Advanced, in the desktop app too: music then comes straight from the server instead of through a reverse proxy, and devices that are already signed in keep working while the public address is down. It belongs to your account and applies on all your devices. `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL` and `SERVER_LOCK` still take precedence
+- Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used, in the desktop app too: the login page takes an app password, a Cloudflare service token or headers of your own for it under Advanced, and says when a login page is in the way. Beacon keeps the access encrypted, and your other devices only need your normal password (Jellyfin's Quick Connect needs it entered on each device). Not available with `SERVER_LOCK`
 
 ### Fixed
 

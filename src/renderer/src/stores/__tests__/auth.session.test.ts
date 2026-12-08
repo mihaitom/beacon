@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { getHealth, postConfig } from '@/services/connect/config'
+import { ConnectApiError } from '@/services/connect/http'
 import { internalAddressOf } from '@/services/internalAddresses'
 import type { SubsonicClient } from '@/services/subsonic/client'
 
@@ -167,6 +168,66 @@ describe('auth session handling', () => {
 
       await expect(auth._authenticate()).rejects.toThrow()
       expect(postConfig).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('access through a login page', () => {
+    const form = { serverUrl: 'https://music.example', username: 'thomas', password: 'secret' }
+    const access = { kind: 'basic' as const, username: 'me', password: 'app' }
+    const loginPage = new ConnectApiError('login page', {
+      error: 'login_failed',
+      reason: 'login_page',
+      detail: '',
+    })
+    const sent = (call = 0) => vi.mocked(postConfig).mock.calls[call]![0]
+
+    beforeEach(() => {
+      stubAdminLookup()
+      vi.stubGlobal('isSecureContext', true)
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('keeps the password to itself while no login page is in the way', async () => {
+      await useAuthStore().login(form)
+      expect(sent()).not.toHaveProperty('password')
+    })
+
+    it("opens the account's access with the password, and the next start with the key", async () => {
+      vi.mocked(postConfig)
+        .mockRejectedValueOnce(loginPage)
+        .mockResolvedValue({ status: 'ok', access_key: 'key' })
+      await useAuthStore().login(form)
+      expect(sent(1)).toMatchObject({ password: 'secret' })
+
+      setActivePinia(createPinia())
+      stubAdminLookup()
+      await useAuthStore().restore()
+      expect(sent(2)).toMatchObject({ access_key: 'key' })
+      expect(sent(2)).not.toHaveProperty('password')
+    })
+
+    it('never sends the password from an insecure page', async () => {
+      vi.stubGlobal('isSecureContext', false)
+      vi.mocked(postConfig).mockRejectedValue(loginPage)
+      await expect(useAuthStore().login(form)).rejects.toThrow()
+      expect(postConfig).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends what was entered together with the password that seals it', async () => {
+      await useAuthStore().login({ ...form, access, passwordConfirmed: true })
+      expect(sent()).toMatchObject({ access, password: 'secret', password_confirmed: true })
+    })
+
+    it('forgets the key on logout and on signing in to another server', async () => {
+      const auth = useAuthStore()
+      vi.mocked(postConfig).mockResolvedValueOnce({ status: 'ok', access_key: 'key' })
+      await auth.login({ ...form, access })
+      await auth.login({ ...form, serverUrl: 'https://other.example' })
+      expect(sent(1)).not.toHaveProperty('access_key')
+
+      auth.accessKey = 'key'
+      await auth.logout()
+      expect(auth.accessKey).toBe('')
     })
   })
 

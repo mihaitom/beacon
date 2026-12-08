@@ -73,6 +73,21 @@ export default {
       "Une adresse plus directe du même serveur, sans détour par un proxy inverse. La musique vient alors de là, tandis que la connexion passe toujours par l'adresse ci-dessus. Beacon et les enceintes doivent pouvoir l'atteindre.",
     internalUrlSet: "L'adresse interne est définie par la personne qui gère ce Beacon.",
     internalUrlFailed: 'Adresse interne : {message}',
+    access: 'Page de connexion devant le serveur',
+    accessNone: 'Aucune',
+    accessBasic: "Nom d'utilisateur et mot de passe d'application",
+    accessCloudflare: 'Jeton de service Cloudflare',
+    accessHeaders: 'En-têtes personnalisés',
+    accessUsername: "Nom d'utilisateur sur cette page",
+    accessPassword: "Mot de passe d'application",
+    accessHint:
+      "Pour un serveur derrière Authentik, Authelia ou Cloudflare Access. Beacon conserve l'accès chiffré ; les autres appareils n'ont besoin que de ta connexion habituelle.",
+    accessBasicHint:
+      "Crée un mot de passe d'application sur la page de connexion, de préférence réservé à Beacon et à ce serveur. Ton mot de passe habituel n'y fonctionne pas avec la double authentification.",
+    accessHeadersHint: 'Un par ligne, sous la forme Nom: valeur.',
+    accessNeedsHttps: 'Possible uniquement si Beacon lui-même est ouvert en HTTPS.',
+    repeatPassword: 'Répéter le mot de passe',
+    passwordsDiffer: 'Les deux mots de passe ne sont pas identiques.',
     loginFailed: {
       rejected: "Nom d'utilisateur ou mot de passe incorrect.",
       forbidden: "Le serveur connaît ce compte, mais ne l'autorise pas à se connecter ici.",
@@ -96,6 +111,17 @@ export default {
       auth_unsupported:
         'Le serveur ne prend pas en charge la méthode de connexion de Beacon pour ce compte (par exemple un compte LDAP sur Navidrome).',
       quick_connect_disabled: "Quick Connect n'est pas activé sur ce serveur Jellyfin.",
+      login_page:
+        'Une page de connexion se trouve devant ce serveur. Saisis un accès pour celle-ci sous Avancé. Si tu as déjà fait cela sur un autre appareil, vérifie ton mot de passe.',
+      access_rejected: "La page de connexion devant le serveur n'a pas accepté l'accès.",
+      access_invalid:
+        "L'accès pour la page de connexion est incomplet ou contient un en-tête non autorisé.",
+      access_needs_https:
+        "Un accès pour une page de connexion ne fonctionne qu'avec une adresse https://.",
+      confirm_password:
+        "Ce serveur laisse la connexion à la page de connexion et ne vérifie pas ton mot de passe. Saisis-le une seconde fois, car il protège l'accès enregistré.",
+      other_account:
+        "L'accès pour la page de connexion appartient à un autre utilisateur que celui saisi ici.",
       unknown: 'La connexion a échoué pour une raison inconnue.',
       connectUnreachable: 'Le backend de Beacon ne répond pas. Redémarre Beacon et réessaie.',
     },

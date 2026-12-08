@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape
 from soco.exceptions import SoCoUPnPException
 
 from core.local_address import for_device
+from core.media_gate import cover_for_device
 from core.upnp_events import (
     AVTRANSPORT_EVENT_PATH,
     RENDERINGCONTROL_EVENT_PATH,
@@ -255,6 +256,7 @@ class SonosDelivery(BaseDelivery):
         device = await asyncio.to_thread(self._get_device)
         self.stream_peer = device.ip_address
         stream_url = for_device(stream_url, self.stream_peer)
+        album_art_url = cover_for_device(album_art_url, self.stream_peer)
         await self._subscribe_to_events(device)
 
         # Leave any existing group so we play on this specific device

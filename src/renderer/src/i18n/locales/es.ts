@@ -74,6 +74,21 @@ export default {
       'Una dirección más directa del mismo servidor, sin pasar por un proxy inverso. La música llega entonces desde ahí, mientras que el inicio de sesión sigue usando la dirección de arriba. Beacon y tus altavoces deben poder acceder a ella.',
     internalUrlSet: 'La dirección interna la define quien administra este Beacon.',
     internalUrlFailed: 'Dirección interna: {message}',
+    access: 'Página de acceso delante del servidor',
+    accessNone: 'Ninguna',
+    accessBasic: 'Usuario y contraseña de aplicación',
+    accessCloudflare: 'Token de servicio de Cloudflare',
+    accessHeaders: 'Cabeceras propias',
+    accessUsername: 'Usuario en esa página',
+    accessPassword: 'Contraseña de aplicación',
+    accessHint:
+      'Para un servidor detrás de Authentik, Authelia o Cloudflare Access. Beacon guarda el acceso cifrado; los demás dispositivos solo necesitan tu inicio de sesión normal.',
+    accessBasicHint:
+      'Crea una contraseña de aplicación en la página de acceso, mejor una solo para Beacon y este servidor. Tu contraseña normal no funciona allí con la verificación en dos pasos.',
+    accessHeadersHint: 'Una por línea, como Nombre: valor.',
+    accessNeedsHttps: 'Solo es posible si el propio Beacon se abre por HTTPS.',
+    repeatPassword: 'Repetir contraseña',
+    passwordsDiffer: 'Las dos contraseñas no coinciden.',
     loginFailed: {
       rejected: 'Usuario o contraseña incorrectos.',
       forbidden: 'El servidor conoce esta cuenta, pero no le permite iniciar sesión aquí.',
@@ -97,6 +112,17 @@ export default {
       auth_unsupported:
         'El servidor no admite la forma en que Beacon inicia sesión con esta cuenta (por ejemplo, una cuenta LDAP en Navidrome).',
       quick_connect_disabled: 'Quick Connect no está activado en este servidor Jellyfin.',
+      login_page:
+        'Hay una página de acceso delante de este servidor. Introduce un acceso para ella en Avanzado. Si ya lo hiciste en otro dispositivo, comprueba tu contraseña.',
+      access_rejected: 'La página de acceso delante del servidor no aceptó el acceso.',
+      access_invalid:
+        'El acceso para la página está incompleto o contiene una cabecera no permitida.',
+      access_needs_https:
+        'Un acceso para una página de acceso solo funciona con una dirección https://.',
+      confirm_password:
+        'Este servidor deja el inicio de sesión a la página de acceso y no comprueba tu contraseña. Escríbela otra vez, porque protege el acceso guardado.',
+      other_account:
+        'El acceso para la página pertenece a un usuario distinto del introducido aquí.',
       unknown: 'No se pudo iniciar sesión por un motivo desconocido.',
       connectUnreachable:
         'El backend propio de Beacon no responde. Reinicia Beacon e inténtalo de nuevo.',

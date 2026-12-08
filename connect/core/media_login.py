@@ -14,15 +14,17 @@ its key: a copy of the database, or a backup of it, gives nothing away.
 
 import json
 import os
+from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from core import login_addresses
+from core import login_access, login_addresses, media_gate
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import MediaClient
+from media.login_errors import REASON_ACCESS_NEEDS_HTTPS, LoginFailed
 
 _NONCE_BYTES = 12
 _INFO = b"beacon device key media login"
@@ -50,7 +52,8 @@ def server_locked() -> bool:
 
 
 def takes_own_internal_url(server_type: str) -> bool:
-    """Whether an account may choose an internal address itself."""
+    """Whether an account may choose an internal address itself, or bring an
+    access for a login page in front of the server."""
     server_type = server_type.lower()
     return (
         server_type in _INTERNAL_URL_ENV
@@ -67,6 +70,32 @@ def internal_url_for(server_type: str, url: str, username: str) -> str:
     return configured_internal_url(server_type)
 
 
+def access_for(
+    server_type: str,
+    url: str,
+    username: str,
+    entered: dict | None = None,
+    device_key: str = "",
+    password: str = "",
+) -> tuple[dict | None, str]:
+    """What gets this login past a login page in front of the server, and the
+    key a device opens it with: just entered (which has no key yet), or
+    stored for the account (core/login_access.py)."""
+    if not takes_own_internal_url(server_type):
+        return None, ""
+    if entered is None:
+        stored = login_access.open_with_key(server_type, url, device_key) if device_key else None
+        if stored:
+            return stored, device_key
+        opened = login_access.open_with_password(server_type, url, username, password)
+        return opened or (None, "")
+    access = media_gate.checked_access(entered)
+    parts = urlsplit(url)
+    if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
+        raise LoginFailed(REASON_ACCESS_NEEDS_HTTPS, url)
+    return access, ""
+
+
 def build_client(
     server_type: str,
     url: str,
@@ -74,32 +103,46 @@ def build_client(
     user_id: str = "",
     machine_identifier: str = "",
     internal_url: str = "",
+    access: dict | None = None,
 ) -> JellyfinClient | PlexClient | SubsonicClient:
     """The client for one login. `internal_url` is where connect reaches the
     server if that is not `url`; for the server people sign in to, see
     internal_url_for(). Plex takes none: its address comes from Plex's
-    own discovery, which already prefers a local connection."""
+    own discovery, which already prefers a local connection.
+
+    `access` is for a login page in front of `url` (core/media_gate.py); an
+    internal address lies behind it and needs none."""
     server_type = server_type.lower()
+    if server_type == "plex":
+        return PlexClient(url, token=credential, machine_identifier=machine_identifier)
+    if not takes_own_internal_url(server_type):
+        access = None
+    if access and not internal_url:
+        internal_url = media_gate.address_for(url, access)
     if server_type == "jellyfin":
-        return JellyfinClient(
+        media = JellyfinClient(
             url,
             token=credential,
             user_id=user_id,
             internal_url=internal_url,
         )
-    if server_type == "plex":
-        return PlexClient(url, token=credential, machine_identifier=machine_identifier)
-    return SubsonicClient(url, credential=credential, internal_url=internal_url)
+    else:
+        media = SubsonicClient(url, credential=credential, internal_url=internal_url)
+    media.access = access
+    return media
 
 
 def capture(media: MediaClient) -> dict:
     """What build_client() needs to make `media` again."""
+    access = getattr(media, "access", None)
+    extra = {"access": access} if access else {}
     if isinstance(media, JellyfinClient):
         return {
             "server_type": "jellyfin",
             "url": media.base_url,
             "credential": media.token,
             "user_id": media.user_id,
+            **extra,
         }
     if isinstance(media, PlexClient):
         return {
@@ -108,7 +151,12 @@ def capture(media: MediaClient) -> dict:
             "credential": media.token,
             "machine_identifier": media.machine_identifier,
         }
-    return {"server_type": "subsonic", "url": media.base_url, "credential": media._credential}
+    return {
+        "server_type": "subsonic",
+        "url": media.base_url,
+        "credential": media._credential,
+        **extra,
+    }
 
 
 def client_for(login: dict, internal_url: str = "") -> MediaClient:
@@ -120,6 +168,7 @@ def client_for(login: dict, internal_url: str = "") -> MediaClient:
         login.get("user_id", ""),
         login.get("machine_identifier", ""),
         internal_url=internal_url,
+        access=login.get("access"),
     )
 
 
@@ -127,7 +176,7 @@ def at_login_address(media: MediaClient) -> MediaClient:
     """The client to ask who somebody is. An internal address the account
     chose may be any server, and that one could call them an admin."""
     login = capture(media)
-    if media.internal_url in (
+    if media_gate.is_gate_address(media.internal_url) or media.internal_url in (
         media.base_url,
         configured_internal_url(login["server_type"]).rstrip("/"),
     ):
