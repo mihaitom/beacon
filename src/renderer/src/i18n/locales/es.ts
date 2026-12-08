@@ -68,6 +68,12 @@ export default {
       'Aprueba el inicio de sesión en la pestaña del navegador que se acaba de abrir.',
     plexChooseServer: 'Elige tu servidor Plex:',
     plexNoServers: 'No se encontraron servidores para esta cuenta de Plex.',
+    advanced: 'Avanzado',
+    internalUrl: 'Dirección interna (opcional)',
+    internalUrlHint:
+      'Una dirección más directa del mismo servidor, sin pasar por un proxy inverso. La música llega entonces desde ahí, mientras que el inicio de sesión sigue usando la dirección de arriba. Beacon y tus altavoces deben poder acceder a ella.',
+    internalUrlSet: 'La dirección interna la define quien administra este Beacon.',
+    internalUrlFailed: 'Dirección interna: {message}',
     loginFailed: {
       rejected: 'Usuario o contraseña incorrectos.',
       forbidden: 'El servidor conoce esta cuenta, pero no le permite iniciar sesión aquí.',

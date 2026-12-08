@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The login page takes an internal address for Navidrome and Jellyfin under Advanced, in the desktop app too: music then comes straight from the server instead of through a reverse proxy, and devices that are already signed in keep working while the public address is down. It belongs to your account and applies on all your devices. `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL` and `SERVER_LOCK` still take precedence
+
 ### Fixed
 
 - A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))

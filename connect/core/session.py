@@ -90,6 +90,8 @@ class SessionState:
         self.account_server_url: str = ""
         self.account_username: str = ""
         self.account_is_admin: bool = False
+        # False when the server did not say, which is not "no admin" to the UI.
+        self.account_role_known: bool = False
         # (server_type, url, username) as this login's renderer spells them:
         # what routes/account_settings.py files its settings under, which is
         # not the verified account above (that one prefers a server id).

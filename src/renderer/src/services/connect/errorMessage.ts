@@ -42,7 +42,10 @@ export function loginErrorMessage(error: unknown): string {
     return i18n.global.t('auth.loginFailed.connectUnreachable')
   }
   if (error instanceof ConnectApiError && isLoginFailedError(error.body)) {
-    return i18n.global.t(`auth.loginFailed.${error.body.reason}`)
+    const message = i18n.global.t(`auth.loginFailed.${error.body.reason}`)
+    return error.body.address === 'internal'
+      ? i18n.global.t('auth.internalUrlFailed', { message })
+      : message
   }
   return error instanceof Error ? error.message : String(error)
 }

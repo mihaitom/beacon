@@ -51,5 +51,6 @@ def test_the_internal_address_is_only_for_the_server_signed_in_to(monkeypatch, s
     assert other.internal_url == "https://other.example"
 
     # An app's key carries the login of a signed-in session.
+    inside = media_login.internal_url_for(server_type, "https://main.example", "alice")
     login = {"server_type": server_type, "url": "https://main.example", "credential": "login"}
-    assert media_login.client_for(login).internal_url == "http://inside"
+    assert media_login.client_for(login, inside).internal_url == "http://inside"

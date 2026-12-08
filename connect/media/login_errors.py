@@ -54,6 +54,21 @@ REASON_QUICK_CONNECT_DISABLED = "quick_connect_disabled"
 #: Anything this can't place.
 REASON_UNKNOWN = "unknown"
 
+#: The server never got to judge the login, as opposed to refusing it.
+NO_VERDICT = frozenset(
+    {
+        REASON_TIMEOUT,
+        REASON_UNREACHABLE,
+        REASON_DNS,
+        REASON_TLS,
+        REASON_NOT_FOUND,
+        REASON_UNEXPECTED_RESPONSE,
+        REASON_SERVER_UNAVAILABLE,
+        REASON_SERVER_ERROR,
+        REASON_RATE_LIMITED,
+    }
+)
+
 _MESSAGES = {
     REASON_REJECTED: "Media server rejected the supplied credential",
     REASON_FORBIDDEN: "Media server does not allow this account to sign in",
@@ -110,10 +125,13 @@ class LoginFailed(Exception):
     """Raised by the login checks; main.py turns it into the response the
     login screen reads."""
 
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", internal: bool = False):
         super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
         self.detail = detail
+        # About the internal address entered on the login page, not the one
+        # signed in with.
+        self.internal = internal
 
     @property
     def status_code(self) -> int:
@@ -124,7 +142,10 @@ class LoginFailed(Exception):
         return _MESSAGES[self.reason]
 
     def body(self) -> dict:
-        return {"detail": self.message, "error": "login_failed", "reason": self.reason}
+        body = {"detail": self.message, "error": "login_failed", "reason": self.reason}
+        if self.internal:
+            body["address"] = "internal"
+        return body
 
 
 def _causes(error: BaseException):

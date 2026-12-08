@@ -294,6 +294,12 @@ def fake_zeroconf(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _own_login_addresses(monkeypatch, tmp_path):
+    """/config reads and writes the internal address an account chose."""
+    monkeypatch.setattr("core.login_addresses._PATH", str(tmp_path / "login_addresses.json"))
+
+
+@pytest.fixture(autouse=True)
 def _stub_media_ping(monkeypatch):
     """/config now calls media.ping() to verify the supplied credential
     actually authenticates before accepting it (see routes/devices.py) — but

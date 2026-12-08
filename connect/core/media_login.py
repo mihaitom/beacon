@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from core import login_addresses
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import MediaClient
 
@@ -43,6 +44,29 @@ def configured_internal_url(server_type: str) -> str:
     return os.getenv(variable, "") if variable else ""
 
 
+def server_locked() -> bool:
+    """SERVER_LOCK: the operator alone decides how the server is reached."""
+    return os.getenv("SERVER_LOCK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def takes_own_internal_url(server_type: str) -> bool:
+    """Whether an account may choose an internal address itself."""
+    server_type = server_type.lower()
+    return (
+        server_type in _INTERNAL_URL_ENV
+        and not server_locked()
+        and not configured_internal_url(server_type)
+    )
+
+
+def internal_url_for(server_type: str, url: str, username: str) -> str:
+    """Where connect reaches the server this account signs in to: the
+    operator's address, or else the one the account chose."""
+    if takes_own_internal_url(server_type):
+        return login_addresses.chosen(server_type.lower(), url, username)
+    return configured_internal_url(server_type)
+
+
 def build_client(
     server_type: str,
     url: str,
@@ -53,7 +77,7 @@ def build_client(
 ) -> JellyfinClient | PlexClient | SubsonicClient:
     """The client for one login. `internal_url` is where connect reaches the
     server if that is not `url`; for the server people sign in to, see
-    configured_internal_url(). Plex takes none: its address comes from Plex's
+    internal_url_for(). Plex takes none: its address comes from Plex's
     own discovery, which already prefers a local connection."""
     server_type = server_type.lower()
     if server_type == "jellyfin":
@@ -87,7 +111,7 @@ def capture(media: MediaClient) -> dict:
     return {"server_type": "subsonic", "url": media.base_url, "credential": media._credential}
 
 
-def client_for(login: dict) -> MediaClient:
+def client_for(login: dict, internal_url: str = "") -> MediaClient:
     """The client for a login capture() took from a signed-in session."""
     return build_client(
         login["server_type"],
@@ -95,8 +119,20 @@ def client_for(login: dict) -> MediaClient:
         login["credential"],
         login.get("user_id", ""),
         login.get("machine_identifier", ""),
-        internal_url=configured_internal_url(login["server_type"]),
+        internal_url=internal_url,
     )
+
+
+def at_login_address(media: MediaClient) -> MediaClient:
+    """The client to ask who somebody is. An internal address the account
+    chose may be any server, and that one could call them an admin."""
+    login = capture(media)
+    if media.internal_url in (
+        media.base_url,
+        configured_internal_url(login["server_type"]).rstrip("/"),
+    ):
+        return media
+    return client_for(login)
 
 
 def _cipher(key_id: str, secret: str) -> AESGCM:

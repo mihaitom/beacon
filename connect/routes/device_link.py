@@ -715,11 +715,14 @@ async def _library_client(owner: KeyOwner, presented: str):
     login = await asyncio.to_thread(device_keys.media_login_of, presented)
     if login is None:
         raise HTTPException(status_code=409, detail="media_login_rejected")
+    # Looked up each time: the account can change it after making the key.
+    internal_url = await asyncio.to_thread(media_login.internal_url_for, *owner.account)
+    made_for = {**login, "internal_url": internal_url}
     cached = _library_clients.get(owner.key_id)
-    if cached is not None and cached[0] == login:
+    if cached is not None and cached[0] == made_for:
         return cached[1]
-    client = media_login.client_for(login)
-    _library_clients[owner.key_id] = (login, client)
+    client = media_login.client_for(login, internal_url)
+    _library_clients[owner.key_id] = (made_for, client)
     return client
 
 

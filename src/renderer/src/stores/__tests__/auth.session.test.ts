@@ -5,10 +5,11 @@ import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { getHealth, postConfig } from '@/services/connect/config'
+import { internalAddressOf } from '@/services/internalAddresses'
 import type { SubsonicClient } from '@/services/subsonic/client'
 
 vi.mock('@/services/connect/config', () => ({
-  postConfig: vi.fn().mockResolvedValue(undefined),
+  postConfig: vi.fn().mockResolvedValue({ status: 'ok' }),
   getHealth: vi.fn(),
 }))
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn(() => ({ stop: vi.fn() })) }))
@@ -45,7 +46,7 @@ describe('auth session handling', () => {
     localStorage.clear()
     vi.clearAllMocks()
     vi.restoreAllMocks()
-    vi.mocked(postConfig).mockResolvedValue(undefined)
+    vi.mocked(postConfig).mockResolvedValue({ status: 'ok' })
     vi.mocked(getHealth).mockResolvedValue({
       ffmpeg: true,
       navidrome_configured: true,
@@ -166,6 +167,52 @@ describe('auth session handling', () => {
 
       await expect(auth._authenticate()).rejects.toThrow()
       expect(postConfig).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('internal address', () => {
+    const form = { serverUrl: 'https://music.example/', username: 'thomas', password: 'secret' }
+
+    it('sends what the form says and remembers what connect made of it', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+      vi.mocked(postConfig).mockResolvedValue({ status: 'ok', internal_url: 'http://nd:4533' })
+
+      await auth.login({ ...form, internalUrl: 'http://nd:4533/' })
+
+      expect(postConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ internal_url: 'http://nd:4533/' }),
+      )
+      expect(internalAddressOf('https://music.example')).toBe('http://nd:4533')
+
+      vi.mocked(postConfig).mockResolvedValue({ status: 'ok' })
+      await auth.login({ ...form, internalUrl: '' })
+      expect(postConfig).toHaveBeenLastCalledWith(expect.objectContaining({ internal_url: '' }))
+      expect(internalAddressOf('https://music.example')).toBe('')
+    })
+
+    it('leaves the choice alone on a restart', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+      storeCredentials()
+      await auth.restore()
+      expect(vi.mocked(postConfig).mock.calls[0]![0]).not.toHaveProperty('internal_url')
+    })
+
+    it.each([true, false, null])('takes the admin role (%s) from connect', async (role) => {
+      const auth = useAuthStore()
+      const isAdmin = vi.fn().mockResolvedValue(true)
+      vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+        isAdmin,
+      } as unknown as SubsonicClient)
+      vi.mocked(getHealth).mockResolvedValue({ session_is_admin: role } as Awaited<
+        ReturnType<typeof getHealth>
+      >)
+
+      await auth.login(form)
+
+      expect(auth.isAdmin).toBe(role)
+      expect(isAdmin).not.toHaveBeenCalled()
     })
   })
 

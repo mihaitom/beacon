@@ -143,6 +143,8 @@ export interface LoginFailedError {
     | 'auth_unsupported'
     | 'quick_connect_disabled'
     | 'unknown'
+  // Set when the internal address failed, not the one signed in with.
+  address?: 'internal'
   detail: string
 }
 
@@ -183,6 +185,12 @@ export interface HealthResponse {
   // Which Subsonic server it is, as it says itself ("navidrome"); empty
   // where it does not say, null pre-login. Absent from an older connect.
   session_server_software?: string | null
+  // The server types whose internal address may be entered on the login
+  // page. Not among them: one the operator has set, or a locked deployment.
+  own_internal_url?: ('subsonic' | 'jellyfin')[]
+  // Whether the account is an administrator, as the address signed in with
+  // reports it. Null where it did not say.
+  session_is_admin?: boolean | null
 }
 
 export interface ConfigRequest {
@@ -197,6 +205,15 @@ export interface ConfigRequest {
   // Plex only, right after a PIN login - lets connect confirm the account
   // name for cast permissions (see connect/routes/devices.py).
   plex_account_token?: string
+  // Where connect reaches the server instead of `url`. Left out, the
+  // account's earlier choice stays; empty removes it.
+  internal_url?: string
+}
+
+export interface ConfigResponse {
+  status: string
+  // The account's internal address, if it has chosen one.
+  internal_url?: string
 }
 
 export interface JellyfinLoginRequest {

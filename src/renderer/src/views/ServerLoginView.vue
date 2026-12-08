@@ -255,6 +255,45 @@
                   />
                 </template>
 
+                <!-- Also while a Quick Connect code shows: the address is
+                 - sent once the code is approved. -->
+                <div v-if="showAdvancedToggle" class="login-advanced">
+                  <v-btn
+                    variant="text"
+                    size="small"
+                    :append-icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                    :aria-expanded="advancedOpen"
+                    @click="advancedOpen = !advancedOpen"
+                  >
+                    {{ $t('auth.advanced') }}
+                  </v-btn>
+                  <v-expand-transition>
+                    <div v-show="advancedOpen" class="login-advanced__fields">
+                      <v-text-field
+                        v-model="internalUrl"
+                        :label="$t('auth.internalUrl')"
+                        :placeholder="internalUrlPlaceholder"
+                        :disabled="!takesInternalUrl"
+                        variant="solo-filled"
+                        clearable
+                        hide-details
+                        class="login-field"
+                        name="internal-url"
+                        autocapitalize="off"
+                        autocorrect="off"
+                        spellcheck="false"
+                        autocomplete="off"
+                        inputmode="url"
+                      />
+                      <p class="text-body-small text-medium-emphasis login-note">
+                        {{
+                          takesInternalUrl ? $t('auth.internalUrlHint') : $t('auth.internalUrlSet')
+                        }}
+                      </p>
+                    </div>
+                  </v-expand-transition>
+                </div>
+
                 <v-alert
                   v-if="authStore.loginError"
                   type="error"
@@ -298,6 +337,7 @@ import PlexIcon from '@/components/auth/PlexIcon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import type { PlexServer } from '@/services/connect/types'
 import { copyToClipboard } from '@/services/clipboard'
+import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -351,6 +391,12 @@ export default {
       username: '',
       password: '',
       showPassword: false,
+      // Where connect reaches the server instead of serverUrl. Null once
+      // the field has been cleared with its own button.
+      internalUrl: '' as string | null,
+      advancedOpen: false,
+      // From /health: the types whose internal address is the user's to set.
+      ownInternalUrl: [] as string[],
       submitting: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
@@ -457,6 +503,17 @@ export default {
         ? 'https://jellyfin.example.com'
         : 'https://navidrome.example.com'
     },
+    internalUrlPlaceholder() {
+      return this.selectedServerType === 'jellyfin'
+        ? 'http://192.168.0.10:8096'
+        : 'http://192.168.0.10:4533'
+    },
+    showAdvancedToggle(): boolean {
+      return !this.locked && !this.plexMode
+    },
+    takesInternalUrl(): boolean {
+      return this.ownInternalUrl.includes(this.selectedServerType)
+    },
     quickConnectMode(): boolean {
       return this.selectedServerType === 'jellyfin' && this.authMode === 'quickconnect'
     },
@@ -475,6 +532,16 @@ export default {
       if (this.plexMode) return this.$t('auth.plexSignIn')
       if (this.quickConnectMode) return this.$t('auth.quickConnectRequestCode')
       return this.$t('auth.login')
+    },
+  },
+  watch: {
+    /** What this device knows to be set for the server, shown rather than
+     * hidden behind the toggle. */
+    serverUrl: {
+      handler(url: string | null) {
+        this.internalUrl = internalAddressOf(url ?? '')
+        if (this.internalUrl) this.advancedOpen = true
+      },
     },
   },
   async created() {
@@ -527,6 +594,7 @@ export default {
         // whether to show a URL field at all) is shown.
         await this.authStore.loadConnectDefaults()
         const health = await getHealth()
+        this.ownInternalUrl = health.own_internal_url ?? []
         if (health.server_lock) {
           this.serverLock = health.server_lock
           this.serverUrl = health.server_lock.url
@@ -542,6 +610,14 @@ export default {
       } finally {
         this.checkingLock = false
       }
+    },
+    /** The address to send along. An empty field only removes one this
+     * device showed: on a new device it just means nobody opened Advanced,
+     * and the account's address stays. */
+    internalUrlToSend(): string | undefined {
+      if (!this.takesInternalUrl) return undefined
+      const entered = (this.internalUrl ?? '').trim()
+      return entered || (internalAddressOf(this.serverUrl) ? '' : undefined)
     },
     async submit() {
       if (this.plexMode) {
@@ -562,6 +638,7 @@ export default {
           username: this.username,
           password: this.password,
           serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
+          internalUrl: this.internalUrlToSend(),
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should
@@ -600,6 +677,7 @@ export default {
     forgetServerUrl(url: string) {
       this.recentServerUrls = this.recentServerUrls.filter((existing) => existing !== url)
       saveRecentServerUrls(this.recentServerUrls)
+      rememberInternalAddress(url, '')
     },
     async startQuickConnect() {
       this.submitting = true
@@ -622,7 +700,7 @@ export default {
       const secret = this.quickConnectSecret
       let done: boolean
       try {
-        done = await this.authStore.pollJellyfinQuickConnect(secret)
+        done = await this.authStore.pollJellyfinQuickConnect(secret, this.internalUrlToSend())
       } catch (error) {
         // authStore.loginError is already set by pollJellyfinQuickConnect —
         // just fall back to the code-request screen instead of leaving a
@@ -1126,6 +1204,14 @@ export default {
 
 .login-note--tight {
   margin-bottom: 12px;
+}
+
+.login-advanced {
+  margin-bottom: 16px;
+}
+
+.login-advanced__fields {
+  padding-top: 8px;
 }
 
 .login-auth-mode {

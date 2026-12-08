@@ -67,6 +67,12 @@ export default {
     plexWaitingHint: 'Approve the sign-in in the browser tab that just opened.',
     plexChooseServer: 'Choose your Plex server:',
     plexNoServers: 'No servers found for this Plex account.',
+    advanced: 'Advanced',
+    internalUrl: 'Internal address (optional)',
+    internalUrlHint:
+      'A more direct address of the same server, without the detour through a reverse proxy. Music then comes from there, while signing in still uses the address above. Beacon and your speakers have to be able to reach it.',
+    internalUrlSet: 'The internal address is set by whoever runs this Beacon.',
+    internalUrlFailed: 'Internal address: {message}',
     loginFailed: {
       rejected: 'Wrong username or password.',
       forbidden: 'The server knows this account but does not allow it to sign in here.',

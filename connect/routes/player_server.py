@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 
-from core import app_library, now_playing
+from core import app_library, media_login, now_playing
 from core.cast_permissions import may_cast
 from core.claims import claims
 from core.device_keys import LIBRARY, KeyOwner
@@ -379,7 +379,7 @@ async def _is_admin(owner: KeyOwner, library) -> bool:
     if checked is not None and time.monotonic() - checked[0] < _ADMIN_TTL_SECONDS:
         return checked[1]
     try:
-        account = await resolve_account(library, owner.account[2])
+        account = await resolve_account(media_login.at_login_address(library), owner.account[2])
     except Exception as e:
         logger.warning(f"[player] Could not ask the media server about the key's account: {e}")
         return False

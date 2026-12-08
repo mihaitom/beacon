@@ -67,6 +67,12 @@ export default {
     plexWaitingHint: "Approuvez la connexion dans l'onglet du navigateur qui vient de s'ouvrir.",
     plexChooseServer: 'Choisissez votre serveur Plex :',
     plexNoServers: 'Aucun serveur trouvé pour ce compte Plex.',
+    advanced: 'Avancé',
+    internalUrl: 'Adresse interne (facultatif)',
+    internalUrlHint:
+      "Une adresse plus directe du même serveur, sans détour par un proxy inverse. La musique vient alors de là, tandis que la connexion passe toujours par l'adresse ci-dessus. Beacon et les enceintes doivent pouvoir l'atteindre.",
+    internalUrlSet: "L'adresse interne est définie par la personne qui gère ce Beacon.",
+    internalUrlFailed: 'Adresse interne : {message}',
     loginFailed: {
       rejected: "Nom d'utilisateur ou mot de passe incorrect.",
       forbidden: "Le serveur connaît ce compte, mais ne l'autorise pas à se connecter ici.",

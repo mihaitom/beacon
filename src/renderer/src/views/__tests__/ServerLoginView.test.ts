@@ -8,6 +8,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
+import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 import type { PlexServer } from '@/services/connect/types'
 import ServerLoginView from '../ServerLoginView.vue'
 
@@ -26,6 +27,8 @@ interface LoginVm {
   username: string
   password: string
   submitting: boolean
+  internalUrl: string | null
+  advancedOpen: boolean
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
   checkingLock: boolean
@@ -134,6 +137,89 @@ describe('ServerLoginView server-lock check', () => {
     // its spinner: the lock check is a nice-to-have, not a precondition.
     expect(vm.checkingLock).toBe(false)
     expect(vm.locked).toBe(false)
+  })
+})
+
+describe('ServerLoginView internal address', () => {
+  const URL = 'https://music.example.com'
+  const health: Partial<Health> = { own_internal_url: ['subsonic', 'jellyfin'] }
+
+  function sent(auth: ReturnType<typeof useAuthStore>): string | undefined {
+    return vi.mocked(auth.login).mock.lastCall![0].internalUrl
+  }
+
+  async function submitWith(vm: LoginVm, internalUrl: string | null) {
+    vm.serverUrl = URL
+    await flushPromises()
+    vm.internalUrl = internalUrl
+    await vm.submit()
+  }
+
+  it('sends the address that was entered', async () => {
+    const { vm, auth } = await mountLogin({ health })
+    await submitWith(vm, ' http://nd:4533 ')
+    expect(sent(auth)).toBe('http://nd:4533')
+  })
+
+  it.each(['', null])('keeps the account its address when left empty (%s)', async (empty) => {
+    const { vm, auth } = await mountLogin({ health })
+    await submitWith(vm, empty)
+    expect(sent(auth)).toBeUndefined()
+  })
+
+  it('shows a known address, and removes it when that is cleared', async () => {
+    rememberInternalAddress(URL, 'http://nd:4533')
+    const { vm, auth } = await mountLogin({ health })
+    vm.serverUrl = `${URL}/`
+    await flushPromises()
+    expect(vm.internalUrl).toBe('http://nd:4533')
+    expect(vm.advancedOpen).toBe(true)
+
+    await submitWith(vm, null)
+    expect(sent(auth)).toBe('')
+  })
+
+  it("does not carry one server's address over to another", async () => {
+    rememberInternalAddress(URL, 'http://nd:4533')
+    const { vm } = await mountLogin({ health })
+    vm.serverUrl = URL
+    await flushPromises()
+    vm.serverUrl = 'https://other.example.com'
+    await flushPromises()
+    expect(vm.internalUrl).toBe('')
+  })
+
+  it('sends none where the operator has set it', async () => {
+    const { vm, auth } = await mountLogin({ health: { own_internal_url: ['jellyfin'] } })
+    await submitWith(vm, 'http://nd:4533')
+    expect(sent(auth)).toBeUndefined()
+  })
+
+  it('goes along with Quick Connect', async () => {
+    const { vm, auth } = await mountLogin({ health })
+    vi.mocked(auth.pollJellyfinQuickConnect).mockResolvedValue(true)
+    vm.selectedServerType = 'jellyfin'
+    vm.internalUrl = 'http://jf:8096'
+    vm.quickConnectSecret = 's'
+    await vm.pollQuickConnect()
+    expect(auth.pollJellyfinQuickConnect).toHaveBeenCalledWith('s', 'http://jf:8096')
+  })
+
+  it.each([
+    ['a locked server', { server_lock: { url: URL, server_type: 'subsonic' } }, 'subsonic'],
+    ['Plex', health, 'plex'],
+  ] as const)('is not offered for %s', async (_, given, type) => {
+    const { wrapper, vm } = await mountLogin({ health: given })
+    vm.selectedServerType = type
+    await flushPromises()
+    expect(wrapper.find('input[name="internal-url"]').exists()).toBe(false)
+  })
+
+  it('is forgotten together with the server', async () => {
+    rememberInternalAddress(URL, 'http://nd:4533')
+    const { vm } = await mountLogin({ health })
+    vm.forgetServerUrl(URL)
+    expect(internalAddressOf(URL)).toBe('')
   })
 })
 

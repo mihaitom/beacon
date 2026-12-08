@@ -281,8 +281,11 @@ def _scope(media: MediaClient) -> str:
     """What makes a cover id unique. Cover ids are per media server, so two
     servers' `al-1` must not answer each other's requests — but the same
     server asked by two different sessions may share, since cover art is the
-    same picture whoever is logged in."""
-    return f"{server_type_name(media)}|{getattr(media, 'base_url', '')}"
+    same picture whoever is logged in.
+
+    By the address the picture comes from: an account can choose its own
+    internal address, and that server must not fill in everyone's covers."""
+    return f"{server_type_name(media)}|{getattr(media, 'internal_url', '')}"
 
 
 def _slots() -> asyncio.Semaphore:

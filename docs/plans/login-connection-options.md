@@ -1,6 +1,7 @@
 # Plan: connection options on the login page
 
-Status: planned 2026-12-08, nothing built. Read against the code and the
+Status: planned 2026-12-08. The internal address is built, the login page and
+the certificate are not. Read against the code and the
 documentation of Authentik, Authelia and Cloudflare Access. Authentik is
 measured, the other two are not.
 
@@ -32,35 +33,44 @@ installations.
 
 ### Who you are and where the music comes from
 
-connect verifies a login at the internal address today and files the account
+With the operator's variables connect verifies a login at the internal address and files the account
 under the normal one. That is fine while only the operator can set it. Typed in
-by anyone, a server of their own could answer "this is Thomas", and they would
+by anyone, a server of their own could answer "this is Alice", and they would
 be in that account's history and cast permissions.
 
 So the two are separated: **the normal address says who somebody is, the
 internal one only supplies the music.**
 
 - `/config` runs `ping()` and `resolve_account()` against the normal address,
-  and a `ping()` with the same login against the internal one. If the second
-  fails, the login works without the internal address and says so.
+  and a `ping()` with the same login against the internal one. A newly entered address that fails is an error on the form, where it can be corrected. One that worked before gives way to the normal address until the next sign-in, for a laptop away from home.
 - The internal address belongs to the account and is stored in connect once the
   login is confirmed. All devices of an account share one session, so a phone
   without the setting would otherwise switch a running cast back to the detour.
 - Normal address down later: connect remembers confirmed logins as a hash, as
-  `remember_plex_account()` does. Such a login is accepted if the internal
-  address accepts it too.
+  `remember_plex_account()` does. Such a login is accepted for 90 days if the internal address accepts it too, and forgotten as soon as the normal one refuses it (`core/login_addresses.py`).
 - The operator's variables keep today's behaviour, verifying at the internal
   address. Many of those installations have a login page at the normal one.
 
 If connect can never reach the normal address, the internal one is simply the
 address to sign in with. The browser gets everything through connect anyway.
 
-### Shared caches
+### What must not come from it
 
-The cover cache (`_scope()` in `routes/coverart.py`) and AudioMuse's server
-mapping are keyed by the normal address. Somebody's own internal server could
-put wrong covers into it for everyone. Both have to be keyed by the address the
-data came from.
+Somebody's own server behind the internal address reaches only their own
+session:
+
+- The cover cache (`_scope()` in `routes/coverart.py`) and AudioMuse's server
+  mapping are shared, so both are keyed by the address the data came from.
+- The admin role is asked for at the normal address, for app keys too
+  (`at_login_address()`), and the app takes it from `/health` instead of asking
+  through `/rest`.
+
+### Known limit
+
+The address is checked at sign-in and at every start, not in between. A laptop
+that leaves the network with the app open needs a restart. Switching over while
+running would have to happen in the middle of a song, so it waits until somebody
+misses it.
 
 ## The client certificate
 

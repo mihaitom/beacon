@@ -65,6 +65,12 @@ export default {
     plexWaitingHint: 'Bestätige die Anmeldung im geöffneten Browser-Tab.',
     plexChooseServer: 'Wähle deinen Plex-Server:',
     plexNoServers: 'Für dieses Plex-Konto wurden keine Server gefunden.',
+    advanced: 'Erweitert',
+    internalUrl: 'Interne Adresse (optional)',
+    internalUrlHint:
+      'Eine direktere Adresse desselben Servers, ohne Umweg über einen Reverse Proxy. Die Musik kommt dann von dort, die Anmeldung läuft weiter über die Adresse oben. Beacon und deine Lautsprecher müssen sie erreichen können.',
+    internalUrlSet: 'Die interne Adresse gibt der Betreiber dieses Beacon vor.',
+    internalUrlFailed: 'Interne Adresse: {message}',
     loginFailed: {
       rejected: 'Benutzername oder Passwort ist falsch.',
       forbidden: 'Der Server kennt dieses Konto, erlaubt ihm aber keine Anmeldung hier.',

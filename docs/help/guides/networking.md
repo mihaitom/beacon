@@ -18,21 +18,21 @@ every time is almost always the network.
 
 ## Who talks to whom
 
-| What                                       | From → to                       | Port                                                                       |
-| ------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------- |
-| Finding Sonos and DLNA speakers            | Beacon → the whole network      | UDP 1900 (SSDP multicast)                                                  |
-| Finding AirPlay and Chromecast devices     | Beacon ↔ the whole network      | UDP 5353 (mDNS multicast)                                                  |
-| Beacon announcing itself to Home Assistant | Beacon → the whole network      | UDP 5353 (mDNS multicast)                                                  |
-| Finding a Hue bridge                       | Beacon ↔ the whole network      | UDP 5353 (mDNS multicast)                                                  |
-| Controlling a Sonos                        | Beacon → speaker                | TCP 1400                                                                   |
-| Controlling a Chromecast                   | Beacon → device                 | TCP 8009                                                                   |
-| Controlling a DLNA renderer                | Beacon → renderer               | whatever port the renderer announces                                       |
-| Room lights (Hue)                          | Beacon → bridge                 | TCP 443 for the setup, UDP 2100 for the light show                         |
-| **The music** (Sonos, Chromecast, DLNA)    | **speaker → Beacon**            | **Beacon's port** (see below)                                              |
-| **State and volume changes** (Sonos, DLNA) | **speaker → Beacon**            | **Beacon's port**                                                          |
-| The music (AirPlay)                        | Beacon → speaker, and back      | the speaker's AirPlay port over TCP, plus UDP both ways for timing         |
-| Cover art shown on the speaker or TV       | speaker → your media server     | your media server's port, at `NAVIDROME_INTERNAL_URL` or the login address |
-| The app itself                             | browser or desktop app → Beacon | `WEB_PORT` (7070) in Docker                                                |
+| What                                       | From → to                       | Port                                                                   |
+| ------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------- |
+| Finding Sonos and DLNA speakers            | Beacon → the whole network      | UDP 1900 (SSDP multicast)                                              |
+| Finding AirPlay and Chromecast devices     | Beacon ↔ the whole network      | UDP 5353 (mDNS multicast)                                              |
+| Beacon announcing itself to Home Assistant | Beacon → the whole network      | UDP 5353 (mDNS multicast)                                              |
+| Finding a Hue bridge                       | Beacon ↔ the whole network      | UDP 5353 (mDNS multicast)                                              |
+| Controlling a Sonos                        | Beacon → speaker                | TCP 1400                                                               |
+| Controlling a Chromecast                   | Beacon → device                 | TCP 8009                                                               |
+| Controlling a DLNA renderer                | Beacon → renderer               | whatever port the renderer announces                                   |
+| Room lights (Hue)                          | Beacon → bridge                 | TCP 443 for the setup, UDP 2100 for the light show                     |
+| **The music** (Sonos, Chromecast, DLNA)    | **speaker → Beacon**            | **Beacon's port** (see below)                                          |
+| **State and volume changes** (Sonos, DLNA) | **speaker → Beacon**            | **Beacon's port**                                                      |
+| The music (AirPlay)                        | Beacon → speaker, and back      | the speaker's AirPlay port over TCP, plus UDP both ways for timing     |
+| Cover art shown on the speaker or TV       | speaker → your media server     | your media server's port, at its internal address or the login address |
+| The app itself                             | browser or desktop app → Beacon | `WEB_PORT` (7070) in Docker                                            |
 
 **Beacon's port** is `PORT`, 7071 by default, in Docker. The desktop app
 picks a free port on every start, unless you set one under Settings →
@@ -116,20 +116,35 @@ covers the fixed port for that in [Finding Beacon: mDNS](home-automation.md#find
 ## A media server behind a reverse proxy
 
 If you log in to Navidrome or Jellyfin through a public address behind
-Traefik, nginx, Cloudflare or an SSO layer, set `NAVIDROME_INTERNAL_URL` or
-`JELLYFIN_INTERNAL_URL` to an address Beacon reaches it at directly, such as
-`http://192.168.0.10:4533`. The audio then no longer takes the detour
-through the proxy, whose timeouts, buffering or rate limits can interrupt a
-song. Speakers also load cover art from that address, so it has to be
-reachable from their network too. See the environment variables in the
-README.
+Traefik, nginx, Cloudflare or an SSO layer, give Beacon a second address it
+reaches the server at directly, such as `http://192.168.0.10:4533`. There are
+two places for it:
+
+- **On the login page**, under Advanced → Internal address. It belongs to your
+  account and applies on all your devices. You still sign in at the normal
+  address, so Beacon has to be able to reach that one too. A device that is
+  already signed in keeps working while the normal address is down. To remove
+  it, sign out, clear the field and sign in again.
+- **As `NAVIDROME_INTERNAL_URL` or `JELLYFIN_INTERNAL_URL`** in Docker, for
+  everyone on this Beacon. Signing in then goes there as well, which also gets
+  around an SSO login page at the normal address. It takes precedence over the
+  login page, and with `SERVER_LOCK` it is the only way.
+
+The desktop app on a laptop checks the internal address when it starts. After
+changing networks with the app open, restart it.
+
+The audio then no longer takes the detour through the proxy, whose timeouts,
+buffering or rate limits can interrupt a song. Speakers also load cover art
+from that address, so it has to be reachable from their network too. See the
+environment variables in the README.
 
 Beacon cannot get past an SSO login page such as Authentik's or Authelia's.
-Where it has no direct address to use, for example in the desktop app outside
-the server's network, let Navidrome's `/rest/` path past the login: that is
-the Subsonic API, which has its own login, and every Subsonic app needs it
-open the same way. Navidrome's documentation shows how, with examples for
-Traefik and Caddy:
+Where it can reach the server directly, sign in with that address or set the
+variable above. Where it has no direct address to use, for example in the
+desktop app outside the server's network, let Navidrome's `/rest/` path past
+the login: that is the Subsonic API, which has its own login, and every
+Subsonic app needs it open the same way. Navidrome's documentation shows how,
+with examples for Traefik and Caddy:
 [Externalized Authentication](https://www.navidrome.org/docs/usage/integration/authentication/#subsonic-endpoint).
 Jellyfin's API is not under one path, so a Jellyfin server
 has to stay outside the SSO login altogether.

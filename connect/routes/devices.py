@@ -8,11 +8,12 @@ of it together.
 import asyncio
 import logging
 import os
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import cast_permissions, media_login
+from core import cast_permissions, login_addresses, media_login
 from core.auth import require_token
 from core.cast_position import resync_position_periodically
 from core.claims import claims
@@ -36,12 +37,19 @@ from delivery import (
 )
 from delivery.sonos import halt_if_possible
 from media import (
+    MediaClient,
     PlexClient,
     ResolvedAccount,
     resolve_account,
     server_type_name,
 )
-from media.login_errors import LoginFailed
+from media.login_errors import (
+    NO_VERDICT,
+    REASON_INVALID_URL,
+    REASON_REJECTED,
+    REASON_UNREACHABLE,
+    LoginFailed,
+)
 from media.plex import account_username_for_server_token
 
 logger = logging.getLogger("connect.devices")
@@ -54,12 +62,7 @@ router = APIRouter(dependencies=[Depends(require_token)])
 # server's valid credentials and still reach this deployment's LAN devices.
 # Left unenforced if SERVER_URL isn't set, so it can't accidentally lock
 # everyone out on a deployment that hasn't been given one.
-_SERVER_LOCK = os.getenv("SERVER_LOCK", "").strip().lower() in (
-    "1",
-    "true",
-    "yes",
-    "on",
-)
+_SERVER_LOCK = media_login.server_locked()
 _LOCKED_URLS = {
     u.rstrip("/")
     for u in (os.getenv("SERVER_URL", ""), os.getenv("NAVIDROME_INTERNAL_URL", ""))
@@ -71,8 +74,8 @@ _LOCKED_URLS = {
 # NAVIDROME_INTERNAL_URL (the LAN-only address the proxy/backend actually talk
 # to Navidrome through, not reachable from the browser directly in most
 # deployments) is a reasonable fallback over showing the user nothing at
-# all. For a locked Jellyfin deployment, set SERVER_URL — Jellyfin has no
-# internal-URL variable of its own (see core/media_login.py's build_client()).
+# all. For a locked Jellyfin deployment, set SERVER_URL: JELLYFIN_INTERNAL_URL
+# is not a fallback here.
 _LOCKED_LOGIN_URL = os.getenv("SERVER_URL") or os.getenv("NAVIDROME_INTERNAL_URL", "")
 # What kind of server SERVER_LOCK points at — only meaningful together with
 # _LOCKED_LOGIN_URL above. Defaults to "subsonic" for backwards compatibility
@@ -100,6 +103,10 @@ class ConfigRequest(BaseModel):
     # account token, which is what can name the account behind the server
     # token (see _resolve_plex_name()). Never stored.
     plex_account_token: str = ""
+    # Where connect should reach the server instead of `url`, entered on the
+    # login page (core/login_addresses.py). None leaves the account's choice
+    # as it is, which is what a reload or another device sends; "" removes it.
+    internal_url: str | None = None
 
 
 async def _resolve_plex_name(
@@ -132,6 +139,91 @@ async def _resolve_plex_name(
     return account._replace(username=name, verified=bool(name), server_id=server_id)
 
 
+def _clean_internal_url(internal_url: str, url: str) -> str:
+    """As it is stored: "" for none, which the login address itself is too."""
+    cleaned = internal_url.strip().rstrip("/")
+    if not cleaned or cleaned == url.rstrip("/"):
+        return ""
+    try:
+        parts = urlsplit(cleaned)
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        valid = False
+    if not valid or parts.query or parts.fragment:
+        raise LoginFailed(REASON_INVALID_URL, cleaned, internal=True)
+    return cleaned
+
+
+def _login_name(account: ResolvedAccount | None, req: ConfigRequest) -> str:
+    """The name the login address confirmed. A Subsonic server that cannot
+    say it (no getUser.view) has still accepted the one in the login."""
+    if account and account.username:
+        return account.username
+    if req.server_type.lower() == "subsonic":
+        return parse_qs(req.credential).get("u", [""])[0]
+    return ""
+
+
+async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:
+    """The account behind the login as the login address reports it, and
+    whether that address was reached. If it was not, a login it confirmed
+    before still counts for an account with an internal address; the caller
+    then has to get in there. Raises LoginFailed for anything else."""
+    server_type = req.server_type.lower()
+    try:
+        # Verify the credential actually authenticates before trusting it — the
+        # shared CONNECT_TOKEN only proves "this request came through our nginx",
+        # not that the caller is a legitimate media-server user (see
+        # core/session.py's require_authenticated_session).
+        await asyncio.to_thread(media.ping)
+    except LoginFailed as e:
+        known = None
+        if media_login.takes_own_internal_url(server_type):
+            if e.reason in NO_VERDICT:
+                known = await asyncio.to_thread(
+                    login_addresses.confirmed_login, server_type, req.url, req.credential
+                )
+            elif e.reason == REASON_REJECTED:
+                await asyncio.to_thread(
+                    login_addresses.forget_login, server_type, req.url, req.credential
+                )
+        if known is None:
+            logger.warning(f"[config] Rejected — {server_type} server at {req.url}: {e.reason}")
+            raise
+        logger.info(f"[config] {req.url} not reached ({e.reason}), login confirmed earlier")
+        return ResolvedAccount(known[0], known[1], True), False
+
+    # Ask the server who this credential actually belongs to, rather than
+    # trusting the request body's `username` (see
+    # docs/plans/cast-permissions.md). A failure here is not fatal to the login:
+    # browsing and local playback don't need it, and cast permission
+    # enforcement treats an unresolved account as "not listed" rather than
+    # as an open door (core/cast_permissions.py's is_allowed()).
+    try:
+        account = await resolve_account(media, req.username)
+    except Exception as e:
+        logger.warning(f"[config] Could not resolve the account for {req.url}: {e}")
+        account = None
+    if isinstance(media, PlexClient):
+        account = await _resolve_plex_name(media, account or ResolvedAccount("", False, False), req)
+    return account, True
+
+
+async def _at_internal_address(media, internal_url: str, required: bool) -> MediaClient:
+    """The client that fetches the music from `internal_url`. An address that
+    does not work is an error if it was just entered or nothing else is left;
+    otherwise the login address takes over until the next sign-in."""
+    inside = media_login.client_for(media_login.capture(media), internal_url)
+    try:
+        await asyncio.to_thread(inside.ping)
+    except LoginFailed as e:
+        logger.warning(f"[config] Internal address {internal_url} not usable: {e.reason}")
+        if required:
+            raise LoginFailed(e.reason, e.detail, internal=True) from e
+        return media
+    return inside
+
+
 @router.post("/config")
 async def configure(req: ConfigRequest, session: SessionState = Depends(get_session)):
     server_type = req.server_type.lower()
@@ -142,6 +234,19 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
             detail="Server URL does not match the locked server for this deployment",
         )
 
+    if _SERVER_LOCK and req.internal_url:
+        logger.warning("[config] Rejected — SERVER_LOCK allows no internal address of one's own")
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an internal address"
+        )
+    own_internal_url = media_login.takes_own_internal_url(server_type)
+    # None: keep what the account has chosen before.
+    entered = None
+    if own_internal_url and req.internal_url is not None:
+        entered = _clean_internal_url(req.internal_url, req.url)
+
+    # With an internal address of the operator's this one asks there, who it
+    # is included. One the account chose only comes in below, after that.
     media = media_login.build_client(
         server_type,
         req.url,
@@ -158,29 +263,21 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     session.config_seq += 1
     seq = session.config_seq
 
-    # Verify the credential actually authenticates before trusting it — the
-    # shared CONNECT_TOKEN only proves "this request came through our nginx",
-    # not that the caller is a legitimate media-server user (see
-    # core/session.py's require_authenticated_session).
-    try:
-        await asyncio.to_thread(media.ping)
-    except LoginFailed as e:
-        logger.warning(f"[config] Rejected — {server_type} server at {req.url}: {e.reason}")
-        raise
+    account, reached = await _who_signed_in(media, req)
+    resolved = getattr(media, "resolved_url", "") or ""
 
-    # Ask the server who this credential actually belongs to, rather than
-    # trusting the request body's `username` (see
-    # docs/plans/cast-permissions.md). A failure here is not fatal to the login:
-    # browsing and local playback don't need it, and cast permission
-    # enforcement treats an unresolved account as "not listed" rather than
-    # as an open door (core/cast_permissions.py's is_allowed()).
-    try:
-        account = await resolve_account(media, req.username)
-    except Exception as e:
-        logger.warning(f"[config] Could not resolve the account for {req.url}: {e}")
-        account = None
-    if isinstance(media, PlexClient):
-        account = await _resolve_plex_name(media, account or ResolvedAccount("", False, False), req)
+    login_name = _login_name(account, req)
+    internal_url = ""
+    if own_internal_url:
+        stored = await asyncio.to_thread(login_addresses.chosen, server_type, req.url, login_name)
+        internal_url = stored if entered is None else entered
+        if internal_url:
+            media = await _at_internal_address(
+                media, internal_url, required=internal_url != stored or not reached
+            )
+        elif not reached:
+            # Just removed, with nothing else to reach the server at.
+            raise LoginFailed(REASON_UNREACHABLE, req.url)
 
     if session.config_seq != seq:
         logger.info(
@@ -197,6 +294,7 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     session.account_server_url = (account.server_id if account else "") or req.url
     session.account_username = account.username if account else ""
     session.account_is_admin = bool(account and account.is_admin)
+    session.account_role_known = account is not None
     session.settings_identity = (req.server_type, req.url, req.username)
     # The verified name when there is one, so "in use by" shows the real
     # account; the request body's value stays the fallback for a server
@@ -215,6 +313,20 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
             session.account_server_url,
             account.username,
         )
+
+    if own_internal_url:
+        await asyncio.to_thread(
+            login_addresses.choose, server_type, req.url, login_name, internal_url
+        )
+        if reached:
+            await asyncio.to_thread(
+                login_addresses.remember_login,
+                server_type,
+                req.url,
+                login_name,
+                req.credential,
+                session.account_is_admin,
+            )
 
     if server_type == "jellyfin":
         logger.info(
@@ -237,11 +349,14 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     # and only for clients that can tell us (see SubsonicClient._get); an
     # internal-URL override deliberately reports nothing, since that address
     # is ours to reach, not necessarily the browser's.
-    resolved = getattr(media, "resolved_url", "") or ""
+    answer = {"status": "ok"}
     if resolved and resolved != req.url.rstrip("/"):
         logger.info(f"[config] Login URL {req.url} actually resolves to {resolved}")
-        return {"status": "ok", "resolved_url": resolved}
-    return {"status": "ok"}
+        answer["resolved_url"] = resolved
+    # The account's choice, so the next sign-in on this device can show it.
+    if internal_url:
+        answer["internal_url"] = internal_url
+    return answer
 
 
 @router.get("/health")
@@ -256,6 +371,17 @@ async def health(session: SessionState = Depends(get_session)):
         "server_lock": (
             {"url": _LOCKED_LOGIN_URL, "server_type": _LOCKED_SERVER_TYPE}
             if _SERVER_LOCK and _LOCKED_LOGIN_URL
+            else None
+        ),
+        # The server types whose internal address the login page may ask for.
+        "own_internal_url": [
+            t for t in ("subsonic", "jellyfin") if media_login.takes_own_internal_url(t)
+        ],
+        # The account's role as the login address reports it. Asking through
+        # /rest would ask the internal address, which the account chose.
+        "session_is_admin": (
+            session.account_is_admin
+            if session.authenticated and session.account_role_known
             else None
         ),
         # What the *currently authenticated* session is actually talking to

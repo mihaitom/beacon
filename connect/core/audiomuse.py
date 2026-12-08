@@ -372,7 +372,9 @@ async def _probe(media, server: dict) -> bool:
 
 
 def _mapping_key(media) -> tuple:
-    return (server_type_name(media), getattr(media, "base_url", ""))
+    # Where the ids come from, not where the login went: an account can
+    # choose its own internal address (core/login_addresses.py).
+    return (server_type_name(media), getattr(media, "internal_url", ""))
 
 
 async def server_for(media) -> dict:

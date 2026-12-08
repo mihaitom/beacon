@@ -4,6 +4,7 @@ import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
 import { useAudioMuseStore } from './audiomuse'
 import { loginErrorMessage } from '@/services/connect/errorMessage'
+import { rememberInternalAddress } from '@/services/internalAddresses'
 import {
   postJellyfinLogin,
   postJellyfinQuickConnectInitiate,
@@ -140,8 +141,11 @@ export const useAuthStore = defineStore('auth', {
      *
      * `plexAccountToken` is passed only by selectPlexServer(), right after a
      * PIN login: connect confirms the account name with it once and
-     * remembers it (for cast permissions), so it is never kept here. */
-    async _authenticate(plexAccountToken = ''): Promise<void> {
+     * remembers it (for cast permissions), so it is never kept here.
+     *
+     * `internalUrl` comes only from the login form. Everything else leaves
+     * it out, which keeps what the account has chosen. */
+    async _authenticate(plexAccountToken = '', internalUrl?: string): Promise<void> {
       // Guards against services/connect/http.ts's 401-retry path firing
       // this before the router guard's restore() has populated serverUrl/
       // credential (e.g. a Remote-Control status poll racing ahead of
@@ -168,7 +172,7 @@ export const useAuthStore = defineStore('auth', {
       // ever reach a fixed NAVIDROME_INTERNAL_URL — not necessarily the
       // server the user just typed in — same reasoning as why Jellyfin
       // never had one of these either.
-      await postConfig({
+      const configured = await postConfig({
         credential: this.credential,
         url: this.serverUrl,
         server_type: this.serverType,
@@ -176,7 +180,9 @@ export const useAuthStore = defineStore('auth', {
         machine_identifier: this.machineIdentifier,
         username: this.username,
         ...(plexAccountToken ? { plex_account_token: plexAccountToken } : {}),
+        ...(internalUrl === undefined ? {} : { internal_url: internalUrl }),
       })
+      rememberInternalAddress(this.serverUrl, configured?.internal_url ?? '')
 
       this.health = await getHealth()
       this.authenticated = true
@@ -204,9 +210,17 @@ export const useAuthStore = defineStore('auth', {
      * renders the right thing the first time instead of briefly showing a
      * button that then disappears.
      *
+     * connect has asked at sign-in already and says so in /health. Only a
+     * connect without that field is asked through /rest, which goes to the
+     * internal address - a server the account may have picked itself.
+     *
      * Never throws: isAdmin() answers null for a server that doesn't
      * support the question, and null deliberately changes nothing. */
     async resolveAdminRole(): Promise<void> {
+      if (this.health?.session_is_admin !== undefined) {
+        this.isAdmin = this.health.session_is_admin
+        return
+      }
       this.isAdmin = await useLibraryStore().client().isAdmin(this.username)
     },
 
@@ -239,6 +253,7 @@ export const useAuthStore = defineStore('auth', {
       username: string
       password: string
       serverType?: 'subsonic' | 'jellyfin'
+      internalUrl?: string
     }): Promise<void> {
       this.loginError = null
       await this.loadConnectDefaults()
@@ -264,7 +279,7 @@ export const useAuthStore = defineStore('auth', {
           this.userId = ''
         }
 
-        await this._authenticate()
+        await this._authenticate('', params.internalUrl)
         await this.persist()
       } catch (error) {
         this.authenticated = false
@@ -300,7 +315,7 @@ export const useAuthStore = defineStore('auth', {
      * unreachable, secret expired/rejected) — a plain "not yet approved"
      * is a normal false, not an error, so the caller's polling loop can
      * keep going without special-casing it. */
-    async pollJellyfinQuickConnect(secret: string): Promise<boolean> {
+    async pollJellyfinQuickConnect(secret: string, internalUrl?: string): Promise<boolean> {
       const status = await postJellyfinQuickConnectStatus({ url: this.serverUrl, secret })
       if (!status.authenticated || !status.token || !status.user_id) return false
 
@@ -309,7 +324,7 @@ export const useAuthStore = defineStore('auth', {
       this.username = status.username ?? ''
 
       try {
-        await this._authenticate()
+        await this._authenticate('', internalUrl)
         await this.persist()
       } catch (error) {
         this.authenticated = false
