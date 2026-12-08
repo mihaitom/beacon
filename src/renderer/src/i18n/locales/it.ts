@@ -68,12 +68,14 @@ export default {
     plexChooseServer: 'Scegli il tuo server Plex:',
     plexNoServers: 'Nessun server trovato per questo account Plex.',
     advanced: 'Avanzate',
-    internalUrl: 'Indirizzo interno (facoltativo)',
+    internalUrl: 'Indirizzo interno',
+    internalUrlFor: 'Senza passare dal reverse proxy',
     internalUrlHint:
-      "Un indirizzo più diretto dello stesso server, senza passare da un reverse proxy. La musica arriva da lì, mentre l'accesso usa ancora l'indirizzo qui sopra. Beacon e i tuoi altoparlanti devono poterlo raggiungere.",
+      "La musica arriva allora da questo indirizzo dello stesso server, mentre l'accesso usa ancora quello sopra. Beacon e i tuoi altoparlanti devono poterlo raggiungere.",
     internalUrlSet: "L'indirizzo interno è impostato da chi gestisce questo Beacon.",
     internalUrlFailed: 'Indirizzo interno: {message}',
     access: 'Pagina di accesso davanti al server',
+    accessFor: 'Authentik, Cloudflare e altri',
     accessNone: 'Nessuna',
     accessBasic: 'Nome utente e password per app',
     accessCloudflare: 'Token di servizio Cloudflare',
@@ -81,15 +83,17 @@ export default {
     accessUsername: 'Nome utente su quella pagina',
     accessPassword: 'Password per app',
     accessHint:
-      'Per un server dietro Authentik, Authelia o Cloudflare Access. Beacon conserva le credenziali cifrate; gli altri dispositivi richiedono solo il tuo accesso normale.',
+      'Beacon salva le credenziali cifrate; gli altri dispositivi richiedono solo il tuo normale accesso.',
     accessBasicHint:
       "Crea una password per app nella pagina di accesso, meglio se solo per Beacon e questo server. La tua password normale lì non funziona con l'autenticazione a due fattori.",
     accessHeadersHint: 'Uno per riga, come Nome: valore.',
     accessNeedsHttps: 'Possibile solo se Beacon stesso è aperto tramite HTTPS.',
     certificate: 'Certificato client',
+    certificateFor: 'Se il server lo richiede',
+    certificatePick: 'Scegli file',
     certificateHint:
-      'Solo per un server che lo richiede (mTLS). Scegli un file .p12 o .pfx, oppure il certificato e la sua chiave insieme come file PEM. Beacon lo salva cifrato e gli altri dispositivi richiedono solo il tuo normale accesso.',
-    certificatePassword: 'Password del certificato, se ne ha una',
+      'Un file .p12 o .pfx, oppure il certificato e la sua chiave insieme come file PEM. Beacon lo salva cifrato; gli altri dispositivi richiedono solo il tuo normale accesso.',
+    certificatePassword: 'La sua password, se ne ha una',
     loginFailed: {
       rejected: 'Nome utente o password errati.',
       forbidden: 'Il server conosce questo account, ma non gli consente di accedere qui.',
@@ -119,7 +123,7 @@ export default {
       access_needs_https:
         'Le credenziali o un certificato funzionano solo con un indirizzo https://.',
       certificate_required:
-        'Il server ha rifiutato la connessione sicura. Probabilmente richiede un certificato client, che puoi aggiungere in Avanzate. Se lo hai già fatto su un altro dispositivo, controlla la tua password.',
+        'Il server probabilmente richiede un certificato client. Aggiungilo in Avanzate. Se lo hai già fatto su un altro dispositivo, controlla la tua password.',
       certificate_rejected: 'Il server non ha accettato il certificato client.',
       certificate_invalid:
         'Nei file non è stato trovato alcun certificato con la sua chiave. Scegli un file .p12, oppure il certificato e la sua chiave insieme.',

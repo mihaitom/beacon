@@ -31,6 +31,7 @@ interface LoginVm {
   submitting: boolean
   internalUrl: string | null
   advancedOpen: boolean
+  openOption: string | undefined
   accessKind: AccessKind
   accessFields: AccessFields
   certificateFiles: File[]
@@ -169,6 +170,7 @@ describe('ServerLoginView access through a login page', () => {
     auth.login = failing('login_page')
     await vm.submit()
     expect(vm.advancedOpen).toBe(true)
+    expect(vm.openOption).toBe('access')
     expect(vm.accessKind).toBe('basic')
 
     vm.accessFields.username = 'me'
@@ -194,6 +196,7 @@ describe('ServerLoginView access through a login page', () => {
     auth.login = failing('certificate_required')
     await vm.submit()
     expect(vm.advancedOpen).toBe(true)
+    expect(vm.openOption).toBe('certificate')
 
     vm.certificateFiles = [new File(['abc'], 'me.p12')]
     await vm.submit()
@@ -291,7 +294,16 @@ describe('ServerLoginView internal address', () => {
     const { wrapper, vm } = await mountLogin({ health: given })
     vm.selectedServerType = type
     await flushPromises()
-    expect(wrapper.find('input[name="internal-url"]').exists()).toBe(false)
+    expect(wrapper.find('.login-options').exists()).toBe(false)
+  })
+
+  it('offers its field once its row is opened', async () => {
+    const { wrapper, vm } = await mountLogin({ health })
+    vm.advancedOpen = true
+    vm.openOption = 'internal'
+    await flushPromises()
+    await wrapper.find('input[name="internal-url"]').setValue('http://nd:4533')
+    expect(vm.internalUrl).toBe('http://nd:4533')
   })
 
   it('is forgotten together with the server', async () => {

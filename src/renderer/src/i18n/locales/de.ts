@@ -66,12 +66,14 @@ export default {
     plexChooseServer: 'Wähle deinen Plex-Server:',
     plexNoServers: 'Für dieses Plex-Konto wurden keine Server gefunden.',
     advanced: 'Erweitert',
-    internalUrl: 'Interne Adresse (optional)',
+    internalUrl: 'Interne Adresse',
+    internalUrlFor: 'Am Reverse Proxy vorbei',
     internalUrlHint:
-      'Eine direktere Adresse desselben Servers, ohne Umweg über einen Reverse Proxy. Die Musik kommt dann von dort, die Anmeldung läuft weiter über die Adresse oben. Beacon und deine Lautsprecher müssen sie erreichen können.',
+      'Die Musik kommt dann von dieser Adresse desselben Servers, die Anmeldung läuft weiter über die oben. Beacon und deine Lautsprecher müssen sie erreichen können.',
     internalUrlSet: 'Die interne Adresse gibt der Betreiber dieses Beacon vor.',
     internalUrlFailed: 'Interne Adresse: {message}',
     access: 'Anmeldeseite vor dem Server',
+    accessFor: 'Authentik, Cloudflare und andere',
     accessNone: 'Keine',
     accessBasic: 'Benutzername und App-Passwort',
     accessCloudflare: 'Cloudflare-Service-Token',
@@ -79,15 +81,17 @@ export default {
     accessUsername: 'Benutzername dort',
     accessPassword: 'App-Passwort',
     accessHint:
-      'Für einen Server hinter Authentik, Authelia oder Cloudflare Access. Beacon speichert den Zugang verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
+      'Beacon speichert den Zugang verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
     accessBasicHint:
       'Leg bei der Anmeldeseite ein App-Passwort an, am besten eins nur für Beacon und diesen Server. Dein normales Passwort dort funktioniert mit Zwei-Faktor-Anmeldung nicht.',
     accessHeadersHint: 'Einer pro Zeile, als Name: Wert.',
     accessNeedsHttps: 'Nur möglich, wenn Beacon selbst über HTTPS geöffnet ist.',
     certificate: 'Client-Zertifikat',
+    certificateFor: 'Falls der Server eins verlangt',
+    certificatePick: 'Datei(en) auswählen',
     certificateHint:
-      'Nur für einen Server, der eins verlangt (mTLS). Wähle eine .p12- oder .pfx-Datei oder Zertifikat und Schlüssel zusammen als PEM-Dateien. Beacon speichert es verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
-    certificatePassword: 'Passwort des Zertifikats, falls es eins hat',
+      'Eine .p12- oder .pfx-Datei oder Zertifikat und Schlüssel zusammen als PEM-Dateien. Beacon speichert es verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
+    certificatePassword: 'Passwort dazu, falls es eins hat',
     loginFailed: {
       rejected: 'Benutzername oder Passwort ist falsch.',
       forbidden: 'Der Server kennt dieses Konto, erlaubt ihm aber keine Anmeldung hier.',
@@ -117,7 +121,7 @@ export default {
         'Der Zugang für die Anmeldeseite ist unvollständig oder enthält einen Header, der nicht erlaubt ist.',
       access_needs_https: 'Ein Zugang oder Zertifikat geht nur mit einer https://-Adresse.',
       certificate_required:
-        'Der Server hat die sichere Verbindung abgelehnt. Wahrscheinlich verlangt er ein Client-Zertifikat, das du unter Erweitert angeben kannst. Hast du das auf einem anderen Gerät schon getan, prüf dein Passwort.',
+        'Der Server verlangt wahrscheinlich ein Client-Zertifikat. Gib es unter Erweitert an. Hast du das auf einem anderen Gerät schon getan, prüf dein Passwort.',
       certificate_rejected: 'Der Server hat das Client-Zertifikat nicht akzeptiert.',
       certificate_invalid:
         'In den Dateien wurde kein Zertifikat mit passendem Schlüssel gefunden. Wähle eine .p12-Datei oder Zertifikat und Schlüssel zusammen.',

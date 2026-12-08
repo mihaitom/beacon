@@ -68,28 +68,31 @@ export default {
     plexChooseServer: 'Choose your Plex server:',
     plexNoServers: 'No servers found for this Plex account.',
     advanced: 'Advanced',
-    internalUrl: 'Internal address (optional)',
+    internalUrl: 'Internal address',
+    internalUrlFor: 'Past the reverse proxy',
     internalUrlHint:
-      'A more direct address of the same server, without the detour through a reverse proxy. Music then comes from there, while signing in still uses the address above. Beacon and your speakers have to be able to reach it.',
+      'Music then comes from this address of the same server, while signing in still uses the one above. Beacon and your speakers have to be able to reach it.',
     internalUrlSet: 'The internal address is set by whoever runs this Beacon.',
     internalUrlFailed: 'Internal address: {message}',
     access: 'Login page in front of the server',
+    accessFor: 'Authentik, Cloudflare and others',
     accessNone: 'None',
     accessBasic: 'User name and app password',
     accessCloudflare: 'Cloudflare service token',
     accessHeaders: 'Own headers',
     accessUsername: 'User name there',
     accessPassword: 'App password',
-    accessHint:
-      'For a server behind Authentik, Authelia or Cloudflare Access. Beacon keeps the access encrypted; other devices only need your normal login.',
+    accessHint: 'Beacon keeps the access encrypted; other devices only need your normal login.',
     accessBasicHint:
       'Create an app password at the login page, ideally one just for Beacon and this server. Your normal password there does not work with two-factor sign-in.',
     accessHeadersHint: 'One per line, as Name: value.',
     accessNeedsHttps: 'Only possible when Beacon itself is opened over HTTPS.',
     certificate: 'Client certificate',
+    certificateFor: 'If the server asks for one',
+    certificatePick: 'Choose file(s)',
     certificateHint:
-      'Only for a server that asks for one (mTLS). Choose a .p12 or .pfx file, or the certificate and its key together as PEM files. Beacon stores it encrypted, and your other devices only need your normal login.',
-    certificatePassword: 'Password of the certificate, if it has one',
+      'A .p12 or .pfx file, or the certificate and its key together as PEM files. Beacon keeps it encrypted; other devices only need your normal login.',
+    certificatePassword: 'Its password, if it has one',
     loginFailed: {
       rejected: 'Wrong username or password.',
       forbidden: 'The server knows this account but does not allow it to sign in here.',
@@ -118,7 +121,7 @@ export default {
         'The access for the login page is incomplete or contains a header that is not allowed.',
       access_needs_https: 'An access or a certificate can only be used with an https:// address.',
       certificate_required:
-        'The server refused the secure connection. It probably asks for a client certificate, which you can add under Advanced. If you already did on another device, check your password.',
+        'The server probably asks for a client certificate. Add it under Advanced. If you already did on another device, check your password.',
       certificate_rejected: 'The server did not accept the client certificate.',
       certificate_invalid:
         'No certificate with a matching key was found in the files. Choose a .p12 file, or the certificate and its key together.',

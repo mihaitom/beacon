@@ -910,6 +910,14 @@ it takes the same 70vh as a fixed height, since its contents column and the
 page scroll side by side and a card that changed height with each page would
 move the contents under the pointer.
 
+## Options few people need
+
+The login form's Advanced part (`.login-options` in `ServerLoginView.vue`) is an
+accordion: one row per option, with an icon, its name and under that what it is
+for. Once something is set, that line becomes the value in the accent colour, so
+the closed row says everything. Fields and their explanation only show in the
+open row, one at a time, and a failed login opens the row that can fix it.
+
 ## Editors that read as sentences
 
 The smart playlist editor (`views/SmartPlaylistEditorView.vue`,

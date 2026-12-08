@@ -106,6 +106,7 @@
                   :placeholder="serverUrlPlaceholder"
                   variant="solo-filled"
                   clearable
+                  hide-details
                   class="login-server-url"
                   name="url"
                   autocapitalize="off"
@@ -234,6 +235,7 @@
                     :label="$t('auth.username')"
                     variant="solo-filled"
                     clearable
+                    hide-details
                     class="login-field"
                     name="username"
                     autocapitalize="off"
@@ -248,6 +250,7 @@
                     :append-inner-icon="showPassword ? 'mdi-eye-off' : 'mdi-eye'"
                     variant="solo-filled"
                     clearable
+                    hide-details
                     class="login-field"
                     name="password"
                     autocomplete="current-password"
@@ -268,143 +271,173 @@
                     {{ $t('auth.advanced') }}
                   </v-btn>
                   <v-expand-transition>
-                    <div v-show="advancedOpen" class="login-advanced__fields">
-                      <v-text-field
-                        v-model="internalUrl"
-                        :label="$t('auth.internalUrl')"
-                        :placeholder="internalUrlPlaceholder"
-                        :disabled="!takesInternalUrl"
-                        variant="solo-filled"
-                        clearable
-                        hide-details
-                        class="login-field"
-                        name="internal-url"
-                        autocapitalize="off"
-                        autocorrect="off"
-                        spellcheck="false"
-                        autocomplete="off"
-                        inputmode="url"
-                      />
-                      <p class="text-body-small text-medium-emphasis login-note">
-                        {{
-                          takesInternalUrl ? $t('auth.internalUrlHint') : $t('auth.internalUrlSet')
-                        }}
-                      </p>
-
-                      <!-- With an internal address of the operator's, connect
-                       - never meets the login page. -->
-                      <template v-if="takesInternalUrl">
-                        <v-select
-                          v-model="accessKind"
-                          :items="accessKindOptions"
-                          :label="$t('auth.access')"
-                          :disabled="!accessPossible"
-                          variant="solo-filled"
-                          hide-details
-                          class="login-field"
-                        />
-                        <p class="text-body-small text-medium-emphasis login-note">
-                          {{ accessHint }}
-                        </p>
-                        <template v-if="accessKind === 'basic'">
-                          <v-text-field
-                            v-model="accessFields.username"
-                            :label="$t('auth.accessUsername')"
-                            variant="solo-filled"
-                            clearable
-                            class="login-field"
-                            name="access-username"
-                            autocapitalize="off"
-                            autocorrect="off"
-                            spellcheck="false"
-                            autocomplete="off"
+                    <!-- One row per option, saying what it is for or what is
+                     - set. Only the one being filled in takes up room. -->
+                    <v-expansion-panels
+                      v-show="advancedOpen"
+                      v-model="openOption"
+                      variant="accordion"
+                      elevation="0"
+                      class="login-options"
+                    >
+                      <v-expansion-panel
+                        v-for="option in connectionOptions"
+                        :key="option.name"
+                        :value="option.name"
+                        :readonly="option.unavailable"
+                      >
+                        <v-expansion-panel-title
+                          :hide-actions="option.unavailable"
+                          class="login-option"
+                          :class="{ 'login-option--unavailable': option.unavailable }"
+                        >
+                          <v-icon
+                            :icon="option.icon"
+                            :color="option.value ? 'primary' : undefined"
+                            size="20"
+                            class="login-option__icon"
                           />
-                          <v-text-field
-                            v-model="accessFields.password"
-                            :label="$t('auth.accessPassword')"
-                            type="password"
-                            variant="solo-filled"
-                            clearable
-                            class="login-field"
-                            name="access-password"
-                            autocomplete="off"
-                          />
-                        </template>
-                        <template v-else-if="accessKind === 'cloudflare'">
-                          <v-text-field
-                            v-model="accessFields.clientId"
-                            label="CF-Access-Client-Id"
-                            variant="solo-filled"
-                            clearable
-                            class="login-field"
-                            name="access-client-id"
-                            autocapitalize="off"
-                            autocorrect="off"
-                            spellcheck="false"
-                            autocomplete="off"
-                          />
-                          <v-text-field
-                            v-model="accessFields.clientSecret"
-                            label="CF-Access-Client-Secret"
-                            type="password"
-                            variant="solo-filled"
-                            clearable
-                            class="login-field"
-                            name="access-client-secret"
-                            autocomplete="off"
-                          />
-                        </template>
-                        <v-textarea
-                          v-else-if="accessKind === 'headers'"
-                          v-model="accessFields.headers"
-                          :label="$t('auth.accessHeaders')"
-                          placeholder="X-Access-Token: ..."
-                          variant="solo-filled"
-                          rows="2"
-                          auto-grow
-                          class="login-field"
-                          name="access-headers"
-                          autocapitalize="off"
-                          autocorrect="off"
-                          spellcheck="false"
-                          autocomplete="off"
-                        />
-
-                        <template v-if="ownCertificate">
-                          <v-file-input
-                            v-model="certificateFiles"
-                            :label="$t('auth.certificate')"
-                            :disabled="!accessPossible"
-                            :accept="certificateFileTypes"
-                            multiple
-                            variant="solo-filled"
-                            prepend-icon=""
-                            prepend-inner-icon="mdi-certificate-outline"
-                            hide-details
-                            class="login-field"
-                            name="certificate"
-                          />
-                          <p class="text-body-small text-medium-emphasis login-note">
-                            {{
-                              accessPossible
-                                ? $t('auth.certificateHint')
-                                : $t('auth.accessNeedsHttps')
-                            }}
-                          </p>
-                          <v-text-field
-                            v-if="certificateFiles.length"
-                            v-model="certificatePassword"
-                            :label="$t('auth.certificatePassword')"
-                            type="password"
-                            variant="solo-filled"
-                            clearable
-                            class="login-field"
-                            name="certificate-password"
-                            autocomplete="off"
-                          />
-                        </template>
-                      </template>
-                    </div>
+                          <span class="login-option__text">
+                            <span class="text-body-medium">{{ option.title }}</span>
+                            <span
+                              class="text-body-small login-option__state"
+                              :class="{ 'login-option__state--set': option.value }"
+                            >
+                              {{ option.value || option.purpose }}
+                            </span>
+                          </span>
+                        </v-expansion-panel-title>
+                        <v-expansion-panel-text v-if="!option.unavailable">
+                          <template v-if="option.name === 'internal'">
+                            <v-text-field
+                              v-model="internalUrl"
+                              :aria-label="$t('auth.internalUrl')"
+                              :placeholder="internalUrlPlaceholder"
+                              variant="solo-filled"
+                              clearable
+                              hide-details
+                              class="login-field"
+                              name="internal-url"
+                              autocapitalize="off"
+                              autocorrect="off"
+                              spellcheck="false"
+                              autocomplete="off"
+                              inputmode="url"
+                            />
+                            <p class="text-body-small text-medium-emphasis">
+                              {{ $t('auth.internalUrlHint') }}
+                            </p>
+                          </template>
+                          <template v-else-if="option.name === 'access'">
+                            <v-select
+                              v-model="accessKind"
+                              :items="accessKindOptions"
+                              :aria-label="$t('auth.access')"
+                              variant="solo-filled"
+                              hide-details
+                              class="login-field"
+                            />
+                            <template v-if="accessKind === 'basic'">
+                              <v-text-field
+                                v-model="accessFields.username"
+                                :label="$t('auth.accessUsername')"
+                                variant="solo-filled"
+                                clearable
+                                hide-details
+                                class="login-field"
+                                name="access-username"
+                                autocapitalize="off"
+                                autocorrect="off"
+                                spellcheck="false"
+                                autocomplete="off"
+                              />
+                              <v-text-field
+                                v-model="accessFields.password"
+                                :label="$t('auth.accessPassword')"
+                                type="password"
+                                variant="solo-filled"
+                                clearable
+                                hide-details
+                                class="login-field"
+                                name="access-password"
+                                autocomplete="off"
+                              />
+                            </template>
+                            <template v-else-if="accessKind === 'cloudflare'">
+                              <v-text-field
+                                v-model="accessFields.clientId"
+                                label="CF-Access-Client-Id"
+                                variant="solo-filled"
+                                clearable
+                                hide-details
+                                class="login-field"
+                                name="access-client-id"
+                                autocapitalize="off"
+                                autocorrect="off"
+                                spellcheck="false"
+                                autocomplete="off"
+                              />
+                              <v-text-field
+                                v-model="accessFields.clientSecret"
+                                label="CF-Access-Client-Secret"
+                                type="password"
+                                variant="solo-filled"
+                                clearable
+                                hide-details
+                                class="login-field"
+                                name="access-client-secret"
+                                autocomplete="off"
+                              />
+                            </template>
+                            <v-textarea
+                              v-else-if="accessKind === 'headers'"
+                              v-model="accessFields.headers"
+                              :label="$t('auth.accessHeaders')"
+                              placeholder="X-Access-Token: ..."
+                              variant="solo-filled"
+                              rows="2"
+                              hide-details
+                              auto-grow
+                              class="login-field"
+                              name="access-headers"
+                              autocapitalize="off"
+                              autocorrect="off"
+                              spellcheck="false"
+                              autocomplete="off"
+                            />
+                            <p class="text-body-small text-medium-emphasis">{{ accessHint }}</p>
+                          </template>
+                          <template v-else>
+                            <v-file-input
+                              v-model="certificateFiles"
+                              :label="$t('auth.certificatePick')"
+                              :accept="certificateFileTypes"
+                              multiple
+                              variant="solo-filled"
+                              prepend-icon=""
+                              hide-details
+                              class="login-field"
+                              name="certificate"
+                            />
+                            <v-text-field
+                              v-if="certificateFiles.length"
+                              v-model="certificatePassword"
+                              :label="$t('auth.certificatePassword')"
+                              type="password"
+                              variant="solo-filled"
+                              clearable
+                              hide-details
+                              class="login-field"
+                              name="certificate-password"
+                              autocomplete="off"
+                            />
+                            <p class="text-body-small text-medium-emphasis">
+                              {{ $t('auth.certificateHint') }}
+                            </p>
+                          </template>
+                        </v-expansion-panel-text>
+                      </v-expansion-panel>
+                    </v-expansion-panels>
                   </v-expand-transition>
                 </div>
 
@@ -412,6 +445,7 @@
                   v-if="authStore.loginError"
                   type="error"
                   variant="tonal"
+                  density="compact"
                   class="login-error"
                 >
                   {{ authStore.loginError }}
@@ -459,6 +493,18 @@ import {
   emptyAccessFields,
   type AccessKind,
 } from '@/services/loginAccess'
+
+type ConnectionOptionName = 'internal' | 'access' | 'certificate'
+
+interface ConnectionOption {
+  name: ConnectionOptionName
+  icon: string
+  title: string
+  // What it is for, or why it cannot be set here. Shown until it is.
+  purpose: string
+  value: string
+  unavailable: boolean
+}
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -516,6 +562,7 @@ export default {
       // the field has been cleared with its own button.
       internalUrl: '' as string | null,
       advancedOpen: false,
+      openOption: undefined as ConnectionOptionName | undefined,
       // From /health: the types whose internal address is the user's to set.
       ownInternalUrl: [] as string[],
       // For a login page in front of the server. Never filled in again:
@@ -644,6 +691,40 @@ export default {
     takesInternalUrl(): boolean {
       return this.ownInternalUrl.includes(this.selectedServerType)
     },
+    connectionOptions(): ConnectionOption[] {
+      const internal: ConnectionOption = {
+        name: 'internal',
+        icon: 'mdi-lan',
+        title: this.$t('auth.internalUrl'),
+        purpose: this.$t(this.takesInternalUrl ? 'auth.internalUrlFor' : 'auth.internalUrlSet'),
+        value: (this.takesInternalUrl && this.internalUrl) || '',
+        unavailable: !this.takesInternalUrl,
+      }
+      // With an internal address of the operator's, connect meets neither a
+      // login page nor a proxy that asks for a certificate.
+      if (!this.takesInternalUrl) return [internal]
+      const access: ConnectionOption = {
+        name: 'access',
+        icon: 'mdi-shield-account-outline',
+        title: this.$t('auth.access'),
+        purpose: this.$t(this.accessPossible ? 'auth.accessFor' : 'auth.accessNeedsHttps'),
+        value:
+          this.accessKind === 'none'
+            ? ''
+            : this.accessKindOptions.find(({ value }) => value === this.accessKind)!.title,
+        unavailable: !this.accessPossible,
+      }
+      if (!this.ownCertificate) return [internal, access]
+      const certificate: ConnectionOption = {
+        name: 'certificate',
+        icon: 'mdi-certificate-outline',
+        title: this.$t('auth.certificate'),
+        purpose: this.$t(this.accessPossible ? 'auth.certificateFor' : 'auth.accessNeedsHttps'),
+        value: this.certificateFiles.map((file) => file.name).join(', '),
+        unavailable: !this.accessPossible,
+      }
+      return [internal, access, certificate]
+    },
     accessKindOptions(): { title: string; value: AccessKind }[] {
       return [
         { title: this.$t('auth.accessNone'), value: 'none' },
@@ -653,7 +734,6 @@ export default {
       ]
     },
     accessHint(): string {
-      if (!this.accessPossible) return this.$t('auth.accessNeedsHttps')
       if (this.accessKind === 'basic') return this.$t('auth.accessBasicHint')
       if (this.accessKind === 'headers') return this.$t('auth.accessHeadersHint')
       return this.$t('auth.accessHint')
@@ -690,6 +770,7 @@ export default {
         this.accessFields = emptyAccessFields()
         this.certificateFiles = []
         this.certificatePassword = ''
+        this.openOption = undefined
       },
     },
   },
@@ -780,9 +861,11 @@ export default {
     showWhatIsMissing(error: unknown) {
       const reason = loginFailureReason(error)
       if (!reason || !this.takesInternalUrl) return
-      if (reason.startsWith('certificate_')) this.advancedOpen = true
-      if (reason !== 'login_page') return
+      const aboutCertificate = reason.startsWith('certificate_')
+      if (!aboutCertificate && reason !== 'login_page') return
       this.advancedOpen = true
+      if (this.accessPossible) this.openOption = aboutCertificate ? 'certificate' : 'access'
+      if (aboutCertificate) return
       if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
     },
     async submit() {
@@ -1366,7 +1449,10 @@ export default {
 
 /* One gap for every field in the form, whichever server type is chosen. */
 .login-field,
-.login-server-url,
+.login-server-url {
+  margin-bottom: 12px;
+}
+
 .plex-server-row {
   margin-bottom: 8px;
 }
@@ -1384,8 +1470,55 @@ export default {
   margin-bottom: 16px;
 }
 
-.login-advanced__fields {
-  padding-top: 8px;
+/* The rows share one outline, in the server tiles' own edge and corner. */
+.login-options {
+  margin-top: 8px;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.login-options :deep(.v-expansion-panel) {
+  background: rgba(var(--v-theme-on-surface), 0.03);
+}
+
+.login-options :deep(.v-expansion-panel-text__wrapper) {
+  padding: 4px 12px 14px;
+}
+
+.login-option {
+  min-height: 56px;
+  padding: 8px 12px;
+}
+
+.login-option--unavailable {
+  cursor: default;
+}
+
+.login-option__icon {
+  margin-right: 12px;
+  opacity: 0.8;
+}
+
+.login-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.login-option__state {
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  line-height: 1.35;
+}
+
+/* A value can be a long address or file name; a purpose may wrap. */
+.login-option__state--set {
+  color: rgb(var(--v-theme-primary));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .login-auth-mode {
