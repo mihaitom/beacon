@@ -470,6 +470,23 @@ def _search_params(search: str, offset: int, limit: int) -> dict:
     }
 
 
+def _only_released(result: dict, folders: list[str]) -> dict:
+    """The window's answer without anything from a linked server the host
+    has not opened to guests, whatever the window thinks of it."""
+    answer = dict(result)
+    for name in ("items", "songs"):
+        if isinstance(answer.get(name), list):
+            answer[name] = [
+                item
+                for item in answer[name]
+                if party_library.server_released(item.get("id"), folders)
+            ]
+    album = answer.get("album")
+    if album and not party_library.server_released(album.get("id"), folders):
+        answer["album"] = None
+    return answer
+
+
 async def _library(query: str, params: dict, from_server) -> dict:
     """A guest's library lookup: answered by the media server while the host
     casts, so it works while the host's window sleeps, and by that window
@@ -479,7 +496,8 @@ async def _library(query: str, params: dict, from_server) -> dict:
         # The window answers out of its own catalogue, narrowed to what
         # guests may use - always sent, since an empty list means all
         # libraries there, not the host's own choice.
-        return await relay_query(query, {**params, "folders": party.settings.library_folders})
+        folders = party.settings.library_folders
+        return _only_released(await relay_query(query, {**params, "folders": folders}), folders)
     try:
         result = await from_server(session.media)
     except Exception as e:
@@ -611,10 +629,13 @@ async def wish(req: WishRequest, guest: Guest = Depends(require_guest)):
             )
         )
         return {"success": True}
+    song_id = _check_id(req.song_id)
+    if not party_library.server_released(song_id, party.settings.library_folders):
+        raise HTTPException(status_code=_REFUSALS["not-found"], detail="not-found")
     await _relay_guest_command(
         "party-wish",
         {
-            "songId": _check_id(req.song_id),
+            "songId": song_id,
             "guestId": guest.guest_id,
             "guestName": guest.name,
             "maxPending": party.settings.max_pending_per_guest,

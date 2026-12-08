@@ -604,6 +604,7 @@ export default {
     },
   },
   queue: {
+    serverSaveSeveral: 'Non salvata sul server: la coda contiene brani di un altro',
     emptyHint: 'Riproduci un album o una playlist, oppure aggiungi brani dal loro menu.',
     title: 'Coda',
     empty: 'La coda è vuota.',
@@ -632,6 +633,7 @@ export default {
     serverSaveFailed: 'Impossibile salvare la coda sul server.',
   },
   party: {
+    librariesOfMain: 'Tutto di {server}',
     libraries: 'Librerie per gli ospiti',
     copied: 'Copiato',
     copyLink: 'Copia link',
@@ -961,6 +963,37 @@ export default {
     title: 'Impostazioni',
     account: 'Account',
     logout: 'Disconnetti',
+    linkedTitle: 'Altri server multimediali',
+    linkedWhat:
+      'Aggiungi alla tua libreria la musica di altri server Navidrome, Jellyfin o Plex. Li vede solo il tuo account, su tutti i tuoi dispositivi.',
+    linkedUnconfirmed: 'Esci e accedi di nuovo a Plex per aggiungere altri server.',
+    linkedActions: 'Azioni per {name}',
+    linkedScanHint: 'Scansiona le librerie dei server aggiunti.',
+    linkedState: {
+      unreachable: 'Al momento non raggiungibile',
+      sign_in: 'Accesso non più valido',
+    },
+    linkAdd: 'Aggiungi server',
+    linkAddTitle: 'Aggiungi un server multimediale',
+    linkType: 'Tipo di server',
+    linkSignIn: 'Accedi di nuovo',
+    linkSignInTitle: 'Accedi di nuovo a {name}',
+    linkStored:
+      'Beacon conserva questo accesso sul proprio server, dove chi gestisce questo Beacon potrebbe leggerlo. Se non sei tu, usa un account dedicato.',
+    linkRename: 'Rinomina',
+    linkName: 'Nome',
+    linkRemove: 'Rimuovi server',
+    linkRemoveConfirm:
+      'Rimuovere "{name}" da Beacon? Sul server non cambia nulla e puoi aggiungerlo di nuovo in qualsiasi momento.',
+    linkRefused: {
+      account_unconfirmed: 'Prima esci e accedi di nuovo a Plex.',
+      not_allowed: 'Chi gestisce questo Beacon non consente questo server.',
+      main_server: 'Hai già effettuato l’accesso a questo server.',
+      unknown_server: 'Questo server non è più collegato.',
+      other_server: 'È un altro server. Aggiungilo invece come nuovo.',
+      already_linked: 'Questo server è già stato aggiunto.',
+      too_many: 'Non è possibile aggiungere altri server.',
+    },
     language: 'Lingua',
     libraryTitle: 'Libreria',
     appearanceTitle: 'Aspetto',
@@ -1428,6 +1461,8 @@ export default {
     nameArtist: 'Deezer {artist}',
   },
   playlists: {
+    severalServers: 'I brani sono su più server. Una playlist contiene solo quelli di uno.',
+    otherServer: 'Su {server}, accetta solo brani da lì',
     emptyHint: 'Aggiungi brani dal loro menu con «Aggiungi alla playlist».',
     reorderFailed: 'Impossibile salvare il nuovo ordine',
     removedOne: '“{title}” rimosso',

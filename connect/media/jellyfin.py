@@ -11,7 +11,7 @@ from core.client_id import stable_id
 from lyrics.shared import CONNECT_VERSION
 
 from . import http_client
-from .base import ReplayGain, Track, routes_external, split_artwork_id
+from .base import ReplayGain, Track, routes_by_id, split_artwork_id
 from .login_errors import json_answer, login_failed
 
 logger = logging.getLogger("connect.jellyfin")
@@ -159,6 +159,8 @@ class JellyfinClient:
         # What gets past a login page in front of the server, if this login
         # has one (core/media_gate.py).
         self.access: dict | None = None
+        # Further servers of this account by key (core/linked_servers.py).
+        self.linked: dict = {}
 
     def _auth_header(self) -> dict:
         if not self.token:
@@ -187,7 +189,7 @@ class JellyfinClient:
         response.raise_for_status()
         return json_answer(response)
 
-    @routes_external
+    @routes_by_id
     def get_track(self, track_id: str) -> Track:
         if not self.user_id:
             raise RuntimeError("Jellyfin user_id missing — re-send /config")
@@ -216,6 +218,7 @@ class JellyfinClient:
     # getSimilarSongs2.view proxy surface specifically (routes/proxy.py),
     # while this needs a synchronous call connect's own internal code
     # (routes/stream.py's Autoplay fallback) can make directly.
+    @routes_by_id
     def get_similar_songs2(self, seed_id: str, count: int = 10) -> list[Track]:
         if not self.user_id:
             raise RuntimeError("Jellyfin user_id missing — re-send /config")
@@ -238,7 +241,7 @@ class JellyfinClient:
             )
         return tracks
 
-    @routes_external
+    @routes_by_id
     def get_stream_url(self, track_id: str) -> str:
         # `/Items/{id}/Download` returns the original file unchanged — FFmpeg
         # handles container/codec conversion downstream. quote() on the id
@@ -255,7 +258,7 @@ class JellyfinClient:
             f"?{urlencode({'api_key': self.token, 'ApiKey': self.token})}"
         )
 
-    @routes_external
+    @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:

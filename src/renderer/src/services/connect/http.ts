@@ -49,7 +49,8 @@ interface FetchConnectOptions {
   body?: unknown
   /** Sent as it is instead of as JSON, for an upload. */
   file?: Blob
-  /** Skip attaching X-Connect-Session (only /config's first call needs this). */
+  /** Skip attaching X-Connect-Session, for /config and the other calls that
+   * are about signing in somewhere. */
   withSession?: boolean
 }
 
@@ -84,7 +85,9 @@ export async function fetchConnect<T>(
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)
   }
 
-  if (response.status === 401) {
+  // Without a session to have ended, a 401 is the login being tried: adding
+  // a second server with a wrong password must not sign out of Beacon.
+  if (response.status === 401 && (withSession || path === '/config')) {
     // The connect session got reaped (30 min idle) but our credentials are
     // still valid — silently re-POST /config once and retry, instead of
     // bouncing the user to /login for something that isn't actually an auth

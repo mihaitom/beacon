@@ -51,6 +51,7 @@ import {
 import { useAutoplayStore } from '@/stores/autoplay'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { usePartyStore } from '@/stores/party'
 import { sanitizeColumns, useLibraryColumnsStore } from '@/stores/libraryColumns'
@@ -243,6 +244,7 @@ export function initAccountScopedStores(): void {
     useDeviceFormatsStore().reloadForAccount()
     useDrawersStore().reloadForAccount()
     useSongColumnsStore().reloadForAccount()
+    useLinkedServersStore().reloadForAccount()
     useLibraryFoldersStore().reloadForAccount()
     useLibraryColumnsStore().reloadForAccount()
     useLastfmStore().reloadForAccount()

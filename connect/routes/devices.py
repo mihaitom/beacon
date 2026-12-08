@@ -14,7 +14,14 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import cast_permissions, client_cert, login_access, login_addresses, media_login
+from core import (
+    cast_permissions,
+    client_cert,
+    linked_servers,
+    login_access,
+    login_addresses,
+    media_login,
+)
 from core.auth import require_token
 from core.cast_position import resync_position_periodically
 from core.claims import claims
@@ -355,6 +362,10 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         elif not reached:
             # Just removed, with nothing else to reach the server at.
             raise LoginFailed(REASON_UNREACHABLE, req.url)
+
+    if account and account.username:
+        linked_to = (server_type_name(media), account.server_id or req.url, account.username)
+        await asyncio.to_thread(linked_servers.attach, media, linked_to, session.media)
 
     if session.config_seq != seq:
         logger.info(

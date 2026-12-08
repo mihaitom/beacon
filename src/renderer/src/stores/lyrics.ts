@@ -14,7 +14,7 @@ import {
   type LyricLine,
 } from '@/services/lyrics/parseLrc'
 import { useLibraryStore } from '@/stores/library'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import {
@@ -302,7 +302,7 @@ async function fetchFileLyrics(song: Song): Promise<CachedPositive | null> {
   // (Plex, see services/capabilities.ts) — the call would otherwise be
   // made and thrown away once per track played, for an answer already
   // known in advance.
-  if (!useAuthStore().capabilities.fileLyrics) return null
+  if (!useLinkedServersStore().capabilitiesOf(song.id).fileLyrics) return null
   const candidates = await useLibraryStore().client().getLyricsBySongId(song.id)
   const best = candidates.find((c) => c.synced) ?? candidates[0]
   if (!best || best.line.length === 0) return null

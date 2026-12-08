@@ -606,6 +606,7 @@ export default {
     },
   },
   queue: {
+    serverSaveSeveral: 'No se guarda en el servidor: la cola tiene canciones de otro',
     emptyHint: 'Reproduce un álbum o una lista, o añade canciones desde su menú.',
     title: 'Cola',
     empty: 'La cola está vacía.',
@@ -635,6 +636,7 @@ export default {
     serverSaveFailed: 'No se pudo guardar la cola en el servidor.',
   },
   party: {
+    librariesOfMain: 'Todo de {server}',
     libraries: 'Bibliotecas para invitados',
     copied: 'Copiado',
     copyLink: 'Copiar enlace',
@@ -965,6 +967,37 @@ export default {
     title: 'Ajustes',
     account: 'Cuenta',
     logout: 'Cerrar sesión',
+    linkedTitle: 'Más servidores multimedia',
+    linkedWhat:
+      'Añade a tu biblioteca la música de otros servidores Navidrome, Jellyfin o Plex. Solo los ve tu cuenta, en todos tus dispositivos.',
+    linkedUnconfirmed: 'Cierra sesión y vuelve a entrar con Plex para añadir más servidores.',
+    linkedActions: 'Acciones para {name}',
+    linkedScanHint: 'Escanear las bibliotecas de los servidores añadidos.',
+    linkedState: {
+      unreachable: 'No disponible ahora mismo',
+      sign_in: 'El acceso ya no es válido',
+    },
+    linkAdd: 'Añadir servidor',
+    linkAddTitle: 'Añadir un servidor multimedia',
+    linkType: 'Tipo de servidor',
+    linkSignIn: 'Volver a iniciar sesión',
+    linkSignInTitle: 'Volver a iniciar sesión en {name}',
+    linkStored:
+      'Beacon guarda este acceso en su propio servidor, donde podría leerlo quien gestiona este Beacon. Si no eres tú, usa una cuenta solo para esto.',
+    linkRename: 'Cambiar nombre',
+    linkName: 'Nombre',
+    linkRemove: 'Quitar servidor',
+    linkRemoveConfirm:
+      '¿Quitar "{name}" de Beacon? En el servidor no cambia nada y puedes volver a añadirlo cuando quieras.',
+    linkRefused: {
+      account_unconfirmed: 'Primero cierra sesión y vuelve a entrar con Plex.',
+      not_allowed: 'Quien gestiona este Beacon no permite este servidor.',
+      main_server: 'Ya has iniciado sesión en este servidor.',
+      unknown_server: 'Este servidor ya no está vinculado.',
+      other_server: 'Es otro servidor. Añádelo como uno nuevo.',
+      already_linked: 'Este servidor ya está añadido.',
+      too_many: 'No se pueden añadir más servidores.',
+    },
     language: 'Idioma',
     libraryTitle: 'Biblioteca',
     appearanceTitle: 'Apariencia',
@@ -1432,6 +1465,8 @@ export default {
     nameArtist: 'Deezer {artist}',
   },
   playlists: {
+    severalServers: 'Las canciones están en varios servidores. Una lista solo admite las de uno.',
+    otherServer: 'En {server}, solo admite canciones de ahí',
     emptyHint: 'Añade canciones desde su menú con «Añadir a la lista de reproducción».',
     reorderFailed: 'No se pudo guardar el nuevo orden',
     removedOne: 'Se quitó «{title}»',

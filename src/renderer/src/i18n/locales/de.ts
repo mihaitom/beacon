@@ -602,6 +602,8 @@ export default {
     },
   },
   queue: {
+    serverSaveSeveral:
+      'Wird nicht auf dem Server gespeichert: In der Warteschlange sind Titel von einem anderen',
     emptyHint: 'Spiel ein Album oder eine Playlist ab, oder füge Titel über ihr Menü hinzu.',
     title: 'Warteschlange',
     empty: 'Warteschlange ist leer.',
@@ -633,6 +635,7 @@ export default {
     serverSaveFailed: 'Die Warteschlange konnte nicht auf dem Server gespeichert werden.',
   },
   party: {
+    librariesOfMain: 'Alles von {server}',
     libraries: 'Bibliotheken für Gäste',
     copied: 'Kopiert',
     copyLink: 'Link kopieren',
@@ -960,6 +963,37 @@ export default {
     title: 'Einstellungen',
     account: 'Konto',
     logout: 'Abmelden',
+    linkedTitle: 'Weitere Medienserver',
+    linkedWhat:
+      'Nimm die Musik anderer Navidrome-, Jellyfin- oder Plex-Server in deine Bibliothek auf. Nur dein Konto sieht sie, auf allen deinen Geräten.',
+    linkedUnconfirmed: 'Melde dich ab und neu bei Plex an, um weitere Server hinzuzufügen.',
+    linkedActions: 'Aktionen für {name}',
+    linkedScanHint: 'Die Bibliotheken der hinzugefügten Server scannen.',
+    linkedState: {
+      unreachable: 'Gerade nicht erreichbar',
+      sign_in: 'Anmeldung nicht mehr gültig',
+    },
+    linkAdd: 'Server hinzufügen',
+    linkAddTitle: 'Medienserver hinzufügen',
+    linkType: 'Servertyp',
+    linkSignIn: 'Neu anmelden',
+    linkSignInTitle: 'Neu bei {name} anmelden',
+    linkStored:
+      'Beacon bewahrt diese Anmeldung auf seinem eigenen Server auf, wo der Betreiber dieses Beacon sie lesen könnte. Bist das nicht du, nimm ein Konto nur dafür.',
+    linkRename: 'Umbenennen',
+    linkName: 'Name',
+    linkRemove: 'Server entfernen',
+    linkRemoveConfirm:
+      '"{name}" aus Beacon entfernen? Auf dem Server selbst ändert sich nichts, und du kannst ihn jederzeit wieder hinzufügen.',
+    linkRefused: {
+      account_unconfirmed: 'Melde dich zuerst ab und neu bei Plex an.',
+      not_allowed: 'Der Betreiber dieses Beacon lässt diesen Server nicht zu.',
+      main_server: 'Bei diesem Server bist du bereits angemeldet.',
+      unknown_server: 'Dieser Server ist nicht mehr verknüpft.',
+      other_server: 'Das ist ein anderer Server. Füge ihn stattdessen neu hinzu.',
+      already_linked: 'Dieser Server ist schon hinzugefügt.',
+      too_many: 'Mehr Server können nicht hinzugefügt werden.',
+    },
     language: 'Sprache',
     libraryTitle: 'Bibliothek',
     appearanceTitle: 'Darstellung',
@@ -1429,6 +1463,8 @@ export default {
     nameArtist: 'Deezer {artist}',
   },
   playlists: {
+    severalServers: 'Die Titel liegen auf mehreren Servern. Eine Playlist fasst nur die von einem.',
+    otherServer: 'Auf {server}, nimmt nur Titel von dort',
     emptyHint: 'Titel kommen über ihr Menü und „Zu Playlist hinzufügen“ hierher.',
     reorderFailed: 'Neue Reihenfolge konnte nicht gespeichert werden',
     removedOne: '„{title}“ entfernt',

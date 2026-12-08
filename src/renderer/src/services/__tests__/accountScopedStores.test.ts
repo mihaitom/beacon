@@ -9,6 +9,8 @@ import { useRecommendationsStore } from '@/stores/recommendations'
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useLyricsProvidersStore, LYRIC_PROVIDERS } from '@/stores/lyricsProviders'
 import { useAutoplayStore } from '@/stores/autoplay'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import { useHomeStore } from '@/stores/home'
 import { useEqualizerStore } from '@/stores/equalizer'
 import { useAppearanceStore } from '@/stores/appearance'
@@ -286,6 +288,24 @@ describe('accountScopedStores — local reload on account change', () => {
 
     expect(useHomeStore().albums.recent).toBeNull()
     expect(useHomeStore().discoverSource).toBeNull()
+  })
+
+  it("does not show the second account the first one's linked servers", async () => {
+    vi.mocked(fetchAccountSettings).mockResolvedValue({})
+    initAccountScopedStores()
+    signIn('alice')
+    await nextTick()
+    const linked = useLinkedServersStore()
+    const attic = { key: 'k3f9', name: 'Attic', server_type: 'jellyfin' } as LinkedServer
+    linked.adopt({ allowed: true, account_confirmed: true, servers: [attic] })
+
+    signIn('bob')
+    await nextTick()
+    expect(linked.servers).toEqual([])
+
+    signIn('alice')
+    await nextTick()
+    expect(linked.servers).toEqual([attic])
   })
 
   it('does not let a second account inherit the first one language', async () => {

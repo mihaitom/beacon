@@ -13,6 +13,8 @@ import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import LibrarySection from '../LibrarySection.vue'
 
 vi.mock('@/services/connect/accountSettings', () => ({
@@ -228,5 +230,31 @@ describe('LibrarySection with several libraries', () => {
     expect(rowOf(wrapper, 'Import').text()).toContain('1,234')
     expect(rowOf(wrapper, 'Music').text()).not.toContain('1,234')
     expect(rowOf(wrapper, 'Music').find('button').attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('LibrarySection with linked servers', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('scans a linked server for its admin, who is none on the main one', async () => {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.isAdmin = false
+    const linked = (key: string, name: string, is_admin: boolean) =>
+      ({ key, name, is_admin, server_type: 'subsonic', state: 'ok' }) as LinkedServer
+    useLinkedServersStore().servers = [linked('aaaa', 'Attic', true), linked('bbbb', 'Loft', false)]
+    useLibraryFoldersStore().setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    const startScan = vi.spyOn(useLibraryStore(), 'startScan').mockResolvedValue()
+
+    const buttons = mountSection().findAll('button')
+    for (const button of buttons) await button.trigger('click')
+
+    expect(startScan.mock.calls).toEqual([['srv:aaaa:*']])
   })
 })

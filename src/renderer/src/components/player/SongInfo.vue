@@ -102,7 +102,11 @@
         </v-list-item>
         <context-menu-section :label="$t('library.menuLibrary')" />
         <rating-item :item="currentSong" />
-        <add-to-playlist-submenu @create="createPlaylist" @select="addToPlaylist" />
+        <add-to-playlist-submenu
+          :server="serverOf(currentSong.id)"
+          @create="createPlaylist"
+          @select="addToPlaylist"
+        />
         <context-menu-section :label="$t('library.menuNavigation')" />
         <v-list-item v-if="currentSong.albumId" :to="`/albums/${currentSong.albumId}`">
           <template #prepend><v-icon icon="mdi-album" size="small" /></template>
@@ -134,6 +138,7 @@
 import { withShortcut } from '@/services/keyboardShortcuts'
 import { usePlaybackStore } from '@/stores/playback'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { useAuthStore } from '@/stores/auth'
 import { useAudioMuseStore } from '@/stores/audiomuse'
@@ -203,6 +208,7 @@ export default {
     },
   },
   methods: {
+    serverOf,
     /** Swallows the click on radio's (and the idle placeholder's) labels,
      * so what they do matches what they look like. A song's labels fall
      * through to the block's own handler as before. */

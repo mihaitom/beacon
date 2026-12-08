@@ -1,6 +1,6 @@
 ---
 group: connecting
-order: 3
+order: 4
 ---
 
 # Home automation

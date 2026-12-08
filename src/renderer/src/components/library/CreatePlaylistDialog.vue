@@ -40,7 +40,7 @@
 <script lang="ts">
 import PlaylistDialogHead from './PlaylistDialogHead.vue'
 import PlaylistVisibility from './PlaylistVisibility.vue'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import type { PlaylistChanges } from '@/services/subsonic/client'
 
@@ -68,7 +68,7 @@ export default {
   },
   computed: {
     capabilities() {
-      return useAuthStore().capabilities
+      return useLinkedServersStore().capabilitiesOf(this.songIds[0])
     },
     canCreate(): boolean {
       return !!this.name.trim()

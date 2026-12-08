@@ -107,18 +107,23 @@
           />
           <!-- What guests may search and wish from - their own choice, not
              - whatever the host's app shows right now. Nothing ticked is
-             - every library. -->
+             - every library of the main server; a linked one has to be
+             - ticked. -->
           <v-select
             v-if="libraryFolders.choosable"
             :model-value="store.guestLibraryFolders"
-            :items="libraryFolders.folders"
+            :items="libraryFolders.labelledFolders"
             item-title="name"
             item-value="id"
             multiple
             chips
             closable-chips
             :label="$t('party.libraries')"
-            :placeholder="$t('library.allLibraries')"
+            :placeholder="
+              libraryFolders.groups.length > 1
+                ? $t('party.librariesOfMain', { server: libraryFolders.groups[0]?.name })
+                : $t('library.allLibraries')
+            "
             persistent-placeholder
             variant="solo-filled"
             hide-details

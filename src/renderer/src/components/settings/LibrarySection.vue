@@ -37,7 +37,9 @@
                 width="2"
               />
             </template>
-            {{ $t(folders.choosable ? 'settings.rescanAllLibraries' : 'settings.rescanLibrary') }}
+            {{
+              $t(mainFolders.length > 1 ? 'settings.rescanAllLibraries' : 'settings.rescanLibrary')
+            }}
           </v-btn>
           <!-- Beside the button rather than under it: it is the state of
              - that button, not a note about the section, and a ring that
@@ -49,33 +51,7 @@
         </div>
         <!-- One scan at a time: the server reports a single status, so
            - every button waits while any of them runs. -->
-        <ul v-if="folders.choosable" class="library-scan-list">
-          <li v-for="folder in folders.folders" :key="folder.id" class="library-scan-row">
-            <v-icon icon="mdi-bookshelf" size="18" class="library-scan-row__icon" />
-            <span class="library-scan-row__name">{{ folder.name }}</span>
-            <span v-if="scanFolder === folder.id" class="setting__status">{{ scanLabel }}</span>
-            <v-btn
-              variant="text"
-              size="small"
-              rounded="pill"
-              prepend-icon="mdi-refresh"
-              :loading="scanFolder === folder.id"
-              :disabled="scanning"
-              :aria-label="$t('settings.scanLibraryNamed', { name: folder.name })"
-              @click="rescanLibrary(folder.id)"
-            >
-              <template #loader>
-                <v-progress-circular
-                  :indeterminate="scanPercent === null"
-                  :model-value="scanPercent ?? undefined"
-                  size="18"
-                  width="2"
-                />
-              </template>
-              {{ $t('settings.scanLibrary') }}
-            </v-btn>
-          </li>
-        </ul>
+        <library-scan-list v-if="mainFolders.length > 1" :folders="mainFolders" />
       </div>
 
       <!-- Jellyfin has no server-side scan-trigger of its own (see
@@ -112,6 +88,12 @@
           {{ refreshProgressLabel }}
         </p>
       </div>
+      <!-- A linked server scans for whoever is its admin, whatever they are
+         - on the main one. -->
+      <div v-if="linkedFolders.length" class="setting">
+        <p class="setting__description">{{ $t('settings.linkedScanHint') }}</p>
+        <library-scan-list :folders="linkedFolders" />
+      </div>
     </div>
   </section>
 </template>
@@ -120,7 +102,11 @@
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { serverOf } from '@/services/serverIds'
+import LibraryScanList from './LibraryScanList.vue'
 import { libraryHasSettings } from './libraryHasSettings'
+import type { MusicFolder } from '@/types/library'
 
 /**
  * The library itself: forcing the server (or, on Jellyfin, Beacon's own
@@ -132,6 +118,7 @@ import { libraryHasSettings } from './libraryHasSettings'
  */
 export default {
   name: 'LibrarySection',
+  components: { LibraryScanList },
   created() {
     // A scan may already be running — one this app started before a
     // restart, or one somebody kicked off on the server itself. Asked
@@ -145,8 +132,14 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
-    folders() {
-      return useLibraryFoldersStore()
+    mainFolders(): MusicFolder[] {
+      return useLibraryFoldersStore().main
+    },
+    linkedFolders(): MusicFolder[] {
+      const servers = useLinkedServersStore()
+      return useLibraryFoldersStore().labelledFolders.filter(
+        ({ id }) => servers.byKey.get(serverOf(id))?.is_admin,
+      )
     },
     scanFolder(): string | null {
       return this.libraryStore.scanFolder
@@ -157,7 +150,7 @@ export default {
      * Jellyfin admin that Navidrome was about to scan their files. Same
      * three names the login screen offers. */
     hasContent(): boolean {
-      return libraryHasSettings(this.authStore)
+      return libraryHasSettings(this.authStore) || this.linkedFolders.length > 0
     },
     serverName(): string {
       if (this.authStore.serverType === 'jellyfin') return this.$t('auth.serverTypeJellyfin')
@@ -239,32 +232,3 @@ export default {
   },
 }
 </script>
-
-<style scoped>
-.library-scan-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.library-scan-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  border-bottom: 1px solid var(--beacon-hairline);
-}
-
-.library-scan-row__icon {
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
-.library-scan-row__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

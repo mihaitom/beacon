@@ -44,7 +44,7 @@ from core.session import reap_stale_sessions, registry
 from core.state import PORT, get_local_ip
 from core.upnp_events import renew_due_subscriptions
 from lights.controller import controller as light_controller
-from media import jellyfin_bridge, plex_bridge
+from media import jellyfin_bridge, linked_bridge, plex_bridge
 from media.login_errors import LoginFailed
 from routes.account_settings import router as account_settings_router
 from routes.api_keys import router as api_keys_router
@@ -68,6 +68,7 @@ from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
 from routes.lastfm import router as lastfm_router
 from routes.lights import router as lights_router
+from routes.linked_servers import router as linked_servers_router
 from routes.listenbrainz import router as listenbrainz_router
 from routes.local_mix import router as local_mix_router
 from routes.local_stream import reset_hls_encodes
@@ -393,6 +394,7 @@ async def lifespan(_: FastAPI):
         await close_proxy_client()
         await close_external_source_client()
         await jellyfin_bridge.close()
+        await linked_bridge.close()
         await media_gate.close()
         await plex_bridge.close()
         reset_hls_encodes()
@@ -530,6 +532,7 @@ app.include_router(volume_router)
 app.include_router(join_router)
 app.include_router(log_level_router)
 app.include_router(lights_router)
+app.include_router(linked_servers_router)
 app.include_router(account_settings_router)
 app.include_router(cast_permissions_router)
 app.include_router(api_keys_router)

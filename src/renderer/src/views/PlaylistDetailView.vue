@@ -148,6 +148,7 @@ import { formatTotalDuration } from '@/services/totalDuration'
 import EmptyState from '@/components/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import DetailHeader from '@/components/library/DetailHeader.vue'
 import SongTable from '@/components/library/SongTable.vue'
@@ -222,7 +223,7 @@ export default {
     /** Navidrome lets only the owner change the rules. */
     canEditRules(): boolean {
       return (
-        this.authStore.capabilities.smartPlaylistEditor &&
+        useLinkedServersStore().capabilitiesOf(this.playlist?.id).smartPlaylistEditor &&
         this.isOwnPlaylist &&
         !!this.playlist?.smart
       )

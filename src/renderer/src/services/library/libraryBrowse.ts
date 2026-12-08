@@ -53,7 +53,7 @@ import { ratingSectionLabel } from '@/services/ratingSort'
 import { songColumn, type SongColumnKey } from '@/services/library/songColumns'
 import { formatDate, formatDuration } from '@/services/library/songFormat'
 import type { ArtistStatsOf } from '@/services/library/artistStats'
-import type { ServerType } from '@/services/capabilities'
+import type { ServerTypes } from '@/services/library/songColumns'
 import type { Album, Artist, Song } from '@/types/library'
 
 export type LibraryTab = 'songs' | 'albums' | 'artists'
@@ -69,7 +69,7 @@ type Translate = (key: string, named?: Record<string, unknown>) => string
 /** What the server and the catalogue allow: the orders and filters on
  * offer depend on all of it. */
 export interface BrowseContext {
-  serverType: ServerType | null
+  serverType: ServerTypes
   /** The server keeps a 1-5 rating. */
   rated: boolean
   /** The server keeps favourites. */

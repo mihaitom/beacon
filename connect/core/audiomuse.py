@@ -38,8 +38,10 @@ import httpx
 from core import api_keys, media_gate
 from core.paths import data_dir
 from lyrics.shared import USER_AGENT
-from media import server_type_name
+from media import server_ids, server_type_name
+from media.base import UnknownServer, linked_client
 from media.dispatch import subsonic_call
+from media.linked_bridge import with_prefixes
 
 logger = logging.getLogger("connect.audiomuse")
 
@@ -475,6 +477,28 @@ def _result_ids(body: object) -> list[str]:
 METHODS = ("similar", "discovery", "blend")
 
 
+def _seed_server(media, seed_id: str):
+    """(key, client) of the server a seed is on, the only one whose songs can
+    be compared with it. AudioMuse has to know that server too, which
+    server_for() finds out."""
+    key = server_ids.server_of(seed_id)
+    try:
+        return key, linked_client(media, key)
+    except UnknownServer as e:
+        raise AudioMuseError("no-server") from e
+
+
+def _own_ids(key: str, ids: list[str]) -> list[str]:
+    """The ids that are on that server, as the server writes them."""
+    split = [server_ids.split(item_id) for item_id in ids]
+    return [own_id for server, own_id in split if server == key]
+
+
+def _own_items(key: str, items: list[dict]) -> list[dict]:
+    split = [(*server_ids.split(item["id"]), item) for item in items]
+    return [{**item, "id": own_id} for server, own_id, item in split if server == key]
+
+
 async def mix(
     media,
     method: str,
@@ -498,6 +522,8 @@ async def mix(
         raise ValueError(f"Unknown method {method!r}")
     if not add:
         raise ValueError("At least one seed is needed")
+    key, media = _seed_server(media, add[0]["id"])
+    add, subtract, exclude = _own_items(key, add), _own_items(key, subtract), _own_ids(key, exclude)
     server = await server_for(media)
     excluded = set(exclude[:_MAX_EXCLUDE]) | {item["id"] for item in add + subtract}
     ask = min(n + len(excluded), _MAX_ASK)
@@ -521,7 +547,7 @@ async def mix(
         body = await _request(
             "POST", "/api/alchemy", json={"items": items, "n": ask, "server": server["id"]}
         )
-    return await _hydrate(media, _result_ids(body), n, excluded)
+    return with_prefixes(key, await _hydrate(media, _result_ids(body), n, excluded))
 
 
 # How long a path from a song menu is, at most, both ends counted (AudioMuse's
@@ -547,6 +573,10 @@ async def path(media, start_id: str, end_id: str, length: int | None = None) -> 
     playlist of a chosen size. Without `path_fix_size` AudioMuse skips every
     step it finds nothing for and the path comes out shorter; with it, it
     widens the search instead. Still best effort - it never pads."""
+    key, media = _seed_server(media, start_id)
+    if server_ids.server_of(end_id) != key:
+        raise AudioMuseError("failed", "the two songs are on different media servers")
+    start_id, end_id = server_ids.split(start_id)[1], server_ids.split(end_id)[1]
     server = await server_for(media)
     params: dict[str, object] = {
         "start_song_id": start_id,
@@ -567,7 +597,7 @@ async def path(media, start_id: str, end_id: str, length: int | None = None) -> 
         if end is None:
             raise AudioMuseError("failed", "the chosen song is not on the media server")
         songs = [song for song in songs if song.get("id") != end_id] + [end]
-    return songs
+    return with_prefixes(key, songs)
 
 
 async def search(media, kind: str, query: str, n: int) -> list[dict]:
@@ -627,7 +657,7 @@ async def mood_mix(media, mood: str, n: int, exclude: list[str]) -> list[dict]:
     weights = [max(int(c.get("n_songs") or 0), 1) for c in centroids]
     centroid = random.choices(centroids, weights=weights)[0]
     server = await server_for(media)
-    excluded = set(exclude[:_MAX_EXCLUDE])
+    excluded = set(_own_ids("", exclude)[:_MAX_EXCLUDE])
     body = await _request(
         "GET",
         "/api/similar_tracks",
@@ -658,6 +688,8 @@ async def similar_artists(media, artist_id: str, n: int) -> list[dict]:
     """Artists of the library that sound like `artist_id`, closest first.
     AudioMuse also names artists it has no id for on this server (a credit
     on someone else's song); those have no page to open and are left out."""
+    key, media = _seed_server(media, artist_id)
+    artist_id = server_ids.split(artist_id)[1]
     server = await server_for(media)
     body = await _request(
         "GET",
@@ -676,7 +708,7 @@ async def similar_artists(media, artist_id: str, n: int) -> list[dict]:
             return await _get_artist(media, other)
 
     artists = await asyncio.gather(*(one(other) for other in ids[: n + n // 2]))
-    return [artist for artist in artists if artist is not None][:n]
+    return with_prefixes(key, [artist for artist in artists if artist is not None][:n])
 
 
 # Themes are what a song's lyrics are about, from the five axes AudioMuse
@@ -733,7 +765,7 @@ async def theme_mix(media, theme: str, n: int, exclude: list[str]) -> list[dict]
     if targets is None:
         raise AudioMuseError("failed", f"unknown theme {theme!r}")
     server = await server_for(media)
-    excluded = set(exclude[:_MAX_EXCLUDE])
+    excluded = set(_own_ids("", exclude)[:_MAX_EXCLUDE])
     body = await _request(
         "POST",
         "/api/lyrics/search/axes",

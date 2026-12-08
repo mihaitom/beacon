@@ -3,7 +3,8 @@
  * since no server we speak to reports any of it per artist. An artist only
  * heard as a guest on someone else's song counts too - see creditedNames(). */
 
-import { creditedNames } from '@/services/artistCredits'
+import { artistNameKey, creditedNames } from '@/services/artistCredits'
+import { serverOf } from '@/services/serverIds'
 import type { Song } from '@/types/library'
 
 export interface ArtistStats {
@@ -27,12 +28,24 @@ function later(a: string | null, b: string | null | undefined): string | null {
   return Date.parse(b) > Date.parse(a) ? b : a
 }
 
-/** Every credited artist's figures, by artistNameKey(). */
+function statsKey(itemId: string, nameKey: string): string {
+  const server = serverOf(itemId)
+  return server ? `${server}|${nameKey}` : nameKey
+}
+
+/** What an artist's figures are filed under. An artist on two servers is two
+ * entries in the list, each with its own songs. */
+export function artistStatsKey(artist: { id: string; name: string }): string {
+  return statsKey(artist.id, artistNameKey(artist.name))
+}
+
+/** Every credited artist's figures, by artistStatsKey(). */
 export function artistStatsByName(songs: readonly Song[]): Map<string, ArtistStats> {
   const stats = new Map<string, ArtistStats>()
   const genreCounts = new Map<string, Map<string, number>>()
   for (const song of songs) {
-    for (const name of creditedNames(song.artist)) {
+    for (const credited of creditedNames(song.artist)) {
+      const name = statsKey(song.id, credited)
       let entry = stats.get(name)
       if (!entry) {
         entry = {
@@ -73,4 +86,4 @@ export function artistStatsByName(songs: readonly Song[]): Map<string, ArtistSta
 
 /** How a list looks an artist's figures up - null before the catalogue has
  * arrived, and for an artist none of its songs credit. */
-export type ArtistStatsOf = (artist: { name: string }) => ArtistStats | null
+export type ArtistStatsOf = (artist: { id: string; name: string }) => ArtistStats | null

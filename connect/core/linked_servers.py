@@ -1,0 +1,432 @@
+"""core/linked_servers.py - further media servers an account has linked.
+
+The server somebody signs in to says who they are in Beacon; linked ones
+only add their music (docs/plans/multi-server.md). Their logins are kept
+here, per account, so that a server linked in one browser is there on the
+phone too: Jellyfin's and Plex's access token, Subsonic's salted token
+query. Never a password, and never sent back to a client.
+
+In plain text, with the file readable by its owner only. connect has to use
+them unattended, so a key to decrypt them would have to lie next to them.
+
+The linked clients hang on the main client (`media.linked`), reached through
+the ids of their songs (media/server_ids.py).
+"""
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import threading
+from dataclasses import asdict, dataclass, field
+from urllib.parse import urlsplit
+
+import httpx
+
+from core import media_gate, media_login
+from core.cast_permissions import normalize_server_url
+from core.paths import data_dir
+from core.session import SessionState, registry
+from media import JellyfinClient, PlexClient, SubsonicClient, resolve_account, server_type_name
+from media.jellyfin import authenticate_by_name
+from media.login_errors import (
+    REASON_ACCESS_NEEDS_HTTPS,
+    REASON_INVALID_URL,
+    REASON_UNEXPECTED_RESPONSE,
+    LoginFailed,
+    login_failed,
+)
+
+logger = logging.getLogger("connect.linked_servers")
+
+_PATH = os.path.join(data_dir(), "linked_servers.json")
+_lock = threading.Lock()
+
+SERVER_TYPES = ("subsonic", "jellyfin", "plex")
+MAX_SERVERS = 10
+MAX_NAME = 60
+
+Account = tuple[str, str, str]
+
+
+class LinkRefused(Exception):
+    """`reason` is what the app has a text for."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass
+class LinkedServer:
+    key: str
+    name: str
+    server_type: str
+    url: str
+    credential: str
+    username: str = ""
+    user_id: str = ""
+    machine_identifier: str = ""
+    access: dict | None = None
+    is_admin: bool = False
+    software: str = ""
+    #: "ok", "unreachable" or "sign_in"; not stored.
+    state: str = field(default="ok", compare=False)
+
+    def public(self) -> dict:
+        """What the app gets to see."""
+        return {
+            "key": self.key,
+            "name": self.name,
+            "server_type": self.server_type,
+            "url": self.url,
+            "username": self.username,
+            "is_admin": self.is_admin,
+            "software": self.software,
+            "state": self.state,
+        }
+
+
+# ── storage ──────────────────────────────────────────────────────────────────
+
+
+def account_of(session: SessionState) -> Account | None:
+    """The account /config verified, None for one without a confirmed name
+    (Plex before plex.tv has said it): its servers could be anybody's."""
+    if not session.authenticated or not session.account_username:
+        return None
+    return (session.account_server_type, session.account_server_url, session.account_username)
+
+
+def _account_key(account: Account) -> str:
+    server_type, server_url, username = account
+    return f"{server_type}|{normalize_server_url(server_url)}|{username.casefold()}"
+
+
+def _read() -> dict[str, list[dict]]:
+    try:
+        with open(_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise TypeError("not a JSON object")
+    return data
+
+
+def _write(accounts: dict[str, list[dict]]) -> None:
+    tmp = f"{_PATH}.tmp"
+    os.makedirs(os.path.dirname(_PATH), exist_ok=True)
+    descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with open(descriptor, "w", encoding="utf-8") as f:
+        json.dump(accounts, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, _PATH)
+
+
+def _entry(stored: dict) -> LinkedServer:
+    return LinkedServer(**{k: v for k, v in stored.items() if k in LinkedServer.__annotations__})
+
+
+def stored_for(account: Account) -> list[LinkedServer]:
+    with _lock:
+        try:
+            return [_entry(stored) for stored in _read().get(_account_key(account), [])]
+        except (OSError, ValueError, TypeError) as e:
+            logger.warning(f"[linked-servers] Load failed: {e}")
+            return []
+
+
+def _change(account: Account, change) -> None:
+    """Applies `change` to the account's list. A file that cannot be read
+    raises instead of being started over: it holds everybody's logins."""
+    with _lock:
+        accounts = _read()
+        key = _account_key(account)
+        servers = change([_entry(stored) for stored in accounts.get(key, [])])
+        accounts[key] = [
+            {k: v for k, v in asdict(server).items() if k != "state"} for server in servers
+        ]
+        if not servers:
+            del accounts[key]
+        _write(accounts)
+
+
+# ── what the operator allows ─────────────────────────────────────────────────
+
+
+def _allowed_addresses() -> set[str]:
+    raw = os.getenv("LINKED_SERVER_URLS", "")
+    return {normalize_server_url(url) for url in raw.split(",") if url.strip()}
+
+
+def linking_allowed() -> bool:
+    """SERVER_LOCK promises one server only, unless the operator names more."""
+    return not media_login.server_locked() or bool(_allowed_addresses())
+
+
+def _address_allowed(url: str) -> bool:
+    return not media_login.server_locked() or normalize_server_url(url) in _allowed_addresses()
+
+
+# ── clients ──────────────────────────────────────────────────────────────────
+
+
+def build(server: LinkedServer):
+    """The client for a linked server. Always through a gate of its own
+    (core/media_gate.py), and never with the operator's internal address,
+    which leads to the main server."""
+    inside = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    if server.server_type == "plex":
+        client = PlexClient(
+            server.url,
+            token=server.credential,
+            internal_url=inside,
+            machine_identifier=server.machine_identifier,
+        )
+    elif server.server_type == "jellyfin":
+        client = JellyfinClient(
+            server.url, token=server.credential, user_id=server.user_id, internal_url=inside
+        )
+    else:
+        client = SubsonicClient(server.url, credential=server.credential, internal_url=inside)
+        client.server_software = server.software
+    client.access = media_gate.linked_access(server.access)
+    client.link = server
+    return client
+
+
+def attach(media, account: Account, previous=None) -> None:
+    """Hangs the account's linked servers on its main client. Asks none of
+    them anything, so a dead one cannot hold up a login. What was known about
+    their state on `previous`, the client before this one, is kept."""
+    if not all(account):
+        return
+    before = getattr(previous or media, "linked", {})
+    linked = {}
+    for server in stored_for(account):
+        if not _address_allowed(server.url):
+            continue
+        known = before.get(server.key)
+        if known is not None:
+            server.state = known.link.state
+        linked[server.key] = build(server)
+    media.linked = linked
+
+
+def _attach_everywhere(account: Account) -> None:
+    wanted = _account_key(account)
+    for session in registry.all():
+        current = account_of(session)
+        if current is not None and _account_key(current) == wanted:
+            attach(session.media, current)
+
+
+# ── linking ──────────────────────────────────────────────────────────────────
+
+# What each server type answers without a login, and that names it.
+_PUBLIC_PATH = {
+    "subsonic": "/rest/ping.view",
+    "jellyfin": "/System/Info/Public",
+    "plex": "/identity",
+}
+_MAX_REDIRECTS = 3
+
+
+def _checked_url(url: str) -> str:
+    cleaned = url.strip().rstrip("/")
+    try:
+        parts = urlsplit(cleaned)
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        valid = False
+    if not valid or parts.query or parts.fragment or parts.username:
+        raise LoginFailed(REASON_INVALID_URL, "address of a linked server")
+    return cleaned
+
+
+def _settled(server_type: str, url: str) -> str:
+    """Where `url` leads on its own host, usually from http to https. Asked
+    without the login: afterwards nothing follows a redirect with it."""
+    path = _PUBLIC_PATH[server_type]
+    current = url
+    try:
+        with httpx.Client(timeout=5, follow_redirects=False) as client:
+            for _ in range(_MAX_REDIRECTS):
+                response = client.get(current + path)
+                if not response.has_redirect_location:
+                    return current
+                target = response.url.join(response.headers["location"])
+                base = str(target.copy_with(query=None, fragment=None))
+                if target.host != urlsplit(url).hostname or not base.endswith(path):
+                    return current
+                current = base.removesuffix(path)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        # The login itself says what is wrong with the address.
+        return current
+    return current
+
+
+async def _identity(media) -> str:
+    """What names the server whichever way it is reached. A Subsonic server
+    has nothing of the kind, so its address has to do."""
+    kind = server_type_name(media)
+    if kind == "subsonic":
+        return normalize_server_url(media_gate.source_address(media))
+    if kind == "plex":
+        from media import plex_bridge
+
+        identity = await plex_bridge.machine_identifier(media)
+    else:
+        info = await asyncio.to_thread(media._get, "/System/Info/Public")
+        identity = str(info.get("Id") or "")
+    if not identity:
+        raise LoginFailed(REASON_UNEXPECTED_RESPONSE, "the server does not say its id")
+    return identity
+
+
+def _key_for(server_type: str, identity: str) -> str:
+    """The same on every device and after linking anew: it ends up in the
+    play history, in queues and in the shared cover cache."""
+    return hashlib.sha256(f"{server_type}|{identity}".encode()).hexdigest()[:10]
+
+
+async def _is_main(main, server: LinkedServer, identity: str) -> bool:
+    if server_type_name(main) != server.server_type:
+        return False
+    if server.server_type == "subsonic":
+        own = {normalize_server_url(main.base_url), normalize_server_url(main.internal_url)}
+        return identity in own
+    try:
+        return await _identity(main) == identity
+    except Exception as e:
+        logger.warning(f"[linked-servers] The main server does not say its id: {e}")
+        return normalize_server_url(main.base_url) == normalize_server_url(server.url)
+
+
+async def _exchange_password(server: LinkedServer, password: str) -> None:
+    """Jellyfin's password for a token. Through the server's own gate like
+    everything after it, so the password stays with that one address."""
+    address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    try:
+        login = await asyncio.to_thread(authenticate_by_name, address, server.username, password)
+    except Exception as e:
+        raise login_failed(e) from e
+    server.credential, server.user_id = login["token"], login["user_id"]
+
+
+async def link(
+    session: SessionState, server: LinkedServer, replaces: str = "", password: str = ""
+) -> LinkedServer:
+    """Checks the login and keeps the server for the session's account.
+    `replaces` is the key of one signed in to again, which it keeps: its
+    address may have changed, and the key is in the history by then.
+    `password` is for Jellyfin, which gives out a token for it."""
+    account = account_of(session)
+    if account is None:
+        raise LinkRefused("account_unconfirmed")
+    if server.server_type not in SERVER_TYPES:
+        raise LoginFailed(REASON_INVALID_URL, "unknown server type")
+    server.url = _checked_url(server.url)
+    if not linking_allowed() or not _address_allowed(server.url):
+        raise LinkRefused("not_allowed")
+    if server.access:
+        server.access = await asyncio.to_thread(media_gate.checked_access, server.access)
+    server.url = await asyncio.to_thread(_settled, server.server_type, server.url)
+    if not _address_allowed(server.url):
+        raise LinkRefused("not_allowed")
+    if server.access and not media_login.may_carry_access(server.url):
+        raise LoginFailed(REASON_ACCESS_NEEDS_HTTPS, "address of a linked server")
+
+    if password and server.server_type == "jellyfin":
+        await _exchange_password(server, password)
+    client = build(server)
+    await asyncio.to_thread(client.ping)
+    try:
+        identity = await _identity(client)
+    except Exception as e:
+        raise login_failed(e) from e
+    key = _key_for(server.server_type, identity)
+    if await _is_main(session.media, server, identity):
+        raise LinkRefused("main_server")
+
+    known = {entry.key: entry for entry in await asyncio.to_thread(stored_for, account)}
+    if replaces:
+        old = known.get(replaces)
+        if old is None:
+            raise LinkRefused("unknown_server")
+        same = old.server_type == server.server_type and (
+            key == replaces or server.server_type == "subsonic"
+        )
+        if not same or (key != replaces and key in known):
+            raise LinkRefused("other_server")
+        key = replaces
+    elif key in known:
+        raise LinkRefused("already_linked")
+    elif len(known) >= MAX_SERVERS:
+        raise LinkRefused("too_many")
+
+    try:
+        who = await resolve_account(client, server.username)
+        server.username = who.username or server.username
+        server.is_admin = who.is_admin
+    except Exception as e:
+        # Only the scan button hangs on it.
+        logger.info(f"[linked-servers] The server does not say who signed in: {e}")
+    server.key = key
+    server.software = getattr(client, "server_software", "")
+    server.name = server.name.strip()[:MAX_NAME] or (
+        known[key].name if key in known else urlsplit(server.url).hostname or server.server_type
+    )
+
+    def replace(servers: list[LinkedServer]) -> list[LinkedServer]:
+        if any(entry.key == key for entry in servers):
+            return [server if entry.key == key else entry for entry in servers]
+        return [*servers, server]
+
+    await asyncio.to_thread(_change, account, replace)
+    server.state = "ok"
+    _attach_everywhere(account)
+    # What was attached before carried its old state over.
+    for other in registry.all():
+        attached = getattr(other.media, "linked", {}).get(key)
+        if attached is not None and account_of(other) == account:
+            attached.link.state = "ok"
+    logger.info(f"[linked-servers] Linked a {server.server_type} server ({key})")
+    return server
+
+
+async def rename(session: SessionState, key: str, name: str) -> None:
+    account = account_of(session)
+    name = name.strip()[:MAX_NAME]
+    if account is None or not name:
+        raise LinkRefused("unknown_server")
+
+    def change(servers: list[LinkedServer]) -> list[LinkedServer]:
+        found = [entry for entry in servers if entry.key == key]
+        if not found:
+            raise LinkRefused("unknown_server")
+        found[0].name = name
+        return servers
+
+    await asyncio.to_thread(_change, account, change)
+    _attach_everywhere(account)
+
+
+async def unlink(session: SessionState, key: str) -> None:
+    account = account_of(session)
+    if account is None:
+        raise LinkRefused("unknown_server")
+    await asyncio.to_thread(
+        _change, account, lambda servers: [entry for entry in servers if entry.key != key]
+    )
+    _attach_everywhere(account)
+
+
+def listed(session: SessionState) -> list[dict]:
+    """The session's linked servers, those the operator no longer allows
+    left out."""
+    linked = getattr(session.media, "linked", {})
+    return [client.link.public() for client in linked.values()]

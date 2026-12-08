@@ -334,107 +334,17 @@
                             </p>
                           </template>
                           <template v-else-if="option.name === 'access'">
-                            <v-select
-                              v-model="accessKind"
-                              :items="accessKindOptions"
-                              :aria-label="$t('auth.access')"
-                              variant="solo-filled"
-                              hide-details
-                              class="login-field"
+                            <access-fields
+                              v-model:kind="accessKind"
+                              v-model:fields="accessFields"
+                              :kinds="accessKindOptions"
+                              :hint="accessHint"
                             />
-                            <template v-if="accessKind === 'basic'">
-                              <v-text-field
-                                v-model="accessFields.username"
-                                :label="$t('auth.accessUsername')"
-                                variant="solo-filled"
-                                clearable
-                                hide-details
-                                class="login-field"
-                                name="access-username"
-                                autocapitalize="off"
-                                autocorrect="off"
-                                spellcheck="false"
-                                autocomplete="off"
-                              />
-                              <v-text-field
-                                v-model="accessFields.password"
-                                :label="$t('auth.accessPassword')"
-                                type="password"
-                                variant="solo-filled"
-                                clearable
-                                hide-details
-                                class="login-field"
-                                name="access-password"
-                                autocomplete="off"
-                              />
-                            </template>
-                            <template v-else-if="accessKind === 'cloudflare'">
-                              <v-text-field
-                                v-model="accessFields.clientId"
-                                label="CF-Access-Client-Id"
-                                variant="solo-filled"
-                                clearable
-                                hide-details
-                                class="login-field"
-                                name="access-client-id"
-                                autocapitalize="off"
-                                autocorrect="off"
-                                spellcheck="false"
-                                autocomplete="off"
-                              />
-                              <v-text-field
-                                v-model="accessFields.clientSecret"
-                                label="CF-Access-Client-Secret"
-                                type="password"
-                                variant="solo-filled"
-                                clearable
-                                hide-details
-                                class="login-field"
-                                name="access-client-secret"
-                                autocomplete="off"
-                              />
-                            </template>
-                            <v-textarea
-                              v-else-if="accessKind === 'headers'"
-                              v-model="accessFields.headers"
-                              :label="$t('auth.accessHeaders')"
-                              placeholder="X-Access-Token: ..."
-                              variant="solo-filled"
-                              rows="2"
-                              hide-details
-                              auto-grow
-                              class="login-field"
-                              name="access-headers"
-                              autocapitalize="off"
-                              autocorrect="off"
-                              spellcheck="false"
-                              autocomplete="off"
-                            />
-                            <p class="text-body-small text-medium-emphasis">{{ accessHint }}</p>
                           </template>
                           <template v-else>
-                            <v-file-input
-                              v-model="certificateFiles"
-                              :label="$t('auth.certificatePick')"
-                              :accept="certificateFileTypes"
-                              multiple
-                              variant="solo-filled"
-                              prepend-icon=""
-                              hide-details
-                              class="login-field"
-                              name="certificate"
-                            />
-                            <v-text-field
-                              v-if="certificateFiles.length"
-                              v-model="certificatePassword"
-                              :label="$t('auth.certificatePassword')"
-                              type="password"
-                              variant="solo-filled"
-                              clearable
-                              hide-details
-                              class="login-field"
-                              name="certificate-password"
-                              autocomplete="off"
+                            <certificate-fields
+                              v-model:files="certificateFiles"
+                              v-model:password="certificatePassword"
                             />
                             <p class="text-body-small text-medium-emphasis">
                               {{ $t('auth.certificateHint') }}
@@ -488,6 +398,8 @@ import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorM
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
+import AccessFields from '@/components/auth/AccessFields.vue'
+import CertificateFields from '@/components/auth/CertificateFields.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import type { LoginAccess, PlexServer } from '@/services/connect/types'
 import { copyToClipboard } from '@/services/clipboard'
@@ -557,7 +469,7 @@ function saveRecentServerUrls(urls: string[]): void {
 
 export default {
   name: 'ServerLoginView',
-  components: { SegmentedControl },
+  components: { AccessFields, CertificateFields, SegmentedControl },
   data() {
     return {
       serverUrl: '',
@@ -579,7 +491,6 @@ export default {
       ownCertificate: false,
       certificateFiles: [] as File[],
       certificatePassword: '' as string | null,
-      certificateFileTypes: '.p12,.pfx,.pem,.crt,.cer,.key',
       submitting: false,
       autofilled: false,
       // The server-URL combobox's own suggestions — see

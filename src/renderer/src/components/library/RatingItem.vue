@@ -5,7 +5,7 @@
    - would; the icon is not a star, or the row would start with a sixth one.
    - Picking a star closes the menu like any other entry. Where the server
    - has no 1-5 scale (Jellyfin) the row is left out entirely. -->
-  <v-list-item v-if="authStore.capabilities.personalRating" class="rating-item">
+  <v-list-item v-if="rated" class="rating-item">
     <template #prepend><v-icon icon="mdi-thumbs-up-down-outline" size="small" /></template>
     <v-rating
       :model-value="item.rating"
@@ -23,7 +23,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import type { Album, Artist, Song } from '@/types/library'
 
@@ -33,8 +33,8 @@ export default {
     item: { type: Object as PropType<Song | Album | Artist>, required: true },
   },
   computed: {
-    authStore() {
-      return useAuthStore()
+    rated(): boolean {
+      return useLinkedServersStore().capabilitiesOf(this.item.id).personalRating
     },
   },
   methods: {

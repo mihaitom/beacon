@@ -104,7 +104,7 @@
       >
         <transition name="rating-fade">
           <v-rating
-            v-if="song.rating > 0 || isHovered"
+            v-if="rated && (song.rating > 0 || isHovered)"
             :model-value="song.rating"
             length="5"
             size="small"
@@ -228,6 +228,7 @@
          - Radio above, rather than rating only the row under the pointer. -->
       <rating-item v-if="!showSelectionSubheader" :item="song as Song" />
       <add-to-playlist-submenu
+        :server="playlistServer"
         @create="$emit('create-playlist', { song, index })"
         @select="$emit('add-to-playlist', { song, playlistId: $event, index })"
       />
@@ -282,6 +283,8 @@ import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -378,6 +381,11 @@ export default {
     // showSelectionSubheader), so the menu makes it obvious a bulk action
     // is about to apply to the whole selection, not just the row that was
     // right-clicked.
+    // The server the selected rows are on, null for several.
+    selectionServer: {
+      type: String as PropType<string | null>,
+      default: '',
+    },
     selectedCount: {
       type: Number,
       default: 0,
@@ -425,8 +433,15 @@ export default {
     // is part of an actual multi-selection, not for a lone selected row
     // (where the subheader would just be redundant noise on top of normal
     // single-row behavior).
-    showSelectionSubheader() {
+    showSelectionSubheader(): boolean {
       return this.selectionMode && this.selected && this.selectedCount > 1
+    },
+    /** The server whose playlists can take what the menu is about. */
+    playlistServer(): string | null {
+      return this.showSelectionSubheader ? this.selectionServer : serverOf(this.song.id)
+    },
+    rated(): boolean {
+      return useLinkedServersStore().capabilitiesOf(this.song.id).personalRating
     },
   },
   methods: {

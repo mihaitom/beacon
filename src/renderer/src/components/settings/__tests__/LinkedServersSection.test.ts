@@ -1,0 +1,86 @@
+// The list of linked media servers in Settings.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import LinkedServersSection from '../LinkedServersSection.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
+
+const vuetify = createVuetify({ components, directives })
+const ATTIC: LinkedServer = {
+  key: 'k3f9',
+  name: 'Attic',
+  server_type: 'jellyfin',
+  url: 'https://attic.example',
+  username: 'sam',
+  is_admin: false,
+  software: null,
+  state: 'ok',
+}
+
+function mountSection(state: { allowed?: boolean; confirmed?: boolean; servers?: LinkedServer[] }) {
+  const store = useLinkedServersStore()
+  store.allowed = state.allowed ?? true
+  store.accountConfirmed = state.confirmed ?? true
+  store.servers = state.servers ?? []
+  vi.spyOn(store, 'load').mockResolvedValue()
+  const emit = vi.fn()
+  const open = vi.fn()
+  const wrapper = mount(LinkedServersSection, {
+    global: {
+      plugins: [vuetify, i18n],
+      mocks: { $emitter: { emit } },
+      stubs: { LinkServerDialog: { template: '<i />', methods: { open } } },
+    },
+  })
+  return { wrapper, store, emit, open }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+})
+
+describe('LinkedServersSection', () => {
+  it('is not there where this Beacon is kept to one server', () => {
+    expect(mountSection({ allowed: false }).wrapper.find('section').exists()).toBe(false)
+  })
+
+  it('still lists a server linked before that, so it can be removed', () => {
+    const { wrapper } = mountSection({ allowed: false, servers: [ATTIC] })
+    expect(wrapper.text()).toContain('Attic')
+    expect(wrapper.text()).not.toContain(i18n.global.t('settings.linkAdd'))
+  })
+
+  it('cannot add one for an account connect has not confirmed', () => {
+    const { wrapper } = mountSection({ confirmed: false })
+    expect(wrapper.get('.linked-servers__add').attributes('disabled')).toBeDefined()
+  })
+
+  it('offers to sign in again to a server that refuses the login', async () => {
+    const expired = { ...ATTIC, state: 'sign_in' as const }
+    const { wrapper, open } = mountSection({ servers: [expired] })
+    const button = wrapper
+      .findAll('li button')
+      .find((entry) => entry.text() === i18n.global.t('settings.linkSignIn'))
+    await button!.trigger('click')
+    expect(open).toHaveBeenCalledWith(expired)
+  })
+
+  it('removes a server only once that is confirmed, and reports a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper, store, emit } = mountSection({ servers: [ATTIC] })
+    const unlink = vi.spyOn(store, 'unlink').mockRejectedValue(new Error('down'))
+    const vm = wrapper.vm as InstanceType<typeof LinkedServersSection>
+    await vm.remove()
+    expect(unlink).not.toHaveBeenCalled()
+    vm.removing = ATTIC
+    await vm.remove()
+    expect(unlink).toHaveBeenCalledWith('k3f9')
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
+  })
+})

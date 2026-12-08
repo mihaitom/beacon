@@ -23,7 +23,11 @@
        - for the four the app uses and what belongs in each. -->
     <context-menu-section :label="$t('library.menuLibrary')" />
     <rating-item :item="album" />
-    <add-to-playlist-submenu @create="createPlaylist" @select="addToPlaylist" />
+    <add-to-playlist-submenu
+      :server="serverOf(album.id)"
+      @create="createPlaylist"
+      @select="addToPlaylist"
+    />
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="goToAlbum" :to="`/albums/${album.id}`">
       <template #prepend><v-icon icon="mdi-album" size="small" /></template>
@@ -53,6 +57,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
@@ -73,6 +78,7 @@ export default {
     goToAlbum: { type: Boolean, default: false },
   },
   methods: {
+    serverOf,
     open(event: MouseEvent): void {
       const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
       menu?.open(event)

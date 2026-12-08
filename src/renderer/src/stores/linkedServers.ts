@@ -1,0 +1,146 @@
+import { defineStore } from 'pinia'
+import { useAuthStore } from './auth'
+import { useLibraryStore } from './library'
+import { accountScopedKey, getAccountKey } from '@/services/accountKey'
+import { capabilitiesFor, type ServerCapabilities, type ServerType } from '@/services/capabilities'
+import {
+  deleteLinkedServer,
+  getLinkedServers,
+  postLinkedServer,
+  renameLinkedServer,
+  type LinkedServer,
+  type LinkedServersAnswer,
+  type LinkRequest,
+} from '@/services/connect/linkedServers'
+import { serverOf } from '@/services/serverIds'
+
+const STORAGE_KEY = 'beacon.linked-servers'
+
+function load(): LinkedServer[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(accountScopedKey(STORAGE_KEY)) ?? '[]')
+    return Array.isArray(stored) ? stored : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The media servers linked to the account besides the main one it signs in
+ * with. connect has the list and the logins; the copy here is what lets
+ * their cached libraries show before connect has answered.
+ */
+export const useLinkedServersStore = defineStore('linkedServers', {
+  state: () => ({
+    servers: load(),
+    /** Whether a server can be added at all; unknown until connect says. */
+    allowed: null as boolean | null,
+    accountConfirmed: true,
+  }),
+
+  getters: {
+    byKey(state): Map<string, LinkedServer> {
+      return new Map(state.servers.map((server) => [server.key, server]))
+    },
+    /** '' for the main server, then the linked ones. */
+    keys: (state): string[] => ['', ...state.servers.map((server) => server.key)],
+    /** What the server an item is on can do. What this Beacon as a whole
+     * allows stays authStore.capabilities: being admin on a linked server
+     * means nothing outside of it. */
+    capabilitiesOf(): (id: string | null | undefined) => ServerCapabilities {
+      return (id) => {
+        const server = this.byKey.get(serverOf(id))
+        if (!server) return useAuthStore().capabilities
+        return {
+          ...capabilitiesFor(server.server_type, server.is_admin, server.software),
+          // Both go through Navidrome's own API, which connect only speaks
+          // with the main server.
+          smartPlaylistEditor: false,
+          playlistAdmin: false,
+        }
+      }
+    },
+    /** Whether a list across all servers has any use for the capability. */
+    anyServerHas(): (capability: 'favorites' | 'personalRating') => boolean {
+      return (capability) =>
+        useAuthStore().capabilities[capability] ||
+        this.servers.some(
+          (server) => capabilitiesFor(server.server_type, server.is_admin)[capability],
+        )
+    },
+    /** The types whose columns and filters a list can show. */
+    serverTypes(state): ServerType[] {
+      return [...new Set([useAuthStore().serverType, ...state.servers.map((s) => s.server_type)])]
+    },
+    /** The account's name on the server an item is on. */
+    usernameOf(): (id: string) => string {
+      return (id) => this.byKey.get(serverOf(id))?.username ?? useAuthStore().username
+    },
+    typeOf(): (server: string) => ServerType {
+      return (server) => this.byKey.get(server)?.server_type ?? useAuthStore().serverType
+    },
+    nameOf(): (server: string) => string {
+      return (server) => {
+        if (server) return this.byKey.get(server)?.name ?? ''
+        const { serverUrl } = useAuthStore()
+        try {
+          return new URL(serverUrl).hostname
+        } catch {
+          return serverUrl
+        }
+      }
+    },
+    /** The name of the server an item is on, null with only one server. */
+    labelOf(): (id: string) => string | null {
+      return (id) => (this.servers.length ? this.nameOf(serverOf(id)) : null)
+    },
+  },
+
+  actions: {
+    adopt(answer: LinkedServersAnswer): void {
+      this.allowed = answer.allowed
+      this.accountConfirmed = answer.account_confirmed
+      this.servers = answer.servers
+      try {
+        localStorage.setItem(accountScopedKey(STORAGE_KEY), JSON.stringify(answer.servers))
+      } catch {
+        // Non-critical: connect has the list.
+      }
+      useLibraryStore().followLinkedServers()
+    },
+
+    async load(): Promise<void> {
+      const account = getAccountKey()
+      try {
+        const answer = await getLinkedServers()
+        // Another account may have signed in while connect was answering.
+        if (getAccountKey() === account) this.adopt(answer)
+      } catch (error) {
+        console.error('[linkedServers] Failed to load the list:', error)
+      }
+    },
+
+    /** Links a server, or signs in to one again (`replaces`). */
+    async link(request: LinkRequest): Promise<void> {
+      const answer = await postLinkedServer(request)
+      this.adopt(answer)
+      // The other login may see other libraries.
+      if (request.replaces) void useLibraryStore().reloadServer(answer.key)
+    },
+
+    async rename(key: string, name: string): Promise<void> {
+      this.adopt(await renameLinkedServer(key, name))
+    },
+
+    async unlink(key: string): Promise<void> {
+      this.adopt(await deleteLinkedServer(key))
+    },
+
+    reloadForAccount(): void {
+      this.servers = load()
+      this.allowed = null
+      this.accountConfirmed = true
+      useLibraryStore().followLinkedServers()
+    },
+  },
+})

@@ -1,4 +1,5 @@
 import { defineComponent } from 'vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import {
   defaultDirection,
@@ -56,16 +57,16 @@ export const songBrowsingMixin = defineComponent({
       return useAuthStore()
     },
     filterFields(): SongFilterFieldDef[] {
-      const rated = this.browsingAuth.capabilities.personalRating
-      return filterFieldsFor(this.browsingAuth.serverType).filter(
+      const rated = useLinkedServersStore().anyServerHas('personalRating')
+      return filterFieldsFor(useLinkedServersStore().serverTypes).filter(
         (def) =>
           (def.field !== 'rating' || rated) && !this.excludedFilterFields.includes(def.field),
       )
     },
     sortKeys(): SongSortKey[] {
-      return sortKeysFor(this.browsingAuth.serverType).filter(
+      return sortKeysFor(useLinkedServersStore().serverTypes).filter(
         (key) =>
-          (key !== 'rating' || this.browsingAuth.capabilities.personalRating) &&
+          (key !== 'rating' || useLinkedServersStore().anyServerHas('personalRating')) &&
           !this.excludedFilterFields.includes(key as FilterField),
       )
     },

@@ -177,10 +177,11 @@
 
 <script lang="ts">
 import { useLibraryStore } from '@/stores/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import EmptyState from '@/components/EmptyState.vue'
 import { usePlaybackStore } from '@/stores/playback'
-import { artistNameKey } from '@/services/artistCredits'
+import { artistStatsKey } from '@/services/library/artistStats'
 import { readBooleanPreference, writeBooleanPreference } from '@/services/booleanPreference'
 import { loadAlbumSort, saveAlbumSort, type AlbumSort } from '@/services/albumSort'
 import { loadArtistSort, saveArtistSort, type ArtistSort } from '@/services/artistSort'
@@ -322,7 +323,7 @@ export default {
       return useAuthStore()
     },
     rated(): boolean {
-      return this.authStore.capabilities.personalRating
+      return useLinkedServersStore().anyServerHas('personalRating')
     },
     /** The figures counted out of the song catalogue, for the artist orders
      * and filters that need them - nothing until it has arrived, the same
@@ -331,11 +332,11 @@ export default {
       const store = this.libraryStore
       if (!store.allSongsLoaded) return () => null
       const stats = store.artistStatsByName
-      return (artist) => stats.get(artistNameKey(artist.name)) ?? null
+      return (artist) => stats.get(artistStatsKey(artist)) ?? null
     },
     browseContext(): BrowseContext {
       return {
-        serverType: this.authStore.serverType,
+        serverType: useLinkedServersStore().serverTypes,
         rated: this.rated,
         favorites: this.authStore.capabilities.favorites,
         statsOf: this.statsOf,

@@ -19,31 +19,44 @@
         </template>
       </v-list-item>
       <v-divider class="folder-divider" />
-      <v-list-item
-        v-for="folder in folders.folders"
-        :key="folder.id"
-        :title="folder.name"
-        @click="toggle(folder.id)"
-      >
-        <template #prepend>
-          <v-checkbox-btn
-            :model-value="folders.active.includes(folder.id)"
-            density="compact"
-            class="folder-check"
-            @click.stop="toggle(folder.id)"
-          />
-        </template>
-      </v-list-item>
+      <template v-for="(group, index) in folders.groups" :key="group.server">
+        <!-- A server with a single library is that one entry, by its name. -->
+        <context-menu-section
+          v-if="folders.groups.length > 1 && group.folders.length > 1"
+          :label="group.name"
+        />
+        <!-- Ends the list of the server above, which it is not part of. -->
+        <v-divider
+          v-else-if="(folders.groups[index - 1]?.folders.length ?? 0) > 1"
+          class="folder-divider"
+        />
+        <v-list-item
+          v-for="folder in group.folders"
+          :key="folder.id"
+          :title="folder.name"
+          :subtitle="troubleWith(group.server)"
+          @click="toggle(folder.id)"
+        >
+          <template #prepend>
+            <v-checkbox-btn
+              :model-value="folders.active.includes(folder.id)"
+              density="compact"
+              class="folder-check"
+              @click.stop="toggle(folder.id)"
+            />
+          </template>
+        </v-list-item>
+      </template>
     </v-list>
   </v-menu>
 </template>
 
 <script lang="ts">
 /**
- * Which of the server's libraries the app shows (stores/libraryFolders.ts).
+ * Which of the servers' libraries the app shows (stores/libraryFolders.ts).
  * Opened from the sidebar and from the phone's library page, whose button
  * comes in through the `activator` slot; only there at all when the server
- * has more than one library.
+ * has more than one library or another server is linked.
  *
  * "All libraries" is its own entry rather than every box ticked: with all
  * of them shown, ticking one library means "just this one", which is what
@@ -51,6 +64,7 @@
  */
 import type { PropType } from 'vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 
 type MenuLocation = 'bottom start' | 'bottom end' | 'end'
@@ -70,6 +84,12 @@ export default {
     },
   },
   methods: {
+    /** Why a linked server's music may not play right now. */
+    troubleWith(server: string): string | undefined {
+      const state = useLinkedServersStore().byKey.get(server)?.state
+      if (!state || state === 'ok') return undefined
+      return this.$t(`settings.linkedState.${state}`)
+    },
     toggle(id: string): void {
       const active = this.folders.active
       this.folders.select(

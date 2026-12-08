@@ -33,7 +33,11 @@
     <template v-if="!external">
       <context-menu-section :label="$t('library.menuLibrary')" />
       <rating-item :item="song" />
-      <add-to-playlist-submenu @create="createPlaylist" @select="addToPlaylist" />
+      <add-to-playlist-submenu
+        :server="serverOf(song.id)"
+        @create="createPlaylist"
+        @select="addToPlaylist"
+      />
     </template>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="song.albumId" :to="`/albums/${song.albumId}`">
@@ -62,6 +66,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -96,6 +101,7 @@ export default {
     },
   },
   methods: {
+    serverOf,
     open(event: MouseEvent): void {
       const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
       menu?.open(event)

@@ -114,8 +114,9 @@
 import CoverArt from './CoverArt.vue'
 import ArtistContextMenu from './ArtistContextMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
-import { artistNameKey } from '@/services/artistCredits'
+import { artistStatsKey } from '@/services/library/artistStats'
 import { useAuthStore } from '@/stores/auth'
 import type { Artist } from '@/types/library'
 import type { PropType } from 'vue'
@@ -154,7 +155,11 @@ export default {
     rowColumns(): ArtistColumn[] {
       return (
         this.columns ??
-        artistColumnsFor(DEFAULT_ARTIST_COLUMNS, 0, this.authStore.capabilities.personalRating)
+        artistColumnsFor(
+          DEFAULT_ARTIST_COLUMNS,
+          0,
+          useLinkedServersStore().anyServerHas('personalRating'),
+        )
       )
     },
     rowTemplate(): string {
@@ -174,14 +179,14 @@ export default {
     songCount(): number | null {
       const store = useLibraryStore()
       if (!store.allSongsLoaded) return null
-      return store.trackCountByArtistName.get(artistNameKey(this.artist.name)) ?? 0
+      return store.trackCountByArtistName.get(artistStatsKey(this.artist)) ?? 0
     },
     /** The other figures out of the same catalogue (artistStats.ts), as a
      * row shows them - empty while it is still arriving. */
     statCells(): Record<string, string> {
       const store = useLibraryStore()
       const stats = store.allSongsLoaded
-        ? store.artistStatsByName.get(artistNameKey(this.artist.name))
+        ? store.artistStatsByName.get(artistStatsKey(this.artist))
         : undefined
       const locale = this.$i18n.locale
       const years =

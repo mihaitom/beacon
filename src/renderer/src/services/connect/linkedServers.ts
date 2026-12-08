@@ -1,0 +1,79 @@
+import { ConnectApiError, fetchConnect } from './http'
+import { loginErrorMessage } from './errorMessage'
+import { i18n } from '@/i18n'
+import type { LoginAccess } from './types'
+import type { ServerType } from '@/services/capabilities'
+
+/** A media server linked to the account, as connect shows it: its login
+ * stays there (connect/core/linked_servers.py). */
+export interface LinkedServer {
+  key: string
+  name: string
+  server_type: ServerType
+  url: string
+  username: string
+  is_admin: boolean | null
+  software: string | null
+  state: 'ok' | 'unreachable' | 'sign_in'
+}
+
+export interface LinkedServersAnswer {
+  /** False where whoever runs this Beacon keeps it to one server. */
+  allowed: boolean
+  /** False for a Plex login connect has no confirmed name for. */
+  account_confirmed: boolean
+  servers: LinkedServer[]
+}
+
+export interface LinkRequest {
+  server_type: ServerType
+  url: string
+  credential?: string
+  /** Jellyfin: exchanged for a token by connect, and not kept. */
+  password?: string
+  user_id?: string
+  machine_identifier?: string
+  username?: string
+  name?: string
+  access?: LoginAccess
+  /** The key of a linked server to sign in to again. */
+  replaces?: string
+}
+
+const LINK_REFUSALS = [
+  'account_unconfirmed',
+  'not_allowed',
+  'main_server',
+  'unknown_server',
+  'other_server',
+  'already_linked',
+  'too_many',
+] as const
+
+export function getLinkedServers(): Promise<LinkedServersAnswer> {
+  return fetchConnect('/linked-servers')
+}
+
+export function postLinkedServer(
+  request: LinkRequest,
+): Promise<LinkedServersAnswer & { key: string }> {
+  return fetchConnect('/linked-servers', { method: 'POST', body: request })
+}
+
+export function renameLinkedServer(key: string, name: string): Promise<LinkedServersAnswer> {
+  return fetchConnect(`/linked-servers/${key}`, { method: 'PATCH', body: { name } })
+}
+
+export function deleteLinkedServer(key: string): Promise<LinkedServersAnswer> {
+  return fetchConnect(`/linked-servers/${key}`, { method: 'DELETE' })
+}
+
+/** Why a server was not linked, in words. */
+export function linkErrorMessage(error: unknown): string {
+  if (error instanceof ConnectApiError) {
+    const reason = (error.body as { reason?: unknown } | null)?.reason
+    const refusal = LINK_REFUSALS.find((known) => known === reason)
+    if (refusal) return i18n.global.t(`settings.linkRefused.${refusal}`)
+  }
+  return loginErrorMessage(error)
+}

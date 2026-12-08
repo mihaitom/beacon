@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryFoldersStore } from './libraryFolders'
 import { toRaw } from 'vue'
 import {
@@ -210,16 +211,18 @@ export const usePartyStore = defineStore('party', {
       return !window.api
     },
 
-    /** The listen-along bitrate connect is asked for - none from the
-     * desktop app, whatever an earlier setting says. */
-    /** The guests' libraries as connect gets them: only ones the server
-     * still lists, and none at all - every library - when there is just
-     * one, or when what was kept covers them all. */
+    /** The guests' libraries as connect gets them: only ones the servers
+     * still list, and none at all - every library of the main server - when
+     * that is what was kept. A linked server is only ever in there by name. */
     guestLibraryFolders(state): string[] {
       const known = useLibraryFoldersStore().folders.map((folder) => folder.id)
       const kept = (state.settings.libraryFolders ?? []).filter((id) => known.includes(id))
-      return kept.length === known.length ? [] : kept
+      const main = known.filter((id) => !serverOf(id))
+      const isMain = kept.length === main.length && kept.every((id) => main.includes(id))
+      return isMain ? [] : kept
     },
+    /** The listen-along bitrate connect is asked for - none from the
+     * desktop app, whatever an earlier setting says. */
     listenKbps(state): number {
       return window.api ? 0 : state.settings.listenKbps
     },

@@ -127,7 +127,7 @@ export function createWaveform({ onPreview, onSeek }) {
   }
 
   function barHeights(count, now) {
-    const target = peaks.length ? resamplePeaks(peaks, count) : new Array(count).fill(0);
+    const target = peaks.length ? resamplePeaks(peaks, count) : Array.from({ length: count }, () => 0);
     if (!morphFrom) return target;
     const t = Math.min(1, (now - morphStart) / TRANSITION_MS);
     if (t >= 1 || morphFrom.length !== count) {

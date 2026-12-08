@@ -67,7 +67,7 @@
             variant="text"
             size="small"
             :disabled="!canSaveServerQueue"
-            :title="$t('queue.serverSave')"
+            :title="$t(queueSpansServers ? 'queue.serverSaveSeveral' : 'queue.serverSave')"
             @click="saveServerQueueByHand"
           />
           <v-btn
@@ -84,7 +84,8 @@
             icon="mdi-playlist-plus"
             variant="text"
             size="small"
-            :title="$t('queue.saveAsPlaylist')"
+            :disabled="!queueFitsPlaylist"
+            :title="$t(queueFitsPlaylist ? 'queue.saveAsPlaylist' : 'playlists.severalServers')"
             @click="openCreatePlaylistDialog"
           />
           <v-btn
@@ -312,7 +313,11 @@
 
         <context-menu-section :label="$t('library.menuLibrary')" />
         <rating-item v-if="menuSong" :item="menuSong" />
-        <add-to-playlist-submenu @create="menuCreatePlaylist" @select="menuAddToPlaylist" />
+        <add-to-playlist-submenu
+          :server="serverOf(menuSong?.id)"
+          @create="menuCreatePlaylist"
+          @select="menuAddToPlaylist"
+        />
 
         <template v-if="menuSong?.albumId || menuSong?.artistId">
           <context-menu-section :label="$t('library.menuNavigation')" />
@@ -346,6 +351,7 @@
 import { usePlaybackStore } from '@/stores/playback'
 import EmptyState from '@/components/EmptyState.vue'
 import { useDrawersStore } from '@/stores/drawers'
+import { commonServer, serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { markRaw } from 'vue'
 import { EdgeScroller } from '@/services/edgeScroll'
@@ -362,6 +368,7 @@ import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import {
   canSaveServerQueue,
+  queueSpansServers,
   loadServerQueue,
   refreshServerQueueState,
   saveServerQueueByHand,
@@ -544,6 +551,12 @@ export default {
     serverQueueLoad(): ServerQueueLoadState {
       return serverQueueLoadState()
     },
+    queueFitsPlaylist(): boolean {
+      return commonServer(this.playbackStore.queue.map((song) => song.id)) !== null
+    },
+    queueSpansServers(): boolean {
+      return queueSpansServers()
+    },
     canSaveServerQueue(): boolean {
       return canSaveServerQueue()
     },
@@ -656,6 +669,7 @@ export default {
     this.edgeScroller?.stop()
   },
   methods: {
+    serverOf,
     loadServerQueue,
     saveServerQueueByHand,
     queueRowKey,

@@ -148,6 +148,7 @@ import RecordStack from './RecordStack.vue'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import PreviewButton from './PreviewButton.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
@@ -260,6 +261,8 @@ export default {
       if (this.showOwner && this.playlist.owner) {
         parts.push(this.$t('playlists.byOwner', { owner: this.playlist.owner }))
       }
+      const server = useLinkedServersStore().labelOf(this.playlist.id)
+      if (server) parts.push(server)
       return parts.filter(Boolean).join(' · ')
     },
     shortMeta(): string {
@@ -270,6 +273,8 @@ export default {
       if (this.showOwner && this.playlist.owner) {
         parts.push(this.$t('playlists.byOwner', { owner: this.playlist.owner }))
       }
+      const server = useLinkedServersStore().labelOf(this.playlist.id)
+      if (server) parts.push(server)
       return parts.filter(Boolean).join(' · ')
     },
     artistNames(): string {

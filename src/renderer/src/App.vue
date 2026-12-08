@@ -22,6 +22,7 @@ import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
 import { useConnectStore } from '@/stores/connect'
 import { useLibraryStore } from '@/stores/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { usePartyStore } from '@/stores/party'
 import { useUpdateStore } from '@/stores/update'
@@ -95,6 +96,9 @@ export default {
           // login (typing credentials, Quick Connect, Plex), where blasting
           // out whatever was persisted from a previous session/account made
           // no sense (see restore()'s own comment on attemptLocalResumeAfterAuth()).
+          // The servers linked to the account, whose libraries join the
+          // main one's below.
+          void useLinkedServersStore().load()
           // Loads the whole song catalog right away instead of waiting for
           // SongsView to mount — fetchAllSongs() is idempotent/dedupes
           // concurrent callers (see its own comment in stores/library.ts),

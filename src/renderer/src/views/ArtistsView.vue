@@ -190,11 +190,12 @@ import { ref } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { useElementWidth } from '@/composables/useElementWidth'
 import { firstIndexByLetter } from '@/services/alphabetIndex'
 import type { ArtistStatsOf } from '@/services/library/artistStats'
-import { artistNameKey } from '@/services/artistCredits'
+import { artistStatsKey } from '@/services/library/artistStats'
 import {
   ARTIST_SORT_KEYS,
   artistFilterFields,
@@ -322,7 +323,8 @@ export default {
       activeLetterObserver: null as ActiveLetterHandle | null,
       listView: readBooleanPreference(LIST_VIEW_KEY),
       // See AlbumsView.vue's identical fallback.
-      sort: (loadArtistSort().key === 'rating' && !useAuthStore().capabilities.personalRating
+      sort: (loadArtistSort().key === 'rating' &&
+      !useLinkedServersStore().anyServerHas('personalRating')
         ? { key: 'name', direction: 'asc' }
         : loadArtistSort()) as ArtistSort,
       filters: {} as LibraryFilters,
@@ -355,7 +357,7 @@ export default {
       return useAuthStore()
     },
     sortItems(): { title: string; value: string }[] {
-      const rated = this.authStore.capabilities.personalRating
+      const rated = useLinkedServersStore().anyServerHas('personalRating')
       return ARTIST_SORT_KEYS.filter((key) => key !== 'rating' || rated).map((key) => ({
         title: this.$t(`library.artistSort.${key}`),
         value: key,
@@ -368,13 +370,14 @@ export default {
       const store = this.libraryStore
       if (!store.allSongsLoaded) return () => null
       const stats = store.artistStatsByName
-      return (artist) => stats.get(artistNameKey(artist.name)) ?? null
+      return (artist) => stats.get(artistStatsKey(artist)) ?? null
     },
     allFilterFields(): FilterFieldDef<Artist>[] {
       return artistFilterFields(this.statsOf)
     },
     filterFields(): FilterFieldDef<Artist>[] {
-      const { personalRating, favorites } = this.authStore.capabilities
+      const personalRating = useLinkedServersStore().anyServerHas('personalRating')
+      const { favorites } = this.authStore.capabilities
       return this.allFilterFields.filter(
         (def) =>
           (def.field !== 'rating' || personalRating) && (def.field !== 'starred' || favorites),
@@ -389,7 +392,7 @@ export default {
       return artistColumnsFor(
         this.libraryColumns.artist,
         this.gridWidth,
-        this.authStore.capabilities.personalRating,
+        useLinkedServersStore().anyServerHas('personalRating'),
       )
     },
     listColumns(): ListHeaderColumn[] {
@@ -404,7 +407,7 @@ export default {
       return listColumnTemplate(this.artistColumns)
     },
     columnChoices(): ColumnChoice[] {
-      const rated = this.authStore.capabilities.personalRating
+      const rated = useLinkedServersStore().anyServerHas('personalRating')
       return OPTIONAL_ARTIST_COLUMNS.filter((column) => !column.rated || rated).map((column) => ({
         key: column.key,
         label: this.$t(column.labelKey!),

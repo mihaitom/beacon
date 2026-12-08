@@ -18,6 +18,7 @@ Proxied paths:
 
 import os
 from http.cookiejar import CookieJar, DefaultCookiePolicy
+from urllib.parse import parse_qsl
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -27,7 +28,8 @@ from starlette.requests import ClientDisconnect
 from core import client_cert, external_source
 from core.auth import require_token
 from core.session import SessionState, get_session
-from media import apply_image_cache_control, external_bridge
+from media import apply_image_cache_control, external_bridge, linked_bridge
+from media.base import subsonic_error
 from media.dispatch import bridge_for
 
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -62,7 +64,7 @@ _REQ_HEADERS = {
 _PLAYER_COOKIE_PREFIX = "nd-player-"
 # connect's own (core/auth.py, core/session.py), in the query where a URL has
 # to work without headers: streams and covers.
-_CONNECT_PARAMS = {"token", "session"}
+_CONNECT_PARAMS = {"token", "session", linked_bridge.SERVER_PARAM}
 # date: uvicorn writes its own, so forwarding the media server's leaves two
 # in the response. A reverse proxy in front of this drops one and logs a
 # warning for every single proxied request (1.4MB of nginx error.log in two
@@ -264,6 +266,16 @@ async def _from_external_source(request: Request, path: str, item_id: str):
     )
 
 
+async def _all_params(request: Request) -> list[tuple[str, str]]:
+    """The request's parameters, those of a form included: a long list of
+    ids is sent as one."""
+    params = request.query_params.multi_items()
+    content_type = request.headers.get("content-type", "")
+    if request.method == "POST" and content_type.startswith("application/x-www-form-urlencoded"):
+        params += parse_qsl((await request.body()).decode("utf-8", "replace"))
+    return params
+
+
 @router.api_route("/rest/{path:path}", methods=_ALL_METHODS)
 async def proxy_subsonic(path: str, request: Request, session: SessionState = Depends(get_session)):
     # get_session (not require_authenticated_session): nothing calls this
@@ -278,6 +290,15 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
             request, path, item_id
         )
     request = external_bridge.without_external_ids(path, request)
+    try:
+        params = await _all_params(request)
+        server = linked_bridge.server_for(params)
+    except ClientDisconnect:
+        return JSONResponse({"error": "client disconnected"}, status_code=499)
+    except linked_bridge.MixedServers as e:
+        return subsonic_error(10, str(e))
+    if server:
+        return await linked_bridge.handle(path, request, params, server, session.media)
     bridge = bridge_for(session.media)
     if bridge is not None:
         return await bridge.handle(path, request, session.media)

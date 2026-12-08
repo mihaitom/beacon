@@ -1,0 +1,63 @@
+/** Putting the lists of several media servers together. */
+import { toRaw } from 'vue'
+import { serverOf } from '@/services/serverIds'
+import type { Album } from '@/types/library'
+
+export type AlbumListType = 'newest' | 'frequent' | 'recent' | 'random'
+
+/** `all` with one server's part replaced, the servers in the order of
+ * `servers` and whatever is not on one of them left out. */
+export function withServerPart<T extends { id: string }>(
+  all: readonly T[],
+  server: string,
+  items: T[],
+  servers: readonly string[],
+): T[] {
+  if (servers.length === 1 && servers[0] === server) return items
+  const parts = new Map<string, T[]>(servers.map((key) => [key, []]))
+  // Raw: the catalogue is tens of thousands of items, and reading every id
+  // through a reactive proxy takes longer than everything else here.
+  for (const entry of toRaw(all)) parts.get(serverOf(toRaw(entry).id))?.push(entry)
+  if (parts.has(server)) parts.set(server, items)
+  return [...parts.values()].flat()
+}
+
+export function serverPart<T extends { id: string }>(all: readonly T[], server: string): T[] {
+  return toRaw(all).filter((entry) => serverOf(toRaw(entry).id) === server)
+}
+
+/** One from each list in turn. */
+export function interleave<T>(lists: readonly (readonly T[])[]): T[] {
+  const longest = Math.max(0, ...lists.map((list) => list.length))
+  const merged: T[] = []
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) if (i < list.length) merged.push(list[i]!)
+  }
+  return merged
+}
+
+function shuffled<T>(items: T[]): T[] {
+  for (let i = items.length - 1; i > 0; i--) {
+    const other = Math.floor(Math.random() * (i + 1))
+    ;[items[i], items[other]] = [items[other]!, items[i]!]
+  }
+  return items
+}
+
+const RANK: Record<Exclude<AlbumListType, 'random'>, (album: Album) => number> = {
+  newest: (album) => Date.parse(album.created ?? ''),
+  recent: (album) => Date.parse(album.played ?? ''),
+  frequent: (album) => album.playCount ?? NaN,
+}
+
+/** Album lists each server has sorted for itself, as one of `size`. Where
+ * one of them does not say what it sorted by, they take turns. */
+export function mergeAlbumLists(type: AlbumListType, lists: Album[][], size: number): Album[] {
+  const filled = lists.filter((list) => list.length)
+  if (filled.length < 2) return (filled[0] ?? []).slice(0, size)
+  if (type === 'random') return shuffled(interleave(filled).slice(0, size))
+  const rank = RANK[type]
+  const albums = filled.flat()
+  if (albums.some((album) => Number.isNaN(rank(album)))) return interleave(filled).slice(0, size)
+  return albums.sort((a, b) => rank(b) - rank(a)).slice(0, size)
+}

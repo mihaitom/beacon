@@ -1,0 +1,158 @@
+// Signing in to a further media server from Settings.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import LinkServerDialog from '../LinkServerDialog.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { ConnectApiError } from '@/services/connect/http'
+import {
+  postJellyfinQuickConnectInitiate,
+  postJellyfinQuickConnectStatus,
+} from '@/services/connect/jellyfin'
+import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
+import type { LinkedServer } from '@/services/connect/linkedServers'
+
+vi.mock('@/services/connect/jellyfin', () => ({
+  postJellyfinQuickConnectInitiate: vi.fn(),
+  postJellyfinQuickConnectStatus: vi.fn(),
+}))
+vi.mock('@/services/connect/plex', () => ({
+  postPlexPinInitiate: vi.fn(),
+  postPlexPinCheck: vi.fn(),
+  postPlexResources: vi.fn(),
+}))
+
+const vuetify = createVuetify({ components, directives })
+
+type Vm = InstanceType<typeof LinkServerDialog>
+
+const PLEX = { name: 'Den', url: 'https://den', token: 'tok', machine_identifier: 'm1' }
+
+function mountDialog() {
+  const link = vi.spyOn(useLinkedServersStore(), 'link').mockResolvedValue()
+  const wrapper = mount(LinkServerDialog, {
+    global: { plugins: [vuetify, i18n], mocks: { $emitter: { emit: vi.fn() } } },
+  })
+  const vm = wrapper.vm as Vm
+  vm.open()
+  return { wrapper, vm, link }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  vi.spyOn(window, 'open').mockReturnValue(null)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('LinkServerDialog', () => {
+  it('links a Subsonic server without handing over the password', async () => {
+    const { vm, link } = mountDialog()
+    Object.assign(vm, { url: ' https://nd.example ', username: 'sam', password: 'hunter2' })
+    await vm.submit()
+
+    const request = link.mock.calls[0]![0]
+    expect(request).toMatchObject({ server_type: 'subsonic', url: 'https://nd.example' })
+    expect(request.credential).toContain('u=sam')
+    expect(JSON.stringify(request)).not.toContain('hunter2')
+    expect(vm.visible).toBe(false)
+  })
+
+  it('stays open and says why a server was refused', async () => {
+    const { vm, link } = mountDialog()
+    link.mockRejectedValue(
+      new ConnectApiError('refused', { error: 'link_refused', reason: 'main_server' }),
+    )
+    Object.assign(vm, { url: 'https://nd.example', username: 'sam', password: 'x' })
+    await vm.submit()
+    expect(vm.visible).toBe(true)
+    expect(vm.error).toBe(i18n.global.t('settings.linkRefused.main_server'))
+  })
+
+  it('signs in to a linked server again under its key', async () => {
+    const { vm, link } = mountDialog()
+    vm.open({
+      key: 'k3f9',
+      name: 'Attic',
+      server_type: 'jellyfin',
+      url: 'https://attic',
+      username: 'sam',
+    } as LinkedServer)
+    vm.password = 'new'
+    await vm.submit()
+    expect(link).toHaveBeenCalledWith(
+      expect.objectContaining({ replaces: 'k3f9', server_type: 'jellyfin', password: 'new' }),
+    )
+  })
+
+  it('waits for Quick Connect to be approved', async () => {
+    vi.mocked(postJellyfinQuickConnectInitiate).mockResolvedValue({ code: '123', secret: 's' })
+    vi.mocked(postJellyfinQuickConnectStatus)
+      .mockResolvedValueOnce({ authenticated: false } as never)
+      .mockResolvedValue({
+        authenticated: true,
+        token: 't',
+        user_id: 'u',
+        username: 'sam',
+      } as never)
+    const { vm, link } = mountDialog()
+    vm.setType('jellyfin')
+    vm.setMode('quickconnect')
+    vm.url = 'https://jf'
+    await vm.submit()
+    expect(vm.code).toBe('123')
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(link).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(link).toHaveBeenCalledWith(expect.objectContaining({ credential: 't', user_id: 'u' }))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(link).toHaveBeenCalledOnce()
+  })
+
+  it('links nothing once the dialog was closed while waiting', async () => {
+    let approve: (status: unknown) => void = () => {}
+    vi.mocked(postPlexPinInitiate).mockResolvedValue({ id: 1, auth_url: 'https://plex' } as never)
+    vi.mocked(postPlexPinCheck).mockReturnValue(new Promise((r) => (approve = r)) as never)
+    vi.mocked(postPlexResources).mockResolvedValue({ servers: [PLEX] } as never)
+    const { vm, link } = mountDialog()
+    vm.setType('plex')
+    await vm.submit()
+    await vi.advanceTimersByTimeAsync(2000)
+    vm.stopWaiting()
+    approve({ authenticated: true, account_token: 'a' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(link).not.toHaveBeenCalled()
+    expect(postPlexPinCheck).toHaveBeenCalledOnce()
+  })
+
+  it('lets a Plex account with several servers choose', async () => {
+    vi.mocked(postPlexPinInitiate).mockResolvedValue({ id: 1, auth_url: 'https://plex' } as never)
+    vi.mocked(postPlexPinCheck).mockResolvedValue({
+      authenticated: true,
+      account_token: 'a',
+      username: 'sam',
+    } as never)
+    const second = { ...PLEX, name: 'Loft', token: 'tok2', machine_identifier: 'm2' }
+    vi.mocked(postPlexResources).mockResolvedValue({ servers: [PLEX, second] } as never)
+    const { vm, link } = mountDialog()
+    vm.setType('plex')
+    await vm.submit()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(link).not.toHaveBeenCalled()
+    await vm.linkPlex(second)
+    expect(link).toHaveBeenCalledWith(
+      expect.objectContaining({ machine_identifier: 'm2', credential: 'tok2', username: 'sam' }),
+    )
+  })
+})

@@ -26,6 +26,7 @@
 
 <script lang="ts">
 import CoverArt from '@/components/library/CoverArt.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { MOBILE_ROW_ART_SIZE } from './rowMetrics'
 import type { Playlist } from '@/types/library'
 
@@ -55,6 +56,8 @@ export default {
       if (this.showOwner && this.playlist.owner) {
         parts.push(this.$t('playlists.byOwner', { owner: this.playlist.owner }) as string)
       }
+      const server = useLinkedServersStore().labelOf(this.playlist.id)
+      if (server) parts.push(server)
       return parts.join(' · ')
     },
   },

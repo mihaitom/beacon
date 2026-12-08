@@ -220,6 +220,7 @@
 import { ref } from 'vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { useElementWidth } from '@/composables/useElementWidth'
 import { firstIndexByLetter } from '@/services/alphabetIndex'
@@ -365,7 +366,7 @@ export default {
       activeLetterObserver: null as ActiveLetterHandle | null,
       // A rating order remembered from a server with stars falls back to
       // name on one without them, without forgetting it for the other.
-      sort: (sort.key === 'rating' && !useAuthStore().capabilities.personalRating
+      sort: (sort.key === 'rating' && !useLinkedServersStore().anyServerHas('personalRating')
         ? { key: 'name', direction: 'asc' }
         : sort) as AlbumSort,
       filters: {} as LibraryFilters,
@@ -424,21 +425,22 @@ export default {
       )
     },
     sortItems(): { title: string; value: string }[] {
-      const rated = useAuthStore().capabilities.personalRating
+      const rated = useLinkedServersStore().anyServerHas('personalRating')
       return ALBUM_SORT_KEYS.filter((key) => key !== 'rating' || rated).map((key) => ({
         title: this.$t(`library.albumSort.${key}`),
         value: key,
       }))
     },
     filterFields(): FilterFieldDef<Album>[] {
-      const { personalRating, favorites } = useAuthStore().capabilities
+      const personalRating = useLinkedServersStore().anyServerHas('personalRating')
+      const { favorites } = useAuthStore().capabilities
       return ALBUM_FILTER_FIELDS.filter(
         (def) =>
           (def.field !== 'rating' || personalRating) && (def.field !== 'starred' || favorites),
       )
     },
     rated(): boolean {
-      return useAuthStore().capabilities.personalRating
+      return useLinkedServersStore().anyServerHas('personalRating')
     },
     libraryColumns() {
       return useLibraryColumnsStore()

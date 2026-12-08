@@ -61,7 +61,7 @@ and the app API get the same behaviour.
 
 **Internal callers need no change.** `get_track`, `get_stream_url` and
 `get_cover_art_url` already pass through a decorator for `ext:` ids
-(`routes_external` in `media/base.py`). The linked clients hang on the main
+(`routes_by_id` in `media/base.py`). The linked clients hang on the main
 client and the same decorator hands a prefixed id to the right one. That
 covers casting, transitions, waveform, visualizer and lights. A wrapper
 around `session.media` was rejected for `ext:` because of the `isinstance`
@@ -143,7 +143,7 @@ piece of work in the renderer.
 
 **`SERVER_LOCK`** promises that an installation talks to one server only.
 Linking is off there, in connect and not just in the UI, unless the operator
-names allowed addresses in a new variable.
+names allowed addresses in `LINKED_SERVER_URLS`.
 
 ## Playlists
 
@@ -268,11 +268,12 @@ Each ends in something usable.
    `build_client()`, one dispatcher (`media/dispatch.py`) instead of the type
    checks in `proxy.py`, `coverart.py` and `party_library.py`. The own library
    needs the last one too.
-1. **Prototype.** One linked server, entered by hand: id routing, catalogue per
+1. **Prototype** (built 2026-12-08 together with phase 2, not yet measured
+   live). One linked server, entered by hand: id routing, catalogue per
    server, selector, local playback and one cast. Measured with the test
    servers: start-up, memory, behaviour with the linked server switched off.
    _Stop here if the phone gets slow or the mixing feels wrong._
-2. **First release.** Settings section (add, rename, sign in again, remove) with
+2. **First release** (built 2026-12-08, live test open). Settings section (add, rename, sign in again, remove) with
    the existing login flows of all three types, capabilities per item,
    favourites, ratings, scrobbling, server playlists, Home, scan per server,
    party rule, `SERVER_LOCK`, remote control.

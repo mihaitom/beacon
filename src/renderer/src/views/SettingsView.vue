@@ -83,6 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
+          <linked-servers-section />
           <language-section />
           <appearance-section />
         </v-tabs-window-item>
@@ -131,6 +132,7 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
@@ -146,6 +148,7 @@ import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
 import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
+import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ProfilesSection from '@/components/settings/ProfilesSection.vue'
@@ -204,6 +207,7 @@ export default {
     ExternalSourceSection,
     LanguageSection,
     LibrarySection,
+    LinkedServersSection,
     PlaybackSection,
     ProfilesSection,
     ServerLinkSection,
@@ -247,7 +251,11 @@ export default {
     /** The scan is the server admin's, external sources whoever may set
      * them up; a non-admin Navidrome account may have neither. */
     libraryVisible(): boolean {
-      return libraryHasSettings(this.authStore) || useExternalSourceStore().mayConfigure
+      return (
+        libraryHasSettings(this.authStore) ||
+        useLinkedServersStore().servers.some((server) => server.is_admin) ||
+        useExternalSourceStore().mayConfigure
+      )
     },
   },
   watch: {

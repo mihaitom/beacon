@@ -71,6 +71,8 @@ export function mapAlbum(raw: RawAlbum): Album {
     reissueYear: originalYear && editionYear && editionYear !== originalYear ? editionYear : null,
     musicBrainzId: raw.musicBrainzId || null,
     created: raw.created || null,
+    ...(raw.played && { played: raw.played }),
+    ...(raw.playCount !== undefined && { playCount: raw.playCount }),
   }
 }
 

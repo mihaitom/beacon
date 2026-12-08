@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Several media servers at once: add further Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker switches each one on and off, and your account has them on all your devices. Party guests only get an added server if you tick it
 - Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page
 - Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
 - An internal address for Navidrome and Jellyfin can be entered there too, so that music comes straight from the server instead of through a reverse proxy

@@ -29,6 +29,9 @@
 
 import type { Song } from '@/types/library'
 import type { ServerType } from '@/services/capabilities'
+
+/** The servers a list is from: one, or several at once. */
+export type ServerTypes = ServerType | readonly ServerType[] | null
 import { formatDate, formatDuration, formatGain, formatSampleRate, formatSize } from './songFormat'
 
 export type SongColumnKey =
@@ -496,7 +499,7 @@ export const DEFAULT_SONG_COLUMNS: SongColumnKey[] = [
 export function resolveSongColumns(
   selected: readonly SongColumnKey[],
   exclude: readonly SongColumnKey[] = [],
-  serverType: ServerType | null = null,
+  serverType: ServerTypes = null,
   capabilities: SongActionCapabilities = { favorites: true },
 ): SongColumn[] {
   const chosen = new Set(selected)
@@ -534,8 +537,9 @@ function actionsColumnFor(column: SongColumn, capabilities: SongActionCapabiliti
  * it cannot fill is left out of the table entirely rather than drawn as a
  * row of dashes - and stays in the selection, so it comes back on a server
  * that does report it. */
-export function songColumnAvailable(column: SongColumn, serverType: ServerType | null): boolean {
-  return !serverType || !column.servers || column.servers.includes(serverType)
+export function songColumnAvailable(column: SongColumn, serverTypes: ServerTypes): boolean {
+  if (!serverTypes || !column.servers) return true
+  return [serverTypes].flat().some((type) => column.servers?.includes(type))
 }
 
 /**

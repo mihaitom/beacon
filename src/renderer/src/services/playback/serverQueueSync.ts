@@ -22,6 +22,7 @@ import { emitter } from '@/emitter'
 import { getLocale, i18n } from '@/i18n'
 import { timeAgo } from '@/services/relativeTime'
 import { useAuthStore } from '@/stores/auth'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import type { ServerPlayQueue } from '@/services/subsonic/client'
@@ -117,12 +118,20 @@ function enabled(): boolean {
   return auth.authenticated && auth.capabilities.serverQueue
 }
 
+/** Songs of a linked server are in the queue. The main server can hold only
+ * its own, and a queue that came back shortened is worse than none. */
+export function queueSpansServers(): boolean {
+  return usePlaybackStore().queue.some((song) => serverOf(song.id) !== '')
+}
+
 /** What this device would save right now, or null where it has nothing to
  * say: an empty queue (clearing the server copy would wipe what another
- * app may still want), or a station playing over the queue. */
+ * app may still want), a station playing over the queue, or a queue the
+ * server cannot hold. */
 function localSnapshot(): QueueSnapshot | null {
   const playback = usePlaybackStore()
   if (playback.queue.length === 0 || playback.currentIndex < 0 || playback.radioStation) return null
+  if (queueSpansServers()) return null
   return {
     songIds: playback.queue.map((song) => song.id),
     currentIndex: playback.currentIndex,

@@ -1,0 +1,753 @@
+"""Tests for linked media servers: core/linked_servers.py, the routing in
+media/linked_bridge.py and media/base.py, and what party guests, covers and
+logins make of them.
+
+The servers are real ones on this machine, and so is the part of connect
+that talks to them: what matters here is what arrives on the other end."""
+
+import asyncio
+import json
+import os
+import re
+import socket
+import stat
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+
+from core import audiomuse, auth, linked_servers, media_gate, party_library
+from core.linked_servers import LinkedServer, LinkRefused
+from core.session import SessionState, registry
+from media import (
+    JellyfinClient,
+    PlexClient,
+    SubsonicClient,
+    jellyfin_bridge,
+    linked_bridge,
+    plex_bridge,
+    server_ids,
+)
+from media.base import UnknownServer
+from media.dispatch import subsonic_call
+from media.login_errors import LoginFailed
+
+# conftest.py replaces them for everybody else.
+_PINGS = {c: c.ping for c in (SubsonicClient, JellyfinClient, PlexClient)}
+
+MAIN_LOGIN = "u=alice&t=maintoken&s=mainsalt&v=1.16.1&c=beacon"
+LINKED_LOGIN = "u=bob&t=linkedtoken&s=linkedsalt&v=1.16.1&c=beacon"
+MAIN_SECRETS = ("alice", "maintoken", "mainsalt", "mainpassword", "mainapikey", "test-session")
+
+
+class Served:
+    """An app on a port of its own, in a thread of its own."""
+
+    def __init__(self, app, port: int = 0):
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", port))
+        self.port = self.socket.getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+        config = uvicorn.Config(app, log_level="critical", lifespan="off")
+        self.server = uvicorn.Server(config)
+        self.thread = threading.Thread(
+            target=self.server.run, kwargs={"sockets": [self.socket]}, daemon=True
+        )
+        self.thread.start()
+        while not self.server.started:
+            time.sleep(0.005)
+
+    def stop(self, wait: bool = True):
+        self.server.should_exit = True
+        self.server.force_exit = True
+        # uvicorn looks at that ten times a second; three servers per test
+        # add up.
+        if wait:
+            self.thread.join(5)
+        self.socket.close()
+
+
+class FakeNavidrome:
+    """Answers every call with the same small library. Both servers in these
+    tests have the same ids in it, as two Navidromes can."""
+
+    def __init__(self, name: str, token: str):
+        self.name = name
+        self.token = token
+        self.requests: list[tuple[str, list, dict, bytes]] = []
+        self.answer = None
+        app = FastAPI()
+        app.add_api_route("/{path:path}", self._handle, methods=["GET", "POST", "HEAD"])
+        self.served = Served(app)
+        self.url = self.served.url
+
+    def asked(self, endpoint: str) -> list[list]:
+        return [params for path, params, *_ in self.requests if path.startswith(f"rest/{endpoint}")]
+
+    async def _handle(self, path: str, request: Request):
+        params = request.query_params.multi_items()
+        self.requests.append((path, params, dict(request.headers), await request.body()))
+        if self.answer is not None:
+            return self.answer(path)
+        if ("t", self.token) not in params:
+            return self._envelope(status="failed", error={"code": 40, "message": "wrong"})
+        if "stream" in path or "getCoverArt" in path:
+            kind = "audio/mpeg" if "stream" in path else "image/png"
+            return Response(f"{self.name}:{dict(params)['id']}".encode(), media_type=kind)
+        song = {
+            "id": "42",
+            "parent": "7",
+            "title": f"Song on {self.name}",
+            "artist": "Artist",
+            "albumId": "7",
+            "artistId": "9",
+            "coverArt": "al-7_abc",
+            "duration": 100,
+            "musicBrainzId": "mbid",
+            "artists": [{"id": "9", "name": "Artist"}],
+            "albumArtists": [{"id": "9", "name": "Artist"}],
+            "contributors": [{"role": "composer", "artist": {"id": "10", "name": "C"}}],
+            "genres": [{"name": "Rock"}],
+        }
+        album = {"id": "7", "name": "Album", "coverArt": "al-7_abc", "song": [song]}
+        return self._envelope(
+            status="ok",
+            version="1.16.1",
+            type="navidrome",
+            song=song,
+            album=album,
+            albumList2={"album": [album]},
+            searchResult3={"song": [song], "album": [album]},
+            playlists={"playlist": [{"id": "5", "name": "P", "coverArt": "pl-5"}]},
+            playlist={"id": "5", "name": "P", "entry": [song]},
+            musicFolders={"musicFolder": [{"id": 1, "name": "Music"}]},
+            similarSongs2={"song": [song]},
+            user={"username": "bob", "adminRole": True},
+        )
+
+    @staticmethod
+    def _envelope(**body):
+        return JSONResponse({"subsonic-response": body})
+
+
+def _ids_in(answer, keys=("id", "parent", "albumId", "artistId", "coverArt")):
+    if isinstance(answer, list):
+        for item in answer:
+            yield from _ids_in(item, keys)
+    elif isinstance(answer, dict):
+        for name, value in answer.items():
+            if name in keys:
+                yield value
+            else:
+                yield from _ids_in(value, keys)
+
+
+@pytest.fixture
+def main_server():
+    server = FakeNavidrome("main", "maintoken")
+    yield server
+    server.served.stop(wait=False)
+
+
+@pytest.fixture
+def other_server():
+    server = FakeNavidrome("other", "linkedtoken")
+    yield server
+    server.served.stop(wait=False)
+
+
+@pytest.fixture
+def beacon(monkeypatch):
+    """The routes these tests are about, on a real port: the gate is only
+    reached over the network."""
+    from core.session import SessionRegistry
+    from main import _login_failed
+    from routes import coverart, proxy
+    from routes import linked_servers as linked_routes
+    from routes import media_gate as gate_routes
+
+    for name in ("SERVER_LOCK", "LINKED_SERVER_URLS"):
+        monkeypatch.delenv(name, raising=False)
+    for kind, ping in _PINGS.items():
+        monkeypatch.setattr(kind, "ping", ping)
+    for module in (linked_bridge, proxy, jellyfin_bridge, plex_bridge):
+        monkeypatch.setattr(module, "_client", None)
+    coverart._reset_cache()
+    assert isinstance(registry, SessionRegistry)
+    app = FastAPI()
+    app.add_exception_handler(LoginFailed, _login_failed)
+    for module in (linked_routes, coverart, gate_routes, proxy):
+        app.include_router(module.router)
+    served = Served(app)
+    monkeypatch.setattr(media_gate, "_PORT", served.port)
+    yield served
+    served.stop()
+
+
+@pytest.fixture
+def session(main_server):
+    state = SessionState("test-session")
+    state.media = SubsonicClient(main_server.url, credential=MAIN_LOGIN)
+    state.authenticated = True
+    state.account_server_type = "subsonic"
+    state.account_server_url = main_server.url
+    state.account_username = "alice"
+    registry._sessions["test-session"] = state
+    yield state
+    registry._sessions.pop("test-session", None)
+
+
+@pytest.fixture
+def browser(beacon, session):
+    headers = {"X-Connect-Token": auth.TOKEN, "X-Connect-Session": "test-session"}
+    with httpx.Client(base_url=beacon.url, headers=headers, timeout=20) as client:
+        yield client
+
+
+def _link(browser, url, **changes):
+    body = {"server_type": "subsonic", "url": url, "credential": LINKED_LOGIN, "username": "bob"}
+    return browser.post("/linked-servers", json={**body, **changes})
+
+
+@pytest.fixture
+def key(browser, other_server, main_server):
+    answer = _link(browser, other_server.url, name="Other")
+    assert answer.status_code == 200, answer.text
+    main_server.requests.clear()
+    other_server.requests.clear()
+    return answer.json()["key"]
+
+
+def _rest(browser, endpoint, method="GET", data=None, **params):
+    login = dict(part.split("=") for part in MAIN_LOGIN.split("&"))
+    extra = {"f": "json", "p": "mainpassword", "apiKey": "mainapikey"}
+    return browser.request(
+        method, f"/rest/{endpoint}.view", params={**login, **extra, **params}, data=data
+    )
+
+
+# ── ids ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("own_id", ["42", "al-7_abc", "a:b:c", "0f-9", "*"])
+def test_an_id_survives_the_way_out_and_back(own_id):
+    assert server_ids.split(server_ids.join("k3f9", own_id)) == ("k3f9", own_id)
+
+
+@pytest.mark.parametrize("item_id", ["42", "ext:42", "srv:", "srv:k3f9:", "srv::42", "", None])
+def test_everything_else_is_the_main_servers(item_id):
+    assert server_ids.split(item_id) == ("", item_id)
+
+
+# ── every endpoint ───────────────────────────────────────────────────────────
+
+_CALLS = {
+    "createPlaylist": {"name": "New", "songId": ["42", "43"]},
+    "deletePlaylist": {"id": "5"},
+    "getAlbum": {"id": "7"},
+    "getAlbumList2": {"type": "newest", "musicFolderId": ["1", "2"]},
+    "getArtist": {"id": "9"},
+    "getArtists": {"musicFolderId": "1"},
+    "getLyricsBySongId": {"id": "42"},
+    "getMusicFolders": {},
+    "getPlaylist": {"id": "5"},
+    "getPlaylists": {},
+    "getScanStatus": {},
+    "getSimilarSongs2": {"id": "42", "count": "5"},
+    "getSong": {"id": "42"},
+    "getStarred2": {"musicFolderId": "1"},
+    "ping": {},
+    "scrobble": {"id": "42", "submission": "true"},
+    "search3": {"query": "x", "musicFolderId": "1"},
+    "setRating": {"id": "42", "rating": "5"},
+    "star": {"albumId": "7"},
+    "startScan": {"target": "1:"},
+    "unstar": {"artistId": "9"},
+    "updatePlaylist": {"playlistId": "5", "songIdToAdd": ["42", "43"]},
+}
+
+
+def test_every_endpoint_the_app_calls_is_decided_on():
+    """A new one has to go into ENDPOINTS or MAIN_ONLY."""
+    source = Path(__file__).parents[2] / "src/renderer/src/services/subsonic/client.ts"
+    called = set(re.findall(r"(\w+)\.view\b", source.read_text(encoding="utf-8")))
+    assert called - linked_bridge.ENDPOINTS - linked_bridge.MAIN_ONLY == set()
+    assert not linked_bridge.ENDPOINTS & linked_bridge.MAIN_ONLY
+    assert set(_CALLS) == linked_bridge.ENDPOINTS - {"stream", "getCoverArt"}
+
+
+def _prefixed(key, params):
+    def one(value):
+        return server_ids.join(key, value)
+
+    return {
+        name: ([one(v) for v in value] if isinstance(value, list) else one(value))
+        if name in linked_bridge.ID_PARAMS
+        else value
+        for name, value in params.items()
+    }
+
+
+@pytest.mark.parametrize("endpoint", sorted(_CALLS))
+def test_a_call_reaches_only_its_server_and_comes_back_with_prefixes(
+    browser, key, main_server, other_server, endpoint
+):
+    sent = _CALLS[endpoint]
+    answer = _rest(browser, endpoint, server=key, **_prefixed(key, sent))
+    assert answer.json()["subsonic-response"]["status"] == "ok"
+    ids = list(_ids_in(answer.json()))
+    assert ids and all(server_ids.server_of(i) == key for i in ids)
+
+    assert main_server.requests == []
+    (arrived,) = other_server.asked(endpoint)
+    wanted = [(k, v) for k, vs in sent.items() for v in (vs if isinstance(vs, list) else [vs])]
+    assert sorted(p for p in arrived if p[0] not in "utsvcf") == sorted(wanted)
+
+
+@pytest.mark.parametrize("endpoint", [*sorted(_CALLS), "stream", "getCoverArt"])
+def test_nothing_of_the_main_login_reaches_a_linked_server(browser, key, other_server, endpoint):
+    browser.cookies.set("nd-player-alice", "cookie-of-alice")
+    sent = _CALLS.get(endpoint, {"id": "42"})
+    _rest(browser, endpoint, server=key, **_prefixed(key, sent))
+    assert other_server.requests
+    seen = repr(other_server.requests)
+    assert "linkedtoken" in seen
+    assert auth.TOKEN not in seen
+    for secret in MAIN_SECRETS:
+        assert secret not in seen
+
+
+@pytest.mark.parametrize(
+    ("bridge", "client"),
+    [
+        (jellyfin_bridge, JellyfinClient("http://jf", token="t", user_id="u")),
+        (plex_bridge, PlexClient("http://px", token="t")),
+    ],
+)
+async def test_the_bridges_get_their_own_ids_too(monkeypatch, bridge, client):
+    async def answer(endpoint, params, media):
+        assert media is client
+        assert endpoint == "updatePlaylist.view"
+        assert params.getlist("songIdToAdd") == ["1", "2"]
+        assert params["playlistId"] == "5"
+        return {"playlist": {"id": 5, "entry": [{"id": "1", "coverArt": ""}]}}
+
+    monkeypatch.setattr(bridge, "call", answer)
+    main = SubsonicClient("http://main")
+    main.linked = {"k3f9": client}
+    result = await subsonic_call(
+        main,
+        "updatePlaylist.view",
+        playlistId="srv:k3f9:5",
+        songIdToAdd=["srv:k3f9:1", "srv:k3f9:2"],
+    )
+    assert result == {
+        "playlist": {"id": "srv:k3f9:5", "entry": [{"id": "srv:k3f9:1", "coverArt": ""}]}
+    }
+
+
+@pytest.mark.parametrize("endpoint", sorted(linked_bridge.MAIN_ONLY))
+def test_what_is_the_main_servers_alone_is_not_asked_elsewhere(
+    browser, key, main_server, other_server, endpoint
+):
+    answer = _rest(browser, endpoint, id=f"srv:{key}:42", server=key)
+    assert answer.json()["subsonic-response"]["status"] == "failed"
+    assert main_server.requests == other_server.requests == []
+
+
+# ── two servers, the same ids ────────────────────────────────────────────────
+
+
+def test_the_same_id_on_two_servers_is_two_songs(browser, key):
+    for item_id, name in (("42", "main"), (f"srv:{key}:42", "other")):
+        song = _rest(browser, "getSong", id=item_id).json()["subsonic-response"]["song"]
+        assert song["title"] == f"Song on {name}"
+        assert song["id"] == item_id
+        assert _rest(browser, "stream", id=item_id).content == f"{name}:42".encode()
+        assert _rest(browser, "getCoverArt", id=item_id).content == f"{name}:42".encode()
+
+
+def test_covers_fetched_together_keep_their_servers_apart(browser, key):
+    ids = ["al-7_abc", f"srv:{key}:al-7_abc"]
+    results = browser.post("/cover-art/batch", json={"ids": ids}).json()["results"]
+    assert set(results) == set(ids)
+    assert results[ids[0]] != results[ids[1]]
+
+
+def test_a_cover_of_a_server_no_longer_linked_is_not_remembered_as_missing(browser, session):
+    answer = browser.post("/cover-art/batch", json={"ids": ["srv:gone0:1"]})
+    assert answer.json()["results"] == {}
+
+
+def test_connects_own_lookups_go_by_the_id(browser, key, session):
+    media = session.media
+    track = media.get_track(f"srv:{key}:42")
+    assert track.id == f"srv:{key}:42"
+    assert track.title == "Song on other"
+    assert track.cover_art_id == f"srv:{key}:al-7_abc"
+    assert media.get_track("42").title == "Song on main"
+    assert [t.id for t in media.get_similar_songs2(f"srv:{key}:42")] == [f"srv:{key}:42"]
+    assert httpx.get(media.get_stream_url(f"srv:{key}:42")).content == b"other:42"
+
+
+def test_the_browser_never_gets_an_address_with_a_linked_login(browser, key, session):
+    assert session.media.get_cover_art_url(f"srv:{key}:1") is None
+    inside = session.media.get_cover_art_url(f"srv:{key}:1", internal=True)
+    for_speaker = media_gate.cover_for_device(inside, "192.0.2.9")
+    assert "linkedtoken" not in for_speaker
+
+
+def test_an_unknown_server_is_never_the_main_one(session, browser, main_server):
+    with pytest.raises(UnknownServer):
+        session.media.get_track("srv:gone0:42")
+    answer = _rest(browser, "getSong", id="srv:gone0:42").json()["subsonic-response"]
+    assert answer["status"] == "failed"
+    assert _rest(browser, "stream", id="srv:gone0:42").status_code == 404
+    assert main_server.requests == []
+
+
+# ── mixed requests ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "params"),
+    [
+        ("createPlaylist", {"name": "Mixed", "songId": ["42", "srv:{key}:42"]}),
+        ("updatePlaylist", {"playlistId": "5", "songIdToAdd": "srv:{key}:42"}),
+        ("updatePlaylist", {"playlistId": "srv:{key}:5", "songIdToAdd": "42"}),
+        ("savePlayQueue", {"id": ["42", "srv:{key}:42"], "current": "42"}),
+    ],
+)
+def test_a_mixed_request_is_refused_as_a_whole(
+    browser, key, main_server, other_server, endpoint, params
+):
+    params = {
+        k: [i.format(key=key) for i in v] if isinstance(v, list) else v.format(key=key)
+        for k, v in params.items()
+    }
+    for answer in (
+        _rest(browser, endpoint, **params),
+        _rest(browser, endpoint, method="POST", data=params),
+    ):
+        assert answer.json()["subsonic-response"]["status"] == "failed"
+    assert main_server.requests == other_server.requests == []
+
+
+def test_a_queue_of_the_main_server_is_still_saved_as_a_form(browser, main_server):
+    _rest(browser, "savePlayQueue", method="POST", data={"id": ["1", "2"], "current": "1"})
+    assert b"id=1&id=2" in main_server.requests[-1][3]
+
+
+def test_the_server_parameter_is_beacons_own(browser, main_server):
+    _rest(browser, "getPlaylists", server="")
+    assert "server" not in dict(main_server.asked("getPlaylists")[0])
+
+
+# ── a linked server in trouble ───────────────────────────────────────────────
+
+
+def _state(browser):
+    return browser.get("/linked-servers").json()["servers"][0]["state"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda path: Response(status_code=401),
+        lambda path: FakeNavidrome._envelope(status="failed", error={"code": 40, "message": "x"}),
+    ],
+)
+def test_an_expired_login_never_looks_like_beacons_own(browser, key, other_server, answer):
+    other_server.answer = answer
+    for endpoint in ("getSong", "stream", "getCoverArt"):
+        assert _rest(browser, endpoint, id=f"srv:{key}:42").status_code not in (401, 403)
+    _rest(browser, "getSong", id=f"srv:{key}:42")
+    assert _state(browser) == "sign_in"
+
+
+def test_a_server_that_comes_back_is_fine_again(browser, key, other_server):
+    other_server.answer = lambda path: Response(status_code=500)
+    assert _rest(browser, "getPlaylists", server=key).status_code == 502
+    assert _state(browser) == "unreachable"
+    other_server.answer = None
+    assert _rest(browser, "getPlaylists", server=key).status_code == 200
+    assert _state(browser) == "ok"
+
+
+def test_a_dead_server_is_left_alone_for_a_while(browser, key, other_server, monkeypatch):
+    tried = []
+    send = media_gate.Gate._send
+
+    async def counted(self, *args, **kwargs):
+        tried.append(args)
+        return await send(self, *args, **kwargs)
+
+    monkeypatch.setattr(media_gate.Gate, "_send", counted)
+    other_server.served.stop()
+    for _ in range(6):
+        assert _rest(browser, "getSong", id=f"srv:{key}:42").status_code == 502
+    assert len(tried) == 3
+    assert _rest(browser, "getSong", id="42").status_code == 200
+
+
+def test_no_login_follows_a_redirect_to_another_address(browser, key, main_server, other_server):
+    other_server.answer = lambda path: RedirectResponse(f"{main_server.url}/elsewhere")
+    _rest(browser, "getSong", id=f"srv:{key}:42")
+    _rest(browser, "stream", id=f"srv:{key}:42")
+    assert main_server.requests == []
+
+
+def test_a_linked_server_cannot_serve_a_page_from_beacons_address(browser, key, other_server):
+    other_server.answer = lambda path: Response("<script>", media_type="text/html")
+    answer = _rest(browser, "getCoverArt", id=f"srv:{key}:42")
+    assert answer.status_code >= 400
+    assert b"script" not in answer.content
+
+
+# ── linking ──────────────────────────────────────────────────────────────────
+
+
+def test_a_linked_login_is_stored_for_its_owner_alone_and_never_sent_back(browser, key):
+    assert stat.S_IMODE(os.stat(linked_servers._PATH).st_mode) == 0o600
+    answer = browser.get("/linked-servers")
+    assert "linkedtoken" not in answer.text
+    (server,) = answer.json()["servers"]
+    assert (server["name"], server["username"], server["is_admin"]) == ("Other", "bob", True)
+
+
+def test_being_admin_there_is_not_being_admin_here(key, session):
+    assert session.account_is_admin is False
+
+
+def test_another_account_sees_nothing_of_it(browser, key, session):
+    session.account_username = "carol"
+    linked_servers.attach(session.media, linked_servers.account_of(session))
+    assert browser.get("/linked-servers").json()["servers"] == []
+
+
+def test_the_main_server_cannot_be_linked(browser, main_server):
+    answer = _link(browser, main_server.url, credential=MAIN_LOGIN)
+    assert (answer.status_code, answer.json()["reason"]) == (409, "main_server")
+
+
+def test_the_same_server_is_linked_once(browser, key, other_server):
+    assert _link(browser, other_server.url + "/").json()["reason"] == "already_linked"
+
+
+def test_a_wrong_password_does_not_sign_out_of_beacon(browser, other_server):
+    answer = _link(browser, other_server.url, credential=MAIN_LOGIN)
+    assert (answer.status_code, answer.json()["reason"]) == (400, "rejected")
+
+
+def test_signing_in_again_keeps_key_and_name(browser, key, other_server):
+    moved = FakeNavidrome("moved", "linkedtoken")
+    try:
+        answer = _link(browser, moved.url, replaces=key).json()
+        assert answer["key"] == key
+        (server,) = answer["servers"]
+        assert (server["name"], server["url"]) == ("Other", moved.url)
+        assert _rest(browser, "stream", id=f"srv:{key}:42").content == b"moved:42"
+    finally:
+        moved.served.stop()
+
+
+def test_removing_and_linking_anew_gives_the_same_key(browser, key, other_server):
+    assert browser.delete(f"/linked-servers/{key}").json()["servers"] == []
+    assert _rest(browser, "stream", id=f"srv:{key}:42").status_code == 404
+    assert _link(browser, other_server.url).json()["key"] == key
+
+
+def test_renaming(browser, key):
+    answer = browser.patch(f"/linked-servers/{key}", json={"name": " Attic "}).json()
+    assert answer["servers"][0]["name"] == "Attic"
+    assert browser.patch("/linked-servers/gone", json={"name": "x"}).status_code == 409
+
+
+def test_an_account_without_a_confirmed_name_links_nothing(browser, session, other_server):
+    session.account_username = ""
+    assert _link(browser, other_server.url).json()["reason"] == "account_unconfirmed"
+
+
+def test_a_locked_installation_links_only_what_the_operator_names(
+    browser, other_server, monkeypatch
+):
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    assert browser.get("/linked-servers").json()["allowed"] is False
+    assert _link(browser, other_server.url).json()["reason"] == "not_allowed"
+    assert other_server.requests == []
+    monkeypatch.setenv("LINKED_SERVER_URLS", f"https://x.example, {other_server.url}/")
+    assert _link(browser, other_server.url).status_code == 200
+    assert _link(browser, "http://127.0.0.1:1").json()["reason"] == "not_allowed"
+
+
+def test_what_the_operator_no_longer_allows_is_not_attached(key, session, monkeypatch):
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    linked_servers.attach(session.media, linked_servers.account_of(session))
+    assert session.media.linked == {}
+
+
+def test_a_damaged_file_is_not_started_over(browser, key, other_server):
+    Path(linked_servers._PATH).write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError):
+        linked_servers._change(("subsonic", "http://x", "a"), lambda servers: servers)
+    assert Path(linked_servers._PATH).read_text(encoding="utf-8") == "{broken"
+
+
+async def test_the_operators_internal_address_is_not_for_linked_servers(monkeypatch):
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside")
+    server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
+    client = linked_servers.build(server)
+    assert media_gate.source_address(client) == "https://b.example"
+
+
+async def test_a_dead_linked_server_does_not_hold_up_a_login(client, monkeypatch):
+    server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
+    account = ("subsonic", "http://nd", "alice")
+    linked_servers._change(account, lambda servers: [server])
+    monkeypatch.setattr(
+        SubsonicClient, "get_user", lambda self, name: {"username": "alice", "adminRole": False}
+    )
+    answer = client.post(
+        "/config", json={"credential": MAIN_LOGIN, "url": "http://nd", "username": "alice"}
+    )
+    assert answer.status_code == 200
+    assert registry.get("default").media.linked["k3f9"].link.name == "B"
+
+
+@pytest.mark.parametrize("server_type", ["jellyfin", "plex"])
+async def test_jellyfin_and_plex_are_known_by_their_own_id(monkeypatch, session, server_type):
+    """Whichever address they are reached at."""
+
+    async def identity(media):
+        return "server-1"
+
+    async def account(client, username):
+        raise LookupError
+
+    monkeypatch.setattr(linked_servers, "_identity", identity)
+    monkeypatch.setattr(linked_servers, "_settled", lambda kind, url: url)
+    monkeypatch.setattr(linked_servers, "resolve_account", account)
+    first = await linked_servers.link(
+        session, LinkedServer("", "", server_type, "http://a.example", "token")
+    )
+    with pytest.raises(LinkRefused, match="already_linked"):
+        await linked_servers.link(
+            session, LinkedServer("", "", server_type, "http://b.example", "token")
+        )
+    again = await linked_servers.link(
+        session, LinkedServer("", "", server_type, "http://b.example", "token"), first.key
+    )
+    assert again.key == first.key
+
+    main = JellyfinClient if server_type == "jellyfin" else PlexClient
+    session.media = main("http://c.example", token="t")
+    with pytest.raises(LinkRefused, match="main_server"):
+        await linked_servers.link(
+            session, LinkedServer("", "", server_type, "http://d.example", "token")
+        )
+
+
+# ── party guests ─────────────────────────────────────────────────────────────
+
+
+def test_guests_do_not_get_a_linked_server_by_default(browser, key, session, other_server):
+    media = session.media
+
+    async def look():
+        found = await party_library.search_songs(media, "x", 0, 10, [])
+        album = await party_library.get_album(media, f"srv:{key}:7", [])
+        return found, album, await party_library.song_allowed(media, f"srv:{key}:42", [])
+
+    found, album, allowed = asyncio.run(look())
+    assert [s["id"] for s in found["items"]] == ["42"]
+    assert album["album"] is None
+    assert allowed is False
+    assert other_server.requests == []
+
+
+def test_guests_get_the_linked_library_the_host_ticked(browser, key, session):
+    media = session.media
+    folders = ["1", f"srv:{key}:1"]
+
+    async def look():
+        found = await party_library.search_songs(media, "x", 0, 10, folders)
+        second = await party_library.search_songs(media, "x", 1, 10, folders)
+        allowed = await party_library.song_allowed(media, f"srv:{key}:42", folders)
+        only_linked = await party_library.song_allowed(media, "42", [f"srv:{key}:1"])
+        return found, second, allowed, only_linked
+
+    # One loop for all of it, as the pooled clients are used in the app.
+    found, second, allowed, only_linked = asyncio.run(look())
+    assert [s["id"] for s in found["items"]] == ["42", f"srv:{key}:42"]
+    assert [s["id"] for s in second["items"]] == [f"srv:{key}:42"]
+    assert allowed is True
+    assert only_linked is False
+
+
+def test_guests_get_a_main_server_that_lists_no_libraries(browser, key, session, main_server):
+    media = session.media
+    folders = ["*", f"srv:{key}:*"]
+
+    async def look():
+        found = await party_library.search_songs(media, "x", 0, 10, folders)
+        main = await party_library.song_allowed(media, "42", folders)
+        only_main = await party_library.song_allowed(media, f"srv:{key}:42", ["*"])
+        return found, main, only_main
+
+    found, main, only_main = asyncio.run(look())
+    assert [s["id"] for s in found["items"]] == ["42", f"srv:{key}:42"]
+    assert main is True
+    assert only_main is False
+    assert not [r for r in main_server.requests if "musicFolderId" in str(r)]
+
+
+def test_the_windows_answer_is_filtered_as_well():
+    from routes.party import _only_released
+
+    answer = {"items": [{"id": "1"}, {"id": "srv:k3f9:1"}], "total": 2}
+    assert _only_released(answer, [])["items"] == [{"id": "1"}]
+    assert len(_only_released(answer, ["1", "srv:k3f9:1"])["items"]) == 2
+    album = {"album": {"id": "srv:k3f9:7"}, "songs": [{"id": "srv:k3f9:1"}]}
+    assert _only_released(album, []) == {"album": None, "songs": []}
+
+
+# ── AudioMuse ────────────────────────────────────────────────────────────────
+
+
+async def test_audiomuse_is_asked_about_the_seeds_server(monkeypatch):
+    main, other = SubsonicClient("http://main"), SubsonicClient("http://other")
+    main.linked = {"k3f9": other}
+    asked = {}
+
+    async def server_for(media):
+        assert media is other
+        return {"id": "s2"}
+
+    async def request(method, path, **kwargs):
+        asked.update(kwargs["json"])
+        return {"results": [{"item_id": "5"}, {"item_id": "6"}]}
+
+    async def get_song(media, song_id):
+        assert media is other
+        return {"id": song_id, "title": song_id}
+
+    monkeypatch.setattr(audiomuse, "server_for", server_for)
+    monkeypatch.setattr(audiomuse, "_request", request)
+    monkeypatch.setattr(audiomuse, "_get_song", get_song)
+    songs = await audiomuse.mix(
+        main,
+        "blend",
+        [{"id": "srv:k3f9:1", "type": "song"}, {"id": "2", "type": "song"}],
+        [{"id": "3", "type": "song"}],
+        5,
+        ["srv:k3f9:5", "6"],
+    )
+    assert json.dumps(asked["items"]) == json.dumps([{"id": "1", "op": "ADD", "type": "song"}])
+    assert [song["id"] for song in songs] == ["srv:k3f9:6"]
+    with pytest.raises(audiomuse.AudioMuseError):
+        await audiomuse.path(main, "srv:k3f9:1", "2")

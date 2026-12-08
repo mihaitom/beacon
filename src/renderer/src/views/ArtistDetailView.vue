@@ -12,7 +12,7 @@
         :image-url="artist.imageUrl"
         :logo-url="artistLogo"
         :starred="authStore.capabilities.favorites ? artist.starred : null"
-        :rating="authStore.capabilities.personalRating ? artist.rating : null"
+        :rating="linkedServers.capabilitiesOf(artist.id).personalRating ? artist.rating : null"
         @toggle-star="toggleStar"
         @set-rating="setRating"
       >
@@ -124,8 +124,9 @@
 
 <script lang="ts">
 import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
-import { artistNameKey } from '@/services/artistCredits'
+import { artistStatsKey } from '@/services/library/artistStats'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import DetailHero from '@/components/library/DetailHero.vue'
 import DetailPageBackdrop from '@/components/library/DetailPageBackdrop.vue'
@@ -228,6 +229,9 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    linkedServers() {
+      return useLinkedServersStore()
+    },
     authStore() {
       return useAuthStore()
     },
@@ -242,7 +246,7 @@ export default {
      * claim to have nothing. */
     totalSongCount(): number {
       const counted = this.artist
-        ? this.libraryStore.trackCountByArtistName.get(artistNameKey(this.artist.name))
+        ? this.libraryStore.trackCountByArtistName.get(artistStatsKey(this.artist))
         : undefined
       if (this.libraryStore.allSongsLoaded && counted !== undefined) return counted
       const fromAlbums = this.artist?.albums.reduce((sum, album) => sum + album.songCount, 0) ?? 0
@@ -290,7 +294,8 @@ export default {
     /** Rating only where the server has a 1-5 scale, as in the album list. */
     albumSortKeys(): AlbumSortKey[] {
       return ARTIST_ALBUM_SORT_KEYS.filter(
-        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+        (key) =>
+          key !== 'rating' || this.linkedServers.capabilitiesOf(this.artist?.id).personalRating,
       )
     },
     sortedAlbums(): Album[] {

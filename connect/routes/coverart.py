@@ -63,7 +63,8 @@ from pydantic import BaseModel, Field
 from core import external_source, media_gate
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
-from media import MediaClient, server_type_name
+from media import MediaClient, server_ids, server_type_name
+from media.base import UnknownServer, linked_client
 from media.dispatch import bridge_for
 from routes.proxy import _get_client as _get_subsonic_client
 
@@ -226,13 +227,11 @@ async def cover_art_batch(
     body: CoverArtBatchRequest,
     session: SessionState = Depends(require_authenticated_session),
 ) -> dict:
-    scope = _scope(session.media)
     media = session.media
     size = body.size
 
     async def by_id(cover_id: str) -> tuple[str, _Resolved]:
-        key = (scope, cover_id, size)
-        return cover_id, await _cached(key, lambda: _fetch_cover(media, cover_id, size))
+        return cover_id, await _cover(media, cover_id, size)
 
     async def by_url(url: str) -> tuple[str, _Resolved]:
         key = (_URL_SCOPE, url, 0)
@@ -250,9 +249,7 @@ async def cover_image(media: MediaClient, cover_id: str, size: int = _DEFAULT_SI
     the phone remote and party guests. A redirect to the media server would
     hand them the credentials its cover URLs carry (Subsonic's u/t/s, Plex's
     X-Plex-Token), so the bytes go through here instead, cache included."""
-    value = await _cached(
-        (_scope(media), cover_id, size), lambda: _fetch_cover(media, cover_id, size)
-    )
+    value = await _cover(media, cover_id, size)
     if isinstance(value, _FetchFailed):
         raise HTTPException(status_code=502)
     if value is None:
@@ -264,6 +261,18 @@ async def cover_image(media: MediaClient, cover_id: str, size: int = _DEFAULT_SI
         media_type=content_type,
         headers={"Cache-Control": "private, max-age=86400"},
     )
+
+
+async def _cover(media: MediaClient, cover_id: str, size: int) -> _Resolved:
+    """A cover by its id, from the server the id belongs to and cached under
+    that one: whoever else has the server gets the same picture."""
+    server, own_id = server_ids.split(cover_id)
+    try:
+        source = linked_client(media, server)
+    except UnknownServer:
+        # Not "there is none": the server may be linked again.
+        return _FAILED
+    return await _cached((_scope(source), own_id, size), lambda: _fetch_cover(source, own_id, size))
 
 
 async def _resolve_all(resolve, refs: list[str]) -> dict[str, str | None]:
@@ -421,14 +430,15 @@ async def _fetch_image_url(url: str, media: MediaClient) -> str | None:
     client asked for is worth nothing if the answer is a 302 to somewhere
     else, so every hop goes through the same guard."""
     current = url
+    own = _server_linking_to(url, media)
     for _ in range(_MAX_IMAGE_REDIRECTS + 1):
         if not current.startswith(("http://", "https://")):
             return None
-        if await _points_somewhere_internal(current, media):
+        if await _points_somewhere_internal(current, own):
             logger.warning(f"[cover-art-batch] refusing internal image URL: {current}")
             return None
         try:
-            response = await _image_client.get(media_gate.through_gate(current, media), timeout=10)
+            response = await _image_client.get(media_gate.through_gate(current, own), timeout=10)
         except Exception as e:
             raise _FetchUnavailable(f"{url}: {e}") from e
         if not response.is_redirect:
@@ -439,6 +449,16 @@ async def _fetch_image_url(url: str, media: MediaClient) -> str | None:
         current = media_gate.behind_gate(str(response.url.join(location)))
     logger.warning(f"[cover-art-batch] too many redirects for image URL: {url}")
     return None
+
+
+def _server_linking_to(url: str, media: MediaClient) -> MediaClient:
+    """The linked server that handed out `url`, if it lies on its host."""
+    if not url.startswith(("http://", "https://")):
+        return media
+    for client in getattr(media, "linked", {}).values():
+        if (httpx.URL(url).host or "").lower() in _media_hosts(client):
+            return client
+    return media
 
 
 def _media_hosts(media: MediaClient) -> set[str]:

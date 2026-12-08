@@ -4,6 +4,7 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { useAuthStore } from './auth'
 import { useLibraryFoldersStore } from './libraryFolders'
+import { useLinkedServersStore } from './linkedServers'
 import { SubsonicClient, type PlaylistChanges } from '@/services/subsonic/client'
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import {
@@ -22,6 +23,14 @@ import {
 } from '@/services/artistCredits'
 import { resolveTracks } from '@/services/library/lastfmMatcher'
 import { artistStatsByName, type ArtistStats } from '@/services/library/artistStats'
+import {
+  interleave,
+  mergeAlbumLists,
+  serverPart,
+  withServerPart,
+  type AlbumListType,
+} from '@/services/library/mergeServers'
+import { serverOf } from '@/services/serverIds'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
 import { soundsLikeYouPool } from '@/services/library/soundsLikeYou'
 import {
@@ -138,28 +147,33 @@ function cacheSchema(field: LibraryCacheField): number {
   return CACHE_SCHEMA[field] ?? BASE_CACHE_SCHEMA
 }
 
-function cacheTtl(field: LibraryCacheField): number {
+function cacheTtl(field: LibraryCacheField, server: string): number {
   const perField = FIELD_TTL_MS[field]
   if (perField !== undefined) return perField
-  return useAuthStore().serverType === 'jellyfin' ? JELLYFIN_CACHE_TTL_MS : CACHE_TTL_MS
+  return useLinkedServersStore().typeOf(server) === 'jellyfin'
+    ? JELLYFIN_CACHE_TTL_MS
+    : CACHE_TTL_MS
 }
 
 /** Per-account record key — song and album ids are only unique within one
- * media server, same reasoning as every other account-scoped store. */
-function fieldKey(field: LibraryCacheField): string {
+ * media server, same reasoning as every other account-scoped store. Each
+ * linked server (`server`) has records of its own. */
+function fieldKey(field: LibraryCacheField, server = ''): string {
   const account = getAccountKey()
-  return account ? `${account}::${field}` : field
+  const name = server ? `${server}::${field}` : field
+  return account ? `${account}::${name}` : name
 }
 
-function isFresh(field: LibraryCacheField, fetchedAt: number): boolean {
-  return Date.now() - fetchedAt < cacheTtl(field)
+function isFresh(field: LibraryCacheField, fetchedAt: number, server = ''): boolean {
+  return Date.now() - fetchedAt < cacheTtl(field, server)
 }
 
 async function readCacheField<K extends LibraryCacheField>(
   field: K,
+  server = '',
 ): Promise<StoredLibraryField<LibraryCacheTypes[K]> | null> {
   await migrateLegacyCache()
-  const record = await readLibraryField<LibraryCacheTypes[K]>(fieldKey(field))
+  const record = await readLibraryField<LibraryCacheTypes[K]>(fieldKey(field, server))
   // Written by an older Beacon, before the items carried the fields this
   // version reads — see CACHE_SCHEMA. Treated as no cache at all, so the
   // caller refetches it.
@@ -173,9 +187,10 @@ async function readCacheField<K extends LibraryCacheField>(
 function saveLibraryCacheField<K extends LibraryCacheField>(
   field: K,
   value: LibraryCacheTypes[K][],
+  server = '',
 ): Promise<void> {
   const raw = toRaw(value).map((item) => toRaw(item))
-  return writeLibraryField(fieldKey(field), raw, Date.now(), cacheSchema(field))
+  return writeLibraryField(fieldKey(field, server), raw, Date.now(), cacheSchema(field))
 }
 
 /** Moves an existing localStorage blob into the store, once per account per
@@ -223,10 +238,15 @@ async function runLegacyMigration(): Promise<void> {
   }
 }
 
+function clearServerCache(server: string): Promise<void> {
+  return clearLibraryFields(CACHE_FIELDS.map((field) => fieldKey(field, server)))
+}
+
 /** Called from authStore.logout() — a different account's library shouldn't
  * leak into whoever logs in next, same reasoning as clearPersistedPlayback(). */
 export function clearLibraryCache(): Promise<void> {
-  const cleared = clearLibraryFields(CACHE_FIELDS.map(fieldKey))
+  const servers = useLinkedServersStore().keys
+  const cleared = Promise.all(servers.map(clearServerCache)).then(() => {})
   try {
     localStorage.removeItem(accountScopedKey(LEGACY_CACHE_KEY))
   } catch {
@@ -243,8 +263,8 @@ export function clearLibraryCache(): Promise<void> {
  * what 200 was picked to avoid — knowingly given up here rather than
  * branching on the server version, since 12 is where this is measured and
  * 10.x is on its way out. */
-function songPageSize(): number {
-  return useAuthStore().serverType === 'jellyfin' ? 1000 : 3000
+function songPageSize(server = ''): number {
+  return useLinkedServersStore().typeOf(server) === 'jellyfin' ? 1000 : 3000
 }
 
 /** Smaller pages for Jellyfin mean a faster first paint. Deliberately not
@@ -252,8 +272,8 @@ function songPageSize(): number {
  * ALBUM_PAGE_CONCURRENCY at a time rather than one after another, so the
  * per-request overhead a bigger page would save is already overlapped away
  * here. */
-function albumPageSize(): number {
-  return useAuthStore().serverType === 'jellyfin' ? 200 : 500
+function albumPageSize(server = ''): number {
+  return useLinkedServersStore().typeOf(server) === 'jellyfin' ? 200 : 500
 }
 
 /** Fetches every page of the flat song catalog (search3 with an empty
@@ -391,7 +411,7 @@ function foldersChangedSinceLastStart(ids: string[]): boolean {
 /** One library's albums and artists, for the membership map. */
 async function fetchMembership(client: SubsonicClient, folder: string): Promise<FolderMembership> {
   const [albums, artists] = await Promise.all([
-    fetchAlbumPages(client, albumPageSize(), undefined, [folder]),
+    fetchAlbumPages(client, albumPageSize(serverOf(folder)), undefined, [folder]),
     client.getArtists([folder]),
   ])
   return {
@@ -401,26 +421,75 @@ async function fetchMembership(client: SubsonicClient, folder: string): Promise<
   }
 }
 
+type Coverage = Map<string, 'all' | Set<string>>
+
 /** A filter over ids for the active selection, or null when nothing is
  * filtered. An id no library claims passes: the map is fetched separately
  * from the catalogue and can be older than it, and an album scanned in
- * since is better shown than missing until the next refresh. */
+ * since is better shown than missing until the next refresh. A server none
+ * of whose libraries is selected needs no map: its ids say where they are. */
 function scopeFilter(
   membership: FolderMembership[],
-  active: string[],
   ids: (entry: FolderMembership) => string[],
 ): ((id: string) => boolean) | null {
-  if (!active.length || !membership.length) return null
-  const wanted = new Set(active)
+  const folders = useLibraryFoldersStore()
+  if (!folders.active.length) return null
+  const covered = folders.coverage(folders.active)
+  const hidden = folders.groups.some((group) => !covered.has(group.server))
+  if (!hidden && !isMapped(membership, covered)) return null
   const inSelection = new Set<string>()
   const claimed = new Set<string>()
   for (const entry of membership) {
+    const chosen = covered.get(serverOf(entry.id))
+    if (!(chosen instanceof Set)) continue
     for (const id of ids(entry)) {
       claimed.add(id)
-      if (wanted.has(entry.id)) inSelection.add(id)
+      if (chosen.has(entry.id)) inSelection.add(id)
     }
   }
-  return (id) => inSelection.has(id) || !claimed.has(id)
+  return (id) => covered.has(serverOf(id)) && (inSelection.has(id) || !claimed.has(id))
+}
+
+/** Whether it is known what the libraries of each partly selected server
+ * hold. */
+function isMapped(membership: FolderMembership[], covered: Coverage): boolean {
+  return [...covered].every(
+    ([server, chosen]) =>
+      chosen === 'all' || membership.some((entry) => serverOf(entry.id) === server),
+  )
+}
+
+// Home waits for every server's answer. One that is switched off must not
+// hold up the others' for as long as it takes to give up on it.
+const LINKED_PATIENCE_MS = 4000
+
+/** A linked server's answer, or `fallback` if it fails or takes too long. */
+async function answerOr<T>(answer: Promise<T>, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const patience = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), LINKED_PATIENCE_MS)
+  })
+  try {
+    return await Promise.race([answer, patience])
+  } catch (error) {
+    console.warn('[library] A linked server did not answer:', error)
+    return fallback
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** The lists that exist once per server. Which of them have been asked for
+ * at all, so that a server linked later brings the same ones. */
+const wantedFields = new Set<LibraryCacheField>()
+/** A linked server's lists on their way, and those that have arrived (by
+ * fieldKey()). A failed one is neither, and tried again on the next visit. */
+const linkedLoads = new Map<string, { shown: Promise<void>; done: Promise<void> }>()
+const linkedLoaded = new Set<string>()
+
+/** Whether the main server's part of a list is there; it always comes first. */
+function hasMain(list: readonly { id: string }[]): boolean {
+  return list.length > 0 && !serverOf(list[0]!.id)
 }
 
 /** Shows a cached value instantly (if there is one) while `fetcher` refreshes
@@ -467,6 +536,8 @@ interface LibraryState {
   allSongs: Song[]
   allSongsLoaded: boolean
   folderMembership: FolderMembership[]
+  /** Ticks when a linked server's songs, albums or artists have arrived. */
+  linkedArrivals: number
   // Non-null only while refreshLibrary()'s manual "rescan" is actively
   // paging through the song catalog — drives SettingsView's progress bar.
   // `total` stays null on a real Subsonic/Navidrome server (no such
@@ -483,6 +554,8 @@ interface LibraryState {
   /** The one library this app asked to scan, null for all of them or for
    * a scan it did not start. */
   scanFolder: string | null
+  /** The server the scan runs on, '' for the main one. */
+  scanServer: string
   scanCount: number | null
   scanPercent: number | null
   /** Ticks when a scan has finished and when a play has reached the
@@ -544,6 +617,13 @@ function announce(message: string): void {
   })
 }
 
+/** A playlist as "Add to playlist" lists it. `note` says why it cannot take
+ * the songs in question, null when it can. */
+export interface PlaylistChoice {
+  playlist: Playlist
+  note: string | null
+}
+
 /** The highest personal rating, five stars. */
 const TOP_RATING = 5
 
@@ -557,6 +637,8 @@ export const useLibraryStore = defineStore('library', {
     songScanProgress: null,
     scanning: false,
     scanFolder: null,
+    scanServer: '',
+    linkedArrivals: 0,
     scanCount: null,
     scanPercent: null,
     scansFinished: 0,
@@ -573,29 +655,23 @@ export const useLibraryStore = defineStore('library', {
   }),
 
   getters: {
-    /** Whether an album is in the selected libraries; null when all are
-     * shown. */
     /** Changes whenever what the scoped getters let through changes: another
      * choice of libraries, or the membership map arriving for the current
      * one - until then they let everything through, so whatever was drawn
      * from them in the first seconds after a start has to be drawn again. */
     scopeKey(): string {
-      const active = useLibraryFoldersStore().active.join(',')
-      return this.albumInScope ? active : `${active}?`
+      const folders = useLibraryFoldersStore()
+      const mapped = isMapped(this.folderMembership, folders.coverage(folders.active))
+      const key = folders.active.join(',') + (this.albumInScope && mapped ? '' : '?')
+      return this.linkedArrivals ? `${key}#${this.linkedArrivals}` : key
     },
+    /** Whether an album is in the selected libraries; null when all are
+     * shown. */
     albumInScope(state): ((albumId: string) => boolean) | null {
-      return scopeFilter(
-        state.folderMembership,
-        useLibraryFoldersStore().active,
-        (entry) => entry.albumIds,
-      )
+      return scopeFilter(state.folderMembership, (entry) => entry.albumIds)
     },
     artistInScope(state): ((artistId: string) => boolean) | null {
-      return scopeFilter(
-        state.folderMembership,
-        useLibraryFoldersStore().active,
-        (entry) => entry.artistIds,
-      )
+      return scopeFilter(state.folderMembership, (entry) => entry.artistIds)
     },
     /** The catalogue as browsing shows it: only the selected libraries. */
     visibleSongs(state): Song[] {
@@ -612,16 +688,24 @@ export const useLibraryStore = defineStore('library', {
     },
     /** For party guests: only albums in the given libraries, and strictly -
      * an album no library claims is not let through, nor is anything while
-     * the map is missing. Null with every library open. */
+     * the map is missing. None given is all of the main server's and never a
+     * linked one's: linking a private server must not open it to everybody
+     * with the invite. Null with nothing to keep out. */
     albumInFolders(state): (folders: string[]) => ((albumId: string) => boolean) | null {
-      return (folders) => {
-        if (!folders.length) return null
-        const wanted = new Set(folders)
+      return (ids) => {
+        const folders = useLibraryFoldersStore()
+        if (!ids.length) {
+          return folders.groups.length > 1 ? (albumId) => !serverOf(albumId) : null
+        }
+        const covered: Coverage = folders.coverage(ids)
         const allowed = new Set<string>()
         for (const entry of state.folderMembership) {
-          if (wanted.has(entry.id)) for (const id of entry.albumIds) allowed.add(id)
+          if (ids.includes(entry.id)) for (const id of entry.albumIds) allowed.add(id)
         }
-        return (albumId) => allowed.has(albumId)
+        // With one server "all of it" still goes by the map, as ever.
+        const whole = (albumId: string) =>
+          folders.groups.length > 1 && covered.get(serverOf(albumId)) === 'all'
+        return (albumId) => whole(albumId) || allowed.has(albumId)
       }
     },
     /** An artist's own albums, narrowed to the selected libraries - or all
@@ -640,14 +724,17 @@ export const useLibraryStore = defineStore('library', {
       const folders = useLibraryFoldersStore()
       return (albumId) => {
         if (!folders.choosable || folders.active.length === 1) return null
+        const group = folders.groups.find((entry) => entry.server === serverOf(albumId))
+        if (group?.folders.length === 1) return group.folders[0]!.name
         const entry = state.folderMembership.find((membership) =>
           membership.albumIds.includes(albumId),
         )
-        return folders.folders.find((folder) => folder.id === entry?.id)?.name ?? null
+        const name = folders.labelledFolders.find((folder) => folder.id === entry?.id)?.name
+        return name ?? (group?.name || null)
       }
     },
     /**
-     * How many tracks each artist is credited on, keyed by name.
+     * How many tracks each artist is credited on, by artistStatsKey().
      *
      * Counted here rather than read off the server, because no server we
      * speak to reports it: Subsonic's ArtistID3 carries albumCount and
@@ -673,16 +760,27 @@ export const useLibraryStore = defineStore('library', {
       return artistStatsByName(this.visibleSongs)
     },
     /** Every artist's id by name, for splitCredit() - how a credit on a
-     * song turns into one link per performer. */
-    artistIdByName(state): Map<string, string> {
-      const ids = new Map<string, string>()
-      for (const artist of state.artists) ids.set(artistNameKey(artist.name), artist.id)
-      return ids
+     * song turns into one link per performer. By server: a song's artists
+     * are the ones on its own. */
+    artistIdsByServer(state): Map<string, Map<string, string>> {
+      const servers = new Map<string, Map<string, string>>()
+      for (const artist of state.artists) {
+        const server = serverOf(artist.id)
+        let ids = servers.get(server)
+        if (!ids) servers.set(server, (ids = new Map()))
+        ids.set(artistNameKey(artist.name), artist.id)
+      }
+      return servers
     },
     /** A song's artist line split into its performers - splitCredit()
      * against the loaded artist list. */
     artistCredit(): (credit: string, artistId?: string | null) => CreditPart[] {
-      return (credit, artistId = null) => splitCredit(credit, this.artistIdByName, artistId)
+      return (credit, artistId = null) =>
+        splitCredit(
+          credit,
+          this.artistIdsByServer.get(serverOf(artistId)) ?? new Map<string, string>(),
+          artistId,
+        )
     },
     /** Home's most played songs, from the catalogue rather than the
      * server. There is no "most played songs" endpoint, and the stand-in
@@ -697,15 +795,35 @@ export const useLibraryStore = defineStore('library', {
         .slice(0, HOME_TOP_SONGS)
     },
     /** What "Sounds like you" draws its seeds from, on Home and in the
-     * playlist builder. */
+     * playlist builder. The main server's: one mix compares the songs of
+     * one server, and whether AudioMuse is there is asked for that one. */
     soundsLikeYouPool(): Song[] {
-      return soundsLikeYouPool(this.visibleSongs)
+      return soundsLikeYouPool(this.visibleSongs.filter((song) => !serverOf(song.id)))
     },
     loading: (state): boolean => state.loadingCount > 0,
     /** What "Add to playlist" offers. Not filtered by owner: Jellyfin and
      * Plex playlists carry none, and those are still the user's own. */
     playlistsAcceptingSongs: (state): Playlist[] =>
       state.playlists.filter((playlist) => !playlist.readonly),
+    /** The same for songs on `server` (null for several): a playlist holds
+     * only its own server's. Those that cannot take them come last. */
+    playlistChoices(): (server: string | null) => PlaylistChoice[] {
+      return (server) => {
+        const fits = (playlist: Playlist) => serverOf(playlist.id) === server
+        const others = this.playlistsAcceptingSongs.filter((playlist) => !fits(playlist))
+        return [
+          ...this.playlistsAcceptingSongs
+            .filter(fits)
+            .map((playlist) => ({ playlist, note: null })),
+          ...others.map((playlist) => ({
+            playlist,
+            note: i18n.global.t('playlists.otherServer', {
+              server: useLinkedServersStore().nameOf(serverOf(playlist.id)),
+            }),
+          })),
+        ]
+      }
+    },
     /** Derived from allSongs rather than its own fetch — every field a
      * Genre needs (name, songCount, distinct albumCount) is already right
      * there on each song, so a whole separate getGenres.view round trip
@@ -733,9 +851,191 @@ export const useLibraryStore = defineStore('library', {
   },
 
   actions: {
-    client(): SubsonicClient {
+    /** `server` is for calls that name no item: a linked server's lists. */
+    client(server = ''): SubsonicClient {
       const auth = useAuthStore()
-      return new SubsonicClient(auth.connectUrl, auth.credential, auth.connectToken, auth.sessionId)
+      return new SubsonicClient(
+        auth.connectUrl,
+        auth.credential,
+        auth.connectToken,
+        auth.sessionId,
+        server,
+      )
+    },
+
+    /** Replaces one server's part of a list. */
+    put<K extends LibraryCacheField>(
+      field: K,
+      server: string,
+      items: LibraryCacheTypes[K][],
+    ): void {
+      const servers = useLinkedServersStore().keys
+      const merged = <T extends { id: string }>(all: T[]): T[] =>
+        withServerPart(all, server, items as unknown as T[], servers)
+      if (field === 'songs') this.allSongs = merged(this.allSongs)
+      else if (field === 'albums') this.albums = merged(this.albums)
+      else if (field === 'artists') this.artists = merged(this.artists)
+      else if (field === 'playlists') this.playlists = merged(this.playlists)
+      else this.folderMembership = merged(this.folderMembership)
+    },
+
+    /** Writes a list's part of one server back to its cache, after a change
+     * made here. */
+    savePart(field: 'songs' | 'albums' | 'artists' | 'playlists', server: string): Promise<void> {
+      const all = field === 'songs' ? this.allSongs : this[field]
+      return saveLibraryCacheField(
+        field,
+        serverPart<LibraryCacheTypes[typeof field]>(all, server),
+        server,
+      )
+    },
+
+    /** Asks every server whose libraries are shown. One that is linked and
+     * does not answer counts as `fallback`, unless it is the only one. */
+    async askServers<T>(
+      ask: (client: SubsonicClient, folders: string[], server: string) => Promise<T>,
+      fallback: (server: string) => T,
+    ): Promise<T[]> {
+      const { sources } = useLibraryFoldersStore()
+      return Promise.all(
+        sources.map(({ server, folders }) => {
+          const answer = ask(this.client(server), folders, server)
+          return server && sources.length > 1 ? answerOr(answer, fallback(server)) : answer
+        }),
+      )
+    },
+
+    /** Brings a list of every linked server: from its cache at once, from
+     * the server behind that. Resolves when the cached ones are in, so that
+     * a server that is off holds nobody up. */
+    async fetchLinked(field: LibraryCacheField): Promise<void> {
+      wantedFields.add(field)
+      const { servers } = useLinkedServersStore()
+      await Promise.all(servers.map(({ key }) => this.loadLinked(field, key).shown))
+    },
+
+    loadLinked(
+      field: LibraryCacheField,
+      server: string,
+      force = false,
+    ): { shown: Promise<void>; done: Promise<void> } {
+      const key = fieldKey(field, server)
+      const running = linkedLoads.get(key)
+      if (running) return running
+      if (!force && linkedLoaded.has(key)) {
+        return { shown: Promise.resolve(), done: Promise.resolve() }
+      }
+      // Both the account and the server can be gone by the time it answers.
+      const current = () =>
+        fieldKey(field, server) === key && useLinkedServersStore().byKey.has(server)
+      const apply = (items: LibraryCacheTypes[typeof field][]) => {
+        this.put(field, server, items)
+        if (field !== 'playlists') this.linkedArrivals++
+      }
+      const cached = this.readLinkedCache(field, server).then((record) => {
+        if (record && current()) apply(record.items)
+        return record
+      })
+      const done = cached
+        .then(async (record) => {
+          if (!record || force || !isFresh(field, record.fetchedAt, server)) {
+            const items = await withRetry(() => this.fetchFromLinked(field, server))
+            if (!current()) return
+            // A server that lists nothing where it had a library has lost
+            // its disk far more often than its music.
+            if (!items.length && record?.items.length && field !== 'playlists') {
+              console.warn(`[library] Keeping the known ${field} of a server that lists none`)
+              return
+            }
+            apply(items)
+            await saveLibraryCacheField(field, items, server)
+          }
+          if (current() && field !== 'playlists' && field !== 'folders') linkedLoaded.add(key)
+        })
+        .catch((error) => {
+          console.error(`[library] Loading ${field} of a linked server failed:`, error)
+        })
+        .finally(() => linkedLoads.delete(key))
+      const load = { shown: cached.then(() => {}), done }
+      linkedLoads.set(key, load)
+      return load
+    },
+
+    async readLinkedCache(
+      field: LibraryCacheField,
+      server: string,
+    ): Promise<StoredLibraryField<LibraryCacheTypes[LibraryCacheField]> | null> {
+      const record = await readCacheField(field, server)
+      if (!record || field !== 'folders') return record
+      const ids = (useLibraryFoldersStore().linked[server] ?? []).map((folder) => folder.id)
+      const matches =
+        record.items.length === ids.length && record.items.every((entry) => ids.includes(entry.id))
+      return matches ? record : null
+    },
+
+    async fetchFromLinked(
+      field: LibraryCacheField,
+      server: string,
+    ): Promise<LibraryCacheTypes[LibraryCacheField][]> {
+      const client = this.client(server)
+      if (field === 'songs') return fetchSongPages(client, songPageSize(server))
+      if (field === 'albums') return fetchAlbumPages(client, albumPageSize(server))
+      if (field === 'artists') return client.getArtists()
+      if (field === 'playlists') return client.getPlaylists()
+      const folders = useLibraryFoldersStore().linked[server] ?? []
+      return Promise.all(folders.map((folder) => fetchMembership(client, folder.id)))
+    },
+
+    /** The list of linked servers has been read or changed: what is no
+     * longer linked goes, what is new brings the lists in use. */
+    followLinkedServers(): void {
+      const { servers, byKey } = useLinkedServersStore()
+      const gone = new Set(
+        [this.allSongs, this.albums, this.artists, this.playlists, this.folderMembership].flatMap(
+          (list) => [...new Set(toRaw(list).map((entry) => serverOf(toRaw(entry).id)))],
+        ),
+      )
+      for (const server of gone) {
+        if (!server || byKey.has(server)) continue
+        for (const field of CACHE_FIELDS) {
+          this.put(field, server, [])
+          linkedLoaded.delete(fieldKey(field, server))
+        }
+        void clearServerCache(server)
+        this.linkedArrivals++
+      }
+      if (!useAuthStore().authenticated) return
+      for (const { key } of servers) {
+        for (const field of wantedFields) if (field !== 'folders') this.loadLinked(field, key)
+        if (wantedFields.has('folders')) void this.fetchLinkedFolders(key)
+      }
+    },
+
+    /** Reads a server's library again, now: after a scan, or by hand. */
+    async reloadServer(server: string): Promise<void> {
+      if (!server) return this.reloadAfterScan()
+      this.albumCache = {}
+      this.artistCache = {}
+      const fields = [...wantedFields].filter((field) => field !== 'folders')
+      await Promise.all([
+        ...fields.map((field) => this.loadLinked(field, server, true).done),
+        this.fetchLinkedFolders(server, true),
+      ])
+    },
+
+    async fetchLinkedFolders(server: string, force = false): Promise<void> {
+      const folders = useLibraryFoldersStore()
+      try {
+        folders.setLinkedFolders(server, await this.client(server).listMusicFolders())
+      } catch (error) {
+        // The last known list stays, see stores/libraryFolders.ts.
+        console.warn('[library] A linked server did not list its libraries:', error)
+      }
+      if ((folders.linked[server] ?? []).length > 1) {
+        await this.loadLinked('folders', server, force).done
+      } else {
+        this.put('folders', server, [])
+      }
     },
 
     async withLoading<T>(fn: () => Promise<T>): Promise<T> {
@@ -773,6 +1073,7 @@ export const useLibraryStore = defineStore('library', {
       this.albumCache = {}
       this.artistCache = {}
       this.folderMembership = []
+      linkedLoaded.clear()
       return cleared
     },
 
@@ -782,19 +1083,21 @@ export const useLibraryStore = defineStore('library', {
      * sent to the server again. */
     async fetchMusicFolders(): Promise<void> {
       const folders = useLibraryFoldersStore()
+      wantedFields.add('folders')
+      for (const { key } of useLinkedServersStore().servers) void this.fetchLinkedFolders(key)
       folders.setFolders(await this.client().getMusicFolders())
       // A library shared with or taken from this user since the last start
       // changes the catalogue itself: what was taken would otherwise stay
       // listed, and unplayable, until the next refresh.
-      if (foldersChangedSinceLastStart(folders.folders.map((folder) => folder.id))) {
+      if (foldersChangedSinceLastStart(folders.main.map((folder) => folder.id))) {
         await this.reloadAfterScan()
       }
-      if (folders.choosable) await this.fetchFolderMembership()
-      else this.folderMembership = []
+      if (folders.main.length > 1) await this.fetchFolderMembership()
+      else this.put('folders', '', [])
     },
 
     async fetchFolderMembership(force = false): Promise<void> {
-      const ids = useLibraryFoldersStore().folders.map((folder) => folder.id)
+      const ids = useLibraryFoldersStore().main.map((folder) => folder.id)
       const fetcher = () => {
         const client = this.client()
         return Promise.all(ids.map((id) => fetchMembership(client, id)))
@@ -807,12 +1110,12 @@ export const useLibraryStore = defineStore('library', {
         cached.items.length === ids.length &&
         cached.items.every((entry) => ids.includes(entry.id))
       if (cached && matches) {
-        this.folderMembership = cached.items
+        this.put('folders', '', cached.items)
         if (isFresh('folders', cached.fetchedAt)) return
       }
       try {
         const fresh = await withRetry(fetcher)
-        this.folderMembership = fresh
+        this.put('folders', '', fresh)
         await saveLibraryCacheField('folders', fresh)
       } catch (error) {
         // Without a map everything stays visible, which is the safe side.
@@ -830,7 +1133,7 @@ export const useLibraryStore = defineStore('library', {
      * read, it is emptied after all so that the next visit tries again
      * rather than the old one standing until a restart. */
     async reloadAfterScan(): Promise<void> {
-      await clearLibraryCache()
+      await clearServerCache('')
       this.albumCache = {}
       this.artistCache = {}
       const client = this.client()
@@ -858,23 +1161,23 @@ export const useLibraryStore = defineStore('library', {
           this.allSongsLoaded,
           () => fetchSongPages(client, songPageSize()),
           (songs) => {
-            this.allSongs = songs
+            this.put('songs', '', songs)
             this.allSongsLoaded = songs.length > 0
           },
         ),
         reload(
           'albums',
-          this.albums.length > 0,
+          hasMain(this.albums),
           () => fetchAlbumPages(client, albumPageSize()),
-          (albums) => (this.albums = albums),
+          (albums) => this.put('albums', '', albums),
         ),
         reload(
           'artists',
-          this.artists.length > 0,
+          hasMain(this.artists),
           () => client.getArtists(),
-          (artists) => (this.artists = artists),
+          (artists) => this.put('artists', '', artists),
         ),
-        this.folderMembership.length > 0 ? this.fetchFolderMembership(true) : undefined,
+        hasMain(this.folderMembership) ? this.fetchFolderMembership(true) : undefined,
       ])
     },
 
@@ -889,15 +1192,19 @@ export const useLibraryStore = defineStore('library', {
      * reload that makes the scan's results actually show up never ran. That is the very complaint the feature exists for.
      *
      * Rejects only when the scan could not be *started*; a scan that is
-     * running is then followed by pollScanStatus() below. */
+     * running is then followed by pollScanStatus() below.
+     *
+     * A library's id says which server scans; null is all of the main
+     * server's. */
     async startScan(folderId: string | null = null): Promise<void> {
       this.scanning = true
       this.scanFolder = folderId
+      this.scanServer = serverOf(folderId)
       this.scanCount = null
       this.scanPercent = null
       scanPollFailures = 0
       try {
-        const status = await this.client().startScan(false, folderId)
+        const status = await this.client(this.scanServer).startScan(false, folderId)
         this.scanCount = status.count
         this.scanPercent = status.percent
       } catch (error) {
@@ -916,7 +1223,9 @@ export const useLibraryStore = defineStore('library', {
       if (this.scanning) return
       try {
         const status = await this.client().getScanStatus()
-        if (!status.scanning) return
+        // One started here while this was being asked is followed already.
+        if (!status.scanning || this.scanning) return
+        this.scanServer = ''
         this.scanning = true
         this.scanCount = status.count
         this.scanPercent = status.percent
@@ -935,7 +1244,7 @@ export const useLibraryStore = defineStore('library', {
     async pollScanStatus(): Promise<void> {
       let status
       try {
-        status = await this.client().getScanStatus()
+        status = await this.client(this.scanServer).getScanStatus()
         scanPollFailures = 0
       } catch (error) {
         scanPollFailures += 1
@@ -962,7 +1271,7 @@ export const useLibraryStore = defineStore('library', {
 
       this.stopScanTracking()
       this.scansFinished++
-      void this.reloadAfterScan()
+      void this.reloadServer(this.scanServer)
       emitter.emit('toast', {
         level: 'success',
         title: i18n.global.t('settings.rescanLibrary'),
@@ -995,6 +1304,9 @@ export const useLibraryStore = defineStore('library', {
       // account's server about the previous account's scan.
       this.stopScanTracking()
       clearLibraryCache()
+      wantedFields.clear()
+      linkedLoaded.clear()
+      linkedLoads.clear()
       this.$reset()
     },
 
@@ -1008,15 +1320,20 @@ export const useLibraryStore = defineStore('library', {
      * cachedFetch()'s generic all-or-nothing withLoading() wrapper below —
      * see that branch's own comment for why. */
     async fetchAlbums(force = false): Promise<void> {
-      if (!force && this.albums.length > 0) return
+      const linked = this.fetchLinked('albums')
+      if (!force && hasMain(this.albums)) return linked
       const ALBUM_PAGE_SIZE = albumPageSize()
+      // Shown page by page as they arrive.
+      let arrived: Album[] = []
+      const showPage = (page: Album[]) => {
+        arrived = arrived.concat(page)
+        this.put('albums', '', arrived)
+      }
       if (force) {
         await this.withLoading(async () => {
-          this.albums = []
-          await fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, (page) => {
-            this.albums = this.albums.concat(page)
-          })
-          await saveLibraryCacheField('albums', this.albums)
+          this.put('albums', '', [])
+          await fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, showPage)
+          await saveLibraryCacheField('albums', arrived)
         })
         return
       }
@@ -1025,9 +1342,9 @@ export const useLibraryStore = defineStore('library', {
           this,
           'albums',
           () => fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE),
-          (albums) => (this.albums = albums),
+          (albums) => this.put('albums', '', albums),
         )
-        return
+        return linked
       }
       // No cache at all — a large library can mean several sequential
       // getAlbumList2 round trips (see fetchAlbumPages()'s comment, e.g. 12
@@ -1042,7 +1359,7 @@ export const useLibraryStore = defineStore('library', {
       this.error = null
       try {
         const fresh = await fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, (page) => {
-          this.albums = firstPageSeen ? this.albums.concat(page) : page
+          showPage(page)
           if (!firstPageSeen) {
             firstPageSeen = true
             this.loadingCount--
@@ -1077,11 +1394,13 @@ export const useLibraryStore = defineStore('library', {
     },
 
     async fetchArtists(force = false): Promise<void> {
-      if (!force && this.artists.length > 0) return
+      const linked = this.fetchLinked('artists')
+      if (!force && hasMain(this.artists)) return linked
       if (force) {
         await this.withLoading(async () => {
-          this.artists = await this.client().getArtists()
-          await saveLibraryCacheField('artists', this.artists)
+          const artists = await this.client().getArtists()
+          this.put('artists', '', artists)
+          await saveLibraryCacheField('artists', artists)
         })
         return
       }
@@ -1089,8 +1408,9 @@ export const useLibraryStore = defineStore('library', {
         this,
         'artists',
         () => this.client().getArtists(),
-        (artists) => (this.artists = artists),
+        (artists) => this.put('artists', '', artists),
       )
+      await linked
     },
 
     async fetchArtist(id: string): Promise<Artist> {
@@ -1137,7 +1457,9 @@ export const useLibraryStore = defineStore('library', {
         // long before anyone opens an artist.
         this.fetchAllSongs(),
       ])
-      const credited = this.allSongs.filter((song) => creditsArtist(song, artist))
+      const credited = this.allSongs.filter(
+        (song) => serverOf(song.id) === serverOf(artist.id) && creditsArtist(song, artist),
+      )
       // The album copy wins on a tie: it is the same song, and it came from
       // the album endpoint with whatever that fills in more completely.
       const byId = new Map(credited.map((song) => [song.id, song]))
@@ -1174,14 +1496,20 @@ export const useLibraryStore = defineStore('library', {
     },
     /** Without the loading flag, like the plain call it replaces. */
     async fetchNewestAlbums(size = 15): Promise<Album[]> {
-      return this.client().getAlbumList2('newest', size, 0, useLibraryFoldersStore().active)
+      return this.mergedAlbumList('newest', size)
     },
     /** A server-sorted album list, narrowed by the server to the selected
      * libraries: sorting by plays or at random cannot be filtered after the
      * fact without coming up short. */
     async fetchAlbumList(type: 'frequent' | 'recent' | 'random', size: number): Promise<Album[]> {
-      const folders = useLibraryFoldersStore().active
-      return this.withLoading(() => this.client().getAlbumList2(type, size, 0, folders))
+      return this.withLoading(() => this.mergedAlbumList(type, size))
+    },
+    async mergedAlbumList(type: AlbumListType, size: number): Promise<Album[]> {
+      const lists = await this.askServers<Album[]>(
+        (client, folders) => client.getAlbumList2(type, size, 0, folders),
+        () => [],
+      )
+      return mergeAlbumLists(type, lists, size)
     },
 
     /** Home's Rediscover shelf. From the full catalogue rather than a
@@ -1251,15 +1579,16 @@ export const useLibraryStore = defineStore('library', {
      *    stable arrival order (see its defaultSortKey watcher) so rows
      *    don't jump around while more of it streams in. */
     async fetchAllSongs(): Promise<void> {
-      if (this.allSongsLoaded) return
+      const linked = this.fetchLinked('songs')
+      if (this.allSongsLoaded) return linked
       // Dedupe concurrent callers (see fetchAllSongsPromise's comment) —
       // they all await the same in-flight fetch instead of each starting
       // their own.
-      if (fetchAllSongsPromise) return fetchAllSongsPromise
-      fetchAllSongsPromise = this.fetchAllSongsNow().finally(() => {
+      fetchAllSongsPromise ??= this.fetchAllSongsNow().finally(() => {
         fetchAllSongsPromise = null
       })
-      return fetchAllSongsPromise
+      await fetchAllSongsPromise
+      await linked
     },
 
     async fetchAllSongsNow(): Promise<void> {
@@ -1268,12 +1597,12 @@ export const useLibraryStore = defineStore('library', {
 
       const cached = await readCacheField('songs')
       if (cached) {
-        this.allSongs = cached.items
+        this.put('songs', '', cached.items)
         this.allSongsLoaded = true
         if (isFresh('songs', cached.fetchedAt)) return
         withRetry(() => fetchSongPages(client, PAGE_SIZE))
           .then((fresh) => {
-            this.allSongs = fresh
+            this.put('songs', '', fresh)
             saveLibraryCacheField('songs', fresh)
           })
           .catch((error) => {
@@ -1282,24 +1611,18 @@ export const useLibraryStore = defineStore('library', {
         return
       }
 
-      const first = await this.withLoading(() => client.search3('', PAGE_SIZE, 0, 0, 0))
-      this.allSongs = first.songs
-      if (first.songs.length < PAGE_SIZE) {
-        this.allSongsLoaded = true
-        await saveLibraryCacheField('songs', this.allSongs)
-        return
-      }
+      let songs = (await this.withLoading(() => client.search3('', PAGE_SIZE, 0, 0, 0))).songs
+      this.put('songs', '', songs)
       try {
-        let offset = PAGE_SIZE
-        while (true) {
-          const page = await client.search3('', PAGE_SIZE, 0, 0, offset)
-          if (page.songs.length === 0) break
-          this.allSongs.push(...page.songs)
-          if (page.songs.length < PAGE_SIZE) break
-          offset += PAGE_SIZE
+        let complete = songs.length < PAGE_SIZE
+        for (let offset = PAGE_SIZE; !complete; offset += PAGE_SIZE) {
+          const page = (await client.search3('', PAGE_SIZE, 0, 0, offset)).songs
+          songs = songs.concat(page)
+          this.put('songs', '', songs)
+          complete = page.length < PAGE_SIZE
         }
         this.allSongsLoaded = true
-        await saveLibraryCacheField('songs', this.allSongs)
+        await saveLibraryCacheField('songs', songs)
       } catch (error) {
         // Whatever loaded so far stays usable — allSongsLoaded stays false
         // so leaving and revisiting /songs retries from scratch instead of
@@ -1326,7 +1649,7 @@ export const useLibraryStore = defineStore('library', {
         const fresh = await fetchSongPages(client, PAGE_SIZE, (progress) => {
           this.songScanProgress = progress
         })
-        this.allSongs = fresh
+        this.put('songs', '', fresh)
         this.allSongsLoaded = true
         await saveLibraryCacheField('songs', fresh)
       } finally {
@@ -1341,18 +1664,30 @@ export const useLibraryStore = defineStore('library', {
      * replaced is already on screen. */
     async fetchPlaylists(force = false): Promise<void> {
       if (force) {
-        await this.withErrorReported(async () => {
-          this.playlists = await this.client().getPlaylists()
-          await saveLibraryCacheField('playlists', this.playlists)
-        })
+        const { servers } = useLinkedServersStore()
+        await Promise.all([
+          this.refetchPlaylists(''),
+          ...servers.map(({ key }) => this.loadLinked('playlists', key, true).shown),
+        ])
         return
       }
+      const linked = this.fetchLinked('playlists')
       await cachedFetch(
         this,
         'playlists',
         () => this.client().getPlaylists(),
-        (playlists) => (this.playlists = playlists),
+        (playlists) => this.put('playlists', '', playlists),
       )
+      await linked
+    },
+
+    /** One server's playlists as they are now. */
+    async refetchPlaylists(server: string): Promise<void> {
+      await this.withErrorReported(async () => {
+        const playlists = await this.client(server).getPlaylists()
+        this.put('playlists', server, playlists)
+        await saveLibraryCacheField('playlists', playlists, server)
+      })
     },
 
     async fetchPlaylist(id: string): Promise<Playlist> {
@@ -1372,7 +1707,7 @@ export const useLibraryStore = defineStore('library', {
           .updatePlaylist(id, details)
           .catch((error) => console.error('[library] Could not save the details:', error))
       }
-      await this.refreshPlaylistCache()
+      await this.refreshPlaylistCache(serverOf(songIds[0]))
       announce(i18n.global.t('playlists.created', { name }))
     },
 
@@ -1381,7 +1716,7 @@ export const useLibraryStore = defineStore('library', {
       // Without this, PlaylistsView's list (and its cached songCount)
       // silently goes stale until something else happens to force a
       // refetch — same reasoning as createPlaylist()'s identical call.
-      await this.refreshPlaylistCache()
+      await this.refreshPlaylistCache(serverOf(playlistId))
       // Named after the refetch above, so a playlist created moments ago is
       // already in the list to look up.
       const name = this.playlists.find((playlist) => playlist.id === playlistId)?.name ?? ''
@@ -1410,7 +1745,7 @@ export const useLibraryStore = defineStore('library', {
      * way addToPlaylist() does it. */
     async removeFromPlaylist(playlistId: string, songIndexes: number[]): Promise<void> {
       await this.client().removeFromPlaylist(playlistId, songIndexes)
-      await this.refreshPlaylistCache()
+      await this.refreshPlaylistCache(serverOf(playlistId))
     },
 
     /** Puts a playlist back to exactly this list of songs — the undo path
@@ -1419,16 +1754,16 @@ export const useLibraryStore = defineStore('library', {
      * _set_playlist_songs), so a removed entry really does come back. */
     async restorePlaylistSongs(playlistId: string, songIds: string[]): Promise<void> {
       await this.client().setPlaylistSongs(playlistId, songIds)
-      await this.refreshPlaylistCache()
+      await this.refreshPlaylistCache(serverOf(playlistId))
     },
 
     /** Re-reads the playlist list after a write that changed a songCount.
      * Its own failure is not the write's failure: the entry really is gone
      * (or back), and passing this on would report a removal that worked as
      * one that didn't — and offer to undo it. */
-    async refreshPlaylistCache(): Promise<void> {
+    async refreshPlaylistCache(server: string): Promise<void> {
       try {
-        await this.fetchPlaylists(true)
+        await this.refetchPlaylists(server)
       } catch (error) {
         console.error('[library] Could not refresh the playlist list after a write:', error)
       }
@@ -1442,7 +1777,7 @@ export const useLibraryStore = defineStore('library', {
           if (updates.name !== undefined) cached.name = updates.name
           if (updates.public !== undefined) cached.public = updates.public
           if (updates.comment !== undefined) cached.comment = updates.comment
-          await saveLibraryCacheField('playlists', this.playlists)
+          await this.savePart('playlists', serverOf(id))
         }
       })
     },
@@ -1459,7 +1794,7 @@ export const useLibraryStore = defineStore('library', {
         // go stale. createPlaylist()/updatePlaylist() already avoid this
         // (via fetchPlaylists(true) / their own saveLibraryCacheField
         // call); this was the one mutation missing it.
-        await saveLibraryCacheField('playlists', this.playlists)
+        await this.savePart('playlists', serverOf(id))
       })
     },
 
@@ -1527,17 +1862,37 @@ export const useLibraryStore = defineStore('library', {
      * plain text search on it either misses or buries the song, so the same
      * matcher the playlist builder uses picks it out first. */
     async findLibrarySong(artist: string, title: string): Promise<Song | null> {
-      const client = this.client()
-      const [resolved] = await resolveTracks(
-        [{ title, artist, mbid: '' }],
-        async (query, limit) => (await client.search3(query, limit, 0, 0)).songs,
+      const [resolved] = await resolveTracks([{ title, artist, mbid: '' }], (query, limit) =>
+        this.searchSongs(query, limit),
       )
       return resolved?.match?.song ?? null
     },
 
+    /** The servers' own song search, over those whose libraries are shown. */
+    async searchSongs(query: string, limit: number): Promise<Song[]> {
+      const found = await this.askServers<Song[]>(
+        async (client) => (await client.search3(query, limit, 0, 0)).songs,
+        () => [],
+      )
+      return interleave(found)
+    },
+
     async fetchStarred(): Promise<void> {
       await this.withLoading(async () => {
-        this.starred = await this.client().getStarred2(useLibraryFoldersStore().active)
+        const known = this.starred
+        const answers = await this.askServers(
+          (client, folders) => client.getStarred2(folders),
+          (server) => ({
+            artists: serverPart(known.artists, server),
+            albums: serverPart(known.albums, server),
+            songs: serverPart(known.songs, server),
+          }),
+        )
+        this.starred = {
+          artists: answers.flatMap((answer) => answer.artists),
+          albums: answers.flatMap((answer) => answer.albums),
+          songs: answers.flatMap((answer) => answer.songs),
+        }
       })
     },
 
@@ -1572,7 +1927,9 @@ export const useLibraryStore = defineStore('library', {
      * ServerCapabilities.favoritesAreTopRating), the stars move with it -
      * the server has already changed both. */
     markFavorite(item: Song | Album | Artist, starred: boolean) {
-      const topIsFavorite = useAuthStore().capabilities.favoritesAreTopRating
+      const { favoritesAreTopRating: topIsFavorite } = useLinkedServersStore().capabilitiesOf(
+        item.id,
+      )
       this.updateEveryCopy(item, (copy) => {
         copy.starred = starred
         if (!topIsFavorite) return
@@ -1583,7 +1940,9 @@ export const useLibraryStore = defineStore('library', {
 
     /** markFavorite()'s counterpart for a rating. */
     markRating(item: Song | Album | Artist, rating: number) {
-      const topIsFavorite = useAuthStore().capabilities.favoritesAreTopRating
+      const { favoritesAreTopRating: topIsFavorite } = useLinkedServersStore().capabilitiesOf(
+        item.id,
+      )
       this.updateEveryCopy(item, (copy) => {
         copy.rating = rating
         if (topIsFavorite) copy.starred = rating === TOP_RATING
@@ -1619,12 +1978,13 @@ export const useLibraryStore = defineStore('library', {
       for (const album of Object.values(this.albumCache)) visit([album, ...album.songs])
       for (const artist of Object.values(this.artistCache)) visit([artist, ...artist.albums])
 
-      if (changed.has('albums')) void saveLibraryCacheField('albums', this.albums)
-      if (changed.has('artists')) void saveLibraryCacheField('artists', this.artists)
+      const server = serverOf(item.id)
+      if (changed.has('albums')) void this.savePart('albums', server)
+      if (changed.has('artists')) void this.savePart('artists', server)
       // Not a catalogue still arriving page by page: that would cache half
       // of it as the whole.
-      if (changed.has('songs') && this.allSongsLoaded) {
-        void saveLibraryCacheField('songs', this.allSongs)
+      if (changed.has('songs') && (server || this.allSongsLoaded)) {
+        void this.savePart('songs', server)
       }
     },
 

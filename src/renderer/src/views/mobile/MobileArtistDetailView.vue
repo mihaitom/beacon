@@ -89,6 +89,7 @@
 <script lang="ts">
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import CoverArt from '@/components/library/CoverArt.vue'
 import MobileSongRow from '@/components/mobile/MobileSongRow.vue'
@@ -141,7 +142,9 @@ export default {
     /** The same order as the desktop page, and remembered with it. */
     albumSortKeys(): AlbumSortKey[] {
       return ARTIST_ALBUM_SORT_KEYS.filter(
-        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+        (key) =>
+          key !== 'rating' ||
+          useLinkedServersStore().capabilitiesOf(this.artist?.id).personalRating,
       )
     },
     albums(): Album[] {

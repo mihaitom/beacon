@@ -145,11 +145,13 @@
           <template #prepend><v-icon icon="mdi-plus" /></template>
           <v-list-item-title>{{ $t('common.createNewPlaylist') }}</v-list-item-title>
         </v-list-item>
-        <template v-if="libraryStore.playlistsAcceptingSongs.length">
+        <template v-if="playlistChoices.length">
           <v-divider />
           <v-list-item
-            v-for="playlist in libraryStore.playlistsAcceptingSongs"
+            v-for="{ playlist, note } in playlistChoices"
             :key="playlist.id"
+            :disabled="note !== null"
+            :subtitle="note ?? undefined"
             @click="addToPlaylist(playlist.id)"
           >
             <v-list-item-title>{{ playlist.name }}</v-list-item-title>
@@ -163,7 +165,8 @@
 <script lang="ts">
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
-import { useLibraryStore } from '@/stores/library'
+import { serverOf } from '@/services/serverIds'
+import { useLibraryStore, type PlaylistChoice } from '@/stores/library'
 import { usePlaybackStore, type QueueMoveTarget } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
 import { useAudioMuseStore } from '@/stores/audiomuse'
@@ -212,6 +215,9 @@ export default {
       return useLibraryStore()
         .artistCredit(this.song.artist, this.song.artistId)
         .filter((part) => part.id)
+    },
+    playlistChoices(): PlaylistChoice[] {
+      return this.libraryStore.playlistChoices(serverOf(this.song?.id))
     },
     libraryStore() {
       return useLibraryStore()

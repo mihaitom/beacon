@@ -126,6 +126,19 @@ describe('fetchConnect', () => {
     expect(auth.authenticated).toBe(false)
   })
 
+  it('stays signed in when a 401 is about a login to another server', async () => {
+    const auth = useAuthStore()
+    auth.authenticated = true
+    const authenticate = vi.spyOn(auth, '_authenticate')
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: 'login_failed' }))
+
+    await expect(
+      fetchConnect('/jellyfin/quickconnect/status', { method: 'POST', withSession: false }),
+    ).rejects.toBeInstanceOf(ConnectApiError)
+    expect(auth.authenticated).toBe(true)
+    expect(authenticate).not.toHaveBeenCalled()
+  })
+
   it('throws a real ConnectUnauthorizedError and clears `authenticated` when the retry itself fails', async () => {
     const auth = useAuthStore()
     auth.authenticated = true

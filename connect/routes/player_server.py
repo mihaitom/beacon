@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 
-from core import app_library, media_login, now_playing
+from core import app_library, linked_servers, media_login, now_playing
 from core.cast_permissions import may_cast
 from core.claims import claims
 from core.device_keys import LIBRARY, KeyOwner
@@ -402,6 +402,7 @@ async def _key_session(owner: KeyOwner, library) -> SessionState:
     # role /config found.
     if not _signed_in_as(session, owner.account):
         server_type, server_url, username = owner.account
+        await asyncio.to_thread(linked_servers.attach, library, owner.account)
         session.media = library
         session.account_server_type = server_type
         session.account_server_url = server_url

@@ -5,7 +5,7 @@ Beacon ships no such app and knows nothing about where its audio comes from.
 The app serves a page for a tab (passed through by routes/external_source.py)
 and audio behind URLs on its own address. A song from it gets an `ext:` id
 here, and from then on it is a song like any other: the media clients hand
-`ext:` ids to this module (media/base.py's routes_external), so casting,
+`ext:` ids to this module (media/base.py's routes_by_id), so casting,
 transitions, waveforms and the lights need no change of their own.
 
 See docs/plans/external-source.md and docs/help/guides/external-sources.md.

@@ -598,6 +598,7 @@ export default {
     },
   },
   queue: {
+    serverSaveSeveral: 'Not saved to the server: the queue has songs from another one',
     emptyHint: 'Play an album or a playlist, or add songs from their menu.',
     title: 'Queue',
     empty: 'Queue is empty.',
@@ -626,6 +627,7 @@ export default {
     serverSaveFailed: 'The queue could not be saved on the server.',
   },
   party: {
+    librariesOfMain: 'All of {server}',
     libraries: 'Libraries for guests',
     copied: 'Copied',
     copyLink: 'Copy link',
@@ -951,6 +953,37 @@ export default {
     title: 'Settings',
     account: 'Account',
     logout: 'Log out',
+    linkedTitle: 'More media servers',
+    linkedWhat:
+      'Add the music of other Navidrome, Jellyfin or Plex servers to your library. Only your account sees them, on all your devices.',
+    linkedUnconfirmed: 'Log out and sign in to Plex again to add more servers.',
+    linkedActions: 'Actions for {name}',
+    linkedScanHint: 'Scan the libraries of the servers you have added.',
+    linkedState: {
+      unreachable: 'Not reachable right now',
+      sign_in: 'Login no longer accepted',
+    },
+    linkAdd: 'Add server',
+    linkAddTitle: 'Add a media server',
+    linkType: 'Server type',
+    linkSignIn: 'Sign in again',
+    linkSignInTitle: 'Sign in to {name} again',
+    linkStored:
+      'Beacon keeps this login on its own server, where whoever runs this Beacon could read it. If that is not you, use an account that is only for this.',
+    linkRename: 'Rename',
+    linkName: 'Name',
+    linkRemove: 'Remove server',
+    linkRemoveConfirm:
+      'Remove "{name}" from Beacon? Nothing changes on the server itself, and you can add it again at any time.',
+    linkRefused: {
+      account_unconfirmed: 'Log out and sign in to Plex again first.',
+      not_allowed: 'Whoever runs this Beacon does not allow this server.',
+      main_server: 'This is the server you are signed in to already.',
+      unknown_server: 'This server is no longer linked.',
+      other_server: 'This is a different server. Add it as a new one instead.',
+      already_linked: 'This server has been added already.',
+      too_many: 'No more servers can be added.',
+    },
     language: 'Language',
     libraryTitle: 'Library',
     appearanceTitle: 'Appearance',
@@ -1412,6 +1445,8 @@ export default {
     nameArtist: 'Deezer {artist}',
   },
   playlists: {
+    severalServers: 'The songs are on several servers. A playlist holds the songs of one.',
+    otherServer: 'On {server}, takes only songs from there',
     emptyHint: 'Add songs from their menu with “Add to playlist”.',
     reorderFailed: 'Could not save the new order',
     removedOne: 'Removed “{title}”',

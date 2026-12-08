@@ -1,0 +1,484 @@
+<template>
+  <v-dialog v-model="visible" max-width="480" scrollable @after-leave="stopWaiting">
+    <v-card class="link-server beacon-dialog">
+      <v-card-title class="link-server__title">
+        <span>{{
+          replaces
+            ? $t('settings.linkSignInTitle', { name: replaces.name })
+            : $t('settings.linkAddTitle')
+        }}</span>
+        <v-btn
+          icon="mdi-help-circle-outline"
+          variant="text"
+          density="comfortable"
+          :title="$t('settings.serverLinkDocs')"
+          @click="$emitter.emit('openHelp', 'guides/several-servers')"
+        />
+      </v-card-title>
+      <v-card-text>
+        <v-form class="link-server__form" @submit.prevent="submit">
+          <segmented-control
+            v-if="!replaces"
+            :model-value="serverType"
+            :options="typeOptions"
+            :label="$t('settings.linkType')"
+            @update:model-value="setType"
+          />
+
+          <template v-if="serverType === 'plex'">
+            <p v-if="!waiting && !plexServers.length" class="text-body-medium text-medium-emphasis">
+              {{ $t('auth.plexHint') }}
+            </p>
+            <template v-if="plexServers.length">
+              <p class="text-body-medium text-medium-emphasis">{{ $t('auth.plexChooseServer') }}</p>
+              <div class="beacon-panel beacon-panel--flush">
+                <button
+                  v-for="server in plexServers"
+                  :key="server.machine_identifier"
+                  type="button"
+                  class="link-server__plex"
+                  :disabled="busy"
+                  @click="linkPlex(server)"
+                >
+                  {{ server.name }}
+                </button>
+              </div>
+            </template>
+          </template>
+          <template v-else>
+            <v-text-field
+              v-model="url"
+              :label="$t('auth.serverUrl')"
+              placeholder="https://music.example.com"
+              variant="solo-filled"
+              hide-details
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              autocomplete="off"
+              inputmode="url"
+            />
+            <segmented-control
+              v-if="serverType === 'jellyfin'"
+              :model-value="quickConnect ? 'quickconnect' : 'password'"
+              :options="modeOptions"
+              :label="$t('auth.password')"
+              @update:model-value="setMode"
+            />
+            <template v-if="!quickConnect">
+              <v-text-field
+                v-model="username"
+                :label="$t('auth.username')"
+                variant="solo-filled"
+                hide-details
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <v-text-field
+                v-model="password"
+                :label="$t('auth.password')"
+                type="password"
+                variant="solo-filled"
+                hide-details
+                autocomplete="new-password"
+              />
+            </template>
+            <p v-else-if="!code" class="text-body-medium text-medium-emphasis">
+              {{ $t('auth.quickConnectHint') }}
+            </p>
+            <div v-else class="link-server__code">
+              <p class="text-body-medium text-medium-emphasis">
+                {{ $t('auth.quickConnectApproveHint') }}
+              </p>
+              <code>{{ code }}</code>
+            </div>
+
+            <div>
+              <v-btn
+                variant="text"
+                size="small"
+                :append-icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                :aria-expanded="advancedOpen"
+                @click="advancedOpen = !advancedOpen"
+              >
+                {{ $t('auth.advanced') }}
+              </v-btn>
+              <v-expand-transition>
+                <div v-show="advancedOpen" class="link-server__advanced">
+                  <template v-if="accessPossible">
+                    <h3 class="eyebrow-label panel-title">{{ $t('auth.access') }}</h3>
+                    <access-fields
+                      v-model:kind="accessKind"
+                      v-model:fields="accessFields"
+                      :kinds="accessKinds"
+                    />
+                    <h3 class="eyebrow-label panel-title">{{ $t('auth.certificate') }}</h3>
+                    <certificate-fields
+                      v-model:files="certificateFiles"
+                      v-model:password="certificatePassword"
+                    />
+                  </template>
+                  <p v-else class="text-body-small text-medium-emphasis">
+                    {{ $t('auth.accessNeedsHttps') }}
+                  </p>
+                </div>
+              </v-expand-transition>
+            </div>
+          </template>
+
+          <template v-if="waiting">
+            <p v-if="serverType === 'plex'" class="text-body-medium text-medium-emphasis">
+              {{ $t('auth.plexWaitingHint') }}
+            </p>
+            <v-progress-linear indeterminate color="primary" height="4" rounded />
+          </template>
+
+          <p class="text-body-small text-medium-emphasis">{{ $t('settings.linkStored') }}</p>
+          <!-- Enter submits only a form that has a submit button of its own. -->
+          <button type="submit" hidden />
+        </v-form>
+      </v-card-text>
+      <!-- Outside of what scrolls: with Advanced open it would be below it. -->
+      <v-alert
+        v-if="error"
+        type="error"
+        variant="tonal"
+        density="compact"
+        class="link-server__error"
+      >
+        {{ error }}
+      </v-alert>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
+        <v-btn
+          color="primary"
+          variant="flat"
+          rounded="pill"
+          :loading="busy"
+          :disabled="!canSubmit"
+          @click="submit"
+        >
+          {{ submitLabel }}
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+</template>
+
+<script lang="ts">
+import AccessFields from '@/components/auth/AccessFields.vue'
+import CertificateFields from '@/components/auth/CertificateFields.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
+import { buildSubsonicCredential } from '@/services/subsonic/client'
+import {
+  postJellyfinQuickConnectInitiate,
+  postJellyfinQuickConnectStatus,
+} from '@/services/connect/jellyfin'
+import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
+import { loginFailureReason } from '@/services/connect/errorMessage'
+import {
+  linkErrorMessage,
+  type LinkedServer,
+  type LinkRequest,
+} from '@/services/connect/linkedServers'
+import {
+  accessToSend,
+  canSendAccess,
+  certificateToSend,
+  emptyAccessFields,
+  type AccessKind,
+} from '@/services/loginAccess'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { ServerType } from '@/services/capabilities'
+import type { LoginAccess, PlexServer } from '@/services/connect/types'
+
+/** How often Quick Connect and Plex are asked whether the login has been
+ * approved, as on the login page. */
+const POLL_MS = 2000
+
+/**
+ * Signs in to a further media server, or to a linked one again. The same
+ * ways in as the login page, except for the internal address: nothing but
+ * Beacon talks to a linked server, so the one address is enough.
+ */
+export default {
+  name: 'LinkServerDialog',
+  components: { AccessFields, CertificateFields, SegmentedControl },
+  data() {
+    return {
+      visible: false,
+      replaces: null as LinkedServer | null,
+      serverType: 'subsonic' as ServerType,
+      url: '',
+      username: '',
+      password: '',
+      quickConnect: false,
+      code: '',
+      plexServers: [] as PlexServer[],
+      plexUsername: '',
+      advancedOpen: false,
+      accessKind: 'none' as AccessKind,
+      accessFields: emptyAccessFields(),
+      accessPossible: canSendAccess(),
+      certificateFiles: [] as File[],
+      certificatePassword: '' as string | null,
+      busy: false,
+      waiting: false,
+      error: '',
+      /** Counts up whenever waiting for an approval ends, so that an answer
+       * still on its way finds out it is no longer wanted. */
+      attempt: 0,
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
+  },
+  computed: {
+    typeOptions() {
+      return [
+        { title: this.$t('auth.serverTypeSubsonic'), value: 'subsonic' },
+        { title: this.$t('auth.serverTypeJellyfin'), value: 'jellyfin' },
+        { title: this.$t('auth.serverTypePlex'), value: 'plex' },
+      ]
+    },
+    modeOptions() {
+      return [
+        { title: this.$t('auth.password'), value: 'password' },
+        { title: 'Quick Connect', value: 'quickconnect' },
+      ]
+    },
+    accessKinds(): { title: string; value: AccessKind }[] {
+      return [
+        { title: this.$t('auth.accessNone'), value: 'none' },
+        { title: this.$t('auth.accessBasic'), value: 'basic' },
+        { title: this.$t('auth.accessCloudflare'), value: 'cloudflare' },
+        { title: this.$t('auth.accessHeaders'), value: 'headers' },
+      ]
+    },
+    canSubmit(): boolean {
+      if (this.busy || this.waiting || this.plexServers.length) return false
+      if (this.serverType === 'plex') return true
+      if (!this.url.trim()) return false
+      if (this.quickConnect) return true
+      // Jellyfin has accounts without a password.
+      return !!this.username.trim() && (!!this.password || this.serverType === 'jellyfin')
+    },
+    submitLabel(): string {
+      if (this.serverType === 'plex') return this.$t('auth.plexSignIn')
+      if (this.quickConnect) return this.$t('auth.quickConnectRequestCode')
+      return this.$t(this.replaces ? 'auth.login' : 'settings.linkAdd')
+    },
+  },
+  beforeUnmount() {
+    this.stopWaiting()
+  },
+  methods: {
+    open(replaces: LinkedServer | null = null): void {
+      this.stopWaiting()
+      this.replaces = replaces
+      this.serverType = replaces?.server_type ?? 'subsonic'
+      this.url = replaces?.url ?? ''
+      this.username = replaces?.username ?? ''
+      this.password = ''
+      this.quickConnect = false
+      this.advancedOpen = false
+      this.accessKind = 'none'
+      this.accessFields = emptyAccessFields()
+      this.certificateFiles = []
+      this.certificatePassword = ''
+      this.error = ''
+      this.visible = true
+    },
+    setType(type: string): void {
+      this.stopWaiting()
+      this.serverType = type as ServerType
+      this.quickConnect = false
+      this.error = ''
+    },
+    setMode(mode: string): void {
+      this.stopWaiting()
+      this.quickConnect = mode === 'quickconnect'
+      this.error = ''
+    },
+    stopWaiting(): void {
+      clearTimeout(this.timer)
+      this.attempt++
+      this.waiting = false
+      this.code = ''
+      this.plexServers = []
+    },
+    async access(): Promise<LoginAccess | undefined> {
+      if (!this.accessPossible) return undefined
+      return accessToSend(
+        this.accessKind,
+        this.accessFields,
+        await certificateToSend(this.certificateFiles, this.certificatePassword),
+      )
+    },
+    async submit(): Promise<void> {
+      if (!this.canSubmit) return
+      await this.attemptTo(async () => {
+        if (this.serverType === 'plex') return this.startPlex()
+        if (this.quickConnect) return this.startQuickConnect()
+        const username = this.username.trim()
+        await this.link({
+          server_type: this.serverType,
+          url: this.url.trim(),
+          username,
+          access: await this.access(),
+          ...(this.serverType === 'jellyfin'
+            ? { password: this.password }
+            : { credential: buildSubsonicCredential(username, this.password) }),
+        })
+      })
+    },
+    /** Runs a step of signing in and says what went wrong with it. */
+    async attemptTo(step: () => Promise<void>): Promise<void> {
+      this.busy = true
+      this.error = ''
+      try {
+        await step()
+      } catch (error) {
+        this.stopWaiting()
+        this.error = linkErrorMessage(error)
+        const reason = loginFailureReason(error) ?? ''
+        if (reason === 'login_page' || reason.startsWith('certificate_')) this.advancedOpen = true
+      } finally {
+        this.busy = false
+      }
+    },
+    async link(request: LinkRequest): Promise<void> {
+      await useLinkedServersStore().link({
+        ...request,
+        ...(this.replaces ? { replaces: this.replaces.key } : {}),
+      })
+      this.visible = false
+    },
+    /** Asks `approved` until it has an answer, or nobody waits for it. */
+    waitFor(approved: () => Promise<boolean>): void {
+      this.waiting = true
+      const attempt = this.attempt
+      const ask = async () => {
+        await this.attemptTo(async () => {
+          if (await approved()) this.waiting = false
+        })
+        if (this.waiting && this.attempt === attempt) this.timer = setTimeout(ask, POLL_MS)
+      }
+      this.timer = setTimeout(ask, POLL_MS)
+    },
+    async startQuickConnect(): Promise<void> {
+      const { attempt } = this
+      const url = this.url.trim()
+      const access = await this.access()
+      const { code, secret } = await postJellyfinQuickConnectInitiate({ url, access })
+      if (this.attempt !== attempt) return
+      this.code = code
+      this.waitFor(async () => {
+        const status = await postJellyfinQuickConnectStatus({ url, secret, access })
+        if (this.attempt !== attempt || !status.authenticated || !status.token) return false
+        await this.link({
+          server_type: 'jellyfin',
+          url,
+          access,
+          credential: status.token,
+          user_id: status.user_id,
+          username: status.username ?? '',
+        })
+        return true
+      })
+    },
+    async startPlex(): Promise<void> {
+      const { attempt } = this
+      const { id, auth_url: authUrl } = await postPlexPinInitiate()
+      if (this.attempt !== attempt) return
+      window.open(authUrl, '_blank')
+      this.waitFor(async () => {
+        const status = await postPlexPinCheck({ id })
+        if (this.attempt !== attempt || !status.authenticated || !status.account_token) return false
+        const { servers } = await postPlexResources({ account_token: status.account_token })
+        if (this.attempt !== attempt) return false
+        this.plexUsername = status.username ?? ''
+        const [only] = servers
+        if (!only) this.error = this.$t('auth.plexNoServers')
+        else if (servers.length === 1) await this.linkPlexNow(only)
+        else this.plexServers = servers
+        return true
+      })
+    },
+    linkPlex(server: PlexServer): Promise<void> {
+      return this.attemptTo(() => this.linkPlexNow(server))
+    },
+    linkPlexNow(server: PlexServer): Promise<void> {
+      return this.link({
+        server_type: 'plex',
+        url: server.url,
+        credential: server.token,
+        machine_identifier: server.machine_identifier,
+        username: this.plexUsername,
+        name: server.name,
+      })
+    },
+  },
+}
+</script>
+
+<style scoped>
+.link-server__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 20px;
+  white-space: normal;
+}
+
+.link-server__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.link-server__error.v-alert {
+  flex: none;
+  margin: 8px 24px 0;
+}
+
+.link-server__advanced {
+  padding-top: 12px;
+}
+
+.link-server__code {
+  text-align: center;
+}
+
+.link-server__code code {
+  display: block;
+  margin-top: 8px;
+  font-size: 1.75rem;
+  letter-spacing: 0.25em;
+  user-select: all;
+}
+
+.link-server__plex {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.link-server__plex + .link-server__plex {
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.link-server__plex:hover,
+.link-server__plex:focus-visible {
+  background: var(--beacon-hover);
+}
+</style>

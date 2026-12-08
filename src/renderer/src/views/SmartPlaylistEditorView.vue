@@ -224,6 +224,8 @@ import {
 import { suggestionsFor, type Suggestion } from '@/services/navidrome/suggestions'
 import { formatTotalDuration } from '@/services/totalDuration'
 import { preloadImage } from '@/services/preloadImage'
+import type { Song } from '@/types/library'
+import { serverPart } from '@/services/library/mergeServers'
 import { useLibraryStore } from '@/stores/library'
 import type { Playlist } from '@/types/library'
 
@@ -289,6 +291,10 @@ export default {
     }
   },
   computed: {
+    /** What the rules run over: Navidrome knows only its own songs. */
+    songs(): Song[] {
+      return serverPart(this.libraryStore.visibleSongs, '')
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -346,7 +352,7 @@ export default {
         this.schedulePreview()
       },
     },
-    'libraryStore.visibleSongs'() {
+    songs() {
       this.schedulePreview()
     },
     'previewCovers.0'(cover: string | undefined) {
@@ -403,7 +409,7 @@ export default {
       return (this.$refs.password as InstanceType<typeof NavidromePasswordDialog>).ask()
     },
     suggestionsFor(field: string): Suggestion[] {
-      return suggestionsFor(field, this.libraryStore.visibleSongs, this.libraryStore.visibleArtists)
+      return suggestionsFor(field, this.songs, serverPart(this.libraryStore.visibleArtists, ''))
     },
     setChildren(children: TopNode[]): void {
       this.rules = { ...this.rules, children }
@@ -437,7 +443,7 @@ export default {
     updatePreview(): void {
       if (!this.libraryStore.allSongsLoaded) return
       void this.loadReferencedPlaylists()
-      this.preview = previewRules(this.rules, this.libraryStore.visibleSongs, {
+      this.preview = previewRules(this.rules, this.songs, {
         now: Date.now(),
         playlistSongs: this.playlistSongs,
       })

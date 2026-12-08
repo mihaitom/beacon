@@ -47,6 +47,7 @@ from media.login_errors import (
     REASON_CERTIFICATE_REQUIRED,
     REASON_LOGIN_PAGE,
     REASON_RATE_LIMITED,
+    REASON_UNREACHABLE,
     LoginFailed,
     classify_login_error,
 )
@@ -420,6 +421,61 @@ class Gate:
         return headers
 
 
+class LinkedGate(Gate):
+    """The way to a linked server (core/linked_servers.py), which is not the
+    one the installation was set up for: it gets nothing of the operator's,
+    no request leaves its origin, and a slow or dead one costs nobody else."""
+
+    _LIMITS = httpx.Limits(max_connections=24, max_keepalive_connections=12, keepalive_expiry=120.0)
+    _TIMEOUT = httpx.Timeout(60.0, connect=5.0, pool=15.0)
+    _FAILURES_ALLOWED = 3
+    _PAUSE_SECONDS = 30.0
+
+    def __init__(self, origin: str, access: dict, key: str = ""):
+        super().__init__(origin, access, key)
+        self._failures = 0
+        self._paused_until = 0.0
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            own = client_cert.own_ssl_context(self._certificate) if self._certificate else None
+            self._ssl = own
+            self._client = httpx.AsyncClient(
+                follow_redirects=False,
+                timeout=self._TIMEOUT,
+                limits=self._LIMITS,
+                verify=own or True,
+                cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
+            )
+        return self._client
+
+    def _is_login_page(self, response: httpx.Response) -> bool:
+        if response.has_redirect_location:
+            target = urljoin(str(response.request.url), response.headers["location"])
+            # Port and scheme included: whoever follows it sends the login.
+            if origin_of(target) != self.origin:
+                return True
+        return super()._is_login_page(response)
+
+    async def request(
+        self, method: str, target: str, headers: list[tuple[str, str]], body: bytes = b""
+    ) -> httpx.Response:
+        if time.monotonic() < self._paused_until:
+            raise LoginFailed(REASON_UNREACHABLE, f"{self._host}, not asked again yet")
+        try:
+            response = await super().request(method, target, headers, body)
+        except httpx.PoolTimeout:
+            # Our own limit, which says nothing about the server.
+            raise
+        except httpx.TransportError:
+            self._failures += 1
+            if self._failures >= self._FAILURES_ALLOWED:
+                self._paused_until = time.monotonic() + self._PAUSE_SECONDS
+            raise
+        self._failures = 0
+        return response
+
+
 def _origin_text(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}"
@@ -436,6 +492,12 @@ def origin_of(url: str) -> str:
     return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
 
 
+def linked_access(access: dict | None) -> dict:
+    """What makes gate_for() open a LinkedGate, with or without a login page
+    or a certificate on the way."""
+    return {**(access or {"kind": "none"}), "linked": True}
+
+
 # By server and access, so that a reload finds its gate again instead of
 # signing in anew. The least recently used one comes first.
 _gates: OrderedDict[str, Gate] = OrderedDict()
@@ -450,7 +512,8 @@ def gate_for(url: str, access: dict) -> Gate:
     key = hashlib.sha256(raw.encode()).hexdigest()
     gate = _gates.get(key)
     if gate is None:
-        gate = _gates[key] = Gate(origin, access, key)
+        kind = LinkedGate if access.get("linked") else Gate
+        gate = _gates[key] = kind(origin, access, key)
         _by_secret[gate.secret] = gate
         while len(_gates) > _MAX_GATES:
             _, oldest = _gates.popitem(last=False)

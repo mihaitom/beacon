@@ -69,6 +69,7 @@
             :display-number="editionNumber(row.song) ?? row.song.trackNumber ?? row.index + 1"
             :columns="fittedColumns"
             :selection-mode="selectionMode"
+            :selection-server="selectionServer"
             :reorderable="canReorder"
             :removable="removable"
             :drag-over-position="dragOverPosition(row.index)"
@@ -164,6 +165,7 @@
           :index="item.index"
           :columns="fittedColumns"
           :selection-mode="selectionMode"
+          :selection-server="selectionServer"
           :reorderable="canReorder"
           :removable="removable"
           :drag-over-position="dragOverPosition(item.index)"
@@ -206,6 +208,7 @@
             :display-number="editionNumber(row.song)"
             :columns="fittedColumns"
             :selection-mode="selectionMode"
+            :selection-server="selectionServer"
             :reorderable="canReorder"
             :removable="removable"
             :drag-over-position="dragOverPosition(row.index)"
@@ -258,6 +261,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import { usePlaybackStore } from '@/stores/playback'
+import { commonServer } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { firstIndexByLetter, letterForName } from '@/services/alphabetIndex'
 import { dragEventHalf, reorderTarget } from '@/services/rowReorder'
@@ -270,6 +274,7 @@ import AlphabetIndexBar from './AlphabetIndexBar.vue'
 import SongCard from './SongCard.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import {
   fitSongColumns,
@@ -508,7 +513,7 @@ export default {
         this.excludeColumns,
         // A column this server's song lists cannot fill is left out rather
         // than drawn as a column of dashes - see songColumnAvailable().
-        auth.serverType,
+        useLinkedServersStore().serverTypes,
         // And the trailing cell is only as wide as what this server puts in
         // it - see actionsColumnFor().
         auth.capabilities,
@@ -534,6 +539,11 @@ export default {
     // selection can be built up without hunting for each row individually.
     selectionMode(): boolean {
       return this.selectedRowKeys.size > 0
+    },
+    /** The server the selected songs are on, null for several: only one
+     * server's songs fit in a playlist. */
+    selectionServer(): string | null {
+      return commonServer(this.selectedSongs.map((song) => song.id))
     },
     // Resolved in list order (not selection order) so "Add to Queue"
     // queues songs the same way clicking through the list would.

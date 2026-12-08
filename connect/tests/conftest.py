@@ -300,6 +300,13 @@ def _own_login_addresses(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _own_linked_servers(monkeypatch, tmp_path):
+    from core import linked_servers
+
+    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked_servers.json"))
+
+
+@pytest.fixture(autouse=True)
 def _own_login_access(monkeypatch, tmp_path):
     """/config and /jellyfin/login keep the access through a login page, and
     the gates it opens live as long as the process."""

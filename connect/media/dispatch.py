@@ -7,7 +7,7 @@ _BRIDGES raises instead of being treated as a Subsonic server.
 import asyncio
 from types import ModuleType
 
-from . import jellyfin_bridge, plex_bridge, server_type_name
+from . import jellyfin_bridge, linked_bridge, plex_bridge, server_type_name
 from .base import MediaClient
 
 # None: the server speaks Subsonic itself.
@@ -25,8 +25,16 @@ def bridge_for(media: MediaClient) -> ModuleType | None:
 
 
 async def subsonic_call(media, endpoint: str, **params: str | list[str]) -> dict:
-    """One Subsonic call made by connect itself, to whichever server the
-    session talks to."""
+    """One Subsonic call made by connect itself, to the server its ids
+    belong to."""
+    items = [
+        (name, str(item))
+        for name, value in params.items()
+        for item in (value if isinstance(value, list) else [value])
+    ]
+    key = linked_bridge.server_for(items)
+    if key:
+        return await linked_bridge.call(media, key, endpoint, items)
     bridge = bridge_for(media)
     if bridge is not None:
         return await bridge.call(endpoint, params, media)

@@ -6,6 +6,7 @@ Both SubsonicClient and JellyfinClient implement MediaClient so the rest of the
 backend can stay agnostic about which music server is behind /config.
 """
 
+import dataclasses
 import functools
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -13,6 +14,8 @@ from typing import Protocol, runtime_checkable
 from fastapi.responses import JSONResponse
 
 from core import radio_stations
+
+from . import server_ids
 
 _SUBSONIC_API_VERSION = "1.16.1"
 
@@ -71,19 +74,56 @@ def split_artwork_id(cover_art_id: str) -> tuple[str, str | None]:
     return item_id, version
 
 
-def routes_external(method):
-    """Hands an `ext:` id to core/external_source.py instead of the media
-    server. Applied to every client's get_track/get_stream_url/
-    get_cover_art_url, so a song from the external source plays everywhere a
-    library song does, without each caller having to tell them apart."""
+class UnknownServer(LookupError):
+    """An id of a linked server this account has not (or no longer) linked."""
+
+
+def linked_client(media, key: str):
+    """The client of a linked server, or `media` itself for the main one."""
+    if not key:
+        return media
+    client = getattr(media, "linked", {}).get(key)
+    if client is None:
+        raise UnknownServer("This media server is not linked")
+    return client
+
+
+def _with_server(key: str, track: "Track") -> "Track":
+    return dataclasses.replace(
+        track,
+        id=server_ids.join(key, track.id),
+        cover_art_id=server_ids.join(key, track.cover_art_id) if track.cover_art_id else "",
+    )
+
+
+def routes_by_id(method):
+    """Hands an `ext:` id to core/external_source.py and a linked server's id
+    to that server's client. Applied to every client's lookups by song or
+    cover id, so such a song plays everywhere one of the main server does,
+    without each caller having to tell them apart."""
+    name = method.__name__
 
     @functools.wraps(method)
     def wrapper(self, item_id, *args, **kwargs):
         from core import external_source
 
         if external_source.is_external_id(item_id):
-            return getattr(external_source, method.__name__)(item_id, *args, **kwargs)
-        return method(self, item_id, *args, **kwargs)
+            if name == "get_similar_songs2":
+                return []
+            return getattr(external_source, name)(item_id, *args, **kwargs)
+        key, own_id = server_ids.split(item_id)
+        if not key:
+            return method(self, item_id, *args, **kwargs)
+        # A cover address for the browser carries the server's login, and a
+        # linked one's stays in connect.
+        if name == "get_cover_art_url" and not (args[0] if args else kwargs.get("internal")):
+            return None
+        result = getattr(linked_client(self, key), name)(own_id, *args, **kwargs)
+        if isinstance(result, Track):
+            return _with_server(key, result)
+        if isinstance(result, list):
+            return [_with_server(key, track) for track in result]
+        return result
 
     return wrapper
 

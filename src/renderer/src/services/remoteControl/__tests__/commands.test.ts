@@ -1239,11 +1239,11 @@ describe('resolveRemoteQuery', () => {
     it('does not re-fetch once the catalog is already loaded', async () => {
       const library = useLibraryStore()
       library.albums = [makeAlbum('a')] as never
-      const fetchSpy = vi.spyOn(library, 'fetchAlbums')
+      const askSpy = vi.spyOn(library, 'client')
 
       await resolveRemoteQuery('albums-request', {})
 
-      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(askSpy).not.toHaveBeenCalled()
     })
 
     it('sends what a row and the album page need', async () => {

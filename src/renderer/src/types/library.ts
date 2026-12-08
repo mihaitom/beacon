@@ -88,6 +88,10 @@ export interface Album {
   /** When the album entered the library (ISO 8601), for the album list's
    * "recently added" order; null where the server does not say. */
   created?: string | null
+  /** When this account last played it (ISO 8601) and how often, where the
+   * server says so. */
+  played?: string
+  playCount?: number
 }
 
 /** One of the server's music libraries (a Subsonic "music folder"). */

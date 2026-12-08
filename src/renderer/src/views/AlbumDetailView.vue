@@ -17,7 +17,7 @@
         cover-size="var(--album-cover-size)"
         large
         :starred="authStore.capabilities.favorites ? album.starred : null"
-        :rating="authStore.capabilities.personalRating ? album.rating : null"
+        :rating="linkedServers.capabilitiesOf(album.id).personalRating ? album.rating : null"
         @toggle-star="toggleStar"
         @set-rating="setRating"
       >
@@ -107,6 +107,7 @@
 import { formatTotalDuration } from '@/services/totalDuration'
 import { useLibraryStore } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import DetailHero from '@/components/library/DetailHero.vue'
@@ -161,6 +162,9 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    linkedServers() {
+      return useLinkedServersStore()
     },
     authStore() {
       return useAuthStore()

@@ -6,7 +6,7 @@ import secrets
 from urllib.parse import parse_qs, urlencode
 
 from . import http_client
-from .base import ReplayGain, Track, routes_external
+from .base import ReplayGain, Track, routes_by_id
 from .login_errors import SubsonicError, json_answer, login_failed
 
 logger = logging.getLogger("connect.subsonic")
@@ -26,6 +26,8 @@ class SubsonicClient:
         # What gets past a login page in front of the server, if this login
         # has one (core/media_gate.py).
         self.access: dict | None = None
+        # Further servers of this account by key (core/linked_servers.py).
+        self.linked: dict = {}
         # Where requests actually ended up, once redirects were followed —
         # see _get(). Empty until the first successful call.
         self.resolved_url = ""
@@ -85,7 +87,7 @@ class SubsonicClient:
             self.resolved_url = str(response.url).split("/rest/")[0]
         return subsonic
 
-    @routes_external
+    @routes_by_id
     def get_track(self, track_id: str) -> Track:
         data = self._get("getSong.view", id=track_id)
         song = data.get("song", {})
@@ -110,6 +112,7 @@ class SubsonicClient:
     # than only ever a raw proxied endpoint, routes/stream.py's own
     # Autoplay fallback top-up, which needs to call this from inside
     # connect itself — see AppState.autoplay_enabled's comment.
+    @routes_by_id
     def get_similar_songs2(self, seed_id: str, count: int = 10) -> list[Track]:
         data = self._get("getSimilarSongs2.view", id=seed_id, count=count)
         songs = data.get("similarSongs2", {}).get("song", [])
@@ -126,7 +129,7 @@ class SubsonicClient:
             for song in songs
         ]
 
-    @routes_external
+    @routes_by_id
     def get_stream_url(self, track_id: str) -> str:
         # urlencode (not a naive f-string join) so auth param values with
         # reserved characters (e.g. a username containing '&' or a space)
@@ -136,7 +139,7 @@ class SubsonicClient:
         params = {"id": track_id, **self._auth_params()}
         return f"{self.internal_url}/rest/stream.view?{urlencode(params)}"
 
-    @routes_external
+    @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:

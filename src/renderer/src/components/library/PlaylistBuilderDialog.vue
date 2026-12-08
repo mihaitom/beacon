@@ -475,6 +475,7 @@ import { useLibraryStore } from '@/stores/library'
 import CoverArt from './CoverArt.vue'
 import SongContextMenu from './SongContextMenu.vue'
 import LibrarySongPicker from './LibrarySongPicker.vue'
+import { serverOf } from '@/services/serverIds'
 import { ConnectApiError } from '@/services/connect/http'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
@@ -930,8 +931,12 @@ export default {
         this.countryOptions.find((option) => option.value === this.country)?.name ?? this.country
       )
     },
+    /** What it builds is the main server's, so are the ones it can update. */
+    ownPlaylists(): Playlist[] {
+      return this.libraryStore.playlistsAcceptingSongs.filter(({ id }) => !serverOf(id))
+    },
     playlistNames(): string[] {
-      return this.libraryStore.playlistsAcceptingSongs.map((playlist) => playlist.name)
+      return this.ownPlaylists.map((playlist) => playlist.name)
     },
     /** v-combobox hands back `null` when cleared, the same as the genre
      * field above. */
@@ -955,9 +960,7 @@ export default {
       const wanted = this.playlistName.trim().toLowerCase()
       if (!wanted) return null
       return (
-        this.libraryStore.playlistsAcceptingSongs.find(
-          (playlist) => playlist.name.trim().toLowerCase() === wanted,
-        ) ?? null
+        this.ownPlaylists.find((playlist) => playlist.name.trim().toLowerCase() === wanted) ?? null
       )
     },
     createLabel(): string {
