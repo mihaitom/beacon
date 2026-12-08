@@ -436,7 +436,7 @@ async def _fetch_image_url(url: str, media: MediaClient) -> str | None:
         location = response.headers.get("location")
         if not location:
             return None
-        current = str(response.url.join(location))
+        current = media_gate.behind_gate(str(response.url.join(location)))
     logger.warning(f"[cover-art-batch] too many redirects for image URL: {url}")
     return None
 

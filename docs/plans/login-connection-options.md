@@ -65,6 +65,10 @@ session:
   (`at_login_address()`), and the app takes it from `/health` instead of asking
   through `/rest`.
 
+Beacon asks whatever address is entered, its own network included, and the error
+says roughly what is there. The address to sign in with always allowed that, to
+anybody who can open the login page. `SERVER_LOCK` with `SERVER_URL` closes both.
+
 ### Known limit
 
 The address is checked at sign-in and at every start, not in between. A laptop
@@ -220,6 +224,10 @@ with `connect/scripts/login_page_probe.py`:
   session from opening for a minute.
 - **No button to remove an access.** It is only used where a login page answers or
   a device already signed in with it, and a new one replaces it.
+
+- **Whose access it is has to be known.** If the server checks no password and does
+  not say who is signed in (`getUser.view` missing or failing), the login is
+  refused as another user's, even if the name was right: nothing would confirm it.
 
 Still to try live, from outside the network: Jellyfin signed in, playing and
 casting, how long a session lasts, and that it is renewed without a gap.

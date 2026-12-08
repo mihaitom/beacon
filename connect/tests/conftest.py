@@ -310,6 +310,7 @@ def _own_login_access(monkeypatch, tmp_path):
     media_gate._gates.clear()
     media_gate._by_secret.clear()
     media_gate._covers.clear()
+    media_gate._dropped.clear()
 
 
 @pytest.fixture(autouse=True)

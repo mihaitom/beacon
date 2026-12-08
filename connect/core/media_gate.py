@@ -154,8 +154,9 @@ def _cookies_set_by(response: httpx.Response) -> dict[str, str]:
 
 
 class Gate:
-    def __init__(self, origin: str, access: dict):
+    def __init__(self, origin: str, access: dict, key: str = ""):
         self.origin = origin
+        self.key = key
         self.secret = secrets.token_urlsafe(32)
         self._host = urlsplit(origin).hostname
         self._headers: dict[str, str] = {}
@@ -197,6 +198,9 @@ class Gate:
 
     def _is_login_page(self, response: httpx.Response) -> bool:
         if response.has_redirect_location:
+            # Any other host counts: a login page can be anywhere. A server
+            # handing its files out from somewhere else (a CDN) would be taken
+            # for one too; none of those Beacon speaks to does that.
             target = urlsplit(urljoin(str(response.request.url), response.headers["location"]))
             return target.hostname != self._host or target.path.startswith(_LOGIN_PATHS)
         # Authelia's answer to a wrong password. No media server asks for Basic.
@@ -364,9 +368,11 @@ def origin_of(url: str) -> str:
 
 
 # By server and access, so that a reload finds its gate again instead of
-# signing in anew. Hashed: no list of everybody's app passwords in memory.
+# signing in anew. The least recently used one comes first.
 _gates: OrderedDict[str, Gate] = OrderedDict()
 _by_secret: dict[str, Gate] = {}
+# Dropped, with connections still to be closed on the event loop.
+_dropped: list[Gate] = []
 
 
 def gate_for(url: str, access: dict) -> Gate:
@@ -375,11 +381,12 @@ def gate_for(url: str, access: dict) -> Gate:
     key = hashlib.sha256(raw.encode()).hexdigest()
     gate = _gates.get(key)
     if gate is None:
-        gate = _gates[key] = Gate(origin, access)
+        gate = _gates[key] = Gate(origin, access, key)
         _by_secret[gate.secret] = gate
         while len(_gates) > _MAX_GATES:
             _, oldest = _gates.popitem(last=False)
             _by_secret.pop(oldest.secret, None)
+            _dropped.append(oldest)
     _gates.move_to_end(key)
     return gate
 
@@ -390,8 +397,14 @@ def address_for(url: str, access: dict) -> str:
     return gate_for(url, access).address + path
 
 
-def by_secret(secret: str) -> Gate | None:
-    return _by_secret.get(secret)
+async def enter(secret: str) -> Gate | None:
+    """The gate for a request that came to its address."""
+    while _dropped:
+        await _dropped.pop().aclose()
+    gate = _by_secret.get(secret)
+    if gate is not None:
+        _gates.move_to_end(gate.key)
+    return gate
 
 
 def is_gate_address(url: str) -> bool:
@@ -414,6 +427,16 @@ def through_gate(url: str, media) -> str:
     if not access or origin_of(url) != origin_of(media.base_url):
         return url
     return gate_for(media.base_url, access).address + url[len(_origin_text(url)) :]
+
+
+def behind_gate(url: str) -> str:
+    """The media server's own address for one through a gate, undoing
+    through_gate(): a redirect within the server comes back as the latter."""
+    if not is_gate_address(url):
+        return url
+    secret = urlsplit(url).path[len(GATE_PATH) + 1 :].partition("/")[0]
+    gate = _by_secret.get(secret)
+    return gate.origin + url[len(gate.address) :] if gate else url
 
 
 # ── covers for speakers ──────────────────────────────────────────────────────
@@ -446,8 +469,9 @@ def cover_by_token(token: str) -> tuple[Gate, str] | None:
 
 
 async def close() -> None:
-    gates = list(_gates.values())
+    gates = [*_gates.values(), *_dropped]
     _gates.clear()
+    _dropped.clear()
     _by_secret.clear()
     _covers.clear()
     for gate in gates:

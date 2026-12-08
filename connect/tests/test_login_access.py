@@ -403,6 +403,21 @@ def test_the_gate_is_only_for_this_machine(world, local, client):
     assert local.get("/media-gate/guess/rest/ping.view").status_code == 404
 
 
+def test_the_gate_unused_for_longest_makes_room_and_is_closed(world, local, monkeypatch):
+    monkeypatch.setattr(media_gate, "_MAX_GATES", 2)
+
+    def ping(gate):
+        return local.get(f"{urlsplit(gate.address).path}/rest/ping.view").status_code
+
+    used, idle = (media_gate.gate_for(SERVER, {**BASIC, "username": n}) for n in "ab")
+    world.open_to_all = True
+    assert [ping(idle), ping(used)] == [200, 200]
+    client = idle._client
+    media_gate.gate_for(SERVER, BASIC)
+    assert [ping(idle), ping(used)] == [404, 200]
+    assert client.is_closed
+
+
 def test_a_speaker_gets_an_address_for_one_cover(world, client, monkeypatch):
     monkeypatch.setattr(media_gate, "get_local_ip", lambda: "10.0.0.2")
     world.answers["/rest/getCoverArt.view"] = httpx.Response(
@@ -604,6 +619,15 @@ def test_an_access_needs_https(signing_in, client):
     assert r.json()["reason"] == "access_needs_https"
 
 
+def test_a_stored_access_is_not_sent_without_https_either(signing_in, client, world):
+    key = _config(client, "secret", access=BASIC).json()["access_key"]
+    world.requests.clear()
+    for opened_with in ({"access_key": key}, {}):
+        r = _config(client, "secret", url="http://music.example", **opened_with)
+        assert r.json()["reason"] == "login_page"
+    assert not any("authorization" in q.headers or "cookie" in q.headers for q in world.requests)
+
+
 def test_a_password_nobody_checks_has_to_be_confirmed(signing_in, client, world):
     world.trusts_proxy = True
     r = _config(client, "typo", access=BASIC)
@@ -723,3 +747,26 @@ async def test_the_servers_artist_pictures_are_fetched_through_the_gate(world, m
     media = media_login.build_client("subsonic", SERVER, "u=alice", access=BASIC)
     assert await coverart._fetch_image_url(f"{SERVER}/img/1", media)
     assert media_gate.is_gate_address(asked[0])
+
+
+async def test_a_picture_redirected_within_the_server_is_followed(world, monkeypatch):
+    from routes import coverart
+
+    media = media_login.build_client("subsonic", SERVER, "u=alice", access=BASIC)
+    gate = media_gate.gate_for(SERVER, BASIC)
+    asked = []
+
+    def picture(request):
+        asked.append(str(request.url))
+        if len(asked) == 1:
+            return httpx.Response(302, headers={"location": f"{gate.address}/img/2?a=b"})
+        return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=b"jpg")
+
+    fetcher = httpx.AsyncClient(transport=httpx.MockTransport(picture))
+    monkeypatch.setattr(coverart, "_image_client", fetcher)
+    assert await coverart._fetch_image_url(f"{SERVER}/img/1", media)
+    assert asked[1] == f"{gate.address}/img/2?a=b"
+    # Nobody gets in by naming a gate.
+    asked.clear()
+    assert await coverart._fetch_image_url(f"{gate.address}/img/1", media) is None
+    assert asked == []

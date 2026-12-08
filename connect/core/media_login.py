@@ -70,6 +70,11 @@ def internal_url_for(server_type: str, url: str, username: str) -> str:
     return configured_internal_url(server_type)
 
 
+def _may_carry_access(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1")
+
+
 def access_for(
     server_type: str,
     url: str,
@@ -84,14 +89,17 @@ def access_for(
     if not takes_own_internal_url(server_type):
         return None, ""
     if entered is None:
+        # A stored one is found by host alone, whatever the scheme. Left out
+        # rather than refused: the http:// address may have no login page.
+        if not _may_carry_access(url):
+            return None, ""
         stored = login_access.open_with_key(server_type, url, device_key) if device_key else None
         if stored:
             return stored, device_key
         opened = login_access.open_with_password(server_type, url, username, password)
         return opened or (None, "")
     access = media_gate.checked_access(entered)
-    parts = urlsplit(url)
-    if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
+    if not _may_carry_access(url):
         raise LoginFailed(REASON_ACCESS_NEEDS_HTTPS, url)
     return access, ""
 

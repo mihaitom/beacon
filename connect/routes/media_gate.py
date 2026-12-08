@@ -54,7 +54,7 @@ def _streamed(upstream: httpx.Response, headers: list[tuple[str, str]]) -> Strea
 
 @router.api_route(media_gate.GATE_PATH + "/{secret}/{path:path}", methods=_METHODS)
 async def through_the_gate(secret: str, path: str, request: Request):
-    gate = media_gate.by_secret(secret)
+    gate = await media_gate.enter(secret)
     if gate is None or request.client is None or request.client.host not in _LOOPBACK:
         return Response(status_code=404)
     # As it was sent: an id with an encoded slash must not turn into a path.
