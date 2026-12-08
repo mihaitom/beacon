@@ -243,8 +243,9 @@ with `connect/scripts/login_page_probe.py`:
   not say who is signed in (`getUser.view` missing or failing), the login is
   refused as another user's, even if the name was right: nothing would confirm it.
 
-Still to try live, from outside the network: Jellyfin signed in, playing and
-casting, how long a session lasts, and that it is renewed without a gap.
+Tried live on 2026-12-08: Navidrome and Jellyfin, each behind Authentik and behind
+Traefik with `RequireAndVerifyClientCert`. Still open: how long an Authentik
+session lasts, and that it is renewed without a gap.
 
 ### The other ways stay
 
