@@ -25,6 +25,7 @@ With the log level at Debug, Now Playing shows a small panel while casting: what
 
 ## What should a report contain?
 
+- The summary under Settings > System > Diagnostics, which has a copy button: Beacon's version, and the type and state of your media servers, without addresses or names.
 - What you did, what you expected and what happened instead, with the time it happened.
 - The log around that time, at Debug or Trace.
 - For a casting problem: the kind and model of speaker, and the panel's reading from the moment it went wrong.

@@ -39,6 +39,10 @@ The line above the fields says at once whether it worked. On a Beacon server, th
 
 Yes, as long as AudioMuse-AI has that server among its own and has analysed it. If AudioMuse-AI knows several servers, Beacon finds the one you are logged in to by itself: it looks up one song AudioMuse-AI knows on your media server and checks that the title matches. Navidrome is the one that has been tried most; if something seems off with Jellyfin or Plex, please [report it](reporting.md).
 
+## What if I added several media servers to Beacon?
+
+Song Radio, Artist Radio, Discovery Radio and Autoplay ask AudioMuse-AI about the server the song is on, so AudioMuse-AI has to know that server and have analysed it. What they play then comes from that one server. "Path to this song" needs both songs on the same server. Moods, themes and the searches by sound and by lyrics cover your main server only.
+
 ## Why do I not see Moods & themes, or the search by sound?
 
 All of it appears only while AudioMuse-AI answers - check the line in Settings first. Beyond that, each part needs its own analysis in AudioMuse-AI:

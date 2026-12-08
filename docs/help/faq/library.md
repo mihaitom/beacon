@@ -5,6 +5,18 @@ order: 6
 
 # What the library shows
 
+## Why is an album listed twice?
+
+If you added [several media servers](../guides/several-servers.md) and the album is on two of them, these are the two copies. Beacon merges artists across servers, but not albums and songs: a copy can be a different edition or quality. To see only one, untick the other server in the library picker.
+
+## Why can I not add a song to some playlists?
+
+They are on another media server than the song. A playlist is kept by the server it is on, and that server can only hold its own songs. The queue can mix songs from all your servers.
+
+## Why do plays from an added server not arrive at Last.fm or ListenBrainz?
+
+Beacon reports each play to the server the song is on, and it is that server that passes it on. Set up Last.fm or ListenBrainz on the added server as well. Beacon's own Stats page counts plays from all of them.
+
 ## Why does the path column show a path that does not exist on disk?
 
 Because that is what the server sent. Navidrome hands Subsonic clients a synthesised path, in the shape `Artist/Album/01-03 - Title.mp3`, rather than the real one, unless "Report Real Path" is switched on for that player in Navidrome's own settings. Beacon shows the value it was given rather than guessing at a nicer one.

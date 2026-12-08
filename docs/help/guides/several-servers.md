@@ -45,7 +45,8 @@ window open.
   songs from all servers, but a mixed queue cannot be saved as a playlist or to
   the server.
 - **Favourites, ratings and play counts** go to the server the song is on.
-  Songs from Jellyfin have no stars, because Jellyfin has no ratings.
+  Songs from Jellyfin have no stars, because Jellyfin has no ratings. If plays
+  should reach Last.fm or ListenBrainz, set that up on each server.
 - **Radio stations and smart playlist rules** come from the main server only.
 - **Administrator rights** on an added server let you scan its libraries, and
   nothing else in Beacon.
