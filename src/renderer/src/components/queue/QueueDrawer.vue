@@ -67,7 +67,9 @@
             variant="text"
             size="small"
             :disabled="!canSaveServerQueue"
-            :title="$t(queueSpansServers ? 'queue.serverSaveSeveral' : 'queue.serverSave')"
+            :title="
+              $t(queueHasSongsFromElsewhere ? 'queue.serverSaveElsewhere' : 'queue.serverSave')
+            "
             @click="saveServerQueueByHand"
           />
           <v-btn
@@ -368,7 +370,7 @@ import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import {
   canSaveServerQueue,
-  queueSpansServers,
+  queueHasSongsFromElsewhere,
   loadServerQueue,
   refreshServerQueueState,
   saveServerQueueByHand,
@@ -554,8 +556,8 @@ export default {
     queueFitsPlaylist(): boolean {
       return commonServer(this.playbackStore.queue.map((song) => song.id)) !== null
     },
-    queueSpansServers(): boolean {
-      return queueSpansServers()
+    queueHasSongsFromElsewhere(): boolean {
+      return queueHasSongsFromElsewhere()
     },
     canSaveServerQueue(): boolean {
       return canSaveServerQueue()

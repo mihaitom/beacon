@@ -604,7 +604,8 @@ export default {
     },
   },
   queue: {
-    serverSaveSeveral: 'Non enregistrée sur le serveur : la file contient des titres d’un autre',
+    serverSaveElsewhere:
+      'Non enregistrée sur le serveur : la file contient des titres qui n’y sont pas',
     emptyHint: 'Lancez un album ou une playlist, ou ajoutez des titres depuis leur menu.',
     title: "File d'attente",
     empty: "La file d'attente est vide.",
@@ -983,6 +984,8 @@ export default {
     linkType: 'Type de serveur',
     linkSignIn: 'Se reconnecter',
     linkSignInTitle: 'Se reconnecter à {name}',
+    linkAccessKept:
+      'Ce qui a été saisi ici auparavant est conservé tant que l’adresse reste la même. Toute nouvelle saisie le remplace.',
     linkStored:
       'Beacon conserve cet accès sur son propre serveur, où la personne qui gère ce Beacon pourrait le lire. Si ce n’est pas vous, utilisez un compte réservé à cet usage.',
     linkRename: 'Renommer',

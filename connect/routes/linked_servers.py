@@ -38,6 +38,24 @@ class LinkRequest(BaseModel):
     replaces: str = ""
 
 
+class QuickConnectRequest(BaseModel):
+    url: str = Field(max_length=2000)
+    access: dict | None = None
+    replaces: str = ""
+    #: From the first answer, to ask whether the code has been approved.
+    secret: str = Field(default="", max_length=500)
+
+    def server(self) -> LinkedServer:
+        return LinkedServer(
+            key="",
+            name="",
+            server_type="jellyfin",
+            url=self.url,
+            credential="",
+            access=self.access,
+        )
+
+
 class RenameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 
@@ -91,6 +109,36 @@ async def post_linked(
         logger.warning(f"[linked-servers] Not linked: {e.reason}")
         return _not_signed_in(e)
     return {**_answer(session), "key": linked.key}
+
+
+@router.post("/quickconnect/initiate", response_model=None)
+async def post_quick_connect(
+    req: QuickConnectRequest, session: SessionState = Depends(require_authenticated_session)
+):
+    try:
+        return await linked_servers.start_quick_connect(session, req.server(), req.replaces)
+    except LinkRefused as e:
+        return _refused(e)
+    except LoginFailed as e:
+        logger.warning(f"[linked-servers] No Quick Connect: {e.reason}")
+        return _not_signed_in(e)
+
+
+@router.post("/quickconnect/connect", response_model=None)
+async def post_quick_connect_status(
+    req: QuickConnectRequest, session: SessionState = Depends(require_authenticated_session)
+):
+    """Polled like /jellyfin/quickconnect/connect, with the same answer."""
+    try:
+        login = await linked_servers.quick_connect_login(
+            session, req.server(), req.replaces, req.secret
+        )
+    except LinkRefused as e:
+        return _refused(e)
+    except LoginFailed as e:
+        logger.warning(f"[linked-servers] Quick Connect failed: {e.reason}")
+        return _not_signed_in(e)
+    return {"authenticated": True, **login} if login else {"authenticated": False}
 
 
 @router.patch("/{key}", response_model=None)

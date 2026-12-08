@@ -1,7 +1,11 @@
 import { ConnectApiError, fetchConnect } from './http'
 import { loginErrorMessage } from './errorMessage'
 import { i18n } from '@/i18n'
-import type { LoginAccess } from './types'
+import type {
+  JellyfinQuickConnectConnectResponse,
+  JellyfinQuickConnectInitiateResponse,
+  LoginAccess,
+} from './types'
 import type { ServerType } from '@/services/capabilities'
 
 /** A media server linked to the account, as connect shows it: its login
@@ -14,6 +18,8 @@ export interface LinkedServer {
   username: string
   is_admin: boolean | null
   software: string | null
+  /** Something gets Beacon past a login page in front of it. */
+  has_access: boolean
   state: 'ok' | 'unreachable' | 'sign_in'
 }
 
@@ -58,6 +64,26 @@ export function postLinkedServer(
   request: LinkRequest,
 ): Promise<LinkedServersAnswer & { key: string }> {
   return fetchConnect('/linked-servers', { method: 'POST', body: request })
+}
+
+interface QuickConnectRequest {
+  url: string
+  access?: LoginAccess
+  replaces?: string
+}
+
+/** Quick Connect for a server to link. Unlike the login page's, these know
+ * the access stored for one being signed in to again. */
+export function startLinkedQuickConnect(
+  request: QuickConnectRequest,
+): Promise<JellyfinQuickConnectInitiateResponse> {
+  return fetchConnect('/linked-servers/quickconnect/initiate', { method: 'POST', body: request })
+}
+
+export function checkLinkedQuickConnect(
+  request: QuickConnectRequest & { secret: string },
+): Promise<JellyfinQuickConnectConnectResponse> {
+  return fetchConnect('/linked-servers/quickconnect/connect', { method: 'POST', body: request })
 }
 
 export function renameLinkedServer(key: string, name: string): Promise<LinkedServersAnswer> {

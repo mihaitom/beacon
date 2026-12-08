@@ -132,7 +132,8 @@ that allows jumping around (see [the API](../reference/external-source-api.md)).
 Without that a song still plays, from start to end, like a radio station.
 
 What does not work: favourites, ratings and playlists. Those live on your media
-server, and it knows nothing about these songs. Party guests cannot pick them
+server, and it knows nothing about these songs. For the same reason a queue with
+such songs in it is not saved to the server. Party guests cannot pick them
 either.
 
 ## Is it safe to show another app's page inside Beacon?

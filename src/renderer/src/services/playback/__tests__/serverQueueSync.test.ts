@@ -77,6 +77,15 @@ describe('saving the queue to the server', () => {
     localStorage.clear()
   })
 
+  it('does not save a queue the server could only hold part of', async () => {
+    const { sync, playback, client } = await load()
+    playback.setQueue([makeSong('a'), makeSong('ext:abc')], 0)
+
+    expect(await sync.saveServerQueue()).toBe(false)
+    expect(sync.canSaveServerQueue()).toBe(false)
+    expect(client.savePlayQueue).not.toHaveBeenCalled()
+  })
+
   it('saves the queue, its current song and position', async () => {
     const { sync, playback, client } = await load()
     playback.setQueue([makeSong('a'), makeSong('b')], 1)

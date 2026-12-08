@@ -298,7 +298,7 @@ failure handling.
 - Renderer: selection with an offline server, merged Home lists, mixed
   selections in the playlist picker.
 - Live with the Navidrome, Jellyfin (both versions) and Plex test servers, each
-  one once as the main server. Back up the AudioMuse database first.
+  one once as the main server.
 
 ## Considered and left out
 

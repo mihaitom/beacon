@@ -19,6 +19,7 @@ const ATTIC: LinkedServer = {
   username: 'sam',
   is_admin: false,
   software: null,
+  has_access: false,
   state: 'ok',
 }
 

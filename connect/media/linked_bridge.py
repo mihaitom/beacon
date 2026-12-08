@@ -12,6 +12,7 @@ installation knows nothing about.
 
 import asyncio
 import logging
+import re
 
 import httpx
 from fastapi import Request
@@ -21,6 +22,11 @@ from starlette.datastructures import QueryParams
 from . import apply_image_cache_control, server_ids
 from .base import UnknownServer, linked_client, subsonic_envelope, subsonic_error
 from .login_errors import (
+    REASON_ACCESS_REJECTED,
+    REASON_CERTIFICATE_EXPIRED,
+    REASON_CERTIFICATE_REJECTED,
+    REASON_CERTIFICATE_REQUIRED,
+    REASON_LOGIN_PAGE,
     REASON_REJECTED,
     REASON_TIMEOUT,
     SubsonicError,
@@ -79,6 +85,19 @@ MAIN_ONLY = frozenset(
     }
 )
 _BINARY = {"getCoverArt", "stream"}
+# Subsonic's codes for a login it does not take.
+_LOGIN_REFUSED = (40, 44)
+# What signing in again in Settings can put right.
+_SIGN_IN_REASONS = {
+    REASON_REJECTED,
+    REASON_LOGIN_PAGE,
+    REASON_ACCESS_REJECTED,
+    REASON_CERTIFICATE_REQUIRED,
+    REASON_CERTIFICATE_REJECTED,
+    REASON_CERTIFICATE_EXPIRED,
+}
+# Enough of an error to find its code in.
+_ERROR_BYTES = 2048
 
 ID_PARAMS = frozenset(
     {
@@ -218,7 +237,7 @@ def _note(media, error: Exception | None) -> None:
         link.state = "ok"
         return
     reason = classify_login_error(error)
-    if reason == REASON_REJECTED:
+    if reason in _SIGN_IN_REASONS:
         link.state = "sign_in"
     elif isinstance(error, httpx.TransportError) or _status(error) >= 500:
         link.state = "unreachable"
@@ -226,6 +245,29 @@ def _note(media, error: Exception | None) -> None:
 
 def _status(error: Exception) -> int:
     return error.response.status_code if isinstance(error, httpx.HTTPStatusError) else 0
+
+
+def note_file(media, answer: httpx.Response, start: bytes = b"") -> None:
+    """The same from a stream or a cover, which say less: a server up and
+    running answers 500 for one damaged file, and Jellyfin hands out both
+    without looking at the login. `start` is the beginning of the body."""
+    link = getattr(media, "link", None)
+    if link is None:
+        return
+    status = answer.status_code
+    refused = re.search(rb"""["']?code["']?\s*[:=]\s*["']?(\d+)""", start)
+    # Beacon's own gate (core/media_gate.py) answers 502 and says why.
+    reason = answer.headers.get("x-beacon-gate-reason", "")
+    if (
+        status == 401
+        or reason in _SIGN_IN_REASONS
+        or (status < 300 and refused and int(refused[1]) in _LOGIN_REFUSED)
+    ):
+        link.state = "sign_in"
+    elif status in (502, 503, 504):
+        link.state = "unreachable"
+    elif status < 500 and link.state == "unreachable":
+        link.state = "ok"
 
 
 async def _ask(media, endpoint: str, params: Params) -> dict:
@@ -259,7 +301,7 @@ async def call(media, key: str, endpoint: str, params: Params) -> dict:
         answer = await _ask(linked, endpoint, _for_server(params))
     except Exception as e:
         _note(linked, e)
-        if isinstance(e, SubsonicError) and e.code not in (None, 40, 44):
+        if isinstance(e, SubsonicError) and e.code not in (None, *_LOGIN_REFUSED):
             raise
         logger.warning(f"[linked] {endpoint} on {key} failed: {e}")
         raise LinkedServerFailed(classify_login_error(e)) from e
@@ -295,8 +337,15 @@ async def _stream(media, key: str, endpoint: str, params: Params, request: Reque
         upstream.status_code < 300 and kind.startswith(_ANSWER_TYPES)
     ):
         status = upstream.status_code
-        await upstream.aclose()
+        try:
+            start = await anext(upstream.aiter_bytes(_ERROR_BYTES), b"")
+        except httpx.HTTPError:
+            start = b""
+        finally:
+            await upstream.aclose()
+        note_file(linked, upstream, start)
         return Response(status_code=404 if status < 500 and status != 401 else 502)
+    note_file(linked, upstream)
 
     async def chunks():
         try:

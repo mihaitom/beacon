@@ -606,7 +606,7 @@ export default {
     },
   },
   queue: {
-    serverSaveSeveral: 'No se guarda en el servidor: la cola tiene canciones de otro',
+    serverSaveElsewhere: 'No se guarda en el servidor: la cola tiene canciones que no están en él',
     emptyHint: 'Reproduce un álbum o una lista, o añade canciones desde su menú.',
     title: 'Cola',
     empty: 'La cola está vacía.',
@@ -982,6 +982,8 @@ export default {
     linkType: 'Tipo de servidor',
     linkSignIn: 'Volver a iniciar sesión',
     linkSignInTitle: 'Volver a iniciar sesión en {name}',
+    linkAccessKept:
+      'Lo que se introdujo aquí antes se conserva mientras la dirección no cambie. Lo que introduzcas ahora lo sustituye.',
     linkStored:
       'Beacon guarda este acceso en su propio servidor, donde podría leerlo quien gestiona este Beacon. Si no eres tú, usa una cuenta solo para esto.',
     linkRename: 'Cambiar nombre',

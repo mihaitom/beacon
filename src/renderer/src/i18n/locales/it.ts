@@ -604,7 +604,7 @@ export default {
     },
   },
   queue: {
-    serverSaveSeveral: 'Non salvata sul server: la coda contiene brani di un altro',
+    serverSaveElsewhere: 'Non salvata sul server: la coda contiene brani che non si trovano lì',
     emptyHint: 'Riproduci un album o una playlist, oppure aggiungi brani dal loro menu.',
     title: 'Coda',
     empty: 'La coda è vuota.',
@@ -978,6 +978,8 @@ export default {
     linkType: 'Tipo di server',
     linkSignIn: 'Accedi di nuovo',
     linkSignInTitle: 'Accedi di nuovo a {name}',
+    linkAccessKept:
+      'Quanto inserito qui in precedenza resta valido finché l’indirizzo non cambia. Ciò che inserisci ora lo sostituisce.',
     linkStored:
       'Beacon conserva questo accesso sul proprio server, dove chi gestisce questo Beacon potrebbe leggerlo. Se non sei tu, usa un account dedicato.',
     linkRename: 'Rinomina',

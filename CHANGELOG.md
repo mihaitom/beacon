@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Beacon no longer passes its own access token and the cookies of a login page in front of it on to a Navidrome or other Subsonic server
 - Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted (found by [@ugurcana](https://github.com/ugurcana))
 - Artist pictures, biographies and links go missing less often: Beacon asks MusicBrainz again when it is too busy to answer, instead of giving up at the first try (found by [@ugurcana](https://github.com/ugurcana))
+- A queue with songs from an external source is no longer saved to the server without them, after which Beacon took it for another device's and offered to load it
 - The sidebar stays expanded after a restart if you left it that way (found by [@ugurcana](https://github.com/ugurcana))
 
 ## [1.15.0] - 2026-12-06

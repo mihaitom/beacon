@@ -63,7 +63,7 @@ from pydantic import BaseModel, Field
 from core import external_source, media_gate
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
-from media import MediaClient, server_ids, server_type_name
+from media import MediaClient, linked_bridge, server_ids, server_type_name
 from media.base import UnknownServer, linked_client
 from media.dispatch import bridge_for
 from routes.proxy import _get_client as _get_subsonic_client
@@ -417,7 +417,7 @@ async def _fetch_cover(media: MediaClient, cover_id: str, size: int) -> str | No
         if hasattr(media, "auth_headers") and not external_source.is_external_id(cover_id)
         else {}
     )
-    return await _get_data_url(client, url, headers, cover_id)
+    return await _get_data_url(client, url, headers, cover_id, media)
 
 
 async def _fetch_image_url(url: str, media: MediaClient) -> str | None:
@@ -533,11 +533,17 @@ async def _resolve_addresses(host: str) -> list[str]:
     return [info[4][0] for info in infos]
 
 
-async def _get_data_url(client, url: str, headers: dict[str, str], ref: str) -> str | None:
+async def _get_data_url(
+    client, url: str, headers: dict[str, str], ref: str, media: MediaClient
+) -> str | None:
     try:
         response = await client.get(url, headers=headers, timeout=10)
     except Exception as e:
         raise _FetchUnavailable(f"{ref}: {e}") from e
+    is_image = response.headers.get("content-type", "").startswith("image/")
+    linked_bridge.note_file(
+        media, response, b"" if is_image else response.content[:_ERROR_SNIFF_BYTES]
+    )
     return _decode_image(response, ref)
 
 

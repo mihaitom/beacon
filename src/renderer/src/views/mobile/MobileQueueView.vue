@@ -8,7 +8,7 @@
         variant="text"
         size="small"
         :disabled="!canSaveServerQueue"
-        :title="$t(queueSpansServers ? 'queue.serverSaveSeveral' : 'queue.serverSave')"
+        :title="$t(queueHasSongsFromElsewhere ? 'queue.serverSaveElsewhere' : 'queue.serverSave')"
         @click="saveServerQueueByHand"
       />
       <v-btn
@@ -83,7 +83,7 @@ import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
 import {
   canSaveServerQueue,
-  queueSpansServers,
+  queueHasSongsFromElsewhere,
   loadServerQueue,
   refreshServerQueueState,
   saveServerQueueByHand,
@@ -180,8 +180,8 @@ export default {
     serverQueueLoad(): ServerQueueLoadState {
       return serverQueueLoadState()
     },
-    queueSpansServers(): boolean {
-      return queueSpansServers()
+    queueHasSongsFromElsewhere(): boolean {
+      return queueHasSongsFromElsewhere()
     },
     canSaveServerQueue(): boolean {
       return canSaveServerQueue()

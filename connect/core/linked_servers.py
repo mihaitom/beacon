@@ -29,10 +29,18 @@ from core.cast_permissions import normalize_server_url
 from core.paths import data_dir
 from core.session import SessionState, registry
 from media import JellyfinClient, PlexClient, SubsonicClient, resolve_account, server_type_name
-from media.jellyfin import authenticate_by_name
+from media.jellyfin import (
+    authenticate_by_name,
+    authenticate_with_quick_connect,
+    check_quick_connect_authenticated,
+    initiate_quick_connect,
+)
 from media.login_errors import (
     REASON_ACCESS_NEEDS_HTTPS,
+    REASON_FORBIDDEN,
     REASON_INVALID_URL,
+    REASON_QUICK_CONNECT_DISABLED,
+    REASON_REJECTED,
     REASON_UNEXPECTED_RESPONSE,
     LoginFailed,
     login_failed,
@@ -84,6 +92,7 @@ class LinkedServer:
             "username": self.username,
             "is_admin": self.is_admin,
             "software": self.software,
+            "has_access": bool(self.access),
             "state": self.state,
         }
 
@@ -317,6 +326,75 @@ async def _exchange_password(server: LinkedServer, password: str) -> None:
     server.credential, server.user_id = login["token"], login["user_id"]
 
 
+async def _prepare(account: Account, server: LinkedServer, replaces: str) -> None:
+    """Settles where `server` is and what gets past a login page in front of
+    it, before anything is sent there."""
+    if server.server_type not in SERVER_TYPES:
+        raise LoginFailed(REASON_INVALID_URL, "unknown server type")
+    server.url = _checked_url(server.url)
+    if not linking_allowed() or not _address_allowed(server.url):
+        raise LinkRefused("not_allowed")
+    old = None
+    if replaces:
+        stored = await asyncio.to_thread(stored_for, account)
+        old = next((entry for entry in stored if entry.key == replaces), None)
+        if old is None:
+            raise LinkRefused("unknown_server")
+        if old.server_type != server.server_type:
+            raise LinkRefused("other_server")
+    if server.access:
+        server.access = await asyncio.to_thread(media_gate.checked_access, server.access)
+    server.url = await asyncio.to_thread(_settled, server.server_type, server.url)
+    if not _address_allowed(server.url):
+        raise LinkRefused("not_allowed")
+    # The app never gets the access back, so it cannot send it again. Only to
+    # where it was entered for: another address could be anybody's.
+    if (
+        old is not None
+        and not server.access
+        and media_gate.origin_of(old.url) == media_gate.origin_of(server.url)
+    ):
+        server.access = old.access
+    if server.access and not media_login.may_carry_access(server.url):
+        raise LoginFailed(REASON_ACCESS_NEEDS_HTTPS, "address of a linked server")
+
+
+def _confirmed(session: SessionState) -> Account:
+    account = account_of(session)
+    if account is None:
+        raise LinkRefused("account_unconfirmed")
+    return account
+
+
+async def start_quick_connect(session: SessionState, server: LinkedServer, replaces: str) -> dict:
+    """Jellyfin's code to approve elsewhere. Not the login page's route, which
+    knows neither the stored access nor what SERVER_LOCK allows here."""
+    await _prepare(_confirmed(session), server, replaces)
+    address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    try:
+        return await asyncio.to_thread(initiate_quick_connect, address)
+    except Exception as e:
+        failed = login_failed(e)
+        # What Jellyfin answers with Quick Connect switched off.
+        if failed.reason in (REASON_REJECTED, REASON_FORBIDDEN):
+            raise LoginFailed(REASON_QUICK_CONNECT_DISABLED, str(e)) from e
+        raise failed from e
+
+
+async def quick_connect_login(
+    session: SessionState, server: LinkedServer, replaces: str, secret: str
+) -> dict | None:
+    """The login once the code has been approved, None until then."""
+    await _prepare(_confirmed(session), server, replaces)
+    address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    try:
+        if not await asyncio.to_thread(check_quick_connect_authenticated, address, secret):
+            return None
+        return await asyncio.to_thread(authenticate_with_quick_connect, address, secret)
+    except Exception as e:
+        raise login_failed(e) from e
+
+
 async def link(
     session: SessionState, server: LinkedServer, replaces: str = "", password: str = ""
 ) -> LinkedServer:
@@ -324,21 +402,8 @@ async def link(
     `replaces` is the key of one signed in to again, which it keeps: its
     address may have changed, and the key is in the history by then.
     `password` is for Jellyfin, which gives out a token for it."""
-    account = account_of(session)
-    if account is None:
-        raise LinkRefused("account_unconfirmed")
-    if server.server_type not in SERVER_TYPES:
-        raise LoginFailed(REASON_INVALID_URL, "unknown server type")
-    server.url = _checked_url(server.url)
-    if not linking_allowed() or not _address_allowed(server.url):
-        raise LinkRefused("not_allowed")
-    if server.access:
-        server.access = await asyncio.to_thread(media_gate.checked_access, server.access)
-    server.url = await asyncio.to_thread(_settled, server.server_type, server.url)
-    if not _address_allowed(server.url):
-        raise LinkRefused("not_allowed")
-    if server.access and not media_login.may_carry_access(server.url):
-        raise LoginFailed(REASON_ACCESS_NEEDS_HTTPS, "address of a linked server")
+    account = _confirmed(session)
+    await _prepare(account, server, replaces)
 
     if password and server.server_type == "jellyfin":
         await _exchange_password(server, password)

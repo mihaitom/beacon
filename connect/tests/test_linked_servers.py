@@ -6,6 +6,7 @@ The servers are real ones on this machine, and so is the part of connect
 that talks to them: what matters here is what arrives on the other end."""
 
 import asyncio
+import base64
 import json
 import os
 import re
@@ -479,6 +480,48 @@ def test_a_server_that_comes_back_is_fine_again(browser, key, other_server):
     assert _state(browser) == "ok"
 
 
+def _batch_cover(browser, key):
+    return browser.post("/cover-art/batch", json={"ids": [f"srv:{key}:al-1"], "size": 100})
+
+
+@pytest.mark.parametrize("how", ["stream", "getCoverArt", "batch"])
+@pytest.mark.parametrize(
+    ("answer", "state"),
+    [
+        (lambda path: Response(status_code=401), "sign_in"),
+        (
+            lambda path: FakeNavidrome._envelope(
+                status="failed", error={"code": 40, "message": "x"}
+            ),
+            "sign_in",
+        ),
+        (lambda path: Response(status_code=503), "unreachable"),
+        # One damaged file or missing cover says nothing about the server.
+        (lambda path: Response(status_code=500), "ok"),
+        (lambda path: Response(status_code=404), "ok"),
+    ],
+)
+def test_streams_and_covers_tell_how_the_server_is(browser, key, other_server, how, answer, state):
+    def ask():
+        if how == "batch":
+            return _batch_cover(browser, key)
+        return _rest(browser, how, id=f"srv:{key}:42")
+
+    other_server.answer = answer
+    ask()
+    assert _state(browser) == state
+    other_server.answer = None
+    ask()
+    # Jellyfin hands out files without a login, so they do not prove one.
+    assert _state(browser) == ("sign_in" if state == "sign_in" else "ok")
+
+
+def test_a_stream_notices_a_server_that_is_gone(browser, key, other_server):
+    other_server.served.stop()
+    assert _rest(browser, "stream", id=f"srv:{key}:42").status_code == 502
+    assert _state(browser) == "unreachable"
+
+
 def test_a_dead_server_is_left_alone_for_a_while(browser, key, other_server, monkeypatch):
     tried = []
     send = media_gate.Gate._send
@@ -554,6 +597,135 @@ def test_signing_in_again_keeps_key_and_name(browser, key, other_server):
         assert _rest(browser, "stream", id=f"srv:{key}:42").content == b"moved:42"
     finally:
         moved.served.stop()
+
+
+# ── behind a login page ──────────────────────────────────────────────────────
+
+APP_PASSWORD = {"kind": "basic", "username": "bob", "password": "apppassword"}
+APP_HEADER = "Basic " + base64.b64encode(b"bob:apppassword").decode()
+
+
+class GuardedNavidrome(FakeNavidrome):
+    """Lets only requests with the app password past."""
+
+    async def _handle(self, path: str, request: Request):
+        if request.headers.get("authorization") != APP_HEADER:
+            return RedirectResponse("https://login.example/")
+        return await super()._handle(path, request)
+
+
+@pytest.fixture
+def guarded(browser):
+    server = GuardedNavidrome("guarded", "linkedtoken")
+    answer = _link(browser, server.url, access=APP_PASSWORD)
+    assert answer.status_code == 200, answer.text
+    server.key = answer.json()["key"]
+    yield server
+    server.served.stop(wait=False)
+
+
+def test_signing_in_again_keeps_the_way_past_a_login_page(browser, guarded):
+    guarded.token = "newtoken"
+    answer = _link(
+        browser,
+        guarded.url,
+        credential=LINKED_LOGIN.replace("linkedtoken", "newtoken"),
+        replaces=guarded.key,
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["servers"][0]["has_access"] is True
+    assert "apppassword" not in answer.text
+    streamed = _rest(browser, "stream", id=f"srv:{guarded.key}:42")
+    assert streamed.content == b"guarded:42"
+
+
+@pytest.mark.parametrize("endpoint", ["getSong", "stream"])
+def test_a_login_page_that_refuses_asks_for_a_new_login(browser, guarded, monkeypatch, endpoint):
+    async def closed(self, path, request):
+        return RedirectResponse("https://login.example/")
+
+    guarded.answer = None
+    monkeypatch.setattr(FakeNavidrome, "_handle", closed)
+    _rest(browser, endpoint, id=f"srv:{guarded.key}:42")
+    assert _state(browser) == "sign_in"
+
+
+def test_the_stored_access_goes_to_no_other_address(browser, guarded, other_server):
+    answer = _link(browser, other_server.url, replaces=guarded.key)
+    assert answer.status_code == 200, answer.text
+    assert other_server.requests
+    assert all("authorization" not in headers for _, _, headers, _ in other_server.requests)
+    assert answer.json()["servers"][0]["has_access"] is False
+
+
+def test_a_new_access_takes_the_place_of_the_stored_one(browser, guarded):
+    wrong = {**APP_PASSWORD, "password": "other"}
+    answer = _link(browser, guarded.url, replaces=guarded.key, access=wrong)
+    assert answer.json()["reason"] == "access_rejected"
+    # And a failed attempt leaves what was there.
+    assert _rest(browser, "stream", id=f"srv:{guarded.key}:42").content == b"guarded:42"
+
+
+def _guarded_jellyfin():
+    """(server, what got past its login page)"""
+    app, passed = FastAPI(), []
+
+    async def handle(path: str, request: Request):
+        if request.headers.get("x-access") != "secret":
+            return RedirectResponse("https://login.example/")
+        passed.append(path)
+        answers = {
+            "System/Info/Public": {"Id": "jf-1", "Version": "10.11.0"},
+            "QuickConnect/Initiate": {"Code": "123456", "Secret": "sec"},
+            "QuickConnect/Connect": {"Authenticated": True},
+            "Users/AuthenticateWithQuickConnect": {
+                "AccessToken": "jftoken",
+                "User": {"Id": "u1", "Name": "bob"},
+            },
+        }
+        return JSONResponse(answers.get(path, {}))
+
+    app.add_api_route("/{path:path}", handle, methods=["GET", "POST"])
+    return Served(app), passed
+
+
+def test_quick_connect_uses_the_stored_access_too(browser, session, monkeypatch):
+    jellyfin, passed = _guarded_jellyfin()
+    try:
+        stored = LinkedServer(
+            key="jelly1",
+            name="Jelly",
+            server_type="jellyfin",
+            url=jellyfin.url,
+            credential="old",
+            access={"kind": "headers", "headers": {"X-Access": "secret"}},
+        )
+        account = linked_servers.account_of(session)
+        linked_servers._change(account, lambda servers: [*servers, stored])
+        # An installation kept to one server, which names this one.
+        monkeypatch.setenv("SERVER_LOCK", "true")
+        monkeypatch.setenv("LINKED_SERVER_URLS", jellyfin.url)
+
+        body = {"url": jellyfin.url, "replaces": "jelly1"}
+        started = browser.post("/linked-servers/quickconnect/initiate", json=body)
+        assert started.json() == {"code": "123456", "secret": "sec"}
+        login = browser.post("/linked-servers/quickconnect/connect", json={**body, "secret": "sec"})
+        assert login.json()["authenticated"] is True
+        assert (login.json()["token"], login.json()["user_id"]) == ("jftoken", "u1")
+        assert "QuickConnect/Initiate" in passed
+
+        elsewhere = {"url": "http://127.0.0.1:1", "replaces": "jelly1"}
+        refused = browser.post("/linked-servers/quickconnect/initiate", json=elsewhere)
+        assert (refused.status_code, refused.json()["reason"]) == (409, "not_allowed")
+    finally:
+        jellyfin.stop()
+
+
+def test_a_refused_quick_connect_does_not_sign_out_of_beacon(browser, other_server):
+    other_server.answer = lambda path: Response(status_code=401)
+    answer = browser.post("/linked-servers/quickconnect/initiate", json={"url": other_server.url})
+    assert answer.json()["reason"] == "quick_connect_disabled"
+    assert answer.status_code not in (401, 403)
 
 
 def test_removing_and_linking_anew_gives_the_same_key(browser, key, other_server):

@@ -108,6 +108,12 @@
               <v-expand-transition>
                 <div v-show="advancedOpen" class="link-server__advanced">
                   <template v-if="accessPossible">
+                    <p
+                      v-if="replaces?.has_access"
+                      class="text-body-small text-medium-emphasis link-server__kept"
+                    >
+                      {{ $t('settings.linkAccessKept') }}
+                    </p>
                     <h3 class="eyebrow-label panel-title">{{ $t('auth.access') }}</h3>
                     <access-fields
                       v-model:kind="accessKind"
@@ -173,14 +179,12 @@ import AccessFields from '@/components/auth/AccessFields.vue'
 import CertificateFields from '@/components/auth/CertificateFields.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
-import {
-  postJellyfinQuickConnectInitiate,
-  postJellyfinQuickConnectStatus,
-} from '@/services/connect/jellyfin'
 import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
 import { loginFailureReason } from '@/services/connect/errorMessage'
 import {
+  checkLinkedQuickConnect,
   linkErrorMessage,
+  startLinkedQuickConnect,
   type LinkedServer,
   type LinkRequest,
 } from '@/services/connect/linkedServers'
@@ -343,7 +347,7 @@ export default {
         this.stopWaiting()
         this.error = linkErrorMessage(error)
         const reason = loginFailureReason(error) ?? ''
-        if (reason === 'login_page' || reason.startsWith('certificate_')) this.advancedOpen = true
+        if (/^(login_page|access_|certificate_)/.test(reason)) this.advancedOpen = true
       } finally {
         this.busy = false
       }
@@ -371,11 +375,12 @@ export default {
       const { attempt } = this
       const url = this.url.trim()
       const access = await this.access()
-      const { code, secret } = await postJellyfinQuickConnectInitiate({ url, access })
+      const replaces = this.replaces?.key
+      const { code, secret } = await startLinkedQuickConnect({ url, access, replaces })
       if (this.attempt !== attempt) return
       this.code = code
       this.waitFor(async () => {
-        const status = await postJellyfinQuickConnectStatus({ url, secret, access })
+        const status = await checkLinkedQuickConnect({ url, secret, access, replaces })
         if (this.attempt !== attempt || !status.authenticated || !status.token) return false
         await this.link({
           server_type: 'jellyfin',
@@ -447,6 +452,10 @@ export default {
 
 .link-server__advanced {
   padding-top: 12px;
+}
+
+.link-server__kept {
+  margin-bottom: 12px;
 }
 
 .link-server__code {

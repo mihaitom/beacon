@@ -22,6 +22,7 @@ import { emitter } from '@/emitter'
 import { getLocale, i18n } from '@/i18n'
 import { timeAgo } from '@/services/relativeTime'
 import { useAuthStore } from '@/stores/auth'
+import { isExternalSourceSong } from '@/services/connect/externalSource'
 import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
@@ -118,10 +119,13 @@ function enabled(): boolean {
   return auth.authenticated && auth.capabilities.serverQueue
 }
 
-/** Songs of a linked server are in the queue. The main server can hold only
- * its own, and a queue that came back shortened is worse than none. */
-export function queueSpansServers(): boolean {
-  return usePlaybackStore().queue.some((song) => serverOf(song.id) !== '')
+/** Songs of a linked server or an external source are in the queue. The main
+ * server can hold only its own, and a queue that came back shortened is worse
+ * than none: it would also look like one another device had saved. */
+export function queueHasSongsFromElsewhere(): boolean {
+  return usePlaybackStore().queue.some(
+    (song) => serverOf(song.id) !== '' || isExternalSourceSong(song),
+  )
 }
 
 /** What this device would save right now, or null where it has nothing to
@@ -131,7 +135,7 @@ export function queueSpansServers(): boolean {
 function localSnapshot(): QueueSnapshot | null {
   const playback = usePlaybackStore()
   if (playback.queue.length === 0 || playback.currentIndex < 0 || playback.radioStation) return null
-  if (queueSpansServers()) return null
+  if (queueHasSongsFromElsewhere()) return null
   return {
     songIds: playback.queue.map((song) => song.id),
     currentIndex: playback.currentIndex,

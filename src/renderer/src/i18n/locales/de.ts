@@ -602,8 +602,8 @@ export default {
     },
   },
   queue: {
-    serverSaveSeveral:
-      'Wird nicht auf dem Server gespeichert: In der Warteschlange sind Titel von einem anderen',
+    serverSaveElsewhere:
+      'Wird nicht auf dem Server gespeichert: In der Warteschlange sind Titel, die nicht dort liegen',
     emptyHint: 'Spiel ein Album oder eine Playlist ab, oder füge Titel über ihr Menü hinzu.',
     title: 'Warteschlange',
     empty: 'Warteschlange ist leer.',
@@ -978,6 +978,8 @@ export default {
     linkType: 'Servertyp',
     linkSignIn: 'Neu anmelden',
     linkSignInTitle: 'Neu bei {name} anmelden',
+    linkAccessKept:
+      'Was hier früher eingegeben wurde, bleibt erhalten, solange die Adresse gleich bleibt. Was du jetzt einträgst, ersetzt es.',
     linkStored:
       'Beacon bewahrt diese Anmeldung auf seinem eigenen Server auf, wo der Betreiber dieses Beacon sie lesen könnte. Bist das nicht du, nimm ein Konto nur dafür.',
     linkRename: 'Umbenennen',

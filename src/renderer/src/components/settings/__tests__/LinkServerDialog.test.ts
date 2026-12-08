@@ -9,16 +9,17 @@ import { i18n } from '@/i18n'
 import LinkServerDialog from '../LinkServerDialog.vue'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { ConnectApiError } from '@/services/connect/http'
-import {
-  postJellyfinQuickConnectInitiate,
-  postJellyfinQuickConnectStatus,
-} from '@/services/connect/jellyfin'
 import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
-import type { LinkedServer } from '@/services/connect/linkedServers'
+import {
+  checkLinkedQuickConnect,
+  startLinkedQuickConnect,
+  type LinkedServer,
+} from '@/services/connect/linkedServers'
 
-vi.mock('@/services/connect/jellyfin', () => ({
-  postJellyfinQuickConnectInitiate: vi.fn(),
-  postJellyfinQuickConnectStatus: vi.fn(),
+vi.mock('@/services/connect/linkedServers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/connect/linkedServers')>()),
+  startLinkedQuickConnect: vi.fn(),
+  checkLinkedQuickConnect: vi.fn(),
 }))
 vi.mock('@/services/connect/plex', () => ({
   postPlexPinInitiate: vi.fn(),
@@ -95,8 +96,8 @@ describe('LinkServerDialog', () => {
   })
 
   it('waits for Quick Connect to be approved', async () => {
-    vi.mocked(postJellyfinQuickConnectInitiate).mockResolvedValue({ code: '123', secret: 's' })
-    vi.mocked(postJellyfinQuickConnectStatus)
+    vi.mocked(startLinkedQuickConnect).mockResolvedValue({ code: '123', secret: 's' })
+    vi.mocked(checkLinkedQuickConnect)
       .mockResolvedValueOnce({ authenticated: false } as never)
       .mockResolvedValue({
         authenticated: true,
@@ -117,6 +118,19 @@ describe('LinkServerDialog', () => {
     expect(link).toHaveBeenCalledWith(expect.objectContaining({ credential: 't', user_id: 'u' }))
     await vi.advanceTimersByTimeAsync(10_000)
     expect(link).toHaveBeenCalledOnce()
+  })
+
+  it('names the server it signs in to again with Quick Connect', async () => {
+    vi.mocked(startLinkedQuickConnect).mockResolvedValue({ code: '123', secret: 's' })
+    vi.mocked(checkLinkedQuickConnect).mockResolvedValue({ authenticated: false })
+    const { vm } = mountDialog()
+    vm.open({ key: 'k3f9', server_type: 'jellyfin', url: 'https://attic' } as LinkedServer)
+    vm.setMode('quickconnect')
+    await vm.submit()
+    await vi.advanceTimersByTimeAsync(2000)
+    const named = expect.objectContaining({ replaces: 'k3f9', url: 'https://attic' })
+    expect(startLinkedQuickConnect).toHaveBeenCalledWith(named)
+    expect(checkLinkedQuickConnect).toHaveBeenCalledWith(named)
   })
 
   it('links nothing once the dialog was closed while waiting', async () => {

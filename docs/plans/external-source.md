@@ -61,7 +61,8 @@ playback store, as for any song  ->  /rest/stream?id=ext:...  ->  connect --GET 
   Jellyfin/Plex/Subsonic dispatch: getSong/stream/getCoverArt from the stored
   item, scrobble swallowed, star/unstar/setRating refused, lyrics and similar
   songs empty, `ext:` ids taken out of createPlaylist/updatePlaylist/
-  savePlayQueue. In the proxy, so the remote control and the app API get the
+  savePlayQueue (the renderer does not save a queue with such songs at all:
+  shortened, it would look like another device's). In the proxy, so the remote control and the app API get the
   same rules as the renderer.
 - **Several sources**, up to twelve, each `{id, name, icon, base_url, token}`
   in `external_sources.json`; the single `external_source.json` of the first

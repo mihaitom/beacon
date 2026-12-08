@@ -598,7 +598,7 @@ export default {
     },
   },
   queue: {
-    serverSaveSeveral: 'Not saved to the server: the queue has songs from another one',
+    serverSaveElsewhere: 'Not saved to the server: the queue has songs that are not on it',
     emptyHint: 'Play an album or a playlist, or add songs from their menu.',
     title: 'Queue',
     empty: 'Queue is empty.',
@@ -968,6 +968,8 @@ export default {
     linkType: 'Server type',
     linkSignIn: 'Sign in again',
     linkSignInTitle: 'Sign in to {name} again',
+    linkAccessKept:
+      'What was entered here before is kept as long as the address stays the same. Anything you enter now replaces it.',
     linkStored:
       'Beacon keeps this login on its own server, where whoever runs this Beacon could read it. If that is not you, use an account that is only for this.',
     linkRename: 'Rename',

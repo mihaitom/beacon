@@ -70,7 +70,9 @@ export const useLibraryFoldersStore = defineStore('libraryFolders', {
         const listed = (server ? state.linked[server] : state.main) ?? []
         if (listed.length > 1) return { server, name, folders: listed }
         // A server with one library is told apart by its own name: the
-        // library is called "Music" on all of them.
+        // library is called "Music" on all of them. One that lists none
+        // counts too: it may be off, or not list them at all, and its music
+        // has to be choosable all the same.
         const id = (!server && listed[0]?.id) || wholeServerId(server)
         return { server, name, folders: [{ id, name }] }
       })

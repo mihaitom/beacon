@@ -8,7 +8,7 @@ import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
 import { useLinkedServersStore } from '../linkedServers'
 import { usePlaybackStore } from '../playback'
-import { queueSpansServers } from '@/services/playback/serverQueueSync'
+import { queueHasSongsFromElsewhere } from '@/services/playback/serverQueueSync'
 import {
   getLinkedServers,
   type LinkedServer,
@@ -56,6 +56,7 @@ function server(overrides: Partial<LinkedServer> = {}): LinkedServer {
     username: 'sam',
     is_admin: true,
     software: null,
+    has_access: false,
     state: 'ok',
     ...overrides,
   }
@@ -239,8 +240,10 @@ describe('playlists and the queue', () => {
   it('knows a queue the main server cannot hold', () => {
     const playback = usePlaybackStore()
     playback.queue = [makeSong('1')]
-    expect(queueSpansServers()).toBe(false)
+    expect(queueHasSongsFromElsewhere()).toBe(false)
     playback.queue = [makeSong('1'), makeSong(own('1'))]
-    expect(queueSpansServers()).toBe(true)
+    expect(queueHasSongsFromElsewhere()).toBe(true)
+    playback.queue = [makeSong('1'), makeSong('ext:abc')]
+    expect(queueHasSongsFromElsewhere()).toBe(true)
   })
 })
