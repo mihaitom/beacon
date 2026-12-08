@@ -54,13 +54,18 @@
 - **Party mode:** guests join with a QR code, wish for songs and vote to skip. As an online party, everyone hears the music in their own browser
 - **Your phone as a remote** for the desktop app, or as the player itself in the web build
 - **Discovery from what you actually play:** Rediscover and Discover shelves, Song and Artist Radio, Autoplay, a playlist builder fed by Deezer, Last.fm or ListenBrainz, two-minute previews of an album or playlist, and an artist's top tracks from Deezer to listen into
+- **Music picked by how it sounds,** if you run AudioMuse-AI: radio and Autoplay by sound, a path from one song to another, search by sound or by what the lyrics are about, and mixes by mood
+- **A Stats page for your whole listening history:** your year on a record that fills up with your plays, charts for any time, streaks and milestones, with your past from Last.fm or ListenBrainz
 - **Internet radio** with a directory to find stations in and a running list of what each one played
-- **Navidrome, Subsonic, Jellyfin and Plex** in the same app, with a picker for a server with several music libraries, plus smart playlists for Navidrome
+- **Navidrome, Subsonic, Jellyfin and Plex, several servers at once:** their music shares one library, search and queue, and a picker sets which servers and libraries are shown. Smart playlists can be built for Navidrome
+- **Works behind a login page:** Navidrome and Jellyfin behind Authentik, Authelia, Cloudflare Access or a proxy that asks for a client certificate, set up when signing in
 - **External sources:** apps you run yourself bring songs your library does not have, each in a tab of its own, played and cast like everything else. Two examples come with it, one for music folders and one for an archive of live concerts
-- **Home Assistant** finds the desktop app on its own and gets playback, speakers and your library
+- **Desktop app and server together:** connect them once and they share your listening history, settings, themes and added servers
+- **One Beacon for the household:** every account plays its own music on its own speakers, and an administrator decides who may cast
+- **Home Assistant** finds Beacon on your network and gets playback, speakers and your library
 - **Your own apps** can read your listening history, statistics, what is playing and its lyrics, and if you allow it steer playback and start music from your library, on a Beacon server or the desktop app
 
-Everything you would expect is here too: a full library with filtering and search, a home page built from your own listening, a Stats page that a desktop app can share with your Beacon server, synced lyrics, a fullscreen Now Playing with a visualizer, themes of your own, keyboard shortcuts (press `?` in the app for the list) and a UI in German, English, Spanish, French and Italian.
+Everything you would expect is here too: a full library with filtering and search, a home page built from your own listening, synced lyrics, a fullscreen Now Playing with artist photos, a visualizer or Milkdrop presets, themes of your own, keyboard shortcuts (press `?` in the app for the list) and a UI in German, English, Spanish, French and Italian.
 
 Each of these in detail, and what works differently on Jellyfin and Plex, is in [What Beacon can do](docs/help/features.md), which the app's help shows too.
 
@@ -94,7 +99,7 @@ services:
 
 That's it - Beacon asks for your server URL, username, and password on first launch; nothing needs to be pre-configured. See the environment variables below for optional locking, LAN optimization, and SSO scenarios.
 
-**Mount a volume at `/data`** to keep AirPlay 2 pairings, your log-level setting, your account settings (language, personalized recommendations, lyrics providers, Autoplay batch size, transition settings), the recommendations cache, the Fanart.tv image cache, API keys entered in Settings, each station's played-titles list, the casting allow-list, the server's log (`logs/connect.log`, two files of 10 MB at most), and (for Jellyfin/Plex sessions) your internet radio stations across container recreations/updates.
+**Mount a volume at `/data`**, or everything Beacon remembers is gone with the next update of the container: your listening history, account settings and themes, AirPlay and Hue pairings, API keys, the keys of your own apps, external sources, the connection to a desktop app, added media servers, the casting allow-list, what each radio station played, the stations themselves on Jellyfin and Plex, and the server's log (`logs/connect.log`, two files of 10 MB at most). It also holds the logins of added media servers, so keep it private.
 
 ### Environment variables
 
@@ -151,7 +156,7 @@ pnpm run package:dir  # just the unpacked app
 
 **ffmpeg** is built and bundled with the app - nothing to install. The build runs as part of every `package`/`publish` script and is skipped when it is already up to date; see [build/ffmpeg/README.md](build/ffmpeg/README.md) for what it needs per platform. Setting `FFMPEG_PATH` points Beacon at your own build instead.
 
-**Persistent backend data** (AirPlay 2 pairing credentials, log-level setting, per-account settings, recommendations cache, Fanart.tv image cache, API keys, radio played-titles lists, Jellyfin/Plex internet radio stations) lives in Electron's standard per-user data directory, which survives app updates:
+**Persistent backend data** (the same as in Docker's `/data` above) lives in Electron's standard per-user data directory, which survives app updates:
 
 | Platform | Path                                   |
 | -------- | -------------------------------------- |
