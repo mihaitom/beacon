@@ -307,7 +307,7 @@ primary action, a tonal Reset or Revoke, a text Help link. The page puts those
 three in the same panel, and on the default 4px square they read as three
 different button systems - which is how one section ended up with a pill Add
 beside a square Revoke. Icon-only buttons are circles already. A dialog opened
-from the page keeps the app-wide footer (text Close, filled pill confirm).
+from the page keeps the app-wide footer (text buttons, see Dialogs).
 
 ## Surfaces
 
@@ -863,13 +863,17 @@ does not scroll, which is what "the cap is clipping" looks like.
   right instead - the one exception is a dialog with a picture-backed
   header, which uses the icon only, since the footer button would sit under
   a header that already offers one.
+- Every button in `v-card-actions` is a text button. The one that confirms is in
+  the accent colour (`color="primary"`), one that deletes in `error`, without a
+  fill, a pill or an icon. A filled pill belongs on a page, or inside a dialog's
+  body.
 - A dialog that changes the picture behind it (the Milkdrop menu) sits at the
   right edge of that picture (beside an open queue, not under it) and
   without a scrim, so the change stays in view. Its button stays lit while
   it is open.
 - A dialog's switches sit in a `.beacon-panel--flush`, one row each with the
   words on the left and the switch on the right, the whole row clickable
-  (`DeviceKeyDialog.vue`). The confirming button is a filled pill. Help is the
+  (`DeviceKeyDialog.vue`). Help is the
   icon in the title row, so the footer is left to the buttons that end the
   dialog.
 - An exception to "never a second scroll region": inside `.beacon-markdown`
@@ -953,6 +957,10 @@ inputs.
   saying who sees it (`PlaylistVisibility.vue`), not a switch; the chosen one
   is marked by its outline and icon, not a fill. `ChoiceTiles.vue` is that
   control for any choice between a few things that need a line of explanation.
+- Signing in to a media server looks the same on the login page and in the
+  dialog that adds another one: `components/auth/` has the tiles with the
+  servers' logos (`ServerTypeTiles.vue`), the Quick Connect code with its copy
+  button and the rows under Advanced (`ConnectionOptions.vue`).
 
 ## Debug overlays
 

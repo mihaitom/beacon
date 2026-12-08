@@ -47,21 +47,12 @@
         <v-btn variant="text" @click="onClose(false)">{{ $t('common.cancel') }}</v-btn>
         <!-- A failed attempt ends the session on connect's side (a wrong PIN
          - included), so the way on is a fresh start, not another "Done". -->
-        <v-btn
-          v-if="error"
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-refresh"
-          @click="start"
-        >
+        <v-btn v-if="error" color="primary" @click="start">
           {{ $t('common.retry') }}
         </v-btn>
         <v-btn
           v-else
           color="primary"
-          variant="flat"
-          rounded="pill"
           :disabled="!canFinish"
           :loading="loading && started"
           @click="finish"

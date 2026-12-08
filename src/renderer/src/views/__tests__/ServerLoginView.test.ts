@@ -43,7 +43,6 @@ interface LoginVm {
   quickConnectCode: string | null
   quickConnectSecret: string | null
   quickConnectTimer: ReturnType<typeof setTimeout> | null
-  codeCopied: boolean
   plexCode: string | null
   plexPinId: number | null
   plexWaiting: boolean
@@ -56,9 +55,8 @@ interface LoginVm {
   readonly plexMode: boolean
   readonly showSubmitButton: boolean
   submit(): Promise<void>
-  selectServerType(option: { type: string; locked: boolean }): void
+  selectServerType(type: string): void
   setAuthMode(mode: 'password' | 'quickconnect'): void
-  copyQuickConnectCode(): Promise<void>
   rememberServerUrl(url: string): void
   forgetServerUrl(url: string): void
   startQuickConnect(): Promise<void>
@@ -502,42 +500,6 @@ describe('ServerLoginView submit', () => {
   })
 })
 
-describe('ServerLoginView copying the Quick Connect code', () => {
-  /** The code is typed into Jellyfin on another device, which is often just
-   * another window on this machine — so it has to be copyable rather than
-   * only readable. */
-  it('puts the code on the clipboard and confirms it did', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
-    const { vm } = await mountLogin()
-    vm.quickConnectCode = '123456'
-
-    await vm.copyQuickConnectCode()
-
-    expect(writeText).toHaveBeenCalledWith('123456')
-    // What turns the button into a checkmark.
-    expect(vm.codeCopied).toBe(true)
-    vi.unstubAllGlobals()
-  })
-
-  /** A blocked or unavailable clipboard is not worth a dialog: the code is
-   * on screen in a large monospace face, so the fallback is reading it.
-   * What must not happen is the button claiming success. */
-  it('does not claim success when the clipboard refuses', async () => {
-    vi.stubGlobal('navigator', {
-      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
-    })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { vm } = await mountLogin()
-    vm.quickConnectCode = '123456'
-
-    await vm.copyQuickConnectCode()
-
-    expect(vm.codeCopied).toBe(false)
-    vi.unstubAllGlobals()
-  })
-})
-
 describe('ServerLoginView switching server type', () => {
   it('drops Quick Connect when leaving Jellyfin', async () => {
     const { vm } = await mountLogin()
@@ -546,7 +508,7 @@ describe('ServerLoginView switching server type', () => {
     vm.quickConnectCode = '123456'
     vm.quickConnectSecret = 'secret'
 
-    vm.selectServerType({ type: 'subsonic', locked: false })
+    vm.selectServerType('subsonic')
 
     // Quick Connect exists only for Jellyfin — a code left showing under a
     // Subsonic form could never be approved.
@@ -561,18 +523,10 @@ describe('ServerLoginView switching server type', () => {
     vm.plexPinId = 7
     vm.plexWaiting = true
 
-    vm.selectServerType({ type: 'subsonic', locked: false })
+    vm.selectServerType('subsonic')
 
     expect(vm.plexPinId).toBeNull()
     expect(vm.plexWaiting).toBe(false)
-  })
-
-  it('ignores a locked option', async () => {
-    const { vm } = await mountLogin()
-
-    vm.selectServerType({ type: 'jellyfin', locked: true })
-
-    expect(vm.selectedServerType).toBe('subsonic')
   })
 
   it('re-selecting the current auth mode leaves a showing code alone', async () => {

@@ -47,7 +47,6 @@ export default {
     serverTypeSubsonic: 'Navidrome',
     serverTypeJellyfin: 'Jellyfin',
     serverTypePlex: 'Plex',
-    comingSoon: 'Coming soon',
     serverUrl: 'Server URL',
     serverUrlSubsonic: 'Navidrome URL',
     serverUrlJellyfin: 'Jellyfin URL',

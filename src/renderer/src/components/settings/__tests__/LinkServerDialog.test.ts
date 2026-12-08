@@ -185,4 +185,16 @@ describe('LinkServerDialog', () => {
     vm.open({ ...offered, has_access: false })
     expect(vm.advancedOpen).toBe(false)
   })
+
+  it.each([
+    ['login_page', 'access'],
+    ['certificate_required', 'certificate'],
+  ])('opens what is missing after %s', async (reason, option) => {
+    const { vm, link } = mountDialog()
+    link.mockRejectedValue(new ConnectApiError('refused', { error: 'login_failed', reason }))
+    Object.assign(vm, { url: 'https://nd', username: 'sam', password: 'x', accessPossible: true })
+    await vm.submit()
+    expect(vm.advancedOpen).toBe(true)
+    expect(vm.openOption).toBe(option)
+  })
 })

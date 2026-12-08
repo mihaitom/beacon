@@ -152,15 +152,7 @@
         <v-btn variant="text" @click="$emit('update:modelValue', false)">
           {{ $t('common.cancel') }}
         </v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          :slim="false"
-          :loading="busy"
-          :disabled="!canCreate"
-          @click="create"
-        >
+        <v-btn color="primary" :loading="busy" :disabled="!canCreate" @click="create">
           {{ $t('settings.deviceKeysCreate') }}
         </v-btn>
       </v-card-actions>

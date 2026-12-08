@@ -37,15 +37,7 @@
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-check"
-          :disabled="!name.trim()"
-          :loading="saving"
-          @click="save"
-        >
+        <v-btn color="primary" :disabled="!name.trim()" :loading="saving" @click="save">
           {{ $t('common.save') }}
         </v-btn>
       </v-card-actions>

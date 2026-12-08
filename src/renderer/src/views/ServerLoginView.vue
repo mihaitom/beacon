@@ -21,36 +21,13 @@
     </div>
 
     <template v-else>
-      <!-- All three server types are selectable. Skipped entirely once
-       - this deployment is itself locked to one specific server (see
-       - `locked` below) — there's nothing left to choose either way. -->
-      <div v-if="!locked" class="server-type-grid">
-        <button
-          v-for="option in serverTypeOptions"
-          :key="option.type"
-          type="button"
-          class="server-type-tile"
-          :class="{
-            'server-type-tile--selected': option.type === selectedServerType,
-            'server-type-tile--locked': option.locked,
-          }"
-          :aria-pressed="option.type === selectedServerType"
-          :aria-disabled="option.locked"
-          :title="option.locked ? $t('auth.comingSoon') : undefined"
-          @click="selectServerType(option)"
-        >
-          <span class="server-type-tile__icon">
-            <component :is="option.icon" />
-          </span>
-          <span class="server-type-tile__name">{{ option.name }}</span>
-          <v-icon
-            v-if="option.locked"
-            icon="mdi-lock-outline"
-            size="12"
-            class="server-type-tile__lock"
-          />
-        </button>
-      </div>
+      <!-- Nothing to choose once this deployment is locked to one server. -->
+      <server-type-tiles
+        v-if="!locked"
+        :model-value="selectedServerType"
+        class="login-server-types"
+        @update:model-value="selectServerType"
+      />
 
       <v-card-text class="login-body">
         <v-form @submit.prevent="submit">
@@ -200,31 +177,7 @@
                     {{ $t('auth.quickConnectHint') }}
                   </p>
                   <div v-else class="quick-connect-panel">
-                    <p class="text-body-medium text-medium-emphasis quick-connect-panel__hint">
-                      {{ $t('auth.quickConnectApproveHint') }}
-                    </p>
-                    <!-- The code is read off this screen and typed into
-                     - Jellyfin on another device — which is a browser on
-                     - the same machine as often as not, where retyping six
-                     - characters by hand is pure friction. Beside the code
-                     - rather than under it: the panel is already tall, and
-                     - the button belongs to the one thing next to it. -->
-                    <div class="quick-connect-code-row">
-                      <div class="quick-connect-code">{{ quickConnectCode }}</div>
-                      <v-btn
-                        :icon="codeCopied ? 'mdi-check' : 'mdi-content-copy'"
-                        :color="codeCopied ? 'success' : undefined"
-                        variant="text"
-                        density="comfortable"
-                        :title="
-                          codeCopied
-                            ? $t('auth.quickConnectCodeCopied')
-                            : $t('auth.quickConnectCopyCode')
-                        "
-                        :aria-label="$t('auth.quickConnectCopyCode')"
-                        @click="copyQuickConnectCode"
-                      />
-                    </div>
+                    <quick-connect-code :code="quickConnectCode" />
                     <v-progress-linear
                       indeterminate
                       color="primary"
@@ -276,83 +229,37 @@
                     {{ $t('auth.advanced') }}
                   </v-btn>
                   <v-expand-transition>
-                    <!-- One row per option, saying what it is for or what is
-                     - set. Only the one being filled in takes up room. -->
-                    <v-expansion-panels
+                    <connection-options
                       v-show="advancedOpen"
-                      v-model="openOption"
-                      variant="accordion"
-                      elevation="0"
+                      v-model:open="openOption"
+                      v-model:kind="accessKind"
+                      v-model:fields="accessFields"
+                      v-model:files="certificateFiles"
+                      v-model:certificate-password="certificatePassword"
+                      :options="connectionOptions"
                       class="login-options"
                     >
-                      <v-expansion-panel
-                        v-for="option in connectionOptions"
-                        :key="option.name"
-                        :value="option.name"
-                        :readonly="option.unavailable"
-                      >
-                        <v-expansion-panel-title
-                          :hide-actions="option.unavailable"
-                          class="login-option"
-                          :class="{ 'login-option--unavailable': option.unavailable }"
-                        >
-                          <v-icon
-                            :icon="option.icon"
-                            :color="option.value ? 'primary' : undefined"
-                            size="20"
-                            class="login-option__icon"
-                          />
-                          <span class="login-option__text">
-                            <span class="text-body-medium">{{ option.title }}</span>
-                            <span
-                              class="text-body-small login-option__state"
-                              :class="{ 'login-option__state--set': option.value }"
-                            >
-                              {{ option.value || option.purpose }}
-                            </span>
-                          </span>
-                        </v-expansion-panel-title>
-                        <v-expansion-panel-text v-if="!option.unavailable">
-                          <template v-if="option.name === 'internal'">
-                            <v-text-field
-                              v-model="internalUrl"
-                              :aria-label="$t('auth.internalUrl')"
-                              :placeholder="internalUrlPlaceholder"
-                              variant="solo-filled"
-                              clearable
-                              hide-details
-                              class="login-field"
-                              name="internal-url"
-                              autocapitalize="off"
-                              autocorrect="off"
-                              spellcheck="false"
-                              autocomplete="off"
-                              inputmode="url"
-                            />
-                            <p class="text-body-small text-medium-emphasis">
-                              {{ $t('auth.internalUrlHint') }}
-                            </p>
-                          </template>
-                          <template v-else-if="option.name === 'access'">
-                            <access-fields
-                              v-model:kind="accessKind"
-                              v-model:fields="accessFields"
-                              :kinds="accessKindOptions"
-                              :hint="accessHint"
-                            />
-                          </template>
-                          <template v-else>
-                            <certificate-fields
-                              v-model:files="certificateFiles"
-                              v-model:password="certificatePassword"
-                            />
-                            <p class="text-body-small text-medium-emphasis">
-                              {{ $t('auth.certificateHint') }}
-                            </p>
-                          </template>
-                        </v-expansion-panel-text>
-                      </v-expansion-panel>
-                    </v-expansion-panels>
+                      <template #internal>
+                        <v-text-field
+                          v-model="internalUrl"
+                          :aria-label="$t('auth.internalUrl')"
+                          :placeholder="internalUrlPlaceholder"
+                          variant="solo-filled"
+                          clearable
+                          hide-details
+                          class="login-field"
+                          name="internal-url"
+                          autocapitalize="off"
+                          autocorrect="off"
+                          spellcheck="false"
+                          autocomplete="off"
+                          inputmode="url"
+                        />
+                        <p class="text-body-small text-medium-emphasis">
+                          {{ $t('auth.internalUrlHint') }}
+                        </p>
+                      </template>
+                    </connection-options>
                   </v-expand-transition>
                 </div>
 
@@ -395,14 +302,18 @@
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
-import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
-import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
-import PlexIcon from '@/components/auth/PlexIcon.vue'
-import AccessFields from '@/components/auth/AccessFields.vue'
-import CertificateFields from '@/components/auth/CertificateFields.vue'
+import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
+import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
+import ServerTypeTiles from '@/components/auth/ServerTypeTiles.vue'
+import {
+  accessOption,
+  certificateOption,
+  type ConnectionOption,
+  type ConnectionOptionName,
+} from '@/components/auth/connectionOptions'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import type { ServerType } from '@/services/capabilities'
 import type { LoginAccess, PlexServer } from '@/services/connect/types'
-import { copyToClipboard } from '@/services/clipboard'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 import {
   accessToSend,
@@ -411,18 +322,6 @@ import {
   emptyAccessFields,
   type AccessKind,
 } from '@/services/loginAccess'
-
-type ConnectionOptionName = 'internal' | 'access' | 'certificate'
-
-interface ConnectionOption {
-  name: ConnectionOptionName
-  icon: string
-  title: string
-  // What it is for, or why it cannot be set here. Shown until it is.
-  purpose: string
-  value: string
-  unavailable: boolean
-}
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -469,7 +368,7 @@ function saveRecentServerUrls(urls: string[]): void {
 
 export default {
   name: 'ServerLoginView',
-  components: { AccessFields, CertificateFields, SegmentedControl },
+  components: { ConnectionOptions, QuickConnectCode, SegmentedControl, ServerTypeTiles },
   data() {
     return {
       serverUrl: '',
@@ -500,7 +399,7 @@ export default {
       // Passed to authStore.login() on submit() (subsonic/jellyfin) — Plex
       // goes through its own startPlexAuth()/selectPlexServer() flow
       // instead (see the plex* fields/methods below).
-      selectedServerType: 'subsonic' as 'subsonic' | 'jellyfin' | 'plex',
+      selectedServerType: 'subsonic' as ServerType,
       // Whether checkServerLock() below has resolved yet — the server-type
       // grid/URL field stay hidden (a spinner shows instead) until we
       // actually know whether there's a choice to make at all, rather than
@@ -514,11 +413,6 @@ export default {
       // resets this too (see selectServerType()).
       authMode: 'password' as 'password' | 'quickconnect',
       quickConnectCode: null as string | null,
-      // Flips the copy button to a checkmark for a moment. Local and
-      // short-lived on purpose — a toast for something this small would be
-      // louder than the action itself.
-      codeCopied: false,
-      codeCopiedTimer: undefined as ReturnType<typeof setTimeout> | undefined,
       quickConnectSecret: null as string | null,
       quickConnectTimer: null as ReturnType<typeof setTimeout> | null,
       // Plex PIN-linking flow — see startPlexLogin()/pollPlexLogin(). Three
@@ -565,23 +459,6 @@ export default {
     },
     // Computed (not a static data() array) so the labels stay correct if
     // the locale ever changes while this screen is up.
-    serverTypeOptions() {
-      return [
-        {
-          type: 'subsonic',
-          name: this.$t('auth.serverTypeSubsonic'),
-          icon: NavidromeIcon,
-          locked: false,
-        },
-        {
-          type: 'jellyfin',
-          name: this.$t('auth.serverTypeJellyfin'),
-          icon: JellyfinIcon,
-          locked: false,
-        },
-        { type: 'plex', name: this.$t('auth.serverTypePlex'), icon: PlexIcon, locked: false },
-      ]
-    },
     // This deployment only ever has one possible server (see
     // connect/routes/devices.py's SERVER_LOCK) — nothing to ask the user
     // to choose, so the URL field/server-type grid don't show at all.
@@ -621,40 +498,9 @@ export default {
       // With an internal address of the operator's, connect meets neither a
       // login page nor a proxy that asks for a certificate.
       if (!this.takesInternalUrl) return [internal]
-      const access: ConnectionOption = {
-        name: 'access',
-        icon: 'mdi-shield-account-outline',
-        title: this.$t('auth.access'),
-        purpose: this.$t(this.accessPossible ? 'auth.accessFor' : 'auth.accessNeedsHttps'),
-        value:
-          this.accessKind === 'none'
-            ? ''
-            : this.accessKindOptions.find(({ value }) => value === this.accessKind)!.title,
-        unavailable: !this.accessPossible,
-      }
+      const access = accessOption(this.accessKind, this.accessPossible)
       if (!this.ownCertificate) return [internal, access]
-      const certificate: ConnectionOption = {
-        name: 'certificate',
-        icon: 'mdi-certificate-outline',
-        title: this.$t('auth.certificate'),
-        purpose: this.$t(this.accessPossible ? 'auth.certificateFor' : 'auth.accessNeedsHttps'),
-        value: this.certificateFiles.map((file) => file.name).join(', '),
-        unavailable: !this.accessPossible,
-      }
-      return [internal, access, certificate]
-    },
-    accessKindOptions(): { title: string; value: AccessKind }[] {
-      return [
-        { title: this.$t('auth.accessNone'), value: 'none' },
-        { title: this.$t('auth.accessBasic'), value: 'basic' },
-        { title: this.$t('auth.accessCloudflare'), value: 'cloudflare' },
-        { title: this.$t('auth.accessHeaders'), value: 'headers' },
-      ]
-    },
-    accessHint(): string {
-      if (this.accessKind === 'basic') return this.$t('auth.accessBasicHint')
-      if (this.accessKind === 'headers') return this.$t('auth.accessHeadersHint')
-      return this.$t('auth.accessHint')
+      return [internal, access, certificateOption(this.certificateFiles, this.accessPossible)]
     },
     quickConnectMode(): boolean {
       return this.selectedServerType === 'jellyfin' && this.authMode === 'quickconnect'
@@ -722,32 +568,16 @@ export default {
   beforeUnmount() {
     this.stopQuickConnectPolling()
     this.stopPlexPolling()
-    clearTimeout(this.codeCopiedTimer)
   },
   methods: {
-    /** Puts the Quick Connect code on the clipboard — it is meant to be
-     * entered into Jellyfin on another device, and that device is often a
-     * second window on this same machine. */
-    async copyQuickConnectCode() {
-      // The button only renders alongside a code, but the field is nullable
-      // until one has been requested.
-      if (!this.quickConnectCode) return
-      if (!(await copyToClipboard(this.quickConnectCode))) return
-      clearTimeout(this.codeCopiedTimer)
-      this.codeCopied = true
-      this.codeCopiedTimer = setTimeout(() => {
-        this.codeCopied = false
-      }, 2000)
-    },
-    selectServerType(option: { type: string; locked: boolean }) {
-      if (option.locked) return
-      this.selectedServerType = option.type as 'subsonic' | 'jellyfin' | 'plex'
+    selectServerType(type: ServerType) {
+      this.selectedServerType = type
       // Quick Connect only exists for Jellyfin — switching away leaves no
       // valid mode for it to keep running in.
-      if (option.type !== 'jellyfin') this.setAuthMode('password')
+      if (type !== 'jellyfin') this.setAuthMode('password')
       // Same reasoning for the Plex PIN flow — a stray poll shouldn't
       // outlive the tile it was started under.
-      if (option.type !== 'plex') this.cancelPlexLogin()
+      if (type !== 'plex') this.cancelPlexLogin()
     },
     setAuthMode(mode: string) {
       if (mode !== 'password' && mode !== 'quickconnect') return
@@ -1224,128 +1054,13 @@ export default {
   font-size: 1.75rem;
 }
 
-.server-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.server-type-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--beacon-hairline);
-  /* Opaque on the see-through card, with the tint on top. */
-  --tile-tint: rgba(var(--v-theme-on-surface), 0.03);
-  background: linear-gradient(var(--tile-tint), var(--tile-tint)) var(--beacon-chrome);
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: border-color 0.2s ease;
-}
-
-.server-type-tile:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
-}
-
-.server-type-tile:not(.server-type-tile--locked):hover {
-  border-color: rgba(var(--v-theme-primary), 0.35);
-}
-
-.server-type-tile__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  line-height: 1;
-  filter: grayscale(1);
-  opacity: 0.4;
-  transition:
-    filter 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.server-type-tile__name {
-  font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  transition: color 0.2s ease;
-}
-
 /* Selected = lit: the exact halo + edge-light language already used for
  * the active nav-rail item and the fullscreen player's art glow, applied
  * here to "this is the signal you're tuned to" instead. */
-.server-type-tile--selected {
-  border-color: rgba(var(--v-theme-primary), 0.5);
-  --tile-tint: rgba(var(--v-theme-primary), 0.08);
-  box-shadow: 0 0 20px rgba(var(--v-theme-primary), 0.18);
-}
-
-.server-type-tile--selected .server-type-tile__icon {
-  filter: none;
-  opacity: 1;
-}
-
-.server-type-tile--selected .server-type-tile__name {
-  color: rgb(var(--v-theme-on-surface));
-  font-weight: 600;
-}
-
-.server-type-tile--selected::after {
-  content: '';
-  position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 8px 1px rgba(var(--v-theme-primary), 0.6);
-}
-
 /* Locked = unlit: quieter, not "broken" — no red, no strikethrough, just
  * the light not having reached that shore yet. */
-.server-type-tile--locked {
-  cursor: default;
-}
-
-.server-type-tile__lock {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  color: rgba(var(--v-theme-on-surface), 0.3);
-}
-
 .quick-connect-panel {
   text-align: center;
-}
-
-/* The code and its copy button on one line, centred as a pair — which
- * moves the code itself a little left of centre. At this size that reads
- * as one object rather than as an off-centre code, and the alternative
- * (holding the code dead centre and floating the button beside it) leaves
- * the button drifting away from what it belongs to as the panel widens. */
-.quick-connect-code-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.quick-connect-code {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 2rem;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  /* Optically balances the letter-spacing above, which otherwise reads as
-   * off-center (trailing whitespace after the last digit, none before the
-   * first). */
-  padding-left: 0.3em;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .plex-server-row {
@@ -1385,7 +1100,7 @@ export default {
 }
 
 .login-header,
-.server-type-grid,
+.login-server-types,
 .quick-connect-panel,
 .login-error {
   margin-bottom: 24px;
@@ -1426,55 +1141,8 @@ export default {
   margin-bottom: 16px;
 }
 
-/* The rows share one outline, in the server tiles' own edge and corner. */
 .login-options {
   margin-top: 8px;
-  border: 1px solid var(--beacon-hairline);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.login-options :deep(.v-expansion-panel) {
-  background: rgba(var(--v-theme-on-surface), 0.03);
-}
-
-.login-options :deep(.v-expansion-panel-text__wrapper) {
-  padding: 4px 12px 14px;
-}
-
-.login-option {
-  min-height: 56px;
-  padding: 8px 12px;
-}
-
-.login-option--unavailable {
-  cursor: default;
-}
-
-.login-option__icon {
-  margin-right: 12px;
-  opacity: 0.8;
-}
-
-.login-option__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.login-option__state {
-  color: rgba(var(--v-theme-on-surface), 0.6);
-  line-height: 1.35;
-}
-
-/* A value can be a long address or file name; a purpose may wrap. */
-.login-option__state--set {
-  color: rgb(var(--v-theme-primary));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .login-auth-mode {

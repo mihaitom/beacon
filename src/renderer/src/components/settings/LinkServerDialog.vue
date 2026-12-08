@@ -2,7 +2,8 @@
   <v-dialog v-model="visible" max-width="480" scrollable @after-leave="stopWaiting">
     <v-card class="link-server beacon-dialog">
       <v-card-title class="link-server__title">
-        <span>{{
+        <span v-if="replaces" class="link-server__logo"><component :is="logo" /></span>
+        <span class="link-server__heading">{{
           replaces
             ? $t(again ? 'settings.linkSignInTitle' : 'settings.linkSignInFirstTitle', {
                 name: replaces.name,
@@ -19,11 +20,9 @@
       </v-card-title>
       <v-card-text>
         <v-form class="link-server__form" @submit.prevent="submit">
-          <segmented-control
+          <server-type-tiles
             v-if="!replaces"
             :model-value="serverType"
-            :options="typeOptions"
-            :label="$t('settings.linkType')"
             @update:model-value="setType"
           />
 
@@ -31,6 +30,10 @@
             <p v-if="!waiting && !plexServers.length" class="text-body-medium text-medium-emphasis">
               {{ $t('auth.plexHint') }}
             </p>
+            <template v-if="waiting">
+              <p class="text-body-medium text-medium-emphasis">{{ $t('auth.plexWaitingHint') }}</p>
+              <v-progress-linear indeterminate color="primary" height="4" rounded />
+            </template>
             <template v-if="plexServers.length">
               <p class="text-body-medium text-medium-emphasis">{{ $t('auth.plexChooseServer') }}</p>
               <div class="beacon-panel beacon-panel--flush">
@@ -42,7 +45,9 @@
                   :disabled="busy"
                   @click="linkPlex(server)"
                 >
-                  {{ server.name }}
+                  <v-icon icon="mdi-server" size="20" class="link-server__plex-icon" />
+                  <span class="link-server__plex-name">{{ server.name }}</span>
+                  <v-icon icon="mdi-chevron-right" size="20" class="link-server__plex-icon" />
                 </button>
               </div>
             </template>
@@ -50,8 +55,8 @@
           <template v-else>
             <v-text-field
               v-model="url"
-              :label="$t('auth.serverUrl')"
-              placeholder="https://music.example.com"
+              :label="urlLabel"
+              :placeholder="urlPlaceholder"
               variant="solo-filled"
               hide-details
               autocapitalize="off"
@@ -81,21 +86,21 @@
               <v-text-field
                 v-model="password"
                 :label="$t('auth.password')"
-                type="password"
+                :type="showPassword ? 'text' : 'password'"
+                :append-inner-icon="showPassword ? 'mdi-eye-off' : 'mdi-eye'"
                 variant="solo-filled"
                 hide-details
                 autocomplete="new-password"
+                @click:append-inner="showPassword = !showPassword"
               />
             </template>
             <p v-else-if="!code" class="text-body-medium text-medium-emphasis">
               {{ $t('auth.quickConnectHint') }}
             </p>
-            <div v-else class="link-server__code">
-              <p class="text-body-medium text-medium-emphasis">
-                {{ $t('auth.quickConnectApproveHint') }}
-              </p>
-              <code>{{ code }}</code>
-            </div>
+            <template v-else>
+              <quick-connect-code :code="code" />
+              <v-progress-linear indeterminate color="primary" height="4" rounded />
+            </template>
 
             <div>
               <v-btn
@@ -109,38 +114,20 @@
               </v-btn>
               <v-expand-transition>
                 <div v-show="advancedOpen" class="link-server__advanced">
-                  <template v-if="accessPossible">
-                    <p
-                      v-if="replaces?.has_access"
-                      class="text-body-small text-medium-emphasis link-server__kept"
-                    >
-                      {{ $t(again ? 'settings.linkAccessKept' : 'settings.linkAccessNeeded') }}
-                    </p>
-                    <h3 class="eyebrow-label panel-title">{{ $t('auth.access') }}</h3>
-                    <access-fields
-                      v-model:kind="accessKind"
-                      v-model:fields="accessFields"
-                      :kinds="accessKinds"
-                    />
-                    <h3 class="eyebrow-label panel-title">{{ $t('auth.certificate') }}</h3>
-                    <certificate-fields
-                      v-model:files="certificateFiles"
-                      v-model:password="certificatePassword"
-                    />
-                  </template>
-                  <p v-else class="text-body-small text-medium-emphasis">
-                    {{ $t('auth.accessNeedsHttps') }}
+                  <p v-if="replaces?.has_access" class="text-body-small text-medium-emphasis">
+                    {{ $t(again ? 'settings.linkAccessKept' : 'settings.linkAccessNeeded') }}
                   </p>
+                  <connection-options
+                    v-model:open="openOption"
+                    v-model:kind="accessKind"
+                    v-model:fields="accessFields"
+                    v-model:files="certificateFiles"
+                    v-model:certificate-password="certificatePassword"
+                    :options="connectionOptions"
+                  />
                 </div>
               </v-expand-transition>
             </div>
-          </template>
-
-          <template v-if="waiting">
-            <p v-if="serverType === 'plex'" class="text-body-medium text-medium-emphasis">
-              {{ $t('auth.plexWaitingHint') }}
-            </p>
-            <v-progress-linear indeterminate color="primary" height="4" rounded />
           </template>
 
           <p class="text-body-small text-medium-emphasis">{{ $t('settings.linkStored') }}</p>
@@ -161,10 +148,10 @@
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
+        <!-- Nothing to press while the next step is elsewhere. -->
         <v-btn
+          v-if="!waiting && !plexServers.length"
           color="primary"
-          variant="flat"
-          rounded="pill"
           :loading="busy"
           :disabled="!canSubmit"
           @click="submit"
@@ -177,8 +164,17 @@
 </template>
 
 <script lang="ts">
-import AccessFields from '@/components/auth/AccessFields.vue'
-import CertificateFields from '@/components/auth/CertificateFields.vue'
+import type { Component } from 'vue'
+import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
+import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
+import ServerTypeTiles from '@/components/auth/ServerTypeTiles.vue'
+import {
+  accessOption,
+  certificateOption,
+  type ConnectionOption,
+  type ConnectionOptionName,
+} from '@/components/auth/connectionOptions'
+import { serverIcon } from '@/components/auth/serverIcon'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
@@ -213,7 +209,7 @@ const POLL_MS = 2000
  */
 export default {
   name: 'LinkServerDialog',
-  components: { AccessFields, CertificateFields, SegmentedControl },
+  components: { ConnectionOptions, QuickConnectCode, SegmentedControl, ServerTypeTiles },
   emits: {
     /** With the key of a server that was not linked before. */
     linked: (key: string) => !!key,
@@ -228,11 +224,13 @@ export default {
       url: '',
       username: '',
       password: '',
+      showPassword: false,
       quickConnect: false,
       code: '',
       plexServers: [] as PlexServer[],
       plexUsername: '',
       advancedOpen: false,
+      openOption: undefined as ConnectionOptionName | undefined,
       accessKind: 'none' as AccessKind,
       accessFields: emptyAccessFields(),
       accessPossible: canSendAccess(),
@@ -248,12 +246,18 @@ export default {
     }
   },
   computed: {
-    typeOptions() {
-      return [
-        { title: this.$t('auth.serverTypeSubsonic'), value: 'subsonic' },
-        { title: this.$t('auth.serverTypeJellyfin'), value: 'jellyfin' },
-        { title: this.$t('auth.serverTypePlex'), value: 'plex' },
-      ]
+    logo(): Component {
+      return serverIcon(this.serverType)
+    },
+    urlLabel(): string {
+      return this.$t(
+        this.serverType === 'jellyfin' ? 'auth.serverUrlJellyfin' : 'auth.serverUrlSubsonic',
+      )
+    },
+    urlPlaceholder(): string {
+      return this.serverType === 'jellyfin'
+        ? 'https://jellyfin.example.com'
+        : 'https://navidrome.example.com'
     },
     modeOptions() {
       return [
@@ -261,12 +265,10 @@ export default {
         { title: 'Quick Connect', value: 'quickconnect' },
       ]
     },
-    accessKinds(): { title: string; value: AccessKind }[] {
+    connectionOptions(): ConnectionOption[] {
       return [
-        { title: this.$t('auth.accessNone'), value: 'none' },
-        { title: this.$t('auth.accessBasic'), value: 'basic' },
-        { title: this.$t('auth.accessCloudflare'), value: 'cloudflare' },
-        { title: this.$t('auth.accessHeaders'), value: 'headers' },
+        accessOption(this.accessKind, this.accessPossible),
+        certificateOption(this.certificateFiles, this.accessPossible),
       ]
     },
     canSubmit(): boolean {
@@ -295,9 +297,11 @@ export default {
       this.url = replaces?.url ?? ''
       this.username = replaces?.username ?? ''
       this.password = ''
+      this.showPassword = false
       this.quickConnect = false
       // An offered server's access stays on the server that offers it.
       this.advancedOpen = !this.again && !!replaces?.has_access
+      this.openOption = undefined
       this.accessKind = 'none'
       this.accessFields = emptyAccessFields()
       this.certificateFiles = []
@@ -305,9 +309,9 @@ export default {
       this.error = ''
       this.visible = true
     },
-    setType(type: string): void {
+    setType(type: ServerType): void {
       this.stopWaiting()
-      this.serverType = type as ServerType
+      this.serverType = type
       this.quickConnect = false
       this.error = ''
     },
@@ -358,7 +362,12 @@ export default {
         this.stopWaiting()
         this.error = linkErrorMessage(error)
         const reason = loginFailureReason(error) ?? ''
-        if (/^(login_page|access_|certificate_)/.test(reason)) this.advancedOpen = true
+        if (/^(login_page|access_|certificate_)/.test(reason)) {
+          this.advancedOpen = true
+          if (this.accessPossible) {
+            this.openOption = reason.startsWith('certificate_') ? 'certificate' : 'access'
+          }
+        }
       } finally {
         this.busy = false
       }
@@ -444,10 +453,25 @@ export default {
 .link-server__title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding-top: 20px;
   white-space: normal;
+}
+
+.link-server__logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.link-server__heading {
+  flex: 1;
+  min-width: 0;
 }
 
 .link-server__form {
@@ -463,27 +487,16 @@ export default {
 }
 
 .link-server__advanced {
-  padding-top: 12px;
-}
-
-.link-server__kept {
-  margin-bottom: 12px;
-}
-
-.link-server__code {
-  text-align: center;
-}
-
-.link-server__code code {
-  display: block;
-  margin-top: 8px;
-  font-size: 1.75rem;
-  letter-spacing: 0.25em;
-  user-select: all;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
 }
 
 .link-server__plex {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   padding: 12px 16px;
   font: inherit;
@@ -492,6 +505,15 @@ export default {
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+.link-server__plex-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-server__plex-icon {
+  opacity: 0.7;
 }
 
 .link-server__plex + .link-server__plex {

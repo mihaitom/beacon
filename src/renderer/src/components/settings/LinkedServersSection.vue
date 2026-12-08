@@ -124,7 +124,7 @@
           <v-btn variant="text" @click="doubled = null">
             {{ $t('settings.linkDoubledShow') }}
           </v-btn>
-          <v-btn color="primary" variant="flat" rounded="pill" @click="leaveOut">
+          <v-btn color="primary" @click="leaveOut">
             {{ $t('settings.linkDoubledHide') }}
           </v-btn>
         </v-card-actions>
@@ -148,14 +148,7 @@
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" @click="renaming = null">{{ $t('common.cancel') }}</v-btn>
-          <v-btn
-            color="primary"
-            variant="flat"
-            rounded="pill"
-            :loading="busy"
-            :disabled="!newName.trim()"
-            @click="rename"
-          >
+          <v-btn color="primary" :loading="busy" :disabled="!newName.trim()" @click="rename">
             {{ $t('common.save') }}
           </v-btn>
         </v-card-actions>
@@ -183,9 +176,7 @@
 <script lang="ts">
 import type { Component } from 'vue'
 import LinkServerDialog from './LinkServerDialog.vue'
-import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
-import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
-import PlexIcon from '@/components/auth/PlexIcon.vue'
+import { serverIcon } from '@/components/auth/serverIcon'
 import {
   linkErrorMessage,
   type LinkedServer,
@@ -225,8 +216,7 @@ export default {
   },
   methods: {
     iconOf(server: LinkedServer | OfferedServer): Component {
-      if (server.server_type === 'jellyfin') return JellyfinIcon
-      return server.server_type === 'plex' ? PlexIcon : NavidromeIcon
+      return serverIcon(server.server_type)
     },
     signIn(server: LinkedServer | OfferedServer | null): void {
       ;(this.$refs.linkDialog as InstanceType<typeof LinkServerDialog>).open(server)
