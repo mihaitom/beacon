@@ -86,6 +86,10 @@ export default {
       'Create an app password at the login page, ideally one just for Beacon and this server. Your normal password there does not work with two-factor sign-in.',
     accessHeadersHint: 'One per line, as Name: value.',
     accessNeedsHttps: 'Only possible when Beacon itself is opened over HTTPS.',
+    certificate: 'Client certificate',
+    certificateHint:
+      'Only for a server that asks for one (mTLS). Choose a .p12 or .pfx file, or the certificate and its key together as PEM files. Beacon stores it encrypted, and your other devices only need your normal login.',
+    certificatePassword: 'Password of the certificate, if it has one',
     loginFailed: {
       rejected: 'Wrong username or password.',
       forbidden: 'The server knows this account but does not allow it to sign in here.',
@@ -112,7 +116,14 @@ export default {
       access_rejected: 'The login page in front of the server did not accept the access.',
       access_invalid:
         'The access for the login page is incomplete or contains a header that is not allowed.',
-      access_needs_https: 'An access for a login page can only be used with an https:// address.',
+      access_needs_https: 'An access or a certificate can only be used with an https:// address.',
+      certificate_required:
+        'The server refused the secure connection. It probably asks for a client certificate, which you can add under Advanced. If you already did on another device, check your password.',
+      certificate_rejected: 'The server did not accept the client certificate.',
+      certificate_invalid:
+        'No certificate with a matching key was found in the files. Choose a .p12 file, or the certificate and its key together.',
+      certificate_password: 'The password of the certificate is missing or wrong.',
+      certificate_expired: 'The client certificate has expired.',
       other_account:
         'The access for the login page belongs to a different user than the one entered here.',
       unknown: 'Sign-in failed for an unknown reason.',

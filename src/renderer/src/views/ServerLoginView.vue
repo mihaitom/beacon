@@ -369,6 +369,40 @@
                           spellcheck="false"
                           autocomplete="off"
                         />
+
+                        <template v-if="ownCertificate">
+                          <v-file-input
+                            v-model="certificateFiles"
+                            :label="$t('auth.certificate')"
+                            :disabled="!accessPossible"
+                            :accept="certificateFileTypes"
+                            multiple
+                            variant="solo-filled"
+                            prepend-icon=""
+                            prepend-inner-icon="mdi-certificate-outline"
+                            hide-details
+                            class="login-field"
+                            name="certificate"
+                          />
+                          <p class="text-body-small text-medium-emphasis login-note">
+                            {{
+                              accessPossible
+                                ? $t('auth.certificateHint')
+                                : $t('auth.accessNeedsHttps')
+                            }}
+                          </p>
+                          <v-text-field
+                            v-if="certificateFiles.length"
+                            v-model="certificatePassword"
+                            :label="$t('auth.certificatePassword')"
+                            type="password"
+                            variant="solo-filled"
+                            clearable
+                            class="login-field"
+                            name="certificate-password"
+                            autocomplete="off"
+                          />
+                        </template>
                       </template>
                     </div>
                   </v-expand-transition>
@@ -420,6 +454,7 @@ import { copyToClipboard } from '@/services/clipboard'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 import {
   accessToSend,
+  certificateToSend,
   canSendAccess,
   emptyAccessFields,
   type AccessKind,
@@ -488,6 +523,10 @@ export default {
       accessKind: 'none' as AccessKind,
       accessFields: emptyAccessFields(),
       accessPossible: canSendAccess(),
+      ownCertificate: false,
+      certificateFiles: [] as File[],
+      certificatePassword: '' as string | null,
+      certificateFileTypes: '.p12,.pfx,.pem,.crt,.cer,.key',
       submitting: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
@@ -649,6 +688,8 @@ export default {
         // Meant for the server it was entered for, and for no other.
         this.accessKind = 'none'
         this.accessFields = emptyAccessFields()
+        this.certificateFiles = []
+        this.certificatePassword = ''
       },
     },
   },
@@ -703,6 +744,7 @@ export default {
         await this.authStore.loadConnectDefaults()
         const health = await getHealth()
         this.ownInternalUrl = health.own_internal_url ?? []
+        this.ownCertificate = health.own_certificate ?? false
         if (health.server_lock) {
           this.serverLock = health.server_lock
           this.serverUrl = health.server_lock.url
@@ -727,13 +769,19 @@ export default {
       const entered = (this.internalUrl ?? '').trim()
       return entered || (internalAddressOf(this.serverUrl) ? '' : undefined)
     },
-    accessToSend(): LoginAccess | undefined {
+    async accessToSend(): Promise<LoginAccess | undefined> {
       if (!this.takesInternalUrl || !this.accessPossible) return undefined
-      return accessToSend(this.accessKind, this.accessFields)
+      const certificate = this.ownCertificate
+        ? await certificateToSend(this.certificateFiles, this.certificatePassword)
+        : undefined
+      return accessToSend(this.accessKind, this.accessFields, certificate)
     },
     /** Opens what the form needs to get past the reason a login failed. */
     showWhatIsMissing(error: unknown) {
-      if (loginFailureReason(error) !== 'login_page' || !this.takesInternalUrl) return
+      const reason = loginFailureReason(error)
+      if (!reason || !this.takesInternalUrl) return
+      if (reason.startsWith('certificate_')) this.advancedOpen = true
+      if (reason !== 'login_page') return
       this.advancedOpen = true
       if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
     },
@@ -757,7 +805,7 @@ export default {
           password: this.password,
           serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
           internalUrl: this.internalUrlToSend(),
-          access: this.accessToSend(),
+          access: await this.accessToSend(),
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should
@@ -805,7 +853,7 @@ export default {
       try {
         const { code, secret } = await this.authStore.startJellyfinQuickConnect({
           serverUrl: this.serverUrl,
-          access: this.accessToSend(),
+          access: await this.accessToSend(),
         })
         this.quickConnectCode = code
         this.quickConnectSecret = secret
@@ -825,7 +873,7 @@ export default {
         done = await this.authStore.pollJellyfinQuickConnect(
           secret,
           this.internalUrlToSend(),
-          this.accessToSend(),
+          await this.accessToSend(),
         )
       } catch (error) {
         // authStore.loginError is already set by pollJellyfinQuickConnect —

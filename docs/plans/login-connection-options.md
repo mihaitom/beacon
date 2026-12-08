@@ -230,6 +230,15 @@ with `connect/scripts/login_page_probe.py`:
   wrong password. If it cannot be asked, the access is kept for this device only and
   not sealed with a password nobody checked. Typing the password twice was built
   first and dropped: it looked like an error and proved nothing.
+- **The certificate is part of the access**, alone or next to a login. connect turns
+  the chosen files into one PEM and seals that. Python can only load a certificate
+  from a file, so it is written encrypted with a throwaway password and removed
+  right after.
+- **A refused certificate is only sometimes named.** With TLS 1.3 the server says it
+  after the handshake and hangs up; measured with httpx's async client, a quarter of
+  the requests ended in a broken pipe instead. The gate then opens a connection that
+  only listens. Up to TLS 1.2 a missing certificate is a plain "handshake failure", so
+  the message says "probably".
 - **Whose access it is has to be known.** If the server checks no password and does
   not say who is signed in (`getUser.view` missing or failing), the login is
   refused as another user's, even if the name was right: nothing would confirm it.

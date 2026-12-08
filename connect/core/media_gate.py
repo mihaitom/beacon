@@ -1,9 +1,10 @@
-"""core/media_gate.py - the way to a media server behind a login page.
+"""core/media_gate.py - the way to a media server behind a login page, or
+behind a proxy that asks for a certificate.
 
 Authentik, Authelia or Cloudflare Access in front of a media server let a
-program in with an app password or a service token (see
-docs/plans/login-connection-options.md). Only this module knows it. For a
-login that has one, connect opens a gate to itself,
+program in with an app password or a service token, others want a client
+certificate (see docs/plans/login-connection-options.md). Only this module
+knows it. For a login that has one, connect opens a gate to itself,
 
     http://127.0.0.1:<port>/media-gate/<secret>/...
 
@@ -29,6 +30,7 @@ import logging
 import os
 import re
 import secrets
+import ssl
 import time
 from collections import OrderedDict
 from http.cookiejar import CookieJar, DefaultCookiePolicy
@@ -41,8 +43,12 @@ from core.local_address import for_device, get_local_ip
 from media.login_errors import (
     REASON_ACCESS_INVALID,
     REASON_ACCESS_REJECTED,
+    REASON_CERTIFICATE_REJECTED,
+    REASON_CERTIFICATE_REQUIRED,
+    REASON_LOGIN_PAGE,
     REASON_RATE_LIMITED,
     LoginFailed,
+    classify_login_error,
 )
 
 logger = logging.getLogger("connect.media_gate")
@@ -103,13 +109,28 @@ _BUSY_RETRY_SECONDS = 5.0
 # Login pages that start on the server's own host and redirect from there.
 _LOGIN_PATHS = ("/outpost.goauthentik.io/", "/cdn-cgi/access/")
 
+# How long to wait for a server's word on the certificate. One that accepted it
+# says nothing.
+_VERDICT_SECONDS = 2.0
+
 _MAX_GATES = 200
 _MAX_COVERS = 5000
 
 
 def checked_access(access: dict) -> dict:
-    """`access` as it is stored: a user name with an app password, or
-    headers. Raises LoginFailed for anything else."""
+    """`access` as it is stored: a user name with an app password, headers or
+    neither, and a certificate with any of them. Raises LoginFailed for
+    anything else."""
+    upload = access.get("certificate")
+    if access.get("kind") == "certificate" or upload:
+        certificate = {"certificate": client_cert.from_upload(upload)}
+        if access.get("kind") == "certificate":
+            return {"kind": "certificate", **certificate}
+        return {**_checked_login(access), **certificate}
+    return _checked_login(access)
+
+
+def _checked_login(access: dict) -> dict:
 
     def refuse(detail: str) -> LoginFailed:
         return LoginFailed(REASON_ACCESS_INVALID, detail)
@@ -164,8 +185,9 @@ class Gate:
         if access["kind"] == "basic":
             pair = f"{access['username']}:{access['password']}".encode()
             self._basic = "Basic " + base64.b64encode(pair).decode()
-        else:
+        elif access["kind"] == "headers":
             self._headers = access["headers"]
+        self._certificate: str = access.get("certificate", "")
         # The session at the login page. Jellyfin needs the Authorization
         # header for itself, so there the cookie alone has to do.
         self._cookies: dict[str, str] = {}
@@ -175,6 +197,8 @@ class Gate:
         self._refused_until = 0.0
         self._busy_until = 0.0
         self._client: httpx.AsyncClient | None = None
+        self._ssl: ssl.SSLContext | None = None
+        self._answered = False
 
     @property
     def address(self) -> str:
@@ -182,11 +206,17 @@ class Gate:
 
     def _get_client(self) -> httpx.AsyncClient:
         if self._client is None:
+            verify = (
+                client_cert.own_ssl_context(self._certificate)
+                if self._certificate
+                else client_cert.ssl_context()
+            )
+            self._ssl = verify if isinstance(verify, ssl.SSLContext) else None
             self._client = httpx.AsyncClient(
                 follow_redirects=False,
                 timeout=_TIMEOUT,
                 limits=_LIMITS,
-                verify=client_cert.ssl_context(),
+                verify=verify,
                 cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
             )
         return self._client
@@ -211,6 +241,30 @@ class Gate:
         html = response.headers.get("content-type", "").lower().startswith("text/html")
         return html and response.status_code in (200, 401, 403)
 
+    async def _refuses_certificate(self, error: Exception) -> bool:
+        """Whether `error` is about the client certificate. With TLS 1.3 the
+        server says so after the handshake and hangs up. A request written in
+        that moment fails with a broken pipe that names no reason, so a
+        connection that only listens asks again."""
+        if classify_login_error(error) == REASON_CERTIFICATE_REQUIRED:
+            return True
+        lost = isinstance(error, (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError))
+        if not lost or self._answered or self._ssl is None:
+            return False
+        writer = None
+        try:
+            async with asyncio.timeout(_VERDICT_SECONDS):
+                reader, writer = await asyncio.open_connection(
+                    self._host, urlsplit(self.origin).port or 443, ssl=self._ssl
+                )
+                await reader.read(1)
+        except (OSError, TimeoutError) as e:
+            return classify_login_error(e) == REASON_CERTIFICATE_REQUIRED
+        finally:
+            if writer is not None:
+                writer.close()
+        return False
+
     async def _send(
         self, method: str, target: str, headers: list[tuple[str, str]], body: bytes, cookies: dict
     ) -> httpx.Response:
@@ -220,7 +274,21 @@ class Gate:
         request = client.build_request(
             method, self.origin + target, headers=headers, content=body or None
         )
-        return await client.send(request, stream=True)
+        try:
+            response = await client.send(request, stream=True)
+        except (httpx.TransportError, ssl.SSLError) as e:
+            if await self._refuses_certificate(e):
+                shown = self._certificate or client_cert.configured()
+                reason = REASON_CERTIFICATE_REJECTED if shown else REASON_CERTIFICATE_REQUIRED
+                raise LoginFailed(reason, str(e)) from e
+            raise
+        self._answered = True
+        html = response.headers.get("content-type", "").lower().startswith("text/html")
+        if self._certificate and response.status_code == 400 and html:
+            # nginx's way of saying it. No media server answers with a page.
+            await response.aclose()
+            raise LoginFailed(REASON_CERTIFICATE_REJECTED, self._host or "")
+        return response
 
     async def _probe(self, target: str, cookies: dict, basic: bool) -> tuple[bool, dict]:
         """Whether the login page lets this through, and the cookies it set."""
@@ -326,8 +394,9 @@ class Gate:
             if attempt == 2 or not self._basic:
                 break
             await self._sign_in(target, seen)
+        has_login = self._basic or self._headers
         raise self._refusal(needs_session=own_login) or LoginFailed(
-            REASON_ACCESS_REJECTED, self._host or ""
+            REASON_ACCESS_REJECTED if has_login else REASON_LOGIN_PAGE, self._host or ""
         )
 
     def response_headers(self, response: httpx.Response) -> list[tuple[str, str]]:

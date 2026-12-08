@@ -33,6 +33,7 @@ interface LoginVm {
   advancedOpen: boolean
   accessKind: AccessKind
   accessFields: AccessFields
+  certificateFiles: File[]
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
   checkingLock: boolean
@@ -181,6 +182,26 @@ describe('ServerLoginView access through a login page', () => {
     await fill(vm)
     vm.accessKind = 'basic'
     vm.accessFields.password = 'app'
+    vm.serverUrl = 'https://other.example.com'
+    await flushPromises()
+    await vm.submit()
+    expect(sent(auth).access).toBeUndefined()
+  })
+
+  it('opens the fields when a certificate is asked for, and sends it', async () => {
+    const { vm, auth } = await mountLogin({ health: { ...health, own_certificate: true } })
+    await fill(vm)
+    auth.login = failing('certificate_required')
+    await vm.submit()
+    expect(vm.advancedOpen).toBe(true)
+
+    vm.certificateFiles = [new File(['abc'], 'me.p12')]
+    await vm.submit()
+    expect(sent(auth).access).toEqual({
+      kind: 'certificate',
+      certificate: { files: [btoa('abc')], password: '' },
+    })
+
     vm.serverUrl = 'https://other.example.com'
     await flushPromises()
     await vm.submit()

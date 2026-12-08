@@ -146,6 +146,11 @@ export interface LoginFailedError {
     | 'access_rejected'
     | 'access_invalid'
     | 'access_needs_https'
+    | 'certificate_required'
+    | 'certificate_rejected'
+    | 'certificate_invalid'
+    | 'certificate_password'
+    | 'certificate_expired'
     | 'other_account'
     | 'unknown'
   // Set when the internal address failed, not the one signed in with.
@@ -193,15 +198,27 @@ export interface HealthResponse {
   // The server types whose internal address may be entered on the login
   // page. Not among them: one the operator has set, or a locked deployment.
   own_internal_url?: ('subsonic' | 'jellyfin')[]
+  // Whether a client certificate may be entered there. Absent from an older
+  // connect, which takes none.
+  own_certificate?: boolean
   // Whether the account is an administrator, as the address signed in with
   // reports it. Null where it did not say.
   session_is_admin?: boolean | null
 }
 
-/** What gets connect past a login page in front of the media server. */
-export type LoginAccess =
+/** The chosen files as base64: a .p12/.pfx, or certificate and key as PEM. */
+export interface CertificateUpload {
+  files: string[]
+  password: string
+}
+
+/** What gets connect past a login page in front of the media server, or a
+ * proxy that asks for a client certificate, or both. */
+export type LoginAccess = (
   | { kind: 'basic'; username: string; password: string }
   | { kind: 'headers'; headers: Record<string, string> }
+  | { kind: 'certificate' }
+) & { certificate?: CertificateUpload }
 
 export interface ConfigRequest {
   credential: string

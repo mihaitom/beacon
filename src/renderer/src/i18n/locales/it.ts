@@ -86,6 +86,10 @@ export default {
       "Crea una password per app nella pagina di accesso, meglio se solo per Beacon e questo server. La tua password normale lì non funziona con l'autenticazione a due fattori.",
     accessHeadersHint: 'Uno per riga, come Nome: valore.',
     accessNeedsHttps: 'Possibile solo se Beacon stesso è aperto tramite HTTPS.',
+    certificate: 'Certificato client',
+    certificateHint:
+      'Solo per un server che lo richiede (mTLS). Scegli un file .p12 o .pfx, oppure il certificato e la sua chiave insieme come file PEM. Beacon lo salva cifrato e gli altri dispositivi richiedono solo il tuo normale accesso.',
+    certificatePassword: 'Password del certificato, se ne ha una',
     loginFailed: {
       rejected: 'Nome utente o password errati.',
       forbidden: 'Il server conosce questo account, ma non gli consente di accedere qui.',
@@ -113,7 +117,14 @@ export default {
       access_invalid:
         'Le credenziali per la pagina di accesso sono incomplete o contengono un header non consentito.',
       access_needs_https:
-        'Le credenziali per una pagina di accesso funzionano solo con un indirizzo https://.',
+        'Le credenziali o un certificato funzionano solo con un indirizzo https://.',
+      certificate_required:
+        'Il server ha rifiutato la connessione sicura. Probabilmente richiede un certificato client, che puoi aggiungere in Avanzate. Se lo hai già fatto su un altro dispositivo, controlla la tua password.',
+      certificate_rejected: 'Il server non ha accettato il certificato client.',
+      certificate_invalid:
+        'Nei file non è stato trovato alcun certificato con la sua chiave. Scegli un file .p12, oppure il certificato e la sua chiave insieme.',
+      certificate_password: 'La password del certificato manca o è errata.',
+      certificate_expired: 'Il certificato client è scaduto.',
       other_account:
         'Le credenziali per la pagina di accesso appartengono a un utente diverso da quello inserito qui.',
       unknown: "L'accesso non è riuscito per un motivo sconosciuto.",

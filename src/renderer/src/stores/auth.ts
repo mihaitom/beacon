@@ -214,15 +214,16 @@ export const useAuthStore = defineStore('auth', {
       await this.resolveAdminRole()
     },
 
-    /** /config, and once more with the password if a login page answered: it
-     * opens the access the account may have stored from another device. Only
+    /** /config, and once more with the password if a login page answered or
+     * the server wants a certificate: it opens the access the account may have stored from another device. Only
      * then, so that connect never sees the password of anybody else. */
     async _configure(request: ConfigRequest): Promise<ConfigResponse> {
       try {
         return await postConfig(request)
       } catch (error) {
+        const reason = loginFailureReason(error)
         const opens =
-          loginFailureReason(error) === 'login_page' &&
+          (reason === 'login_page' || reason === 'certificate_required') &&
           this.serverType === 'subsonic' &&
           !!this.password &&
           !request.access &&

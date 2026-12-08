@@ -1,4 +1,4 @@
-import type { LoginAccess } from './connect/types'
+import type { CertificateUpload, LoginAccess } from './connect/types'
 
 /** The ways past a login page in front of the media server that the login
  * form offers (see connect/core/media_gate.py). */
@@ -31,9 +31,37 @@ function parseHeaders(text: string): Record<string, string> {
   return headers
 }
 
+function base64Of(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    // Gone or unreadable by now: connect then names the files as the problem.
+    reader.onerror = () => resolve('')
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function certificateToSend(
+  files: File[],
+  password: string | null,
+): Promise<CertificateUpload | undefined> {
+  if (!files.length) return undefined
+  return { files: await Promise.all(files.map(base64Of)), password: password ?? '' }
+}
+
 /** What to send, or undefined when nothing was entered: connect then uses
  * what the account has stored. */
-export function accessToSend(kind: AccessKind, fields: AccessFields): LoginAccess | undefined {
+export function accessToSend(
+  kind: AccessKind,
+  fields: AccessFields,
+  certificate?: CertificateUpload,
+): LoginAccess | undefined {
+  const login = loginPageAccess(kind, fields)
+  if (!certificate) return login
+  return { ...(login ?? { kind: 'certificate' }), certificate }
+}
+
+function loginPageAccess(kind: AccessKind, fields: AccessFields): LoginAccess | undefined {
   if (kind === 'basic') {
     const username = (fields.username ?? '').trim()
     const password = (fields.password ?? '').trim()

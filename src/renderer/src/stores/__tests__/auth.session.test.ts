@@ -174,11 +174,9 @@ describe('auth session handling', () => {
   describe('access through a login page', () => {
     const form = { serverUrl: 'https://music.example', username: 'thomas', password: 'secret' }
     const access = { kind: 'basic' as const, username: 'me', password: 'app' }
-    const loginPage = new ConnectApiError('login page', {
-      error: 'login_failed',
-      reason: 'login_page',
-      detail: '',
-    })
+    const failed = (reason: 'login_page' | 'certificate_required') =>
+      new ConnectApiError(reason, { error: 'login_failed', reason, detail: '' })
+    const loginPage = failed('login_page')
     const sent = (call = 0) => vi.mocked(postConfig).mock.calls[call]![0]
 
     beforeEach(() => {
@@ -190,6 +188,12 @@ describe('auth session handling', () => {
     it('keeps the password to itself while no login page is in the way', async () => {
       await useAuthStore().login(form)
       expect(sent()).not.toHaveProperty('password')
+    })
+
+    it("opens the account's certificate with the password too", async () => {
+      vi.mocked(postConfig).mockRejectedValueOnce(failed('certificate_required'))
+      await useAuthStore().login(form)
+      expect(sent(1)).toMatchObject({ password: 'secret' })
     })
 
     it("opens the account's access with the password, and the next start with the key", async () => {

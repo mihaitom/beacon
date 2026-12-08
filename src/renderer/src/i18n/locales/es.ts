@@ -87,6 +87,10 @@ export default {
       'Crea una contraseña de aplicación en la página de acceso, mejor una solo para Beacon y este servidor. Tu contraseña normal no funciona allí con la verificación en dos pasos.',
     accessHeadersHint: 'Una por línea, como Nombre: valor.',
     accessNeedsHttps: 'Solo es posible si el propio Beacon se abre por HTTPS.',
+    certificate: 'Certificado de cliente',
+    certificateHint:
+      'Solo para un servidor que lo exija (mTLS). Elige un archivo .p12 o .pfx, o el certificado y su clave juntos como archivos PEM. Beacon lo guarda cifrado y tus otros dispositivos solo necesitan tu inicio de sesión normal.',
+    certificatePassword: 'Contraseña del certificado, si la tiene',
     loginFailed: {
       rejected: 'Usuario o contraseña incorrectos.',
       forbidden: 'El servidor conoce esta cuenta, pero no le permite iniciar sesión aquí.',
@@ -115,8 +119,14 @@ export default {
       access_rejected: 'La página de acceso delante del servidor no aceptó el acceso.',
       access_invalid:
         'El acceso para la página está incompleto o contiene una cabecera no permitida.',
-      access_needs_https:
-        'Un acceso para una página de acceso solo funciona con una dirección https://.',
+      access_needs_https: 'Un acceso o un certificado solo funciona con una dirección https://.',
+      certificate_required:
+        'El servidor rechazó la conexión segura. Probablemente exige un certificado de cliente, que puedes añadir en Avanzado. Si ya lo hiciste en otro dispositivo, comprueba tu contraseña.',
+      certificate_rejected: 'El servidor no aceptó el certificado de cliente.',
+      certificate_invalid:
+        'No se encontró en los archivos ningún certificado con su clave. Elige un archivo .p12, o el certificado y su clave juntos.',
+      certificate_password: 'La contraseña del certificado falta o es incorrecta.',
+      certificate_expired: 'El certificado de cliente ha caducado.',
       other_account:
         'El acceso para la página pertenece a un usuario distinto del introducido aquí.',
       unknown: 'No se pudo iniciar sesión por un motivo desconocido.',

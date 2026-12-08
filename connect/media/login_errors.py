@@ -59,6 +59,15 @@ REASON_ACCESS_REJECTED = "access_rejected"
 REASON_ACCESS_INVALID = "access_invalid"
 #: An access is only sent to an https:// address.
 REASON_ACCESS_NEEDS_HTTPS = "access_needs_https"
+#: A proxy in front of the server lets only clients with a certificate in.
+REASON_CERTIFICATE_REQUIRED = "certificate_required"
+#: The same, although this login brought one.
+REASON_CERTIFICATE_REJECTED = "certificate_rejected"
+#: What was chosen as certificate holds none with its key.
+REASON_CERTIFICATE_INVALID = "certificate_invalid"
+#: Its password is missing or wrong.
+REASON_CERTIFICATE_PASSWORD = "certificate_password"
+REASON_CERTIFICATE_EXPIRED = "certificate_expired"
 #: The login page signed in somebody else than the user name entered.
 REASON_OTHER_ACCOUNT = "other_account"
 #: Anything this can't place.
@@ -78,6 +87,8 @@ NO_VERDICT = frozenset(
         REASON_RATE_LIMITED,
         REASON_LOGIN_PAGE,
         REASON_ACCESS_REJECTED,
+        REASON_CERTIFICATE_REQUIRED,
+        REASON_CERTIFICATE_REJECTED,
     }
 )
 
@@ -101,6 +112,11 @@ _MESSAGES = {
     REASON_ACCESS_REJECTED: "The login page in front of the media server refused the access",
     REASON_ACCESS_INVALID: "The access for the login page is not valid",
     REASON_ACCESS_NEEDS_HTTPS: "An access for a login page needs an https:// address",
+    REASON_CERTIFICATE_REQUIRED: "The media server probably requires a client certificate",
+    REASON_CERTIFICATE_REJECTED: "The media server refused the client certificate",
+    REASON_CERTIFICATE_INVALID: "The files hold no certificate with its private key",
+    REASON_CERTIFICATE_PASSWORD: "The certificate's password is missing or wrong",
+    REASON_CERTIFICATE_EXPIRED: "The client certificate has expired",
     REASON_OTHER_ACCOUNT: "The login page signs in a different user",
     REASON_UNKNOWN: "Sign-in failed",
 }
@@ -113,6 +129,9 @@ _STATUS = {
     REASON_INVALID_URL: 400,
     REASON_ACCESS_INVALID: 400,
     REASON_ACCESS_NEEDS_HTTPS: 400,
+    REASON_CERTIFICATE_INVALID: 400,
+    REASON_CERTIFICATE_PASSWORD: 400,
+    REASON_CERTIFICATE_EXPIRED: 400,
     REASON_OTHER_ACCOUNT: 400,
     REASON_TIMEOUT: 504,
 }
@@ -176,6 +195,30 @@ def _causes(error: BaseException):
         seen.add(id(error))
         yield error
         error = error.__cause__ or error.__context__
+
+
+# What a server says that misses a client certificate or does not like it. With
+# TLS 1.3 that arrives after the handshake, as a failed read. Up to TLS 1.2 a
+# missing one is a plain handshake failure, which can have other causes too:
+# the message only says "probably".
+_CERTIFICATE_ALERTS = (
+    "ALERT_CERTIFICATE_REQUIRED",
+    "ALERT_HANDSHAKE_FAILURE",
+    "ALERT_BAD_CERTIFICATE",
+    "ALERT_UNKNOWN_CA",
+    "ALERT_CERTIFICATE_EXPIRED",
+    "ALERT_CERTIFICATE_REVOKED",
+    "ALERT_CERTIFICATE_UNKNOWN",
+    "ALERT_UNSUPPORTED_CERTIFICATE",
+)
+
+
+def _wants_certificate(error: BaseException) -> bool:
+    return any(
+        alert in str(cause).upper().replace(" ", "_")
+        for cause in _causes(error)
+        for alert in _CERTIFICATE_ALERTS
+    )
 
 
 def _connect_reason(error: BaseException) -> str:
@@ -257,13 +300,19 @@ def classify_login_error(error: BaseException) -> str:
             return reason
         if is_login_page(error.response):
             return REASON_LOGIN_PAGE
+        # nginx lets the handshake pass and says it in a page.
+        if error.response.status_code == 400 and b"SSL certificate" in error.response.content:
+            return REASON_CERTIFICATE_REQUIRED
         return _status_reason(error.response.status_code)
     # Before ConnectError's parent: a timeout is a TransportError too.
     if isinstance(error, httpx.TimeoutException):
         return REASON_TIMEOUT
     if isinstance(error, (httpx.InvalidURL, httpx.UnsupportedProtocol)):
         return REASON_INVALID_URL
-    if isinstance(error, httpx.ConnectError):
+    # httpx's async client lets an ssl error while reading through as it is.
+    if isinstance(error, (httpx.TransportError, ssl.SSLError)) and _wants_certificate(error):
+        return REASON_CERTIFICATE_REQUIRED
+    if isinstance(error, (httpx.ConnectError, ssl.SSLError)):
         return _connect_reason(error)
     if isinstance(error, httpx.TooManyRedirects):
         return REASON_UNEXPECTED_RESPONSE

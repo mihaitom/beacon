@@ -86,6 +86,10 @@ export default {
       "Crée un mot de passe d'application sur la page de connexion, de préférence réservé à Beacon et à ce serveur. Ton mot de passe habituel n'y fonctionne pas avec la double authentification.",
     accessHeadersHint: 'Un par ligne, sous la forme Nom: valeur.',
     accessNeedsHttps: 'Possible uniquement si Beacon lui-même est ouvert en HTTPS.',
+    certificate: 'Certificat client',
+    certificateHint:
+      "Uniquement pour un serveur qui en exige un (mTLS). Choisis un fichier .p12 ou .pfx, ou le certificat et sa clé ensemble sous forme de fichiers PEM. Beacon l'enregistre chiffré, et tes autres appareils n'ont besoin que de ta connexion habituelle.",
+    certificatePassword: "Mot de passe du certificat, s'il en a un",
     loginFailed: {
       rejected: "Nom d'utilisateur ou mot de passe incorrect.",
       forbidden: "Le serveur connaît ce compte, mais ne l'autorise pas à se connecter ici.",
@@ -114,8 +118,14 @@ export default {
       access_rejected: "La page de connexion devant le serveur n'a pas accepté l'accès.",
       access_invalid:
         "L'accès pour la page de connexion est incomplet ou contient un en-tête non autorisé.",
-      access_needs_https:
-        "Un accès pour une page de connexion ne fonctionne qu'avec une adresse https://.",
+      access_needs_https: "Un accès ou un certificat ne fonctionne qu'avec une adresse https://.",
+      certificate_required:
+        'Le serveur a refusé la connexion sécurisée. Il exige probablement un certificat client, que tu peux ajouter sous Avancé. Si tu as déjà fait cela sur un autre appareil, vérifie ton mot de passe.',
+      certificate_rejected: "Le serveur n'a pas accepté le certificat client.",
+      certificate_invalid:
+        "Aucun certificat avec sa clé n'a été trouvé dans les fichiers. Choisis un fichier .p12, ou le certificat et sa clé ensemble.",
+      certificate_password: 'Le mot de passe du certificat est manquant ou incorrect.',
+      certificate_expired: 'Le certificat client a expiré.',
       other_account:
         "L'accès pour la page de connexion appartient à un autre utilisateur que celui saisi ici.",
       unknown: 'La connexion a échoué pour une raison inconnue.',

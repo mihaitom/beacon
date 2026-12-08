@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import cast_permissions, login_access, login_addresses, media_login
+from core import cast_permissions, client_cert, login_access, login_addresses, media_login
 from core.auth import require_token
 from core.cast_position import resync_position_periodically
 from core.claims import claims
@@ -461,6 +461,8 @@ async def health(session: SessionState = Depends(get_session)):
         "own_internal_url": [
             t for t in ("subsonic", "jellyfin") if media_login.takes_own_internal_url(t)
         ],
+        # Whether it may ask for a client certificate.
+        "own_certificate": not media_login.server_locked() and not client_cert.configured(),
         # The account's role as the login address reports it. Asking through
         # /rest would ask the internal address, which the account chose.
         "session_is_admin": (

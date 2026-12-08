@@ -182,9 +182,18 @@ you sign in as.
 
 ## A proxy that asks for a certificate
 
-If the proxy lets only clients with a certificate through (mTLS),
-give Beacon one with `MEDIA_SERVER_CLIENT_CERT` and, for a separate key
-file, `MEDIA_SERVER_CLIENT_KEY`. Beacon then presents it for everything it
+If the proxy lets only clients with a certificate through (mTLS), give Beacon
+yours on its login page, under Advanced → Client certificate: a `.p12` or `.pfx`
+file, or the certificate and its key together as PEM files. This works for
+Navidrome and Jellyfin and can be combined with an access for a login page. It is
+kept like that access, encrypted with your media server password, with the same
+conditions, and covers reach your speakers through Beacon. A renewed certificate
+has to be entered again.
+
+Whoever runs Beacon in Docker can set one for everybody instead, with
+`MEDIA_SERVER_CLIENT_CERT` and, for a separate key
+file, `MEDIA_SERVER_CLIENT_KEY`. It takes precedence over any on the login page.
+Beacon then presents it for everything it
 fetches from the server, the audio included, with Navidrome, Jellyfin and
 Plex alike. Speakers load cover art from the server themselves and cannot
 present a certificate, so they need an address without mTLS (the internal

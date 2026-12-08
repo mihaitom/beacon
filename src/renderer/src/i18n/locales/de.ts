@@ -84,6 +84,10 @@ export default {
       'Leg bei der Anmeldeseite ein App-Passwort an, am besten eins nur für Beacon und diesen Server. Dein normales Passwort dort funktioniert mit Zwei-Faktor-Anmeldung nicht.',
     accessHeadersHint: 'Einer pro Zeile, als Name: Wert.',
     accessNeedsHttps: 'Nur möglich, wenn Beacon selbst über HTTPS geöffnet ist.',
+    certificate: 'Client-Zertifikat',
+    certificateHint:
+      'Nur für einen Server, der eins verlangt (mTLS). Wähle eine .p12- oder .pfx-Datei oder Zertifikat und Schlüssel zusammen als PEM-Dateien. Beacon speichert es verschlüsselt, andere Geräte brauchen nur deine normale Anmeldung.',
+    certificatePassword: 'Passwort des Zertifikats, falls es eins hat',
     loginFailed: {
       rejected: 'Benutzername oder Passwort ist falsch.',
       forbidden: 'Der Server kennt dieses Konto, erlaubt ihm aber keine Anmeldung hier.',
@@ -111,7 +115,14 @@ export default {
       access_rejected: 'Die Anmeldeseite vor dem Server hat den Zugang nicht akzeptiert.',
       access_invalid:
         'Der Zugang für die Anmeldeseite ist unvollständig oder enthält einen Header, der nicht erlaubt ist.',
-      access_needs_https: 'Ein Zugang für eine Anmeldeseite geht nur mit einer https://-Adresse.',
+      access_needs_https: 'Ein Zugang oder Zertifikat geht nur mit einer https://-Adresse.',
+      certificate_required:
+        'Der Server hat die sichere Verbindung abgelehnt. Wahrscheinlich verlangt er ein Client-Zertifikat, das du unter Erweitert angeben kannst. Hast du das auf einem anderen Gerät schon getan, prüf dein Passwort.',
+      certificate_rejected: 'Der Server hat das Client-Zertifikat nicht akzeptiert.',
+      certificate_invalid:
+        'In den Dateien wurde kein Zertifikat mit passendem Schlüssel gefunden. Wähle eine .p12-Datei oder Zertifikat und Schlüssel zusammen.',
+      certificate_password: 'Das Passwort des Zertifikats fehlt oder ist falsch.',
+      certificate_expired: 'Das Client-Zertifikat ist abgelaufen.',
       other_account:
         'Der Zugang für die Anmeldeseite gehört zu einem anderen Benutzer als dem hier eingegebenen.',
       unknown: 'Die Anmeldung ist aus unbekanntem Grund fehlgeschlagen.',
