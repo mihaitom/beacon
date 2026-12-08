@@ -980,6 +980,8 @@ export default {
     linkSignInTitle: 'Neu bei {name} anmelden',
     linkAccessKept:
       'Was hier früher eingegeben wurde, bleibt erhalten, solange die Adresse gleich bleibt. Was du jetzt einträgst, ersetzt es.',
+    linkAccessNeeded:
+      'Auf deinem Beacon-Server ist hier ein Zugang für eine Login-Seite oder ein Zertifikat eingetragen. Er wird nicht übertragen, trag ihn deshalb hier noch einmal ein.',
     linkStored:
       'Beacon bewahrt diese Anmeldung auf seinem eigenen Server auf, wo der Betreiber dieses Beacon sie lesen könnte. Bist das nicht du, nimm ein Konto nur dafür.',
     linkRename: 'Umbenennen',

@@ -947,6 +947,7 @@ def offer(monkeypatch, session, other_server):
         "server_type": "subsonic",
         "url": "http://navidrome:4533",
         "username": "bob",
+        "has_access": True,
     }
     offers = [entry]
     monkeypatch.setattr(server_link, "linked_servers_of", lambda account: offers)
@@ -957,6 +958,7 @@ def test_an_offered_server_waits_for_its_login(browser, offer):
     answer = browser.get("/linked-servers").json()
     assert answer["servers"] == []
     assert [(s["key"], s["name"]) for s in answer["offered"]] == [("k3f9a0", "Attic")]
+    assert answer["offered"][0]["has_access"] is True
 
 
 def test_signing_in_takes_over_key_and_name_at_another_address(browser, offer, other_server):
@@ -1061,6 +1063,60 @@ async def test_paging_gives_every_album_once_and_by_name(catalogues, limit):
             break
     assert listed == sorted(names[""] + names["k3f9"])
     assert len(asked) == len(set(asked))
+
+
+@pytest.mark.parametrize("fails_at", [0, 500])
+async def test_a_server_away_for_a_moment_is_not_taken_for_finished(
+    catalogues, monkeypatch, fails_at
+):
+    media, names, asked = catalogues
+    page_of = app_library._albums_by_name
+
+    async def flaky(media, server, offset, limit):
+        if (server, offset) == ("k3f9", fails_at) and (server, offset) not in asked:
+            asked.append((server, offset))
+            return None
+        return await page_of(media, server, offset, limit)
+
+    monkeypatch.setattr(app_library, "_albums_by_name", flaky)
+    listed = []
+    while page := (await app_library.albums(media, "", len(listed), 100))["items"]:
+        listed += [album["name"] for album in page]
+    assert sorted(listed) == sorted(names[""] + names["k3f9"])
+
+
+async def test_a_failed_page_is_told_apart_from_an_empty_one(monkeypatch):
+    answers = [RuntimeError("away"), {"albumList2": {}}]
+
+    async def call(media, endpoint, **params):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("media.dispatch.subsonic_call", call)
+    media = SubsonicClient("http://main")
+    assert await app_library._albums_by_name(media, "k3f9", 0, 10) is None
+    assert await app_library._albums_by_name(media, "k3f9", 0, 10) == []
+
+
+async def test_a_server_that_stays_away_is_given_up(catalogues, monkeypatch):
+    media, names, asked = catalogues
+    page_of = app_library._albums_by_name
+
+    async def gone(media, server, offset, limit):
+        page = await page_of(media, server, offset, limit)
+        return None if server else page
+
+    monkeypatch.setattr(app_library, "_albums_by_name", gone)
+    await app_library.albums(media, "", 0, 100)
+    assert asked.count(("k3f9", 0)) == 1
+    asked.clear()
+    listed = []
+    while page := (await app_library.albums(media, "", len(listed), 100))["items"]:
+        listed += [album["name"] for album in page]
+    assert listed == names[""]
+    assert asked.count(("k3f9", 0)) == app_library._LISTING_ATTEMPTS
 
 
 async def test_the_first_page_does_not_read_whole_libraries(catalogues):

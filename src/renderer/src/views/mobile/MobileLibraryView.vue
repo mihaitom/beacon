@@ -181,7 +181,6 @@ import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import EmptyState from '@/components/EmptyState.vue'
 import { usePlaybackStore } from '@/stores/playback'
-import { artistStatsKey } from '@/services/library/artistStats'
 import { readBooleanPreference, writeBooleanPreference } from '@/services/booleanPreference'
 import { loadAlbumSort, saveAlbumSort, type AlbumSort } from '@/services/albumSort'
 import { loadArtistSort, saveArtistSort, type ArtistSort } from '@/services/artistSort'
@@ -329,10 +328,7 @@ export default {
      * and filters that need them - nothing until it has arrived, the same
      * as ArtistsView.vue. */
     statsOf(): ArtistStatsOf {
-      const store = this.libraryStore
-      if (!store.allSongsLoaded) return () => null
-      const stats = store.artistStatsByName
-      return (artist) => stats.get(artistStatsKey(artist)) ?? null
+      return this.libraryStore.artistStatsOf
     },
     browseContext(): BrowseContext {
       return {

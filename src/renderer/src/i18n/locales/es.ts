@@ -984,6 +984,8 @@ export default {
     linkSignInTitle: 'Volver a iniciar sesión en {name}',
     linkAccessKept:
       'Lo que se introdujo aquí antes se conserva mientras la dirección no cambie. Lo que introduzcas ahora lo sustituye.',
+    linkAccessNeeded:
+      'En tu servidor Beacon hay aquí un acceso para una página de inicio de sesión o un certificado. No se transmite, así que introdúcelo también aquí.',
     linkStored:
       'Beacon guarda este acceso en su propio servidor, donde podría leerlo quien gestiona este Beacon. Si no eres tú, usa una cuenta solo para esto.',
     linkRename: 'Cambiar nombre',

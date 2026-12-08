@@ -28,7 +28,6 @@ import type { DeviceType, DiscoveredDevice } from '@/services/connect/types'
 import { faviconSizeStep, RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
 import { matchesAllTerms } from '@/services/textSearch'
 import { getLocale, i18n, parseLocale } from '@/i18n'
-import { artistStatsKey } from '@/services/library/artistStats'
 import { loadAlbumSort } from '@/services/albumSort'
 import { loadArtistSort } from '@/services/artistSort'
 import { loadSongSort } from '@/services/library/songBrowse'
@@ -274,12 +273,11 @@ function readFilters(raw: unknown, fields: FilterFieldDef<never>[]): LibraryFilt
 function browseContext(): BrowseContext {
   const auth = useAuthStore()
   const library = useLibraryStore()
-  const stats = library.allSongsLoaded ? library.artistStatsByName : null
   return {
     serverType: useLinkedServersStore().serverTypes,
     rated: useLinkedServersStore().anyServerHas('personalRating'),
     favorites: auth.capabilities.favorites,
-    statsOf: (artist) => stats?.get(artistStatsKey(artist)) ?? null,
+    statsOf: library.artistStatsOf,
   }
 }
 

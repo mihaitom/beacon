@@ -4,6 +4,8 @@
  * heard as a guest on someone else's song counts too - see creditedNames(). */
 
 import { artistNameKey, creditedNames } from '@/services/artistCredits'
+import type { Namesakes } from '@/services/library/mergeArtists'
+import { serverOf } from '@/services/serverIds'
 import type { Song } from '@/types/library'
 
 export interface ArtistStats {
@@ -27,18 +29,39 @@ function later(a: string | null, b: string | null | undefined): string | null {
   return Date.parse(b) > Date.parse(a) ? b : a
 }
 
+const NO_NAMESAKES: Namesakes = new Map()
+
 /** What an artist's figures are filed under: the name, on whichever server
- * the songs are. */
-export function artistStatsKey(artist: { name: string }): string {
-  return artistNameKey(artist.name)
+ * the songs are, unless somebody else has it too. */
+export function artistStatsKey(
+  artist: { id: string; name: string },
+  namesakes: Namesakes = NO_NAMESAKES,
+): string {
+  const name = artistNameKey(artist.name)
+  return namesakes.get(name)?.find(({ ids }) => ids.has(artist.id))?.key ?? name
+}
+
+/** Whom a song credited to `name` counts for. Of several people that is the
+ * one its server has, as on the artist page (fetchAllSongsForArtist()). */
+function creditedKeys(name: string, songId: string, namesakes: Namesakes): string[] {
+  const people = namesakes.get(name)
+  if (!people) return [name]
+  const there = people.filter(({ servers }) => servers.has(serverOf(songId)))
+  return (there.length ? there : people).map(({ key }) => key)
 }
 
 /** Every credited artist's figures, by artistStatsKey(). */
-export function artistStatsByName(songs: readonly Song[]): Map<string, ArtistStats> {
+export function artistStatsByName(
+  songs: readonly Song[],
+  namesakes: Namesakes = NO_NAMESAKES,
+): Map<string, ArtistStats> {
   const stats = new Map<string, ArtistStats>()
   const genreCounts = new Map<string, Map<string, number>>()
   for (const song of songs) {
-    for (const name of creditedNames(song.artist)) {
+    const keys = creditedNames(song.artist).flatMap((name) =>
+      namesakes.size ? creditedKeys(name, song.id, namesakes) : name,
+    )
+    for (const name of keys) {
       let entry = stats.get(name)
       if (!entry) {
         entry = {
@@ -79,4 +102,4 @@ export function artistStatsByName(songs: readonly Song[]): Map<string, ArtistSta
 
 /** How a list looks an artist's figures up - null before the catalogue has
  * arrived, and for an artist none of its songs credit. */
-export type ArtistStatsOf = (artist: { name: string }) => ArtistStats | null
+export type ArtistStatsOf = (artist: { id: string; name: string }) => ArtistStats | null

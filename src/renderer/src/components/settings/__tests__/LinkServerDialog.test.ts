@@ -169,4 +169,20 @@ describe('LinkServerDialog', () => {
       expect.objectContaining({ machine_identifier: 'm2', credential: 'tok2', username: 'sam' }),
     )
   })
+
+  it('opens Advanced for an offered server that needs an access of its own', () => {
+    const { vm } = mountDialog()
+    const offered = {
+      key: 'k3f9',
+      name: 'Attic',
+      server_type: 'subsonic' as const,
+      url: 'https://attic.example',
+      username: 'sam',
+      has_access: true,
+    }
+    vm.open(offered)
+    expect(vm.advancedOpen).toBe(true)
+    vm.open({ ...offered, has_access: false })
+    expect(vm.advancedOpen).toBe(false)
+  })
 })

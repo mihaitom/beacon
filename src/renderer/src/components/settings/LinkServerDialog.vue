@@ -114,7 +114,7 @@
                       v-if="replaces?.has_access"
                       class="text-body-small text-medium-emphasis link-server__kept"
                     >
-                      {{ $t('settings.linkAccessKept') }}
+                      {{ $t(again ? 'settings.linkAccessKept' : 'settings.linkAccessNeeded') }}
                     </p>
                     <h3 class="eyebrow-label panel-title">{{ $t('auth.access') }}</h3>
                     <access-fields
@@ -296,7 +296,8 @@ export default {
       this.username = replaces?.username ?? ''
       this.password = ''
       this.quickConnect = false
-      this.advancedOpen = false
+      // An offered server's access stays on the server that offers it.
+      this.advancedOpen = !this.again && !!replaces?.has_access
       this.accessKind = 'none'
       this.accessFields = emptyAccessFields()
       this.certificateFiles = []

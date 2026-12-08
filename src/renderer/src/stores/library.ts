@@ -23,8 +23,20 @@ import {
 } from '@/services/artistCredits'
 import { resolveTracks } from '@/services/library/lastfmMatcher'
 import { overlapOf, type Overlap } from '@/services/library/duplicates'
-import { artistStatsByName, type ArtistStats } from '@/services/library/artistStats'
-import { artistIds, entriesOf, mergeArtist, mergeArtists } from '@/services/library/mergeArtists'
+import {
+  artistStatsByName,
+  artistStatsKey,
+  type ArtistStats,
+  type ArtistStatsOf,
+} from '@/services/library/artistStats'
+import {
+  artistIds,
+  entriesOf,
+  mergeArtist,
+  mergeArtists,
+  namesakesAmong,
+  type Namesakes,
+} from '@/services/library/mergeArtists'
 import {
   interleave,
   mergeAlbumLists,
@@ -752,7 +764,9 @@ export const useLibraryStore = defineStore('library', {
       }
     },
     /**
-     * How many tracks each artist is credited on, by artistStatsKey().
+     * What the artist list shows about each artist beyond what the server
+     * sends: how many tracks they are credited on, plays, years and so on.
+     * See services/library/artistStats.ts; artistStatsOf() looks one up.
      *
      * Counted here rather than read off the server, because no server we
      * speak to reports it: Subsonic's ArtistID3 carries albumCount and
@@ -762,20 +776,21 @@ export const useLibraryStore = defineStore('library', {
      * it and no request at all - and unlike a server count it includes the
      * compilations and guest spots, which is the whole reason anyone wants
      * the number.
-     *
-     * Empty until the catalogue is loaded; read it alongside
-     * `allSongsLoaded` so "not counted yet" is not shown as zero.
      */
-    trackCountByArtistName(): Map<string, number> {
-      const counts = new Map<string, number>()
-      for (const [name, stats] of this.artistStatsByName) counts.set(name, stats.songCount)
-      return counts
-    },
-    /** Everything else the artist list shows about an artist, out of the
-     * same one pass - see services/library/artistStats.ts. Empty until the
-     * catalogue is loaded, like trackCountByArtistName. */
     artistStatsByName(): Map<string, ArtistStats> {
-      return artistStatsByName(this.visibleSongs)
+      return artistStatsByName(this.visibleSongs, this.namesakes)
+    },
+    /** With one server there is only the name to go by. */
+    namesakes(state): Namesakes {
+      return useLinkedServersStore().servers.length ? namesakesAmong(state.artists) : new Map()
+    },
+    /** An artist's figures. Null until the catalogue is loaded, so that "not
+     * counted yet" is not shown as zero, and for one no song credits. */
+    artistStatsOf(state): ArtistStatsOf {
+      if (!state.allSongsLoaded) return () => null
+      const stats = this.artistStatsByName
+      const namesakes = this.namesakes
+      return (artist) => stats.get(artistStatsKey(artist, namesakes)) ?? null
     },
     /** Every artist's id by name, for splitCredit() - how a credit on a
      * song turns into one link per performer. By server: a song's artists

@@ -47,10 +47,12 @@ async def subsonic_call(media, endpoint: str, **params: str | list[str]) -> dict
     return await asyncio.to_thread(media._get, endpoint, **params)
 
 
-async def subsonic_list(media, server: str, endpoint: str, **params: str | list[str]) -> dict:
+async def subsonic_part(
+    media, server: str, endpoint: str, **params: str | list[str]
+) -> dict | None:
     """subsonic_call() for one server's part of a list over several, `server`
-    being "" for the main one. A linked server that fails or takes too long
-    leaves its part empty; the main one's error is the list's."""
+    being "" for the main one. None for a linked server that fails or takes
+    too long; the main one's error is the list's."""
     if not server:
         return await subsonic_call(media, endpoint, **params)
     params[linked_bridge.SERVER_PARAM] = server
@@ -59,4 +61,9 @@ async def subsonic_list(media, server: str, endpoint: str, **params: str | list[
             return await subsonic_call(media, endpoint, **params)
     except Exception as e:
         logger.warning(f"[dispatch] {endpoint} without the linked server {server}: {e!r}")
-        return {}
+        return None
+
+
+async def subsonic_list(media, server: str, endpoint: str, **params: str | list[str]) -> dict:
+    """subsonic_part() where a missing part is simply empty."""
+    return await subsonic_part(media, server, endpoint, **params) or {}

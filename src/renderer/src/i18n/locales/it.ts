@@ -980,6 +980,8 @@ export default {
     linkSignInTitle: 'Accedi di nuovo a {name}',
     linkAccessKept:
       'Quanto inserito qui in precedenza resta valido finché l’indirizzo non cambia. Ciò che inserisci ora lo sostituisce.',
+    linkAccessNeeded:
+      'Sul tuo server Beacon qui è inserito un accesso per una pagina di login o un certificato. Non viene trasmesso, quindi inseriscilo anche qui.',
     linkStored:
       'Beacon conserva questo accesso sul proprio server, dove chi gestisce questo Beacon potrebbe leggerlo. Se non sei tu, usa un account dedicato.',
     linkRename: 'Rinomina',

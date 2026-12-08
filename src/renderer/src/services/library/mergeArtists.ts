@@ -41,6 +41,28 @@ function groupArtists(artists: readonly Artist[]): Artist[][] {
   return groups
 }
 
+/** Artists who share a name without being the same, by that name. Each has a
+ * key of its own, since the name does not tell them apart. */
+export type Namesakes = ReadonlyMap<
+  string,
+  { key: string; ids: Set<string>; servers: Set<string> }[]
+>
+
+export function namesakesAmong(artists: readonly Artist[]): Namesakes {
+  const byName = new Map<string, { key: string; ids: Set<string>; servers: Set<string> }[]>()
+  for (const entries of groupArtists(artists)) {
+    const name = artistNameKey(entries[0]!.name)
+    const ids = entries.map((entry) => entry.id)
+    const person = {
+      key: `${name}|${ids[0]}`,
+      ids: new Set(ids),
+      servers: new Set(ids.map(serverOf)),
+    }
+    byName.set(name, [...(byName.get(name) ?? []), person])
+  }
+  return new Map([...byName].filter(([, people]) => people.length > 1))
+}
+
 /** The entries of one artist as one, with the id and the name of the first. */
 export function mergeArtist(entries: readonly Artist[]): Artist {
   const [first, ...others] = entries as [Artist, ...Artist[]]

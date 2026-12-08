@@ -785,7 +785,10 @@ def _remote_linked_servers(url: str, key: str) -> list[dict]:
         return []
     entries = listed.get("servers")
     return [
-        {field: entry[field] for field in _SERVER_FIELDS}
+        {
+            **{field: entry[field] for field in _SERVER_FIELDS},
+            "has_access": entry.get("has_access") is True,
+        }
         for entry in (entries if isinstance(entries, list) else [])
         if isinstance(entry, dict) and all(isinstance(entry.get(f), str) for f in _SERVER_FIELDS)
     ]

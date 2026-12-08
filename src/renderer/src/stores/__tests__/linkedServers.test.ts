@@ -330,6 +330,23 @@ describe('an artist on both servers', () => {
     expect(ids(await library.fetchAllSongsForArtist(low))).toEqual(['1'])
   })
 
+  it('is counted over both servers, a namesake apart', () => {
+    const { library } = setUp()
+    library.allSongsLoaded = true
+    library.allSongs = [
+      makeSong('1', { artist: 'Low', playCount: 2 }),
+      makeSong(own('1'), { artist: 'Low', playCount: 5 }),
+    ]
+    const plays = () => library.visibleArtists.map((entry) => library.artistStatsOf(entry))
+    expect(plays()[1]).toMatchObject({ songCount: 2, playCount: 7 })
+
+    library.artists = [
+      artist('ar', 'Low', { musicBrainzId: 'a' }),
+      artist(own('ar'), 'Low', { musicBrainzId: 'b' }),
+    ]
+    expect(plays().map((stats) => stats?.playCount)).toEqual([2, 5])
+  })
+
   it('is a favourite on both', async () => {
     const { library, client } = setUp()
     await library.toggleFavorite('artist', library.visibleArtists[1]!)

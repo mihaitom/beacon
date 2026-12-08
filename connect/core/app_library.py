@@ -23,12 +23,15 @@ from core.party_library import (
     song_fields,
 )
 from media import server_ids
-from media.dispatch import subsonic_call, subsonic_list
+from media.dispatch import subsonic_call, subsonic_list, subsonic_part
 
 # The most one getAlbumList2 gives out.
 _ALBUM_PAGE = 500
 # How long a listing can be paged through before it is put together anew.
 _LISTING_TTL_SECONDS = 5 * 60
+# How often a listing asks a linked server that does not answer, once per page
+# an app asks for. Each time can cost the whole patience of subsonic_part().
+_LISTING_ATTEMPTS = 3
 
 
 def _servers(media) -> list[str]:
@@ -68,8 +71,9 @@ async def playlist(media, playlist_id: str) -> dict | None:
     }
 
 
-async def _albums_by_name(media, server: str, offset: int, limit: int) -> list[dict]:
-    data = await subsonic_list(
+async def _albums_by_name(media, server: str, offset: int, limit: int) -> list[dict] | None:
+    """None for a linked server that did not answer."""
+    data = await subsonic_part(
         media,
         server,
         "getAlbumList2.view",
@@ -77,7 +81,7 @@ async def _albums_by_name(media, server: str, offset: int, limit: int) -> list[d
         size=str(limit),
         offset=str(offset),
     )
-    return (data.get("albumList2") or {}).get("album") or []
+    return None if data is None else (data.get("albumList2") or {}).get("album") or []
 
 
 class _Listing:
@@ -94,13 +98,21 @@ class _Listing:
         self._waiting: dict[str, list[dict]] = {server: [] for server in self.servers}
         self._read = dict.fromkeys(self.servers, 0)
         self._unfinished = set(self.servers)
+        self._failures = dict.fromkeys(self.servers, 0)
 
     def usable(self) -> bool:
         fresh = time.monotonic() - self.started < _LISTING_TTL_SECONDS
         return fresh and self.servers == _servers(self.media)
 
-    async def _refill(self, server: str) -> None:
+    async def _refill(self, server: str, silent: set[str]) -> None:
         page = await _albums_by_name(self.media, server, self._read[server], _ALBUM_PAGE)
+        if page is None:
+            silent.add(server)
+            self._failures[server] += 1
+            if self._failures[server] == _LISTING_ATTEMPTS:
+                self._unfinished.discard(server)
+            return
+        self._failures[server] = 0
         self._read[server] += len(page)
         # Turned round, so that the next one is taken off the end.
         self._waiting[server] = page[::-1]
@@ -108,10 +120,14 @@ class _Listing:
             self._unfinished.discard(server)
 
     async def up_to(self, count: int) -> list[dict]:
+        """Goes on without a server that does not answer and asks it again for
+        the next page. What it then brings comes late in the alphabet, but the
+        pages an app already has stay as they were."""
+        silent: set[str] = set()
         async with self._lock:
             while len(self.albums) < count:
-                empty = [s for s in self._unfinished if not self._waiting[s]]
-                await asyncio.gather(*(self._refill(server) for server in empty))
+                empty = [s for s in self._unfinished if not self._waiting[s] and s not in silent]
+                await asyncio.gather(*(self._refill(server, silent) for server in empty))
                 heads = [waiting for waiting in self._waiting.values() if waiting]
                 if not heads:
                     break
@@ -131,7 +147,7 @@ async def albums(media, search: str, offset: int, limit: int) -> dict:
         return {"items": found["items"]}
     if len(_servers(media)) == 1:
         page = await _albums_by_name(media, "", offset, limit)
-        return {"items": [album_fields(a) for a in page]}
+        return {"items": [album_fields(a) for a in page or []]}
     listing = getattr(media, "album_listing", None)
     if listing is None or not offset or not listing.usable():
         listing = media.album_listing = _Listing(media)

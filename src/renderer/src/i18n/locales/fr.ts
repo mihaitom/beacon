@@ -986,6 +986,8 @@ export default {
     linkSignInTitle: 'Se reconnecter à {name}',
     linkAccessKept:
       'Ce qui a été saisi ici auparavant est conservé tant que l’adresse reste la même. Toute nouvelle saisie le remplace.',
+    linkAccessNeeded:
+      'Sur votre serveur Beacon, un accès pour une page de connexion ou un certificat est saisi ici. Il n’est pas transmis : saisissez-le ici aussi.',
     linkStored:
       'Beacon conserve cet accès sur son propre serveur, où la personne qui gère ce Beacon pourrait le lire. Si ce n’est pas vous, utilisez un compte réservé à cet usage.',
     linkRename: 'Renommer',

@@ -970,6 +970,8 @@ export default {
     linkSignInTitle: 'Sign in to {name} again',
     linkAccessKept:
       'What was entered here before is kept as long as the address stays the same. Anything you enter now replaces it.',
+    linkAccessNeeded:
+      'On your Beacon server, something is entered here to get past a login page or for a certificate. It is not passed on, so enter it here as well.',
     linkStored:
       'Beacon keeps this login on its own server, where whoever runs this Beacon could read it. If that is not you, use an account that is only for this.',
     linkRename: 'Rename',

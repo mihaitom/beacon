@@ -195,7 +195,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useElementWidth } from '@/composables/useElementWidth'
 import { firstIndexByLetter } from '@/services/alphabetIndex'
 import type { ArtistStatsOf } from '@/services/library/artistStats'
-import { artistStatsKey } from '@/services/library/artistStats'
 import {
   ARTIST_SORT_KEYS,
   artistFilterFields,
@@ -367,10 +366,7 @@ export default {
      * services/library/artistStats.ts. Nothing until it has arrived, so
      * those orders and filters wait for it rather than counting zeros. */
     statsOf(): ArtistStatsOf {
-      const store = this.libraryStore
-      if (!store.allSongsLoaded) return () => null
-      const stats = store.artistStatsByName
-      return (artist) => stats.get(artistStatsKey(artist)) ?? null
+      return this.libraryStore.artistStatsOf
     },
     allFilterFields(): FilterFieldDef<Artist>[] {
       return artistFilterFields(this.statsOf)

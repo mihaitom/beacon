@@ -3940,12 +3940,14 @@ ATTIC = {
     "server_type": "jellyfin",
     "url": "https://attic.example",
     "username": "alice",
+    "has_access": True,
 }
 
 
 def test_a_desktop_gets_the_linked_servers_without_their_logins(public, monkeypatch, tmp_path):
     monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
-    stored = linked_servers.LinkedServer(**ATTIC, credential="secret", user_id="u", access={"a": 1})
+    where = {k: v for k, v in ATTIC.items() if k != "has_access"}
+    stored = linked_servers.LinkedServer(**where, credential="secret", access={"a": 1})
     linked_servers._change(ALICE, lambda _: [stored])
     assert public.get("/device-link/linked-servers").status_code == 401
     answer = public.get("/device-link/linked-servers", headers=auth(key_for()))

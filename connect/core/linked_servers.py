@@ -192,7 +192,8 @@ def _address_allowed(url: str) -> bool:
 
 def shared_list(account: Account) -> list[dict]:
     """What a paired desktop learns about the account's linked servers: where
-    they are, and the key their songs go by in the shared history."""
+    they are, the key their songs go by in the shared history, and whether
+    there is a login page or a certificate to get past first."""
     return [
         {
             "key": server.key,
@@ -200,6 +201,7 @@ def shared_list(account: Account) -> list[dict]:
             "server_type": server.server_type,
             "url": server.url,
             "username": server.username,
+            "has_access": bool(server.access),
         }
         for server in stored_for(account)
         if _address_allowed(server.url)
@@ -211,7 +213,7 @@ def _offered(account: Account, known: set[str]) -> list[LinkedServer]:
     nobody has signed in to here yet."""
     main = normalize_server_url(account[1])
     return [
-        LinkedServer(**entry, credential="")
+        LinkedServer(**{k: v for k, v in entry.items() if k != "has_access"}, credential="")
         for entry in server_link.linked_servers_of(account)
         if entry["key"] not in known
         and entry["server_type"] in SERVER_TYPES
@@ -226,7 +228,11 @@ def offered(session: SessionState) -> list[dict]:
     if account is None:
         return []
     known = {server.key for server in stored_for(account)}
-    return [server.public() for server in _offered(account, known)]
+    guarded = {e["key"] for e in server_link.linked_servers_of(account) if e.get("has_access")}
+    return [
+        {**server.public(), "has_access": server.key in guarded}
+        for server in _offered(account, known)
+    ]
 
 
 def _entry_to_sign_in(account: Account, key: str) -> LinkedServer | None:

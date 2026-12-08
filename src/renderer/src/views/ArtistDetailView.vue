@@ -124,7 +124,6 @@
 
 <script lang="ts">
 import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
-import { artistStatsKey } from '@/services/library/artistStats'
 import { usePlaybackStore } from '@/stores/playback'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
@@ -246,9 +245,9 @@ export default {
      * claim to have nothing. */
     totalSongCount(): number {
       const counted = this.artist
-        ? this.libraryStore.trackCountByArtistName.get(artistStatsKey(this.artist))
+        ? this.libraryStore.artistStatsOf(this.artist)?.songCount
         : undefined
-      if (this.libraryStore.allSongsLoaded && counted !== undefined) return counted
+      if (counted !== undefined) return counted
       const fromAlbums = this.artist?.albums.reduce((sum, album) => sum + album.songCount, 0) ?? 0
       return Math.max(fromAlbums, this.allTopSongs?.length ?? this.topSongs.length)
     },
