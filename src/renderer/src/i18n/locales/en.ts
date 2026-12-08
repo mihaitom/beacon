@@ -86,8 +86,6 @@ export default {
       'Create an app password at the login page, ideally one just for Beacon and this server. Your normal password there does not work with two-factor sign-in.',
     accessHeadersHint: 'One per line, as Name: value.',
     accessNeedsHttps: 'Only possible when Beacon itself is opened over HTTPS.',
-    repeatPassword: 'Repeat password',
-    passwordsDiffer: 'The two passwords are not the same.',
     loginFailed: {
       rejected: 'Wrong username or password.',
       forbidden: 'The server knows this account but does not allow it to sign in here.',
@@ -115,8 +113,6 @@ export default {
       access_invalid:
         'The access for the login page is incomplete or contains a header that is not allowed.',
       access_needs_https: 'An access for a login page can only be used with an https:// address.',
-      confirm_password:
-        'Beacon could not check your Navidrome password, because signing in is left to the login page here. Enter it once more to rule out a typo. You will also use it to sign in on your other devices.',
       other_account:
         'The access for the login page belongs to a different user than the one entered here.',
       unknown: 'Sign-in failed for an unknown reason.',

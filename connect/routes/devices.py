@@ -46,7 +46,6 @@ from media import (
 )
 from media.login_errors import (
     NO_VERDICT,
-    REASON_CONFIRM_PASSWORD,
     REASON_INVALID_URL,
     REASON_OTHER_ACCOUNT,
     REASON_REJECTED,
@@ -113,12 +112,10 @@ class ConfigRequest(BaseModel):
     internal_url: str | None = None
     # What gets past a login page in front of the server: entered on the login
     # page, or opened with this device's key or the account's password
-    # (core/login_access.py). The password comes along only for this, and
-    # `password_confirmed` says it was typed twice.
+    # (core/login_access.py). The password comes along only for this.
     access: dict | None = None
     access_key: str = ""
     password: str = ""
-    password_confirmed: bool = False
 
 
 async def _resolve_plex_name(
@@ -189,45 +186,39 @@ def _login_password(req: ConfigRequest) -> str:
     return req.password if hashlib.md5(salted).hexdigest() == _subsonic_param(req, "t") else ""
 
 
-async def _navidrome_knows(media, username: str, password: str) -> bool:
-    """Whether this is the account's Navidrome password. The login of its web
-    page checks that even where its Subsonic API leaves it to a proxy."""
-    if media.server_software != "navidrome":
-        return False
-    try:
-        return bool(await asyncio.to_thread(media.navidrome_login, username, password))
-    except Exception as e:
-        logger.info(f"[config] Navidrome could not check the password: {e}")
-        return False
-
-
-async def _check_access_account(media, account: ResolvedAccount | None, req: ConfigRequest) -> None:
+async def _check_access_login(media, account: ResolvedAccount | None, req: ConfigRequest) -> str:
     """A Subsonic server can take the user from the login page in front of it
     and check no password. It then signs in whoever the access belongs to,
-    which has to be who was typed in; and a mistyped password would go
-    unnoticed and become the one the access is sealed with. So that one is
-    checked another way or, failing that, typed twice: an account such a login
-    page created has no password its owner would know."""
+    which has to be who was typed in, and any password would do.
+
+    Returns the password to seal a newly entered access with. Only one that
+    was checked: with a typo in it, no other device could open the access. ""
+    leaves it to this device's key."""
     typed = _subsonic_param(req, "u")
-    if account and account.username:
-        if account.username.casefold() != typed.casefold():
-            raise LoginFailed(REASON_OTHER_ACCOUNT, account.username)
-        if req.access is None or not _login_password(req) or req.password_confirmed:
-            return
-        reason = REASON_CONFIRM_PASSWORD
-    else:
-        reason = REASON_OTHER_ACCOUNT
+    named = bool(account and account.username)
+    if named and account.username.casefold() != typed.casefold():
+        raise LoginFailed(REASON_OTHER_ACCOUNT, account.username)
+    if named and req.access is None:
+        return ""
+    password = _login_password(req)
     try:
-        checks_password = await asyncio.to_thread(media.checks_password)
+        if await asyncio.to_thread(media.checks_password):
+            return password
     except Exception as e:
         raise login_failed(e) from e
-    if checks_password:
-        return
-    if reason == REASON_CONFIRM_PASSWORD and await _navidrome_knows(
-        media, account.username, _login_password(req)
-    ):
-        return
-    raise LoginFailed(reason)
+    if not named:
+        raise LoginFailed(REASON_OTHER_ACCOUNT)
+    if not password or media.server_software != "navidrome":
+        return ""
+    # The login of Navidrome's web page checks it even then.
+    try:
+        token = await asyncio.to_thread(media.navidrome_login, typed, password)
+    except Exception as e:
+        logger.info(f"[config] Navidrome could not check the password: {e}")
+        return ""
+    if token is None:
+        raise LoginFailed(REASON_REJECTED, "Navidrome's own login")
+    return password
 
 
 async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:
@@ -347,8 +338,9 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     )
 
     account, reached = await _who_signed_in(media, req)
+    sealing_password = ""
     if access and reached and server_type == "subsonic":
-        await _check_access_account(media, account, req)
+        sealing_password = await _check_access_login(media, account, req)
     resolved = getattr(media, "resolved_url", "") or ""
 
     login_name = _login_name(account, req)
@@ -415,7 +407,7 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
 
     if access and not access_key and login_name:
         access_key = await asyncio.to_thread(
-            login_access.store, server_type, req.url, login_name, _login_password(req), access
+            login_access.store, server_type, req.url, login_name, sealing_password, access
         )
 
     if server_type == "jellyfin":

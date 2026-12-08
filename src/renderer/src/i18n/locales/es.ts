@@ -87,8 +87,6 @@ export default {
       'Crea una contraseña de aplicación en la página de acceso, mejor una solo para Beacon y este servidor. Tu contraseña normal no funciona allí con la verificación en dos pasos.',
     accessHeadersHint: 'Una por línea, como Nombre: valor.',
     accessNeedsHttps: 'Solo es posible si el propio Beacon se abre por HTTPS.',
-    repeatPassword: 'Repetir contraseña',
-    passwordsDiffer: 'Las dos contraseñas no coinciden.',
     loginFailed: {
       rejected: 'Usuario o contraseña incorrectos.',
       forbidden: 'El servidor conoce esta cuenta, pero no le permite iniciar sesión aquí.',
@@ -119,8 +117,6 @@ export default {
         'El acceso para la página está incompleto o contiene una cabecera no permitida.',
       access_needs_https:
         'Un acceso para una página de acceso solo funciona con una dirección https://.',
-      confirm_password:
-        'Beacon no pudo comprobar tu contraseña de Navidrome, porque aquí el inicio de sesión lo gestiona la página de acceso. Escríbela otra vez para descartar un error. También la usarás para iniciar sesión en tus otros dispositivos.',
       other_account:
         'El acceso para la página pertenece a un usuario distinto del introducido aquí.',
       unknown: 'No se pudo iniciar sesión por un motivo desconocido.',

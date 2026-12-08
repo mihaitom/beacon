@@ -59,9 +59,6 @@ REASON_ACCESS_REJECTED = "access_rejected"
 REASON_ACCESS_INVALID = "access_invalid"
 #: An access is only sent to an https:// address.
 REASON_ACCESS_NEEDS_HTTPS = "access_needs_https"
-#: The server takes the user from the login page and checks no password, so
-#: a typo in it would go unnoticed and lock the access away with it.
-REASON_CONFIRM_PASSWORD = "confirm_password"
 #: The login page signed in somebody else than the user name entered.
 REASON_OTHER_ACCOUNT = "other_account"
 #: Anything this can't place.
@@ -104,7 +101,6 @@ _MESSAGES = {
     REASON_ACCESS_REJECTED: "The login page in front of the media server refused the access",
     REASON_ACCESS_INVALID: "The access for the login page is not valid",
     REASON_ACCESS_NEEDS_HTTPS: "An access for a login page needs an https:// address",
-    REASON_CONFIRM_PASSWORD: "The password could not be checked, confirm it",
     REASON_OTHER_ACCOUNT: "The login page signs in a different user",
     REASON_UNKNOWN: "Sign-in failed",
 }
@@ -117,7 +113,6 @@ _STATUS = {
     REASON_INVALID_URL: 400,
     REASON_ACCESS_INVALID: 400,
     REASON_ACCESS_NEEDS_HTTPS: 400,
-    REASON_CONFIRM_PASSWORD: 400,
     REASON_OTHER_ACCOUNT: 400,
     REASON_TIMEOUT: 504,
 }

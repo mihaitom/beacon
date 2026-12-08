@@ -253,17 +253,6 @@
                     autocomplete="current-password"
                     @click:append-inner="showPassword = !showPassword"
                   />
-                  <v-text-field
-                    v-if="confirmPassword"
-                    v-model="passwordRepeated"
-                    :label="$t('auth.repeatPassword')"
-                    :type="showPassword ? 'text' : 'password'"
-                    variant="solo-filled"
-                    clearable
-                    class="login-field"
-                    name="password-repeated"
-                    autocomplete="off"
-                  />
                 </template>
 
                 <!-- Also while a Quick Connect code shows: the address is
@@ -387,7 +376,7 @@
 
                 <v-alert
                   v-if="authStore.loginError"
-                  :type="askingToConfirm ? 'info' : 'error'"
+                  type="error"
                   variant="tonal"
                   class="login-error"
                 >
@@ -499,11 +488,6 @@ export default {
       accessKind: 'none' as AccessKind,
       accessFields: emptyAccessFields(),
       accessPossible: canSendAccess(),
-      // Asked for once connect found nobody to check the password with.
-      confirmPassword: false,
-      // The message shown is that question, not something gone wrong.
-      askingToConfirm: false,
-      passwordRepeated: '' as string | null,
       submitting: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
@@ -665,10 +649,8 @@ export default {
         // Meant for the server it was entered for, and for no other.
         this.accessKind = 'none'
         this.accessFields = emptyAccessFields()
-        this.forgetConfirmation()
       },
     },
-    username: 'forgetConfirmation',
   },
   async created() {
     this.serverUrl = this.authStore.serverUrl
@@ -749,30 +731,19 @@ export default {
       if (!this.takesInternalUrl || !this.accessPossible) return undefined
       return accessToSend(this.accessKind, this.accessFields)
     },
-    forgetConfirmation() {
-      this.confirmPassword = false
-      this.passwordRepeated = ''
-    },
     /** Opens what the form needs to get past the reason a login failed. */
     showWhatIsMissing(error: unknown) {
-      const reason = loginFailureReason(error)
-      if (reason === 'confirm_password') this.confirmPassword = this.askingToConfirm = true
-      if (reason !== 'login_page' || !this.takesInternalUrl) return
+      if (loginFailureReason(error) !== 'login_page' || !this.takesInternalUrl) return
       this.advancedOpen = true
       if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
     },
     async submit() {
-      this.askingToConfirm = false
       if (this.plexMode) {
         await this.startPlexLogin()
         return
       }
       if (this.quickConnectMode) {
         await this.startQuickConnect()
-        return
-      }
-      if (this.confirmPassword && this.passwordRepeated !== this.password) {
-        this.authStore.loginError = this.$t('auth.passwordsDiffer')
         return
       }
       this.submitting = true
@@ -787,7 +758,6 @@ export default {
           serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
           internalUrl: this.internalUrlToSend(),
           access: this.accessToSend(),
-          passwordConfirmed: this.confirmPassword,
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should

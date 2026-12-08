@@ -161,7 +161,7 @@ export const useAuthStore = defineStore('auth', {
     async _authenticate(
       plexAccountToken = '',
       internalUrl?: string,
-      access: Pick<ConfigRequest, 'access' | 'password' | 'password_confirmed'> = {},
+      access: Pick<ConfigRequest, 'access' | 'password'> = {},
     ): Promise<void> {
       // Guards against services/connect/http.ts's 401-retry path firing
       // this before the router guard's restore() has populated serverUrl/
@@ -293,8 +293,6 @@ export const useAuthStore = defineStore('auth', {
       serverType?: 'subsonic' | 'jellyfin'
       internalUrl?: string
       access?: LoginAccess
-      /** Typed twice, after connect said that the server checks none. */
-      passwordConfirmed?: boolean
     }): Promise<void> {
       this.loginError = null
       await this.loadConnectDefaults()
@@ -325,13 +323,7 @@ export const useAuthStore = defineStore('auth', {
         }
 
         const entered =
-          access && this.serverType === 'subsonic'
-            ? {
-                access,
-                password: this.password,
-                password_confirmed: params.passwordConfirmed ?? false,
-              }
-            : {}
+          access && this.serverType === 'subsonic' ? { access, password: this.password } : {}
         await this._authenticate('', params.internalUrl, entered)
         await this.persist()
       } catch (error) {

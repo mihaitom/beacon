@@ -86,8 +86,6 @@ export default {
       "Crea una password per app nella pagina di accesso, meglio se solo per Beacon e questo server. La tua password normale lì non funziona con l'autenticazione a due fattori.",
     accessHeadersHint: 'Uno per riga, come Nome: valore.',
     accessNeedsHttps: 'Possibile solo se Beacon stesso è aperto tramite HTTPS.',
-    repeatPassword: 'Ripeti password',
-    passwordsDiffer: 'Le due password non coincidono.',
     loginFailed: {
       rejected: 'Nome utente o password errati.',
       forbidden: 'Il server conosce questo account, ma non gli consente di accedere qui.',
@@ -116,8 +114,6 @@ export default {
         'Le credenziali per la pagina di accesso sono incomplete o contengono un header non consentito.',
       access_needs_https:
         'Le credenziali per una pagina di accesso funzionano solo con un indirizzo https://.',
-      confirm_password:
-        "Beacon non ha potuto verificare la tua password di Navidrome, perché qui l'accesso è gestito dalla pagina di accesso. Inseriscila di nuovo per escludere errori di battitura. Ti servirà anche per accedere dagli altri dispositivi.",
       other_account:
         'Le credenziali per la pagina di accesso appartengono a un utente diverso da quello inserito qui.',
       unknown: "L'accesso non è riuscito per un motivo sconosciuto.",

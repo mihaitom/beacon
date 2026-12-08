@@ -185,8 +185,8 @@ with `connect/scripts/login_page_probe.py`:
 - **Navidrome did not ask for a password at all.** This is the case "Not by user
   name alone" is about, and a common setup. A mistyped Navidrome password is
   accepted there too and would become the one the access is sealed with. So
-  connect also pings without the Subsonic login; if that is accepted, the form
-  says that the password is not checked by the server and has it typed twice.
+  connect also pings without the Subsonic login; if that is accepted, it has to check
+  the password another way (see "As built").
 - Not measured: Jellyfin signed in and playing (the probe asks a public route),
   how long a session lasts, and the time without the 60 second cache. With it, cookie and password took about the same, 64 to 110 ms per request.
 
@@ -225,10 +225,11 @@ with `connect/scripts/login_page_probe.py`:
 - **No button to remove an access.** It is only used where a login page answers or
   a device already signed in with it, and a new one replaces it.
 
-- **The password is rarely typed twice.** Navidrome's web login (`/auth/login`)
-  checks it even where the Subsonic API trusts the proxy, so connect asks there
-  first. Typing it twice is left for an account without a known password, and for
-  a Navidrome that does not answer.
+- **Navidrome's web login checks the password** (`/auth/login`) even where its
+  Subsonic API trusts the proxy. Refused there, the login fails like any other with a
+  wrong password. If it cannot be asked, the access is kept for this device only and
+  not sealed with a password nobody checked. Typing the password twice was built
+  first and dropped: it looked like an error and proved nothing.
 - **Whose access it is has to be known.** If the server checks no password and does
   not say who is signed in (`getUser.view` missing or failing), the login is
   refused as another user's, even if the name was right: nothing would confirm it.

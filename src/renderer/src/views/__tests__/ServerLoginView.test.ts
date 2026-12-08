@@ -33,8 +33,6 @@ interface LoginVm {
   advancedOpen: boolean
   accessKind: AccessKind
   accessFields: AccessFields
-  passwordRepeated: string | null
-  askingToConfirm: boolean
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
   checkingLock: boolean
@@ -187,22 +185,6 @@ describe('ServerLoginView access through a login page', () => {
     await flushPromises()
     await vm.submit()
     expect(sent(auth).access).toBeUndefined()
-  })
-
-  it('has an unchecked password typed twice', async () => {
-    const { vm, auth } = await mountLogin({ health })
-    await fill(vm)
-    auth.login = failing('confirm_password')
-    await vm.submit()
-    expect(vm.askingToConfirm).toBe(true)
-    vm.passwordRepeated = 'secrte'
-    await vm.submit()
-    expect(vm.askingToConfirm).toBe(false)
-    expect(auth.login).toHaveBeenCalledTimes(1)
-
-    vm.passwordRepeated = 'secret'
-    await vm.submit()
-    expect(sent(auth).passwordConfirmed).toBe(true)
   })
 
   it('sends none from an insecure page', async () => {

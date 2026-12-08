@@ -652,18 +652,22 @@ def test_navidromes_web_login_checks_the_password_instead(signing_in, client, wo
     assert _by_password() is not None
 
 
-def test_without_an_answer_from_it_the_password_is_confirmed(signing_in, client, world):
-    world.trusts_proxy = True
-    world.web_login_status = 429
-    assert _config(client, "secret", access=BASIC).json()["reason"] == "confirm_password"
-
-
-def test_a_password_nobody_knows_has_to_be_confirmed(signing_in, client, world):
+def test_a_password_navidrome_refuses_does_not_sign_in(signing_in, client, world, default_session):
+    default_session.authenticated = False
     world.trusts_proxy = True
     r = _config(client, "typo", access=BASIC)
-    assert r.json()["reason"] == "confirm_password"
+    assert (r.status_code, r.json()["reason"]) == (401, "rejected")
+    assert default_session.authenticated is False
     assert _by_password("typo") is None
-    assert _config(client, "typo", access=BASIC, password_confirmed=True).status_code == 200
+
+
+def test_a_password_nobody_could_check_seals_nothing(signing_in, client, world):
+    world.trusts_proxy = True
+    world.web_login_status = 429
+    r = _config(client, "secret", access=BASIC)
+    assert r.status_code == 200
+    assert _by_password() is None
+    assert login_access.open_with_key("subsonic", SERVER, r.json()["access_key"]) == BASIC
 
 
 @pytest.mark.parametrize("answers_about_itself", [True, False])
@@ -673,7 +677,7 @@ def test_the_login_pages_user_has_to_be_the_one_typed_in(
     world.trusts_proxy = True
     world.answers_about_itself = answers_about_itself
     world.proxy_user = "bob"
-    r = _config(client, "secret", access=BASIC, password_confirmed=True)
+    r = _config(client, "secret", access=BASIC)
     assert r.json()["reason"] == "other_account"
     assert _by_password() is None
 

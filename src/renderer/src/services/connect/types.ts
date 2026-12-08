@@ -146,7 +146,6 @@ export interface LoginFailedError {
     | 'access_rejected'
     | 'access_invalid'
     | 'access_needs_https'
-    | 'confirm_password'
     | 'other_account'
     | 'unknown'
   // Set when the internal address failed, not the one signed in with.
@@ -225,7 +224,6 @@ export interface ConfigRequest {
   access?: LoginAccess
   access_key?: string
   password?: string
-  password_confirmed?: boolean
 }
 
 export interface ConfigResponse {

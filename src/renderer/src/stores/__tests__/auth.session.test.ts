@@ -214,8 +214,8 @@ describe('auth session handling', () => {
     })
 
     it('sends what was entered together with the password that seals it', async () => {
-      await useAuthStore().login({ ...form, access, passwordConfirmed: true })
-      expect(sent()).toMatchObject({ access, password: 'secret', password_confirmed: true })
+      await useAuthStore().login({ ...form, access })
+      expect(sent()).toMatchObject({ access, password: 'secret' })
     })
 
     it('forgets the key on logout and on signing in to another server', async () => {

@@ -175,9 +175,10 @@ through Beacon then. With `SERVER_LOCK` or an internal address set in Docker
 there is no such choice.
 
 If Navidrome trusts the login page to name the user, its API does not check your
-password. Beacon then checks it with the login of Navidrome's web page, and has you
-type it twice if that does not know it, for example because the login page created
-the account. The access has to belong to the user you sign in as.
+password. Beacon then checks it with the login of Navidrome's web page, so it has to
+be your real Navidrome password. An account the login page created may not have
+one you know; an admin can set it in Navidrome. The access has to belong to the user
+you sign in as.
 
 ## A proxy that asks for a certificate
 
