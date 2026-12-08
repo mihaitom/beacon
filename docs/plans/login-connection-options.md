@@ -1,8 +1,8 @@
 # Plan: connection options on the login page
 
 Status: planned 2026-12-08, nothing built. Read against the code and the
-documentation of Authentik, Authelia and Cloudflare Access; none of it tried
-against a real one yet.
+documentation of Authentik, Authelia and Cloudflare Access. Authentik is
+measured, the other two are not.
 
 ## What it is for
 
@@ -17,8 +17,8 @@ The login page gets a collapsed **Advanced** section:
 | Option                      | For                                             | Phase |
 | --------------------------- | ----------------------------------------------- | ----- |
 | Internal address            | audio without the detour through a public proxy | 1     |
-| Client certificate and key  | a proxy that requires mTLS                      | 2     |
-| Access through a login page | Authentik, Authelia, Cloudflare Access, others  | 3     |
+| Client certificate and key  | a proxy that requires mTLS                      | 3     |
+| Access through a login page | Authentik, Authelia, Cloudflare Access, others  | 2     |
 
 In Docker and in the desktop app, for Navidrome/Subsonic and Jellyfin. Plex
 finds its address itself and gets none of it at first.
@@ -28,7 +28,7 @@ Then only the operator's variables count. Without the lock a variable that is
 set still wins, and the field says so. Nothing changes for existing
 installations.
 
-## Phase 1: the internal address
+## The internal address
 
 ### Who you are and where the music comes from
 
@@ -62,14 +62,13 @@ mapping are keyed by the normal address. Somebody's own internal server could
 put wrong covers into it for everyone. Both have to be keyed by the address the
 data came from.
 
-## Phase 2: the client certificate
+## The client certificate
 
 ### Not by user name alone
 
 The certificate is needed before the login, so connect has to find it before it
 knows who is asking. Looking it up by address and user name looks harmless,
-since the password is still missing. It is not: a proxy can turn the certificate
-or the access from phase 3 into a user name for the server behind it. Navidrome
+since the password is still missing. It is not: a proxy can turn the certificate, or the access described below, into a user name for the server behind it. Navidrome
 with `ND_EXTAUTH_TRUSTEDSOURCES` then **does not check the password at all**
 (`fromInternalOrProxyAuth()` in its Subsonic middleware). Knowing a name would
 be enough to get into the account.
@@ -118,7 +117,7 @@ One certificate for the process, loaded at start, becomes one per login:
 
 `MEDIA_SERVER_CLIENT_CERT` stays as it is for the operator.
 
-## Phase 3: a login page in front of the media server
+## A login page in front of the media server
 
 connect cannot fill in a login page with two factors, and should not try. All of
 these products have a way in for programs instead:
@@ -141,12 +140,41 @@ header.
 
 - **Cloudflare** uses other headers, no conflict.
 - **Authelia** can read `Proxy-Authorization`, but has to be configured for it.
-- **Authentik** returns a session cookie after Basic. Its outpost (2025.10)
-  looks at the cookie before the header, so connect can sign in once with Basic
-  and then send the cookie next to Jellyfin's own header. To be tried, also with
-  the newer outpost and with _Intercept header authentication_ on.
+- **Authentik** keeps a session in a cookie and looks at that before the header.
+  So connect signs in once with Basic and then sends the cookie next to
+  Jellyfin's own header. See below.
 
-Navidrome has no conflict, the Subsonic login is in the query.
+Navidrome has no conflict, the Subsonic login is in the query. It gets Basic with
+every request and needs no cookie.
+
+### Measured with Authentik
+
+2026-12-08, Authentik 2026.5.0 with forward auth in Traefik, through Cloudflare,
+with `connect/scripts/login_page_probe.py`:
+
+| Request                              | Jellyfin   | Navidrome                                    |
+| ------------------------------------ | ---------- | -------------------------------------------- |
+| no access, or a wrong app password   | login page | login page                                   |
+| app password                         | answered   | answered, **signed in by the proxy**         |
+| only the cookie                      | answered   | answered, login page right after another run |
+| the cookie and Jellyfin's own header | answered   | -                                            |
+
+- **The cookie has to be fetched first.** Traefik does not pass on the cookie of
+  a successful check (`addAuthCookiesToResponse` is empty by default), only the
+  one that comes with the redirect to the login page. Signing in with that one
+  makes its session valid. Nothing has to be changed in Traefik.
+- **An app password opens a session at most once a minute.** The outpost
+  remembers the header for 60 seconds and lets requests through meanwhile
+  without signing in their session. Navidrome's cookie failed in a run right after Jellyfin's with the same app password, and worked in a later one. So connect keeps one
+  session per login, checks that the cookie works by itself, and signs in again
+  after a minute if it does not. The help recommends an app password per server.
+- **Navidrome did not ask for a password at all.** This is the case "Not by user
+  name alone" is about, and a common setup. A mistyped Navidrome password is
+  accepted there too and would become the one the access is sealed with. So
+  connect also pings without the Subsonic login; if that is accepted, the form
+  says that the password is not checked by the server and has it typed twice.
+- Not measured: Jellyfin signed in and playing (the probe asks a public route),
+  how long a session lasts, and the time without the 60 second cache. With it, cookie and password took about the same, 64 to 110 ms per request.
 
 ### Rules
 
@@ -154,6 +182,8 @@ Navidrome has no conflict, the Subsonic login is in the query.
   page. httpx drops `Authorization` on the way to another host, but not headers
   of one's own. With options set, connect only follows redirects to the same
   scheme, host and port.
+- **The cookie is for one host only**, even if it names a whole domain. With
+  Authentik's domain-level forward auth it opens every service behind it.
 - **No reserved headers** among one's own: `Host`, `Cookie`, `Content-Length`,
   hop-by-hop headers, and no identity headers such as `Remote-User` or
   `X-authentik-*`. Those are for the proxy to set.
@@ -176,7 +206,7 @@ Subsonic app needs. Both stay in `docs/help/guides/networking.md`, before this.
 That works today, with the exceptions for `/party/` and `/device-link/`. One
 then signs in twice, to the login page and to the media server. Using the first
 for both needs accounts of Beacon's own, or a media server that trusts the proxy
-to name the user. A question of its own, see below.
+to name the user. A question of its own.
 
 ## Testing
 
@@ -195,14 +225,13 @@ to name the user. A question of its own, see below.
 
 ## Order
 
-Phase 1 stands alone and is the smallest. Phase 2 builds the sealed storage, the
-clients per login and the loopback address; phase 3 then mostly adds a form and
-headers. With several servers (`multi-server.md`) the same options belong to
-each linked server.
+Decided 2026-12-08: **the internal address, then the login page, then the
+certificate.** Authentik is there to test against, mTLS would have to be set up
+first. The login page brings the groundwork both need, described under the
+certificate: the sealed storage, HTTP clients per login and the
+loopback address. The certificate is small after that.
 
-## Open questions
+With several servers (`multi-server.md`) the same options belong to each linked
+server.
 
-1. **Which comes after phase 1**, certificate or login page? They share the
-   groundwork, so whichever is second is small.
-2. **Beacon itself behind Authentik:** should that replace signing in to the
-   media server? Would be planned separately.
+Signing in to Beacon itself through Authentik is not wanted for now.
