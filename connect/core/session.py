@@ -946,6 +946,7 @@ def build_status_dict(
     interrupted: bool = False,
     orphaned: bool = False,
     delivery_error: dict | None = None,
+    skipped_server: dict | None = None,
 ) -> dict:
     """Build the full status payload shared by /status and SSE /events.
 
@@ -980,7 +981,10 @@ def build_status_dict(
     given and then reported on its own event channel that it isn't playing
     it (see routes/upnp.py). Same body delivery/errors.py builds for a
     failed dispatch, so the frontend has one thing to understand rather
-    than two."""
+    than two.
+
+    `skipped_server` is the fifth: the key and state of a linked server whose
+    songs the queue goes past (core/server_away.py)."""
     elapsed = compute_position(session)
     st = session.state
 
@@ -1041,6 +1045,7 @@ def build_status_dict(
         "interrupted": interrupted,
         "orphaned": orphaned,
         "delivery_error": delivery_error,
+        "skipped_server": skipped_server,
     }
     for extra in STATUS_EXTRAS:
         status.update(extra(session))

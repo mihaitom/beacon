@@ -53,9 +53,13 @@ window open.
 
 ## When a server is away
 
-Its music stays listed and Settings says that the server is not reachable.
-Songs from it are skipped until it is back. If it no longer accepts the login,
-Settings offers to sign in again.
+Its music stays listed, and Settings and the library picker say that the server
+is not reachable. When its songs come up in the queue, Beacon names the server
+and goes on with the next song from one that answers, on this device and on
+speakers. Playback stops only if there is none.
+
+If a server no longer accepts your login, its songs are skipped the same way,
+and Settings offers to sign in again.
 
 Without the main server you cannot sign in to Beacon, even if the others are
 running.

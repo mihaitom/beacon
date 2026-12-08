@@ -8,6 +8,8 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import LibraryFolderMenu from '../LibraryFolderMenu.vue'
 
 vi.mock('@/services/connect/accountSettings', () => ({
@@ -70,6 +72,17 @@ describe('the library menu', () => {
     entry('Live').click()
     entry('Vinyl').click()
     expect(folders.active).toEqual([])
+  })
+
+  it('asks how the linked servers are when opened, if there are any', async () => {
+    const servers = useLinkedServersStore()
+    const load = vi.spyOn(servers, 'load').mockResolvedValue()
+    await openMenu()
+    expect(load).not.toHaveBeenCalled()
+    document.body.innerHTML = ''
+    servers.servers = [{ key: 'k', name: 'Attic', state: 'ok' } as LinkedServer]
+    await openMenu()
+    expect(load).toHaveBeenCalledExactlyOnceWith(true)
   })
 
   it('goes back to all libraries from its own entry', async () => {

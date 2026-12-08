@@ -426,6 +426,11 @@ export default {
     live: 'En direct',
     radioConnectionLost: 'Connexion perdue',
     radioReconnect: 'Se reconnecter',
+    serverAway: {
+      unreachable: '« {server} » est injoignable',
+      sign_in: '« {server} » n’accepte plus la connexion',
+      skipped: 'Ses titres sont ignorés pour l’instant.',
+    },
     unplayable: 'Impossible de lire le titre',
     unplayableSkipped: '« {title} » a été ignoré.',
     unplayableStopped: 'Plusieurs titres de suite ont échoué, la lecture est arrêtée.',

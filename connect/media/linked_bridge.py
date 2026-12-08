@@ -85,6 +85,8 @@ MAIN_ONLY = frozenset(
     }
 )
 _BINARY = {"getCoverArt", "stream"}
+# How long check() waits. Playback may be waiting for the answer.
+CHECK_SECONDS = 5
 # Subsonic's codes for a login it does not take.
 _LOGIN_REFUSED = (40, 44)
 # What signing in again in Settings can put right.
@@ -268,6 +270,25 @@ def note_file(media, answer: httpx.Response, start: bytes = b"") -> None:
         link.state = "unreachable"
     elif status < 500 and link.state == "unreachable":
         link.state = "ok"
+
+
+async def check(media, key: str) -> str:
+    """Asks the linked server whether it is there and takes the login. The
+    answer is its state, or "unknown" for one that is not linked (any more)."""
+    try:
+        linked = linked_client(media, key)
+    except UnknownServer:
+        return "unknown"
+    state = "ok"
+    try:
+        async with asyncio.timeout(CHECK_SECONDS):
+            await asyncio.to_thread(linked.ping)
+    except Exception as e:
+        state = "sign_in" if classify_login_error(e) in _SIGN_IN_REASONS else "unreachable"
+    link = getattr(linked, "link", None)
+    if link is not None:
+        link.state = state
+    return state
 
 
 async def _ask(media, endpoint: str, params: Params) -> dict:

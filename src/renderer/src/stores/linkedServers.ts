@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
 import { useLibraryStore } from './library'
+import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import { capabilitiesFor, type ServerCapabilities, type ServerType } from '@/services/capabilities'
 import {
@@ -17,6 +19,13 @@ import { artistIds } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
 
 const STORAGE_KEY = 'beacon.linked-servers'
+
+const SKIP_NOTICE_MS = 10 * 60 * 1000
+/** Playback that stops always says why; this only keeps connect's word about
+ * the same song and the player's own from both showing. */
+const STOP_NOTICE_MS = 10 * 1000
+/** When each server's songs were last said to be skipped. */
+const skipNoticed = new Map<string, number>()
 
 function load(): LinkedServer[] {
   try {
@@ -118,15 +127,32 @@ export const useLinkedServersStore = defineStore('linkedServers', {
       useLibraryStore().followLinkedServers()
     },
 
-    async load(): Promise<void> {
+    async load(check = false): Promise<void> {
       const account = getAccountKey()
       try {
-        const answer = await getLinkedServers()
+        const answer = await getLinkedServers(check)
         // Another account may have signed in while connect was answering.
         if (getAccountKey() === account) this.adopt(answer)
       } catch (error) {
         console.error('[linkedServers] Failed to load the list:', error)
       }
+    },
+
+    /** Says that the songs of a server are being skipped, and why - once in
+     * a while, not for every song. `stopped` if nothing else was left. */
+    noticeSkipped(key: string, state: LinkedServer['state'] | 'unknown', stopped = false): void {
+      const server = this.byKey.get(key)
+      if (!server || state === 'ok' || state === 'unknown') return
+      server.state = state
+      const now = Date.now()
+      const pause = stopped ? STOP_NOTICE_MS : SKIP_NOTICE_MS
+      if (now - (skipNoticed.get(key) ?? -Infinity) < pause) return
+      skipNoticed.set(key, now)
+      emitter.emit('toast', {
+        level: 'error',
+        title: i18n.global.t(`player.serverAway.${state}`, { server: server.name }),
+        message: i18n.global.t('player.serverAway.skipped'),
+      })
     },
 
     /** Links a server, or signs in to one again (`replaces`). Answers the

@@ -2,7 +2,12 @@
   <!-- A picker that drops from its own button, not a context menu at the
      - pointer: what opens it is a control in its own right, the sidebar's
      - field or the phone's pill. Stays open while libraries are ticked. -->
-  <v-menu :close-on-content-click="false" :location="location" offset="6">
+  <v-menu
+    :close-on-content-click="false"
+    :location="location"
+    offset="6"
+    @update:model-value="checkServers"
+  >
     <template #activator="{ props: menuProps }">
       <slot name="activator" :props="menuProps" />
     </template>
@@ -89,6 +94,11 @@ export default {
       const state = useLinkedServersStore().byKey.get(server)?.state
       if (!state || state === 'ok') return undefined
       return this.$t(`settings.linkedState.${state}`)
+    },
+    /** A server may have gone, or come back, since it was last asked. */
+    checkServers(open: boolean): void {
+      const servers = useLinkedServersStore()
+      if (open && servers.servers.length) void servers.load(true)
     },
     toggle(id: string): void {
       const active = this.folders.active

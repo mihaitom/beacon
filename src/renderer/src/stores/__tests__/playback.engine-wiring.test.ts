@@ -6,6 +6,7 @@ import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { useEqualizerStore } from '../equalizer'
 import { useDrawersStore } from '../drawers'
+import { useLinkedServersStore } from '../linkedServers'
 import { getAudioEngine } from '@/services/audioEngine'
 import * as radioMetadata from '@/services/connect/radioMetadata'
 import type { SubsonicClient } from '@/services/subsonic/client'
@@ -13,6 +14,7 @@ import { emitter } from '@/emitter'
 import { makeSong, makeStatus } from './fixtures'
 import { useRadioMetadataStore } from '../radioMetadata'
 import { useRadioSettingsStore } from '../radioSettings'
+import { getLinkedServers, type LinkedServer } from '@/services/connect/linkedServers'
 import { reportRadioSilence } from '@/services/connect/radio'
 import { reassertActionHandlers } from '@/services/mediaSession'
 
@@ -22,6 +24,10 @@ vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
 vi.mock('@/services/mediaSession', () => ({
   initMediaSession: vi.fn(),
   reassertActionHandlers: vi.fn(),
+}))
+vi.mock('@/services/connect/linkedServers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/connect/linkedServers')>()),
+  getLinkedServers: vi.fn(),
 }))
 vi.mock('@/services/connect/radio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/connect/radio')>()
@@ -492,6 +498,88 @@ describe('the store wiring the audio engine', () => {
 
       expect(playback.currentIndex).toBe(3)
       expect(playback.isPlaying).toBe(true)
+    })
+
+    describe('on a linked server', () => {
+      // A key per test: what was said about a server outlives the store.
+      let count = 0
+      let key = ''
+
+      function serverIs(state: LinkedServer['state']): void {
+        key = `away${count++}`
+        const server = { key, name: 'Attic', server_type: 'jellyfin', state: 'ok' } as LinkedServer
+        const answer = { allowed: true, account_confirmed: true, offered: [] }
+        useLinkedServersStore().servers = [server]
+        vi.mocked(getLinkedServers).mockResolvedValue({
+          ...answer,
+          servers: [{ ...server, state }],
+        })
+      }
+
+      /** 'x' for a song on the linked server, '.' for one on the main one. */
+      function mixedQueue(songs: string, index = 0) {
+        const playback = usePlaybackStore()
+        playback.setQueue(
+          [...songs].map((kind, i) => makeSong(kind === 'x' ? `srv:${key}:${i}` : `s${i}`)),
+          index,
+        )
+        playback.isPlaying = true
+        return playback
+      }
+
+      it('that is off goes on with the next song elsewhere, however far', async () => {
+        serverIs('unreachable')
+        const playback = mixedQueue('xxxxx.x.')
+        await fail()
+        expect(playback.currentIndex).toBe(5)
+        expect(playback.isPlaying).toBe(true)
+
+        // Named once, not again for the next of its songs.
+        playback.currentIndex = 6
+        await fail()
+        expect(playback.currentIndex).toBe(7)
+        expect(toast).toHaveBeenCalledOnce()
+        expect(toast.mock.calls[0]![0].title).toContain('Attic')
+      })
+
+      it('stops when no other song is left, and says so every time', async () => {
+        serverIs('unreachable')
+        const playback = mixedQueue('.xx', 1)
+        await fail()
+        expect(playback.currentIndex).toBe(1)
+        expect(playback.isPlaying).toBe(false)
+        vi.advanceTimersByTime(60_000)
+        await fail()
+        expect(toast).toHaveBeenCalledTimes(2)
+      })
+
+      it('starts over under repeat-all', async () => {
+        serverIs('sign_in')
+        const playback = mixedQueue('.xx', 1)
+        playback.repeatMode = 'all'
+        await fail()
+        expect(playback.currentIndex).toBe(0)
+        expect(playback.isPlaying).toBe(true)
+      })
+
+      it('that answers is one bad song like any other', async () => {
+        serverIs('ok')
+        const playback = mixedQueue('xxxxx')
+        for (let i = 0; i < 3; i++) await fail()
+        // Three in a row, as ever.
+        expect(playback.currentIndex).toBe(2)
+        expect(playback.isPlaying).toBe(false)
+      })
+
+      it('leaves alone what was started while the server was asked', async () => {
+        serverIs('unreachable')
+        const playback = mixedQueue('x..')
+        engine.onUnplayable?.()
+        playback.currentIndex = 2
+        await flushPromises()
+        expect(playback.currentIndex).toBe(2)
+        expect(toast).not.toHaveBeenCalled()
+      })
     })
 
     it('leaves a cast alone', async () => {

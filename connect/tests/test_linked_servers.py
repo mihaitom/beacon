@@ -491,6 +491,13 @@ def test_a_server_that_comes_back_is_fine_again(browser, key, other_server):
     assert _state(browser) == "ok"
 
 
+def test_the_list_can_ask_how_the_servers_are(browser, key, other_server):
+    other_server.answer = lambda path: Response(status_code=503)
+    assert _state(browser) == "ok"
+    answer = browser.get("/linked-servers", params={"check": True}).json()
+    assert answer["servers"][0]["state"] == "unreachable"
+
+
 def _batch_cover(browser, key):
     return browser.post("/cover-art/batch", json={"ids": [f"srv:{key}:al-1"], "size": 100})
 

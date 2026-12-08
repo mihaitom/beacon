@@ -427,6 +427,11 @@ export default {
     live: 'En directo',
     radioConnectionLost: 'Conexión perdida',
     radioReconnect: 'Reconectar',
+    serverAway: {
+      unreachable: 'No se puede acceder a «{server}»',
+      sign_in: '«{server}» ya no acepta el inicio de sesión',
+      skipped: 'Sus canciones se omiten por ahora.',
+    },
     unplayable: 'No se pudo reproducir la canción',
     unplayableSkipped: 'Se ha omitido «{title}».',
     unplayableStopped: 'Han fallado varias canciones seguidas y la reproducción se ha detenido.',

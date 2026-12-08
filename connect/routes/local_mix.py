@@ -27,13 +27,14 @@ reconnecting to a run that was replaced cannot play it.
 
 import logging
 import re
+from functools import partial
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from core import hls, local_mixes, preview
+from core import hls, local_mixes, preview, server_away
 from core.auth import require_token
 from core.local_mixes import SongEntry
 from core.session import SessionState, require_authenticated_session
@@ -44,6 +45,7 @@ from core.streamer import (
     lossy_codec_args,
     lossy_encode_args,
 )
+from media import server_ids
 
 from .local_stream import ALLOWED_BITRATES, LOSSLESS_FORMAT, refuse_byte_resume
 from .lyrics import first_sung_line
@@ -133,6 +135,20 @@ def _describe(mix: local_mixes.LocalMix) -> dict:
     }
 
 
+async def _first_there(session: SessionState, songs: list[MixSong]) -> int:
+    """The first song whose server is not off. Asked before starting: a mix
+    without a single song that plays leaves the tab with an empty stream."""
+    away: set[str] = set()
+    for i, song in enumerate(songs):
+        server = server_ids.server_of(song.id)
+        if server in away:
+            continue
+        if not await server_away.is_away(session, song.id):
+            return i
+        away.add(server)
+    raise HTTPException(status_code=409, detail="The media server of these songs is away")
+
+
 @router.post("/stream/local/mix/{player}")
 async def start_mix(
     player: str, req: MixStart, session: SessionState = Depends(require_authenticated_session)
@@ -140,13 +156,14 @@ async def start_mix(
     if not req.songs:
         raise HTTPException(status_code=400, detail="No songs")
 
-    first = req.songs[0]
-    position = max(0.0, min(req.position, first.duration or req.position))
+    index = await _first_there(session, req.songs)
+    first = req.songs[index]
+    position = max(0.0, min(req.position, first.duration or req.position)) if index == 0 else 0.0
     mix = local_mixes.start(
         session.session_id,
         _player(player),
         _entries(req.songs),
-        0,
+        index,
         position,
         req.repeat_mode,
         source_url_fn(session),
@@ -154,6 +171,7 @@ async def start_mix(
         planner_settings(req.transitions),
         paused=req.paused,
         vocals_fn=first_sung_line,
+        away_fn=partial(server_away.is_away, session),
     )
     logger.info(f"[mix] ▶ {mix.engine.first.name} from {position:.1f}s (this device)")
     return _describe(mix)

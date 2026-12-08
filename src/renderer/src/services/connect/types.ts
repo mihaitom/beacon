@@ -483,6 +483,9 @@ export interface ConnectStatus {
    * error body of whatever call caused it. Same shape as
    * DeliveryFailedError so it reads the same way. */
   delivery_error: DeliveryFailedError | null
+  /** On a single broadcast: a linked media server that is off, or no longer
+   * takes the login, and whose songs the queue goes past. */
+  skipped_server?: { key: string; state: 'unreachable' | 'sign_in' | 'unknown' } | null
   /** Only in the party host's cast session, while connect holds the
    * wishes (see stores/party.ts's castRequests). */
   party_requests?: CastPartyRequest[]

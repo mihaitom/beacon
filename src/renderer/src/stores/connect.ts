@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
+import { useLinkedServersStore } from './linkedServers'
 import { getDiscover } from '@/services/connect/discovery'
 import { join, claim, deviceStop } from '@/services/connect/devices'
 import {
@@ -437,6 +438,10 @@ export const useConnectStore = defineStore('connect', {
         // arrives, rather than anywhere that re-reads the same payload.
         if (status.delivery_error) {
           this.setError(new ConnectApiError('delivery_failed', status.delivery_error))
+        }
+        if (status.skipped_server) {
+          const { key, state } = status.skipped_server
+          useLinkedServersStore().noticeSkipped(key, state)
         }
         this.noticeDeviceRepeat(status)
       }

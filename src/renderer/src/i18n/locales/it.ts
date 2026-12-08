@@ -424,6 +424,11 @@ export default {
     live: 'In diretta',
     radioConnectionLost: 'Connessione persa',
     radioReconnect: 'Riconnetti',
+    serverAway: {
+      unreachable: '«{server}» non è raggiungibile',
+      sign_in: '«{server}» non accetta più l’accesso',
+      skipped: 'Per ora i suoi brani vengono saltati.',
+    },
     unplayable: 'Impossibile riprodurre il brano',
     unplayableSkipped: '«{title}» è stato saltato.',
     unplayableStopped:

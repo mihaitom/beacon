@@ -5,6 +5,7 @@ A refused login is never answered with 401: the app reads that as its own
 session having ended and signs the user out of Beacon.
 """
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends
@@ -15,6 +16,7 @@ from core import linked_servers
 from core.auth import require_token
 from core.linked_servers import LinkedServer, LinkRefused
 from core.session import SessionState, require_authenticated_session
+from media import linked_bridge
 from media.login_errors import LoginFailed
 
 logger = logging.getLogger("connect.linked_servers")
@@ -83,7 +85,14 @@ def _answer(session: SessionState) -> dict:
 
 
 @router.get("")
-async def get_linked(session: SessionState = Depends(require_authenticated_session)):
+async def get_linked(
+    check: bool = False, session: SessionState = Depends(require_authenticated_session)
+):
+    """`check` asks each server how it is first, instead of repeating what
+    the last request to it showed."""
+    if check:
+        keys = getattr(session.media, "linked", {})
+        await asyncio.gather(*(linked_bridge.check(session.media, key) for key in keys))
     return _answer(session)
 
 

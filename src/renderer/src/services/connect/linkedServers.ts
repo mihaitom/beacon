@@ -64,8 +64,10 @@ const LINK_REFUSALS = [
   'too_many',
 ] as const
 
-export function getLinkedServers(): Promise<LinkedServersAnswer> {
-  return fetchConnect('/linked-servers')
+/** `check` has connect ask every server how it is, which takes a few seconds
+ * for one that is off. */
+export function getLinkedServers(check = false): Promise<LinkedServersAnswer> {
+  return fetchConnect(check ? '/linked-servers?check=true' : '/linked-servers')
 }
 
 export function postLinkedServer(

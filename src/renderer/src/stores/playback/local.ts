@@ -194,7 +194,10 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     if (heard.startedAt !== mixSongStartedAt) {
       const first = mixSongStartedAt === null
       mixSongStartedAt = heard.startedAt
-      if (!first) this.localMixSongBegan(heard.songId, heard.queueIndex)
+      // connect starts further on where the first song's server is off.
+      if (!first || heard.songId !== this.currentSong?.id) {
+        this.localMixSongBegan(heard.songId, heard.queueIndex)
+      }
     }
     this.localPosition = heard.position
     this.bufferedPosition = this.mixBufferedPosition()

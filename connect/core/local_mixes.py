@@ -17,6 +17,8 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from media import server_ids
+
 from .mix_engine import MixEngine, MixItem, VocalsFn, song_label
 from .mix_hls import MixHls
 from .transition_planner import Settings
@@ -153,15 +155,33 @@ def start(
     settings: Settings | None = None,
     paused: bool = False,
     vocals_fn: VocalsFn | None = None,
+    away_fn: Callable[[str], Awaitable[bool]] | None = None,
 ) -> LocalMix:
     """A new mix for this tab from songs[index] at `position`, replacing
     whatever it had - frozen from the start if `paused`, for a tab that
-    loads it without playing."""
+    loads it without playing. `away_fn` says whether a song's server is off
+    (core/server_away.py), and the mix goes past it."""
     stop(session_id, player)
     holder: list[LocalMix] = []
 
     async def next_fn(current: MixItem) -> MixItem | None:
-        return holder[0].next_item(current) if holder else None
+        if not holder:
+            return None
+        mix = holder[0]
+        item = mix.next_item(current)
+        if away_fn is None or mix.repeat_mode == "one":
+            return item
+        away: set[str] = set()
+        for _ in range(len(mix.songs)):
+            if item is None:
+                return None
+            server = server_ids.server_of(item.song_id)
+            if server not in away:
+                if not await away_fn(item.song_id):
+                    return item
+                away.add(server)
+            item = mix.next_item(item)
+        return None
 
     engine = MixEngine(
         songs[index].item(),

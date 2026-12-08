@@ -139,7 +139,7 @@ def locate(queue: list[str], item: MixItem) -> int | None:
 
 async def next_item(session: SessionState, current: MixItem) -> MixItem | None:
     """The song after `current`, by the session's queue as it is now."""
-    from .stream import _maybe_autoplay_topup, _resolve_track
+    from .stream import _maybe_autoplay_topup, next_queued
 
     st = session.state
     if st.repeat_mode == "one":
@@ -152,10 +152,11 @@ async def next_item(session: SessionState, current: MixItem) -> MixItem | None:
         await _maybe_autoplay_topup(session)
     if following >= len(st.queue):
         return None
-    track = await _resolve_track(session, st.queue[following], "Mix")
-    if track is None:
+    found = await next_queued(session, following, "Mix")
+    if found is None:
         return None
-    return mix_item(session, track, following)
+    index, track = found
+    return mix_item(session, track, index)
 
 
 async def _source_url(session: SessionState, item: MixItem) -> str | None:
@@ -390,12 +391,12 @@ async def seek(session: SessionState, position: float) -> dict:
 
 async def skip_to(session: SessionState, queue_index: int) -> bool:
     """A party skip vote with transitions on: a new mix from that song."""
-    from .stream import _resolve_track
+    from .stream import next_queued
 
-    st = session.state
-    track = await _resolve_track(session, st.queue[queue_index], "Party skip")
-    if track is None:
+    found = await next_queued(session, queue_index, "Party skip")
+    if found is None:
         return False
+    queue_index, track = found
     item = mix_item(session, track, queue_index)
     return await restart(session, item, 0.0) is None
 

@@ -423,6 +423,11 @@ export default {
     live: 'Live',
     radioConnectionLost: 'Verbindung verloren',
     radioReconnect: 'Neu verbinden',
+    serverAway: {
+      unreachable: '„{server}“ ist nicht erreichbar',
+      sign_in: '„{server}“ nimmt die Anmeldung nicht mehr an',
+      skipped: 'Songs von dort werden vorerst übersprungen.',
+    },
     unplayable: 'Song nicht abspielbar',
     unplayableSkipped: '„{title}“ wurde übersprungen.',
     unplayableStopped:

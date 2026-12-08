@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
-from core import equalizer, replay_gain
+from core import equalizer, replay_gain, server_away
 from core.auth import require_token
 from core.cast_position import POSITION_RESYNC_INTERVAL, start_position_sync
 from core.icy_metadata import (
@@ -55,6 +55,8 @@ from core.streamer import (
 from delivery.base import STREAM_SENDER_PARAM
 from delivery.errors import source_error_response
 from delivery.sonos import model_in_user_agent
+from media import server_ids
+from media.base import Track
 
 from . import mix_cast
 from .playback import _current_reconnect_args
@@ -228,6 +230,19 @@ async def _resolve_track(session: SessionState, track_id: str, context: str):
     return None
 
 
+async def next_queued(session: SessionState, index: int, context: str) -> tuple[int, Track] | None:
+    """The queue's song at `index`, or the next one after it whose server is
+    there (core/server_away.py)."""
+    st = session.state
+    return await server_away.next_track(
+        session,
+        st.queue,
+        index,
+        st.repeat_mode == "all",
+        lambda song_id: _resolve_track(session, song_id, context),
+    )
+
+
 # How close to the end of a track the wait loop below gets before it calls
 # the track finished. Not a comfort margin: every millisecond of it is audio
 # the device is still playing when the queue advances over it, so this is
@@ -266,7 +281,7 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
 
     if next_index < len(st.queue) and st.active_delivery:
         if st.repeat_mode == "one" and st.current_track is not None:
-            next_track = st.current_track
+            found = (next_index, st.current_track)
         else:
             # to_thread, like every other session.media call around here:
             # these adapters are synchronous HTTP clients, so calling one
@@ -275,8 +290,9 @@ async def _advance_or_end(session: SessionState, my_generation: int) -> None:
             # milliseconds and invisible; measured on beacon-dev 2026-08-22
             # at 4.71s when DNS for the media server went sour, which is
             # well into "the device runs out of buffered audio" territory.
-            next_track = await _resolve_track(session, st.queue[next_index], "Auto-advance")
-        if next_track is not None:
+            found = await next_queued(session, next_index, "Auto-advance")
+        if found is not None:
+            next_index, next_track = found
             dispatched = await _dispatch_queued_track(session, st.active_delivery, next_track)
             if dispatched:
                 st.queue_index = next_index
@@ -339,9 +355,10 @@ async def _jump_locked(session: SessionState, index: int, context: str) -> bool:
         session.play_seq = max(session.play_seq, int(time.time() * 1000))
         logger.info(f"[stream] {context} to queue entry {index} (mix)")
         return True
-    track = await _resolve_track(session, st.queue[index], context)
-    if track is None:
+    found = await next_queued(session, index, context)
+    if found is None:
         return False
+    index, track = found
     if not await _dispatch_queued_track(session, st.active_delivery, track):
         return False
     st.queue_index = index
@@ -1310,6 +1327,10 @@ async def _on_first_audio(
         await session.event_bus.broadcast(build_status_dict(session))
 
 
+# Held here, since the event loop only keeps weak references to its tasks.
+_skips: set[asyncio.Task] = set()
+
+
 async def _on_source_unavailable(
     session: SessionState, my_generation: int, error: SourceUnavailableError
 ) -> None:
@@ -1317,12 +1338,41 @@ async def _on_source_unavailable(
     will only call corrupt, and keeps asking for again. Said once, while
     still streaming: every one of those reconnects fails the same way."""
     st = session.state
-    if (
-        st.clock.play_generation == my_generation
-        and st.is_streaming
-        and st.active_delivery is not None
-    ):
+
+    def still_waiting() -> bool:
+        return (
+            st.clock.play_generation == my_generation
+            and st.is_streaming
+            and st.active_delivery is not None
+        )
+
+    async def skip_or_report() -> None:
+        async with session.play_lock:
+            if not still_waiting():
+                return
+            if await server_away.is_away(session, st.current_track.id):
+                # Under repeat-one too: the same song would only fail again.
+                index = st.queue_index + 1
+                if index >= len(st.queue) and st.repeat_mode == "all":
+                    index = 0
+                found = await next_queued(session, index, "Skip")
+                if found and await _dispatch_queued_track(session, st.active_delivery, found[1]):
+                    st.queue_index = found[0]
+                    await session.event_bus.broadcast(build_status_dict(session))
+                    return
+            await report()
+
+    async def report() -> None:
         await mark_delivery_failed(session, source_error_response(str(error), st.active_delivery))
+
+    if not still_waiting():
+        return
+    if st.current_track is not None and server_ids.server_of(st.current_track.id):
+        # On its own: the device giving up on this connection would cancel it.
+        _skips.add(task := asyncio.create_task(skip_or_report()))
+        task.add_done_callback(_skips.discard)
+    else:
+        await report()
 
 
 async def _on_ffmpeg_failure(session: SessionState, my_generation: int) -> None:

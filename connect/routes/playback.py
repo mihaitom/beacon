@@ -11,7 +11,7 @@ from typing import Any, Literal, NamedTuple
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from core import cast_permissions, equalizer
+from core import cast_permissions, equalizer, replay_gain, server_away
 from core.auth import require_token
 from core.cast_position import start_position_sync
 from core.claims import claims
@@ -54,6 +54,7 @@ from core.streamer import (
 )
 from delivery.base import PlaybackFailure
 from delivery.errors import REASON_STATION_REFUSED, delivery_error_response, device_label
+from media.base import Track
 
 from . import mix_cast
 from .local_mix import MixSong
@@ -450,6 +451,34 @@ def _is_stale_seq(session: SessionState, seq: int) -> bool:
     return seq != 0 and seq < session.play_seq
 
 
+async def _play_instead(
+    session: SessionState, req: PlayRequest, queue_index: int
+) -> tuple[int, Track] | None:
+    """What to play when the server of the song asked for is off."""
+
+    async def lookup(song_id: str) -> Track | None:
+        try:
+            return await asyncio.to_thread(session.media.get_track, song_id)
+        except Exception as e:
+            logger.warning(f"[play] Track {song_id} not found: {e}")
+            return None
+
+    index = queue_index + 1
+    repeat_all = req.repeat_mode == "all"
+    if index >= len(req.song_ids) and repeat_all:
+        index = 0
+    return await server_away.next_track(session, req.song_ids, index, repeat_all, lookup)
+
+
+def _gain_of(session: SessionState, req: PlayRequest, track: Track) -> float:
+    """The request's own gain is for the song it asked for."""
+    hint = req.song_hints.get(track.id)
+    if hint is not None:
+        return hint.gain
+    mode = req.replay_gain_mode or session.state.replay_gain_mode
+    return replay_gain.multiplier(track.replay_gain, mode)
+
+
 @router.post("/play")
 async def play_tracks(
     req: PlayRequest, session: SessionState = Depends(require_authenticated_session)
@@ -486,7 +515,16 @@ async def play_tracks(
             track = await asyncio.to_thread(session.media.get_track, track_id)
         except Exception as e:
             logger.warning(f"[play] Track {track_id} not found: {e}")
-            return {"error": f"Track not found: {e}"}
+            found = None
+            if await server_away.is_away(session, track_id):
+                found = await _play_instead(session, req, queue_index)
+            if found is None:
+                return {"error": f"Track not found: {e}"}
+            queue_index, track = found
+            track_id = track.id
+            req = req.model_copy(
+                update={"start_position": 0.0, "gain": _gain_of(session, req, track)}
+            )
 
         target = resolve_target(
             req.targets,

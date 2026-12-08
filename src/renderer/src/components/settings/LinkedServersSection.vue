@@ -211,8 +211,10 @@ export default {
     },
   },
   created() {
-    // connect notices along the way which of them do not answer.
-    void this.store.load()
+    // The list at once, how the servers are once they have answered.
+    void this.store.load().then(() => {
+      if (this.store.servers.length) return this.store.load(true)
+    })
   },
   methods: {
     iconOf(server: LinkedServer | OfferedServer): Component {

@@ -4,6 +4,7 @@ import { prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
+import { useLinkedServersStore } from '../linkedServers'
 import { useDeviceFormatsStore } from '../deviceFormats'
 import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
@@ -11,6 +12,7 @@ import * as connectPlayback from '@/services/connect/playback'
 import { recordListen } from '@/services/connect/playHistory'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
+import { serverOf } from '@/services/serverIds'
 import type { PlayResponse } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { createSequenceGuard } from '@/services/playback/sequenceGuard'
@@ -132,6 +134,28 @@ async function advanceToNext(this: PlaybackContext, preservePause: boolean): Pro
     return
   }
   await this.switchToIndex(index, preservePause)
+}
+
+/** Goes on with the next song whose server is there, if `song` failed
+ * because its own is off. False if that was not it. */
+async function skipServersAway(this: PlaybackContext, song: Song): Promise<boolean> {
+  const servers = useLinkedServersStore()
+  await servers.load(true)
+  // Something else was started meanwhile.
+  if (this.currentSong?.id !== song.id || this.isCasting || this.radioStation || this.preview) {
+    return true
+  }
+  const stateOf = (id: string) => servers.byKey.get(serverOf(id))?.state ?? 'ok'
+  const state = stateOf(song.id)
+  if (state === 'ok') return false
+  const indices = [...this.queue.keys()]
+  const after = indices.slice(this.currentIndex + 1)
+  const before = this.repeatMode === 'all' ? indices.slice(0, this.currentIndex) : []
+  const index = [...after, ...before].find((i) => stateOf(this.queue[i]!.id) === 'ok')
+  servers.noticeSkipped(serverOf(song.id), state, index === undefined)
+  if (index === undefined) this.isPlaying = false
+  else await this.switchToIndex(index)
+  return true
 }
 
 export const transportActions: TransportActions & ThisType<PlaybackContext> = {
@@ -455,6 +479,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   async skipUnplayable(): Promise<void> {
     const song = this.currentSong
     if (!song) return
+    if (serverOf(song.id) && (await skipServersAway.call(this, song))) return
     runtime.unplayableInARow++
     const giveUp = runtime.unplayableInARow >= MAX_UNPLAYABLE_IN_A_ROW
     const skips = !giveUp && this.nextIndex(1) !== null
