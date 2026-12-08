@@ -51,7 +51,7 @@ RUN pnpm run build:party
 # Which formats that is, and why each one is on the list, is documented in
 # build/ffmpeg/configure-flags — read that before changing a format
 # anywhere in the app.
-FROM alpine:3.24 AS ffmpeg-builder
+FROM alpine:3.25 AS ffmpeg-builder
 
 RUN apk add --no-cache \
     build-base \
