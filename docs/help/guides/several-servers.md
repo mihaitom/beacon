@@ -18,7 +18,25 @@ nobody else who uses this Beacon sees them.
 The library picker at the top of the sidebar (on the phone, of the Library)
 lists every server. Untick one to hide its music without removing the server.
 
-An artist who is on two servers appears once for each of them.
+If most of a new server's albums are in your library already, Beacon says so
+when you add it and offers to leave it switched off.
+
+An artist who is on two servers appears once, with the albums and songs of
+both. A heart or a rating goes to both servers. Albums and songs are not
+merged: the same album on two servers is listed twice, as two copies. Two
+artists who only share a name stay apart if the servers know their MusicBrainz
+ids.
+
+## Song Radio, Artist Radio and Autoplay
+
+They mix in music from your other servers: more by the artists that the song's
+own server suggests, and by artists ListenBrainz lists as similar. The latter
+can be switched off with **Personalized recommendations** under Settings >
+Services. Servers you have unticked in the library picker are left out.
+
+With AudioMuse-AI connected, its suggestions stay on the server of the song
+they started from. So does Autoplay while Beacon plays on a speaker with no
+window open.
 
 ## What stays with one server
 
@@ -28,8 +46,6 @@ An artist who is on two servers appears once for each of them.
   the server.
 - **Favourites, ratings and play counts** go to the server the song is on.
   Songs from Jellyfin have no stars, because Jellyfin has no ratings.
-- **Song Radio and Autoplay** continue with music from the server of the song
-  they started from.
 - **Radio stations and smart playlist rules** come from the main server only.
 - **Administrator rights** on an added server let you scan its libraries, and
   nothing else in Beacon.

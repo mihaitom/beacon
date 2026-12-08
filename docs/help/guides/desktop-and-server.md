@@ -29,6 +29,11 @@ the computer and sent when it can be reached again.
   same installation. Taking it over stops only that speaker on the other
   side. A desktop app that is closed mid-cast frees its speakers on the
   server after about a minute and a half.
+- **The media servers you added,** but not their logins. A server added on the
+  Beacon server shows up in the desktop app's Settings, below your account, and
+  you log in to it there once. If the computer reaches it at another address,
+  change the address while logging in. Servers added in the desktop app stay on
+  the computer.
 - **The Last.fm and Fanart keys,** if you confirmed that when creating the
   key for this device. A key you entered in the desktop app stays in charge, and the
   server's keys stop being used when you disconnect.

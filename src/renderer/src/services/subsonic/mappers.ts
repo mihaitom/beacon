@@ -86,6 +86,7 @@ export function mapArtist(raw: RawArtist): Artist {
     starred: raw.starred != null,
     rating: raw.userRating ?? 0,
     sortName: raw.sortName ?? null,
+    ...(raw.musicBrainzId && { musicBrainzId: raw.musicBrainzId }),
     albums: (raw.album ?? []).map(mapAlbum),
   }
 }

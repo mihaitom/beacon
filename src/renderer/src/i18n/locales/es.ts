@@ -988,6 +988,13 @@ export default {
       'Beacon guarda este acceso en su propio servidor, donde podría leerlo quien gestiona este Beacon. Si no eres tú, usa una cuenta solo para esto.',
     linkRename: 'Cambiar nombre',
     linkName: 'Nombre',
+    linkSignInFirstTitle: 'Iniciar sesión en {name}',
+    linkOffered: 'Añadido en tu servidor Beacon. Inicia sesión para usarlo también aquí.',
+    linkDoubledTitle: '¿Mostrar por duplicado?',
+    linkDoubled:
+      '{known} de los {total} álbumes de {name} ya están en tu biblioteca. Puedes dejar el servidor desactivado y activarlo cuando quieras en el selector de bibliotecas.',
+    linkDoubledShow: 'Mostrar igualmente',
+    linkDoubledHide: 'Dejar desactivado',
     linkRemove: 'Quitar servidor',
     linkRemoveConfirm:
       '¿Quitar "{name}" de Beacon? En el servidor no cambia nada y puedes volver a añadirlo cuando quieras.',
@@ -1170,6 +1177,7 @@ export default {
     serverLinkSharedSettings: 'Ajustes',
     serverLinkSharedThemes: 'Tus temas',
     serverLinkSharedLyrics: 'Sincronía de letras',
+    serverLinkSharedServers: 'Servidores añadidos',
     serverLinkSharedSpeakers: 'Altavoces en uso',
     serverLinkFailed: 'No se ha podido cambiar la conexión',
     deviceKeysTitle: 'Aplicaciones y dispositivos',
@@ -1235,6 +1243,9 @@ export default {
     profilesTitle: 'Tus perfiles',
     tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
+    reportHint:
+      'Para informar de un error: la versión y qué tipo de servidores multimedia usas. Sin direcciones ni nombres.',
+    reportCopy: 'Copiar',
     logLevelHint:
       'Cuánto detalle escribe el backend de Connect en su propio registro - también afecta lo que aparece en los registros de Docker/contenedor. Se aplica de inmediato, sin necesidad de reiniciar.',
     logLevelTrace: 'Traza',
@@ -1246,7 +1257,7 @@ export default {
     logLevelChangeFailed: 'No se pudo actualizar el nivel de registro.',
     recommendations: 'Recomendaciones personalizadas',
     recommendationsHint:
-      'Descubrir en Inicio usa artistas parecidos a lo que escuchas realmente, consultados en MusicBrainz, ListenBrainz y Deezer - esto comparte con ellos uno o dos nombres de artista de tu biblioteca. Desactivado muestra álbumes al azar; abrir la página de un artista sigue consultando a ese artista en cualquier caso.',
+      'Descubrir en Inicio usa artistas parecidos a lo que escuchas realmente, consultados en MusicBrainz, ListenBrainz y Deezer - esto comparte con ellos uno o dos nombres de artista de tu biblioteca. Desactivado muestra álbumes al azar; abrir la página de un artista sigue consultando a ese artista en cualquier caso. Con varios servidores multimedia, la radio de la canción, la radio del artista y la reproducción automática también consultan artistas parecidos en MusicBrainz y ListenBrainz.',
     fanartEnabled: 'Imágenes de artistas de Fanart.tv',
     fanartEnabledHint:
       'Muestra los fondos y logos de artista de Fanart.tv en las páginas de artista y en «Sonando ahora». Beacon se identifica con su propia clave de proyecto, así que funciona sin configurar nada; una clave personal mantiene las peticiones en tu propio límite.',

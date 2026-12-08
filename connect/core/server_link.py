@@ -368,6 +368,7 @@ def pair(
         if song not in remote_offsets
     }
     pending_presets = _presets_newer_here(url, key, account)
+    servers = _remote_linked_servers(url, key)
     play_history.forget_sent(account)
     with _lock:
         _write(
@@ -382,6 +383,7 @@ def pair(
                 "pending_milestones": {},
                 "pending_lyrics_offsets": pending_offsets,
                 "pending_milkdrop_presets": pending_presets,
+                "linked_servers": servers,
                 "backfill": True,
                 "last_sync_at": None,
             }
@@ -769,6 +771,47 @@ def _sync_sources(link: dict, scopes: list[str]) -> None:
     external_source.adopt_from_server(remote)
 
 
+_SERVER_FIELDS = ("key", "name", "server_type", "url", "username")
+
+
+def _remote_linked_servers(url: str, key: str) -> list[dict]:
+    """The media servers linked on the server; none for one from before
+    that could be."""
+    try:
+        listed = _call(url, key, "GET", "/linked-servers", timeout=_SETTINGS_TIMEOUT)
+    except LinkError as e:
+        if e.state != SERVER_TOO_OLD:
+            raise
+        return []
+    entries = listed.get("servers")
+    return [
+        {field: entry[field] for field in _SERVER_FIELDS}
+        for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, dict) and all(isinstance(entry.get(f), str) for f in _SERVER_FIELDS)
+    ]
+
+
+def _adopt_linked_servers(link: dict) -> None:
+    servers = _remote_linked_servers(link["url"], link["key"])
+    with _lock:
+        current = _read()
+        if current is None or current["key"] != link["key"]:
+            return
+        if current.get("linked_servers") != servers:
+            current["linked_servers"] = servers
+            _write(current)
+
+
+def linked_servers_of(account: tuple[str, str, str]) -> list[dict]:
+    """The media servers the paired server knows for this account, as of the
+    last pass. core/linked_servers.py offers them for signing in."""
+    link = _read()
+    if link is None or tuple(_account_of(link)) != tuple(account):
+        return []
+    servers = link.get("linked_servers")
+    return servers if isinstance(servers, list) else []
+
+
 def _mark_synced(link: dict, now: float, scopes: list[str]) -> None:
     with _lock:
         current = _read()
@@ -797,6 +840,7 @@ def send_once(now: float | None = None) -> bool:
         _send_milestones(link)
         _adopt_api_keys(link)
         _sync_sources(link, scopes)
+        _adopt_linked_servers(link)
     except LinkError as e:
         _note(e.state)
         if e.state == WRONG_KEY:

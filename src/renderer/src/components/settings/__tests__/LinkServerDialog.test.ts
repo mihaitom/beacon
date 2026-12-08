@@ -34,7 +34,7 @@ type Vm = InstanceType<typeof LinkServerDialog>
 const PLEX = { name: 'Den', url: 'https://den', token: 'tok', machine_identifier: 'm1' }
 
 function mountDialog() {
-  const link = vi.spyOn(useLinkedServersStore(), 'link').mockResolvedValue()
+  const link = vi.spyOn(useLinkedServersStore(), 'link').mockResolvedValue('k3f9')
   const wrapper = mount(LinkServerDialog, {
     global: { plugins: [vuetify, i18n], mocks: { $emitter: { emit: vi.fn() } } },
   })

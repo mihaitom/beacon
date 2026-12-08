@@ -28,6 +28,7 @@ from core import (
     audiomuse,
     device_keys,
     external_source,
+    linked_servers,
     lyrics_offsets,
     media_login,
     milkdrop_presets,
@@ -477,6 +478,7 @@ class FakeServer:
         self.api_keys: dict = {}
         self.api_urls: dict = {}
         self.sources: dict | None = {"sources": [], "removed": {}}
+        self.linked: dict | None = {"servers": []}
         self.summary: dict = {
             "available": True,
             "total": 1,
@@ -534,6 +536,10 @@ class FakeServer:
             if self.sources is None:
                 return httpx.Response(404, json={"detail": "Not Found"})
             return httpx.Response(200, json=self.sources)
+        if path == "/linked-servers":
+            if self.linked is None:
+                return httpx.Response(404, json={"detail": "Not Found"})
+            return httpx.Response(200, json=self.linked)
         if path == "/lyrics-offsets" and request.method == "GET":
             return httpx.Response(200, json={"offsets": self.offsets})
         if path.startswith("/milkdrop-presets") and self.presets is None:
@@ -3923,3 +3929,43 @@ def test_a_server_from_before_presets_holds_nothing_else_up(client, signed_in, p
     # Kept for when the server learns about presets.
     assert list(server_link._read()["pending_milkdrop_presets"]) == ["p1"]
     assert client.get("/milkdrop-presets").json()["presets"] == [{"id": "p1", "name": "Mine"}]
+
+
+# ── linked media servers ─────────────────────────────────────────────────────
+
+
+ATTIC = {
+    "key": "k3f9a0",
+    "name": "Attic",
+    "server_type": "jellyfin",
+    "url": "https://attic.example",
+    "username": "alice",
+}
+
+
+def test_a_desktop_gets_the_linked_servers_without_their_logins(public, monkeypatch, tmp_path):
+    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
+    stored = linked_servers.LinkedServer(**ATTIC, credential="secret", user_id="u", access={"a": 1})
+    linked_servers._change(ALICE, lambda _: [stored])
+    assert public.get("/device-link/linked-servers").status_code == 401
+    answer = public.get("/device-link/linked-servers", headers=auth(key_for()))
+    assert answer.json() == {"servers": [ATTIC]}
+
+
+def test_the_servers_list_comes_with_pairing_and_every_pass(server):
+    server.linked = {"servers": [ATTIC]}
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert server_link.linked_servers_of(ALICE) == [ATTIC]
+    server.linked = {"servers": [{**ATTIC, "name": "Cellar", "credential": "never"}, {"key": 1}]}
+    assert server_link.send_once(now=NOW) is True
+    assert server_link.linked_servers_of(ALICE) == [{**ATTIC, "name": "Cellar"}]
+    assert server_link.linked_servers_of(ALICE._replace(username="bob")) == []
+    server_link.unpair()
+    assert server_link.linked_servers_of(ALICE) == []
+
+
+def test_a_server_without_linked_servers_does_not_hold_up_the_sync(server):
+    server.linked = None
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert server_link.send_once(now=NOW) is True
+    assert server_link.linked_servers_of(ALICE) == []

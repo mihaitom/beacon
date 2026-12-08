@@ -313,7 +313,7 @@ export default {
     },
     artists(): Artist[] {
       return this.favoritesOnly
-        ? this.libraryStore.starred.artists
+        ? this.libraryStore.starredArtists
         : this.libraryStore.visibleArtists
     },
     showingSongs(): boolean {

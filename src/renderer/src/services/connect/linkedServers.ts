@@ -23,12 +23,20 @@ export interface LinkedServer {
   state: 'ok' | 'unreachable' | 'sign_in'
 }
 
+/** A server linked on the Beacon server this desktop app is paired with,
+ * waiting for its login here. */
+export type OfferedServer = Pick<
+  LinkedServer,
+  'key' | 'name' | 'server_type' | 'url' | 'username' | 'has_access'
+>
+
 export interface LinkedServersAnswer {
   /** False where whoever runs this Beacon keeps it to one server. */
   allowed: boolean
   /** False for a Plex login connect has no confirmed name for. */
   account_confirmed: boolean
   servers: LinkedServer[]
+  offered: OfferedServer[]
 }
 
 export interface LinkRequest {
@@ -42,7 +50,7 @@ export interface LinkRequest {
   username?: string
   name?: string
   access?: LoginAccess
-  /** The key of a linked server to sign in to again. */
+  /** The key of a linked server to sign in to again, or of an offered one. */
   replaces?: string
 }
 

@@ -22,10 +22,13 @@ import {
   type CreditPart,
 } from '@/services/artistCredits'
 import { resolveTracks } from '@/services/library/lastfmMatcher'
+import { overlapOf, type Overlap } from '@/services/library/duplicates'
 import { artistStatsByName, type ArtistStats } from '@/services/library/artistStats'
+import { artistIds, entriesOf, mergeArtist, mergeArtists } from '@/services/library/mergeArtists'
 import {
   interleave,
   mergeAlbumLists,
+  mergeByName,
   serverPart,
   withServerPart,
   type AlbumListType,
@@ -680,11 +683,26 @@ export const useLibraryStore = defineStore('library', {
     },
     visibleAlbums(state): Album[] {
       const inScope = this.albumInScope
-      return inScope ? state.albums.filter((album) => inScope(album.id)) : state.albums
+      const albums = inScope ? state.albums.filter((album) => inScope(album.id)) : state.albums
+      return useLinkedServersStore().servers.length ? mergeByName(albums) : albums
     },
     visibleArtists(state): Artist[] {
       const inScope = this.artistInScope
-      return inScope ? state.artists.filter((artist) => inScope(artist.id)) : state.artists
+      return this.asOneList(
+        inScope ? state.artists.filter((artist) => inScope(artist.id)) : state.artists,
+      )
+    },
+    /** Every artist once, whatever libraries are selected. */
+    mergedArtists(state): Artist[] {
+      return this.asOneList(state.artists)
+    },
+    starredArtists(state): Artist[] {
+      return this.asOneList(state.starred.artists)
+    },
+    /** Artists of several servers, each once and by name. */
+    asOneList(): (artists: Artist[]) => Artist[] {
+      const several = useLinkedServersStore().servers.length > 0
+      return (artists) => (several ? mergeByName(mergeArtists(artists)) : artists)
     },
     /** For party guests: only albums in the given libraries, and strictly -
      * an album no library claims is not let through, nor is anything while
@@ -959,6 +977,12 @@ export const useLibraryStore = defineStore('library', {
       const load = { shown: cached.then(() => {}), done }
       linkedLoads.set(key, load)
       return load
+    },
+
+    /** How much of a linked server's library the others have. */
+    async overlapWith(server: string): Promise<Overlap> {
+      await Promise.all([this.fetchAlbums(), this.loadLinked('albums', server).done])
+      return overlapOf(server, this.albums)
     },
 
     async readLinkedCache(
@@ -1414,11 +1438,34 @@ export const useLibraryStore = defineStore('library', {
     },
 
     async fetchArtist(id: string): Promise<Artist> {
+      if (!useLinkedServersStore().servers.length) return this.fetchArtistEntry(id)
+      // Who the others are is in the lists, which a page opened by its
+      // address may be ahead of.
+      const [own] = await Promise.all([
+        this.fetchArtistEntry(id),
+        this.fetchArtists().catch(() => {}),
+      ])
+      const inScope = this.artistInScope
+      const others = entriesOf(id, this.artists).filter(
+        (entry) => entry.id !== id && (!inScope || inScope(entry.id)),
+      )
+      const entries = await Promise.all(
+        others.map((entry) =>
+          answerOr<Artist>(this.fetchArtistEntry(entry.id), {
+            ...entry,
+            albums: this.albums.filter((album) => album.artistId === entry.id),
+          }),
+        ),
+      )
+      return mergeArtist([own, ...entries])
+    },
+
+    /** An artist as one server has it. */
+    async fetchArtistEntry(id: string): Promise<Artist> {
       if (this.artistCache[id]) return this.artistCache[id]
       return this.withLoading(async () => {
-        const artist = await this.client().getArtist(id)
-        this.artistCache[id] = artist
-        return artist
+        this.artistCache[id] = await this.client().getArtist(id)
+        return this.artistCache[id]
       })
     },
 
@@ -1457,8 +1504,19 @@ export const useLibraryStore = defineStore('library', {
         // long before anyone opens an artist.
         this.fetchAllSongs(),
       ])
+      // A server where somebody else has this name keeps its songs.
+      const own = new Set(
+        [artist, ...entriesOf(artist.id, this.artists)].map((entry) => serverOf(entry.id)),
+      )
+      const name = artistNameKey(artist.name)
+      const strangers = new Set(
+        this.artists
+          .filter((entry) => artistNameKey(entry.name) === name)
+          .map((entry) => serverOf(entry.id))
+          .filter((server) => !own.has(server)),
+      )
       const credited = this.allSongs.filter(
-        (song) => serverOf(song.id) === serverOf(artist.id) && creditsArtist(song, artist),
+        (song) => !strangers.has(serverOf(song.id)) && creditsArtist(song, artist),
       )
       // The album copy wins on a tie: it is the same song, and it came from
       // the album endpoint with whatever that fills in more completely.
@@ -1902,13 +1960,8 @@ export const useLibraryStore = defineStore('library', {
       artistId?: string
       starred: boolean
     }): Promise<void> {
-      const client = this.client()
-      const params = { id: target.id, albumId: target.albumId, artistId: target.artistId }
-      if (target.starred) {
-        await client.unstar(params)
-      } else {
-        await client.star(params)
-      }
+      const { starred, ...params } = target
+      await (starred ? this.client().unstar(params) : this.client().star(params))
       await this.fetchStarred()
     },
 
@@ -1919,18 +1972,39 @@ export const useLibraryStore = defineStore('library', {
     async toggleFavorite(kind: 'song' | 'album' | 'artist', item: Song | Album | Artist) {
       const wasStarred = item.starred
       const key = kind === 'song' ? 'id' : kind === 'album' ? 'albumId' : 'artistId'
-      await this.toggleStar({ [key]: item.id, starred: wasStarred })
-      this.markFavorite(item, !wasStarred)
+      const ids = artistIds(item)
+      if (ids.length === 1) {
+        await this.toggleStar({ [key]: item.id, starred: wasStarred })
+        this.markFavorite(item, !wasStarred)
+        return
+      }
+      const client = this.client()
+      const changed = await this.onEachServer(ids, (artistId) =>
+        wasStarred ? client.unstar({ artistId }) : client.star({ artistId }),
+      )
+      await this.fetchStarred()
+      this.markFavorite(item, !wasStarred, changed)
+    },
+
+    /** Changes an artist on every server they are on, so that the heart and
+     * the stars say the same in each server's own apps. Answers where it
+     * worked, and fails only if it did nowhere. */
+    async onEachServer(ids: string[], change: (id: string) => Promise<void>): Promise<string[]> {
+      const results = await Promise.allSettled(ids.map(change))
+      const changed = ids.filter((_, i) => results[i]!.status === 'fulfilled')
+      const failed = results.find((result) => result.status === 'rejected')
+      if (failed && !changed.length) throw failed.reason
+      if (failed) console.warn('[library] Not changed on every server:', failed.reason)
+      return changed
     },
 
     /** Local state only. Where a favorite is the top rating (Plex, see
      * ServerCapabilities.favoritesAreTopRating), the stars move with it -
      * the server has already changed both. */
-    markFavorite(item: Song | Album | Artist, starred: boolean) {
-      const { favoritesAreTopRating: topIsFavorite } = useLinkedServersStore().capabilitiesOf(
-        item.id,
-      )
-      this.updateEveryCopy(item, (copy) => {
+    markFavorite(item: Song | Album | Artist, starred: boolean, ids = artistIds(item)) {
+      const servers = useLinkedServersStore()
+      this.updateEveryCopy(item, ids, (copy) => {
+        const { favoritesAreTopRating: topIsFavorite } = servers.capabilitiesOf(copy.id)
         copy.starred = starred
         if (!topIsFavorite) return
         if (starred) copy.rating = TOP_RATING
@@ -1939,11 +2013,10 @@ export const useLibraryStore = defineStore('library', {
     },
 
     /** markFavorite()'s counterpart for a rating. */
-    markRating(item: Song | Album | Artist, rating: number) {
-      const { favoritesAreTopRating: topIsFavorite } = useLinkedServersStore().capabilitiesOf(
-        item.id,
-      )
-      this.updateEveryCopy(item, (copy) => {
+    markRating(item: Song | Album | Artist, rating: number, ids = artistIds(item)) {
+      const servers = useLinkedServersStore()
+      this.updateEveryCopy(item, ids, (copy) => {
+        const { favoritesAreTopRating: topIsFavorite } = servers.capabilitiesOf(copy.id)
         copy.rating = rating
         if (topIsFavorite) copy.starred = rating === TOP_RATING
       })
@@ -1956,13 +2029,20 @@ export const useLibraryStore = defineStore('library', {
      * showing the old stars until its cache ran out an hour later. The
      * cached lists that held a copy are written back for the same reason.
      * `item` itself is changed too, as it may sit in none of them (a Home
-     * shelf, the queue). */
-    updateEveryCopy(item: Song | Album | Artist, apply: (copy: Song | Album | Artist) => void) {
+     * shelf, the queue). `ids` are an artist's on several servers. */
+    updateEveryCopy(
+      item: Song | Album | Artist,
+      ids: string[],
+      apply: (copy: Song | Album | Artist) => void,
+    ) {
       apply(item)
       const changed = new Set<'albums' | 'artists' | 'songs'>()
       const visit = (list: (Song | Album | Artist)[], field?: 'albums' | 'artists' | 'songs') => {
         for (const copy of list) {
-          if (copy.id !== item.id) continue
+          const matches =
+            ids.includes(copy.id) ||
+            ('elsewhere' in copy && copy.elsewhere?.some((id) => ids.includes(id)))
+          if (!matches) continue
           apply(copy)
           if (field) changed.add(field)
         }
@@ -1978,13 +2058,14 @@ export const useLibraryStore = defineStore('library', {
       for (const album of Object.values(this.albumCache)) visit([album, ...album.songs])
       for (const artist of Object.values(this.artistCache)) visit([artist, ...artist.albums])
 
-      const server = serverOf(item.id)
-      if (changed.has('albums')) void this.savePart('albums', server)
-      if (changed.has('artists')) void this.savePart('artists', server)
-      // Not a catalogue still arriving page by page: that would cache half
-      // of it as the whole.
-      if (changed.has('songs') && (server || this.allSongsLoaded)) {
-        void this.savePart('songs', server)
+      for (const server of new Set(ids.map(serverOf))) {
+        if (changed.has('albums')) void this.savePart('albums', server)
+        if (changed.has('artists')) void this.savePart('artists', server)
+        // Not a catalogue still arriving page by page: that would cache half
+        // of it as the whole.
+        if (changed.has('songs') && (server || this.allSongsLoaded)) {
+          void this.savePart('songs', server)
+        }
       }
     },
 
@@ -2000,11 +2081,15 @@ export const useLibraryStore = defineStore('library', {
      * showing by the time the answer is back. */
     async rate(item: Song | Album | Artist, rating: number): Promise<void> {
       const previous = item.rating
-      this.markRating(item, rating)
+      const servers = useLinkedServersStore()
+      const ids = artistIds(item).filter(
+        (id) => id === item.id || servers.capabilitiesOf(id).personalRating,
+      )
+      this.markRating(item, rating, ids)
       try {
-        await this.setRating(item.id, rating)
+        await this.onEachServer(ids, (id) => this.setRating(id, rating))
       } catch (error) {
-        this.markRating(item, previous)
+        this.markRating(item, previous, ids)
         console.error('[library] Failed to set rating:', error)
       }
     },

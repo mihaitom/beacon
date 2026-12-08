@@ -21,14 +21,25 @@ import pytest
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.testclient import TestClient
 
-from core import audiomuse, auth, linked_servers, media_gate, party_library
+from core import (
+    app_library,
+    audiomuse,
+    auth,
+    device_keys,
+    linked_servers,
+    media_gate,
+    party_library,
+    server_link,
+)
 from core.linked_servers import LinkedServer, LinkRefused
 from core.session import SessionState, registry
 from media import (
     JellyfinClient,
     PlexClient,
     SubsonicClient,
+    dispatch,
     jellyfin_bridge,
     linked_bridge,
     plex_bridge,
@@ -923,3 +934,203 @@ async def test_audiomuse_is_asked_about_the_seeds_server(monkeypatch):
     assert [song["id"] for song in songs] == ["srv:k3f9:6"]
     with pytest.raises(audiomuse.AudioMuseError):
         await audiomuse.path(main, "srv:k3f9:1", "2")
+
+
+# ── what the paired server has linked ────────────────────────────────────────
+
+
+@pytest.fixture
+def offer(monkeypatch, session, other_server):
+    entry = {
+        "key": "k3f9a0",
+        "name": "Attic",
+        "server_type": "subsonic",
+        "url": "http://navidrome:4533",
+        "username": "bob",
+    }
+    offers = [entry]
+    monkeypatch.setattr(server_link, "linked_servers_of", lambda account: offers)
+    return offers
+
+
+def test_an_offered_server_waits_for_its_login(browser, offer):
+    answer = browser.get("/linked-servers").json()
+    assert answer["servers"] == []
+    assert [(s["key"], s["name"]) for s in answer["offered"]] == [("k3f9a0", "Attic")]
+
+
+def test_signing_in_takes_over_key_and_name_at_another_address(browser, offer, other_server):
+    """The server may know it by an address only Docker has; the key has to
+    stay, the shared history is full of it."""
+    answer = _link(browser, other_server.url, replaces="k3f9a0").json()
+    assert (answer["key"], answer["servers"][0]["name"]) == ("k3f9a0", "Attic")
+    assert answer["offered"] == []
+    assert _rest(browser, "getSong", id="srv:k3f9a0:42").status_code == 200
+
+
+def test_only_what_can_be_linked_is_offered(browser, offer, main_server, monkeypatch):
+    offer += [
+        {**offer[0], "key": "k3f9a1", "url": main_server.url},
+        {**offer[0], "key": "../../x"},
+        {**offer[0], "key": "k3f9a2", "server_type": "ftp"},
+    ]
+    assert [s["key"] for s in browser.get("/linked-servers").json()["offered"]] == ["k3f9a0"]
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    assert browser.get("/linked-servers").json()["offered"] == []
+
+
+def test_offers_do_not_lift_the_limit(browser, offer, other_server, monkeypatch):
+    monkeypatch.setattr(linked_servers, "MAX_SERVERS", 0)
+    answer = _link(browser, other_server.url, replaces="k3f9a0")
+    assert answer.json()["reason"] == "too_many"
+
+
+# ── apps with the library right ──────────────────────────────────────────────
+
+
+def test_an_unchanged_server_keeps_its_client(key, session):
+    account = linked_servers.account_of(session)
+    before = session.media.linked[key]
+    linked_servers.attach(session.media, account)
+    assert session.media.linked[key] is before
+    linked_servers._change(account, lambda servers: [_renamed(s) for s in servers])
+    linked_servers.attach(session.media, account)
+    assert session.media.linked[key].link.name == "Renamed"
+
+
+def _renamed(server):
+    server.name = "Renamed"
+    return server
+
+
+async def test_an_app_finds_what_is_on_every_server(key, session):
+    media = session.media
+    songs = await app_library.songs(media, "song", 0, 10)
+    assert [s["id"] for s in songs["items"]] == ["42", f"srv:{key}:42"]
+    found = await app_library.albums(media, "album", 0, 10)
+    assert [a["id"] for a in found["items"]] == ["7", f"srv:{key}:7"]
+    lists = await app_library.playlists(media)
+    assert [p["id"] for p in lists["items"]] == ["5", f"srv:{key}:5"]
+    album = await app_library.album(media, f"srv:{key}:7")
+    assert album["songs"][0]["title"] == "Song on other"
+
+
+async def test_an_app_gets_the_rest_with_a_linked_server_off(key, session, other_server):
+    other_server.served.stop()
+    assert [p["id"] for p in (await app_library.playlists(session.media))["items"]] == ["5"]
+    assert [a["id"] for a in (await app_library.albums(session.media, "", 0, 9))["items"]] == ["7"]
+
+
+async def test_a_list_does_not_wait_for_a_server_that_hangs(monkeypatch):
+    async def hangs(media, endpoint, **params):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(dispatch, "subsonic_call", hangs)
+    monkeypatch.setattr(dispatch, "LINKED_PATIENCE_SECONDS", 0.01)
+    assert await dispatch.subsonic_list(None, "k3f9", "getPlaylists.view") == {}
+
+
+@pytest.fixture
+def catalogues(monkeypatch):
+    """Two servers' albums, each sorted by name, behind a server's own limit."""
+    names = {
+        "": [f"{n:04} main" for n in range(0, 2400, 2)],
+        "k3f9": [f"{n:04} other" for n in range(1, 1201, 2)],
+    }
+    asked = []
+
+    async def page(media, server, offset, limit):
+        asked.append((server, offset))
+        rows = names[server][offset : offset + min(limit, 500)]
+        return [{"id": server_ids.join(server, name), "name": name} for name in rows]
+
+    monkeypatch.setattr(app_library, "_albums_by_name", page)
+    media = SubsonicClient("http://main")
+    media.linked = {"k3f9": object()}
+    return media, names, asked
+
+
+@pytest.mark.parametrize("limit", [70, 500])
+async def test_paging_gives_every_album_once_and_by_name(catalogues, limit):
+    media, names, asked = catalogues
+    listed = []
+    while True:
+        page = (await app_library.albums(media, "", len(listed), limit))["items"]
+        listed += [album["name"] for album in page]
+        if len(page) < limit:
+            break
+    assert listed == sorted(names[""] + names["k3f9"])
+    assert len(asked) == len(set(asked))
+
+
+async def test_the_first_page_does_not_read_whole_libraries(catalogues):
+    media, _, asked = catalogues
+    await app_library.albums(media, "", 0, 50)
+    assert sorted(asked) == [("", 0), ("k3f9", 0)]
+
+
+async def test_a_listing_starts_over_from_the_front_and_after_unlinking(catalogues):
+    media, names, _ = catalogues
+    await app_library.albums(media, "", 0, 50)
+    names[""].insert(0, "0000 a new one")
+    first = (await app_library.albums(media, "", 0, 50))["items"][0]
+    assert first["name"] == "0000 a new one"
+    names["bbbb"] = ["0000 third"]
+    media.linked = {"bbbb": object()}
+    page = (await app_library.albums(media, "", 1, 50))["items"]
+    assert all("other" not in album["name"] for album in page)
+
+
+@pytest.fixture
+def app(browser, session, main_server, monkeypatch):
+    from routes import device_link
+
+    device_link._library_clients.clear()
+    app = FastAPI()
+    app.include_router(device_link.v1_router)
+    made = device_keys.create(
+        linked_servers.account_of(session),
+        "App",
+        None,
+        scopes=("control", "library"),
+        login={"server_type": "subsonic", "url": main_server.url, "credential": MAIN_LOGIN},
+    )
+    headers = {server_link.KEY_HEADER: made["key"]}
+    with TestClient(app, headers=headers) as client:
+        yield client
+
+
+def test_an_apps_key_follows_what_is_linked(browser, app, other_server):
+    def ids():
+        listed = app.get("/device-link/v1/library/playlists").json()["items"]
+        return [playlist["id"] for playlist in listed]
+
+    assert ids() == ["5"]
+    key = _link(browser, other_server.url).json()["key"]
+    assert ids() == ["5", f"srv:{key}:5"]
+    cover = app.get(f"/device-link/v1/library/cover/srv:{key}:al-7")
+    assert cover.content == b"other:al-7"
+    browser.delete(f"/linked-servers/{key}")
+    assert ids() == ["5"]
+    assert app.get(f"/device-link/v1/library/albums/srv:{key}:7").status_code == 404
+
+
+def test_a_linked_login_gone_bad_is_not_the_keys_fault(app, key, other_server):
+    other_server.token = "changed"
+    assert app.get(f"/device-link/v1/library/albums/srv:{key}:7").status_code == 502
+
+
+def test_playing_from_a_server_that_is_gone_is_no_crash(app, key, other_server, monkeypatch):
+    monkeypatch.setattr(server_link, "AVAILABLE", False)
+
+    def play(album):
+        body = {
+            "type": "play_album",
+            "album_id": album,
+            "devices": [{"type": "sonos", "name": "room A"}],
+        }
+        return app.post("/device-link/v1/player/commands", json=body).status_code
+
+    assert play("srv:aaaa:7") == 404
+    other_server.token = "changed"
+    assert play(f"srv:{key}:7") == 502

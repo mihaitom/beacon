@@ -225,6 +225,8 @@ With the library right, an app can look up what to play, through Beacon and with
 | `GET /library/radio-stations/{id}/logo` | The station's logo, at least `size` pixels when it has one that large                |
 | `GET /library/cover/{cover_art_id}`     | A cover, at `size` pixels                                                            |
 
+If the account has [several media servers](../guides/several-servers.md), songs, albums and playlists come from all of them; radio stations are the main server's. An id from an added server starts with `srv:`. Pass ids on as they are, and do not split them at a colon. A server that does not answer is left out of a list, and what is asked for by its id then answers 502, or 404 once the server has been removed.
+
 Images have a limit of their own, so a list showing every cover at once does not use up the 120 requests.
 
 ## Can an AI assistant write the app for me?

@@ -1135,7 +1135,7 @@ export async function resolveRemoteQuery(
       return {
         songs: library.starred.songs.map(toRemoteSong),
         albums: library.starred.albums.map(toRemoteAlbum),
-        artists: library.starred.artists.map(toRemoteArtist),
+        artists: library.starredArtists.map(toRemoteArtist),
       }
     }
     case 'radio-request': {

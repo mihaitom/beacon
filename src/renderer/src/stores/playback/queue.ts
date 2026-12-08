@@ -12,6 +12,7 @@ import { createLock } from '@/services/playback/lock'
 import { dedupeForQueue, keptAfter, shuffledExcept } from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
 import { notifyPlexPassRequired, autoplayExhaustedSeedIds, songsInScope } from './shared'
+import { similarSongs } from './similar'
 import type { PlaybackContext } from './context'
 import type { QueueMoveTarget } from './state'
 
@@ -143,9 +144,11 @@ async function autoplayFromMediaServer(this: PlaybackContext): Promise<void> {
   if (!seeds.length) return
   try {
     for (const seed of seeds) {
-      const { songs: similar, plexPassRequired } = await useLibraryStore()
-        .client()
-        .getSimilarSongs2(seed.id, autoplayCandidateCount(this.queue.length))
+      const { songs: similar, plexPassRequired } = await similarSongs(
+        seed,
+        this.queue,
+        autoplayCandidateCount(this.queue.length),
+      )
       if (plexPassRequired) {
         // Unlike Song/Artist Radio's own one-shot notify-and-move-on
         // (startSongRadio()/startArtistRadio()), Autoplay is a standing
@@ -170,9 +173,7 @@ async function autoplayFromMediaServer(this: PlaybackContext): Promise<void> {
       // filter, on what is actually new — the request over-fetched for
       // exactly this, see autoplayCandidateCount().
       const existingIds = new Set(this.queue.map((t) => t.id))
-      const fresh = songsInScope(similar)
-        .filter((t) => !existingIds.has(t.id))
-        .slice(0, AUTOPLAY_BATCH_SIZE)
+      const fresh = similar.filter((t) => !existingIds.has(t.id)).slice(0, AUTOPLAY_BATCH_SIZE)
       if (fresh.length) {
         this.addToQueue(fresh, { autoplayTopUp: true })
         return

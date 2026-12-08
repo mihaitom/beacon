@@ -1,8 +1,7 @@
 # Plan: several media servers at once
 
-Status: planned 2026-12-08. Phase 0 is built, whether the rest follows is
-open. Read against the code, not yet
-measured or tried on a server. What had to be decided is decided, see the end.
+Status: all phases built 2026-12-08 on `feature/multi-server`. Covered by the
+test suites, not yet measured or tried on real servers.
 
 ## What it is for
 
@@ -176,7 +175,7 @@ has nowhere to live, and an edit in another app would tear it apart.
 | Favourites, ratings      | written to the song's own server                                                                                                                       |
 | Scrobbling               | reported to the song's own server. If only the main server forwards to ListenBrainz or Last.fm, plays from the others do not arrive there              |
 | Play history, Stats      | everything in one history under the main account. Old plays of a linked server are not imported                                                        |
-| Song Radio, Autoplay     | stay on the seed song's server, since only it knows what is similar. Artists similar by name are a later step                                          |
+| Song Radio, Autoplay     | the seed's server says what is similar, the others add songs by those artists and by ListenBrainz's similar ones, see below                            |
 | AudioMuse                | asked for the seed's server, which it must know. No path between songs of two servers                                                                  |
 | Queue on the server      | takes only the main server's songs, as with `ext:` today. A mixed queue would come back shortened, so it is not saved, and the queue menu says why     |
 | Party                    | see the risks                                                                                                                                          |
@@ -190,12 +189,41 @@ that overlaps. Then everything appears twice.
 - **Albums and songs are not merged.** They are two copies with their own
   favourites, ratings and quality. With more than one server shown, the album
   page names the server (the library badge that exists already).
-- **Artists** would appear twice in the list as well. Merging them by name is
-  worth it, but later: the artist page then has to gather albums, biography and
-  favourite from several servers, and two different artists can share a name.
+- **Artists are merged by name** in the renderer
+  (`services/library/mergeArtists.ts`). connect still knows one id per server;
+  the merged entry keeps the others in `elsewhere`, and a heart or a rating is
+  written to each. Two entries stay apart if one server lists both, or if their
+  MusicBrainz ids differ.
 - **On linking**, Beacon compares albums by artist and title. If most are
   already there, it says so and offers to leave the server switched off in the
   selector.
+
+## Radio across servers
+
+`similarSongs()` in `stores/playback/similar.ts`. A server only finds songs
+similar to one of its own, so the others are searched by artist name in the
+catalogue the renderer holds. The names come from the seed, from the artists
+in its server's answer, and from ListenBrainz where recommendations are on.
+That last one is what finds an artist only the other server has. At most five
+songs per artist, and no recording that is there already.
+
+Two paths stay on the seed's server on purpose:
+
+- **AudioMuse**, which compares sound. Songs picked by name would water that
+  down.
+- **connect's own Autoplay** (`routes/stream.py`) and the app API's
+  `play_song_radio`. connect does not hold the catalogues and does not filter
+  by the selected libraries, so it could bring in a server that is switched off.
+
+## Pairing and apps
+
+- The desktop fetches the server's list (`GET /device-link/linked-servers`: key,
+  name, type, address, user name) when pairing and on every sync, and offers
+  what is not linked locally. Signing in keeps the key even at another address,
+  since the shared history holds ids with it. Nothing goes the other way.
+- The app API attaches the linked servers on each request. Albums by name are
+  merged page by page (`_Listing` in `core/app_library.py`), read only as far
+  as an app has paged.
 
 ## Risks
 
@@ -257,7 +285,8 @@ that overlaps. Then everything appears twice.
     song with the same number at worst. Hence the prefix instead of a separate
     field, and a test that runs over every endpoint.
 13. **Support.** Every report then starts with "which servers, which is the
-    main one". The diagnostics should list type and state, without addresses.
+    main one". Settings > System has a summary to copy, with type and state and
+    without addresses.
 
 ## Phases
 
@@ -277,7 +306,7 @@ Each ends in something usable.
    the existing login flows of all three types, capabilities per item,
    favourites, ratings, scrobbling, server playlists, Home, scan per server,
    party rule, `SERVER_LOCK`, remote control.
-3. **Finishing.** Artists merged by name, Radio across servers, the server list
+3. **Finishing** (built 2026-12-08, live test open). Artists merged by name, Radio across servers, the server list
    through device-link, linked servers in the app API.
 
 Phase 2 is the bulk. For scale: several libraries on one server was seven

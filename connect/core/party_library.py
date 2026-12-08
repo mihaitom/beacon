@@ -11,14 +11,11 @@ albums-request and album-request), so routes/party.py treats both alike.
 """
 
 import asyncio
-import logging
 import time
 from itertools import chain, zip_longest
 
 from media import server_ids
-from media.dispatch import subsonic_call
-
-logger = logging.getLogger("connect.party_library")
+from media.dispatch import subsonic_call, subsonic_list
 
 
 def _released(folders: list[str] | None) -> dict[str, list[str]]:
@@ -53,15 +50,9 @@ async def _search(media, folders, offset: int, limit: int, kind: str, search: st
     counts[f"{kind}Offset"] = str(offset if single else 0)
 
     async def one(server: str, chosen: list[str]) -> list[dict]:
-        try:
-            data = await subsonic_call(
-                media, "search3.view", query=search, **counts, **_folder_params(chosen)
-            )
-        except Exception as e:
-            if not server:
-                raise
-            logger.warning(f"[party] Search on a linked server failed: {e}")
-            return []
+        data = await subsonic_list(
+            media, server, "search3.view", query=search, **counts, **_folder_params(chosen)
+        )
         return (data.get("searchResult3") or {}).get(kind) or []
 
     answers = await asyncio.gather(*(one(*entry) for entry in released.items()))
@@ -120,6 +111,11 @@ async def search_albums(
 async def get_album(media, album_id: str, folders: list[str] | None = None) -> dict:
     if not await album_allowed(media, album_id, folders or []):
         return {"album": None, "songs": []}
+    return await read_album(media, album_id)
+
+
+async def read_album(media, album_id: str) -> dict:
+    """Whoever asks may see all of it: get_album() is for guests."""
     data = await subsonic_call(media, "getAlbum.view", id=album_id)
     album = data.get("album")
     if not album:

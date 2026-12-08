@@ -11,7 +11,9 @@ import {
   type LinkedServer,
   type LinkedServersAnswer,
   type LinkRequest,
+  type OfferedServer,
 } from '@/services/connect/linkedServers'
+import { artistIds } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
 
 const STORAGE_KEY = 'beacon.linked-servers'
@@ -33,6 +35,7 @@ function load(): LinkedServer[] {
 export const useLinkedServersStore = defineStore('linkedServers', {
   state: () => ({
     servers: load(),
+    offered: [] as OfferedServer[],
     /** Whether a server can be added at all; unknown until connect says. */
     allowed: null as boolean | null,
     accountConfirmed: true,
@@ -59,6 +62,11 @@ export const useLinkedServersStore = defineStore('linkedServers', {
           playlistAdmin: false,
         }
       }
+    },
+    /** Whether an item takes 1-5 stars, for an artist on any server it is
+     * on. */
+    takesRating(): (item: { id: string; elsewhere?: string[] }) => boolean {
+      return (item) => artistIds(item).some((id) => this.capabilitiesOf(id).personalRating)
     },
     /** Whether a list across all servers has any use for the capability. */
     anyServerHas(): (capability: 'favorites' | 'personalRating') => boolean {
@@ -101,6 +109,7 @@ export const useLinkedServersStore = defineStore('linkedServers', {
       this.allowed = answer.allowed
       this.accountConfirmed = answer.account_confirmed
       this.servers = answer.servers
+      this.offered = answer.offered
       try {
         localStorage.setItem(accountScopedKey(STORAGE_KEY), JSON.stringify(answer.servers))
       } catch {
@@ -120,12 +129,16 @@ export const useLinkedServersStore = defineStore('linkedServers', {
       }
     },
 
-    /** Links a server, or signs in to one again (`replaces`). */
-    async link(request: LinkRequest): Promise<void> {
+    /** Links a server, or signs in to one again (`replaces`). Answers the
+     * key of one that was not linked before. */
+    async link(request: LinkRequest): Promise<string | null> {
+      const again = this.byKey.has(request.replaces ?? '')
       const answer = await postLinkedServer(request)
       this.adopt(answer)
+      if (!again) return answer.key
       // The other login may see other libraries.
-      if (request.replaces) void useLibraryStore().reloadServer(answer.key)
+      void useLibraryStore().reloadServer(answer.key)
+      return null
     },
 
     async rename(key: string, name: string): Promise<void> {
@@ -138,6 +151,7 @@ export const useLinkedServersStore = defineStore('linkedServers', {
 
     reloadForAccount(): void {
       this.servers = load()
+      this.offered = []
       this.allowed = null
       this.accountConfirmed = true
       useLibraryStore().followLinkedServers()

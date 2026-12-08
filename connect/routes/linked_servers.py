@@ -34,7 +34,7 @@ class LinkRequest(BaseModel):
     name: str = Field(default="", max_length=200)
     #: For a login page in front of the server, see ConfigRequest.access.
     access: dict | None = None
-    #: The key of a linked server to sign in to again.
+    #: The key of a linked server to sign in to again, or of an offered one.
     replaces: str = ""
 
 
@@ -78,6 +78,7 @@ def _answer(session: SessionState) -> dict:
         "allowed": linked_servers.linking_allowed(),
         "account_confirmed": confirmed,
         "servers": linked_servers.listed(session),
+        "offered": linked_servers.offered(session),
     }
 
 

@@ -34,7 +34,7 @@ export default {
   },
   computed: {
     rated(): boolean {
-      return useLinkedServersStore().capabilitiesOf(this.item.id).personalRating
+      return useLinkedServersStore().takesRating(this.item)
     },
   },
   methods: {

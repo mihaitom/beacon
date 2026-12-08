@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interleave, mergeAlbumLists, withServerPart } from '../mergeServers'
+import { interleave, mergeAlbumLists, mergeByName, withServerPart } from '../mergeServers'
 import type { Album } from '@/types/library'
 
 const item = (id: string) => ({ id })
@@ -42,4 +42,25 @@ describe('mergeAlbumLists', () => {
 
 it('interleaves lists of different lengths without losing any', () => {
   expect(interleave([[1, 2, 3], [4], []])).toEqual([1, 4, 2, 3])
+})
+
+describe('mergeByName', () => {
+  const named = (id: string, name: string, sortName?: string) => ({ id, name, sortName })
+
+  it('makes one alphabet of two, each server in its own order', () => {
+    const merged = mergeByName([
+      named('1', 'The Band', 'band'),
+      named('2', 'Zoo'),
+      // Where this server files it.
+      named('3', 'Äther'),
+      named('srv:aaaa:1', 'Alpha'),
+      named('srv:aaaa:2', 'Cello'),
+    ])
+    expect(ids(merged)).toEqual(['srv:aaaa:1', '1', 'srv:aaaa:2', '2', '3'])
+  })
+
+  it('leaves the list of a single server as it is', () => {
+    const items = [named('1', 'B'), named('2', 'A')]
+    expect(mergeByName(items)).toBe(items)
+  })
 })

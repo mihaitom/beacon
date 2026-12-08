@@ -24,11 +24,18 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from core import media_gate, media_login
+from core import media_gate, media_login, server_link
 from core.cast_permissions import normalize_server_url
 from core.paths import data_dir
 from core.session import SessionState, registry
-from media import JellyfinClient, PlexClient, SubsonicClient, resolve_account, server_type_name
+from media import (
+    JellyfinClient,
+    PlexClient,
+    SubsonicClient,
+    resolve_account,
+    server_ids,
+    server_type_name,
+)
 from media.jellyfin import (
     authenticate_by_name,
     authenticate_with_quick_connect,
@@ -180,6 +187,55 @@ def _address_allowed(url: str) -> bool:
     return not media_login.server_locked() or normalize_server_url(url) in _allowed_addresses()
 
 
+# ── the paired server's list ─────────────────────────────────────────────────
+
+
+def shared_list(account: Account) -> list[dict]:
+    """What a paired desktop learns about the account's linked servers: where
+    they are, and the key their songs go by in the shared history."""
+    return [
+        {
+            "key": server.key,
+            "name": server.name,
+            "server_type": server.server_type,
+            "url": server.url,
+            "username": server.username,
+        }
+        for server in stored_for(account)
+        if _address_allowed(server.url)
+    ]
+
+
+def _offered(account: Account, known: set[str]) -> list[LinkedServer]:
+    """The servers of the Beacon server this desktop is paired with that
+    nobody has signed in to here yet."""
+    main = normalize_server_url(account[1])
+    return [
+        LinkedServer(**entry, credential="")
+        for entry in server_link.linked_servers_of(account)
+        if entry["key"] not in known
+        and entry["server_type"] in SERVER_TYPES
+        and server_ids.server_of(server_ids.join(entry["key"], "1")) == entry["key"]
+        and normalize_server_url(entry["url"]) != main
+        and _address_allowed(entry["url"])
+    ]
+
+
+def offered(session: SessionState) -> list[dict]:
+    account = account_of(session)
+    if account is None:
+        return []
+    known = {server.key for server in stored_for(account)}
+    return [server.public() for server in _offered(account, known)]
+
+
+def _entry_to_sign_in(account: Account, key: str) -> LinkedServer | None:
+    """The linked or offered server `key`."""
+    stored = stored_for(account)
+    candidates = [*stored, *_offered(account, {server.key for server in stored})]
+    return next((server for server in candidates if server.key == key), None)
+
+
 # ── clients ──────────────────────────────────────────────────────────────────
 
 
@@ -207,10 +263,18 @@ def build(server: LinkedServer):
     return client
 
 
+def _unchanged(client, server: LinkedServer) -> bool:
+    """Whether `client` still leads to `server`. Its gate is asked for too:
+    one nobody used for long has been dropped."""
+    inside = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    return client.link == server and client.internal_url == inside
+
+
 def attach(media, account: Account, previous=None) -> None:
     """Hangs the account's linked servers on its main client. Asks none of
     them anything, so a dead one cannot hold up a login. What was known about
-    their state on `previous`, the client before this one, is kept."""
+    their state on `previous`, the client before this one, is kept. Nothing
+    is built anew for an unchanged server, so this can run per request."""
     if not all(account):
         return
     before = getattr(previous or media, "linked", {})
@@ -221,6 +285,9 @@ def attach(media, account: Account, previous=None) -> None:
         known = before.get(server.key)
         if known is not None:
             server.state = known.link.state
+            if _unchanged(known, server):
+                linked[server.key] = known
+                continue
         linked[server.key] = build(server)
     media.linked = linked
 
@@ -336,8 +403,7 @@ async def _prepare(account: Account, server: LinkedServer, replaces: str) -> Non
         raise LinkRefused("not_allowed")
     old = None
     if replaces:
-        stored = await asyncio.to_thread(stored_for, account)
-        old = next((entry for entry in stored if entry.key == replaces), None)
+        old = await asyncio.to_thread(_entry_to_sign_in, account, replaces)
         if old is None:
             raise LinkRefused("unknown_server")
         if old.server_type != server.server_type:
@@ -399,8 +465,9 @@ async def link(
     session: SessionState, server: LinkedServer, replaces: str = "", password: str = ""
 ) -> LinkedServer:
     """Checks the login and keeps the server for the session's account.
-    `replaces` is the key of one signed in to again, which it keeps: its
-    address may have changed, and the key is in the history by then.
+    `replaces` is the key of one signed in to again, or of one the paired
+    server offers, which it keeps: its address may be another one here, and
+    the key is in the history by then.
     `password` is for Jellyfin, which gives out a token for it."""
     account = _confirmed(session)
     await _prepare(account, server, replaces)
@@ -418,8 +485,9 @@ async def link(
         raise LinkRefused("main_server")
 
     known = {entry.key: entry for entry in await asyncio.to_thread(stored_for, account)}
+    old = known.get(key)
     if replaces:
-        old = known.get(replaces)
+        old = await asyncio.to_thread(_entry_to_sign_in, account, replaces)
         if old is None:
             raise LinkRefused("unknown_server")
         same = old.server_type == server.server_type and (
@@ -430,7 +498,7 @@ async def link(
         key = replaces
     elif key in known:
         raise LinkRefused("already_linked")
-    elif len(known) >= MAX_SERVERS:
+    if key not in known and len(known) >= MAX_SERVERS:
         raise LinkRefused("too_many")
 
     try:
@@ -443,7 +511,7 @@ async def link(
     server.key = key
     server.software = getattr(client, "server_software", "")
     server.name = server.name.strip()[:MAX_NAME] or (
-        known[key].name if key in known else urlsplit(server.url).hostname or server.server_type
+        old.name if old else urlsplit(server.url).hostname or server.server_type
     )
 
     def replace(servers: list[LinkedServer]) -> list[LinkedServer]:

@@ -143,8 +143,7 @@ export default {
     albumSortKeys(): AlbumSortKey[] {
       return ARTIST_ALBUM_SORT_KEYS.filter(
         (key) =>
-          key !== 'rating' ||
-          useLinkedServersStore().capabilitiesOf(this.artist?.id).personalRating,
+          key !== 'rating' || (!!this.artist && useLinkedServersStore().takesRating(this.artist)),
       )
     },
     albums(): Album[] {

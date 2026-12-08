@@ -155,6 +155,7 @@
 import { syncWithAccount } from '@/services/accountScopedStores'
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { timeAgo } from '@/services/relativeTime'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import {
   getServerLink,
   pairServerLink,
@@ -174,6 +175,7 @@ const SHARED_ITEMS = [
   { icon: 'mdi-tune-variant', label: 'settings.serverLinkSharedSettings' },
   { icon: 'mdi-palette-outline', label: 'settings.serverLinkSharedThemes' },
   { icon: 'mdi-text-box-outline', label: 'settings.serverLinkSharedLyrics' },
+  { icon: 'mdi-server-network', label: 'settings.serverLinkSharedServers' },
   { icon: 'mdi-speaker-wireless', label: 'settings.serverLinkSharedSpeakers' },
 ] as const
 
@@ -268,7 +270,10 @@ export default {
         const previous = this.link?.last_sync_at
         this.link = await getServerLink()
         const synced = this.link.last_sync_at
-        if (previous && synced && synced !== previous) this.$emitter.emit('serverLinkSynced')
+        if (previous && synced && synced !== previous) {
+          this.$emitter.emit('serverLinkSynced')
+          void useLinkedServersStore().load()
+        }
       } catch (error) {
         console.error('[settings] Failed to read the server pairing:', error)
       }
@@ -287,6 +292,7 @@ export default {
         this.url = ''
         this.key = ''
         void syncWithAccount()
+        void useLinkedServersStore().load()
       } catch (error) {
         this.toastError(error)
       } finally {
@@ -297,6 +303,7 @@ export default {
       this.busy = true
       try {
         this.link = await unpairServerLink()
+        void useLinkedServersStore().load()
       } catch (error) {
         this.toastError(error)
       } finally {

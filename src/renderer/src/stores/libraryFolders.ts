@@ -170,6 +170,12 @@ export const useLibraryFoldersStore = defineStore('libraryFolders', {
       )
     },
 
+    /** Takes one server's libraries out of what is shown. */
+    leaveOut(server: string): void {
+      const shown = this.active.length ? this.active : this.folders.map((folder) => folder.id)
+      this.select(shown.filter((id) => serverOf(id) !== server))
+    },
+
     /** A choice made elsewhere (the account's synced settings): kept, not
      * pushed back. */
     adopt(ids: readonly string[]): void {

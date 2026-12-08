@@ -990,6 +990,13 @@ export default {
       'Beacon conserve cet accès sur son propre serveur, où la personne qui gère ce Beacon pourrait le lire. Si ce n’est pas vous, utilisez un compte réservé à cet usage.',
     linkRename: 'Renommer',
     linkName: 'Nom',
+    linkSignInFirstTitle: 'Se connecter à {name}',
+    linkOffered: 'Ajouté sur votre serveur Beacon. Connectez-vous pour l’utiliser ici aussi.',
+    linkDoubledTitle: 'Afficher en double ?',
+    linkDoubled:
+      '{known} des {total} albums de {name} sont déjà dans votre bibliothèque. Vous pouvez laisser le serveur désactivé et l’activer à tout moment dans le sélecteur de bibliothèques.',
+    linkDoubledShow: 'Afficher quand même',
+    linkDoubledHide: 'Laisser désactivé',
     linkRemove: 'Retirer le serveur',
     linkRemoveConfirm:
       'Retirer « {name} » de Beacon ? Rien ne change sur le serveur lui-même et vous pouvez le rajouter à tout moment.',
@@ -1173,6 +1180,7 @@ export default {
     serverLinkSharedSettings: 'Réglages',
     serverLinkSharedThemes: 'Vos thèmes',
     serverLinkSharedLyrics: 'Synchro des paroles',
+    serverLinkSharedServers: 'Serveurs ajoutés',
     serverLinkSharedSpeakers: 'Enceintes occupées',
     serverLinkFailed: "La connexion n'a pas pu être modifiée",
     deviceKeysTitle: 'Applications et appareils',
@@ -1236,6 +1244,9 @@ export default {
     profilesTitle: 'Tes profils',
     tabSystem: 'Système',
     logLevel: 'Niveau de journalisation',
+    reportHint:
+      'Pour signaler un bug : la version et les types de serveurs multimédias que vous utilisez. Ni adresses ni noms.',
+    reportCopy: 'Copier',
     logLevelHint:
       'Le niveau de détail que le backend Connect écrit dans son propre journal - affecte aussi ce qui apparaît dans les journaux Docker/du conteneur. Prend effet immédiatement, aucun redémarrage nécessaire.',
     logLevelTrace: 'Trace',
@@ -1247,7 +1258,7 @@ export default {
     logLevelChangeFailed: 'Impossible de mettre à jour le niveau de journalisation.',
     recommendations: 'Recommandations personnalisées',
     recommendationsHint:
-      "Découvrir sur l'accueil s'appuie sur des artistes proches de ce que vous écoutez vraiment, recherchés auprès de MusicBrainz, ListenBrainz et Deezer - cela leur transmet un ou deux noms d'artistes de votre bibliothèque. Désactivé, des albums au hasard sont proposés ; ouvrir la page d'un artiste consulte toujours cet artiste, dans un cas comme dans l'autre.",
+      "Découvrir sur l'accueil s'appuie sur des artistes proches de ce que vous écoutez vraiment, recherchés auprès de MusicBrainz, ListenBrainz et Deezer - cela leur transmet un ou deux noms d'artistes de votre bibliothèque. Désactivé, des albums au hasard sont proposés ; ouvrir la page d'un artiste consulte toujours cet artiste, dans un cas comme dans l'autre. Avec plusieurs serveurs multimédias, la radio du titre, la radio de l’artiste et la lecture automatique recherchent aussi des artistes proches auprès de MusicBrainz et ListenBrainz.",
     fanartEnabled: 'Visuels d’artiste de Fanart.tv',
     fanartEnabledHint:
       "Affiche les fonds et logos d'artiste de Fanart.tv sur les pages d'artiste et dans « Lecture en cours ». Beacon s'identifie avec sa propre clé de projet, donc cela fonctionne sans rien configurer ; une clé personnelle garde les requêtes sur votre propre limite.",

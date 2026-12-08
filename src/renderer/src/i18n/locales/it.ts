@@ -984,6 +984,13 @@ export default {
       'Beacon conserva questo accesso sul proprio server, dove chi gestisce questo Beacon potrebbe leggerlo. Se non sei tu, usa un account dedicato.',
     linkRename: 'Rinomina',
     linkName: 'Nome',
+    linkSignInFirstTitle: 'Accedi a {name}',
+    linkOffered: 'Aggiunto sul tuo server Beacon. Accedi per usarlo anche qui.',
+    linkDoubledTitle: 'Mostrare due volte?',
+    linkDoubled:
+      '{known} dei {total} album su {name} sono già nella tua libreria. Puoi lasciare il server disattivato e attivarlo quando vuoi nel selettore delle librerie.',
+    linkDoubledShow: 'Mostra comunque',
+    linkDoubledHide: 'Lascia disattivato',
     linkRemove: 'Rimuovi server',
     linkRemoveConfirm:
       'Rimuovere "{name}" da Beacon? Sul server non cambia nulla e puoi aggiungerlo di nuovo in qualsiasi momento.',
@@ -1167,6 +1174,7 @@ export default {
     serverLinkSharedSettings: 'Impostazioni',
     serverLinkSharedThemes: 'I tuoi temi',
     serverLinkSharedLyrics: 'Sincronia dei testi',
+    serverLinkSharedServers: 'Server aggiunti',
     serverLinkSharedSpeakers: 'Altoparlanti in uso',
     serverLinkFailed: 'Non è stato possibile modificare il collegamento',
     deviceKeysTitle: 'App e dispositivi',
@@ -1229,6 +1237,9 @@ export default {
     profilesTitle: 'I tuoi profili',
     tabSystem: 'Sistema',
     logLevel: 'Livello di log',
+    reportHint:
+      'Per segnalare un problema: la versione e quali tipi di server multimediali usi. Nessun indirizzo e nessun nome.',
+    reportCopy: 'Copia',
     logLevelHint:
       'Quanto dettaglio scrive il backend Connect nel proprio log: influisce anche su ciò che compare nei log di Docker/container. Ha effetto immediato, nessun riavvio necessario.',
     logLevelTrace: 'Trace',
@@ -1240,7 +1251,7 @@ export default {
     logLevelChangeFailed: 'Impossibile aggiornare il livello di log.',
     recommendations: 'Consigli personalizzati',
     recommendationsHint:
-      'Scopri nella Home usa artisti simili a ciò che ascolti davvero, cercati su MusicBrainz, ListenBrainz e Deezer - questo condivide con loro uno o due nomi di artisti della tua libreria. Disattivato mostra album casuali; aprire la pagina di un artista continua comunque a cercare quel singolo artista.',
+      'Scopri nella Home usa artisti simili a ciò che ascolti davvero, cercati su MusicBrainz, ListenBrainz e Deezer - questo condivide con loro uno o due nomi di artisti della tua libreria. Disattivato mostra album casuali; aprire la pagina di un artista continua comunque a cercare quel singolo artista. Con più server multimediali, anche la radio del brano, la radio dell’artista e la riproduzione automatica cercano artisti simili su MusicBrainz e ListenBrainz.',
     fanartEnabled: 'Immagini artista da Fanart.tv',
     fanartEnabledHint:
       'Mostra sfondi e loghi artista di Fanart.tv nelle pagine artista e in «In riproduzione». Beacon si identifica con la propria chiave di progetto, quindi funziona senza configurare nulla; una chiave personale tiene le richieste sul tuo limite.',

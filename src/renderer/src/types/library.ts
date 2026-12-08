@@ -118,6 +118,11 @@ export interface Artist {
    * sorts as "bête blooms"), and it is what the artist list is ordered by.
    * Absent on servers and bridges that send none. */
   sortName?: string | null
+  /** Where the server knows it. */
+  musicBrainzId?: string
+  /** The same artist's ids on further media servers - see
+   * services/library/mergeArtists.ts. */
+  elsewhere?: string[]
 }
 
 export interface Genre {

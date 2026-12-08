@@ -153,7 +153,7 @@ describe('server-picked mixes', () => {
       await playback.startArtistRadio(makeArtist('artist-7'))
 
       // Same endpoint as Song Radio, seeded with the artist's own id.
-      expect(getSimilarSongs2).toHaveBeenCalledWith('artist-7')
+      expect(getSimilarSongs2).toHaveBeenCalledWith('artist-7', 100)
       expect(playback.queue.map((s) => s.id)).toEqual(['x', 'y'])
       expect(playback.currentIndex).toBe(0)
     })

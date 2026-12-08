@@ -30,6 +30,7 @@ from core import (
     audiomuse,
     device_keys,
     external_source,
+    linked_servers,
     lyrics_offsets,
     mdns,
     media_login,
@@ -47,6 +48,8 @@ from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
 from core.session import SessionState, require_authenticated_session
 from core.trusted_proxies import client_ip
 from lyrics.shared import CONNECT_VERSION
+from media.base import UnknownServer
+from media.linked_bridge import LinkedServerFailed
 from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login_error
 from routes import device_link_schema as schema
 from routes import player_desktop, player_server
@@ -639,7 +642,12 @@ async def post_player_command(
         library = None
         if cmd.type in LIBRARY_COMMANDS:
             library = await _library_client(owner, x_beacon_device_key)
-        await player_server.command(owner, cmd, library)
+        try:
+            await player_server.command(owner, cmd, library)
+        except UnknownServer as e:
+            raise HTTPException(status_code=404, detail="No such media server") from e
+        except LinkedServerFailed as e:
+            raise HTTPException(status_code=502, detail="The media server did not answer") from e
     return {"status": "ok"}
 
 
@@ -720,9 +728,12 @@ async def _library_client(owner: KeyOwner, presented: str):
     made_for = {**login, "internal_url": internal_url}
     cached = _library_clients.get(owner.key_id)
     if cached is not None and cached[0] == made_for:
-        return cached[1]
-    client = media_login.client_for(login, internal_url)
-    _library_clients[owner.key_id] = (made_for, client)
+        client = cached[1]
+    else:
+        client = media_login.client_for(login, internal_url)
+        _library_clients[owner.key_id] = (made_for, client)
+    # Each time as well: servers come and go while an app keeps its key.
+    await asyncio.to_thread(linked_servers.attach, client, owner.account)
     return client
 
 
@@ -741,9 +752,12 @@ async def _library_images(
 
 
 async def _asked(lookup):
-    """A refused login is the key's to fix; anything else is the server's."""
+    """A refused login is the key's to fix, unless it is a linked server's;
+    anything else is the server's."""
     try:
         return await lookup
+    except UnknownServer as e:
+        raise HTTPException(status_code=404, detail="No such media server") from e
     except Exception as e:
         if classify_login_error(e) in (REASON_REJECTED, REASON_FORBIDDEN):
             raise HTTPException(status_code=409, detail="media_login_rejected") from e
@@ -1062,6 +1076,13 @@ async def patch_external_sources(request: Request, owner: KeyOwner = _syncing) -
     patch = await _parsed(request, SourcesPatch, _MAX_SOURCES_BODY)
     await asyncio.to_thread(external_source.merge_from_desktop, patch.sources, patch.removed)
     return await asyncio.to_thread(_sources_for, owner)
+
+
+@router.get("/linked-servers")
+def get_linked_servers(owner: KeyOwner = _syncing) -> dict:
+    """Which media servers the account has linked here, without what signs
+    in to them: the desktop asks for that itself."""
+    return {"servers": linked_servers.shared_list(owner.account)}
 
 
 @router.get("/lyrics-offsets")

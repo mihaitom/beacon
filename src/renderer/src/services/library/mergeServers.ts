@@ -36,6 +36,39 @@ export function interleave<T>(lists: readonly (readonly T[])[]): T[] {
   return merged
 }
 
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/** Several servers' items, each server's in its own order by name, as one
+ * list by name. A server's order is kept rather than sorted over: it knows
+ * best where an accented or numbered name goes. */
+export function mergeByName<T extends { id: string; name: string; sortName?: string | null }>(
+  items: readonly T[],
+): T[] {
+  const parts = new Map<string, { item: T; name: string }[]>()
+  for (const item of items) {
+    const raw = toRaw(item)
+    const server = serverOf(raw.id)
+    const entry = { item, name: raw.sortName || raw.name }
+    const part = parts.get(server)
+    if (part) part.push(entry)
+    else parts.set(server, [entry])
+  }
+  if (parts.size < 2) return items as T[]
+  const queues = [...parts.values()].map((entries) => ({ entries, at: 0 }))
+  const merged: T[] = []
+  while (merged.length < items.length) {
+    let first: (typeof queues)[number] | null = null
+    for (const queue of queues) {
+      const head = queue.entries[queue.at]
+      if (!head) continue
+      const best = first?.entries[first.at]
+      if (!best || collator.compare(head.name, best.name) < 0) first = queue
+    }
+    merged.push(first!.entries[first!.at++]!.item)
+  }
+  return merged
+}
+
 function shuffled<T>(items: T[]): T[] {
   for (let i = items.length - 1; i > 0; i--) {
     const other = Math.floor(Math.random() * (i + 1))

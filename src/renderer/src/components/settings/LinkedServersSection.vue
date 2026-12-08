@@ -20,7 +20,7 @@
           {{ $t('settings.linkAdd') }}
         </v-btn>
       </div>
-      <ul v-if="store.servers.length" class="linked-servers__list">
+      <ul v-if="store.servers.length || offered.length" class="linked-servers__list">
         <li v-for="server in store.servers" :key="server.key" class="linked-servers__row">
           <span class="linked-servers__icon">
             <component :is="iconOf(server)" />
@@ -82,10 +82,54 @@
             </v-list>
           </v-menu>
         </li>
+        <li v-for="server in offered" :key="server.key" class="linked-servers__row">
+          <span class="linked-servers__icon linked-servers__icon--offered">
+            <component :is="iconOf(server)" />
+          </span>
+          <div class="linked-servers__text">
+            <span class="linked-servers__name">{{ server.name }}</span>
+            <span class="setting__hint setting__hint--inline">
+              {{ $t('settings.linkOffered') }}
+            </span>
+          </div>
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            size="small"
+            class="linked-servers__sign-in"
+            @click="signIn(server)"
+          >
+            {{ $t('auth.login') }}
+          </v-btn>
+        </li>
       </ul>
     </div>
 
-    <link-server-dialog ref="linkDialog" />
+    <link-server-dialog ref="linkDialog" @linked="lookForDuplicates" />
+
+    <v-dialog :model-value="!!doubled" max-width="440" @update:model-value="doubled = null">
+      <v-card v-if="doubled">
+        <v-card-title>{{ $t('settings.linkDoubledTitle') }}</v-card-title>
+        <v-card-text>
+          {{
+            $t('settings.linkDoubled', {
+              known: $n(doubled.known),
+              total: $n(doubled.total),
+              name: store.nameOf(doubled.server),
+            })
+          }}
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="doubled = null">
+            {{ $t('settings.linkDoubledShow') }}
+          </v-btn>
+          <v-btn color="primary" variant="flat" rounded="pill" @click="leaveOut">
+            {{ $t('settings.linkDoubledHide') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-dialog :model-value="!!renaming" max-width="400" @update:model-value="renaming = null">
       <v-card>
@@ -142,8 +186,14 @@ import LinkServerDialog from './LinkServerDialog.vue'
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
-import { linkErrorMessage, type LinkedServer } from '@/services/connect/linkedServers'
+import {
+  linkErrorMessage,
+  type LinkedServer,
+  type OfferedServer,
+} from '@/services/connect/linkedServers'
+import { mostlyKnown, type Overlap } from '@/services/library/duplicates'
 import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 
 /** The media servers whose libraries join the main one's. */
@@ -156,6 +206,8 @@ export default {
       newName: '',
       removing: null as LinkedServer | null,
       reloading: '',
+      /** A server just added whose albums are mostly there already. */
+      doubled: null as (Overlap & { server: string }) | null,
       busy: false,
     }
   },
@@ -163,18 +215,37 @@ export default {
     store() {
       return useLinkedServersStore()
     },
+    offered(): OfferedServer[] {
+      return this.store.allowed && this.store.accountConfirmed ? this.store.offered : []
+    },
   },
   created() {
     // connect notices along the way which of them do not answer.
     void this.store.load()
   },
   methods: {
-    iconOf(server: LinkedServer): Component {
+    iconOf(server: LinkedServer | OfferedServer): Component {
       if (server.server_type === 'jellyfin') return JellyfinIcon
       return server.server_type === 'plex' ? PlexIcon : NavidromeIcon
     },
-    signIn(server: LinkedServer | null): void {
+    signIn(server: LinkedServer | OfferedServer | null): void {
       ;(this.$refs.linkDialog as InstanceType<typeof LinkServerDialog>).open(server)
+    },
+    async lookForDuplicates(server: string): Promise<void> {
+      const shown = () =>
+        useLibraryFoldersStore().sources.some((source) => source.server === server)
+      if (!shown()) return
+      try {
+        const overlap = await useLibraryStore().overlapWith(server)
+        // Reading its albums can take a while, and it may be gone by then.
+        if (mostlyKnown(overlap) && shown()) this.doubled = { ...overlap, server }
+      } catch (error) {
+        console.error('[settings] Comparing the albums of a new server failed:', error)
+      }
+    },
+    leaveOut(): void {
+      if (this.doubled) useLibraryFoldersStore().leaveOut(this.doubled.server)
+      this.doubled = null
     },
     askName(server: LinkedServer): void {
       this.newName = server.name
@@ -262,6 +333,10 @@ export default {
   border-radius: 50%;
   font-size: 22px;
   background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.linked-servers__icon--offered {
+  opacity: 0.6;
 }
 
 .linked-servers__text {

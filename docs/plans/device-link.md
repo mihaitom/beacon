@@ -203,6 +203,9 @@ right it only reads. The scopes come with every `/info`, so a key made
 again is noticed on the next pass. A server older than this answers 404,
 and the pass goes on without the sources.
 
+Media servers linked to the account go to the desktop the same way, as a list
+without logins (`GET /device-link/linked-servers`), see `multi-server.md`.
+
 On the desktop each source carries `synced` (came from or went to the
 server; such a source is read-only there unless the key has `sources`,
 apart from its token) and `token_lent` (dropped on disconnecting or a

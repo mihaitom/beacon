@@ -297,7 +297,7 @@ describe('accountScopedStores — local reload on account change', () => {
     await nextTick()
     const linked = useLinkedServersStore()
     const attic = { key: 'k3f9', name: 'Attic', server_type: 'jellyfin' } as LinkedServer
-    linked.adopt({ allowed: true, account_confirmed: true, servers: [attic] })
+    linked.adopt({ allowed: true, account_confirmed: true, servers: [attic], offered: [] })
 
     signIn('bob')
     await nextTick()

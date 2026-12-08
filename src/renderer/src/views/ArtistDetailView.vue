@@ -12,7 +12,7 @@
         :image-url="artist.imageUrl"
         :logo-url="artistLogo"
         :starred="authStore.capabilities.favorites ? artist.starred : null"
-        :rating="linkedServers.capabilitiesOf(artist.id).personalRating ? artist.rating : null"
+        :rating="linkedServers.takesRating(artist) ? artist.rating : null"
         @toggle-star="toggleStar"
         @set-rating="setRating"
       >
@@ -294,8 +294,7 @@ export default {
     /** Rating only where the server has a 1-5 scale, as in the album list. */
     albumSortKeys(): AlbumSortKey[] {
       return ARTIST_ALBUM_SORT_KEYS.filter(
-        (key) =>
-          key !== 'rating' || this.linkedServers.capabilitiesOf(this.artist?.id).personalRating,
+        (key) => key !== 'rating' || (!!this.artist && this.linkedServers.takesRating(this.artist)),
       )
     },
     sortedAlbums(): Album[] {

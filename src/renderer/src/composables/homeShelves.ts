@@ -613,7 +613,7 @@ export const homeShelvesMixin = defineComponent({
     }> {
       // normalize(), not toLowerCase(): MusicBrainz spells "Ne‐Yo" with a
       // Unicode hyphen, which would otherwise pass an owned artist off as new.
-      const library = new Map(this.libraryStore.artists.map((a) => [normalize(a.name), a]))
+      const library = new Map(this.libraryStore.mergedArtists.map((a) => [normalize(a.name), a]))
       const ownedMatches: Artist[] = []
       const notOwned: SimilarArtist[] = []
       for (const artist of artists) {

@@ -66,7 +66,11 @@ export class LibraryNames {
       this.songs.add(credits, song.title, song)
       this.albums.add(credits, song.album, song)
     }
-    for (const artist of artists) this.artists.set(normalize(artist.name), artist)
+    for (const artist of artists) {
+      const name = normalize(artist.name)
+      // The main server's, which comes first.
+      if (!this.artists.has(name)) this.artists.set(name, artist)
+    }
   }
 
   song(artist: string, title: string): Song | undefined {

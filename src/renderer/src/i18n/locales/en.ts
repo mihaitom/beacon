@@ -974,6 +974,13 @@ export default {
       'Beacon keeps this login on its own server, where whoever runs this Beacon could read it. If that is not you, use an account that is only for this.',
     linkRename: 'Rename',
     linkName: 'Name',
+    linkSignInFirstTitle: 'Sign in to {name}',
+    linkOffered: 'Added on your Beacon server. Log in to use it here too.',
+    linkDoubledTitle: 'Show music twice?',
+    linkDoubled:
+      '{known} of the {total} albums on {name} are in your library already. You can leave the server switched off and turn it on in the library selector at any time.',
+    linkDoubledShow: 'Show anyway',
+    linkDoubledHide: 'Leave it off',
     linkRemove: 'Remove server',
     linkRemoveConfirm:
       'Remove "{name}" from Beacon? Nothing changes on the server itself, and you can add it again at any time.',
@@ -1154,6 +1161,7 @@ export default {
     serverLinkSharedSettings: 'Settings',
     serverLinkSharedThemes: 'Your themes',
     serverLinkSharedLyrics: 'Lyrics timing',
+    serverLinkSharedServers: 'Added media servers',
     serverLinkSharedSpeakers: 'Speakers in use',
     serverLinkFailed: 'The connection could not be changed',
     deviceKeysTitle: 'Apps and devices',
@@ -1216,6 +1224,9 @@ export default {
     profilesTitle: 'Your profiles',
     tabSystem: 'System',
     logLevel: 'Log level',
+    reportHint:
+      'For a bug report: the version, and what kind of media servers you use. No addresses and no names.',
+    reportCopy: 'Copy',
     logLevelHint:
       'How much detail the Connect backend writes to its own log - also affects what shows up in Docker/container logs. Takes effect immediately, no restart needed.',
     logLevelTrace: 'Trace',
@@ -1227,7 +1238,7 @@ export default {
     logLevelChangeFailed: "Couldn't update the log level.",
     recommendations: 'Personalized recommendations',
     recommendationsHint:
-      "Discover on Home uses artists similar to what you actually listen to, looked up at MusicBrainz, ListenBrainz and Deezer - this shares a library artist name or two with them. Off falls back to random albums; opening an artist's own page still looks up that one artist either way.",
+      "Discover on Home uses artists similar to what you actually listen to, looked up at MusicBrainz, ListenBrainz and Deezer - this shares a library artist name or two with them. Off falls back to random albums; opening an artist's own page still looks up that one artist either way. With several media servers, Song Radio, Artist Radio and Autoplay look up similar artists at MusicBrainz and ListenBrainz too.",
     fanartEnabled: 'Artist artwork from Fanart.tv',
     fanartEnabledHint:
       "Shows Fanart.tv's artist backgrounds and logos on artist pages and in Now Playing. Beacon identifies itself with its own project key, so this works with no setup; a personal key keeps the requests on your own limit.",

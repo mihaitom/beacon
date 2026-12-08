@@ -127,6 +127,7 @@ export interface RawArtist {
   artistImageUrl?: string
   starred?: string
   userRating?: number
+  musicBrainzId?: string
   album?: RawAlbum[]
 }
 

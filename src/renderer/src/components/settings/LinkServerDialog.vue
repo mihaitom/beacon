@@ -4,7 +4,9 @@
       <v-card-title class="link-server__title">
         <span>{{
           replaces
-            ? $t('settings.linkSignInTitle', { name: replaces.name })
+            ? $t(again ? 'settings.linkSignInTitle' : 'settings.linkSignInFirstTitle', {
+                name: replaces.name,
+              })
             : $t('settings.linkAddTitle')
         }}</span>
         <v-btn
@@ -187,6 +189,7 @@ import {
   startLinkedQuickConnect,
   type LinkedServer,
   type LinkRequest,
+  type OfferedServer,
 } from '@/services/connect/linkedServers'
 import {
   accessToSend,
@@ -211,10 +214,16 @@ const POLL_MS = 2000
 export default {
   name: 'LinkServerDialog',
   components: { AccessFields, CertificateFields, SegmentedControl },
+  emits: {
+    /** With the key of a server that was not linked before. */
+    linked: (key: string) => !!key,
+  },
   data() {
     return {
       visible: false,
-      replaces: null as LinkedServer | null,
+      replaces: null as LinkedServer | OfferedServer | null,
+      /** Signing in to one that is linked already, not to an offered one. */
+      again: false,
       serverType: 'subsonic' as ServerType,
       url: '',
       username: '',
@@ -278,9 +287,10 @@ export default {
     this.stopWaiting()
   },
   methods: {
-    open(replaces: LinkedServer | null = null): void {
+    open(replaces: LinkedServer | OfferedServer | null = null): void {
       this.stopWaiting()
       this.replaces = replaces
+      this.again = useLinkedServersStore().byKey.has(replaces?.key ?? '')
       this.serverType = replaces?.server_type ?? 'subsonic'
       this.url = replaces?.url ?? ''
       this.username = replaces?.username ?? ''
@@ -353,11 +363,12 @@ export default {
       }
     },
     async link(request: LinkRequest): Promise<void> {
-      await useLinkedServersStore().link({
+      const added = await useLinkedServersStore().link({
         ...request,
         ...(this.replaces ? { replaces: this.replaces.key } : {}),
       })
       this.visible = false
+      if (added) this.$emit('linked', added)
     },
     /** Asks `approved` until it has an answer, or nobody waits for it. */
     waitFor(approved: () => Promise<boolean>): void {

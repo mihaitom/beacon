@@ -984,6 +984,13 @@ export default {
       'Beacon bewahrt diese Anmeldung auf seinem eigenen Server auf, wo der Betreiber dieses Beacon sie lesen könnte. Bist das nicht du, nimm ein Konto nur dafür.',
     linkRename: 'Umbenennen',
     linkName: 'Name',
+    linkSignInFirstTitle: 'Bei {name} anmelden',
+    linkOffered: 'Auf deinem Beacon-Server hinzugefügt. Melde dich an, um ihn auch hier zu nutzen.',
+    linkDoubledTitle: 'Musik doppelt anzeigen?',
+    linkDoubled:
+      '{known} der {total} Alben auf {name} sind schon in deiner Bibliothek. Du kannst den Server ausgeschaltet lassen und ihn jederzeit in der Bibliotheksauswahl einschalten.',
+    linkDoubledShow: 'Trotzdem anzeigen',
+    linkDoubledHide: 'Ausgeschaltet lassen',
     linkRemove: 'Server entfernen',
     linkRemoveConfirm:
       '"{name}" aus Beacon entfernen? Auf dem Server selbst ändert sich nichts, und du kannst ihn jederzeit wieder hinzufügen.',
@@ -1169,6 +1176,7 @@ export default {
     serverLinkSharedSettings: 'Einstellungen',
     serverLinkSharedThemes: 'Eigene Themes',
     serverLinkSharedLyrics: 'Lyrics-Timing',
+    serverLinkSharedServers: 'Weitere Medienserver',
     serverLinkSharedSpeakers: 'Belegte Lautsprecher',
     serverLinkFailed: 'Die Verbindung konnte nicht geändert werden',
     deviceKeysTitle: 'Apps und Geräte',
@@ -1231,6 +1239,9 @@ export default {
     profilesTitle: 'Deine Profile',
     tabSystem: 'System',
     logLevel: 'Log-Level',
+    reportHint:
+      'Für einen Fehlerbericht: die Version und welche Arten von Medienservern du nutzt. Keine Adressen, keine Namen.',
+    reportCopy: 'Kopieren',
     logLevelHint:
       'Wie detailliert das Connect-Backend protokolliert - wirkt sich auch auf die Docker-/Container-Logs aus. Tritt sofort in Kraft, kein Neustart nötig.',
     logLevelTrace: 'Trace',
@@ -1242,7 +1253,7 @@ export default {
     logLevelChangeFailed: 'Log-Level konnte nicht aktualisiert werden.',
     recommendations: 'Personalisierte Empfehlungen',
     recommendationsHint:
-      'Entdecken auf der Startseite nutzt Künstler, die dem ähneln, was du tatsächlich hörst, nachgeschlagen bei MusicBrainz, ListenBrainz und Deezer - dabei werden ein bis zwei Künstlernamen aus deiner Bibliothek an diese Dienste übermittelt. Aus zeigt stattdessen zufällige Alben; die Seite eines Künstlers schlägt diesen einen Künstler weiterhin nach, so oder so.',
+      'Entdecken auf der Startseite nutzt Künstler, die dem ähneln, was du tatsächlich hörst, nachgeschlagen bei MusicBrainz, ListenBrainz und Deezer - dabei werden ein bis zwei Künstlernamen aus deiner Bibliothek an diese Dienste übermittelt. Aus zeigt stattdessen zufällige Alben; die Seite eines Künstlers schlägt diesen einen Künstler weiterhin nach, so oder so. Mit mehreren Medienservern schlagen auch Song-Radio, Künstler-Radio und Autoplay ähnliche Künstler bei MusicBrainz und ListenBrainz nach.',
     fanartEnabled: 'Künstlerbilder von Fanart.tv',
     fanartEnabledHint:
       'Zeigt Künstlerhintergründe und -logos von Fanart.tv auf Künstlerseiten und in „Läuft gerade“. Beacon weist sich mit seinem eigenen Projekt-Schlüssel aus, es funktioniert also ohne Einrichtung; ein persönlicher Schlüssel hält die Anfragen auf deinem eigenen Limit.',

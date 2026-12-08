@@ -11,11 +11,12 @@ import { usePlaybackStore } from '../playback'
 import { queueHasSongsFromElsewhere } from '@/services/playback/serverQueueSync'
 import {
   getLinkedServers,
+  postLinkedServer,
   type LinkedServer,
   type LinkedServersAnswer,
 } from '@/services/connect/linkedServers'
 import type { SubsonicClient } from '@/services/subsonic/client'
-import type { Album, Playlist } from '@/types/library'
+import type { Album, Artist, Playlist } from '@/types/library'
 import { makeSong } from './fixtures'
 
 const cache = vi.hoisted(
@@ -36,6 +37,7 @@ vi.mock('@/services/library/libraryCacheStore', () => ({
 vi.mock('@/services/connect/linkedServers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/connect/linkedServers')>()),
   getLinkedServers: vi.fn(),
+  postLinkedServer: vi.fn(),
 }))
 
 const album = (id: string) => ({ id, name: id, artist: 'A', artistId: 'ar' }) as Album
@@ -63,7 +65,7 @@ function server(overrides: Partial<LinkedServer> = {}): LinkedServer {
 }
 
 function adopt(...servers: LinkedServer[]): void {
-  useLinkedServersStore().adopt({ allowed: true, account_confirmed: true, servers })
+  useLinkedServersStore().adopt({ allowed: true, account_confirmed: true, servers, offered: [] })
 }
 
 /** What each server answers, by its key. */
@@ -214,7 +216,7 @@ it('ignores a list that arrives after another account has signed in', async () =
   vi.mocked(getLinkedServers).mockReturnValue(new Promise((resolve) => (answer = resolve)))
   const loading = useLinkedServersStore().load()
   useAuthStore().username = 'bob'
-  answer({ allowed: true, account_confirmed: true, servers: [server()] })
+  answer({ allowed: true, account_confirmed: true, servers: [server()], offered: [] })
   await loading
   expect(useLinkedServersStore().servers).toEqual([])
 })
@@ -245,5 +247,179 @@ describe('playlists and the queue', () => {
     expect(queueHasSongsFromElsewhere()).toBe(true)
     playback.queue = [makeSong('1'), makeSong('ext:abc')]
     expect(queueHasSongsFromElsewhere()).toBe(true)
+  })
+})
+
+describe('an artist on both servers', () => {
+  const artist = (id: string, name: string, more: Partial<Artist> = {}): Artist => ({
+    id,
+    name,
+    albumCount: 1,
+    coverArtId: null,
+    imageUrl: null,
+    starred: false,
+    rating: 0,
+    albums: [],
+    ...more,
+  })
+  const detail = (id: string) =>
+    artist(id, 'Low', { albums: [album(id.replace(/ar$/, 'al'))] }) as Artist
+
+  function setUp(overrides: Record<string, unknown> = {}, linked = server()) {
+    adopt(linked)
+    const client = {
+      getArtist: vi.fn(async (id: string) => detail(id)),
+      getStarred2: vi.fn().mockResolvedValue({ artists: [], albums: [], songs: [] }),
+      star: vi.fn().mockResolvedValue(undefined),
+      unstar: vi.fn().mockResolvedValue(undefined),
+      setRating: vi.fn().mockResolvedValue(undefined),
+      ...overrides,
+    }
+    answers({ '': client, [KEY]: client })
+    const library = useLibraryStore()
+    vi.spyOn(library, 'fetchArtists').mockResolvedValue()
+    library.artists = [artist('ar', 'Low'), artist('z', 'Zoo'), artist(own('ar'), 'Low')]
+    library.artists.push(artist(own('c'), 'Can'))
+    return { library, client }
+  }
+
+  it('is listed once, among the others by name', () => {
+    const { library } = setUp()
+    expect(ids(library.visibleArtists)).toEqual([own('c'), 'ar', 'z'])
+  })
+
+  it('has the albums of both, whichever of the two was opened', async () => {
+    const { library } = setUp()
+    const page = await library.fetchArtist(own('ar'))
+    expect(page.id).toBe(own('ar'))
+    expect(ids(page.albums)).toEqual([own('al'), 'al'])
+  })
+
+  it('shows what is known of a server that does not answer', async () => {
+    const getArtist = vi.fn(async (id: string) => {
+      if (id !== 'ar') throw new Error('gone')
+      return detail(id)
+    })
+    const { library } = setUp({ getArtist })
+    library.albums = [{ ...album(own('al')), artistId: own('ar') }]
+    expect(ids((await library.fetchArtist('ar')).albums)).toEqual(['al', own('al')])
+  })
+
+  it('stays out of it where the server is switched off', async () => {
+    const { library, client } = setUp()
+    useLibraryFoldersStore().leaveOut(KEY)
+    expect(ids((await library.fetchArtist('ar')).albums)).toEqual(['al'])
+    expect(client.getArtist).not.toHaveBeenCalledWith(own('ar'))
+  })
+
+  it('has the songs of both, but not those of a namesake', async () => {
+    const { library } = setUp()
+    library.allSongs = [
+      makeSong('1', { artist: 'Low' }),
+      makeSong(own('1'), { artist: 'Low' }),
+      makeSong(own('2'), { artist: 'Can' }),
+    ]
+    vi.spyOn(library, 'fetchAllSongs').mockResolvedValue()
+    const low = artist('ar', 'Low')
+    expect(ids(await library.fetchAllSongsForArtist(low))).toEqual(['1', own('1')])
+
+    library.artists = [
+      artist('ar', 'Low', { musicBrainzId: 'a' }),
+      artist(own('ar'), 'Low', { musicBrainzId: 'b' }),
+    ]
+    expect(ids(await library.fetchAllSongsForArtist(low))).toEqual(['1'])
+  })
+
+  it('is a favourite on both', async () => {
+    const { library, client } = setUp()
+    await library.toggleFavorite('artist', library.visibleArtists[1]!)
+    expect(client.star.mock.calls).toEqual([[{ artistId: 'ar' }], [{ artistId: own('ar') }]])
+    expect(library.artists.filter(({ starred }) => starred).map(({ id }) => id)).toEqual([
+      'ar',
+      own('ar'),
+    ])
+    await library.toggleFavorite('artist', library.visibleArtists[1]!)
+    expect(client.unstar).toHaveBeenCalledTimes(2)
+    expect(library.visibleArtists[1]!.starred).toBe(false)
+  })
+
+  it('is only marked where it worked, and fails when it did nowhere', async () => {
+    const star = vi.fn(async ({ artistId }: { artistId: string }) => {
+      if (artistId !== 'ar') throw new Error('gone')
+    })
+    const { library } = setUp({ star })
+    await library.toggleFavorite('artist', library.visibleArtists[1]!)
+    expect(library.artists.map(({ starred }) => starred)).toEqual([true, false, false, false])
+
+    star.mockRejectedValue(new Error('gone'))
+    library.artists[0]!.starred = false
+    await expect(library.toggleFavorite('artist', library.visibleArtists[1]!)).rejects.toThrow(
+      'gone',
+    )
+  })
+
+  it('is rated only where there are stars', async () => {
+    const { library, client } = setUp()
+    await library.rate(library.visibleArtists[1]!, 4)
+    expect(client.setRating.mock.calls).toEqual([['ar', 4]])
+
+    const navidromes = setUp({}, server({ server_type: 'subsonic' }))
+    await navidromes.library.rate(navidromes.library.visibleArtists[1]!, 4)
+    expect(navidromes.client.setRating.mock.calls).toEqual([
+      ['ar', 4],
+      [own('ar'), 4],
+    ])
+  })
+
+  it('is one favourite too', () => {
+    const { library } = setUp()
+    library.starred.artists = [artist('ar', 'Low'), artist(own('ar'), 'Low')]
+    expect(ids(library.starredArtists)).toEqual(['ar'])
+  })
+})
+
+describe('adding a server', () => {
+  const answer = (servers: LinkedServer[]) => ({
+    allowed: true,
+    account_confirmed: true,
+    servers,
+    offered: [],
+    key: KEY,
+  })
+  const request = { server_type: 'jellyfin' as const, url: 'https://attic.example' }
+
+  it('tells a new one, or one offered by the paired server, from a new login', async () => {
+    answers({})
+    vi.mocked(postLinkedServer).mockImplementation(async () => answer([server()]))
+    const store = useLinkedServersStore()
+    expect(await store.link({ ...request, replaces: KEY })).toBe(KEY)
+    expect(await store.link({ ...request, replaces: KEY })).toBeNull()
+  })
+
+  it('can leave it out of what is shown, and only it', () => {
+    adopt(server())
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Music' },
+      { id: '2', name: 'Kids' },
+    ])
+    folders.leaveOut(KEY)
+    expect(folders.active).toEqual(['1', '2'])
+    folders.select(['2', own('*')])
+    folders.leaveOut(KEY)
+    expect(folders.active).toEqual(['2'])
+  })
+
+  it('counts the albums that are there already, once both lists are in', async () => {
+    adopt(server())
+    answers({
+      '': { getAlbumList2: vi.fn().mockResolvedValue([{ ...album('1'), name: 'One' }]) },
+      [KEY]: {
+        getAlbumList2: vi
+          .fn()
+          .mockResolvedValue([{ ...album(own('7')), name: 'One' }, album(own('8'))]),
+      },
+    })
+    expect(await useLibraryStore().overlapWith(KEY)).toEqual({ known: 1, total: 2 })
   })
 })

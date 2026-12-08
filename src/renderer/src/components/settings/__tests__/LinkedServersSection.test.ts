@@ -1,12 +1,14 @@
 // The list of linked media servers in Settings.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import LinkedServersSection from '../LinkedServersSection.vue'
+import { useLibraryStore } from '@/stores/library'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 
@@ -35,7 +37,9 @@ function mountSection(state: { allowed?: boolean; confirmed?: boolean; servers?:
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit } },
-      stubs: { LinkServerDialog: { template: '<i />', methods: { open } } },
+      stubs: {
+        LinkServerDialog: { name: 'LinkServerDialog', template: '<i />', methods: { open } },
+      },
     },
   })
   return { wrapper, store, emit, open }
@@ -83,5 +87,31 @@ describe('LinkedServersSection', () => {
     await vm.remove()
     expect(unlink).toHaveBeenCalledWith('k3f9')
     expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
+  })
+
+  it('lists what the paired server has, to sign in to', async () => {
+    const { wrapper, store, open } = mountSection({})
+    store.offered = [ATTIC]
+    await flushPromises()
+    expect(wrapper.text()).toContain('Attic')
+    await wrapper.get('li button').trigger('click')
+    expect(open).toHaveBeenCalledWith(ATTIC)
+  })
+
+  it.each([
+    [9, true],
+    [2, false],
+  ])('with %i of 10 albums there already, asks: %s', async (known, asks) => {
+    const { wrapper } = mountSection({ servers: [ATTIC] })
+    vi.spyOn(useLibraryStore(), 'overlapWith').mockResolvedValue({ known, total: 10 })
+    const leaveOut = vi.spyOn(useLibraryFoldersStore(), 'leaveOut').mockReturnValue()
+    wrapper.getComponent({ name: 'LinkServerDialog' }).vm.$emit('linked', 'k3f9')
+    await flushPromises()
+    const label = i18n.global.t('settings.linkDoubledHide')
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === label)
+    expect(!!button).toBe(asks)
+    button?.click()
+    expect(leaveOut.mock.calls).toEqual(asks ? [['k3f9']] : [])
+    wrapper.unmount()
   })
 })
