@@ -49,6 +49,7 @@ class World:
         self.proxy_user = "alice"
         self.same_host_login = False
         self.open_to_all = False
+        self.web_login_status = 200
         self.answers_about_itself = False
         self.answers: dict[str, httpx.Response] = {}
 
@@ -93,6 +94,13 @@ class World:
         path = request.url.path
         if path in self.answers:
             return self.answers[path]
+        if path == "/auth/login":
+            if request.method == "GET" or self.web_login_status != 200:
+                return httpx.Response(405 if request.method == "GET" else self.web_login_status)
+            sent = json.loads(request.content)
+            if self.users.get(sent["username"]) != sent["password"]:
+                return httpx.Response(401)
+            return httpx.Response(200, json={"token": "jwt"})
         if path.startswith("/rest/"):
             return self._subsonic(path, request.url.params)
         if path == "/Users/AuthenticateByName" and request.method == "GET":
@@ -638,7 +646,19 @@ def test_a_stored_access_is_not_sent_without_https_either(signing_in, client, wo
     assert not any("authorization" in q.headers or "cookie" in q.headers for q in world.requests)
 
 
-def test_a_password_nobody_checks_has_to_be_confirmed(signing_in, client, world):
+def test_navidromes_web_login_checks_the_password_instead(signing_in, client, world):
+    world.trusts_proxy = True
+    assert _config(client, "secret", access=BASIC).status_code == 200
+    assert _by_password() is not None
+
+
+def test_without_an_answer_from_it_the_password_is_confirmed(signing_in, client, world):
+    world.trusts_proxy = True
+    world.web_login_status = 429
+    assert _config(client, "secret", access=BASIC).json()["reason"] == "confirm_password"
+
+
+def test_a_password_nobody_knows_has_to_be_confirmed(signing_in, client, world):
     world.trusts_proxy = True
     r = _config(client, "typo", access=BASIC)
     assert r.json()["reason"] == "confirm_password"

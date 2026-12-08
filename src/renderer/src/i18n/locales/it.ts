@@ -117,7 +117,7 @@ export default {
       access_needs_https:
         'Le credenziali per una pagina di accesso funzionano solo con un indirizzo https://.',
       confirm_password:
-        "Questo server lascia l'accesso alla pagina di accesso e non controlla la tua password. Inseriscila una seconda volta, perché protegge le credenziali salvate.",
+        "Beacon non ha potuto verificare la tua password di Navidrome, perché qui l'accesso è gestito dalla pagina di accesso. Inseriscila di nuovo per escludere errori di battitura. Ti servirà anche per accedere dagli altri dispositivi.",
       other_account:
         'Le credenziali per la pagina di accesso appartengono a un utente diverso da quello inserito qui.',
       unknown: "L'accesso non è riuscito per un motivo sconosciuto.",

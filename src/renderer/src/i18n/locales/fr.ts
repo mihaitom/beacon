@@ -119,7 +119,7 @@ export default {
       access_needs_https:
         "Un accès pour une page de connexion ne fonctionne qu'avec une adresse https://.",
       confirm_password:
-        "Ce serveur laisse la connexion à la page de connexion et ne vérifie pas ton mot de passe. Saisis-le une seconde fois, car il protège l'accès enregistré.",
+        "Beacon n'a pas pu vérifier ton mot de passe Navidrome, car la connexion est ici confiée à la page de connexion. Saisis-le encore une fois pour écarter une faute de frappe. Il te servira aussi à te connecter sur tes autres appareils.",
       other_account:
         "L'accès pour la page de connexion appartient à un autre utilisateur que celui saisi ici.",
       unknown: 'La connexion a échoué pour une raison inconnue.',

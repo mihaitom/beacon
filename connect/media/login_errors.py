@@ -104,7 +104,7 @@ _MESSAGES = {
     REASON_ACCESS_REJECTED: "The login page in front of the media server refused the access",
     REASON_ACCESS_INVALID: "The access for the login page is not valid",
     REASON_ACCESS_NEEDS_HTTPS: "An access for a login page needs an https:// address",
-    REASON_CONFIRM_PASSWORD: "The media server does not check the password, confirm it",
+    REASON_CONFIRM_PASSWORD: "The password could not be checked, confirm it",
     REASON_OTHER_ACCOUNT: "The login page signs in a different user",
     REASON_UNKNOWN: "Sign-in failed",
 }

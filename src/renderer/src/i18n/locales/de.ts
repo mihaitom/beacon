@@ -115,7 +115,7 @@ export default {
         'Der Zugang für die Anmeldeseite ist unvollständig oder enthält einen Header, der nicht erlaubt ist.',
       access_needs_https: 'Ein Zugang für eine Anmeldeseite geht nur mit einer https://-Adresse.',
       confirm_password:
-        'Dieser Server überlässt die Anmeldung der Anmeldeseite und prüft dein Passwort nicht. Gib es ein zweites Mal ein, denn es schützt den gespeicherten Zugang.',
+        'Beacon konnte dein Navidrome-Passwort nicht prüfen, weil die Anmeldung hier über die Anmeldeseite läuft. Gib es zur Sicherheit noch einmal ein. Damit meldest du dich später auch auf anderen Geräten an.',
       other_account:
         'Der Zugang für die Anmeldeseite gehört zu einem anderen Benutzer als dem hier eingegebenen.',
       unknown: 'Die Anmeldung ist aus unbekanntem Grund fehlgeschlagen.',

@@ -120,7 +120,7 @@ export default {
       access_needs_https:
         'Un acceso para una página de acceso solo funciona con una dirección https://.',
       confirm_password:
-        'Este servidor deja el inicio de sesión a la página de acceso y no comprueba tu contraseña. Escríbela otra vez, porque protege el acceso guardado.',
+        'Beacon no pudo comprobar tu contraseña de Navidrome, porque aquí el inicio de sesión lo gestiona la página de acceso. Escríbela otra vez para descartar un error. También la usarás para iniciar sesión en tus otros dispositivos.',
       other_account:
         'El acceso para la página pertenece a un usuario distinto del introducido aquí.',
       unknown: 'No se pudo iniciar sesión por un motivo desconocido.',

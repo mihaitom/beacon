@@ -34,6 +34,7 @@ interface LoginVm {
   accessKind: AccessKind
   accessFields: AccessFields
   passwordRepeated: string | null
+  askingToConfirm: boolean
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
   checkingLock: boolean
@@ -193,8 +194,10 @@ describe('ServerLoginView access through a login page', () => {
     await fill(vm)
     auth.login = failing('confirm_password')
     await vm.submit()
+    expect(vm.askingToConfirm).toBe(true)
     vm.passwordRepeated = 'secrte'
     await vm.submit()
+    expect(vm.askingToConfirm).toBe(false)
     expect(auth.login).toHaveBeenCalledTimes(1)
 
     vm.passwordRepeated = 'secret'

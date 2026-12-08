@@ -225,6 +225,10 @@ with `connect/scripts/login_page_probe.py`:
 - **No button to remove an access.** It is only used where a login page answers or
   a device already signed in with it, and a new one replaces it.
 
+- **The password is rarely typed twice.** Navidrome's web login (`/auth/login`)
+  checks it even where the Subsonic API trusts the proxy, so connect asks there
+  first. Typing it twice is left for an account without a known password, and for
+  a Navidrome that does not answer.
 - **Whose access it is has to be known.** If the server checks no password and does
   not say who is signed in (`getUser.view` missing or failing), the login is
   refused as another user's, even if the name was right: nothing would confirm it.

@@ -189,11 +189,25 @@ def _login_password(req: ConfigRequest) -> str:
     return req.password if hashlib.md5(salted).hexdigest() == _subsonic_param(req, "t") else ""
 
 
+async def _navidrome_knows(media, username: str, password: str) -> bool:
+    """Whether this is the account's Navidrome password. The login of its web
+    page checks that even where its Subsonic API leaves it to a proxy."""
+    if media.server_software != "navidrome":
+        return False
+    try:
+        return bool(await asyncio.to_thread(media.navidrome_login, username, password))
+    except Exception as e:
+        logger.info(f"[config] Navidrome could not check the password: {e}")
+        return False
+
+
 async def _check_access_account(media, account: ResolvedAccount | None, req: ConfigRequest) -> None:
     """A Subsonic server can take the user from the login page in front of it
     and check no password. It then signs in whoever the access belongs to,
     which has to be who was typed in; and a mistyped password would go
-    unnoticed and become the one the access is sealed with."""
+    unnoticed and become the one the access is sealed with. So that one is
+    checked another way or, failing that, typed twice: an account such a login
+    page created has no password its owner would know."""
     typed = _subsonic_param(req, "u")
     if account and account.username:
         if account.username.casefold() != typed.casefold():
@@ -207,8 +221,13 @@ async def _check_access_account(media, account: ResolvedAccount | None, req: Con
         checks_password = await asyncio.to_thread(media.checks_password)
     except Exception as e:
         raise login_failed(e) from e
-    if not checks_password:
-        raise LoginFailed(reason)
+    if checks_password:
+        return
+    if reason == REASON_CONFIRM_PASSWORD and await _navidrome_knows(
+        media, account.username, _login_password(req)
+    ):
+        return
+    raise LoginFailed(reason)
 
 
 async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:

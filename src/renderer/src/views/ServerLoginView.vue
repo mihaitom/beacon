@@ -387,7 +387,7 @@
 
                 <v-alert
                   v-if="authStore.loginError"
-                  type="error"
+                  :type="askingToConfirm ? 'info' : 'error'"
                   variant="tonal"
                   class="login-error"
                 >
@@ -499,8 +499,10 @@ export default {
       accessKind: 'none' as AccessKind,
       accessFields: emptyAccessFields(),
       accessPossible: canSendAccess(),
-      // Asked for once connect found that the server checks no password.
+      // Asked for once connect found nobody to check the password with.
       confirmPassword: false,
+      // The message shown is that question, not something gone wrong.
+      askingToConfirm: false,
       passwordRepeated: '' as string | null,
       submitting: false,
       // The server-URL combobox's own suggestions — see
@@ -754,12 +756,13 @@ export default {
     /** Opens what the form needs to get past the reason a login failed. */
     showWhatIsMissing(error: unknown) {
       const reason = loginFailureReason(error)
-      if (reason === 'confirm_password') this.confirmPassword = true
+      if (reason === 'confirm_password') this.confirmPassword = this.askingToConfirm = true
       if (reason !== 'login_page' || !this.takesInternalUrl) return
       this.advancedOpen = true
       if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
     },
     async submit() {
+      this.askingToConfirm = false
       if (this.plexMode) {
         await this.startPlexLogin()
         return

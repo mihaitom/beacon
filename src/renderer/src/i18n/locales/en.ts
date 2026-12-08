@@ -116,7 +116,7 @@ export default {
         'The access for the login page is incomplete or contains a header that is not allowed.',
       access_needs_https: 'An access for a login page can only be used with an https:// address.',
       confirm_password:
-        'This server leaves the sign-in to the login page and does not check your password. Enter it a second time, because it protects the stored access.',
+        'Beacon could not check your Navidrome password, because signing in is left to the login page here. Enter it once more to rule out a typo. You will also use it to sign in on your other devices.',
       other_account:
         'The access for the login page belongs to a different user than the one entered here.',
       unknown: 'Sign-in failed for an unknown reason.',
