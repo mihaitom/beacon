@@ -7,6 +7,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { LinkedServer } from '@/services/connect/linkedServers'
@@ -91,5 +92,31 @@ describe('the library menu', () => {
     await openMenu()
     entry(i18n.global.t('library.allLibraries')).click()
     expect(folders.active).toEqual([])
+  })
+
+  describe('with a linked server', () => {
+    beforeEach(() => {
+      const servers = useLinkedServersStore()
+      vi.spyOn(servers, 'load').mockResolvedValue()
+      servers.servers = [
+        { key: 'k', name: 'Attic', state: 'ok', server_type: 'jellyfin' } as LinkedServer,
+      ]
+      useAuthStore().serverUrl = 'http://music.local'
+    })
+
+    it('narrows to a server with a single library by its one entry', async () => {
+      const folders = useLibraryFoldersStore()
+      await openMenu()
+      entry('Attic').click()
+      expect(folders.sources.map((source) => source.server)).toEqual(['k'])
+    })
+
+    it('says what is wrong with a server that is off', async () => {
+      useLinkedServersStore().servers[0]!.state = 'unreachable'
+      await openMenu()
+      expect(entry('Attic').textContent).toContain(
+        i18n.global.t('settings.linkedState.unreachable'),
+      )
+    })
   })
 })

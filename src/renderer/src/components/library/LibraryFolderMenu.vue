@@ -9,47 +9,63 @@
     @update:model-value="checkServers"
   >
     <template #activator="{ props: menuProps }">
-      <slot name="activator" :props="menuProps" />
+      <slot name="activator" :props="menuProps" :icon="icon" />
     </template>
-    <v-list density="compact" class="library-folder-menu">
+    <v-list
+      density="compact"
+      role="menu"
+      :aria-label="$t('library.libraries')"
+      class="library-folder-menu"
+    >
       <context-menu-section :label="$t('library.libraries')" />
-      <v-list-item :title="$t('library.allLibraries')" @click="folders.select([])">
+      <v-list-item
+        :title="$t('library.allLibraries')"
+        role="menuitemcheckbox"
+        :aria-checked="allShown"
+        class="folder-row"
+        @click="folders.select([])"
+      >
         <template #prepend>
-          <v-checkbox-btn
-            :model-value="allShown"
-            density="compact"
-            class="folder-check"
-            @click.stop="folders.select([])"
-          />
+          <span class="server-logo">
+            <component :is="logoOf('')" v-if="folders.groups.length === 1" />
+            <v-icon v-else icon="mdi-bookshelf" size="20" />
+          </span>
         </template>
+        <template #append><v-icon v-bind="tick(allShown)" /></template>
       </v-list-item>
-      <v-divider class="folder-divider" />
+      <v-divider v-if="!hasHeading(folders.groups[0])" class="folder-divider" />
       <template v-for="(group, index) in folders.groups" :key="group.server">
-        <!-- A server with a single library is that one entry, by its name. -->
-        <context-menu-section
-          v-if="folders.groups.length > 1 && group.folders.length > 1"
-          :label="group.name"
-        />
+        <context-menu-section v-if="hasHeading(group)" :label="group.name">
+          <template #prepend>
+            <span class="server-logo" :class="{ 'server-logo--off': !isShown(group) }">
+              <component :is="logoOf(group.server)" />
+            </span>
+          </template>
+        </context-menu-section>
         <!-- Ends the list of the server above, which it is not part of. -->
-        <v-divider
-          v-else-if="(folders.groups[index - 1]?.folders.length ?? 0) > 1"
-          class="folder-divider"
-        />
+        <v-divider v-else-if="hasHeading(folders.groups[index - 1])" class="folder-divider" />
         <v-list-item
           v-for="folder in group.folders"
           :key="folder.id"
           :title="folder.name"
           :subtitle="troubleWith(group.server)"
+          role="menuitemcheckbox"
+          :aria-checked="isTicked(folder.id)"
+          class="folder-row"
           @click="toggle(folder.id)"
         >
           <template #prepend>
-            <v-checkbox-btn
-              :model-value="folders.active.includes(folder.id)"
-              density="compact"
-              class="folder-check"
-              @click.stop="toggle(folder.id)"
-            />
+            <!-- A server with a single library is that one entry, by its
+               - name and logo. Elsewhere the empty space keeps the names in
+               - line with the heading's. -->
+            <span class="server-logo" :class="{ 'server-logo--off': !isShown(group) }">
+              <component
+                :is="logoOf(group.server)"
+                v-if="folders.groups.length > 1 && !hasHeading(group)"
+              />
+            </span>
           </template>
+          <template #append><v-icon v-bind="tick(isTicked(folder.id))" /></template>
         </v-list-item>
       </template>
     </v-list>
@@ -67,10 +83,11 @@
  * of them shown, ticking one library means "just this one", which is what
  * somebody reaching for the menu almost always wants.
  */
-import type { PropType } from 'vue'
+import type { Component, PropType } from 'vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { serverIcon } from '@/components/auth/serverIcon'
 import { useLinkedServersStore } from '@/stores/linkedServers'
-import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLibraryFoldersStore, type FolderGroup } from '@/stores/libraryFolders'
 
 type MenuLocation = 'bottom start' | 'bottom end' | 'end'
 
@@ -87,8 +104,36 @@ export default {
     allShown(): boolean {
       return this.folders.active.length === 0
     },
+    /** For the button: the logo of the one server that is shown, out of
+     * several. */
+    icon(): string | Component {
+      const { groups, sources } = this.folders
+      const only = sources.length === 1 ? sources[0] : undefined
+      return only && groups.length > 1 ? this.logoOf(only.server) : 'mdi-bookshelf'
+    },
   },
   methods: {
+    logoOf(server: string): Component {
+      return serverIcon(useLinkedServersStore().typeOf(server))
+    },
+    /** A server among several that has libraries to list under its name. */
+    hasHeading(group: FolderGroup | undefined): boolean {
+      return this.folders.groups.length > 1 && (group?.folders.length ?? 0) > 1
+    },
+    isShown(group: FolderGroup): boolean {
+      return this.allShown || group.folders.some((folder) => this.isTicked(folder.id))
+    },
+    isTicked(id: string): boolean {
+      return this.folders.active.includes(id)
+    },
+    /** Only drawn: the row is what is clicked, and says its state itself. */
+    tick(ticked: boolean): { icon: string; color?: string; size: number } {
+      return {
+        icon: ticked ? '$checkboxOn' : '$checkboxOff',
+        color: ticked ? 'primary' : undefined,
+        size: 20,
+      }
+    },
     /** Why a linked server's music may not play right now. */
     troubleWith(server: string): string | undefined {
       const state = useLinkedServersStore().byKey.get(server)?.state
@@ -112,13 +157,35 @@ export default {
 
 <style scoped>
 .library-folder-menu {
-  min-width: 220px;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 24px));
 }
 
-/* As in SongColumnMenu: a standalone checkbox's hit area would push the
- * label away from the other entries. */
-.folder-check {
-  margin-left: -8px;
+.server-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  transition:
+    filter 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.server-logo--off {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+/* The heading's own gap (.panel-title), so every name starts in one line. */
+.folder-row :deep(.v-list-item__prepend > .v-list-item__spacer) {
+  width: 10px;
+}
+
+/* Vuetify dims every icon in a row, which turns a tick's accent muddy. */
+.folder-row :deep(.v-list-item__append > .v-icon.text-primary) {
+  opacity: 1;
 }
 
 .folder-divider {

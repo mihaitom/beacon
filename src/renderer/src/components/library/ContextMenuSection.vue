@@ -6,7 +6,10 @@
    - "The two section headings"). That hairline is also why no <v-divider />
    - goes with it: the heading is the separator, so titling a section costs
    - the menu no height it did not already spend on a divider. -->
-  <div class="menu-section eyebrow-label panel-title" role="presentation">{{ label }}</div>
+  <div class="menu-section eyebrow-label panel-title" role="presentation">
+    <slot name="prepend" />
+    {{ label }}
+  </div>
 </template>
 
 <script lang="ts">

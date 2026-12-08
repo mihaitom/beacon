@@ -36,10 +36,10 @@
       <template v-if="libraryFolders.choosable">
         <v-list density="compact" nav>
           <library-folder-menu :location="sidebarCollapsed ? 'end' : 'bottom start'">
-            <template #activator="{ props: menuProps }">
+            <template #activator="{ props: menuProps, icon }">
               <v-list-item
                 v-bind="menuProps"
-                prepend-icon="mdi-bookshelf"
+                :prepend-icon="icon"
                 :title="libraryFolders.label"
                 :append-icon="sidebarCollapsed ? undefined : 'mdi-unfold-more-horizontal'"
                 :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"

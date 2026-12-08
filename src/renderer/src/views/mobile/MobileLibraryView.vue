@@ -5,12 +5,12 @@
         {{ favoritesOnly ? $t('nav.favorites') : $t('nav.library') }}
       </h1>
       <library-folder-menu v-if="libraryFolders.choosable" location="bottom end">
-        <template #activator="{ props: menuProps }">
+        <template #activator="{ props: menuProps, icon }">
           <v-btn
             v-bind="menuProps"
             variant="tonal"
             size="small"
-            prepend-icon="mdi-bookshelf"
+            :prepend-icon="icon"
             class="mobile-library__folders"
             :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
           >

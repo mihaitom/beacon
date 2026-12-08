@@ -401,6 +401,13 @@ library picker read as a right-click menu. In the nav rail such a control
 is a filled field with the select's up-and-down mark at its end, so it does
 not pass for one more place to go.
 
+In the library picker a media server is known by its logo
+(`components/auth/serverIcon.ts`): before its name in the section heading, or
+on the entry itself when the server has a single library. The logo is grey
+while nothing of that server is shown. All names start in one line, ticks sit
+at the end of the row, and the row is what is clicked. The button shows the
+logo too when only one of several servers is picked.
+
 ## The artwork backdrop
 
 Beacon's one hero effect: the artwork of whatever the surface is about,
