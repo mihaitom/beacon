@@ -133,6 +133,29 @@ def test_dtls_stream_fails_cleanly_on_a_wrong_key():
         server.communicate(timeout=5)
 
 
+def test_dtls_stream_offers_the_bridge_nothing_but_dtls_1_2():
+    """OpenSSL's own server also copes with a DTLS 1.3 offer, the bridge never
+    answers one - so this looks at the first packet itself."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as bridge:
+        bridge.bind(("127.0.0.1", 0))
+        bridge.settimeout(2)
+        stream = hue.DtlsStream("127.0.0.1", "beacon-app", bytes(16), bridge.getsockname()[1])
+        with pytest.raises(hue.HueError):
+            stream.handshake(timeout=0.1)
+        stream.close()
+        record = bridge.recv(65535)
+
+    # 13 bytes of record header, 12 of handshake header, then the hello:
+    # version, random, session id, cookie, cipher suites.
+    hello = record[25:]
+    pos = 34
+    pos += 1 + hello[pos]
+    pos += 1 + hello[pos]
+    length = int.from_bytes(hello[pos : pos + 2], "big")
+    suites = hello[pos + 2 : pos + 2 + length]
+    assert suites == b"\x00\xa8"  # PSK-AES128-GCM-SHA256, no 1.3 suites
+
+
 # ── bridge HTTP ──────────────────────────────────────────────────────────
 
 
