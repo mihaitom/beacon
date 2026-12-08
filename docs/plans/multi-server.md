@@ -1,6 +1,7 @@
 # Plan: several media servers at once
 
-Status: planned 2026-12-08, nothing built. Read against the code, not yet
+Status: planned 2026-12-08. Phase 0 is built, whether the rest follows is
+open. Read against the code, not yet
 measured or tried on a server. What had to be decided is decided, see the end.
 
 ## What it is for
@@ -55,7 +56,7 @@ entry. Changing the address later keeps the key.
 and puts the prefix on every id in the answer: `id`, `parent`, `albumId`,
 `artistId`, `coverArt`, the `artists`/`albumArtists`/`contributors` lists,
 playlists, music folders. One function, used by `proxy.py` and by
-`subsonic_call()` in `core/party_library.py`, so the remote control, the party
+`subsonic_call()` in `media/dispatch.py`, so the remote control, the party
 and the app API get the same behaviour.
 
 **Internal callers need no change.** `get_track`, `get_stream_url` and
@@ -200,19 +201,18 @@ that overlaps. Then everything appears twice.
 
 ### Security
 
-1. **Logins reaching the wrong server.** The most serious one, and the current
-   code would do it. `_proxy()` forwards every query parameter and nearly every
-   header: the main server's `u`/`t`/`s`, the session id and Beacon's own
-   connect token. To one's own Navidrome that is tolerable, to a friend's server
-   it hands over the account. Requests to a linked server are built from an
-   allow-list, as `_from_external_source()` does. `_fetch_cover()` likewise takes
+1. **Logins reaching the wrong server.** The most serious one. Since
+   phase 0 `_proxy()` forwards only listed headers and keeps Beacon's token and
+   session id to itself, but the query still carries the main server's
+   `u`/`t`/`s`. To a friend's server that hands over the account, so a linked
+   server's requests get their own login instead. `_fetch_cover()` likewise takes
    `auth_headers()` from the main client and would send its token along.
-   Independent of this feature, the connect token should not go to the main
-   server either.
-2. **`NAVIDROME_INTERNAL_URL` and `JELLYFIN_INTERNAL_URL` apply to every
-   client** `build_client()` makes. A second Navidrome would silently be the
-   first one again, and receive the second's login. They may only apply to the
-   main server. The same goes for `MEDIA_SERVER_CLIENT_CERT`.
+
+2. **Settings meant for the main server.** With `NAVIDROME_INTERNAL_URL` or
+   `JELLYFIN_INTERNAL_URL` a second server of that type would silently be the
+   first one again, and the first would receive the second's login. Since phase
+   0 `build_client()` only uses an internal address it is given; a linked server
+   gets none. `MEDIA_SERVER_CLIENT_CERT` still goes to every server.
 3. **Party guests see more than intended.** For guests an empty choice means
    "all libraries". Linking a private server would open it to everyone with the
    invite. For guests, linked servers are off until the host ticks them.
@@ -262,10 +262,11 @@ that overlaps. Then everything appears twice.
 
 Each ends in something usable.
 
-0. **Groundwork, useful by itself.** An allow-list in `_proxy()`, internal
-   addresses passed in rather than read by `build_client()`, one dispatcher
-   instead of the type checks in `proxy.py`, `coverart.py` and
-   `party_library.py`. The own library needs the last one too.
+0. **Groundwork, useful by itself** (built 2026-12-08). An allow-list in
+   `_proxy()`, internal addresses passed in rather than read by
+   `build_client()`, one dispatcher (`media/dispatch.py`) instead of the type
+   checks in `proxy.py`, `coverart.py` and `party_library.py`. The own library
+   needs the last one too.
 1. **Prototype.** One linked server, entered by hand: id routing, catalogue per
    server, selector, local playback and one cast. Measured with the test
    servers: start-up, memory, behaviour with the linked server switched off.

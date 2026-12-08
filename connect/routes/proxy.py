@@ -17,6 +17,7 @@ Proxied paths:
 """
 
 import os
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -26,37 +27,42 @@ from starlette.requests import ClientDisconnect
 from core import client_cert, external_source
 from core.auth import require_token
 from core.session import SessionState, get_session
-from media import (
-    JellyfinClient,
-    PlexClient,
-    apply_image_cache_control,
-    external_bridge,
-    jellyfin_bridge,
-    plex_bridge,
-)
+from media import apply_image_cache_control, external_bridge
+from media.dispatch import bridge_for
 
 router = APIRouter(dependencies=[Depends(require_token)])
 
 _NAVIDROME_INTERNAL_URL = os.getenv("NAVIDROME_INTERNAL_URL", "").rstrip("/")
 
-# Which front door the browser came in through is Beacon's business, not the
-# media server's: a server that builds public URLs from these (Navidrome
-# mints its artist-photo /share/img/ links from X-Forwarded-Host and
-# -Proto whenever its own ShareURL/BaseHost are unset) otherwise hands back
-# links on *this* app's hostname, where nothing serves them - and connect,
-# asked to fetch one, sees its own reverse proxy's address and refuses it as
-# internal (see routes/coverart.py). X-Forwarded-For and X-Real-IP stay:
-# those name the client, which the media server is right to log.
-_SKIP_REQ = {
-    "host",
-    "connection",
-    "transfer-encoding",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "x-forwarded-scheme",
-    "x-forwarded-port",
-    "forwarded",
+# What the media server gets of the browser's headers. A list of what may
+# pass, because everything else is Beacon's business or the listener's:
+# Beacon's own token, cookies, what a forward auth in front adds. Navidrome
+# trusting one of the latter (ND_EXTAUTH_TRUSTEDSOURCES) signed every request
+# in as whoever was browsing, whatever Subsonic login it carried. And from
+# X-Forwarded-Host/-Proto it builds its public image links, which then point
+# at Beacon, where nothing serves them.
+#
+# user-agent is how Navidrome tells players apart, each with its own settings
+# ("Report Real Path", transcoding). x-nd-authorization is the login for its
+# native API, for the two routes at the bottom.
+_REQ_HEADERS = {
+    "accept",
+    "accept-language",
+    "content-type",
+    "if-modified-since",
+    "if-none-match",
+    "if-range",
+    "range",
+    "user-agent",
+    "x-forwarded-for",
+    "x-nd-authorization",
+    "x-real-ip",
 }
+# The player's id, which Navidrome trusts before the user agent.
+_PLAYER_COOKIE_PREFIX = "nd-player-"
+# connect's own (core/auth.py, core/session.py), in the query where a URL has
+# to work without headers: streams and covers.
+_CONNECT_PARAMS = {"token", "session"}
 # date: uvicorn writes its own, so forwarding the media server's leaves two
 # in the response. A reverse proxy in front of this drops one and logs a
 # warning for every single proxied request (1.4MB of nginx error.log in two
@@ -100,6 +106,9 @@ def _get_client() -> httpx.AsyncClient:
             timeout=60,
             limits=_LIMITS,
             verify=client_cert.ssl_context(),
+            # Keeps no cookies: one browser's player id would go out with
+            # the next browser's requests.
+            cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
         )
     return _client
 
@@ -115,34 +124,19 @@ async def close() -> None:
         _client = None
 
 
-def _is_forward_auth_header(name: str) -> bool:
-    """True for SSO forward-auth headers (Authentik, Authelia, oauth2-proxy, ...)
-    a reverse proxy in front of this backend may inject, identifying whoever is
-    browsing. Subsonic API auth is self-contained (u/p or t/s params) and must
-    never be influenced by who happens to be browsing — forwarding these to
-    Navidrome lets its ExtAuth (ND_EXTAUTH_TRUSTEDSOURCES) silently authenticate
-    every proxied request as the browser's SSO identity instead of the Subsonic
-    credentials actually being sent, which breaks logging into any Navidrome
-    account other than the browsing user's own (e.g. testing multi-user support
-    with a second Navidrome account fails with a Subsonic "not authorized"
-    error, even for an admin account, because Navidrome never actually
-    authenticates as that account at all)."""
-    lowered = name.lower()
-    return lowered.startswith(
-        (
-            "x-authentik-",
-            "x-auth-request-",  # oauth2-proxy behind nginx's auth_request module
-            "x-forwarded-user",  # oauth2-proxy acting as its own reverse proxy
-            "x-forwarded-email",
-            "x-forwarded-groups",
-            "x-forwarded-preferred-username",
-            "x-forwarded-access-token",
-            "remote-user",
-            "remote-groups",
-            "remote-email",
-            "remote-name",
-        )
-    )
+def _forwarded_headers(request: Request) -> dict[str, str]:
+    headers = {k: v for k, v in request.headers.items() if k.lower() in _REQ_HEADERS}
+    player = [
+        f"{name}={value}"
+        for name, value in request.cookies.items()
+        if name.startswith(_PLAYER_COOKIE_PREFIX)
+    ]
+    if player:
+        headers["cookie"] = "; ".join(player)
+    # No gzip from Navidrome: httpx would decompress but forward the original
+    # Content-Length → mismatch. Identity prevents this issue.
+    headers["accept-encoding"] = "identity"
+    return headers
 
 
 async def _proxy(request: Request, target: str) -> StreamingResponse | JSONResponse:
@@ -151,14 +145,6 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
     proxy_subsonic's session-derived internal_url vs proxy_auth/
     proxy_navidrome_api's fixed NAVIDROME_INTERNAL_URL), since "configured"
     means something different for each."""
-    fwd_headers = {
-        k: v
-        for k, v in request.headers.items()
-        if k.lower() not in _SKIP_REQ and not _is_forward_auth_header(k)
-    }
-    # No gzip from Navidrome: httpx would decompress but forward the original
-    # Content-Length → mismatch. Identity prevents this issue.
-    fwd_headers["accept-encoding"] = "identity"
     client = _get_client()
     try:
         req = client.build_request(
@@ -171,8 +157,10 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
             # keeps only the *last* value per key, so a multi-song request
             # like "create a playlist from this queue" arrived here fine but
             # left with only its last song by the time it reached Navidrome.
-            params=list(request.query_params.multi_items()),
-            headers=fwd_headers,
+            params=[
+                (k, v) for k, v in request.query_params.multi_items() if k not in _CONNECT_PARAMS
+            ],
+            headers=_forwarded_headers(request),
             content=await request.body(),
         )
         response = await client.send(req, stream=True)
@@ -290,10 +278,9 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
             request, path, item_id
         )
     request = external_bridge.without_external_ids(path, request)
-    if isinstance(session.media, JellyfinClient):
-        return await jellyfin_bridge.handle(path, request, session.media)
-    if isinstance(session.media, PlexClient):
-        return await plex_bridge.handle(path, request, session.media)
+    bridge = bridge_for(session.media)
+    if bridge is not None:
+        return await bridge.handle(path, request, session.media)
     # Session-derived, not the fixed NAVIDROME_INTERNAL_URL env var: this is
     # whatever URL was actually submitted at login (session.media.base_url),
     # with NAVIDROME_INTERNAL_URL only ever applying as an *optional* override

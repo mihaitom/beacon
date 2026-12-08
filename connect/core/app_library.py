@@ -8,7 +8,8 @@ the bridges for Jellyfin and Plex.
 Field lists of their own, since these answers are part of /device-link/v1/.
 """
 
-from core.party_library import album_fields, get_album, search_songs, song_fields, subsonic_call
+from core.party_library import album_fields, get_album, search_songs, song_fields
+from media.dispatch import subsonic_call
 
 
 def _playlist_fields(playlist: dict) -> dict:

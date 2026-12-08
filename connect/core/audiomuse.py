@@ -36,10 +36,10 @@ from urllib.parse import urlsplit
 import httpx
 
 from core import api_keys
-from core.party_library import subsonic_call
 from core.paths import data_dir
 from lyrics.shared import USER_AGENT
 from media import server_type_name
+from media.dispatch import subsonic_call
 
 logger = logging.getLogger("connect.audiomuse")
 

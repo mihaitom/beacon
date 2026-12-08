@@ -26,26 +26,6 @@ def _reload_proxy(internal_url: str):
 # than the browsing user's own. These headers must never reach Navidrome.
 
 
-def test_is_forward_auth_header_matches_known_sso_headers():
-    from routes.proxy import _is_forward_auth_header
-
-    assert _is_forward_auth_header("X-authentik-username")
-    assert _is_forward_auth_header("x-authentik-groups")
-    assert _is_forward_auth_header("Remote-User")
-    assert _is_forward_auth_header("Remote-Groups")
-    assert _is_forward_auth_header("Remote-Email")
-    assert _is_forward_auth_header("Remote-Name")
-
-
-def test_is_forward_auth_header_leaves_unrelated_headers_alone():
-    from routes.proxy import _is_forward_auth_header
-
-    assert not _is_forward_auth_header("Content-Type")
-    assert not _is_forward_auth_header("Authorization")
-    assert not _is_forward_auth_header("X-Connect-Token")
-    assert not _is_forward_auth_header("User-Agent")
-
-
 def _mock_httpx_client():
     """Mocks httpx.AsyncClient so _proxy() runs its real header-filtering logic
     without a real Navidrome to talk to. Returns (mock_client_cls, captured), where
@@ -78,32 +58,100 @@ def _mock_httpx_client():
     return mock_client_cls, captured
 
 
-def test_proxy_strips_authentik_headers_before_forwarding(client, default_session):
-    # /rest/{path}'s target is session-derived (see routes/proxy.py's
-    # proxy_subsonic) — default_session's media must actually point at the
-    # URL this test expects to be hit.
+def _forwarded(client, default_session, url: str, headers: dict) -> dict:
+    """What reaches the media server of a request with these headers."""
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
     proxy_mod = _reload_proxy("http://navidrome.internal:4533")
     mock_client_cls, captured = _mock_httpx_client()
-
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
-        client.get(
-            "/rest/getUser.view?u=testuser&t=token&s=salt&v=1.16.1&c=test&f=json",
-            headers={
-                "X-Authentik-Username": "thomas",
-                "X-Authentik-Groups": "admins",
-                "X-Custom-Header": "keep-me",
-            },
-        )
+        client.get(url, headers=headers)
+    return {
+        "headers": {k.lower(): v for k, v in captured["headers"].items()},
+        "params": captured["params"],
+    }
 
-    headers = captured["headers"]
-    assert "x-authentik-username" not in {k.lower() for k in headers}
-    assert "x-authentik-groups" not in {k.lower() for k in headers}
-    assert (
-        headers.get("X-Custom-Header") == "keep-me" or headers.get("x-custom-header") == "keep-me"
+
+def test_proxy_keeps_sso_identities_from_the_media_server(client, default_session):
+    identities = {
+        "X-Authentik-Username": "someone",
+        "X-Auth-Request-User": "someone",
+        "X-Forwarded-User": "someone",
+        "Remote-User": "someone",
+        "X-Some-Future-Sso-User": "someone",
+        "Authorization": "Basic c29tZW9uZTpzZWNyZXQ=",
+    }
+    sent = _forwarded(client, default_session, "/rest/getUser.view?u=a&t=b&s=c", identities)
+    assert "someone" not in sent["headers"].values()
+    assert "authorization" not in sent["headers"]
+
+
+def test_proxy_keeps_beacons_own_token_and_session_from_the_media_server(client, default_session):
+    from core.auth import TOKEN
+
+    sent = _forwarded(
+        client,
+        default_session,
+        f"/rest/stream.view?u=a&t=b&s=c&id=1&token={TOKEN}&session=default",
+        {"X-Connect-Token": TOKEN, "X-Connect-Session": "default"},
     )
+    assert TOKEN not in sent["headers"].values()
+    assert "x-connect-session" not in sent["headers"]
+    # The Subsonic login stays, its `t` and `s` included.
+    assert sent["params"] == [("u", "a"), ("t", "b"), ("s", "c"), ("id", "1")]
+
+
+def test_proxy_passes_on_what_the_media_server_answers_by(client, default_session):
+    wanted = {
+        "range": "bytes=100-",
+        "if-none-match": '"etag"',
+        "user-agent": "Player/1.0",
+    }
+    sent = _forwarded(client, default_session, "/rest/stream.view?id=1", wanted)
+    assert wanted.items() <= sent["headers"].items()
+
+
+def test_proxy_passes_on_navidromes_player_cookie_and_no_other(client, default_session):
+    # Without it a browser update makes Navidrome register a new player, and
+    # the settings made for the old one are gone.
+    sent = _forwarded(
+        client,
+        default_session,
+        "/rest/getSong.view?id=1",
+        {"Cookie": "authentik_session=secret; nd-player-61=player-1; other=x"},
+    )
+    assert sent["headers"]["cookie"] == "nd-player-61=player-1"
+
+
+def test_proxy_does_not_hand_one_browsers_player_to_the_next(client, default_session):
+    # One HTTP client serves everybody, and by default httpx keeps the cookies
+    # it is sent and adds them to later requests.
+    import httpx
+
+    from media import SubsonicClient
+
+    default_session.media = SubsonicClient("http://navidrome.internal:4533")
+    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    cookies: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        cookies.append(request.headers.get("cookie"))
+        return httpx.Response(200, json={}, headers={"set-cookie": "nd-player-61=first; Path=/"})
+
+    real_client = httpx.AsyncClient
+    with patch.object(
+        proxy_mod.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(answer)),
+    ):
+        first = client.get("/rest/ping.view")
+        client.cookies.clear()
+        client.get("/rest/ping.view")
+
+    # The browser still gets it, to send it back itself.
+    assert "nd-player-61=first" in first.headers["set-cookie"]
+    assert cookies == [None, None]
 
 
 def test_proxy_strips_front_door_headers_but_keeps_the_client_ones(client, default_session):

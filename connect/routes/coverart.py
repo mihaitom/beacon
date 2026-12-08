@@ -63,14 +63,8 @@ from pydantic import BaseModel, Field
 from core import external_source
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
-from media import (
-    JellyfinClient,
-    MediaClient,
-    PlexClient,
-    jellyfin_bridge,
-    plex_bridge,
-    server_type_name,
-)
+from media import MediaClient, server_type_name
+from media.dispatch import bridge_for
 from routes.proxy import _get_client as _get_subsonic_client
 
 logger = logging.getLogger("connect.coverart")
@@ -394,12 +388,8 @@ async def _cached(key: _Key, fetch) -> _Resolved:
 
 
 async def _fetch_cover(media: MediaClient, cover_id: str, size: int) -> str | None:
-    if isinstance(media, JellyfinClient):
-        client = jellyfin_bridge._get_client()
-    elif isinstance(media, PlexClient):
-        client = plex_bridge._get_client()
-    else:
-        client = _get_subsonic_client()
+    bridge = bridge_for(media)
+    client = bridge._get_client() if bridge is not None else _get_subsonic_client()
 
     # internal=True: same reasoning as the cast-device fetches that already
     # use this method (see MediaClient.get_cover_art_url's docstring) — this

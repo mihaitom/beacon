@@ -143,7 +143,12 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         )
 
     media = media_login.build_client(
-        server_type, req.url, req.credential, req.user_id, req.machine_identifier
+        server_type,
+        req.url,
+        req.credential,
+        req.user_id,
+        req.machine_identifier,
+        internal_url=media_login.configured_internal_url(server_type),
     )
 
     # See config_seq's own comment — claimed before the slow ping() below so

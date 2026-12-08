@@ -13,19 +13,7 @@ albums-request and album-request), so routes/party.py treats both alike.
 import asyncio
 import time
 
-from media import jellyfin_bridge, plex_bridge
-from media.jellyfin import JellyfinClient
-from media.plex import PlexClient
-
-
-async def subsonic_call(media, endpoint: str, **params: str | list[str]) -> dict:
-    """One Subsonic call to whichever server the session talks to: Navidrome
-    directly, Jellyfin and Plex through their bridges."""
-    if isinstance(media, JellyfinClient):
-        return await jellyfin_bridge.call(endpoint, params, media)
-    if isinstance(media, PlexClient):
-        return await plex_bridge.call(endpoint, params, media)
-    return await asyncio.to_thread(media._get, endpoint, **params)
+from media.dispatch import subsonic_call
 
 
 def song_fields(song: dict) -> dict:

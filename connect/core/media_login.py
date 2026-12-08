@@ -27,32 +27,45 @@ _NONCE_BYTES = 12
 _INFO = b"beacon device key media login"
 
 
+# Separate on purpose: one shared variable once sent a Jellyfin session's
+# ping to Navidrome's address.
+_INTERNAL_URL_ENV = {
+    "subsonic": "NAVIDROME_INTERNAL_URL",
+    "jellyfin": "JELLYFIN_INTERNAL_URL",
+}
+
+
+def configured_internal_url(server_type: str) -> str:
+    """The operator's internal address for the server people sign in to. Not
+    for any other server of the same type: it would be talked to at this
+    address, and handed its login there."""
+    variable = _INTERNAL_URL_ENV.get(server_type.lower())
+    return os.getenv(variable, "") if variable else ""
+
+
 def build_client(
     server_type: str,
     url: str,
     credential: str,
     user_id: str = "",
     machine_identifier: str = "",
+    internal_url: str = "",
 ) -> JellyfinClient | PlexClient | SubsonicClient:
-    """The client for one login, as /config builds it.
-
-    NAVIDROME_INTERNAL_URL and JELLYFIN_INTERNAL_URL are deliberately
-    separate: one shared variable once sent a Jellyfin session's ping to
-    Navidrome's address. Plex has none, its address comes from Plex's own
-    discovery, which already prefers a local connection."""
+    """The client for one login. `internal_url` is where connect reaches the
+    server if that is not `url`; for the server people sign in to, see
+    configured_internal_url(). Plex takes none: its address comes from Plex's
+    own discovery, which already prefers a local connection."""
     server_type = server_type.lower()
     if server_type == "jellyfin":
         return JellyfinClient(
             url,
             token=credential,
             user_id=user_id,
-            internal_url=os.getenv("JELLYFIN_INTERNAL_URL", ""),
+            internal_url=internal_url,
         )
     if server_type == "plex":
         return PlexClient(url, token=credential, machine_identifier=machine_identifier)
-    return SubsonicClient(
-        url, credential=credential, internal_url=os.getenv("NAVIDROME_INTERNAL_URL", "")
-    )
+    return SubsonicClient(url, credential=credential, internal_url=internal_url)
 
 
 def capture(media: MediaClient) -> dict:
@@ -75,12 +88,14 @@ def capture(media: MediaClient) -> dict:
 
 
 def client_for(login: dict) -> MediaClient:
+    """The client for a login capture() took from a signed-in session."""
     return build_client(
         login["server_type"],
         login["url"],
         login["credential"],
         login.get("user_id", ""),
         login.get("machine_identifier", ""),
+        internal_url=configured_internal_url(login["server_type"]),
     )
 
 
