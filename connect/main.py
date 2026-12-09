@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 load_dotenv()
 
 from core import client_cert, local_mixes, mdns, media_gate, server_link, shared_claims
+from core.client_origin import ClientOriginMiddleware
 from core.device_volume import capture_main_loop
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
 from core.http_diagnostics import UVICORN_INVALID_REQUEST_MESSAGE, DiagnosticHTTPProtocol
@@ -432,6 +433,9 @@ app = FastAPI(
     openapi_url=None,
     redoc_url=None,
 )
+# Who is asking, home network or outside, for the cast permission check
+# (core/client_origin.py).
+app.add_middleware(ClientOriginMiddleware)
 _ALLOWED_ORIGIN_REGEX = r"http://localhost(:[0-9]+)?"
 # Electron's file:// page and the dev servers on localhost are the only
 # cross-origin callers; the Docker build is same-origin behind nginx, and

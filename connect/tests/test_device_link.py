@@ -3409,7 +3409,8 @@ def admins_only(monkeypatch):
     """Cast permissions as a server may set them: nobody but admins casts."""
     from core import cast_permissions
 
-    monkeypatch.setattr(cast_permissions, "policy", lambda *_: ("blocklist", False))
+    entry = {"mode": "blocklist", "default_allow": False, "accounts": []}
+    monkeypatch.setattr(cast_permissions, "_server_entry", lambda *_: entry)
 
 
 def admin_answer(admin: bool):

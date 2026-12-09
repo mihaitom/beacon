@@ -1,6 +1,7 @@
 # Plan: cast permissions
 
-Status: done - built 2026-09-21, Plex added 2026-09-26. Kept as the design
+Status: done - built 2026-09-21, Plex added 2026-09-26, home network or
+outside added 2026-12-09. Kept as the design
 record for server admins deciding who may cast, so the decisions do not have
 to be re-derived from the code later. The code is
 `connect/core/cast_permissions.py`, `connect/routes/cast_permissions.py`, the
@@ -345,6 +346,61 @@ after listing the servers.
   use `plex://{machineIdentifier}`, asked of the server's own `/identity`
   rather than taken from the request; only if that fails does the
   identifier the login sent stand in.
+
+## Home network or outside (added 2026-12-09)
+
+The policy above is what applies on the home network. On top of it, a
+server entry can carry a rule for requests from anywhere else:
+
+```json
+"outside": { "mode": "listed", "accounts": ["alice"] },
+"home_networks": ["2001:db8:1::/64"]
+```
+
+- `outside.mode`: `same` (as at home), `listed` (only `outside.accounts`,
+  plus admins), `admins`, or `nobody` - admins included there, since an
+  admin can still change the rule from anywhere, so there is no lock-out.
+- The outside rule can only **narrow** the home rule. An account blocked at
+  home stays blocked outside even when it is on the outside list; anything
+  else would make the outside list a second way in.
+- No `outside` key means `same`, so existing files need no migration.
+
+**What counts as home** (`core/client_origin.py`): every address the
+internet does not route to (`not ip.is_global`: private ranges, loopback,
+link-local, IPv6 ULA, and 100.64.0.0/10, where Tailscale puts its
+devices), plus the admin's `home_networks`. The extra list exists for IPv6:
+a device at home usually talks from a global address, which the first test
+would call outside. An address that cannot be parsed counts as outside; a
+check outside any request (a background task) counts as home.
+
+**Whose address.** `ClientOriginMiddleware` resolves it once per request
+through `trusted_proxies.client_ip()`, the same rule party mode and the
+device-key limit use, and keeps it in a context variable, so `authorize()`
+reads it without the cast routes having to hand a request down. The address
+is therefore whatever device sent the cast request: the browser tab calling
+`/play`, or the app behind a device key. The Remote Control is left out on
+purpose: it exists for the desktop app, which has no cast permissions, and
+the desktop always discovers and casts from where it stands.
+
+**Failure direction.** A proxy missing from `TRUSTED_PROXIES` makes every
+request look like it comes from that proxy, which is on the home network,
+so the outside rule silently never applies. The Docker image always has its
+own nginx in front, which appends a hop, so an untrusted proxy before it
+shows up as two `X-Forwarded-For` hops: `GET /cast-permissions` reports
+that as `proxy_untrusted` (`party_probe.forwarded_untrusted()`) and the
+settings warn. It also reports the admin's own address and whether it
+counts as home, which is the one check an admin can make from there.
+
+Known limit: a device at home that reaches Beacon through its public domain
+and a tunnel or hairpin NAT arrives with the household's public address
+and counts as outside. With a fixed public address that address can be
+added as a home network; with a changing one only split DNS (the domain
+resolving to the LAN address at home) helps.
+
+The refusal carries `outside: true` when the account could cast from home,
+so the app says "not from outside the home network" instead of the plain
+refusal. `/discover` uses the same check, so the picker is empty from
+outside where the rule says so.
 
 ## Testing
 

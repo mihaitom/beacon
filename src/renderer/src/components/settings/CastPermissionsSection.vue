@@ -6,12 +6,12 @@
   <section v-if="visible" class="settings-section">
     <h2 class="section-title">{{ $t('settings.castPermissionsTitle') }}</h2>
     <div class="beacon-panel">
-      <div class="setting">
-        <p class="setting__description">{{ $t('settings.castPermissionsHint') }}</p>
-        <p v-if="loadFailed" class="setting__hint">
-          {{ $t('settings.castPermissionsLoadFailed') }}
-        </p>
-        <template v-else>
+      <p v-if="loadFailed" class="setting__hint">
+        {{ $t('settings.castPermissionsLoadFailed') }}
+      </p>
+      <template v-else>
+        <div class="setting">
+          <p class="setting__description">{{ $t('settings.castPermissionsHint') }}</p>
           <!-- One control, not two: "who may cast" already says everything
              - the mode/unlisted-default pair said between them. The list
              - only matters for the two middle choices, so it is hidden for
@@ -32,6 +32,7 @@
               v-model="accounts"
               :items="suggestedAccounts"
               :label="accountLabel"
+              class="cast-permissions__list"
               variant="solo-filled"
               multiple
               chips
@@ -45,19 +46,65 @@
               {{ $t('settings.castPermissionsNoUsers') }}
             </p>
           </template>
-        </template>
-        <div class="setting__control-row">
-          <v-spacer />
-          <v-btn
-            color="primary"
-            rounded="pill"
-            :loading="saving"
-            :disabled="saving || loadFailed"
-            @click="save"
-          >
-            {{ $t('settings.castPermissionsSave') }}
-          </v-btn>
         </div>
+
+        <div class="setting">
+          <p class="setting__description">{{ $t('settings.castPermissionsOutsideHint') }}</p>
+          <v-select
+            v-model="outsideMode"
+            :items="outsideItems"
+            item-title="title"
+            item-value="value"
+            :label="$t('settings.castPermissionsOutside')"
+            variant="solo-filled"
+            hide-details
+          />
+          <v-select
+            v-if="outsideMode === 'listed'"
+            v-model="outsideAccounts"
+            :items="suggestedAccounts"
+            :label="$t('settings.castPermissionsOutsideAccounts')"
+            class="cast-permissions__list"
+            variant="solo-filled"
+            multiple
+            chips
+            closable-chips
+            hide-details
+          />
+        </div>
+
+        <div class="setting">
+          <p class="setting__description">{{ $t('settings.castPermissionsNetworksHint') }}</p>
+          <!-- Free entry: these are the admin's own networks, there is
+             - nothing to offer. The backend checks each one. -->
+          <v-combobox
+            v-model="homeNetworks"
+            :label="$t('settings.castPermissionsNetworks')"
+            variant="solo-filled"
+            multiple
+            chips
+            closable-chips
+            hide-details
+          />
+          <p v-if="clientAddress" class="setting__hint">
+            {{ addressHint }}
+          </p>
+          <p v-if="proxyUntrusted" class="setting__hint cast-permissions__warning">
+            {{ $t('settings.castPermissionsProxyUntrusted') }}
+          </p>
+        </div>
+      </template>
+      <div class="setting__control-row cast-permissions__save">
+        <v-spacer />
+        <v-btn
+          color="primary"
+          rounded="pill"
+          :loading="saving"
+          :disabled="saving || loadFailed"
+          @click="save"
+        >
+          {{ $t('settings.castPermissionsSave') }}
+        </v-btn>
       </div>
     </div>
   </section>
@@ -69,7 +116,10 @@ import {
   getCastPermissions,
   setCastPermissions,
   type CastPermissionMode,
+  type CastPermissionsSaved,
+  type OutsideCastMode,
 } from '@/services/connect/castPermissions'
+import { ConnectApiError } from '@/services/connect/http'
 
 type CastPolicy = 'everyone' | 'allowlist' | 'blocklist' | 'nobody'
 
@@ -97,6 +147,14 @@ function fromPolicy(policy: CastPolicy): {
   }
 }
 
+/** The network a 422 from the save names as not being one, if that is
+ * why the save failed. */
+function invalidNetwork(error: unknown): string | null {
+  if (!(error instanceof ConnectApiError)) return null
+  const detail = (error.body as { detail?: { error?: string; network?: string } } | null)?.detail
+  return detail?.error === 'invalid_network' ? (detail.network ?? null) : null
+}
+
 /**
  * The server admin's cast policy: who may cast to speakers at all. See
  * docs/plans/cast-permissions.md. Visible only in the web/Docker build, for a
@@ -107,6 +165,11 @@ function fromPolicy(policy: CastPolicy): {
  * routes/cast_permissions.py): every account that has signed in to this
  * Beacon, plus the server's own list where it offers one (Jellyfin). There
  * is no typing.
+ *
+ * Below it, what applies from outside the home network, and which networks
+ * besides the private ranges count as home. The admin's own address is
+ * shown with whether it counts as home, since that is the one thing they
+ * can check from here.
  */
 export default {
   name: 'CastPermissionsSection',
@@ -116,6 +179,12 @@ export default {
       policy: 'everyone' as CastPolicy,
       suggestedAccounts: [] as string[],
       listsUsers: false,
+      outsideMode: 'same' as OutsideCastMode,
+      outsideAccounts: [] as string[],
+      homeNetworks: [] as string[],
+      clientAddress: '',
+      clientIsHome: true,
+      proxyUntrusted: false,
       saving: false,
       loadFailed: false,
     }
@@ -134,6 +203,19 @@ export default {
         { value: 'blocklist', title: this.$t('settings.castPermissionsPolicyBlocklist') },
         { value: 'nobody', title: this.$t('settings.castPermissionsPolicyNobody') },
       ]
+    },
+    outsideItems(): { value: OutsideCastMode; title: string }[] {
+      return [
+        { value: 'same', title: this.$t('settings.castPermissionsOutsideSame') },
+        { value: 'listed', title: this.$t('settings.castPermissionsOutsideListed') },
+        { value: 'admins', title: this.$t('settings.castPermissionsOutsideAdmins') },
+        { value: 'nobody', title: this.$t('settings.castPermissionsOutsideNobody') },
+      ]
+    },
+    addressHint(): string {
+      return this.clientIsHome
+        ? this.$t('settings.castPermissionsAddressHome', { address: this.clientAddress })
+        : this.$t('settings.castPermissionsAddressOutside', { address: this.clientAddress })
     },
     /** Whether the account list has any effect for the chosen policy — it
      * does not for "everyone" or "nobody". */
@@ -160,11 +242,20 @@ export default {
     if (this.visible) void this.load()
   },
   methods: {
+    apply(stored: CastPermissionsSaved): void {
+      this.accounts = [...stored.accounts]
+      this.policy = toPolicy(stored.mode, stored.default_allow)
+      this.outsideMode = stored.outside_mode
+      this.outsideAccounts = [...stored.outside_accounts]
+      this.homeNetworks = [...stored.home_networks]
+      this.clientAddress = stored.client_address
+      this.clientIsHome = stored.client_is_home
+      this.proxyUntrusted = stored.proxy_untrusted
+    },
     async load(): Promise<void> {
       try {
         const stored = await getCastPermissions()
-        this.accounts = [...stored.accounts]
-        this.policy = toPolicy(stored.mode, stored.default_allow)
+        this.apply(stored)
         this.suggestedAccounts = [...stored.suggested_accounts]
         this.listsUsers = stored.lists_users
       } catch (error) {
@@ -178,19 +269,24 @@ export default {
         const saved = await setCastPermissions({
           accounts: this.accounts,
           ...fromPolicy(this.policy),
+          outside_mode: this.outsideMode,
+          outside_accounts: this.outsideAccounts,
+          home_networks: this.homeNetworks,
         })
-        this.accounts = [...saved.accounts]
-        this.policy = toPolicy(saved.mode, saved.default_allow)
+        this.apply(saved)
         this.$emitter.emit('toast', {
           level: 'success',
           title: this.$t('settings.castPermissionsTitle'),
           message: this.$t('settings.castPermissionsSaved'),
         })
       } catch (error) {
+        const network = invalidNetwork(error)
         this.$emitter.emit('toast', {
           level: 'error',
           title: this.$t('settings.castPermissionsTitle'),
-          message: this.$t('settings.castPermissionsSaveFailed'),
+          message: network
+            ? this.$t('settings.castPermissionsInvalidNetwork', { network })
+            : this.$t('settings.castPermissionsSaveFailed'),
         })
         console.error('[settings] Failed to save casting permissions:', error)
       } finally {
@@ -200,3 +296,17 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.cast-permissions__list {
+  margin-top: 12px;
+}
+
+.cast-permissions__warning {
+  color: rgb(var(--v-theme-warning));
+}
+
+.cast-permissions__save {
+  margin-top: 18px;
+}
+</style>

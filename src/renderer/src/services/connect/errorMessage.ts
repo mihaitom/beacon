@@ -31,7 +31,8 @@ export function connectErrorMessage(error: unknown): { message: string; detail: 
     }
   }
   if (error instanceof ConnectApiError && isCastForbiddenError(error.body)) {
-    return { message: i18n.global.t('connect.castForbidden'), detail: null }
+    const key = error.body.outside ? 'connect.castForbiddenOutside' : 'connect.castForbidden'
+    return { message: i18n.global.t(key), detail: null }
   }
   return {
     message: error instanceof Error ? error.message : String(error),

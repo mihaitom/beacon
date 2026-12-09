@@ -109,13 +109,15 @@ export interface GenericError {
   error: string
 }
 
-/** A cast refused because the account is not on the server's household
- * allow-list (see connect/core/cast_permissions.py and
- * docs/plans/cast-permissions.md). `account` is the verified media-server
- * username, or an empty string when it could not be resolved. */
+/** A cast refused by the server's cast policy (see
+ * connect/core/cast_permissions.py and docs/plans/cast-permissions.md).
+ * `account` is the verified media-server username, or an empty string when
+ * it could not be resolved. `outside` is set when the account could cast
+ * from the home network, just not from where it is now. */
 export interface CastForbiddenError {
   error: 'cast_forbidden'
   account: string
+  outside?: boolean
 }
 
 export type ConnectError =

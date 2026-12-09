@@ -70,6 +70,22 @@ describe('connectErrorMessage', () => {
     expect(detail).toBeNull()
   })
 
+  it('says when a cast is only forbidden from outside the home network', () => {
+    const home = connectErrorMessage(
+      new ConnectApiError('cast_forbidden', { error: 'cast_forbidden', account: 'guest' }),
+    ).message
+    const outside = connectErrorMessage(
+      new ConnectApiError('cast_forbidden', {
+        error: 'cast_forbidden',
+        account: 'guest',
+        outside: true,
+      }),
+    ).message
+
+    expect(outside).not.toBe(home)
+    expect(outside).not.toContain('connect.castForbiddenOutside')
+  })
+
   it('survives something that isn’t an Error at all', () => {
     expect(connectErrorMessage('plain string').message).toBe('plain string')
   })

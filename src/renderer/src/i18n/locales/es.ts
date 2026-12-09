@@ -535,6 +535,8 @@ export default {
     // Keyed by connect/delivery/errors.py's REASON_* constants - a
     // dispatch that reached the device and didn't start playing.
     castForbidden: 'Esta cuenta no puede emitir a los altavoces de este servidor.',
+    castForbiddenOutside:
+      'Esta cuenta no puede emitir a los altavoces desde fuera de la red de casa.',
     deliveryFailed: {
       rejected:
         '«{device}» rechazó esta transmisión. El dispositivo no puede reproducir ese formato o esa dirección.',
@@ -1073,6 +1075,23 @@ export default {
     castPermissionsAccountAllow: 'Cuentas que pueden emitir',
     castPermissionsAccountBlock: 'Cuentas que no pueden emitir',
     castPermissionsNoUsers: 'Solo se listan las cuentas que ya han iniciado sesión en este Beacon.',
+    castPermissionsOutsideHint:
+      'Lo que se aplica desde fuera de la red de casa, por ejemplo de viaje. Solo puede restringir la regla de arriba.',
+    castPermissionsOutside: 'Fuera de la red de casa',
+    castPermissionsOutsideSame: 'Igual que en casa',
+    castPermissionsOutsideListed: 'Solo las cuentas elegidas',
+    castPermissionsOutsideAdmins: 'Solo administradores',
+    castPermissionsOutsideNobody: 'Nadie, tampoco los administradores',
+    castPermissionsOutsideAccounts: 'Cuentas que pueden emitir desde fuera',
+    castPermissionsNetworksHint:
+      'Las direcciones privadas (red local, VPN, Tailscale) siempre cuentan como casa. Añade aquí tu red de casa si los dispositivos de casa llegan a Beacon con una dirección pública, algo habitual con IPv6.',
+    castPermissionsNetworks: 'Más redes de casa, p. ej. 2001:db8:1::/64',
+    castPermissionsAddressHome: 'Tu dirección ahora: {address} - cuenta como red de casa.',
+    castPermissionsAddressOutside:
+      'Tu dirección ahora: {address} - cuenta como fuera de la red de casa.',
+    castPermissionsProxyUntrusted:
+      'Falta en TRUSTED_PROXIES un proxy delante de Beacon. Así cada petición parece venir de casa y la regla para fuera nunca se aplica.',
+    castPermissionsInvalidNetwork: '«{network}» no es una dirección de red.',
     castPermissionsSave: 'Guardar',
     castPermissionsSaved: 'Permisos de emisión guardados.',
     castPermissionsSaveFailed: 'No se pudieron guardar los permisos de emisión.',

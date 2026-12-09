@@ -532,6 +532,8 @@ export default {
     // Keyed by connect/delivery/errors.py's REASON_* constants - a
     // dispatch that reached the device and didn't start playing.
     castForbidden: 'Dieses Konto darf auf diesem Server nicht auf Lautsprecher casten.',
+    castForbiddenOutside:
+      'Dieses Konto darf von außerhalb des Heimnetzes nicht auf Lautsprecher casten.',
     deliveryFailed: {
       rejected:
         '„{device}“ hat diesen Stream abgelehnt. Das Gerät kann das Format oder die Adresse nicht wiedergeben.',
@@ -1070,6 +1072,23 @@ export default {
     castPermissionsAccountBlock: 'Konten, die nicht casten dürfen',
     castPermissionsNoUsers:
       'Aufgelistet sind nur Konten, die sich an diesem Beacon schon einmal angemeldet haben.',
+    castPermissionsOutsideHint:
+      'Was von außerhalb des Heimnetzes gilt, zum Beispiel unterwegs. Das kann die Regel oben nur einschränken.',
+    castPermissionsOutside: 'Außerhalb des Heimnetzes',
+    castPermissionsOutsideSame: 'Wie zu Hause',
+    castPermissionsOutsideListed: 'Nur ausgewählte Konten',
+    castPermissionsOutsideAdmins: 'Nur Administratoren',
+    castPermissionsOutsideNobody: 'Niemand, auch keine Administratoren',
+    castPermissionsOutsideAccounts: 'Konten, die von außerhalb casten dürfen',
+    castPermissionsNetworksHint:
+      'Private Adressen (Heimnetz, VPN, Tailscale) zählen immer als Heimnetz. Trag dein Heimnetz hier ein, wenn Geräte zu Hause Beacon über eine öffentliche Adresse erreichen, wie oft bei IPv6.',
+    castPermissionsNetworks: 'Weitere Heimnetze, z. B. 2001:db8:1::/64',
+    castPermissionsAddressHome: 'Deine Adresse gerade: {address} - zählt als Heimnetz.',
+    castPermissionsAddressOutside:
+      'Deine Adresse gerade: {address} - zählt als außerhalb des Heimnetzes.',
+    castPermissionsProxyUntrusted:
+      'Ein Proxy vor Beacon fehlt in TRUSTED_PROXIES. Dann sieht jede Anfrage aus, als käme sie von zu Hause, und die Regel für außerhalb greift nie.',
+    castPermissionsInvalidNetwork: '„{network}“ ist keine Netzadresse.',
     castPermissionsSave: 'Speichern',
     castPermissionsSaved: 'Casting-Berechtigungen gespeichert.',
     castPermissionsSaveFailed: 'Casting-Berechtigungen konnten nicht gespeichert werden.',

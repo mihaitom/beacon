@@ -530,6 +530,7 @@ export default {
     // Keyed by connect/delivery/errors.py's REASON_* constants - a
     // dispatch that reached the device and didn't start playing.
     castForbidden: 'This account may not cast to speakers on this server.',
+    castForbiddenOutside: 'This account may not cast to speakers from outside the home network.',
     deliveryFailed: {
       rejected: "“{device}” refused this stream. The device can't play that format or address.",
       busy: '“{device}” is busy with something else and refused to start playing.',
@@ -1059,6 +1060,23 @@ export default {
     castPermissionsAccountAllow: 'Accounts allowed to cast',
     castPermissionsAccountBlock: 'Accounts blocked from casting',
     castPermissionsNoUsers: 'Only accounts that have signed in to this Beacon are listed.',
+    castPermissionsOutsideHint:
+      'What applies from outside the home network, for example on the go. It can only narrow the rule above.',
+    castPermissionsOutside: 'Outside the home network',
+    castPermissionsOutsideSame: 'Same as at home',
+    castPermissionsOutsideListed: 'Only selected accounts',
+    castPermissionsOutsideAdmins: 'Only administrators',
+    castPermissionsOutsideNobody: 'Nobody, administrators included',
+    castPermissionsOutsideAccounts: 'Accounts that may cast from outside',
+    castPermissionsNetworksHint:
+      'Private addresses (local network, VPN, Tailscale) always count as home. Add your home network here if devices at home reach Beacon from a public address, as is common with IPv6.',
+    castPermissionsNetworks: 'More home networks, e.g. 2001:db8:1::/64',
+    castPermissionsAddressHome: 'Your address right now: {address} - counts as home network.',
+    castPermissionsAddressOutside:
+      'Your address right now: {address} - counts as outside the home network.',
+    castPermissionsProxyUntrusted:
+      'A proxy in front of Beacon is missing from TRUSTED_PROXIES. Every request then looks like it comes from home, and the rule for outside never applies.',
+    castPermissionsInvalidNetwork: '“{network}” is not a network address.',
     castPermissionsSave: 'Save',
     castPermissionsSaved: 'Casting permissions saved.',
     castPermissionsSaveFailed: "Couldn't save casting permissions.",

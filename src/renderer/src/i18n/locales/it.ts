@@ -534,6 +534,8 @@ export default {
     // Keyed by connect/delivery/errors.py's REASON_* constants - a
     // dispatch that reached the device and didn't start playing.
     castForbidden: 'Questo account non può trasmettere agli altoparlanti di questo server.',
+    castForbiddenOutside:
+      'Questo account non può trasmettere agli altoparlanti da fuori della rete di casa.',
     deliveryFailed: {
       rejected:
         "«{device}» ha rifiutato questo flusso. Il dispositivo non è in grado di riprodurre quel formato o quell'indirizzo.",
@@ -1070,6 +1072,23 @@ export default {
     castPermissionsAccountBlock: 'Account bloccati dalla trasmissione',
     castPermissionsNoUsers:
       'Sono elencati solo gli account che hanno già effettuato l\u2019accesso a questo Beacon.',
+    castPermissionsOutsideHint:
+      'Cosa vale da fuori della rete di casa, per esempio in giro. Può solo restringere la regola qui sopra.',
+    castPermissionsOutside: 'Fuori dalla rete di casa',
+    castPermissionsOutsideSame: 'Come a casa',
+    castPermissionsOutsideListed: 'Solo gli account scelti',
+    castPermissionsOutsideAdmins: 'Solo amministratori',
+    castPermissionsOutsideNobody: 'Nessuno, amministratori compresi',
+    castPermissionsOutsideAccounts: 'Account che possono trasmettere da fuori',
+    castPermissionsNetworksHint:
+      'Gli indirizzi privati (rete locale, VPN, Tailscale) contano sempre come casa. Aggiungi qui la tua rete di casa se i dispositivi di casa raggiungono Beacon con un indirizzo pubblico, come capita spesso con IPv6.',
+    castPermissionsNetworks: 'Altre reti di casa, ad es. 2001:db8:1::/64',
+    castPermissionsAddressHome: 'Il tuo indirizzo ora: {address} - conta come rete di casa.',
+    castPermissionsAddressOutside:
+      'Il tuo indirizzo ora: {address} - conta come fuori dalla rete di casa.',
+    castPermissionsProxyUntrusted:
+      'Un proxy davanti a Beacon manca in TRUSTED_PROXIES. Così ogni richiesta sembra arrivare da casa e la regola per fuori non si applica mai.',
+    castPermissionsInvalidNetwork: '«{network}» non è un indirizzo di rete.',
     castPermissionsSave: 'Salva',
     castPermissionsSaved: 'Autorizzazioni di trasmissione salvate.',
     castPermissionsSaveFailed: 'Impossibile salvare le autorizzazioni di trasmissione.',

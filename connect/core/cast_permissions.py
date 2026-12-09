@@ -23,6 +23,12 @@ existing instance has no file). An *empty* list is a real configuration:
 blocklist with an empty list blocks nobody, allowlist with an empty list
 blocks everyone but admins.
 
+On top of that rule, which is what applies on the home network, an entry can
+carry an `outside` rule for requests from anywhere else (see
+core/client_origin.py for what counts as home): the same as at home, only
+listed accounts, only admins, or nobody. It can only narrow the home rule,
+never widen it. An entry without it treats outside like home.
+
 Stored as one JSON file under CONNECT_DATA_DIR, written only server-side
 (see routes/cast_permissions.py). It deliberately does not live in
 account_settings.json: that route takes the account identity as query
@@ -38,6 +44,7 @@ import os
 import re
 import threading
 
+from core import client_origin
 from core.paths import data_dir
 
 logger = logging.getLogger("connect.cast_permissions")
@@ -81,6 +88,11 @@ def _server_key(server_type: str, server_url: str) -> str:
 _DEFAULT_MODE = "allowlist"
 #: The listed accounts may not cast; everyone else gets `default_allow`.
 _VALID_MODES = ("allowlist", "blocklist")
+
+#: From outside the home network: "same" as at home, only the outside list
+#: ("listed"), only "admins", or "nobody" - admins included, since an admin
+#: can still change the rule from anywhere.
+OUTSIDE_MODES = ("same", "listed", "admins", "nobody")
 
 
 def _read_file() -> dict | None:
@@ -146,20 +158,56 @@ def _move_unreadable_aside() -> None:
         logger.error(f"[cast-permissions] Could not move it aside: {e}")
 
 
+def _clean_names(names) -> list[str]:
+    """Blank entries dropped, duplicates collapsed case-insensitively."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for name in names if isinstance(names, list) else []:
+        if not isinstance(name, str):
+            continue
+        name = name.strip()
+        if not name or name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        cleaned.append(name)
+    return cleaned
+
+
+def _listed(names: list[str], username: str) -> bool:
+    wanted = username.casefold()
+    return bool(username) and any(n.casefold() == wanted for n in names)
+
+
+def _entry_policy(entry: dict) -> tuple[str, bool]:
+    mode = entry.get("mode")
+    if mode not in _VALID_MODES:
+        mode = _DEFAULT_MODE
+    return mode, bool(entry.get("default_allow", False))
+
+
+def _entry_outside(entry: dict) -> tuple[str, list[str]]:
+    outside = entry.get("outside")
+    if not isinstance(outside, dict):
+        return "same", []
+    mode = outside.get("mode")
+    if mode not in OUTSIDE_MODES:
+        mode = "same"
+    return mode, _clean_names(outside.get("accounts"))
+
+
+def _entry_home_networks(entry: dict | None) -> list[str]:
+    if not entry:
+        return []
+    return _clean_names(entry.get("home_networks"))
+
+
 def allowed_accounts(server_type: str, server_url: str) -> list[str]:
     """The usernames on this server's list, in configured order. What the
     list *means* depends on the mode (see policy()): allowed in allowlist
     mode, blocked in blocklist mode. An absent server entry means the list
     is not configured at all, which is not the same as an empty list."""
-    key = _server_key(server_type, server_url)
-    with _lock:
-        entry = _load_servers().get(key)
-    if not isinstance(entry, dict):
-        return []
-    accounts = entry.get("accounts")
-    if not isinstance(accounts, list):
-        return []
-    return [a for a in accounts if isinstance(a, str) and a]
+    entry = _server_entry(server_type, server_url)
+    return _clean_names(entry.get("accounts")) if entry else []
 
 
 def policy(server_type: str, server_url: str) -> tuple[str, bool] | None:
@@ -171,12 +219,19 @@ def policy(server_type: str, server_url: str) -> tuple[str, bool] | None:
     on the list get, which is also what a brand-new account gets: a new
     account is simply one that is not on the list yet."""
     entry = _server_entry(server_type, server_url)
-    if entry is None:
-        return None
-    mode = entry.get("mode")
-    if mode not in _VALID_MODES:
-        mode = _DEFAULT_MODE
-    return mode, bool(entry.get("default_allow", False))
+    return _entry_policy(entry) if entry is not None else None
+
+
+def outside_policy(server_type: str, server_url: str) -> tuple[str, list[str]]:
+    """(mode, accounts) for requests from outside the home network; "same"
+    when never set."""
+    entry = _server_entry(server_type, server_url)
+    return _entry_outside(entry) if entry is not None else ("same", [])
+
+
+def home_networks(server_type: str, server_url: str) -> list[str]:
+    """The networks the admin added to what counts as home."""
+    return _entry_home_networks(_server_entry(server_type, server_url))
 
 
 def _server_entry(server_type: str, server_url: str) -> dict | None:
@@ -277,10 +332,15 @@ def set_policy(
     accounts: list[str],
     mode: str,
     default_allow: bool,
+    outside_mode: str = "same",
+    outside_accounts: list[str] = (),
+    networks: list[str] = (),
 ) -> tuple[list[str], str, bool]:
-    """Replaces this server's list, mode and unlisted-account default, and
-    returns the cleaned values actually stored. Blank entries are dropped
-    and duplicates collapsed (case-insensitively).
+    """Replaces this server's whole policy, and returns the cleaned list,
+    mode and default actually stored (the outside rule and the networks read
+    back through outside_policy() and home_networks()). Blank entries are
+    dropped and duplicates collapsed (case-insensitively). `networks` must
+    already be valid; the route checks them.
 
     The entry is written even for an empty list — unlike the earlier
     allow-only shape, an empty list is now meaningful (blocklist: nothing
@@ -288,14 +348,9 @@ def set_policy(
     the entry being absent, not by an empty list."""
     if mode not in _VALID_MODES:
         mode = _DEFAULT_MODE
-    cleaned: list[str] = []
-    seen: set[str] = set()
-    for account in accounts:
-        name = account.strip()
-        if not name or name.casefold() in seen:
-            continue
-        seen.add(name.casefold())
-        cleaned.append(name)
+    if outside_mode not in OUTSIDE_MODES:
+        outside_mode = "same"
+    cleaned = _clean_names(list(accounts))
 
     key = _server_key(server_type, server_url)
     with _lock:
@@ -313,12 +368,15 @@ def set_policy(
             "mode": mode,
             "default_allow": bool(default_allow),
             "accounts": cleaned,
+            "outside": {"mode": outside_mode, "accounts": _clean_names(list(outside_accounts))},
+            "home_networks": _clean_names(list(networks)),
         }
         document["servers"] = servers
         _save_document(document)
     logger.info(
         f"[cast-permissions] Set {mode} with {len(cleaned)} account(s), "
-        f"unlisted {'allowed' if default_allow else 'blocked'} for {key}"
+        f"unlisted {'allowed' if default_allow else 'blocked'}, "
+        f"outside {outside_mode} for {key}"
     )
     return cleaned, mode, bool(default_allow)
 
@@ -329,55 +387,81 @@ def is_restricted(server_type: str, server_url: str) -> bool:
     return _server_entry(server_type, server_url) is not None
 
 
+def _decide(entry: dict | None, username: str, is_admin: bool, from_home: bool) -> bool:
+    if entry is None:
+        return True
+    if not is_admin:
+        mode, default_allow = _entry_policy(entry)
+        if _listed(_clean_names(entry.get("accounts")), username):
+            home_ok = mode == "allowlist"
+        else:
+            home_ok = default_allow
+        if not home_ok:
+            return False
+    if from_home:
+        return True
+    outside_mode, outside_accounts = _entry_outside(entry)
+    if outside_mode == "same":
+        return True
+    if outside_mode == "nobody":
+        return False
+    if is_admin:
+        return True
+    return outside_mode == "listed" and _listed(outside_accounts, username)
+
+
 def is_allowed(
     server_type: str,
     server_url: str,
     username: str,
     is_admin: bool,
+    from_home: bool = True,
 ) -> bool:
     """Whether this account may cast on this server.
 
-    Admins always may, listed or not — otherwise an admin could lock
-    themselves out of the deployment they manage, with no break-glass path
-    left. An unconfigured server allows everyone. Otherwise the listed
+    Admins always may at home, listed or not — otherwise an admin could
+    lock themselves out of the deployment they manage, with no break-glass
+    path left. An unconfigured server allows everyone. Otherwise the listed
     accounts get the mode's answer and everyone else gets `default_allow`;
     an account whose username could not be verified (an empty `username`)
     is treated as not listed, so a transient failure resolving the name
     lands on the configured default rather than silently opening the door.
+
+    From outside the home network the outside rule applies on top: it can
+    only take away what the home rule allows. "nobody" holds for admins
+    too; they can still change the rule from anywhere.
     """
-    if is_admin:
-        return True
-    current = policy(server_type, server_url)
-    if current is None:
-        return True
-    mode, default_allow = current
-    if username:
-        wanted = username.casefold()
-        if any(a.casefold() == wanted for a in allowed_accounts(server_type, server_url)):
-            return mode == "allowlist"
-    return default_allow
+    return _decide(_server_entry(server_type, server_url), username, is_admin, from_home)
 
 
 def authorize(session) -> dict | None:
     """The refusal body for a session that may not cast, or None.
 
     Reads the verified identity /config resolved onto the session
-    (account_server_type/-_url/-_username/-_is_admin). A session that never
+    (account_server_type/-_url/-_username/-_is_admin), and the address of
+    the request being handled (core/client_origin.py). A session that never
     ran /config has empty fields, which maps to "no rules" and is allowed —
     every cast route already requires an authenticated session, so this is
     only about not inventing a refusal for a state that cannot reach here.
+    `outside` in the refusal says the account could cast from home, so the
+    app can say why.
     """
-    if is_allowed(
+    username = getattr(session, "account_username", "")
+    is_admin = getattr(session, "account_is_admin", False)
+    entry = _server_entry(
         getattr(session, "account_server_type", ""),
         getattr(session, "account_server_url", ""),
-        getattr(session, "account_username", ""),
-        getattr(session, "account_is_admin", False),
-    ):
+    )
+    from_home = client_origin.is_home(client_origin.current(), _entry_home_networks(entry))
+    if _decide(entry, username, is_admin, from_home):
         return None
-    return {
+    refusal = {
         "error": "cast_forbidden",
-        "account": getattr(session, "account_username", "") or session.display_name,
+        "account": username or session.display_name,
     }
+    if not from_home and _decide(entry, username, is_admin, True):
+        refusal["outside"] = True
+    return refusal
 
 
 def may_cast(session) -> bool:

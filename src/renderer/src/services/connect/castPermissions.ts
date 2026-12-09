@@ -2,6 +2,11 @@ import { fetchConnect } from './http'
 
 export type CastPermissionMode = 'allowlist' | 'blocklist'
 
+/** What applies from outside the home network, on top of the rule above:
+ * the same as at home, only `outside_accounts`, only admins, or nobody. It
+ * can only narrow the home rule. */
+export type OutsideCastMode = 'same' | 'listed' | 'admins' | 'nobody'
+
 /** The server-wide cast policy (see connect/core/cast_permissions.py and
  * docs/plans/cast-permissions.md).
  *
@@ -15,19 +20,31 @@ export type CastPermissionMode = 'allowlist' | 'blocklist'
  * (Jellyfin) or only the accounts that have signed in to this Beacon
  * (Navidrome, whose Subsonic API never lists its other users) — the UI
  * words itself differently for the two so a partial list is never mistaken
- * for the whole server. */
-export interface CastPermissions {
-  accounts: string[]
-  mode: CastPermissionMode
-  default_allow: boolean
-  suggested_accounts: string[]
-  lists_users: boolean
-}
-
+ * for the whole server.
+ *
+ * `home_networks` are networks the admin added to what counts as home (any
+ * private address already does). `client_address`/`client_is_home` are the
+ * admin's own address as connect sees it, and `proxy_untrusted` says a proxy
+ * in front of Beacon is missing from TRUSTED_PROXIES, so every request looks
+ * like it comes from home. */
 export interface CastPermissionsUpdate {
   accounts: string[]
   mode: CastPermissionMode
   default_allow: boolean
+  outside_mode: OutsideCastMode
+  outside_accounts: string[]
+  home_networks: string[]
+}
+
+export interface CastPermissionsSaved extends CastPermissionsUpdate {
+  client_address: string
+  client_is_home: boolean
+  proxy_untrusted: boolean
+}
+
+export interface CastPermissions extends CastPermissionsSaved {
+  suggested_accounts: string[]
+  lists_users: boolean
 }
 
 export async function getCastPermissions(): Promise<CastPermissions> {
@@ -36,9 +53,9 @@ export async function getCastPermissions(): Promise<CastPermissions> {
 
 export async function setCastPermissions(
   update: CastPermissionsUpdate,
-): Promise<Omit<CastPermissions, 'suggested_accounts' | 'lists_users'>> {
-  return await fetchConnect<Omit<CastPermissions, 'suggested_accounts' | 'lists_users'>>(
-    '/cast-permissions',
-    { method: 'PUT', body: update },
-  )
+): Promise<CastPermissionsSaved> {
+  return await fetchConnect<CastPermissionsSaved>('/cast-permissions', {
+    method: 'PUT',
+    body: update,
+  })
 }

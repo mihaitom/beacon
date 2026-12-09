@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from core import cast_permissions
+from core import auth, cast_permissions, client_origin
 from core.cast_permissions import (
     allowed_accounts,
     authorize,
@@ -22,6 +22,7 @@ from core.cast_permissions import (
     is_restricted,
     known_accounts,
     normalize_server_url,
+    outside_policy,
     policy,
     record_account,
     set_policy,
@@ -482,11 +483,8 @@ def test_put_cast_permissions_replaces_the_policy(client, default_session):
     )
 
     assert r.status_code == 200
-    assert r.json() == {
-        "accounts": ["guest"],
-        "mode": "blocklist",
-        "default_allow": True,
-    }
+    body = r.json()
+    assert (body["accounts"], body["mode"], body["default_allow"]) == (["guest"], "blocklist", True)
     assert policy("subsonic", URL) == ("blocklist", True)
 
 
@@ -702,3 +700,225 @@ def test_blank_names_and_tokens_are_not_remembered():
     assert cast_permissions.known_plex_account("server-token", "plex://x") == ""
     assert cast_permissions.known_plex_account("", "plex://x") == ""
     assert not os.path.exists(cast_permissions._PATH)
+
+
+# ── Home network or outside ─────────────────────────────────────────────────
+
+OUTSIDE = ("93.184.216.34", 50000)
+HOME = ("192.168.1.20", 50000)
+
+
+def _policy(outside_mode, outside_accounts=(), networks=(), accounts=("alice", "bob")):
+    """Allowlist of alice and bob at home, plus the given outside rule."""
+    set_policy(
+        "subsonic",
+        URL,
+        list(accounts),
+        "allowlist",
+        False,
+        outside_mode,
+        outside_accounts,
+        networks,
+    )
+
+
+@pytest.fixture
+def outside_client():
+    with TestClient(app, client=OUTSIDE) as c:
+        c.headers.update({"X-Connect-Token": auth.TOKEN})
+        yield c
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["192.168.1.20", "10.0.0.3", "127.0.0.1", "100.101.102.103", "fd12::1", "::ffff:192.168.1.2"],
+)
+def test_addresses_the_internet_does_not_route_to_count_as_home(address):
+    assert client_origin.is_home(address)
+
+
+@pytest.mark.parametrize("address", ["93.184.216.34", "2a02:8070:1::5", "testclient", ""])
+def test_public_and_unreadable_addresses_count_as_outside(address):
+    assert not client_origin.is_home(address)
+
+
+def test_an_added_network_counts_as_home():
+    assert client_origin.is_home("2a02:8070:1:2::5", ["2a02:8070:1:2::/64"])
+    assert not client_origin.is_home("2a02:8070:9:9::5", ["2a02:8070:1:2::/64"])
+
+
+def test_no_request_at_all_counts_as_home():
+    assert client_origin.is_home(None)
+
+
+def test_outside_same_as_home_changes_nothing():
+    _policy("same")
+    assert is_allowed("subsonic", URL, "alice", False, from_home=False)
+    assert not is_allowed("subsonic", URL, "guest", False, from_home=False)
+
+
+def test_outside_listed_lets_only_the_outside_list_through():
+    _policy("listed", ["alice"])
+    assert is_allowed("subsonic", URL, "alice", False, from_home=False)
+    assert not is_allowed("subsonic", URL, "bob", False, from_home=False)
+    assert is_allowed("subsonic", URL, "bob", False, from_home=True)
+
+
+def test_the_outside_list_cannot_widen_the_home_rule():
+    _policy("listed", ["guest"])
+    assert not is_allowed("subsonic", URL, "guest", False, from_home=False)
+
+
+def test_outside_admins_only():
+    _policy("admins")
+    assert not is_allowed("subsonic", URL, "alice", False, from_home=False)
+    assert is_allowed("subsonic", URL, "root", True, from_home=False)
+
+
+def test_outside_nobody_holds_for_admins_too():
+    _policy("nobody")
+    assert not is_allowed("subsonic", URL, "root", True, from_home=False)
+    assert is_allowed("subsonic", URL, "root", True, from_home=True)
+
+
+def test_an_unconfigured_server_lets_everyone_cast_from_outside():
+    assert is_allowed("subsonic", URL, "guest", False, from_home=False)
+
+
+def test_an_entry_without_an_outside_rule_treats_outside_like_home():
+    _allow(["alice"])
+    assert outside_policy("subsonic", URL) == ("same", [])
+    assert is_allowed("subsonic", URL, "alice", False, from_home=False)
+
+
+def test_authorize_reads_the_request_address_and_says_why():
+    _policy("nobody")
+
+    class FakeSession:
+        display_name = "alice"
+        account_server_type = "subsonic"
+        account_server_url = URL
+        account_username = "alice"
+        account_is_admin = False
+
+    token = client_origin._current.set("93.184.216.34")
+    try:
+        assert authorize(FakeSession()) == {
+            "error": "cast_forbidden",
+            "account": "alice",
+            "outside": True,
+        }
+    finally:
+        client_origin._current.reset(token)
+    token = client_origin._current.set("192.168.1.20")
+    try:
+        assert authorize(FakeSession()) is None
+    finally:
+        client_origin._current.reset(token)
+
+
+def test_authorize_counts_an_added_network_as_home():
+    _policy("nobody", networks=["2a02:8070:1::/64"])
+
+    class FakeSession:
+        display_name = "alice"
+        account_server_type = "subsonic"
+        account_server_url = URL
+        account_username = "alice"
+        account_is_admin = False
+
+    token = client_origin._current.set("2a02:8070:1::5")
+    try:
+        assert authorize(FakeSession()) is None
+    finally:
+        client_origin._current.reset(token)
+
+
+def test_play_from_outside_is_refused_and_does_not_claim(outside_client, default_session):
+    _policy("nobody")
+    _configure(default_session, "alice")
+
+    with patch.object(default_session.media, "get_track", return_value=_track()):
+        r = outside_client.post(
+            "/play",
+            json={"song_ids": ["1"], "target_type": "chromecast", "target_name": "TV"},
+        )
+
+    assert r.json()["error"] == "cast_forbidden"
+    assert r.json()["outside"] is True
+    assert claims.owner_of("chromecast", "TV") is None
+
+
+def test_a_trusted_proxy_passes_the_real_client_address_on(default_session):
+    """nginx in the Docker image reaches connect from loopback, which is
+    trusted by default: the address it forwards is the one that counts."""
+    _policy("nobody")
+    _configure(default_session, "alice", is_admin=True)
+    with TestClient(app, client=("127.0.0.1", 50000)) as c:
+        c.headers.update({"X-Connect-Token": auth.TOKEN})
+        outside = c.get("/cast-permissions", headers={"X-Forwarded-For": "93.184.216.34"}).json()
+        home = c.get("/cast-permissions", headers={"X-Forwarded-For": "192.168.1.20"}).json()
+    assert (outside["client_address"], outside["client_is_home"]) == ("93.184.216.34", False)
+    assert (home["client_address"], home["client_is_home"]) == ("192.168.1.20", True)
+
+
+def test_an_untrusted_proxy_in_front_is_reported(default_session):
+    _configure(default_session, "alice", is_admin=True)
+    with TestClient(app, client=("127.0.0.1", 50000)) as c:
+        c.headers.update({"X-Connect-Token": auth.TOKEN})
+        body = c.get(
+            "/cast-permissions", headers={"X-Forwarded-For": "93.184.216.34, 172.18.0.4"}
+        ).json()
+    assert body["proxy_untrusted"] is True
+    assert body["client_is_home"] is True
+
+
+def test_discover_hides_devices_from_outside(outside_client, default_session, monkeypatch):
+    from routes import discovery as discovery_module
+
+    _policy("nobody")
+    _configure(default_session, "alice")
+
+    async def fake_scan():
+        return {
+            "sonos": [{"name": "Kitchen", "type": "sonos"}],
+            "airplay": [],
+            "chromecast": [],
+            "dlna": [],
+        }
+
+    monkeypatch.setattr(discovery_module, "_scan_devices", lambda verbose=False: fake_scan())
+    discovery_module._last_scan_completed = 0.0
+
+    assert outside_client.get("/discover").json()["sonos"] == []
+
+
+def test_put_stores_the_outside_rule_and_networks(client, default_session):
+    _configure(default_session, "root", is_admin=True)
+
+    r = client.put(
+        "/cast-permissions",
+        json={
+            "accounts": ["alice"],
+            "outside_mode": "listed",
+            "outside_accounts": ["alice", "ALICE", " "],
+            "home_networks": ["2a02:8070:1::/64", "192.168.5.7"],
+        },
+    )
+
+    assert r.status_code == 200
+    assert r.json()["outside_accounts"] == ["alice"]
+    assert r.json()["home_networks"] == ["2a02:8070:1::/64", "192.168.5.7/32"]
+    assert outside_policy("subsonic", URL) == ("listed", ["alice"])
+    got = client.get("/cast-permissions").json()
+    assert got["outside_mode"] == "listed"
+    assert got["home_networks"] == ["2a02:8070:1::/64", "192.168.5.7/32"]
+
+
+def test_put_refuses_a_network_that_is_not_one(client, default_session):
+    _configure(default_session, "root", is_admin=True)
+
+    r = client.put("/cast-permissions", json={"accounts": [], "home_networks": ["my-lan"]})
+
+    assert r.status_code == 422
+    assert policy("subsonic", URL) is None

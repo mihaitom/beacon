@@ -534,6 +534,8 @@ export default {
     // Keyed by connect/delivery/errors.py's REASON_* constants - a
     // dispatch that reached the device and didn't start playing.
     castForbidden: 'Ce compte ne peut pas diffuser sur les enceintes de ce serveur.',
+    castForbiddenOutside:
+      'Ce compte ne peut pas diffuser sur les enceintes depuis l’extérieur du réseau domestique.',
     deliveryFailed: {
       rejected:
         "« {device} » a refusé ce flux. L'appareil ne peut pas lire ce format ou cette adresse.",
@@ -1076,6 +1078,24 @@ export default {
     castPermissionsAccountAllow: 'Comptes autorisés à diffuser',
     castPermissionsAccountBlock: 'Comptes bloqués pour la diffusion',
     castPermissionsNoUsers: 'Seuls les comptes qui se sont déjà connectés à ce Beacon sont listés.',
+    castPermissionsOutsideHint:
+      'Ce qui s’applique depuis l’extérieur du réseau domestique, par exemple en déplacement. Cela ne peut que restreindre la règle ci-dessus.',
+    castPermissionsOutside: 'En dehors du réseau domestique',
+    castPermissionsOutsideSame: 'Comme à la maison',
+    castPermissionsOutsideListed: 'Seulement les comptes choisis',
+    castPermissionsOutsideAdmins: 'Seulement les administrateurs',
+    castPermissionsOutsideNobody: 'Personne, administrateurs compris',
+    castPermissionsOutsideAccounts: 'Comptes qui peuvent diffuser depuis l’extérieur',
+    castPermissionsNetworksHint:
+      'Les adresses privées (réseau local, VPN, Tailscale) comptent toujours comme la maison. Ajoute ici ton réseau domestique si les appareils de la maison joignent Beacon avec une adresse publique, ce qui est courant en IPv6.',
+    castPermissionsNetworks: 'Autres réseaux domestiques, p. ex. 2001:db8:1::/64',
+    castPermissionsAddressHome:
+      'Ton adresse actuelle : {address} - compte comme réseau domestique.',
+    castPermissionsAddressOutside:
+      'Ton adresse actuelle : {address} - compte comme extérieur au réseau domestique.',
+    castPermissionsProxyUntrusted:
+      'Un proxy devant Beacon manque dans TRUSTED_PROXIES. Chaque requête semble alors venir de la maison, et la règle pour l’extérieur ne s’applique jamais.',
+    castPermissionsInvalidNetwork: '« {network} » n’est pas une adresse réseau.',
     castPermissionsSave: 'Enregistrer',
     castPermissionsSaved: 'Autorisations de diffusion enregistrées.',
     castPermissionsSaveFailed: "Impossible d'enregistrer les autorisations de diffusion.",
