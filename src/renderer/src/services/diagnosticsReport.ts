@@ -145,19 +145,38 @@ function setup(connect: ConnectDiagnostics | null): string[] {
   ]
 }
 
+/** The line every summary starts with, whatever is ticked. */
+export function reportHeader(): string {
+  return `Beacon ${packageJson.version}, ${window.api ? 'desktop app' : 'browser'}`
+}
+
+/** One part's lines, for showing each part beside its own checkbox. */
+export function sectionLines(
+  section: DiagnosticsSection,
+  connect: ConnectDiagnostics | null = null,
+): string[] {
+  switch (section) {
+    case 'servers':
+      return servers(connect)
+    case 'device':
+      return device()
+    case 'speakers':
+      return speakers(connect)
+    case 'playback':
+      return playback()
+    case 'setup':
+      return setup(connect)
+  }
+}
+
 export function diagnosticsReport(
   sections: readonly DiagnosticsSection[] = DIAGNOSTICS_SECTIONS,
   connect: ConnectDiagnostics | null = null,
 ): string {
-  const parts: Record<DiagnosticsSection, () => string[]> = {
-    servers: () => servers(connect),
-    device,
-    speakers: () => speakers(connect),
-    playback,
-    setup: () => setup(connect),
-  }
   return [
-    `Beacon ${packageJson.version}, ${window.api ? 'desktop app' : 'browser'}`,
-    ...DIAGNOSTICS_SECTIONS.filter((s) => sections.includes(s)).flatMap((s) => parts[s]()),
+    reportHeader(),
+    ...DIAGNOSTICS_SECTIONS.filter((s) => sections.includes(s)).flatMap((s) =>
+      sectionLines(s, connect),
+    ),
   ].join('\n')
 }

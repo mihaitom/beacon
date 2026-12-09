@@ -39,7 +39,7 @@ from core.log_level import is_at_least
 from core.log_redaction import redact
 from core.loop_health import monitor_loop_lag
 from core.party import party, reap_stale_party
-from core.paths import data_dir
+from core.paths import log_file
 from core.remote import reap_stale_remote, remote
 from core.session import reap_stale_sessions, registry
 from core.state import PORT, get_local_ip
@@ -186,7 +186,7 @@ _LOG_FILE_BACKUPS = 1
 
 
 def _log_file_handler() -> logging.Handler | None:
-    path = os.path.join(data_dir(), "logs", "connect.log")
+    path = log_file()
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         handler = RotatingFileHandler(

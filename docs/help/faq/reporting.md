@@ -16,8 +16,14 @@ The setting takes effect immediately and survives a restart, so remember to put 
 
 ## Where is the log?
 
-- **Docker:** `docker logs <container>`.
-- **Desktop app:** `logs/main.log` in the app's data folder - `%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux. The previous session's log is next to it as `main.log.old`.
+The quickest way: **Settings > System > Show log**. It shows the end of the log, with warnings and errors one click away and a search, and downloads the whole of it, up to the last 20 MB. On a server only administrators of the media server see it there, since it names everybody's activity; the desktop app always shows it.
+
+Otherwise:
+
+- **Docker:** `docker logs <container>`, or `logs/connect.log` in the data folder (`/data` in the container), which outlives the container.
+- **Desktop app:** `logs/connect.log` in the app's data folder - `%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux. `logs/main.log` next to it also has what the app window itself logged; the previous session's is `main.log.old`.
+
+Unlike the summary, the log names addresses, speakers, accounts and songs. Look through it before posting it in public, or send it privately.
 
 ## What does the panel in Now Playing show while casting?
 
@@ -25,7 +31,7 @@ With the log level at Debug, Now Playing shows a small panel while casting: what
 
 ## What should a report contain?
 
-- The summary under Settings > System > Diagnostics, which has a copy button. You tick what goes in: your media servers with their versions, this device and browser, the speaker models Beacon found, your playback settings, and how Beacon is installed. Beacon's version is always there. Whatever you tick, it holds no addresses and no names - not of servers, accounts or speakers.
+- The summary from Settings > System > Setup summary, which has a copy button. You tick what goes in: your media servers with their versions, this device and browser, the speaker models Beacon found, your playback settings, and how Beacon is installed. Beacon's version is always there. Whatever you tick, it holds no addresses and no names - not of servers, accounts or speakers.
 - What you did, what you expected and what happened instead, with the time it happened.
 - The log around that time, at Debug or Trace.
 - For a casting problem: the panel's reading from the moment it went wrong.

@@ -52,6 +52,18 @@ describe('fetchConnect', () => {
     expect((init!.headers as Record<string, string>)['Content-Type']).toBe('application/zip')
   })
 
+  it('hands a download back as a file, with the same headers', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('12:00 INFO line\n', { status: 200, headers: { 'Content-Type': 'text/plain' } }),
+    )
+
+    const file = await fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+
+    expect(await file.text()).toBe('12:00 INFO line\n')
+    const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect((init!.headers as Record<string, string>)['X-Connect-Token']).toBe('test-token')
+  })
+
   it('wraps a network failure in ConnectApiError instead of letting it propagate raw', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
 

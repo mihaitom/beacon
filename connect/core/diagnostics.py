@@ -14,7 +14,7 @@ import platform
 import re
 import subprocess
 
-from core import api_keys, audiomuse, lastfm
+from core import api_keys, audiomuse, lastfm, paths
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
 from core.log_level import current_level
 from core.state import ctx
@@ -139,3 +139,53 @@ async def report(media) -> dict:
         "speakers": found_speakers,
         "install": await asyncio.to_thread(install),
     }
+
+
+# ── The log ──────────────────────────────────────────────────────────────────
+
+#: How much of the end of the log the view gets: enough for the minutes
+#: around a problem at Debug, small enough to render in a dialog.
+TAIL_BYTES = 256 * 1024
+
+
+def log_files() -> list[str]:
+    """The log, oldest part first: the rotated file, then the current one."""
+    current = paths.log_file()
+    return [p for p in (f"{current}.1", current) if os.path.isfile(p)]
+
+
+def log_tail(limit: int = TAIL_BYTES) -> dict:
+    """The last `limit` bytes of the log as lines, starting at a whole line,
+    and the size of the whole log for the download button."""
+    files = log_files()
+    size = sum(os.path.getsize(p) for p in files)
+    chunks: list[bytes] = []
+    wanted = limit
+    for path in reversed(files):
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            length = f.tell()
+            start = max(0, length - wanted)
+            f.seek(start)
+            chunks.insert(0, f.read())
+        wanted -= length - start
+        if wanted <= 0:
+            break
+    data = b"".join(chunks)
+    truncated = len(data) < size
+    if truncated and b"\n" in data:
+        data = data[data.index(b"\n") + 1 :]
+    return {
+        "lines": data.decode("utf-8", errors="replace").splitlines(),
+        "truncated": truncated,
+        "size": size,
+    }
+
+
+def log_chunks(chunk_size: int = 64 * 1024):
+    """The whole log for the download, rotated part first, read as it goes
+    so twenty megabytes never sit in memory at once."""
+    for path in log_files():
+        with open(path, "rb") as f:
+            while chunk := f.read(chunk_size):
+                yield chunk

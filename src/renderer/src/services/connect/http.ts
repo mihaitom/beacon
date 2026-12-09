@@ -52,6 +52,8 @@ interface FetchConnectOptions {
   /** Skip attaching X-Connect-Session, for /config and the other calls that
    * are about signing in somewhere. */
   withSession?: boolean
+  /** The answer as a file rather than JSON, for a download. */
+  blob?: boolean
 }
 
 export async function fetchConnect<T>(
@@ -60,7 +62,7 @@ export async function fetchConnect<T>(
   isRetry = false,
 ): Promise<T> {
   const auth = useAuthStore()
-  const { method = 'GET', body, file, withSession = true } = options
+  const { method = 'GET', body, file, withSession = true, blob = false } = options
 
   const headers: Record<string, string> = {
     'X-Connect-Token': auth.connectToken,
@@ -141,6 +143,7 @@ export async function fetchConnect<T>(
 
   noteResponseStatus(response.status, response.headers, null)
 
+  if (blob) return (await response.blob()) as T
   const data = (await response.json()) as T
   // A "device_in_use"/generic error can arrive with HTTP 200 — see
   // connect/routes/playback.py, which returns the error dict directly

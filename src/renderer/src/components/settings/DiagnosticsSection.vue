@@ -3,29 +3,28 @@
     <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
     <div class="beacon-panel">
       <div class="setting">
-        <p class="setting__description">{{ $t('settings.reportHint') }}</p>
-        <!-- Nothing here is private, but what goes into a public issue is
-           - still the user's call, part by part. -->
-        <div class="diagnostics-sections">
-          <v-checkbox
-            v-for="section in sectionItems"
-            :key="section.value"
-            v-model="chosen"
-            :value="section.value"
-            :label="section.title"
-            density="compact"
-            hide-details
-          />
+        <p class="setting__description">{{ $t('settings.diagnosticsHint') }}</p>
+        <div class="diagnostics-actions">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-clipboard-text-outline"
+            @click="open('summary')"
+          >
+            {{ $t('settings.diagnosticsSummary') }}
+          </v-btn>
+          <!-- Only for whoever connect lets read it - see
+             - connect/routes/diagnostics.py. -->
+          <v-btn
+            v-if="mayReadLog"
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-text-box-search-outline"
+            @click="open('log')"
+          >
+            {{ $t('settings.diagnosticsShowLog') }}
+          </v-btn>
         </div>
-        <pre class="diagnostics-report text-body-small">{{ report }}</pre>
-        <v-btn
-          variant="tonal"
-          rounded="pill"
-          :prepend-icon="copied ? 'mdi-check' : 'mdi-content-copy'"
-          @click="copyReport"
-        >
-          {{ $t(copied ? 'remoteControl.copied' : 'settings.reportCopy') }}
-        </v-btn>
       </div>
       <!-- Only for an account the server lets change it. -->
       <div v-if="authStore.capabilities.logLevelControl" class="setting">
@@ -42,63 +41,38 @@
         />
       </div>
     </div>
+    <DiagnosticsSummaryDialog v-model="summaryOpen" :compact="compact" />
+    <DiagnosticsLogDialog v-if="mayReadLog" v-model="logOpen" :compact="compact" />
   </section>
 </template>
 
 <script lang="ts">
+import DiagnosticsLogDialog from './DiagnosticsLogDialog.vue'
+import DiagnosticsSummaryDialog from './DiagnosticsSummaryDialog.vue'
 import { useAuthStore } from '@/stores/auth'
-import { copyToClipboard } from '@/services/clipboard'
-import {
-  DIAGNOSTICS_SECTIONS,
-  diagnosticsReport,
-  type DiagnosticsSection,
-} from '@/services/diagnosticsReport'
-import { getDiagnostics, type ConnectDiagnostics } from '@/services/connect/diagnostics'
-
-/** This device's choice of what to share; everything until it makes one. */
-const SECTIONS_KEY = 'beacon.diagnosticsSections'
-
-function loadChosen(): DiagnosticsSection[] {
-  try {
-    const stored = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? 'null')
-    if (Array.isArray(stored)) {
-      return DIAGNOSTICS_SECTIONS.filter((section) => stored.includes(section))
-    }
-  } catch {
-    // Unreadable: fall back to everything.
-  }
-  return [...DIAGNOSTICS_SECTIONS]
-}
+import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logLevel'
 
 /**
- * What a bug report needs to know about the setup, in parts the user picks,
- * and the backend's log
- * verbosity. That one is installation-wide and answers to the media server's
- * own admin flag (capabilities.logLevelControl).
+ * The two halves of a bug report - the setup summary, and connect's log for
+ * whoever may read it - each in a dialog of its own, since one is a short
+ * form and the other a wide reader. Plus the backend's log verbosity, which
+ * is installation-wide and answers to the media server's own admin flag
+ * (capabilities.logLevelControl).
  */
 export default {
   name: 'DiagnosticsSection',
+  components: { DiagnosticsLogDialog, DiagnosticsSummaryDialog },
   data() {
     return {
       logLevel: null as LogLevel | null,
       logLevelBusy: false,
-      copied: false,
-      chosen: loadChosen(),
-      connect: null as ConnectDiagnostics | null,
+      summaryOpen: false,
+      logOpen: false,
+      compact: false,
     }
   },
-  watch: {
-    chosen(value: DiagnosticsSection[]) {
-      try {
-        localStorage.setItem(SECTIONS_KEY, JSON.stringify(value))
-      } catch {
-        // Private mode: the choice lasts as long as the page.
-      }
-    },
-  },
   created() {
-    void this.loadConnectDiagnostics()
     // Skipped for an account that cannot see the control this feeds
     // (capabilities.logLevelControl) - no point asking connect for
     // something nobody here can act on.
@@ -108,18 +82,10 @@ export default {
     authStore() {
       return useAuthStore()
     },
-    report(): string {
-      return diagnosticsReport(this.chosen, this.connect)
-    },
-    sectionItems(): { value: DiagnosticsSection; title: string }[] {
-      const titles: Record<DiagnosticsSection, string> = {
-        servers: this.$t('settings.reportServers'),
-        device: this.$t('settings.reportDevice'),
-        speakers: this.$t('settings.reportSpeakers'),
-        playback: this.$t('settings.reportPlayback'),
-        setup: this.$t('settings.reportSetup'),
-      }
-      return DIAGNOSTICS_SECTIONS.map((value) => ({ value, title: titles[value] }))
+    /** The desktop app reads its own connect's log; on a server, the media
+     * server's administrators do. connect checks this itself. */
+    mayReadLog(): boolean {
+      return !!window.api || this.authStore.isAdmin === true
     },
     logLevelOptions() {
       return [
@@ -132,16 +98,11 @@ export default {
     },
   },
   methods: {
-    async loadConnectDiagnostics() {
-      try {
-        this.connect = await getDiagnostics()
-      } catch (error) {
-        // The rest of the summary still works; those lines say they are missing.
-        console.error('[settings] Failed to load diagnostics:', error)
-      }
-    },
-    async copyReport() {
-      this.copied = await copyToClipboard(this.report)
+    open(dialog: 'summary' | 'log') {
+      // Measured on open: the phone shell shows them fullscreen.
+      this.compact = isMobileWebNow()
+      if (dialog === 'summary') this.summaryOpen = true
+      else this.logOpen = true
     },
     async loadLogLevel() {
       try {
@@ -177,17 +138,9 @@ export default {
 </script>
 
 <style scoped>
-.diagnostics-sections {
+.diagnostics-actions {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 16px;
-  margin-bottom: 8px;
-}
-
-.diagnostics-report {
-  margin: 0 0 12px;
-  font-family: inherit;
-  white-space: pre-wrap;
-  user-select: text;
+  gap: 8px;
 }
 </style>

@@ -38,3 +38,9 @@ def data_dir() -> str:
     except OSError:
         pass
     return path
+
+
+def log_file() -> str:
+    """connect's own log, written by main.py and read back by the log view in
+    Settings (routes/diagnostics.py). Rotated once, to `<this>.1`."""
+    return os.path.join(data_dir(), "logs", "connect.log")

@@ -8,9 +8,10 @@ import json
 import time
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
-from core import diagnostics
+from core import auth, diagnostics, paths
 from core.state import ctx
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
@@ -140,3 +141,89 @@ def test_the_route_answers_an_authenticated_session(client, default_session, mon
 
     monkeypatch.setattr(diagnostics, "report", report)
     assert client.get("/diagnostics").json() == {"servers": {}, "speakers": {}, "install": {}}
+
+
+# ── The log ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def log_path(tmp_path, monkeypatch):
+    path = tmp_path / "connect.log"
+    monkeypatch.setattr(paths, "log_file", lambda: str(path))
+    return path
+
+
+def test_the_tail_starts_at_a_whole_line_and_spans_the_rotated_part(log_path):
+    (log_path.parent / "connect.log.1").write_text("old 1\nold 2\n")
+    log_path.write_text("new 1\nnew 2\n")
+
+    whole = diagnostics.log_tail()
+    assert whole["lines"] == ["old 1", "old 2", "new 1", "new 2"]
+    assert whole["truncated"] is False
+
+    # 14 bytes reach two bytes into the rotated part, "2\n" of "old 2",
+    # which is not a whole line and is dropped.
+    tail = diagnostics.log_tail(limit=14)
+    assert tail["lines"] == ["new 1", "new 2"]
+    assert tail["truncated"] is True
+    assert tail["size"] == 24
+
+
+def test_no_log_yet_is_an_empty_view(log_path):
+    assert diagnostics.log_tail() == {"lines": [], "truncated": False, "size": 0}
+
+
+def _client(address):
+    c = TestClient(app, client=(address, 50000))
+    c.headers.update({"X-Connect-Token": auth.TOKEN})
+    return c
+
+
+def test_the_download_is_the_whole_log_oldest_first(log_path, default_session):
+    (log_path.parent / "connect.log.1").write_text("old\n")
+    log_path.write_text("new\n")
+    default_session.account_is_admin = True
+
+    with _client("192.168.1.20") as c:
+        r = c.get("/diagnostics/log/download")
+
+    assert r.status_code == 200
+    assert r.text == "old\nnew\n"
+    assert "attachment" in r.headers["content-disposition"]
+
+
+def test_a_user_who_is_no_admin_cannot_read_the_log_from_elsewhere(log_path, default_session):
+    log_path.write_text("alice played something\n")
+    default_session.account_is_admin = False
+
+    with _client("192.168.1.20") as c:
+        assert c.get("/diagnostics/log").status_code == 403
+        assert c.get("/diagnostics/log/download").status_code == 403
+        # nginx in front forwards the real address: it is not "this machine".
+        with _client("127.0.0.1") as local:
+            r = local.get("/diagnostics/log", headers={"X-Forwarded-For": "192.168.1.20"})
+            assert r.status_code == 403
+
+
+def test_the_machine_beacon_runs_on_may_read_the_log(log_path, default_session):
+    """The desktop app's window talks to its own connect over loopback, and
+    its user may not be an admin of the media server."""
+    log_path.write_text("line\n")
+    default_session.account_is_admin = False
+
+    with _client("127.0.0.1") as c:
+        assert c.get("/diagnostics/log").json()["lines"] == ["line"]
+
+
+def test_an_admin_reads_the_log_from_anywhere(log_path, default_session):
+    log_path.write_text("line\n")
+    default_session.account_is_admin = True
+
+    with _client("93.184.216.34") as c:
+        assert c.get("/diagnostics/log").json()["lines"] == ["line"]
+
+
+def test_the_download_without_a_log_says_so(log_path, default_session):
+    default_session.account_is_admin = True
+    with _client("127.0.0.1") as c:
+        assert c.get("/diagnostics/log/download").status_code == 404

@@ -26,3 +26,22 @@ export interface ConnectDiagnostics {
 export async function getDiagnostics(): Promise<ConnectDiagnostics> {
   return fetchConnect<ConnectDiagnostics>('/diagnostics')
 }
+
+/** The end of connect's log, as lines. Only for an administrator of the
+ * media server, or on the machine Beacon runs on (the desktop app): it
+ * names addresses, speakers and accounts. */
+export interface ConnectLogTail {
+  lines: string[]
+  /** Whether there is more before the first line - the download has it. */
+  truncated: boolean
+  /** Bytes in the whole log. */
+  size: number
+}
+
+export async function getLog(): Promise<ConnectLogTail> {
+  return fetchConnect<ConnectLogTail>('/diagnostics/log')
+}
+
+export async function getLogFile(): Promise<Blob> {
+  return fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+}

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Setup summary
       description: |
-        From Settings > System > Diagnostics: tick what you want to share and press Copy. It holds no addresses and no names. With it pasted here, the questions about versions, devices and servers below can be skipped.
+        From Settings > System > Setup summary: tick what you want to share and press Copy. It holds no addresses and no names. With it pasted here, the questions about versions, devices and servers below can be skipped.
       render: text
 
   - type: input
@@ -102,5 +102,5 @@ body:
     attributes:
       label: Log
       description: |
-        Set the log level to Debug in Settings > System (Trace for a casting problem), reproduce the problem and paste the log from around that time. Docker: `docker logs <container>`. Desktop app: `logs/main.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are masked.
+        Set the log level to Debug in Settings > System (Trace for a casting problem), reproduce the problem and paste the log from around that time, or attach the file. Settings > System > Show log shows and downloads it (on a server, for administrators). Otherwise Docker: `docker logs <container>`. Desktop app: `logs/connect.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are masked, but addresses and names are not: look through it first.
       render: text
