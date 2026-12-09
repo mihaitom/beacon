@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from core import cast_permissions, lastfm, play_history, play_history_import, server_link
 from core.auth import require_token
 from core.play_history import Account
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, require_authenticated_session, session_account
 
 router = APIRouter(prefix="/play-history", dependencies=[Depends(require_token)])
 
@@ -56,16 +56,6 @@ class Milestones(BaseModel):
     records: int = Field(default=0, ge=0)
 
 
-def _own(session: SessionState) -> Account | None:
-    """None for a session the server gave no name for (possible on Plex):
-    with nothing to file it under, it has no log."""
-    if not session.account_username:
-        return None
-    return Account(
-        session.account_server_type, session.account_server_url, session.account_username
-    )
-
-
 def _known_accounts(session: SessionState) -> list[str]:
     return cast_permissions.known_accounts(session.account_server_type, session.account_server_url)
 
@@ -79,7 +69,7 @@ def _readable_account(session: SessionState, username: str | None) -> Account | 
     """The account a read is about: the session's own, or another one on
     the same server when a server administrator names it. None only for the
     session's own, nameless account (possible on Plex)."""
-    own = _own(session)
+    own = session_account(session)
     if username is None or (own is not None and username == own.username):
         return own
     _require_admin(session)
@@ -105,7 +95,7 @@ def _empty_summary() -> dict:
 def record_listen(
     listen: Listen, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         return {"recorded": False}
     recorded = play_history.record(account, listen.model_dump())
@@ -122,7 +112,7 @@ def get_summary(
     account = _readable_account(session, username)
     if account is None:
         return {**_empty_summary(), "milestones": None}
-    own = _own(session)
+    own = session_account(session)
     if username is None:
         # A paired desktop shows the server's log; an administrator looking
         # at another account on this server still gets that account's own.
@@ -193,7 +183,7 @@ def get_accounts(session: SessionState = Depends(require_authenticated_session))
 def put_milestones(
     seen: Milestones, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is not None:
         play_history.save_milestones(account, seen.model_dump())
         server_link.note_milestones(account, seen.model_dump())
@@ -257,7 +247,7 @@ def _forwarded(call, *args) -> dict:
 
 
 def _account_with_log(session: SessionState) -> Account:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account has no play history")
     return account
@@ -265,7 +255,7 @@ def _account_with_log(session: SessionState) -> Account:
 
 @router.get("/import")
 async def get_import(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         return {"status": "none"}
     if await asyncio.to_thread(server_link.is_linked, account):

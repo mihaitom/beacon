@@ -2,7 +2,7 @@
  * Shared multi-word matching for every in-app filter field (Songs, Albums,
  * Artists, Genres, Playlists, Radio) and for the top bar's search over the
  * loaded library — see each view's own `filtered*` computed and
- * stores/library.ts's search().
+ * stores/library/search.ts's search().
  *
  * Exists because the naive version ("does any one field contain the whole
  * query as one substring") disagreed with the server-side global search it
@@ -27,7 +27,7 @@
  * way of searching, not a property of one screen, so matchesAllTerms() reads
  * it here and every field that offers the switch follows without threading it
  * through each view. The search page's switch is the one place it is set
- * (stores/library.ts). Playlists and Radio are the exception: both are short
+ * (stores/library/search.ts). Playlists and Radio are the exception: both are short
  * name-only lists, so they pass exact: true outright and offer no switch.
  */
 
@@ -40,7 +40,7 @@ const EXACT_MATCH_KEY = 'beacon.searchExact'
 let exactMatching = readBooleanPreference(EXACT_MATCH_KEY)
 
 /** Whether the exact mode is on — for a caller that ranks rather than filters
- * (stores/library.ts's search()). */
+ * (stores/library/search.ts's search()). */
 export function exactMatchingEnabled(): boolean {
   return exactMatching
 }

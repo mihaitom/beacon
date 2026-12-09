@@ -12,8 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from core import device_keys, now_playing, server_link
 from core.auth import require_token
 from core.play_history import Account
-from core.session import SessionState, require_authenticated_session
-from routes.play_history import _own
+from core.session import SessionState, require_authenticated_session, session_account
 
 router = APIRouter(prefix="/now-playing", dependencies=[Depends(require_token)])
 
@@ -61,7 +60,7 @@ def accept(account: Account, source: str, report: dict) -> bool:
 def post_report(
     report: NowPlayingReport, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         return {"wanted": False}
     if server_link.is_linked(account):
@@ -71,7 +70,7 @@ def post_report(
 
 @router.delete("/report")
 def delete_report(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is not None and server_link.is_linked(account):
         server_link.relay_now_playing(None)
     now_playing.forget_report(f"session:{session.session_id}")

@@ -1446,6 +1446,7 @@ def test_a_skip_vote_skips_the_cast_itself(casting_party, monkeypatch):
 
 
 async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
+    from core import queue_advance
     from routes import stream
 
     _cast(default_session, ["a", "b"])
@@ -1457,8 +1458,8 @@ async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
         session.state.current_track = track
         return True
 
-    monkeypatch.setattr(stream, "_resolve_track", resolve)
-    monkeypatch.setattr(stream, "_dispatch_queued_track", dispatch)
+    monkeypatch.setattr(queue_advance, "resolve_track", resolve)
+    monkeypatch.setattr(queue_advance, "dispatch_queued_track", dispatch)
     assert await stream.advance_now(default_session) is True
     assert default_session.state.queue_index == 1
     assert default_session.play_seq > 0
@@ -1467,6 +1468,7 @@ async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
 
 
 async def test_advance_now_starts_a_repeating_queue_over(default_session, monkeypatch):
+    from core import queue_advance
     from routes import stream
 
     _cast(default_session, ["a", "b"])
@@ -1480,8 +1482,8 @@ async def test_advance_now_starts_a_repeating_queue_over(default_session, monkey
         session.state.current_track = track
         return True
 
-    monkeypatch.setattr(stream, "_resolve_track", resolve)
-    monkeypatch.setattr(stream, "_dispatch_queued_track", dispatch)
+    monkeypatch.setattr(queue_advance, "resolve_track", resolve)
+    monkeypatch.setattr(queue_advance, "dispatch_queued_track", dispatch)
     assert await stream.advance_now(default_session) is True
     assert default_session.state.queue_index == 0
     assert default_session.state.current_track.id == "a"

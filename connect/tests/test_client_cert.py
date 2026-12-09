@@ -202,7 +202,7 @@ async def _via_shared_sync_client(url: str) -> bytes:
 
 
 async def _via_proxy(url: str) -> bytes:
-    return (await proxy._get_client().get(url)).content
+    return (await proxy.get_client().get(url)).content
 
 
 async def _via_jellyfin_bridge(url: str) -> bytes:

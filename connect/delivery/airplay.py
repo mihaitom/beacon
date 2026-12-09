@@ -430,7 +430,7 @@ class AirPlayDelivery(BaseDelivery):
                 # interruption to offer a resume for. A stream refused before
                 # a note played, or a bug here, is a start that never happened.
                 #
-                # Reported at once, unlike _mark_disconnected_if_not_reconnected()'s
+                # Reported at once, unlike mark_disconnected_if_not_reconnected()'s
                 # 10s wait: a clean FIN there cannot be told apart from somebody
                 # pressing stop on the speaker. A push that failed is unambiguous.
                 device_failure = _is_device_failure(e)

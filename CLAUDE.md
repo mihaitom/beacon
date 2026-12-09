@@ -244,4 +244,5 @@ that nobody has to ask again.
   (`ReturnType<typeof usePlaybackStore>`) is circular and does not fail:
   TypeScript quietly turns the whole store into `unknown` for every
   component. `StoreMatchesContext` in `stores/playback.ts` fails type-check
-  when the two drift apart.
+  when the two drift apart. The library store is split the same way
+  (`stores/library/*.ts`, `LibraryContext`, its own `StoreMatchesContext`).

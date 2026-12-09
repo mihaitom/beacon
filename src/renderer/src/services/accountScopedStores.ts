@@ -12,7 +12,7 @@
  * Call initAccountScopedStores() exactly once, from App.vue's created() —
  * after that, no call site anywhere else needs to think about this again.
  * Stores that already read localStorage fresh on every access (e.g.
- * services/streamQuality.ts's own load()/save(), stores/library.ts's
+ * services/streamQuality.ts's own load()/save(), services/library/libraryCache.ts's
  * cache, stores/lyrics.ts's per-song offset corrections) don't need an
  * entry here at all — only ones with their own caching layer do.
  *

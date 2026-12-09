@@ -697,8 +697,8 @@ async def test_an_orphaned_local_relay_is_torn_down_without_touching_the_session
 async def test_a_paused_cast_keeps_its_relay():
     """A cast device with no native pause stops its transport, which closes
     its connection here exactly like leaving would — and it is expected
-    back on /resume. Same question routes/stream.py's
-    _mark_disconnected_if_not_reconnected() asks before concluding a
+    back on /resume. Same question core/stream_disconnect.py's
+    mark_disconnected_if_not_reconnected() asks before concluding a
     track's device is gone."""
     session = _session_with_a_relay({"url": "http://station/a", "relayed": True})
     st = session.state

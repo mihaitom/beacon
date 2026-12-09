@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interleave, mergeAlbumLists, mergeByName, withServerPart } from '../mergeServers'
+import { hasMain, interleave, mergeAlbumLists, mergeByName, withServerPart } from '../mergeServers'
 import type { Album } from '@/types/library'
 
 const item = (id: string) => ({ id })
@@ -19,6 +19,14 @@ describe('withServerPart', () => {
     expect(ids(withServerPart([item('1')], 'gone', [item('srv:gone:1')], ['', 'aaaa']))).toEqual([
       '1',
     ])
+  })
+})
+
+describe('hasMain', () => {
+  it("is true only once the main server's part is in", () => {
+    expect(hasMain([item('1'), item('srv:aaaa:1')])).toBe(true)
+    expect(hasMain([item('srv:aaaa:1')])).toBe(false)
+    expect(hasMain([])).toBe(false)
   })
 })
 

@@ -45,7 +45,7 @@ from core.auth import require_token
 from core.device_keys import KeyOwner
 from core.party import RateLimiter
 from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, require_authenticated_session, session_account
 from core.trusted_proxies import client_ip
 from lyrics.shared import CONNECT_VERSION
 from media.base import UnknownServer
@@ -63,7 +63,6 @@ from routes.play_history import (
     Listen,
     Milestones,
     Period,
-    _own,
     local_import_status,
     local_start_import,
     local_upload_export,
@@ -1128,7 +1127,7 @@ async def patch_milkdrop_presets(request: Request, owner: KeyOwner = _syncing) -
 
 
 def _require_account(session: SessionState):
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account has no play history")
     return account

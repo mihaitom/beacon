@@ -7,7 +7,8 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import type { Artist } from '@/types/library'
-import StatsCharts, { type ChartItem } from '../StatsCharts.vue'
+import type { ChartItem } from '@/services/library/statsCharts'
+import StatsCharts from '../StatsCharts.vue'
 
 const line = (id: string): ChartItem => ({
   id,

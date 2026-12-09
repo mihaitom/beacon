@@ -694,7 +694,7 @@ async def get_similar_songs2(params: dict, media: PlexClient) -> dict:
     actually online), so there's someone to actually tell. PlexClient's own
     version has no equivalent because it's connect's own background
     fallback for when nobody's around to tell in the first place (see
-    routes/stream.py's _maybe_autoplay_topup())."""
+    core/queue_advance.py's maybe_autoplay_topup())."""
     item_id = params.get("id", "")
     if not item_id:
         raise ValueError("getSimilarSongs2.view requires id")

@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import { markRaw } from 'vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { themeAccent } from '@/services/appAccent'
@@ -509,11 +510,7 @@ export default {
      * motion: it is nothing but motion. */
     milkdropAvailable(): boolean {
       if (this.compact || !this.visualizerAvailable) return false
-      try {
-        return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      } catch {
-        return true
-      }
+      return !prefersReducedMotion()
     },
     milkdropActive(): boolean {
       return this.milkdropEnabled && this.milkdropAvailable && this.hasPlayable

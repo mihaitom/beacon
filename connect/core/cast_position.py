@@ -481,8 +481,8 @@ async def resync_position_once(session: SessionState, candidate, generation: int
 
 # How far past a track's own duration the wall clock has to be before
 # finish_orphaned_track() below concludes that nothing is going to report
-# this track's end. Generous on purpose: the normal path (routes/stream.py's
-# _advance_or_end) fires within a second or two of the duration, and the
+# this track's end. Generous on purpose: the normal path (core/queue_advance.py's
+# advance_or_end) fires within a second or two of the duration, and the
 # ffmpeg-done-early overrun window legitimately sits right at it. This only
 # has to be long enough that a healthy end has certainly already happened —
 # STREAM_DISCONNECT_GRACE_SECONDS is the longest wait in that path, and this
@@ -493,8 +493,8 @@ ORPHANED_TRACK_GRACE_SECONDS = 20.0
 async def finish_orphaned_track(session: SessionState, generation: int) -> bool:
     """Close out a track whose end nobody reported, and say whether it did.
 
-    Exactly one place marks a track finished: routes/stream.py's
-    _advance_or_end(). It refuses to, deliberately and silently, when the
+    Exactly one place marks a track finished: core/queue_advance.py's
+    advance_or_end(). It refuses to, deliberately and silently, when the
     stream generator calling it belongs to an older play_generation than the
     clock — that guard is what stops a superseded stream from declaring the
     end of a track that is no longer the one playing.

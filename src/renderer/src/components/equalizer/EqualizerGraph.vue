@@ -100,6 +100,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import {
   EQ_FREQUENCIES,
@@ -266,7 +267,7 @@ export default {
     startSpectrum(): void {
       cancelAnimationFrame(this.frame)
       this.spectrum = null
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const still = prefersReducedMotion()
       if (this.sample && !still) this.frame = requestAnimationFrame(this.tick)
     },
     tick(): void {

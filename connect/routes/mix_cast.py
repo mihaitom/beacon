@@ -1,7 +1,7 @@
 """routes/mix_cast.py — casting with transitions on.
 
 Without transitions a speaker is handed one song at a time, and every song
-change is a new dispatch (routes/stream.py's _advance_or_end()). With them
+change is a new dispatch (core/queue_advance.py's advance_or_end()). With them
 the speaker is handed one stream for the whole run - a mix
 (core/mix_engine.py) - and a song change happens inside it, sample-exact,
 without the speaker being told anything.
@@ -47,6 +47,7 @@ from core.equalizer import Band
 from core.local_mixes import SongEntry
 from core.mix_engine import MixEngine, MixItem, song_label
 from core.mix_timeline import SAMPLE_RATE
+from core.queue_advance import maybe_autoplay_topup, next_queued, resolve_track
 from core.session import SessionState, build_status_dict, compute_position
 from core.state import playable_codecs, plays_continuous_flac, stream_url
 from core.streamer import (
@@ -56,6 +57,7 @@ from core.streamer import (
     resolve_mix_format,
 )
 from core.transition_planner import Settings
+from delivery.errors import delivery_error_response
 from media.base import Track
 
 from .lyrics import first_sung_line
@@ -139,8 +141,6 @@ def locate(queue: list[str], item: MixItem) -> int | None:
 
 async def next_item(session: SessionState, current: MixItem) -> MixItem | None:
     """The song after `current`, by the session's queue as it is now."""
-    from .stream import _maybe_autoplay_topup, next_queued
-
     st = session.state
     if st.repeat_mode == "one":
         return current
@@ -149,7 +149,7 @@ async def next_item(session: SessionState, current: MixItem) -> MixItem | None:
     if following >= len(st.queue) and st.repeat_mode == "all" and st.queue:
         following = 0
     if following >= len(st.queue):
-        await _maybe_autoplay_topup(session)
+        await maybe_autoplay_topup(session)
     if following >= len(st.queue):
         return None
     found = await next_queued(session, following, "Mix")
@@ -303,8 +303,6 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
     Returns an error body if the device refused, None when it plays.
 
     Must be called holding session.play_lock."""
-    from delivery.errors import delivery_error_response
-
     st = session.state
     target = st.active_delivery
     old = st.mix
@@ -391,8 +389,6 @@ async def seek(session: SessionState, position: float) -> dict:
 
 async def skip_to(session: SessionState, queue_index: int) -> bool:
     """A party skip vote with transitions on: a new mix from that song."""
-    from .stream import next_queued
-
     found = await next_queued(session, queue_index, "Party skip")
     if found is None:
         return False
@@ -429,8 +425,6 @@ async def start_preview(session: SessionState, entries: list[SongEntry], index: 
     device refused, None when it plays.
 
     Must be called holding session.play_lock."""
-    from .stream import _resolve_track
-
     st = session.state
     if st.active_delivery is None:
         return {"error": "Not casting"}
@@ -439,7 +433,7 @@ async def start_preview(session: SessionState, entries: list[SongEntry], index: 
         return await _source_url(session, item)
 
     async def item_fn(entry: SongEntry) -> MixItem:
-        track = await _resolve_track(session, entry.id, "Preview")
+        track = await resolve_track(session, entry.id, "Preview")
         if track is None:
             raise LookupError(f"Song {entry.id} not found")
         return MixItem(

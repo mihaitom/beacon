@@ -9,8 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from core import lyrics_offsets, server_link
 from core.auth import require_token
-from core.session import SessionState, require_authenticated_session
-from routes.play_history import _own
+from core.session import SessionState, require_authenticated_session, session_account
 
 router = APIRouter(prefix="/lyrics-offsets", dependencies=[Depends(require_token)])
 
@@ -25,7 +24,7 @@ class OffsetsPatch(BaseModel):
 
 @router.get("")
 def get_offsets(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         return {"offsets": {}}
     linked = server_link.pull_lyrics_offsets(account)
@@ -39,7 +38,7 @@ def get_offsets(session: SessionState = Depends(require_authenticated_session)) 
 def put_offsets(
     patch: OffsetsPatch, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is not None and patch.offsets:
         lyrics_offsets.save(account, patch.offsets)
         server_link.note_lyrics_offsets(account, patch.offsets)

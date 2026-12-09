@@ -10,8 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from core import milkdrop_presets, server_link
 from core.auth import require_token
-from core.session import SessionState, require_authenticated_session
-from routes.play_history import _own
+from core.session import SessionState, require_authenticated_session, session_account
 
 router = APIRouter(prefix="/milkdrop-presets", dependencies=[Depends(require_token)])
 
@@ -47,7 +46,7 @@ class PresetRow(BaseModel):
 
 
 def _account(session: SessionState):
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account cannot keep presets")
     return account
@@ -55,7 +54,7 @@ def _account(session: SessionState):
 
 @router.get("")
 def list_presets(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         return {"presets": []}
     server_link.pull_milkdrop_presets(account)

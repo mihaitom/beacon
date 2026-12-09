@@ -1,6 +1,7 @@
 /** Putting the lists of several media servers together. */
 import { toRaw } from 'vue'
 import { serverOf } from '@/services/serverIds'
+import { shuffled } from '@/services/shuffle'
 import type { Album } from '@/types/library'
 
 export type AlbumListType = 'newest' | 'frequent' | 'recent' | 'random'
@@ -24,6 +25,11 @@ export function withServerPart<T extends { id: string }>(
 
 export function serverPart<T extends { id: string }>(all: readonly T[], server: string): T[] {
   return toRaw(all).filter((entry) => serverOf(toRaw(entry).id) === server)
+}
+
+/** Whether the main server's part of a list is there; it always comes first. */
+export function hasMain(list: readonly { id: string }[]): boolean {
+  return list.length > 0 && !serverOf(list[0]!.id)
 }
 
 /** One from each list in turn. */
@@ -67,14 +73,6 @@ export function mergeByName<T extends { id: string; name: string; sortName?: str
     merged.push(first!.entries[first!.at++]!.item)
   }
   return merged
-}
-
-function shuffled<T>(items: T[]): T[] {
-  for (let i = items.length - 1; i > 0; i--) {
-    const other = Math.floor(Math.random() * (i + 1))
-    ;[items[i], items[other]] = [items[other]!, items[i]!]
-  }
-  return items
 }
 
 const RANK: Record<Exclude<AlbumListType, 'random'>, (album: Album) => number> = {

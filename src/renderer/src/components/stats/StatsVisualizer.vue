@@ -19,6 +19,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import '@fontsource/vt323/latin-400.css'
 import type { PropType } from 'vue'
 import VisualizerBars from '@/components/player/VisualizerBars.vue'
@@ -54,7 +55,7 @@ export default {
       frequencyData: null as Uint8Array<ArrayBuffer> | null,
       // The bars announce a toast of their own under reduced motion, which
       // only makes sense on the page they were switched on for.
-      reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+      reducedMotion: prefersReducedMotion(),
     }
   },
   computed: {

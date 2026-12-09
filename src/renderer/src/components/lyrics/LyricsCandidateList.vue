@@ -65,6 +65,7 @@
 // need this) — same content either way, just different chrome around it.
 import { usePlaybackStore } from '@/stores/playback'
 import { useLyricsStore } from '@/stores/lyrics'
+import { formatTrackTime } from '@/services/trackTime'
 import type { LyricSearchResult } from '@/services/connect/types'
 
 // A candidate whose duration is off by more than this is almost certainly
@@ -117,10 +118,7 @@ export default {
       return Math.round(Math.max(0, Math.min(1, 1 - candidate.score)) * 100)
     },
     formatDuration(seconds: number): string {
-      const total = Math.round(seconds)
-      const minutes = Math.floor(total / 60)
-      const secs = total % 60
-      return `${minutes}:${String(secs).padStart(2, '0')}`
+      return formatTrackTime(seconds)
     },
     isDurationMismatch(candidate: LyricSearchResult): boolean {
       const songDuration = this.currentSong?.duration

@@ -266,8 +266,8 @@ class PlexClient:
     # one. Worth a quick sanity check the first time this actually runs
     # against a Pass account, but not blocked on it.
     #
-    # 403 specifically returns [] rather than raising — routes/stream.py's
-    # _maybe_autoplay_topup() would otherwise log a real warning on every
+    # 403 specifically returns [] rather than raising — core/queue_advance.py's
+    # maybe_autoplay_topup() would otherwise log a real warning on every
     # single top-up attempt for every non-Pass Plex account, forever, for a
     # permanent/expected condition rather than a transient failure worth
     # flagging. Anything else (network error, malformed response, a genuine

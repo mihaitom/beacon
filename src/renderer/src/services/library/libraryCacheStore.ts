@@ -27,12 +27,14 @@
  * — nothing is persisted and nothing breaks: the library is simply fetched
  * on each start, which is what a first run does regardless. */
 
+import { IdbStore } from '@/services/idbStore'
+
 const DB_NAME = 'beacon-library'
 const DB_VERSION = 1
 const STORE = 'fields'
 
 /** The old single-blob key, still read once per account to carry an
- * existing cache over (see migrateLegacyCache in stores/library.ts). */
+ * existing cache over (see migrateLegacyCache in services/library/libraryCache.ts). */
 export const LEGACY_CACHE_KEY = 'beacon.library-cache'
 
 export interface StoredLibraryField<T> {
@@ -41,57 +43,17 @@ export interface StoredLibraryField<T> {
    * decides on a background refresh lives with the caller, which knows what
    * a sensible age is for the server it is talking to. */
   fetchedAt: number
-  /** Shape version of `items`, stamped by the caller (see the store's
-   * CACHE_SCHEMA). A record written before this existed has none, which the
+  /** Shape version of `items`, stamped by the caller (see CACHE_SCHEMA in
+   * libraryCache.ts). A record written before this existed has none, which the
    * caller reads as version 1. */
   schema?: number
 }
 
-let database: Promise<IDBDatabase | null> | null = null
-
-function open(): Promise<IDBDatabase | null> {
-  if (database) return database
-  database = new Promise<IDBDatabase | null>((resolve) => {
-    try {
-      if (typeof indexedDB === 'undefined') {
-        resolve(null)
-        return
-      }
-      const request = indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
-        const db = request.result
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' })
-      }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      // Another tab holds an older version open. The library is fetchable
-      // without a cache, so this tab goes without rather than waiting.
-      request.onblocked = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-  return database
-}
-
-function run<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T | null> {
-  return new Promise<T | null>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, mode)
-      const request = work(transaction.objectStore(STORE))
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      transaction.onabort = () => resolve(null)
-      transaction.onerror = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-}
+// The library is fetchable without a cache, so a tab that cannot open this
+// goes without rather than waiting.
+const idb = new IdbStore({ dbName: DB_NAME, version: DB_VERSION, store: STORE })
+const open = () => idb.open()
+const run = idb.run.bind(idb)
 
 /** One field's cached contents, or null when there is none (and where
  * nothing can be stored at all). */
@@ -135,14 +97,14 @@ export function writeLibraryField<T>(
   })().catch((error) => {
     // Swallowed so an un-awaited caller cannot raise an unhandled
     // rejection, and so an awaiting one is never blocked by a cache that
-    // simply is not available (see open()).
+    // simply is not available.
     console.error(`[library-cache] Could not store ${key}:`, error)
   })
 }
 
-/** Forgets the given fields — logout, or a library rescan. */
-/** Resolves once the fields are actually gone — see clearArtwork()'s own
- * note for why that is worth waiting on. */
+/** Forgets the given fields — logout, or a library rescan. Resolves once
+ * they are actually gone — see clearArtwork()'s own note for why that is
+ * worth waiting on. */
 export function clearLibraryFields(keys: string[]): Promise<void> {
   return (async () => {
     const db = await open()
@@ -154,9 +116,6 @@ export function clearLibraryFields(keys: string[]): Promise<void> {
 /** Test seam — the open database outlives any one test. */
 export async function _resetLibraryCacheStore(): Promise<void> {
   const db = await open()
-  if (db) {
-    await run(db, 'readwrite', (store) => store.clear())
-    db.close()
-  }
-  database = null
+  if (db) await run(db, 'readwrite', (store) => store.clear())
+  await idb.close()
 }

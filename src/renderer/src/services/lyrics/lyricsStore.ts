@@ -37,6 +37,8 @@
  * someone else logs in — two people sharing a browser each keep their own
  * lyrics, and switching back does not start from nothing. */
 
+import { IdbStore } from '../idbStore'
+
 const DB_NAME = 'beacon-lyrics'
 const DB_VERSION = 1
 const STORE = 'entries'
@@ -80,62 +82,20 @@ interface StoredEntry<T> {
   bytes: number
 }
 
-let database: Promise<IDBDatabase | null> | null = null
+// Evicting the oldest when over budget goes "in the order they were written".
+const idb = new IdbStore({
+  dbName: DB_NAME,
+  version: DB_VERSION,
+  store: STORE,
+  savedAtIndex: true,
+})
+const open = () => idb.open()
+const run = idb.run.bind(idb)
+
 let writesSinceMaintenance = 0
 // Bumped by clearLyricsStore(). A read or write that started before a wipe
 // must not resurrect what the wipe was for.
 let generation = 0
-
-function open(): Promise<IDBDatabase | null> {
-  if (database) return database
-  database = new Promise<IDBDatabase | null>((resolve) => {
-    try {
-      if (typeof indexedDB === 'undefined') {
-        resolve(null)
-        return
-      }
-      const request = indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
-        const db = request.result
-        if (db.objectStoreNames.contains(STORE)) return
-        const store = db.createObjectStore(STORE, { keyPath: 'key' })
-        // The one thing this has to do in bulk — drop the oldest when there
-        // are too many bytes — is "in the order they were written".
-        store.createIndex('savedAt', 'savedAt')
-      }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      // Another tab is holding an older version open. Rather than wait for
-      // it, this tab goes without.
-      request.onblocked = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-  return database
-}
-
-/** Runs one request inside its own transaction, resolving to null for
- * anything that goes wrong. Persistence is a convenience here, never a
- * correctness requirement, so no caller has to handle a failure. */
-function run<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T | null> {
-  return new Promise<T | null>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, mode)
-      const request = work(transaction.objectStore(STORE))
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      transaction.onabort = () => resolve(null)
-      transaction.onerror = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-}
 
 // ── The fallback: one bounded blob in localStorage ───────────────────────
 
@@ -224,7 +184,7 @@ export function writeLyrics<T>(key: string, value: T): void {
     writesSinceMaintenance += 1
     if (writesSinceMaintenance >= WRITES_PER_MAINTENANCE) {
       writesSinceMaintenance = 0
-      await trimToBudget(db, MAX_BYTES)
+      await idb.trimToBudget(db, MAX_BYTES)
     }
   })()
 }
@@ -246,27 +206,18 @@ export function writeManyLyrics<T>(entries: [string, T][]): void {
       saveLocalBlob(blob)
       return
     }
-    await new Promise<void>((resolve) => {
-      try {
-        const transaction = db.transaction(STORE, 'readwrite')
-        const store = transaction.objectStore(STORE)
-        for (const [key, value] of entries) {
-          let bytes = 0
-          try {
-            bytes = JSON.stringify(value).length
-          } catch {
-            continue
-          }
-          store.put({ key, value, savedAt, bytes })
+    await idb.transact(db, (store) => {
+      for (const [key, value] of entries) {
+        let bytes = 0
+        try {
+          bytes = JSON.stringify(value).length
+        } catch {
+          continue
         }
-        transaction.oncomplete = () => resolve()
-        transaction.onabort = () => resolve()
-        transaction.onerror = () => resolve()
-      } catch {
-        resolve()
+        store.put({ key, value, savedAt, bytes })
       }
     })
-    await trimToBudget(db, MAX_BYTES)
+    await idb.trimToBudget(db, MAX_BYTES)
   })()
 }
 
@@ -288,39 +239,6 @@ export function clearLyricsStore(): Promise<void> {
   })()
 }
 
-/** Keeps the newest entries that fit in `budget` and deletes the rest.
- *
- * Walks the savedAt index backwards, newest first, adding up what it has
- * kept — the moment the budget is used up, everything older goes. One pass,
- * with no need to total the store up first. */
-function trimToBudget(db: IDBDatabase, budget: number): Promise<void> {
-  return new Promise<void>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, 'readwrite')
-      const request = transaction.objectStore(STORE).index('savedAt').openCursor(null, 'prev')
-      let kept = 0
-      let full = false
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor) return
-        const bytes = (cursor.value as StoredEntry<unknown> | undefined)?.bytes ?? 0
-        if (full || kept + bytes > budget) {
-          full = true
-          cursor.delete()
-        } else {
-          kept += bytes
-        }
-        cursor.continue()
-      }
-      transaction.oncomplete = () => resolve()
-      transaction.onabort = () => resolve()
-      transaction.onerror = () => resolve()
-    } catch {
-      resolve()
-    }
-  })
-}
-
 // ── Test seams ───────────────────────────────────────────────────────────
 // This module is nothing but I/O against a store nobody else can see, so
 // what it does can only be checked from inside it. These are what
@@ -330,11 +248,8 @@ function trimToBudget(db: IDBDatabase, budget: number): Promise<void> {
 /** The open database and the counters outlive any one test. */
 export async function _resetLyricsStore(): Promise<void> {
   const db = await open()
-  if (db) {
-    await run(db, 'readwrite', (store) => store.clear())
-    db.close()
-  }
-  database = null
+  if (db) await run(db, 'readwrite', (store) => store.clear())
+  await idb.close()
   localBlob = null
   writesSinceMaintenance = 0
   generation = 0
@@ -345,7 +260,7 @@ export async function _resetLyricsStore(): Promise<void> {
  * the real one. */
 export async function _trimNow(budget: number = MAX_BYTES): Promise<void> {
   const db = await open()
-  if (db) await trimToBudget(db, budget)
+  if (db) await idb.trimToBudget(db, budget)
 }
 
 /** How many entries are stored right now, in whichever backend is in use. */

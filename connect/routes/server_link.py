@@ -8,8 +8,7 @@ from pydantic import BaseModel, Field
 from core import device_keys, server_link, shared_claims
 from core.auth import require_token
 from core.server_link import LinkError
-from core.session import SessionState, require_authenticated_session
-from routes.play_history import _own
+from core.session import SessionState, require_authenticated_session, session_account
 
 router = APIRouter(prefix="/server-link", dependencies=[Depends(require_token)])
 
@@ -26,12 +25,12 @@ def _require_available() -> None:
 
 @router.get("")
 def get_link(session: SessionState = Depends(require_authenticated_session)) -> dict:
-    return server_link.status(_own(session))
+    return server_link.status(session_account(session))
 
 
 @router.put("", dependencies=[Depends(_require_available)])
 def pair(req: PairRequest, session: SessionState = Depends(require_authenticated_session)) -> dict:
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account has no play history")
     try:

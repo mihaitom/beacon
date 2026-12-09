@@ -8,7 +8,8 @@ import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
-import StatsDay, { type DayPlay } from '../StatsDay.vue'
+import type { DayPlay } from '@/services/library/statsLog'
+import StatsDay from '../StatsDay.vue'
 
 const vuetify = createVuetify({ components, directives })
 

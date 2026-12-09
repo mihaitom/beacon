@@ -760,7 +760,7 @@ async def stop_device(
 
         # Released whether or not the stop itself worked — same reasoning as
         # /play's and /join's own claim release on a failed dispatch (see
-        # routes/playback.py's _release_claims()), just for the opposite
+        # core/session.py's release_claims()), just for the opposite
         # direction: without this, /discover kept reporting device_in_use
         # for a device that was never confirmed to still be playing
         # anything.

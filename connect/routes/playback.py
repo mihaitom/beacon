@@ -25,11 +25,12 @@ from core.session import (
     build_status_dict,
     check_claims,
     clock_position,
-    current_stream_dispatch,
+    current_reconnect_args,
     displace_target,
     mark_delivery_failed,
     mark_interrupted,
     registry,
+    release_claims,
     require_authenticated_session,
     track_label,
 )
@@ -39,7 +40,6 @@ from core.state import (
     audio_capability_limits,
     conversion_target,
     first_radio_position_delivery,
-    list_target_pairs,
     playable_codecs,
     radio_stream_url,
     resolve_target,
@@ -151,37 +151,6 @@ async def _claim_or_takeover(target, session: SessionState, force: bool) -> dict
     return None
 
 
-async def _release_claims(target, session: SessionState) -> None:
-    """Release every (type, name) claim `target` holds for `session` — used
-    when a delivery's play() raises right after _claim_or_takeover() granted
-    the claim, so a failed dispatch doesn't leave the device locked to this
-    session (device_in_use for everyone else) with nothing actually playing
-    on it."""
-    for target_type, name in list_target_pairs(target):
-        await claims.release(target_type, name, session.session_id)
-
-
-def _current_track_play_args(
-    session: SessionState,
-) -> tuple[str, str, str | None, float | None, str]:
-    """Return (title, artist, album_art_url, duration, album) for the current
-    track, used when restarting the stream (resume/seek) so Now-Playing
-    metadata isn't lost. album_art_url uses internal=True — it's fetched
-    directly by the cast device (Sonos/Chromecast/AirPlay/DLNA), not the
-    browser, so it must use a LAN-reachable address (see MediaClient.
-    get_cover_art_url's docstring)."""
-    track = session.state.current_track
-    if not track:
-        return "Connect", "", None, None, ""
-    return (
-        track.title,
-        track.artist,
-        session.media.get_cover_art_url(track.cover_art_id, internal=True),
-        float(track.duration),
-        track.album,
-    )
-
-
 def _no_longer_relayed(radio_info: dict | None) -> dict | None:
     """`radio_info` with its relay forgotten — for a rollback to a station
     whose relay has already been torn down by the switch that then failed.
@@ -264,28 +233,6 @@ async def _restart_radio_relay(session: SessionState) -> None:
         info["device_content_type"] = relay.device_content_type
 
 
-def _current_reconnect_args(
-    session: SessionState,
-) -> tuple[str, str, str, str | None, float | None, str, str]:
-    """Return (url, title, artist, album_art_url, duration, album,
-    content_type) to hand back to target.play() when reconnecting to
-    whatever's currently loaded — used by /resume and /seek. A queued track
-    goes back through the FFmpeg /stream proxy; radio has no track loaded
-    (session.state.current_track is None for it — see /play-url) and must
-    reconnect to its own raw URL instead, or the device gets a 204 from
-    /stream and silently stops. content_type reuses whatever /play already
-    resolved for current_track (see core/streamer.py's resolve_output_format())
-    — the track hasn't changed, so there's no need to probe again."""
-    st = session.state
-    url, content_type = current_stream_dispatch(session)
-    if st.radio_info:
-        return url, st.radio_info["title"], "", None, None, "", content_type
-    title, artist, album_art_url, duration, album = _current_track_play_args(session)
-    if st.mix is not None:
-        duration = None  # a mix goes on with the queue
-    return url, title, artist, album_art_url, duration, album, content_type
-
-
 class PlayRequest(BaseModel):
     # The *full* ordered queue (already-played history included, not just
     # what's left) — see AppState.queue's comment. queue_index below marks
@@ -297,7 +244,7 @@ class PlayRequest(BaseModel):
     queue_index: int = 0
     # Standing shuffle/repeat preferences — see AppState.shuffle/repeat_mode's
     # comment. connect acts on repeat_mode itself when a song ends
-    # (routes/stream.py's _advance_or_end()); shuffle and original_queue are
+    # (core/queue_advance.py's advance_or_end()); shuffle and original_queue are
     # only stored and broadcast. Those two matter together, since toggling
     # shuffle off on *any* client reverts to whatever original_queue that
     # client last saw.
@@ -378,7 +325,7 @@ def playback_error_reporter(session: SessionState) -> Callable[[PlaybackFailure]
     would be marked interrupted while the other devices play on. That gap
     is the same one documented in
     docs/investigations/casting/multi-target-drop-not-surfaced.md, which
-    _mark_disconnected_if_not_reconnected() has for the same reason: there
+    mark_disconnected_if_not_reconnected() has for the same reason: there
     is no per-device notion of "streaming" to flip. Reporting a real
     failure against the session beats today's alternative of not reporting
     it at all, but it is not a per-device signal and must not be read as
@@ -641,7 +588,7 @@ async def play_tracks(
         # The whole queue (history included), not just this one track — see
         # AppState.queue's comment. A caller that only ever sends a single id
         # (queue_index defaults to 0 either way) still falls straight through
-        # to _advance_or_end()'s "mark ended" branch once this track finishes,
+        # to advance_or_end()'s "mark ended" branch once this track finishes,
         # identical to before queue_index existed.
         st.queue = req.song_ids
         st.queue_index = queue_index
@@ -687,7 +634,7 @@ async def play_tracks(
                     # claim just granted above instead of leaving it locked to
                     # this session (device_in_use for everyone else) with
                     # nothing actually playing on it.
-                    await _release_claims(target, session)
+                    await release_claims(target, session)
                     return delivery_error_response(e, target)
 
         if previous_mix is not None and previous_mix is not st.mix:
@@ -1027,7 +974,7 @@ async def play_url(
             # that no longer exists — same correction the dispatch-failure
             # path below makes, for the same reason.
             st.radio_info = _no_longer_relayed(previous_radio_info)
-            await _release_claims(target, session)
+            await release_claims(target, session)
             return {
                 "error": "delivery_failed",
                 "reason": REASON_STATION_REFUSED,
@@ -1096,7 +1043,7 @@ async def play_url(
                     # See /play's identical comment — don't leave the device
                     # locked to this session when nothing actually started
                     # playing on it.
-                    await _release_claims(target, session)
+                    await release_claims(target, session)
                     return delivery_error_response(e, target)
 
         st.current_track = None
@@ -1217,16 +1164,16 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
         logger.info(f"[resume] ▶ Seeking to {st.clock.resume_offset:.1f}s")
 
         if st.active_delivery:
-            # Before _current_reconnect_args(), which reads what the relay
+            # Before current_reconnect_args(), which reads what the relay
             # announced.
             await _restart_radio_relay(session)
             # Force a fresh /stream connection so FFmpeg applies the seek offset
-            # (radio reconnects to its own URL instead — see _current_reconnect_args).
+            # (radio reconnects to its own URL instead — see current_reconnect_args).
             # Captured once, not called again below for
             # first_radio_position_delivery() — that needs the exact same URL
             # this dispatch actually used, not a second, potentially different
             # computation of it.
-            reconnect_args = _current_reconnect_args(session)
+            reconnect_args = current_reconnect_args(session)
             try:
                 await st.active_delivery.play(*reconnect_args)
             except Exception as e:
@@ -1356,8 +1303,8 @@ async def seek_playback(
         if not st.clock.is_paused and st.active_delivery:
             # Captured once — see /resume's identical comment on why
             # first_radio_position_delivery() below reuses this instead of
-            # calling _current_reconnect_args() a second time.
-            reconnect_args = _current_reconnect_args(session)
+            # calling current_reconnect_args() a second time.
+            reconnect_args = current_reconnect_args(session)
             try:
                 await st.active_delivery.play(*reconnect_args)
             except Exception as e:
@@ -1449,7 +1396,7 @@ class QueueRequest(BaseModel):
 async def update_queue(
     req: QueueRequest, session: SessionState = Depends(require_authenticated_session)
 ):
-    """Keeps session.state.queue (routes/stream.py's _advance_or_end() reads
+    """Keeps session.state.queue (core/queue_advance.py's advance_or_end() reads
     this to auto-advance casting on its own, build_status_dict() broadcasts
     it to every connected client — see AppState.queue's comment) in sync
     with queue edits the renderer makes *after* the current track already

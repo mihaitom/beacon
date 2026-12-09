@@ -81,6 +81,7 @@ import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { usePartyStore } from '@/stores/party'
+import { formatTrackTime } from '@/services/trackTime'
 import type { Song } from '@/types/library'
 
 /** The drawer's drag in progress, shared with every row rather than handed
@@ -158,10 +159,7 @@ export default {
       return usePartyStore().requestAt(this.index)?.guestName ?? null
     },
     formattedDuration() {
-      const total = Math.round(this.song.duration ?? 0)
-      const minutes = Math.floor(total / 60)
-      const secs = total % 60
-      return `${minutes}:${String(secs).padStart(2, '0')}`
+      return formatTrackTime(this.song.duration ?? 0)
     },
   },
 }

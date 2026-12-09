@@ -7,12 +7,11 @@ import logging
 import re
 import time
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
-from core import equalizer, replay_gain, server_away
+from core import equalizer, queue_advance, server_away
 from core.auth import require_token
 from core.cast_position import POSITION_RESYNC_INTERVAL, start_position_sync
 from core.icy_metadata import (
@@ -21,34 +20,31 @@ from core.icy_metadata import (
     icy_round_trip_measurement_enabled,
     pulsed_title,
 )
-from core.loop_health import peak_lag
 from core.radio_relay import RadioRelay, buffer_probe_enabled, relay_format_for_target
 from core.session import (
     DEFAULT_SESSION_ID,
     SessionState,
     build_status_dict,
+    current_reconnect_args,
     get_session,
     mark_delivery_failed,
-    mark_interrupted,
     playback_duration,
     registry,
 )
 from core.state import (
     TEST_TONE_TRACK_ID,
-    AppState,
     StreamConnection,
-    audio_capability_limits,
-    conversion_target,
-    playable_codecs,
-    stream_url,
     test_tone_url,
 )
 from core.stream_diagnostics import describe_stream
+from core.stream_disconnect import (
+    capture_disconnect_snapshot,
+    mark_disconnected_if_not_reconnected,
+)
 from core.stream_format import content_type_from_extension
 from core.streamer import (
     FALLBACK_FORMAT,
     SourceUnavailableError,
-    resolve_output_format,
     stream_tracks,
     strip_stream_extension,
 )
@@ -56,191 +52,11 @@ from delivery.base import STREAM_SENDER_PARAM
 from delivery.errors import source_error_response
 from delivery.sonos import model_in_user_agent
 from media import server_ids
-from media.base import Track
 
 from . import mix_cast
-from .playback import _current_reconnect_args
 
 logger = logging.getLogger("connect.stream")
 router = APIRouter()
-
-
-async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
-    """Server-side track dispatch for _advance_or_end()'s queue auto-advance
-    below — the same device-call + state/background-task bookkeeping
-    routes/playback.py's /play handler does, minus the claim/target-
-    resolution logic that doesn't apply here: `target` is already owned by
-    this session, continuing the exact cast /play started (see
-    AppState.queue's comment). With `track`'s own ReplayGain (see
-    core/replay_gain.py), not the previous song's: this is how a whole
-    queue plays while the phone that started it is asleep.
-
-    Returns False (leaving session.state.is_streaming off) on delivery
-    failure, so the caller falls back to the normal "nothing more to play"
-    broadcast instead of leaving state stuck mid-transition."""
-    st = session.state
-    gain = replay_gain.gain_for(st, track)
-    track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
-    max_rate, max_depth, max_channels = audio_capability_limits(target)
-    output_format = await resolve_output_format(
-        track_url,
-        gain=gain,
-        equalized=equalizer.any_active(st.equalizers, target),
-        max_sample_rate=max_rate,
-        max_bit_depth=max_depth,
-        max_channels=max_channels,
-        device_codecs=playable_codecs(target, st.device_formats),
-        convert_to=conversion_target(target, st.device_formats),
-    )
-    url = stream_url(session.session_id, output_format.content_type)
-
-    st.current_track = track
-    st.current_track_gain = gain
-    st.current_output_format = output_format
-    st.is_streaming = True
-    st.clock.start(0.0)
-    st.track_ended = False
-
-    # internal=True: fetched directly by the cast device, not the browser —
-    # see MediaClient.get_cover_art_url's docstring.
-    album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
-    try:
-        await target.play(
-            url,
-            track.title,
-            track.artist,
-            album_art_url,
-            float(track.duration),
-            track.album,
-            output_format.content_type,
-        )
-    except Exception:
-        logger.exception("[stream] Auto-advance delivery error")
-        st.is_streaming = False
-        return False
-
-    st.song_starts += 1
-    start_position_sync(session, target)
-    await session.event_bus.broadcast(build_status_dict(session))
-    return True
-
-
-# Ceiling on the over-fetch below. Mirrors stores/playback.ts's
-# autoplayCandidateCount() — the two implementations of the same top-up have
-# to agree on how many songs a top-up adds.
-_AUTOPLAY_CANDIDATE_CAP = 100
-
-# How far back from the end a seed is looked for when the last song has no
-# similar songs to offer. Mirrors stores/playback.ts's
-# AUTOPLAY_SEED_ATTEMPTS — same reasoning, same number.
-_AUTOPLAY_SEED_ATTEMPTS = 3
-
-
-def _candidate_count(st) -> int:
-    """How many candidates to ask for to end up with autoplay_batch_size new
-    ones.
-
-    The similar-songs pool keeps returning tracks that are already queued, so
-    asking for exactly the batch size adds however few of them happen to be
-    new — measured 2026-09-07 against Navidrome with AudioMuse, on a 40-song
-    queue: 10 asked for, 10 returned, 5 new. Worst case every queued song
-    comes back as a candidate, so batch size plus queue length is what makes
-    the batch fillable. See stores/playback.ts's autoplayCandidateCount() for
-    the frontend half of this, and _AUTOPLAY_CANDIDATE_CAP for the ceiling.
-    """
-    return min(st.autoplay_batch_size + len(st.queue), _AUTOPLAY_CANDIDATE_CAP)
-
-
-async def _maybe_autoplay_topup(session: SessionState) -> None:
-    """Backend-side fallback for Autoplay — appends similar songs straight
-    onto session.state.queue/original_queue, the same way stores/
-    playback.ts's own maybeAutoplay() (the *primary* implementation) does
-    on the frontend via addToQueue(). This one only matters when no
-    frontend client is around to run that: the frontend's own top-up fires
-    proactively on every song change and normally keeps the queue topped
-    up well before _advance_or_end() below ever finds it actually empty —
-    exactly why AppState.queue exists server-side at all (see its own
-    comment: casting has to keep going even with the renderer that
-    dispatched it asleep/suspended, e.g. a locked phone screen).
-
-    Silent no-op, not an error, whenever: the setting's off; repeat is
-    already keeping the queue from running out on its own; or the
-    connected media server has no similar-songs capability (Plex — see
-    SubsonicClient.get_similar_songs2's comment on why that's a hasattr()
-    duck-type check here rather than a Protocol method every adapter must
-    implement)."""
-    st = session.state
-    if not st.autoplay_enabled or st.repeat_mode != "off":
-        return
-    if not hasattr(session.media, "get_similar_songs2") or not st.queue:
-        return
-    # The last song is the seed, but not the only candidate: some tracks
-    # have no similar songs at all (~3% of a real Jellyfin library, where a
-    # genre tag is one semicolon-joined string shared with nobody), and a
-    # single dead seed would end playback here even though its neighbour
-    # would have carried on fine. Frontend half: maybeAutoplay()'s own seed
-    # loop in stores/playback.ts.
-    for seed_id in reversed(st.queue[-_AUTOPLAY_SEED_ATTEMPTS:]):
-        try:
-            similar = await asyncio.to_thread(
-                session.media.get_similar_songs2, seed_id, _candidate_count(st)
-            )
-        except Exception as e:
-            # A failed lookup is a failure to ask, not an answer — stop
-            # rather than spending the remaining seeds on the same outage.
-            logger.warning(f"[stream] Autoplay top-up failed: {e}")
-            return
-        # By id, not just "new objects" — a small library's similar-songs
-        # pool otherwise keeps circling back to whatever's already just been
-        # played, same reasoning as stores/playback.ts's maybeAutoplay().
-        existing_ids = set(st.queue)
-        fresh_ids = [t.id for t in similar if t.id not in existing_ids][: st.autoplay_batch_size]
-        if fresh_ids:
-            st.queue.extend(fresh_ids)
-            st.original_queue.extend(fresh_ids)
-            logger.info(f"[stream] Autoplay topped up the queue with {len(fresh_ids)} song(s)")
-            return
-
-
-async def _resolve_track(session: SessionState, track_id: str, context: str):
-    """Look a queued track up, tolerating a brief media-server hiccup.
-
-    Auto-advance used to give up on the first failure, which meant a
-    transient error — a DNS lookup for the media server failing for a
-    moment, observed on beacon-dev 2026-08-22 — ended playback outright
-    with a full queue still waiting. "The next track cannot be resolved
-    right now" and "there is nothing left to play" are very different
-    things, and only the second one should stop the music.
-
-    Deliberately a small, bounded number of attempts: this runs while
-    holding session.play_lock, and a genuinely unavailable media server
-    must not stall every other playback handler behind it.
-    """
-    for attempt in range(_TRACK_LOOKUP_ATTEMPTS):
-        try:
-            return await asyncio.to_thread(session.media.get_track, track_id)
-        except Exception as e:
-            last = attempt == _TRACK_LOOKUP_ATTEMPTS - 1
-            logger.warning(
-                f"[stream] {context}: track {track_id} not found "
-                f"(attempt {attempt + 1}/{_TRACK_LOOKUP_ATTEMPTS}): {e}"
-            )
-            if not last:
-                await asyncio.sleep(_TRACK_LOOKUP_RETRY_SECONDS)
-    return None
-
-
-async def next_queued(session: SessionState, index: int, context: str) -> tuple[int, Track] | None:
-    """The queue's song at `index`, or the next one after it whose server is
-    there (core/server_away.py)."""
-    st = session.state
-    return await server_away.next_track(
-        session,
-        st.queue,
-        index,
-        st.repeat_mode == "all",
-        lambda song_id: _resolve_track(session, song_id, context),
-    )
 
 
 # How close to the end of a track the wait loop below gets before it calls
@@ -251,85 +67,16 @@ async def next_queued(session: SessionState, index: int, context: str) -> tuple[
 _TRACK_END_TOLERANCE = 0.05
 
 
-async def _advance_or_end(session: SessionState, my_generation: int) -> None:
-    """What happens when a track finishes — split out from _fire_track_end()
-    below purely so it's directly testable, same reasoning as
-    core/cast_position.py's resync_position_once(). Must be called while
-    holding session.play_lock (see _fire_track_end()), same as every other
-    handler that mutates this state (/play, /stop, /seek, ...).
-
-    Auto-advances to the next queued track (see _following_index()) while a
-    cast target is still active — see AppState.queue's comment — so casting
-    keeps going, repeat included, even if the renderer that originally
-    dispatched this session is asleep/suspended. Tries
-    _maybe_autoplay_topup() first when the queue would otherwise run out,
-    so Autoplay keeps it going server-side too — see that function's own
-    docstring. Falls back to the "mark ended" broadcast once the queue
-    (topped up or not) is still exhausted, the next track can't be
-    resolved, or dispatch fails.
-    """
-    st = session.state
-    if not (
-        st.is_streaming and not st.clock.is_paused and st.clock.play_generation == my_generation
-    ):
-        return
-
-    next_index = _following_index(st)
-    if next_index >= len(st.queue) and st.active_delivery:
-        await _maybe_autoplay_topup(session)
-        next_index = _following_index(st)  # re-check — the top-up may have extended it
-
-    if next_index < len(st.queue) and st.active_delivery:
-        if st.repeat_mode == "one" and st.current_track is not None:
-            found = (next_index, st.current_track)
-        else:
-            # to_thread, like every other session.media call around here:
-            # these adapters are synchronous HTTP clients, so calling one
-            # directly blocks the whole event loop — and with it every open
-            # /stream socket — for as long as the request takes. Usually
-            # milliseconds and invisible; measured on beacon-dev 2026-08-22
-            # at 4.71s when DNS for the media server went sour, which is
-            # well into "the device runs out of buffered audio" territory.
-            found = await next_queued(session, next_index, "Auto-advance")
-        if found is not None:
-            next_index, next_track = found
-            dispatched = await _dispatch_queued_track(session, st.active_delivery, next_track)
-            if dispatched:
-                st.queue_index = next_index
-                logger.info(f"[stream] Auto-advanced to {next_track.artist} — {next_track.title}")
-                return
-
-    logger.info("[stream] Track finished — marking stream complete")
-    st.is_streaming = False
-    st.track_ended = True
-    await session.event_bus.broadcast(build_status_dict(session))
-
-
-def _following_index(st: AppState) -> int:
-    """Where the queue goes once the current track has played through:
-    the same entry again under repeat-one, the start again past the end
-    under repeat-all, the next entry otherwise. Past the end means nothing
-    is left. The renderer does the same in advanceOnSongEnd() (repeat-one)
-    and nextIndex() (the wrap); a skip is never this, since it leaves a
-    repeat-one song."""
-    if st.repeat_mode == "one" and 0 <= st.queue_index < len(st.queue):
-        return st.queue_index
-    following = st.queue_index + 1
-    if following >= len(st.queue) and st.repeat_mode == "all" and st.queue:
-        return 0
-    return following
-
-
 async def advance_now(session: SessionState) -> bool:
     """Skips the cast to the next queued track from inside connect - what a
     party's skip vote does while the host's window may be asleep. The same
-    steps as _advance_or_end()'s, without waiting for the track to end;
-    False when there is nothing to skip to."""
+    steps as core/queue_advance.py's advance_or_end(), without waiting for
+    the track to end; False when there is nothing to skip to."""
     async with session.play_lock:
         st = session.state
         next_index = st.queue_index + 1
         if st.active_delivery and st.is_streaming and next_index >= len(st.queue):
-            await _maybe_autoplay_topup(session)
+            await queue_advance.maybe_autoplay_topup(session)
         if next_index >= len(st.queue) and st.repeat_mode == "all":
             next_index = 0
         return await _jump_locked(session, next_index, "Party skip")
@@ -355,11 +102,11 @@ async def _jump_locked(session: SessionState, index: int, context: str) -> bool:
         session.play_seq = max(session.play_seq, int(time.time() * 1000))
         logger.info(f"[stream] {context} to queue entry {index} (mix)")
         return True
-    found = await next_queued(session, index, context)
+    found = await queue_advance.next_queued(session, index, context)
     if found is None:
         return False
     index, track = found
-    if not await _dispatch_queued_track(session, st.active_delivery, track):
+    if not await queue_advance.dispatch_queued_track(session, st.active_delivery, track):
         return False
     st.queue_index = index
     # A window that slept through this must not put the old track back.
@@ -367,187 +114,6 @@ async def _jump_locked(session: SessionState, index: int, context: str) -> bool:
     await session.event_bus.broadcast(build_status_dict(session))
     logger.info(f"[stream] {context} to {track.artist} — {track.title}")
     return True
-
-
-# How long to wait, after a device closes its GET /stream connection mid-
-# track, for a fresh connection to pick the same track back up before
-# concluding it isn't going to — see
-# _mark_disconnected_if_not_reconnected()'s own docstring. Long enough that
-# an ordinary quick reconnect blip (buffer management, a momentary WiFi
-# hiccup, a Sonos re-doing SSDP discovery before it re-requests the stream —
-# "easily a second or more" on its own per resync_position_once()'s
-# comment) doesn't falsely trip this; short enough that a genuinely dead
-# stream doesn't sit is_streaming=True for long once nothing's actually
-# flowing. 5s (the original value) turned out too tight in practice —
-# observed live 2026-08-22 firing on reconnects that either hadn't finished
-# yet or would have landed a few seconds later. A false trip is no longer
-# the permanent, self-worsening problem it used to be (see offset_consumed's
-# own comment above on reviving is_streaming once real audio actually
-# resumes), so erring wide here costs a few extra seconds of "not
-# streaming" being displayed at worst, not a stuck session.
-STREAM_DISCONNECT_GRACE_SECONDS = 10.0
-
-
-# How hard to try resolving the next queued track before concluding there
-# is nothing to play — see _resolve_track(). Short and few: this runs under
-# play_lock, so the total is bounded well below the buffer a casting device
-# is holding at that point.
-_TRACK_LOOKUP_ATTEMPTS = 3
-_TRACK_LOOKUP_RETRY_SECONDS = 1.0
-
-
-@dataclass(frozen=True)
-class DisconnectSnapshot:
-    """What one /stream connection looked like the instant it was cancelled.
-
-    Diagnostic instrumentation for the recurring, non-reproducible cast
-    drops (beacon-dev 2026-08-22 02:06 — one log line and no way to tell
-    what had actually gone wrong; the same track replayed cleanly hours
-    later). Every field separates one candidate explanation from another,
-    so the *next* occurrence is evidence rather than another guess:
-
-    - `blocked_for` — how long the connection sat inside a single handoff.
-      A large value means the device had stopped reading well before it
-      dropped (its buffer was full, i.e. TCP backpressure was doing the
-      throttling), rather than the connection dying while audio flowed.
-    - `bytes_delivered` over `wall` — this connection's real production
-      rate. With pacing working (core/streamer.py's _READRATE_ARGS) wall
-      time tracks the played position closely; a large gap means pacing
-      has regressed again.
-    - `loop_lag_*` — worst event-loop stall recently (core/loop_health.py).
-      Non-trivial values mean *this process* starved the socket and the
-      device dropped as a consequence, which is an entirely different bug
-      from a flaky speaker or network.
-
-    Captured at cancellation but deliberately *not* logged there — see
-    capture_disconnect_snapshot() for why.
-    """
-
-    label: str
-    duration: int
-    position: float
-    blocked_for: float
-    bytes_delivered: int
-    wall: float
-    loop_lag_30s: float
-    loop_lag_120s: float
-
-    def describe(self) -> str:
-        return (
-            f"{self.label} ({self.duration}s) | position={self.position:.1f}s "
-            f"blocked_for={self.blocked_for:.2f}s "
-            f"delivered={self.bytes_delivered}B over wall={self.wall:.1f}s "
-            f"loop_lag_30s={self.loop_lag_30s:.2f}s "
-            f"loop_lag_120s={self.loop_lag_120s:.2f}s"
-        )
-
-
-def capture_disconnect_snapshot(
-    session: SessionState, track, conn: StreamConnection
-) -> DisconnectSnapshot:
-    """Freeze the numbers above at the moment of cancellation.
-
-    They have to be read here rather than after the grace period, because
-    every one of them is about the instant the connection died — but they
-    must not be *logged* here: at this point it is genuinely unknowable
-    whether this was a device dropping out or one of our own /pause,
-    /stop, /seek or /play handlers closing the connection on purpose. The
-    connection count still includes this connection (its `finally` hasn't
-    run yet) and clock.is_paused may not be set yet either, so an
-    immediate log line reads "device dropped" for an ordinary pause —
-    observed doing exactly that on beacon-dev 2026-08-22 09:31, which
-    would bury the rare real event this exists to catch.
-
-    _mark_disconnected_if_not_reconnected() already answers that question
-    correctly, just ten seconds later, so the snapshot rides along and is
-    logged only once that call has concluded it really was a drop.
-    """
-    now = time.monotonic()
-    return DisconnectSnapshot(
-        label=f"{track.artist} — {track.title}",
-        duration=track.duration,
-        position=session.state.clock.elapsed(),
-        blocked_for=now - conn.last_handoff,
-        bytes_delivered=conn.bytes_delivered,
-        wall=now - conn.first_byte_at if conn.first_byte_at is not None else 0.0,
-        loop_lag_30s=peak_lag(30.0),
-        loop_lag_120s=peak_lag(120.0),
-    )
-
-
-async def _mark_disconnected_if_not_reconnected(
-    session: SessionState,
-    my_generation: int,
-    snapshot: DisconnectSnapshot | None = None,
-) -> None:
-    """A device closing its GET /stream connection mid-track is usually just
-    a brief reconnect blip — it typically reopens the same URL again within
-    a second or two, and is_streaming should stay True through that gap so
-    the position-resync loop and every client watching this session don't
-    flicker to "stopped" for a connection that's about to resume completely
-    normally. That's the whole reason stream_with_completion()'s
-    CancelledError handler doesn't clear is_streaming itself.
-
-    But if nothing reopens it at all — observed live 2026-08-21: a Sonos
-    speaker dropping mid-track (13 minutes into a 76-minute compilation)
-    and never reconnecting — is_streaming stayed True forever, and the
-    position-resync loop (routes/playback.py) kept polling the now-silent
-    device, which correctly reports position 0 once its transport has
-    nothing left to play. Nothing told the resync loop that "streaming"
-    wasn't actually true anymore, so it misread that persisting, ever-
-    growing gap as one genuine external rewind after another (the same
-    ambiguity resync_position_once()'s own near-track-end guard already
-    covers, just from a different cause — a stream that plain died instead
-    of one that finished on schedule): position_offset ratcheted more
-    negative every single 8s resync tick, indefinitely, while the frontend
-    looped near 0:00 with no audio.
-
-    Runs as an independent task (see stream_with_completion()'s call site)
-    so the CancelledError that spawned it doesn't get to cancel this too.
-    Checks active_stream_connections (a *live count*, not a single "most
-    recent connection" marker) rather than anything identifying this one
-    connection specifically — multi-target casting can have more than one
-    GET /stream connection open for the same session at once (e.g.
-    Chromecast + DLNA), each dropping and reconnecting independently, so
-    "did *a* connection reappear" is the wrong question; "is *anything*
-    still connected" is what actually matters for a session-wide flag like
-    is_streaming. A no-op once another connection is (still or again) open,
-    a new /play/seek/resume has superseded this track, the track finished
-    normally, or the track is legitimately paused — a device that drops its
-    HTTP connection on pause rather than idling the open socket (some DLNA
-    renderers do this) isn't dead, it's just paused, and isn't expected to
-    reconnect until /resume asks it to.
-
-    `snapshot` is the caller's frozen view of the connection at the instant
-    it was cancelled (see capture_disconnect_snapshot()). It is logged only
-    on the branch below that has actually concluded this was a real drop,
-    which is the whole reason it is carried here instead of being logged at
-    the cancellation site.
-    """
-    await asyncio.sleep(STREAM_DISCONNECT_GRACE_SECONDS)
-    st = session.state
-    if (
-        st.clock.play_generation == my_generation
-        and st.active_stream_connections == 0
-        and st.is_streaming
-        and not st.clock.is_paused
-    ):
-        detail = f" | {snapshot.describe()}" if snapshot else ""
-        # error, not warning: playback the user asked for has stopped and
-        # nothing about it was requested. Recovery below may well paper over
-        # it, which is exactly why the log must still say plainly that it
-        # happened - a silent auto-recovery would hide the one event worth
-        # investigating.
-        logger.error(
-            f"[stream] Cast device dropped its connection and did not come back "
-            f"within {STREAM_DISCONNECT_GRACE_SECONDS:.0f}s{detail}"
-        )
-        # Everything this conclusion implies — freezing the position, the
-        # clock and the interrupted broadcast, in that order and for the
-        # reasons spelled out there — lives in core/session.py, because
-        # delivery/airplay.py reaches the same conclusion by an entirely
-        # different route and must not reimplement it.
-        await mark_interrupted(session)
 
 
 async def _resume_after_interruption(session: SessionState) -> bool:
@@ -567,7 +133,7 @@ async def _resume_after_interruption(session: SessionState) -> bool:
     dispatched.
 
     Resumes from the position the clock was frozen at when the drop was
-    declared (_mark_disconnected_if_not_reconnected() pauses it there, the
+    declared (mark_disconnected_if_not_reconnected() pauses it there, the
     same way /pause does) rather than wherever elapsed() has drifted to by
     now - elapsed() has no notion of is_streaming and keeps advancing with
     real time regardless, so reading it fresh here would seek an interruption
@@ -602,7 +168,7 @@ async def _resume_after_interruption(session: SessionState) -> bool:
     position = st.clock.resume_offset
     logger.info(f"[stream] Resuming after an interruption from {position:.1f}s")
     try:
-        await st.active_delivery.play(*_current_reconnect_args(session))
+        await st.active_delivery.play(*current_reconnect_args(session))
     except Exception:
         logger.exception("[stream] Resume-after-interruption failed")
         return False
@@ -619,7 +185,7 @@ async def resume_interrupted(session: SessionState = Depends(get_session)):
 
     Raised by the toast the `interrupted` broadcast produces, so this is an
     explicit "yes, carry on" from a person - which is exactly the signal
-    beacon cannot derive for itself (see _mark_disconnected_if_not_reconnected).
+    beacon cannot derive for itself (see mark_disconnected_if_not_reconnected).
 
     Serialized on play_lock like every other handler that re-dispatches
     playback, so a resume landing at the same moment as a /play or /stop
@@ -706,10 +272,10 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
     /stream below has neither: the device dialling back in can't send one.
 
     Deliberately *not* counted in active_stream_connections. That counter
-    drives the mid-track drop detection in _mark_disconnected_if_not_
-    reconnected(), which is built around tracks that end; radio has no
-    track loaded at all (session.state.current_track stays None for it)
-    and never produces the transitions that logic reasons about.
+    drives the mid-track drop detection in core/stream_disconnect.py's
+    mark_disconnected_if_not_reconnected(), which is built around tracks
+    that end; radio has no track loaded at all (session.state.current_track
+    stays None for it) and never produces the transitions that logic reasons about.
 
     Answers `Icy-MetaData: 1` (core/icy_metadata.py's `IcyMuxer`) the same
     way the original station would, whether relayed or re-encoded here:
@@ -1241,8 +807,8 @@ def _is_device_reconnect(st) -> bool:
 
 async def _fire_track_end(session: SessionState, my_generation: int, wait: float) -> None:
     """Fires once ffmpeg (and, for Sonos, the device's own buffered
-    playback) is actually done — see _advance_or_end() above for what
-    actually happens: auto-advance to the next queued track, or mark
+    playback) is actually done — see core/queue_advance.py's
+    advance_or_end() for what actually happens: auto-advance to the next queued track, or mark
     the stream complete once there isn't one.
 
     Runs as an independent task so Sonos closing the HTTP connection cannot
@@ -1287,7 +853,7 @@ async def _fire_track_end(session: SessionState, my_generation: int, wait: float
                 break
             await asyncio.sleep(min(remaining, POSITION_RESYNC_INTERVAL))
     async with session.play_lock:
-        await _advance_or_end(session, my_generation)
+        await queue_advance.advance_or_end(session, my_generation)
 
 
 async def _on_first_audio(
@@ -1313,7 +879,7 @@ async def _on_first_audio(
     # /resume after an interruption dispatches without setting is_streaming
     # again; this connection is where audio is known to flow. Left False, it
     # disables position resync (core/cast_position.py's own is_streaming
-    # guard) and auto-advance (_advance_or_end's), and makes /join reject
+    # guard) and auto-advance (advance_or_end's), and makes /join reject
     # with "No active stream" for a session that's very much still playing.
     # A device reopening a stopped stream by itself never gets here - see the
     # check at the top of audio_stream().
@@ -1355,8 +921,10 @@ async def _on_source_unavailable(
                 index = st.queue_index + 1
                 if index >= len(st.queue) and st.repeat_mode == "all":
                     index = 0
-                found = await next_queued(session, index, "Skip")
-                if found and await _dispatch_queued_track(session, st.active_delivery, found[1]):
+                found = await queue_advance.next_queued(session, index, "Skip")
+                if found and await queue_advance.dispatch_queued_track(
+                    session, st.active_delivery, found[1]
+                ):
                     st.queue_index = found[0]
                     await session.event_bus.broadcast(build_status_dict(session))
                     return
@@ -1435,7 +1003,7 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
     # below) — see active_stream_connections' own comment in core/state.py.
     # A reconnect that's already reached the server but is still resolving
     # its stream URL must count as "connected" immediately, or
-    # _mark_disconnected_if_not_reconnected's grace-period check can read 0
+    # mark_disconnected_if_not_reconnected's grace-period check can read 0
     # connections even though a real reconnect is already in flight.
     # Matched by the except below (setup failing before the connection
     # ever actually starts streaming) and by stream_with_completion()'s own
@@ -1546,10 +1114,10 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
                 # client disconnected mid-stream — not a natural end, and
                 # often just a brief reconnect blip a fresh connection is
                 # about to pick right back up. See
-                # _mark_disconnected_if_not_reconnected()'s own docstring
+                # mark_disconnected_if_not_reconnected()'s own docstring
                 # for what happens if it doesn't.
                 asyncio.create_task(
-                    _mark_disconnected_if_not_reconnected(
+                    mark_disconnected_if_not_reconnected(
                         session,
                         my_generation,
                         capture_disconnect_snapshot(session, track, conn),

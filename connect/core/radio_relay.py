@@ -631,7 +631,7 @@ class RadioRelay:
         connected (/pause ends the relay itself, so this is a device that
         paused on its own and is expected back on /resume), and says so by
         declining. The same
-        question routes/stream.py's _mark_disconnected_if_not_reconnected()
+        question core/stream_disconnect.py's mark_disconnected_if_not_reconnected()
         asks of clock.is_paused before concluding a track's device is
         gone."""
         while not self._stopped:

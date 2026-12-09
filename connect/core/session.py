@@ -24,6 +24,7 @@ from .claims import claims, is_remote
 from .device_volume import pushes_volume
 from .local_address import on_default_address
 from .loop_health import peak_lag
+from .play_history import Account
 from .radio_position import RadioPositionTracker
 from .radio_relay import RadioRelay
 from .state import (
@@ -661,6 +662,17 @@ class SessionRegistry:
 registry = SessionRegistry()
 
 
+def session_account(session: SessionState) -> Account | None:
+    """The account this session's listening history and settings are filed
+    under. None for a session the server gave no name for (possible on
+    Plex): with nothing to file it under, it has none."""
+    if not session.account_username:
+        return None
+    return Account(
+        session.account_server_type, session.account_server_url, session.account_username
+    )
+
+
 def holder_name(holder: str | None, target_type: str, name: str) -> str | None:
     """Who to show as holding a speaker: a local session's name, or the
     label another connect gave its claim (core/claims.py)."""
@@ -1010,7 +1022,7 @@ def build_status_dict(
         # preference of the *session*, and every client sharing it has to be
         # able to show the truth rather than whatever its own storage
         # happens to remember. Left out until 2026-08-28, which made the
-        # backend's own top-up (_maybe_autoplay_topup in routes/stream.py)
+        # backend's own top-up (maybe_autoplay_topup in core/queue_advance.py)
         # look like it ignored the setting: this value only ever changes on
         # /play and /queue, so a phone that had Autoplay off but only ever
         # sent transport commands never corrected it, watched the queue grow
@@ -1057,7 +1069,7 @@ async def mark_interrupted(session: SessionState) -> None:
     client watching this session.
 
     Lives here rather than next to either of its callers because it has
-    two: routes/stream.py's _mark_disconnected_if_not_reconnected(), for a
+    two: core/stream_disconnect.py's mark_disconnected_if_not_reconnected(), for a
     device that closed its GET /stream connection and never came back, and
     delivery/airplay.py, whose push to the device failed outright. The two
     arrive at the same conclusion by very different routes — one after a
@@ -1160,6 +1172,15 @@ async def check_claims(
         "error": "device_in_use",
         "owner": holder_name(owner, target_type, name) or "another session",
     }, []
+
+
+async def release_claims(target, session: SessionState) -> None:
+    """Release every (type, name) claim `target` holds for `session` — used
+    when a delivery's play() raises right after the claim was granted, so a
+    failed dispatch doesn't leave the device locked to this session
+    (device_in_use for everyone else) with nothing actually playing on it."""
+    for target_type, name in list_target_pairs(target):
+        await claims.release(target_type, name, session.session_id)
 
 
 def check_ownership(target_type: str, name: str, session: SessionState) -> dict | None:
@@ -1296,6 +1317,49 @@ def current_stream_dispatch(session: SessionState) -> tuple[str, str]:
     return stream_url(session.session_id, content_type), content_type
 
 
+def _current_track_play_args(
+    session: SessionState,
+) -> tuple[str, str, str | None, float | None, str]:
+    """Return (title, artist, album_art_url, duration, album) for the current
+    track, used when restarting the stream (resume/seek) so Now-Playing
+    metadata isn't lost. album_art_url uses internal=True — it's fetched
+    directly by the cast device (Sonos/Chromecast/AirPlay/DLNA), not the
+    browser, so it must use a LAN-reachable address (see MediaClient.
+    get_cover_art_url's docstring)."""
+    track = session.state.current_track
+    if not track:
+        return "Connect", "", None, None, ""
+    return (
+        track.title,
+        track.artist,
+        session.media.get_cover_art_url(track.cover_art_id, internal=True),
+        float(track.duration),
+        track.album,
+    )
+
+
+def current_reconnect_args(
+    session: SessionState,
+) -> tuple[str, str, str, str | None, float | None, str, str]:
+    """Return (url, title, artist, album_art_url, duration, album,
+    content_type) to hand back to target.play() when reconnecting to
+    whatever's currently loaded — used by /resume and /seek. A queued track
+    goes back through the FFmpeg /stream proxy; radio has no track loaded
+    (session.state.current_track is None for it — see /play-url) and must
+    reconnect to its own raw URL instead, or the device gets a 204 from
+    /stream and silently stops. content_type reuses whatever /play already
+    resolved for current_track (see core/streamer.py's resolve_output_format())
+    — the track hasn't changed, so there's no need to probe again."""
+    st = session.state
+    url, content_type = current_stream_dispatch(session)
+    if st.radio_info:
+        return url, st.radio_info["title"], "", None, None, "", content_type
+    title, artist, album_art_url, duration, album = _current_track_play_args(session)
+    if st.mix is not None:
+        duration = None  # a mix goes on with the queue
+    return url, title, artist, album_art_url, duration, album, content_type
+
+
 def is_this_sessions_stream(session: SessionState, uri: str) -> bool:
     """Whether a device reporting `uri` plays this session's /stream URL.
 
@@ -1391,8 +1455,8 @@ async def reap_once() -> list[str]:
         #
         # A paused cast is still_streaming as far as this flag goes (nothing
         # clears it on /pause, so a pause-time disconnect isn't mistaken for
-        # a device drop — see routes/stream.py's
-        # _mark_disconnected_if_not_reconnected). It gets its own, far longer
+        # a device drop — see core/stream_disconnect.py's
+        # mark_disconnected_if_not_reconnected). It gets its own, far longer
         # grace instead of that same exemption: somebody may well come back
         # to it, but "may well" runs out, and an unbounded exemption meant a
         # paused session was never reaped at all, however long ago anyone

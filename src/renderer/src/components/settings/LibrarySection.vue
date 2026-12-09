@@ -58,7 +58,7 @@
        - capabilities.libraryScan) — this instead forces Beacon's own cached
        - view of the library to refetch now, rather than waiting for
        - CACHE_TTL_MS. Shows real progress since a large Jellyfin library can
-       - take a couple of minutes (see stores/library.ts's refreshLibrary()). -->
+       - take a couple of minutes (see stores/library/catalog.ts's refreshLibrary()). -->
       <div v-else-if="authStore.serverType === 'jellyfin'" class="setting">
         <p class="setting__description">{{ $t('settings.libraryRefreshHint') }}</p>
         <!-- Same fixed label, same reason as the scan button above. This

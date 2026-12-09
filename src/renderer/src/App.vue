@@ -101,7 +101,7 @@ export default {
           void useLinkedServersStore().load()
           // Loads the whole song catalog right away instead of waiting for
           // SongsView to mount — fetchAllSongs() is idempotent/dedupes
-          // concurrent callers (see its own comment in stores/library.ts),
+          // concurrent callers (see its own comment in stores/library/catalog.ts),
           // so SongsView's own created() hook calling it again later is a
           // cheap no-op once this has already resolved.
           void useLibraryStore().fetchAllSongs()

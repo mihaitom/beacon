@@ -79,7 +79,7 @@ from core.session import SessionState, require_authenticated_session
 logger = logging.getLogger("connect.radio")
 router = APIRouter(dependencies=[Depends(require_token)])
 
-# Shared client, same reasoning as routes/proxy.py's _get_client() — reused
+# Shared client, same reasoning as routes/proxy.py's get_client() — reused
 # across requests instead of paying a fresh connection setup per favicon.
 _client = httpx.AsyncClient(follow_redirects=True, timeout=5.0)
 

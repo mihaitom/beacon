@@ -9,7 +9,8 @@ import { useLibraryStore } from '@/stores/library'
 import type { Artist } from '@/types/library'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
-import StatsCharts, { type ChartItem } from '../StatsCharts.vue'
+import type { ChartItem } from '@/services/library/statsCharts'
+import StatsCharts from '../StatsCharts.vue'
 
 const vuetify = createVuetify({ components, directives })
 

@@ -28,6 +28,7 @@
 import CoverArt from '@/components/library/CoverArt.vue'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { MOBILE_ROW_ART_SIZE } from './rowMetrics'
+import { formatTotalDuration } from '@/services/totalDuration'
 import type { Playlist } from '@/types/library'
 
 export default {
@@ -63,12 +64,7 @@ export default {
   },
   methods: {
     formatDuration(seconds: number): string {
-      if (!seconds) return ''
-      const total = Math.round(seconds)
-      const hours = Math.floor(total / 3600)
-      const minutes = Math.round((total % 3600) / 60)
-      if (hours > 0) return this.$t('playlists.durationHours', { hours, minutes })
-      return this.$t('playlists.durationMinutes', { minutes })
+      return formatTotalDuration(seconds, this.$t)
     },
   },
 }

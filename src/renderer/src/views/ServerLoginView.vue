@@ -299,6 +299,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
@@ -455,7 +456,7 @@ export default {
     // less motion, rather than letting it play out silently and pointlessly
     // behind a `transition: none` in <style>.
     reducedMotion(): boolean {
-      return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      return prefersReducedMotion()
     },
     // Computed (not a static data() array) so the labels stay correct if
     // the locale ever changes while this screen is up.

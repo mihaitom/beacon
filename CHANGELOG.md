@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A queue with songs from an external source is no longer saved to the server without them, after which Beacon took it for another device's and offered to load it
 - The sidebar stays expanded after a restart if you left it that way (found by [@ugurcana](https://github.com/ugurcana))
 - The log no longer fills up with the same speaker search every minute and with a connected desktop app's unchanged settings: it notes when speakers come or go, and which settings changed
+- On the phone, a playlist a few seconds short of a full hour no longer reads as "60 min" or "1 hr 60 min"
 
 ## [1.15.0] - 2026-12-06
 

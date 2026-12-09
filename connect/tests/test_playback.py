@@ -610,13 +610,13 @@ def test_play_rollback_leaves_an_idle_session_as_it_was(client, default_session)
     assert st.clock.play_generation == generation
 
 
-# ── Queue auto-advance seeding (see routes/stream.py's _advance_or_end()) ──────
+# ── Queue auto-advance seeding (see core/queue_advance.py's advance_or_end()) ──────
 
 
 def test_play_seeds_queue_from_song_ids(client, default_session):
     """/play's song_ids becomes session.state.queue verbatim — the whole
     remaining queue, not just the track actually dispatched — so
-    routes/stream.py's _advance_or_end() can auto-advance through it
+    core/queue_advance.py's advance_or_end() can auto-advance through it
     without needing the frontend to re-dispatch each track itself."""
     client.post("/config", json={"url": "http://nav:4533", "credential": "x"})
     track = Track(id="1", title="Song", artist="Artist", duration=180, cover_art_id="c")
@@ -689,7 +689,7 @@ def test_play_clamps_out_of_range_queue_index(client, default_session):
 def test_update_queue_replaces_the_whole_queue(client, default_session):
     """POST /queue fully replaces session.state.queue/queue_index (history
     included) after a renderer-side reorder/add/remove — without this,
-    _advance_or_end() would keep auto-advancing through whatever /play
+    advance_or_end() would keep auto-advancing through whatever /play
     originally seeded, and no *other* client sharing this session would ever
     see the edit (see build_status_dict())."""
     client.post("/config", json={"url": "http://nav:4533", "credential": "x"})
@@ -895,7 +895,7 @@ def test_play_and_queue_sync_shuffle_repeat_and_original_queue(client, default_s
 
 def test_status_reports_autoplay_so_every_client_can_show_the_truth(client, default_session):
     """Autoplay decides whether the backend tops the queue up on its own
-    (_maybe_autoplay_topup in routes/stream.py), and it only ever changes on
+    (maybe_autoplay_topup in core/queue_advance.py), and it only ever changes on
     /play and /queue. A client that sends neither — a phone doing nothing
     but transport commands — used to have no way to learn the session was
     topping up, and showed its own stored setting instead."""
@@ -3027,8 +3027,8 @@ def test_resync_position_periodically_skips_polling_while_paused(default_session
 def _orphaned_session(session, *, duration=229, elapsed=None, connections=0):
     """A session in the state a superseded-but-still-feeding stream leaves
     behind: the track played to its end, the generator that fed it declined
-    to report that (older play_generation, see routes/stream.py's
-    _advance_or_end), and nothing else did either."""
+    to report that (older play_generation, see core/queue_advance.py's
+    advance_or_end), and nothing else did either."""
     st = session.state
     session.media = SubsonicClient("http://nav")
     st.is_streaming = True
@@ -3064,7 +3064,7 @@ def test_leaves_a_track_alone_while_a_stream_connection_is_still_open(default_se
 
 
 def test_leaves_a_track_alone_until_well_past_its_end(default_session):
-    """The normal end (routes/stream.py's _advance_or_end) fires within a
+    """The normal end (core/queue_advance.py's advance_or_end) fires within a
     second or two of the duration, and the ffmpeg-done-early overrun window
     sits right at it — this backstop must not race either of them."""
     st = _orphaned_session(default_session, elapsed=230)

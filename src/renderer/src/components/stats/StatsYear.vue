@@ -130,6 +130,7 @@ import {
   type ImportOption,
   type ImportSource,
 } from '@/services/library/playHistoryImport'
+import { formatNumber as localeNumber } from '@/services/library/statsFormat'
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
 import StatsImportDialog from './StatsImportDialog.vue'
 import StatsTips from './StatsTips.vue'
@@ -247,7 +248,7 @@ export default {
       return source ? IMPORT_SOURCE_NAMES[source] : ''
     },
     formatNumber(value: number): string {
-      return value.toLocaleString(this.$i18n.locale)
+      return localeNumber(value, this.$i18n.locale)
     },
     monthName(month: number | null): string {
       if (month === null) return ''

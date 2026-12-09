@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import core.mix_engine as me
+from core import queue_advance
 from core.cast_position import finish_orphaned_track, resync_position_once
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
@@ -964,9 +965,7 @@ async def test_follow_moves_the_preview_on_and_ends_it_back_in_the_queue(default
 
 @pytest.fixture
 def no_lookup_retries(monkeypatch):
-    from routes import stream
-
-    monkeypatch.setattr(stream, "_TRACK_LOOKUP_ATTEMPTS", 1)
+    monkeypatch.setattr(queue_advance, "_TRACK_LOOKUP_ATTEMPTS", 1)
 
 
 def test_a_preview_of_a_song_the_server_does_not_have_is_refused(

@@ -33,7 +33,7 @@
         ref="hero"
         :listening-seconds="listeningTime"
         :plays="heroPlays"
-        :library-share="isOwnView && songs.length ? formatShare(playedCount, songs.length) : null"
+        :library-share="libraryShare"
         :streak="streak.current"
         :cover-url="heroCover"
         :label-url="recordLabel"
@@ -118,15 +118,13 @@ import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { usePlaybackStore } from '@/stores/playback'
 import EmptyState from '@/components/EmptyState.vue'
 import PageLoader from '@/components/PageLoader.vue'
-import StatsCharts, { type ChartItem, type ChartKind } from '@/components/stats/StatsCharts.vue'
+import StatsCharts from '@/components/stats/StatsCharts.vue'
 import StatsCollection from '@/components/stats/StatsCollection.vue'
 import StatsHero from '@/components/stats/StatsHero.vue'
 import StatsMoment from '@/components/stats/StatsMoment.vue'
-import StatsDay, { type DayPlay } from '@/components/stats/StatsDay.vue'
+import StatsDay from '@/components/stats/StatsDay.vue'
 import StatsYear from '@/components/stats/StatsYear.vue'
-import { chartMovement } from '@/services/library/chartMovement'
 import { dayBounds, streaks } from '@/services/library/listeningYear'
-import { STACK_COVERS } from '@/services/library/stackCovers'
 import {
   importAction,
   importFailure,
@@ -141,8 +139,36 @@ import {
   type MilestoneValues,
   type Moment,
   milestoneMoment,
+  milestoneValues,
+  momentSubtitle,
   hasMissingMilestones,
 } from '@/services/library/statsMilestones'
+import {
+  topAlbums,
+  topArtists,
+  topGenres,
+  topSongs,
+  withCrate,
+  type ChartItem,
+  type ChartKind,
+  type RankingInput,
+} from '@/services/library/statsCharts'
+import {
+  collectionFacts,
+  collectionTotals,
+  decadeBreakdown,
+  formatBreakdown,
+  listeningTotals,
+  qualityBreakdown,
+  ratings,
+  type CollectionFact,
+  type CollectionTotals,
+  type ListeningTotals,
+  type Ratings,
+  type ShareBase,
+} from '@/services/library/statsCollection'
+import { formatShare, type Translate } from '@/services/library/statsFormat'
+import { dayPlay, logCharts, type DayPlay, type LogLookup } from '@/services/library/statsLog'
 import { LibraryNames } from '@/services/library/libraryNames'
 import {
   getImportStatus,
@@ -158,14 +184,12 @@ import {
   type PlayHistoryImportStatus,
   type PlayHistoryPeriod,
   type PlayHistorySummary,
-  type PlayHistoryTop,
 } from '@/services/connect/playHistory'
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { emitter } from '@/emitter'
 import type { Album, Artist, Song } from '@/types/library'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
-const TOP_N = 10
 const TOP_FORMATS = 3
 const DAY_SECONDS = 86_400
 // Comparing against "before the last 30 days" says nothing until the log
@@ -188,59 +212,6 @@ const DEBUG_MOMENTS: Moment[] = [
   })),
 ]
 const IMPORT_POLL_MS = 2000
-const QUALITY_ORDER: AudioQuality[] = ['hires', 'lossless', 'lossy']
-
-const LOSSLESS_FORMATS = new Set(['flac', 'alac', 'wav', 'aif', 'aiff', 'ape', 'wv', 'tta'])
-const DSD_FORMATS = new Set(['dsf', 'dff'])
-// ALAC ships as .m4a just like AAC, so the suffix alone can't tell them
-// apart. AAC tops out at 320 kbps in practice, ALAC of CD audio rarely goes
-// below ~600 - anything past this is lossless.
-const ALAC_MIN_BITRATE = 500
-
-type AudioQuality = 'hires' | 'lossless' | 'lossy'
-
-/** Hi-Res means more than CD: past 16 bit or past 48 kHz. Null when the
- * server reports no format at all. */
-function audioQuality(song: Song): AudioQuality | null {
-  const format = song.format?.toLowerCase()
-  if (!format) return null
-  if (DSD_FORMATS.has(format)) return 'hires'
-  const lossless =
-    LOSSLESS_FORMATS.has(format) || (format === 'm4a' && (song.bitRate ?? 0) >= ALAC_MIN_BITRATE)
-  if (!lossless) return 'lossy'
-  return (song.bitDepth ?? 0) > 16 || (song.sampleRate ?? 0) > 48000 ? 'hires' : 'lossless'
-}
-
-/** Aggregates `songs` by `keyFn` (album/artist id, genre name, format,
- * ...), summing playCount per group — the shared shape every "top N by
- * plays" ranking below needs, just with a different grouping key and
- * label/link per caller. */
-function aggregateByPlays(
-  songs: Song[],
-  keyFn: (song: Song) => string | null,
-  labelFn: (song: Song) => string,
-): Map<string, { label: string; plays: number; songCount: number; coverArtId: string | null }> {
-  const groups = new Map<
-    string,
-    { label: string; plays: number; songCount: number; coverArtId: string | null }
-  >()
-  for (const song of songs) {
-    const key = keyFn(song)
-    if (!key) continue
-    const entry = groups.get(key) ?? {
-      label: labelFn(song),
-      plays: 0,
-      songCount: 0,
-      // From the first song seen for this group — every song on the same
-      // album shares the same cover, so it doesn't matter which one "wins".
-      coverArtId: song.coverArtId,
-    }
-    entry.plays += song.playCount || 0
-    entry.songCount += 1
-    groups.set(key, entry)
-  }
-  return groups
-}
 
 export default {
   name: 'StatsView',
@@ -306,6 +277,14 @@ export default {
     loading(): boolean {
       return this.libraryStore.loading
     },
+    locale(): string {
+      return this.$i18n.locale
+    },
+    /** $t for the stats services, which know nothing of Vue. */
+    translate(): Translate {
+      return (key, params = {}, plural) =>
+        plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
+    },
     songs(): Song[] {
       return this.libraryStore.allSongs
     },
@@ -330,6 +309,10 @@ export default {
     streak(): { current: number; longest: number } {
       return streaks(this.history?.timestamps ?? [], this.today)
     },
+    /** The own streak, whichever account is on screen. */
+    ownStreak(): { current: number; longest: number } {
+      return streaks(this.ownHistory?.timestamps ?? [], this.today)
+    },
     accountItems(): { title: string; value: string | null }[] {
       const own = this.authStore.username
       return [
@@ -348,6 +331,11 @@ export default {
         : this.history?.top.albums.find((album) => album.cover_art_id)?.cover_art_id
       return cover ? this.libraryStore.client().coverArtUrl(cover, 300) : null
     },
+    /** How much of the whole library was ever played; the own page only. */
+    libraryShare(): string | null {
+      if (!this.isOwnView || !this.songs.length) return null
+      return formatShare(this.playedCount, this.songs.length, this.locale)
+    },
     /** The record plays what is playing; with nothing on, it stays the top
      * album the page is built around. Someone else's page keeps theirs. */
     recordLabel(): string | null {
@@ -358,74 +346,54 @@ export default {
     sinceLabel(): string | null {
       const first = this.history?.timestamps[0]
       if (this.isOwnView || first === undefined) return null
-      return new Intl.DateTimeFormat(this.$i18n.locale, { dateStyle: 'medium' }).format(
+      return new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium' }).format(
         new Date(first * 1000),
       )
     },
+    collectionTotals(): CollectionTotals {
+      return collectionTotals(this.collectionSongs)
+    },
     totalSongs(): number {
-      return this.collectionSongs.length
+      return this.collectionTotals.songs
     },
     totalArtists(): number {
-      return new Set(this.collectionSongs.map((t) => t.artistId).filter(Boolean)).size
+      return this.collectionTotals.artists
     },
     totalAlbums(): number {
-      return new Set(this.collectionSongs.map((t) => t.albumId).filter(Boolean)).size
+      return this.collectionTotals.albums
     },
     totalGenres(): number {
-      return new Set(this.collectionSongs.map((t) => t.genre).filter(Boolean)).size
+      return this.collectionTotals.genres
     },
     libraryDuration(): number {
-      return this.collectionSongs.reduce((sum, t) => sum + (t.duration || 0), 0)
-    },
-    totalPlays(): number {
-      return this.songs.reduce((sum, t) => sum + (t.playCount || 0), 0)
-    },
-    // duration × playCount is an estimate: a play counts once past the
-    // scrobble threshold, not necessarily start to finish. It is all-time,
-    // which the log (a year at most) cannot be.
-    listeningTime(): number {
-      return this.songs.reduce((sum, t) => sum + (t.duration || 0) * (t.playCount || 0), 0)
+      return this.collectionTotals.duration
     },
     storageBytes(): number {
-      return this.collectionSongs.reduce((sum, t) => sum + (t.size || 0), 0)
+      return this.collectionTotals.bytes
+    },
+    // All-time, from the media server's counts, which the log (a year at
+    // most) cannot be.
+    listeningTotals(): ListeningTotals {
+      return listeningTotals(this.songs)
+    },
+    totalPlays(): number {
+      return this.listeningTotals.plays
+    },
+    listeningTime(): number {
+      return this.listeningTotals.seconds
     },
     playedCount(): number {
-      return this.songs.filter((t) => (t.playCount || 0) > 0).length
+      return this.listeningTotals.played
     },
-    ratings(): { count: number; average: number } {
-      const rated = this.collectionSongs.filter((t) => t.rating > 0)
-      if (rated.length === 0) return { count: 0, average: 0 }
-      const total = rated.reduce((sum, t) => sum + t.rating, 0)
-      return { count: rated.length, average: total / rated.length }
+    ratings(): Ratings {
+      return ratings(this.collectionSongs)
     },
-    collectionFacts(): { value: string; label: string }[] {
-      const facts = [
-        { value: this.formatNumber(this.totalSongs), label: this.$t('stats.songs') },
-        { value: this.formatNumber(this.totalArtists), label: this.$t('stats.artists') },
-        { value: this.formatNumber(this.totalAlbums), label: this.$t('stats.albums') },
-        { value: this.formatNumber(this.totalGenres), label: this.$t('stats.genres') },
-        {
-          value: this.formatBigDuration(this.libraryDuration),
-          label: this.$t('stats.libraryDuration'),
-        },
-      ]
-      if (this.storageBytes > 0) {
-        facts.push({ value: this.formatBytes(this.storageBytes), label: this.$t('stats.storage') })
-      }
+    collectionFacts(): CollectionFact[] {
       // Favourites and ratings are the signed-in account's, not the viewed one's.
-      if (this.isOwnView) {
-        facts.push({
-          value: this.formatNumber(this.libraryStore.starred.songs.length),
-          label: this.$t('stats.favoriteSongs'),
-        })
-        if (this.ratings.count > 0) {
-          facts.push({
-            value: this.formatRating(this.ratings.average),
-            label: this.$t('stats.averageRating'),
-          })
-        }
-      }
-      return facts
+      const own = this.isOwnView
+        ? { favourites: this.libraryStore.starred.songs.length, ratings: this.ratings }
+        : null
+      return collectionFacts(this.collectionTotals, own, this.locale, this.translate)
     },
     /** Rank changes need a log that reaches back over the whole window. */
     recentPlays(): Record<string, number> | null {
@@ -433,29 +401,13 @@ export default {
       if (!since || this.now / 1000 - since < MOVEMENT_DAYS * DAY_SECONDS) return null
       return this.ownHistory?.recent_plays ?? null
     },
-    topSongs(): ChartItem[] {
-      return this.withMovement(
-        [...this.songs]
-          .filter((t) => t.playCount > 0)
-          .sort((a, b) => b.playCount - a.playCount)
-          .slice(0, TOP_N)
-          .map((t) => ({
-            id: t.id,
-            label: t.title,
-            sublabel: t.artist,
-            value: t.playCount,
-            valueLabel: this.formatNumber(t.playCount),
-            // No standalone song page in this app; the album is the closest.
-            to: `/albums/${t.albumId}`,
-            artistId: t.artistId,
-            coverArtId: t.coverArtId,
-            song: t,
-          })),
-        (t) => t.id,
-      )
+    rankingInput(): RankingInput {
+      return { songs: this.songs, locale: this.locale, recentPlays: this.recentPlays }
     },
-    // A song's cover is its album's art, which beside an artist's name would
-    // be misleading, so artists draw from the artist list instead.
+    topSongs(): ChartItem[] {
+      return topSongs(this.rankingInput)
+    },
+    // For the artists' own artwork, see topArtists.
     artistsById(): Map<string, Artist> {
       return new Map(this.libraryStore.artists.map((a) => [a.id, a]))
     },
@@ -465,81 +417,46 @@ export default {
     songsById(): Map<string, Song> {
       return new Map(this.songs.map((song) => [song.id, song]))
     },
-    /** The day's plays with what the library knows about them: an imported
-     * one carries names only, so its cover and links are looked up. */
+    /** The day's plays with what the library knows about them. */
     dayPlays(): DayPlay[] {
-      return (this.dayPlaysRaw?.items ?? []).map((play) => {
-        const song =
-          (play.song_id ? this.songsById.get(play.song_id) : undefined) ??
-          this.libraryNames.song(play.artist, play.title)
-        return {
-          id: play.id,
-          time: new Date(play.ts * 1000),
-          title: play.title,
-          artist: play.artist,
-          artistId: play.artist_id || song?.artistId,
-          album: play.album || song?.album || '',
-          albumId: play.album_id || song?.albumId,
-          coverArtId: play.cover_art_id || song?.coverArtId || null,
-          genre: play.genre || song?.genre || '',
-          duration: play.duration || song?.duration || 0,
-          source: play.source,
-          song,
-        }
-      })
+      return (this.dayPlaysRaw?.items ?? []).map((play) =>
+        dayPlay(play, this.songsById, this.libraryNames),
+      )
     },
     libraryNames(): LibraryNames {
       return new LibraryNames(this.songs, this.libraryStore.artists)
     },
+    logLookup(): LogLookup {
+      return {
+        songs: this.songs,
+        artistsById: this.artistsById,
+        albumsById: this.albumsById,
+        names: this.libraryNames,
+        locale: this.locale,
+      }
+    },
     topArtists(): ChartItem[] {
-      const artistKey = (t: Song): string | null => t.artistId || null
-      const groups = aggregateByPlays(this.songs, artistKey, (t) => t.artist)
-      const items = this.topFromGroups(groups, (id) => `/artists/${id}`).map((item) => {
-        const artist = this.artistsById.get(item.id)
-        return {
-          ...item,
-          // A song's own artist field is its whole credit ("A, B & C").
-          label: artist?.name ?? item.label,
-          artistId: item.id,
-          // Null, not undefined, while the list loads: the art column stays
-          // and the rows do not reflow when it arrives.
-          coverArtId: artist?.coverArtId ?? null,
-          imageUrl: artist?.imageUrl ?? null,
-          artist,
-        }
-      })
-      return this.withMovement(items, artistKey)
+      return topArtists(this.rankingInput, this.artistsById)
     },
     topAlbums(): ChartItem[] {
-      const albumKey = (t: Song): string | null => t.albumId || null
-      const groups = aggregateByPlays(this.songs, albumKey, (t) => t.album)
-      const items = this.topFromGroups(groups, (id) => `/albums/${id}`, true).map((item) => ({
-        ...item,
-        album: this.albumsById.get(item.id),
-      }))
-      return this.withMovement(items, albumKey)
+      return topAlbums(this.rankingInput, this.albumsById)
     },
     topGenres(): ChartItem[] {
-      const genreKey = (t: Song): string | null => t.genre
-      const groups = aggregateByPlays(this.songs, genreKey, (t) => t.genre ?? '')
-      return this.withMovement(
-        this.topFromGroups(groups, (name) => `/genres/${encodeURIComponent(name)}`),
-        genreKey,
-      )
+      return topGenres(this.rankingInput)
     },
     charts(): Record<ChartKind, ChartItem[]> {
       // A chosen window always comes from the log: the media server only
       // knows an all-time count per song.
-      if (this.chartPeriod !== 'all_time') return this.logCharts(this.periodCharts?.top)
+      if (this.chartPeriod !== 'all_time') return logCharts(this.periodCharts?.top, this.logLookup)
       if (this.isOwnView) {
         return {
           songs: this.topSongs,
           artists: this.topArtists,
           albums: this.topAlbums,
-          genres: this.withCrate(this.topGenres),
+          genres: withCrate(this.topGenres, this.songs),
         }
       }
-      return this.logCharts(this.history?.top)
+      return logCharts(this.history?.top, this.logLookup)
     },
     chartsEmpty(): boolean {
       return Object.values(this.charts).every((items) => items.length === 0)
@@ -551,52 +468,25 @@ export default {
     chartSince(): string | null {
       return this.isOwnView || this.chartPeriod !== 'all_time' ? null : this.sinceLabel
     },
+    /** The collection's breakdowns are shares of the whole library. */
+    shareBase(): ShareBase {
+      return { librarySize: this.songs.length, locale: this.locale }
+    },
     formatBreakdown(): ChartItem[] {
-      const counts = new Map<string, number>()
-      for (const t of this.collectionSongs) {
-        const key = (t.format || '—').toUpperCase()
-        counts.set(key, (counts.get(key) ?? 0) + 1)
-      }
-      return [...counts.entries()]
-        .sort(([, a], [, b]) => b - a)
-        .map(([format, count]) => this.shareItem(format, format, count))
+      return formatBreakdown(this.collectionSongs, this.shareBase)
     },
     qualityBreakdown(): ChartItem[] {
-      const counts = new Map<AudioQuality, number>()
-      for (const t of this.collectionSongs) {
-        const quality = audioQuality(t)
-        if (quality) counts.set(quality, (counts.get(quality) ?? 0) + 1)
-      }
-      return QUALITY_ORDER.filter((quality) => counts.has(quality)).map((quality) =>
-        this.shareItem(quality, this.$t(`stats.quality.${quality}`), counts.get(quality) ?? 0),
-      )
+      return qualityBreakdown(this.collectionSongs, this.shareBase, this.translate)
     },
-    // Songs with no year tag are left out rather than lumped into an
-    // "unknown" bucket sized by tagging gaps. Oldest first: it is a timeline.
     decadeBreakdown(): ChartItem[] {
-      const counts = new Map<number, number>()
-      for (const t of this.collectionSongs) {
-        if (!t.year) continue
-        const decade = Math.floor(t.year / 10) * 10
-        counts.set(decade, (counts.get(decade) ?? 0) + 1)
-      }
-      return [...counts.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([decade, count]) =>
-          this.shareItem(String(decade), this.$t('stats.decade', { decade }), count),
-        )
+      return decadeBreakdown(this.collectionSongs, this.shareBase, this.translate)
     },
     /** The last round number of plays, marked on the record. */
     passedPlays(): number {
       return reachedMilestones(this.milestoneValues).plays
     },
     milestoneValues(): MilestoneValues {
-      return {
-        plays: this.totalPlays,
-        hours: Math.floor(this.listeningTime / 3600),
-        streak: streaks(this.ownHistory?.timestamps ?? [], this.today).current,
-        records: recordProgress(this.totalPlays).finished,
-      }
+      return milestoneValues(this.totalPlays, this.listeningTime, this.ownStreak.current)
     },
     /** Both halves of a milestone have to be in: a comparison against a
      * library still loading would set the baseline too low. */
@@ -618,7 +508,7 @@ export default {
           songs: this.songs,
           timestamps: this.ownHistory.timestamps,
           today: this.today,
-          locale: this.$i18n.locale,
+          locale: this.locale,
         }),
         this.today,
       )
@@ -630,22 +520,7 @@ export default {
     },
     momentSubtitle(): string {
       if (!this.moment) return ''
-      const { kind, value } = this.moment
-      if (kind === 'pressing') {
-        const { tier, holds } = recordDetails(value)
-        return this.$t('stats.milestonePressingSub', {
-          record: this.$t(`stats.tiers.${tier}`),
-          n: this.formatNumber(holds),
-        })
-      }
-      if (kind === 'hours') {
-        const days = Math.round(value / 24)
-        return this.$t('stats.milestoneHoursSub', { n: this.formatNumber(days) }, days)
-      }
-      const { current, longest } = streaks(this.ownHistory?.timestamps ?? [], this.today)
-      if (current >= longest) return this.$t('stats.milestoneStreakBest')
-      const left = longest - current
-      return this.$t('stats.milestoneStreakSub', { n: this.formatNumber(left) }, left)
+      return momentSubtitle(this.moment, this.ownStreak, this.locale, this.translate)
     },
     importChoices(): ImportOption[] {
       return importOptions({
@@ -918,156 +793,6 @@ export default {
         title: this.$t('stats.importFailedTitle'),
         message: this.$t(failure.key, failure.params),
       })
-    },
-    /** All four rankings from one set of log counts. */
-    logCharts(top: PlayHistoryCharts['top'] | undefined): Record<ChartKind, ChartItem[]> {
-      return {
-        songs: (top?.songs ?? []).map((item) => this.logItem(item, 'songs')),
-        artists: (top?.artists ?? []).map((item) => this.logItem(item, 'artists')),
-        albums: (top?.albums ?? []).map((item) => this.logItem(item, 'albums')),
-        genres: this.withCrate((top?.genres ?? []).map((item) => this.logItem(item, 'genres'))),
-      }
-    },
-    /** A chart line counted from the log. What came from an import knows
-     * names only, so its cover and link are looked up in the library, and a
-     * line the library does not have goes without. */
-    logItem(item: PlayHistoryTop, kind: ChartKind): ChartItem {
-      const base = {
-        id: item.id,
-        label: item.label,
-        sublabel: item.sublabel || undefined,
-        value: item.value,
-        valueLabel: this.formatNumber(item.value),
-      }
-      if (kind === 'genres') {
-        return { ...base, to: `/genres/${encodeURIComponent(item.label)}` }
-      }
-      if (kind === 'artists') {
-        const artist =
-          (item.artist_id ? this.artistsById.get(item.artist_id) : undefined) ??
-          this.libraryNames.artist(item.label)
-        const artistId = item.artist_id || artist?.id
-        return {
-          ...base,
-          to: artistId ? `/artists/${artistId}` : undefined,
-          artistId,
-          coverArtId: artist?.coverArtId ?? null,
-          imageUrl: artist?.imageUrl ?? null,
-          artist,
-        }
-      }
-      // A song is looked up even where the log carries ids: its right-click
-      // menu acts on the library's own song, and the log has no song id.
-      const owned =
-        kind === 'songs'
-          ? this.libraryNames.song(item.sublabel ?? '', item.label)
-          : item.album_id && item.cover_art_id
-            ? undefined
-            : this.libraryNames.album(item.sublabel ?? '', item.label)
-      const albumId = item.album_id || owned?.albumId
-      return {
-        ...base,
-        to: albumId ? `/albums/${albumId}` : undefined,
-        artistId: owned?.artistId,
-        coverArtId: item.cover_art_id || owned?.coverArtId || null,
-        ...(kind === 'songs'
-          ? { song: owned }
-          : { album: albumId ? this.albumsById.get(albumId) : undefined }),
-      }
-    },
-    /** A genre has no picture, so its number one shows the records it is
-     * made of, the most played in front. */
-    withCrate(items: ChartItem[]): ChartItem[] {
-      const [first, ...rest] = items
-      if (!first) return items
-      const name = first.label.toLowerCase()
-      const plays = new Map<string, number>()
-      for (const song of this.songs) {
-        if (!song.coverArtId || song.genre?.toLowerCase() !== name) continue
-        plays.set(song.coverArtId, (plays.get(song.coverArtId) ?? 0) + (song.playCount || 0))
-      }
-      const covers = [...plays.entries()]
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, STACK_COVERS)
-        .map(([cover]) => cover)
-      return [{ ...first, covers }, ...rest]
-    },
-    withMovement(items: ChartItem[], keyOf: (song: Song) => string | null): ChartItem[] {
-      if (!this.recentPlays) return items
-      const movement = chartMovement(this.songs, this.recentPlays, keyOf)
-      return items.map((item) => ({ ...item, move: movement.get(item.id) }))
-    },
-    topFromGroups(
-      groups: Map<
-        string,
-        { label: string; plays: number; songCount: number; coverArtId: string | null }
-      >,
-      toFn: (id: string) => string,
-      includeCoverArt = false,
-    ): ChartItem[] {
-      return [...groups.entries()]
-        .filter(([, v]) => v.plays > 0)
-        .sort(([, a], [, b]) => b.plays - a.plays)
-        .slice(0, TOP_N)
-        .map(([id, v]) => ({
-          id,
-          label: v.label,
-          value: v.plays,
-          valueLabel: this.formatNumber(v.plays),
-          to: toFn(id),
-          coverArtId: includeCoverArt ? v.coverArtId : undefined,
-        }))
-    },
-    shareItem(id: string, label: string, count: number): ChartItem {
-      return {
-        id,
-        label,
-        value: count,
-        valueLabel: this.formatShare(count, this.songs.length || 1),
-      }
-    },
-    formatBytes(bytes: number): string {
-      const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte']
-      let value = bytes
-      let unit = 0
-      while (value >= 1000 && unit < units.length - 1) {
-        value /= 1000
-        unit += 1
-      }
-      return new Intl.NumberFormat(this.$i18n.locale, {
-        style: 'unit',
-        unit: units[unit],
-        maximumFractionDigits: value < 10 ? 1 : 0,
-      }).format(value)
-    },
-    formatRating(value: number): string {
-      return `${value.toLocaleString(this.$i18n.locale, { maximumFractionDigits: 1 })} ★`
-    },
-    /** 16 %, 16%, 16 % - where the sign goes is the language's call. */
-    formatPercent(value: number): string {
-      return new Intl.NumberFormat(this.$i18n.locale, { style: 'percent' }).format(value / 100)
-    },
-    /** A share as a whole percent, never rounded to a figure that says
-     * something else: 50 songs heard out of 19,529 is "< 1 %", not "0 %",
-     * which read as nothing at all. Same at the other end. */
-    formatShare(part: number, whole: number): string {
-      if (whole <= 0) return this.formatPercent(0)
-      const percent = Math.round((part / whole) * 100)
-      if (part > 0 && percent === 0) return `< ${this.formatPercent(1)}`
-      if (part < whole && percent === 100) return `> ${this.formatPercent(99)}`
-      return this.formatPercent(percent)
-    },
-    formatNumber(value: number): string {
-      return value.toLocaleString(this.$i18n.locale)
-    },
-    formatBigDuration(totalSeconds: number): string {
-      const totalMinutes = Math.floor(totalSeconds / 60)
-      const days = Math.floor(totalMinutes / 1440)
-      const hours = Math.floor((totalMinutes % 1440) / 60)
-      const minutes = totalMinutes % 60
-      if (days > 0) return this.$t('stats.days', { days, hours })
-      if (hours > 0) return this.$t('stats.hours', { hours, minutes })
-      return this.$t('stats.minutes', { minutes })
     },
   },
 }

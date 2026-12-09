@@ -1,0 +1,140 @@
+/** What every other action group stands on: the client, the loading and
+ * error bookkeeping, one server's part of a list, and starting over. */
+import { useAuthStore } from '../auth'
+import { useLibraryFoldersStore } from '../libraryFolders'
+import { useLinkedServersStore } from '../linkedServers'
+import { SubsonicClient } from '@/services/subsonic/client'
+import {
+  clearLibraryCache,
+  saveLibraryCacheField,
+  type LibraryCacheField,
+  type LibraryCacheTypes,
+} from '@/services/library/libraryCache'
+import { answerOr } from '@/services/library/catalogFetch'
+import { serverPart, withServerPart } from '@/services/library/mergeServers'
+import { linkedLoaded, linkedLoads, wantedFields } from './shared'
+import type { LibraryContext } from './context'
+
+export interface CoreActions {
+  client(server?: string): SubsonicClient
+  put<K extends LibraryCacheField>(field: K, server: string, items: LibraryCacheTypes[K][]): void
+  savePart(field: 'songs' | 'albums' | 'artists' | 'playlists', server: string): Promise<void>
+  askServers<T>(
+    ask: (client: SubsonicClient, folders: string[], server: string) => Promise<T>,
+    fallback: (server: string) => T,
+  ): Promise<T[]>
+  withLoading<T>(fn: () => Promise<T>): Promise<T>
+  withErrorReported<T>(fn: () => Promise<T>): Promise<T>
+  invalidateCache(): Promise<void>
+  resetForLogout(): void
+}
+
+export const coreActions: CoreActions & ThisType<LibraryContext> = {
+  /** `server` is for calls that name no item: a linked server's lists. */
+  client(server = ''): SubsonicClient {
+    const auth = useAuthStore()
+    return new SubsonicClient(
+      auth.connectUrl,
+      auth.credential,
+      auth.connectToken,
+      auth.sessionId,
+      server,
+    )
+  },
+
+  /** Replaces one server's part of a list. */
+  put<K extends LibraryCacheField>(field: K, server: string, items: LibraryCacheTypes[K][]): void {
+    const servers = useLinkedServersStore().keys
+    const merged = <T extends { id: string }>(all: T[]): T[] =>
+      withServerPart(all, server, items as unknown as T[], servers)
+    if (field === 'songs') this.allSongs = merged(this.allSongs)
+    else if (field === 'albums') this.albums = merged(this.albums)
+    else if (field === 'artists') this.artists = merged(this.artists)
+    else if (field === 'playlists') this.playlists = merged(this.playlists)
+    else this.folderMembership = merged(this.folderMembership)
+  },
+
+  /** Writes a list's part of one server back to its cache, after a change
+   * made here. */
+  savePart(field: 'songs' | 'albums' | 'artists' | 'playlists', server: string): Promise<void> {
+    const all = field === 'songs' ? this.allSongs : this[field]
+    return saveLibraryCacheField(
+      field,
+      serverPart<LibraryCacheTypes[typeof field]>(all, server),
+      server,
+    )
+  },
+
+  /** Asks every server whose libraries are shown. One that is linked and
+   * does not answer counts as `fallback`, unless it is the only one. */
+  async askServers<T>(
+    ask: (client: SubsonicClient, folders: string[], server: string) => Promise<T>,
+    fallback: (server: string) => T,
+  ): Promise<T[]> {
+    const { sources } = useLibraryFoldersStore()
+    return Promise.all(
+      sources.map(({ server, folders }) => {
+        const answer = ask(this.client(server), folders, server)
+        return server && sources.length > 1 ? answerOr(answer, fallback(server)) : answer
+      }),
+    )
+  },
+
+  async withLoading<T>(fn: () => Promise<T>): Promise<T> {
+    this.loadingCount++
+    try {
+      return await this.withErrorReported(fn)
+    } finally {
+      this.loadingCount--
+    }
+  },
+
+  /** withLoading() without the loading flag, for writes made from a list
+   * that stays on screen: the flag swaps SongTable for its skeleton rows,
+   * and the scroll position goes with them. */
+  async withErrorReported<T>(fn: () => Promise<T>): Promise<T> {
+    this.error = null
+    try {
+      return await fn()
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : String(error)
+      throw error
+    }
+  },
+
+  /** Forgets the library this app holds, for the next visit to each view
+   * to fetch afresh - Settings' "clear cache". Per-item caches go too,
+   * since an album's or artist's own song list can be just as out of
+   * date. */
+  invalidateCache(): Promise<void> {
+    const cleared = clearLibraryCache()
+    this.artists = []
+    this.albums = []
+    this.allSongs = []
+    this.allSongsLoaded = false
+    this.albumCache = {}
+    this.artistCache = {}
+    this.folderMembership = []
+    linkedLoaded.clear()
+    return cleared
+  },
+
+  /** Called from authStore.logout() — without this, a different account
+   * signing in afterwards would see the previous account's playlists,
+   * radio stations, starred items, and search results, not just its
+   * artists/albums/songs (which reloadAfterScan() already
+   * replaces for the narrower "same-account rescan" case). This store is
+   * a singleton for the app's whole lifetime, so nothing else clears it
+   * between accounts. */
+  resetForLogout(): void {
+    // Before the reset: $reset() clears the flag but not the timer that
+    // keeps setting it, and a poll left running would ask the next
+    // account's server about the previous account's scan.
+    this.stopScanTracking()
+    clearLibraryCache()
+    wantedFields.clear()
+    linkedLoaded.clear()
+    linkedLoads.clear()
+    this.$reset()
+  },
+}

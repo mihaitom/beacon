@@ -13,6 +13,7 @@ import GuestMilkdropButton from './components/GuestMilkdropButton.vue'
 import { i18n } from '@/i18n'
 import { extractDominantColor } from '@/services/colorExtractor'
 import { fanartImageWidth } from '@/services/connect/fanartWidth'
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import { resampleBands } from '@/services/visualizerBands'
 import { visualizerBarColor } from '@/services/visualizerColor'
 import { BUILTIN_PRESETS, pickPresetKey } from '@/services/milkdrop/presets'
@@ -75,14 +76,6 @@ function guestMilkdropCover(url: string | null): MilkdropCover | null {
       const response = await fetch(url, { credentials: 'include', signal })
       return response.ok ? response.blob() : null
     },
-  }
-}
-
-function prefersLessMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  } catch {
-    return false
   }
 }
 
@@ -253,7 +246,7 @@ export function useGuestNowPlayingSource(
   // have a feed, but not on a phone, nor for anyone who asked for less
   // motion. Always a shipped preset - the host's uploads are theirs.
   const milkdropAvailable = computed(
-    () => visualizerAvailable.value && !isCompact() && !prefersLessMotion(),
+    () => visualizerAvailable.value && !isCompact() && !prefersReducedMotion(),
   )
   const milkdropActive = computed(() => showMilkdrop.value && milkdropAvailable.value)
   const builtinKeys = BUILTIN_PRESETS.map((entry) => entry.key)

@@ -155,6 +155,7 @@ import {
 } from '@/services/connect/volumeGuard'
 import { writeDeviceVolume } from '@/services/connect/volumeWrite'
 import { endCancelledSliderTouch } from '@/services/sliderTouchCancel'
+import { formatTrackTime } from '@/services/trackTime'
 import SongWaveform from '@/components/player/SongWaveform.vue'
 import PreviewStatus from '@/components/player/PreviewStatus.vue'
 import RadioLiveStatus from '@/components/player/RadioLiveStatus.vue'
@@ -330,10 +331,7 @@ export default {
   methods: {
     endCancelledSliderTouch,
     formatTime(seconds: number): string {
-      const total = Math.max(0, Math.round(seconds))
-      const minutes = Math.floor(total / 60)
-      const secs = total % 60
-      return `${minutes}:${String(secs).padStart(2, '0')}`
+      return formatTrackTime(seconds)
     },
     async fetchDeviceVolume(target: ConnectDeviceRef) {
       // Not even asked for while the user is setting it: the answer would

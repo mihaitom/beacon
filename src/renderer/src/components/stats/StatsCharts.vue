@@ -177,40 +177,13 @@ import CoverArt from '@/components/library/CoverArt.vue'
 import RecordStack from '@/components/library/RecordStack.vue'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
 import type { PlayHistoryPeriod } from '@/services/connect/playHistory'
+import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
 import type { Album, Artist, Song } from '@/types/library'
 
 // With its rise as tall as the other tabs' cover. The rise has to clear the
 // 4% each record behind shrinks by, or only the front one shows.
 const CRATE_SIZE = 'min(72cqi, 240px)'
 const CRATE_RISE = 22
-
-export interface ChartItem {
-  id: string
-  label: string
-  /** Always an artist credit where there is one. */
-  sublabel?: string
-  /** The server's id for that credit, or for the artist of an artist line. */
-  artistId?: string | null
-  value: number
-  valueLabel: string
-  to?: string
-  /** undefined: this kind has no artwork, so no column is kept for it. null:
-   * it has, and it is not known yet. */
-  coverArtId?: string | null
-  imageUrl?: string | null
-  /** A kind with no artwork of its own: the number one stands as a crate of
-   * its records instead. */
-  covers?: string[]
-  /** Places climbed (negative: fallen) in the last 30 days. */
-  move?: number
-  /** What the line is in the library, for its right-click menu. A line
-   * the library does not have (an imported play) gets none. */
-  song?: Song
-  album?: Album
-  artist?: Artist
-}
-
-export type ChartKind = 'songs' | 'artists' | 'albums' | 'genres'
 
 export default {
   name: 'StatsCharts',

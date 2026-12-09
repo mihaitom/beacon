@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-from core import local_mixes, server_away
+from core import local_mixes, queue_advance, server_away
 from core.local_mixes import SongEntry
 from core.session import SessionState
 from core.streamer import SourceUnavailableError
@@ -58,9 +58,9 @@ class Library:
 def session(monkeypatch):
     state = SessionState("away-session")
     state.media = Library()
-    monkeypatch.setattr(stream, "_TRACK_LOOKUP_RETRY_SECONDS", 0)
-    monkeypatch.setattr(stream, "start_position_sync", lambda *args: None)
-    monkeypatch.setattr(stream, "resolve_output_format", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(queue_advance, "_TRACK_LOOKUP_RETRY_SECONDS", 0)
+    monkeypatch.setattr(queue_advance, "start_position_sync", lambda *args: None)
+    monkeypatch.setattr(queue_advance, "resolve_output_format", AsyncMock(return_value=MagicMock()))
     return state
 
 
@@ -87,7 +87,7 @@ def skipped(events):
 async def test_the_queue_goes_past_a_server_that_is_off_and_says_so(session):
     st = casting(session, ["1", f"{OFF}1", f"{OFF}2", f"{OFF}3", f"{OFF}4", f"{ON}1"])
     events = session.event_bus.subscribe()
-    await stream._advance_or_end(session, st.clock.play_generation)
+    await queue_advance.advance_or_end(session, st.clock.play_generation)
     assert (st.queue_index, st.current_track.id) == (5, f"{ON}1")
     assert st.is_streaming
     assert skipped(events) == [{"key": "aaaa", "state": "unreachable"}]
@@ -98,14 +98,14 @@ async def test_the_queue_goes_past_a_server_that_is_off_and_says_so(session):
 
 async def test_playback_ends_when_nothing_that_plays_is_left(session):
     st = casting(session, ["1", f"{OFF}1", f"{OFF}2"])
-    await stream._advance_or_end(session, st.clock.play_generation)
+    await queue_advance.advance_or_end(session, st.clock.play_generation)
     assert st.track_ended and not st.is_streaming
 
 
 async def test_repeat_all_looks_at_the_start_of_the_queue_too(session):
     st = casting(session, ["1", "2", f"{OFF}1"], index=1)
     st.repeat_mode = "all"
-    await stream._advance_or_end(session, st.clock.play_generation)
+    await queue_advance.advance_or_end(session, st.clock.play_generation)
     assert st.queue_index == 0 and st.is_streaming
 
 
@@ -113,7 +113,7 @@ async def test_a_song_missing_from_a_server_that_answers_is_not_an_outage(sessio
     session.media.missing = {f"{ON}1"}
     st = casting(session, ["1", f"{ON}1", "2"])
     events = session.event_bus.subscribe()
-    await stream._advance_or_end(session, st.clock.play_generation)
+    await queue_advance.advance_or_end(session, st.clock.play_generation)
     assert st.track_ended
     assert skipped(events) == []
 

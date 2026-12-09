@@ -18,12 +18,15 @@ import pytest
 from starlette.requests import Request
 
 import routes.stream as stream_routes
+from core import queue_advance
+from core.queue_advance import advance_or_end, dispatch_queued_track, resolve_track
 from core.session import (
     DEFAULT_SESSION_ID,
     build_status_dict,
     mark_interrupted,
     playback_duration,
 )
+from core.stream_disconnect import DisconnectSnapshot, mark_disconnected_if_not_reconnected
 from core.streamer import (
     FALLBACK_FORMAT,
     OutputFormat,
@@ -32,15 +35,7 @@ from core.streamer import (
 from delivery import ChromecastDelivery
 from media import Track
 from media.base import ReplayGain
-from routes.stream import (
-    DisconnectSnapshot,
-    _advance_or_end,
-    _dispatch_queued_track,
-    _mark_disconnected_if_not_reconnected,
-    _resolve_track,
-    _resume_after_interruption,
-    audio_stream,
-)
+from routes.stream import _resume_after_interruption, audio_stream
 
 
 async def _empty_stream(*args, **kwargs):
@@ -238,11 +233,11 @@ async def test_a_reconnect_after_an_interruption_plays_nothing(
     """A device that comes back only after the grace period: the session has
     already been declared interrupted, and only its resume toast may start
     the speaker again."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     _mid_track_session(client, default_session, elapsed=49.0)
     st = default_session.state
     st.active_stream_connections = 0
-    await _mark_disconnected_if_not_reconnected(default_session, st.clock.play_generation)
+    await mark_disconnected_if_not_reconnected(default_session, st.clock.play_generation)
 
     with patch("routes.stream.stream_tracks", side_effect=_real_stream) as mocked:
         r = client.get("/stream")
@@ -257,11 +252,11 @@ async def test_the_stream_resumed_after_an_interruption_plays(client, default_se
     """/resume after an interruption dispatches before is_streaming is set
     again, so the device connects to a stopped session - but to the new
     generation /resume started, which must be served."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     _mid_track_session(client, default_session, elapsed=49.0)
     st = default_session.state
     st.active_stream_connections = 0
-    await _mark_disconnected_if_not_reconnected(default_session, st.clock.play_generation)
+    await mark_disconnected_if_not_reconnected(default_session, st.clock.play_generation)
     st.clock.resume()
 
     with patch("routes.stream.stream_tracks", side_effect=_real_stream) as mocked:
@@ -279,7 +274,7 @@ async def test_active_stream_connections_rolls_back_when_setup_fails_before_stre
     default_session,
 ):
     """Regression test: the connection is counted (for
-    _mark_disconnected_if_not_reconnected's grace-period check) *before*
+    mark_disconnected_if_not_reconnected's grace-period check) *before*
     get_stream_url()'s own network round-trip (a real one for Plex) — if
     that then fails, the increment must be undone here too, not only in
     stream_with_completion()'s own finally, which this failure never
@@ -363,7 +358,7 @@ def test_head_stream_content_type_matches_cached_format(client, default_session)
     assert r.headers["content-type"].startswith("audio/ogg")
 
 
-# ── Queue auto-advance (_advance_or_end / _dispatch_queued_track) ───────────
+# ── Queue auto-advance (advance_or_end / dispatch_queued_track) ───────────
 # See core/state.py's AppState.queue comment — connect auto-advances casting
 # playback through a queue the frontend seeded via /play's song_ids,
 # instead of only ever marking track_ended and waiting for the (possibly
@@ -372,7 +367,7 @@ def test_head_stream_content_type_matches_cached_format(client, default_session)
 
 def _playing_session(default_session, queue, queue_index=0, target=None):
     """Sets up default_session.state as "actively streaming
-    queue[queue_index] to `target`" — the precondition _advance_or_end()
+    queue[queue_index] to `target`" — the precondition advance_or_end()
     assumes (see its own is_streaming/is_paused/play_generation guard).
     Returns the generation to call it with."""
     st = default_session.state
@@ -394,10 +389,10 @@ async def test_advance_or_end_dispatches_next_queued_track(default_session):
 
     with (
         patch.object(default_session.media, "get_track", return_value=next_track),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert play_mock.await_count == 1
     assert default_session.state.queue_index == 1
@@ -417,11 +412,11 @@ async def test_the_next_song_keeps_the_formats_ticked_for_the_speaker(default_se
     with (
         patch.object(default_session.media, "get_track", return_value=next_track),
         patch(
-            "routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
+            "core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
         ) as resolve,
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     kwargs = resolve.await_args.kwargs
     assert kwargs["device_codecs"] == frozenset({"flac", "mp3"})
@@ -433,7 +428,7 @@ async def test_advance_or_end_marks_ended_when_queue_exhausted(default_session):
     generation = _playing_session(default_session, ["1"], target=target)
 
     with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock:
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert play_mock.await_count == 0
     assert default_session.state.queue_index == 0
@@ -446,7 +441,7 @@ async def test_advance_or_end_marks_ended_when_no_active_delivery(default_sessio
     dispatch to, same "mark ended" fallback as an exhausted queue."""
     generation = _playing_session(default_session, ["1", "2"], target=None)
 
-    await _advance_or_end(default_session, generation)
+    await advance_or_end(default_session, generation)
 
     assert default_session.state.is_streaming is False
     assert default_session.state.track_ended is True
@@ -460,7 +455,7 @@ async def test_advance_or_end_skips_stale_generation(default_session):
     default_session.state.clock.play_generation += 1  # a newer dispatch already happened
 
     with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock:
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert play_mock.await_count == 0
     assert default_session.state.queue_index == 0
@@ -474,7 +469,7 @@ async def test_advance_or_end_falls_back_when_next_track_not_found(default_sessi
     generation = _playing_session(default_session, ["1", "2"], target=target)
 
     with patch.object(default_session.media, "get_track", side_effect=RuntimeError("gone")):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.queue_index == 0
     assert default_session.state.is_streaming is False
@@ -488,12 +483,12 @@ async def test_advance_or_end_falls_back_when_dispatch_fails(default_session):
 
     with (
         patch.object(default_session.media, "get_track", return_value=next_track),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(
             ChromecastDelivery, "play", new=AsyncMock(side_effect=RuntimeError("unreachable"))
         ),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     # Falls back to "mark ended" instead of leaving state stuck mid-
     # transition — queue_index must not advance past a track that never
@@ -503,7 +498,7 @@ async def test_advance_or_end_falls_back_when_dispatch_fails(default_session):
     assert default_session.state.track_ended is True
 
 
-# ── Autoplay fallback top-up (_maybe_autoplay_topup) ─────────────────────────
+# ── Autoplay fallback top-up (maybe_autoplay_topup) ─────────────────────────
 # The backend-side counterpart to stores/playback.ts's own maybeAutoplay() —
 # see AppState.autoplay_enabled's comment for why this exists at all
 # (casting has to keep going even with no frontend client around to run the
@@ -523,10 +518,10 @@ async def test_advance_or_end_autoplay_tops_up_and_advances(default_session):
     with (
         patch.object(default_session.media, "get_similar_songs2", return_value=[similar_track]),
         patch.object(default_session.media, "get_track", return_value=similar_track),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert play_mock.await_count == 1
     assert default_session.state.queue == ["1", "2"]
@@ -553,10 +548,10 @@ async def test_advance_or_end_autoplay_falls_back_to_an_earlier_seed(default_ses
     with (
         patch.object(default_session.media, "get_similar_songs2", side_effect=similar_for),
         patch.object(default_session.media, "get_track", return_value=similar_track),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.queue == ["1", "dead-end", "2"]
     assert play_mock.await_count == 1
@@ -576,7 +571,7 @@ async def test_advance_or_end_autoplay_gives_up_after_its_seed_attempts(default_
         patch.object(default_session.media, "get_similar_songs2", return_value=[]) as similar_mock,
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert similar_mock.call_count == 3
     assert default_session.state.track_ended is True
@@ -591,7 +586,7 @@ async def test_advance_or_end_autoplay_disabled_marks_ended(default_session):
     assert default_session.state.autoplay_enabled is False
 
     with patch.object(default_session.media, "get_similar_songs2") as similar_mock:
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert similar_mock.call_count == 0
     assert default_session.state.queue == ["1"]
@@ -611,10 +606,10 @@ async def test_advance_or_end_autoplay_skipped_under_repeat(default_session):
     with (
         patch.object(default_session.media, "get_similar_songs2") as similar_mock,
         patch.object(default_session.media, "get_track", return_value=_track("1")),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert similar_mock.call_count == 0
     assert default_session.state.queue == ["1"]
@@ -635,10 +630,10 @@ async def test_advance_or_end_repeat_all_starts_the_queue_over(default_session):
 
     with (
         patch.object(default_session.media, "get_track", side_effect=_track) as get_track,
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     get_track.assert_called_once_with("1")
     assert play_mock.await_count == 1
@@ -656,10 +651,10 @@ async def test_advance_or_end_repeat_one_plays_the_song_again(default_session):
     starts = default_session.state.song_starts
 
     with (
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert play_mock.await_count == 1
     st = default_session.state
@@ -678,10 +673,10 @@ async def test_advance_or_end_repeat_one_ends_when_the_replay_fails(default_sess
     starts = default_session.state.song_starts
 
     with (
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock(side_effect=OSError("gone"))),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.is_streaming is False
     assert default_session.state.track_ended is True
@@ -699,7 +694,7 @@ async def test_advance_or_end_autoplay_asks_for_more_than_the_batch_size(default
     default_session.state.autoplay_enabled = True
 
     with patch.object(default_session.media, "get_similar_songs2", return_value=[]) as similar_mock:
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert similar_mock.call_args.args[1] == 13
 
@@ -719,10 +714,10 @@ async def test_advance_or_end_autoplay_adds_no_more_than_the_batch_size(default_
     with (
         patch.object(default_session.media, "get_similar_songs2", return_value=pool),
         patch.object(default_session.media, "get_track", return_value=pool[0]),
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     batch = default_session.state.autoplay_batch_size
     assert len(default_session.state.queue) == 1 + batch
@@ -739,7 +734,7 @@ async def test_advance_or_end_autoplay_caps_the_candidate_request(default_sessio
     default_session.state.autoplay_enabled = True
 
     with patch.object(default_session.media, "get_similar_songs2", return_value=[]) as similar_mock:
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert similar_mock.call_args.args[1] == 100
 
@@ -754,7 +749,7 @@ async def test_advance_or_end_autoplay_filters_songs_already_queued(default_sess
     already_queued = Track(id="1", title="Current", artist="Artist", duration=180, cover_art_id="c")
 
     with patch.object(default_session.media, "get_similar_songs2", return_value=[already_queued]):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.queue == ["1"]
     assert default_session.state.is_streaming is False
@@ -781,7 +776,7 @@ async def test_advance_or_end_autoplay_skipped_without_similar_songs_support(def
     default_session.state.autoplay_enabled = True
 
     with patch.object(default_session, "media", NoSimilarSongsMedia()):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.queue == ["1"]
     assert default_session.state.is_streaming is False
@@ -802,7 +797,7 @@ async def test_advance_or_end_autoplay_falls_back_when_similar_songs_lookup_fail
     with patch.object(
         default_session.media, "get_similar_songs2", side_effect=RuntimeError("navidrome 500")
     ):
-        await _advance_or_end(default_session, generation)
+        await advance_or_end(default_session, generation)
 
     assert default_session.state.queue == ["1"]
     assert default_session.state.is_streaming is False
@@ -817,10 +812,10 @@ async def test_dispatch_queued_track_updates_state_and_schedules_background_task
     next_track = Track(id="2", title="Next", artist="Artist", duration=200, cover_art_id="c")
 
     with (
-        patch("routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
+        patch("core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)),
         patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play_mock,
     ):
-        dispatched = await _dispatch_queued_track(default_session, target, next_track)
+        dispatched = await dispatch_queued_track(default_session, target, next_track)
 
     assert dispatched is True
     assert play_mock.await_count == 1
@@ -836,11 +831,11 @@ async def _dispatch_next(default_session, next_track):
     default_session.state.current_track_gain = 2.0
     with (
         patch(
-            "routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
+            "core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
         ) as resolve_mock,
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _dispatch_queued_track(default_session, target, next_track)
+        await dispatch_queued_track(default_session, target, next_track)
     return resolve_mock.call_args.kwargs["gain"]
 
 
@@ -895,11 +890,11 @@ async def test_dispatch_queued_track_judges_the_format_by_the_speakers_equalizer
 
     with (
         patch(
-            "routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
+            "core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
         ) as resolve_mock,
         patch.object(ChromecastDelivery, "play", new=AsyncMock()),
     ):
-        await _dispatch_queued_track(default_session, target, next_track)
+        await dispatch_queued_track(default_session, target, next_track)
 
     assert resolve_mock.call_args.kwargs["equalized"] is True
 
@@ -932,7 +927,7 @@ async def test_ffmpeg_failure_mid_stream_reports_not_streaming_without_marking_e
 
     assert chunks == [b"partial-chunk"]
     assert default_session.state.is_streaming is False
-    # Unlike the natural "queue exhausted" path (_advance_or_end), a crash
+    # Unlike the natural "queue exhausted" path (advance_or_end), a crash
     # mid-track must not read as "this track finished playing".
     assert default_session.state.track_ended is False
     payload = q.get_nowait()
@@ -1033,7 +1028,7 @@ async def test_is_streaming_revives_once_a_bare_reconnect_produces_audio(
     _configure_and_set_track(client, default_session)
     default_session.state.is_streaming = False
     # Isolates this from the *separate*, pre-existing "queue exhausted"
-    # completion path (_advance_or_end, see test_advance_or_end_* for that
+    # completion path (advance_or_end, see test_advance_or_end_* for that
     # one) — with no queue and is_paused=False, reviving is_streaming here
     # would otherwise immediately trigger that unrelated path too, which
     # sets it right back to False again before this test ever gets to
@@ -1071,12 +1066,12 @@ async def test_a_real_drop_marks_the_broadcast_as_an_interruption(default_sessio
     this streaming->false transition apart from an ordinary stop. Beacon
     deliberately does not resume by itself: a device stopping on its own and
     someone pressing stop on the speaker look identical from here."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1094,14 +1089,14 @@ async def test_a_real_drop_freezes_the_clock_at_its_position(default_session, mo
     _resume_after_interruption() seek past the track's own end. Freezing it
     here the same way /pause does is what makes that resume, whenever it
     comes, pick up from where the drop actually happened instead."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
     default_session.state.current_track = MagicMock(duration=300)
     default_session.state.clock.start(0.0)
     default_session.state.clock.play_start_time -= 45.0  # 45s into the track
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1119,7 +1114,7 @@ async def test_resume_after_interruption_resumes_from_the_frozen_position(
     default_session,
     monkeypatch,
 ):
-    """Re-dispatch, not restart: _mark_disconnected_if_not_reconnected() froze
+    """Re-dispatch, not restart: mark_disconnected_if_not_reconnected() froze
     the clock at the moment it declared the drop (the same way /pause does),
     and this resumes from exactly that - not from PlaybackClock.elapsed()'s
     own live value, which would have kept advancing with wall-clock time for
@@ -1134,7 +1129,7 @@ async def test_resume_after_interruption_resumes_from_the_frozen_position(
     default_session.state.clock.start(0.0)
     default_session.state.clock.pause(12.5)  # frozen where the drop happened
     monkeypatch.setattr(
-        "routes.stream._current_reconnect_args",
+        "routes.stream.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
@@ -1167,7 +1162,7 @@ async def test_resume_after_interruption_clamps_an_unfrozen_clock_to_track_durat
     default_session.state.clock.start(0.0)
     default_session.state.clock.play_start_time -= 1000.0  # elapsed() now far past duration
     monkeypatch.setattr(
-        "routes.stream._current_reconnect_args",
+        "routes.stream.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
@@ -1190,7 +1185,7 @@ async def test_resume_after_interruption_reports_a_failed_dispatch(default_sessi
     default_session.state.active_delivery = delivery
     default_session.state.current_track = MagicMock(duration=300)
     monkeypatch.setattr(
-        "routes.stream._current_reconnect_args",
+        "routes.stream.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
@@ -1223,7 +1218,7 @@ def test_resume_interrupted_endpoint_dispatches(client, default_session, monkeyp
     assert client.post("/resume-interrupted").json() == {"resumed": True}
 
 
-# ── _resolve_track ───────────────────────────────────────────────────────────
+# ── resolve_track ───────────────────────────────────────────────────────────
 
 
 async def test_resolve_track_retries_a_transient_failure(default_session, monkeypatch):
@@ -1231,7 +1226,7 @@ async def test_resolve_track_retries_a_transient_failure(default_session, monkey
     for it returning EAI_AGAIN while the library was under load — made
     auto-advance give up and end playback with a full queue still waiting.
     "Cannot resolve it right now" is not "there is nothing left to play"."""
-    monkeypatch.setattr("routes.stream._TRACK_LOOKUP_RETRY_SECONDS", 0)
+    monkeypatch.setattr("core.queue_advance._TRACK_LOOKUP_RETRY_SECONDS", 0)
     track = MagicMock()
     calls = []
 
@@ -1243,7 +1238,7 @@ async def test_resolve_track_retries_a_transient_failure(default_session, monkey
 
     default_session.media.get_track = _flaky
 
-    assert await _resolve_track(default_session, "abc", "Auto-advance") is track
+    assert await resolve_track(default_session, "abc", "Auto-advance") is track
     assert len(calls) == 2
 
 
@@ -1253,7 +1248,7 @@ async def test_resolve_track_gives_up_after_a_bounded_number_of_attempts(
 ):
     """It runs under play_lock, so a genuinely unreachable media server must
     not stall every other playback handler behind an unbounded retry."""
-    monkeypatch.setattr("routes.stream._TRACK_LOOKUP_RETRY_SECONDS", 0)
+    monkeypatch.setattr("core.queue_advance._TRACK_LOOKUP_RETRY_SECONDS", 0)
     calls = []
 
     def _always_fails(track_id):
@@ -1262,8 +1257,8 @@ async def test_resolve_track_gives_up_after_a_bounded_number_of_attempts(
 
     default_session.media.get_track = _always_fails
 
-    assert await _resolve_track(default_session, "abc", "Auto-advance") is None
-    assert len(calls) == stream_routes._TRACK_LOOKUP_ATTEMPTS
+    assert await resolve_track(default_session, "abc", "Auto-advance") is None
+    assert len(calls) == queue_advance._TRACK_LOOKUP_ATTEMPTS
 
 
 async def test_resolve_track_does_not_block_the_event_loop(default_session):
@@ -1278,7 +1273,7 @@ async def test_resolve_track_does_not_block_the_event_loop(default_session):
         return MagicMock()
 
     default_session.media.get_track = _slow
-    lookup = asyncio.create_task(_resolve_track(default_session, "abc", "ctx"))
+    lookup = asyncio.create_task(resolve_track(default_session, "abc", "ctx"))
     await started.wait()
 
     # The loop is still responsive while the lookup is in flight — this
@@ -1323,7 +1318,7 @@ async def test_fire_track_end_advances_only_under_the_play_lock(default_session)
     """A track ending in the same instant as a user's skip or stop must not
     interleave its state changes with theirs."""
     generation = default_session.state.clock.play_generation
-    with patch("routes.stream._advance_or_end", new=AsyncMock()) as advance:
+    with patch("core.queue_advance.advance_or_end", new=AsyncMock()) as advance:
         async with default_session.play_lock:
             ending = asyncio.create_task(
                 stream_routes._fire_track_end(default_session, generation, 0.0)
@@ -1468,7 +1463,7 @@ async def test_mark_interrupted_says_nobody_asked_for_this(default_session):
     assert payload["streaming"] is False
 
 
-# ── _mark_disconnected_if_not_reconnected ────────────────────────────────────
+# ── mark_disconnected_if_not_reconnected ────────────────────────────────────
 # Regression coverage for a real prod bug (2026-08-21): a Sonos speaker
 # dropping its GET /stream connection mid-track and never reconnecting left
 # is_streaming stuck True forever, so the position-resync loop
@@ -1482,13 +1477,13 @@ async def test_marks_not_streaming_when_nothing_reconnects_within_the_grace_peri
     default_session,
     monkeypatch,
 ):
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0  # the one connection already dropped
 
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1517,12 +1512,12 @@ async def test_a_real_drop_logs_the_captured_snapshot(default_session, monkeypat
     """The snapshot's whole purpose is to make the next real drop
     diagnosable, so it has to reach the log on the branch that concluded
     a drop actually happened."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
 
     with caplog.at_level(logging.ERROR, logger="connect.stream"):
-        await _mark_disconnected_if_not_reconnected(
+        await mark_disconnected_if_not_reconnected(
             default_session,
             my_generation=default_session.state.clock.play_generation,
             snapshot=_snapshot(blocked_for=41.5, loop_lag_30s=2.25),
@@ -1542,13 +1537,13 @@ async def test_a_pause_does_not_log_a_drop(default_session, monkeypatch, caplog)
     mid-track" in the log. Left alone that would bury the rare real event
     this instrumentation exists to catch, which is the whole reason the
     snapshot is logged from here instead."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
     default_session.state.clock.pause(270.1)
 
     with caplog.at_level(logging.ERROR, logger="connect.stream"):
-        await _mark_disconnected_if_not_reconnected(
+        await mark_disconnected_if_not_reconnected(
             default_session,
             my_generation=default_session.state.clock.play_generation,
             snapshot=_snapshot(),
@@ -1563,12 +1558,12 @@ async def test_the_grace_period_still_works_without_a_snapshot(
 ):
     """snapshot is optional — the disconnect handling itself must not
     depend on diagnostic instrumentation being wired up."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
 
     with caplog.at_level(logging.ERROR, logger="connect.stream"):
-        await _mark_disconnected_if_not_reconnected(
+        await mark_disconnected_if_not_reconnected(
             default_session,
             my_generation=default_session.state.clock.play_generation,
         )
@@ -1588,13 +1583,13 @@ async def test_does_not_mark_not_streaming_while_another_connection_is_still_ope
     Covers both a fresh reconnect of the same device and an unrelated
     device that was never affected — active_stream_connections doesn't
     distinguish the two, by design (see that field's own comment)."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 1  # another connection still live
 
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1610,7 +1605,7 @@ async def test_does_not_mark_not_streaming_once_a_newer_generation_took_over(
     """A /play, /seek, or /resume landing during the grace period bumps
     play_generation — this stale check must not touch a session that isn't
     even playing the track that disconnected anymore."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
     stale_generation = default_session.state.clock.play_generation
@@ -1618,7 +1613,7 @@ async def test_does_not_mark_not_streaming_once_a_newer_generation_took_over(
 
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(default_session, my_generation=stale_generation)
+    await mark_disconnected_if_not_reconnected(default_session, my_generation=stale_generation)
 
     assert default_session.state.is_streaming is True
     assert q.empty()
@@ -1637,7 +1632,7 @@ async def test_a_finished_track_that_auto_advanced_is_not_a_drop(
     play_generation. Asserted through the real dispatch path rather than by
     incrementing the counter by hand, so this stays true if that path ever
     stops going through clock.start()."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     st = default_session.state
     st.is_streaming = True
     st.active_stream_connections = 0
@@ -1646,17 +1641,17 @@ async def test_a_finished_track_that_auto_advanced_is_not_a_drop(
     delivery = MagicMock()
     delivery.play = AsyncMock()
     monkeypatch.setattr(
-        "routes.stream.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
+        "core.queue_advance.resolve_output_format", AsyncMock(return_value=FALLBACK_FORMAT)
     )
     default_session.media = MagicMock()
     default_session.media.get_stream_url = MagicMock(return_value="http://nav/x")
     default_session.media.get_cover_art_url = MagicMock(return_value=None)
     next_track = Track(id="2", title="Next", artist="A", duration=180, cover_art_id="")
 
-    assert await _dispatch_queued_track(default_session, delivery, next_track) is True
+    assert await dispatch_queued_track(default_session, delivery, next_track) is True
 
     q = default_session.event_bus.subscribe()
-    await _mark_disconnected_if_not_reconnected(default_session, my_generation=finished_generation)
+    await mark_disconnected_if_not_reconnected(default_session, my_generation=finished_generation)
 
     assert st.is_streaming is True
     assert q.empty()
@@ -1668,14 +1663,14 @@ async def test_does_not_mark_not_streaming_while_legitimately_paused(default_ses
     normal pause, and isn't expected to reconnect until /resume asks it
     to. This stale check must not flip is_streaming (and broadcast a
     spurious 'stopped' to every client watching the session) for that."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = True
     default_session.state.active_stream_connections = 0
     default_session.state.clock.pause(30.0)
 
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1685,17 +1680,17 @@ async def test_does_not_mark_not_streaming_while_legitimately_paused(default_ses
 
 
 async def test_does_not_rebroadcast_when_already_not_streaming(default_session, monkeypatch):
-    """The track can finish normally (_advance_or_end already marking
+    """The track can finish normally (advance_or_end already marking
     is_streaming False, or auto-advancing to a next track) during the grace
     period — this stale check must not re-broadcast a redundant 'not
     streaming' on top of whatever already happened."""
-    monkeypatch.setattr("routes.stream.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
     default_session.state.is_streaming = False
     default_session.state.active_stream_connections = 0
 
     q = default_session.event_bus.subscribe()
 
-    await _mark_disconnected_if_not_reconnected(
+    await mark_disconnected_if_not_reconnected(
         default_session,
         my_generation=default_session.state.clock.play_generation,
     )
@@ -1751,7 +1746,7 @@ async def test_stream_schedules_fire_track_end_with_the_remaining_duration(clien
     def _capture_and_discard(coro):
         # Inspect the not-yet-started coroutine's bound arguments rather
         # than actually running it — _fire_track_end()'s own behavior is
-        # covered separately via _advance_or_end()'s tests above.
+        # covered separately via advance_or_end()'s tests above.
         captured["wait"] = coro.cr_frame.f_locals["wait"]
         coro.close()
         return MagicMock()
@@ -1954,7 +1949,7 @@ async def test_fire_track_end_repolls_until_the_track_actually_finishes(client, 
         await captured["coro"]
 
     assert sleep_mock.await_count == 2
-    # _advance_or_end() ran for real once the loop broke — no queue/active
+    # advance_or_end() ran for real once the loop broke — no queue/active
     # delivery here, so it fell through to the "mark ended" branch.
     assert default_session.state.track_ended is True
 

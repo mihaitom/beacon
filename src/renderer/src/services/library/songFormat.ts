@@ -9,11 +9,11 @@
  * nothing) and answers null for it, rather than inventing a zero.
  */
 
+import { formatTrackTime } from '@/services/trackTime'
+
 export function formatDuration(seconds?: number | null): string | null {
   if (seconds == null) return null
-  const total = Math.round(seconds)
-  const minutes = Math.floor(total / 60)
-  return `${minutes}:${String(total % 60).padStart(2, '0')}`
+  return formatTrackTime(seconds)
 }
 
 /** Binary MB, the unit a file manager shows for the same file. Two

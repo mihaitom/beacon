@@ -66,7 +66,7 @@ from core.session import SessionState, require_authenticated_session
 from media import MediaClient, linked_bridge, server_ids, server_type_name
 from media.base import UnknownServer, linked_client
 from media.dispatch import bridge_for
-from routes.proxy import _get_client as _get_subsonic_client
+from routes.proxy import get_client as _get_subsonic_client
 
 logger = logging.getLogger("connect.coverart")
 

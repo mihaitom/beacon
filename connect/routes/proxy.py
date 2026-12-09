@@ -73,7 +73,7 @@ _SKIP_RESP = {"transfer-encoding", "connection", "content-encoding", "date"}
 
 _ALL_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"]
 
-# Shared across every proxied request — created lazily (see _get_client())
+# Shared across every proxied request — created lazily (see get_client())
 # and closed once at app shutdown (see close(), called from main.py's
 # lifespan). This used to be a fresh httpx.AsyncClient per request, which
 # meant no connection reuse at all: every single proxied Subsonic/Navidrome
@@ -100,7 +100,9 @@ _client: httpx.AsyncClient | None = None
 _LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=100, keepalive_expiry=120.0)
 
 
-def _get_client() -> httpx.AsyncClient:
+def get_client() -> httpx.AsyncClient:
+    """The one pooled client for the Subsonic server, shared with
+    routes/coverart.py."""
     global _client
     if _client is None:
         _client = httpx.AsyncClient(
@@ -117,7 +119,7 @@ def _get_client() -> httpx.AsyncClient:
 
 async def close() -> None:
     """Closes the shared client — called once from main.py's lifespan on
-    app shutdown. A no-op if _get_client() was never actually called (e.g.
+    app shutdown. A no-op if get_client() was never actually called (e.g.
     a test run that only ever exercises the "not configured" 503 branch
     below, or a deployment that never got a proxied request at all)."""
     global _client
@@ -147,7 +149,7 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
     proxy_subsonic's session-derived internal_url vs proxy_auth/
     proxy_navidrome_api's fixed NAVIDROME_INTERNAL_URL), since "configured"
     means something different for each."""
-    client = _get_client()
+    client = get_client()
     try:
         req = client.build_request(
             method=request.method,
@@ -182,7 +184,7 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
         # Catch-all — httpx can raise several other exceptions here
         # (RemoteProtocolError, ProtocolError, PoolTimeout,
         # UnsupportedProtocol, ...) that aren't worth enumerating
-        # individually. Doesn't close `client` (see _get_client()'s
+        # individually. Doesn't close `client` (see get_client()'s
         # comment) — it's the shared, module-level client now, reused by
         # every other in-flight and future request, not something this one
         # failed request owns.
@@ -201,7 +203,7 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
     async def streamed():
         # Closes this specific response (releasing its connection back to
         # the shared client's pool for reuse) — not the client itself,
-        # which stays open across requests. See _get_client()'s comment.
+        # which stays open across requests. See get_client()'s comment.
         try:
             async for chunk in response.aiter_bytes():
                 yield chunk
@@ -238,8 +240,8 @@ async def _from_external_source(request: Request, path: str, item_id: str):
     try:
         # No redirects: the address was checked against the app's own, a
         # redirect would lead past that check.
-        response = await _get_client().send(
-            _get_client().build_request(request.method, url, headers=headers),
+        response = await get_client().send(
+            get_client().build_request(request.method, url, headers=headers),
             stream=True,
             follow_redirects=False,
         )

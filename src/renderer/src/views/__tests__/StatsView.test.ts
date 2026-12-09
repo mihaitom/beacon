@@ -8,7 +8,7 @@ import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import type { Album, Artist, Song } from '@/types/library'
-import type { ChartItem, ChartKind } from '@/components/stats/StatsCharts.vue'
+import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
 import * as playHistory from '@/services/connect/playHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useLastfmStore } from '@/stores/lastfm'
@@ -40,8 +40,8 @@ interface StatsVm {
   readonly storageBytes: number
   readonly playedCount: number
   readonly ratings: { count: number; average: number }
-  formatBigDuration(totalSeconds: number): string
-  formatShare(part: number, whole: number): string
+  readonly libraryShare: string | null
+  readonly collectionFacts: { value: string; label: string }[]
 }
 
 vi.mock('@/services/connect/playHistory', () => ({
@@ -166,27 +166,6 @@ describe('StatsView rankings', () => {
     ])
   })
 
-  it('leaves out songs with no grouping key instead of making a null bucket', () => {
-    const vm = mountStats([
-      makeSong('1', { artistId: '', artist: '', playCount: 9 }),
-      makeSong('2', { artistId: 'a', artist: 'A', playCount: 1 }),
-    ])
-
-    expect(vm.topArtists).toHaveLength(1)
-    expect(vm.topArtists[0]?.label).toBe('A')
-  })
-
-  it('leaves out groups nobody ever played', () => {
-    const vm = mountStats([
-      makeSong('1', { artistId: 'a', artist: 'A', playCount: 0 }),
-      makeSong('2', { artistId: 'b', artist: 'B', playCount: 2 }),
-    ])
-
-    // A never-played artist is not a "top" artist with value 0; the list
-    // should simply be shorter.
-    expect(vm.topArtists.map((i) => i.label)).toEqual(['B'])
-  })
-
   it('ranks songs by their own play count and links to the album', () => {
     const vm = mountStats([
       makeSong('quiet', { playCount: 0 }),
@@ -197,14 +176,6 @@ describe('StatsView rankings', () => {
     expect(vm.topSongs[0]?.id).toBe('loud')
     // There is no standalone song page in this app.
     expect(vm.topSongs[0]?.to).toBe('/albums/alb-9')
-  })
-
-  it('escapes a genre name in the link it builds', () => {
-    const vm = mountStats([makeSong('1', { genre: 'Drum & Bass/Jungle', playCount: 4 })])
-
-    // An unescaped name would produce a path segment with a stray slash,
-    // routing to /genres/Drum & Bass/Jungle instead of the genre.
-    expect(vm.topGenres[0]?.to).toBe('/genres/Drum%20%26%20Bass%2FJungle')
   })
 })
 
@@ -221,41 +192,6 @@ describe('StatsView artist artwork', () => {
     // A song's cover is its *album's* art — showing that next to an
     // artist's name would be misleading.
     expect(vm.topArtists[0]?.coverArtId).toBe('cover-a')
-  })
-
-  it('names the artist, not the full credit of a song with features', () => {
-    const songs = [
-      makeSong('1', { artistId: 'a', artist: 'A, B & C', playCount: 2 }),
-      makeSong('2', { artistId: 'a', artist: 'A', playCount: 1 }),
-    ]
-    const vm = mountStats(songs, [artist('a', { name: 'A' })])
-
-    expect(vm.topArtists[0]?.label).toBe('A')
-  })
-
-  it('uses null, not undefined, while the artist list is still loading', () => {
-    const vm = mountStats([makeSong('1', { artistId: 'a', artist: 'A', playCount: 2 })], [])
-
-    // null keeps the chart's art column reserved; undefined would drop
-    // it and make the whole row reflow once artists arrive.
-    expect(vm.topArtists[0]?.coverArtId).toBeNull()
-    expect(vm.topArtists[0]?.imageUrl).toBeNull()
-  })
-
-  it('carries album art on albums but not on genres', () => {
-    const vm = mountStats([
-      makeSong('1', {
-        albumId: 'alb',
-        album: 'Alb',
-        genre: 'Rock',
-        playCount: 3,
-        coverArtId: 'c1',
-      }),
-    ])
-
-    expect(vm.topAlbums[0]?.coverArtId).toBe('c1')
-    // A genre has no artwork of its own to show.
-    expect(vm.topGenres[0]?.coverArtId).toBeUndefined()
   })
 })
 
@@ -460,7 +396,7 @@ describe('StatsView day of the listening year', () => {
   type DayVm = {
     selectedDay: Date | null
     dayLoading: boolean
-    dayPlays: import('@/components/stats/StatsDay.vue').DayPlay[]
+    dayPlays: import('@/services/library/statsLog').DayPlay[]
   }
 
   function play(over: Partial<playHistory.PlayHistoryPlay> = {}): playHistory.PlayHistoryPlay {
@@ -583,26 +519,6 @@ describe('StatsView day of the listening year', () => {
 })
 
 describe('StatsView library composition', () => {
-  it('folds formats together case-insensitively', () => {
-    const vm = mountStats([
-      makeSong('1', { format: 'flac' }),
-      makeSong('2', { format: 'FLAC' }),
-      makeSong('3', { format: 'mp3' }),
-    ])
-
-    expect(vm.formatBreakdown.map((i) => [i.label, i.value])).toEqual([
-      ['FLAC', 2],
-      ['MP3', 1],
-    ])
-  })
-
-  it('labels an untagged format rather than dropping the song', () => {
-    const vm = mountStats([makeSong('1', { format: '' })])
-
-    expect(vm.formatBreakdown[0]?.label).toBe('—')
-    expect(vm.formatBreakdown[0]?.valueLabel).toBe('100%')
-  })
-
   it('groups years into decades', () => {
     const vm = mountStats([
       makeSong('1', { year: 1999 }),
@@ -616,14 +532,6 @@ describe('StatsView library composition', () => {
       ['1990', 2],
       ['2000', 1],
     ])
-  })
-
-  it('omits untagged years instead of inventing an unknown decade', () => {
-    const vm = mountStats([makeSong('1', { year: 1985 }), makeSong('2', { year: 0 })])
-
-    // A bucket sized by tagging gaps would say nothing about the music.
-    expect(vm.decadeBreakdown).toHaveLength(1)
-    expect(vm.decadeBreakdown[0]?.id).toBe('1980')
   })
 
   it('reports percentages against the whole library, not just the ranked rows', () => {
@@ -660,16 +568,6 @@ describe('StatsView totals', () => {
     expect(vm.totalGenres).toBe(2)
   })
 
-  it('does not count a missing id or genre as its own entry', () => {
-    const vm = mountStats([
-      makeSong('1', { artistId: 'a', genre: 'Rock' }),
-      makeSong('2', { artistId: '', genre: null }),
-    ])
-
-    expect(vm.totalArtists).toBe(1)
-    expect(vm.totalGenres).toBe(1)
-  })
-
   it('estimates listening time as duration times plays', () => {
     const vm = mountStats([
       makeSong('1', { duration: 100, playCount: 3 }),
@@ -680,88 +578,6 @@ describe('StatsView totals', () => {
     // Shelf length is the plain sum, unaffected by how often it was played.
     expect(vm.libraryDuration).toBe(150)
     expect(vm.totalPlays).toBe(5)
-  })
-
-  it('treats fields a server left out as zero rather than producing NaN', () => {
-    // Not every backend fills every field; the view guards each sum with
-    // `|| 0` and this is what that guard is for.
-    const partial = { ...makeSong('1'), duration: undefined, playCount: undefined }
-    const vm = mountStats([
-      partial as unknown as Song,
-      makeSong('2', { duration: 60, playCount: 1 }),
-    ])
-
-    expect(vm.libraryDuration).toBe(60)
-    expect(vm.totalPlays).toBe(1)
-    expect(vm.listeningTime).toBe(60)
-  })
-})
-
-describe('StatsView duration wording', () => {
-  it('switches unit as the total grows', () => {
-    const vm = mountStats([])
-
-    const minutes = vm.formatBigDuration(90 * 60)
-    const hours = vm.formatBigDuration(5 * 3600)
-    const days = vm.formatBigDuration(50 * 3600)
-
-    // Each step has to actually change wording — an always-minutes label
-    // would read "3000 minutes" for two days of music.
-    expect(minutes).not.toBe(hours)
-    expect(hours).not.toBe(days)
-    expect(days).toContain('2')
-  })
-
-  it('switches to days at the first full day, not the second', () => {
-    const vm = mountStats([])
-
-    // Compared against the rendered message rather than a substring: an
-    // off-by-one at this boundary falls through to the hours wording,
-    // which for 25h reads "1h 0m" and still contains a "1".
-    expect(vm.formatBigDuration(25 * 3600)).toBe(i18n.global.t('stats.days', { days: 1, hours: 1 }))
-    expect(vm.formatBigDuration(23 * 3600)).toBe(
-      i18n.global.t('stats.hours', { hours: 23, minutes: 0 }),
-    )
-  })
-
-  it('rounds down to whole minutes rather than showing seconds', () => {
-    const vm = mountStats([])
-
-    expect(vm.formatBigDuration(59)).toContain('0')
-    expect(vm.formatBigDuration(119)).toContain('1')
-  })
-})
-
-describe('StatsView audio quality', () => {
-  const quality = (vm: StatsVm) =>
-    Object.fromEntries(vm.qualityBreakdown.map((i) => [i.id, i.value]))
-
-  it('splits lossless into CD and Hi-Res by bit depth and sample rate', () => {
-    const vm = mountStats([
-      makeSong('cd', { format: 'flac', bitDepth: 16, sampleRate: 44100 }),
-      makeSong('deep', { format: 'flac', bitDepth: 24, sampleRate: 44100 }),
-      makeSong('fast', { format: 'flac', bitDepth: 16, sampleRate: 96000 }),
-      // 48 kHz is DVD/studio standard, not Hi-Res on its own.
-      makeSong('dvd', { format: 'flac', bitDepth: 16, sampleRate: 48000 }),
-      makeSong('mp3', { format: 'mp3', bitRate: 320 }),
-    ])
-
-    expect(quality(vm)).toEqual({ lossless: 2, hires: 2, lossy: 1 })
-  })
-
-  it('tells ALAC from AAC inside .m4a by bitrate', () => {
-    const vm = mountStats([
-      makeSong('aac', { format: 'm4a', bitRate: 256 }),
-      makeSong('alac', { format: 'm4a', bitRate: 900 }),
-    ])
-
-    expect(quality(vm)).toEqual({ lossy: 1, lossless: 1 })
-  })
-
-  it('counts DSD as Hi-Res and leaves out songs with no format', () => {
-    const vm = mountStats([makeSong('dsd', { format: 'dsf' }), makeSong('x', { format: null })])
-
-    expect(quality(vm)).toEqual({ hires: 1 })
   })
 })
 
@@ -776,17 +592,19 @@ describe('StatsView listening facts', () => {
 
     // Songs, not plays: five plays of one song still count once.
     expect(vm.playedCount).toBe(2)
-    expect(vm.formatShare(vm.playedCount, 4)).toBe('50%')
+    expect(vm.libraryShare).toBe('50%')
   })
 
-  it('never rounds a share to a figure that says something else', () => {
-    const vm = mountStats([])
+  it("writes the collection's figures in the page's language", () => {
+    const vm = mountStats([
+      makeSong('1', { duration: 25 * 3600, format: 'flac', bitDepth: 24, year: 1999 }),
+    ])
 
-    // 50 of 19,529 heard is not "0%" - that reads as nothing at all.
-    expect(vm.formatShare(50, 19529)).toBe('< 1%')
-    expect(vm.formatShare(19500, 19529)).toBe('> 99%')
-    expect(vm.formatShare(0, 19529)).toBe('0%')
-    expect(vm.formatShare(19529, 19529)).toBe('100%')
+    expect(vm.collectionFacts.map((fact) => fact.value)).toContain(
+      i18n.global.t('stats.days', { days: 1, hours: 1 }),
+    )
+    expect(vm.qualityBreakdown[0]?.label).toBe(i18n.global.t('stats.quality.hires'))
+    expect(vm.decadeBreakdown[0]?.label).toBe(i18n.global.t('stats.decade', { decade: 1990 }))
   })
 
   it('averages ratings over rated songs only', () => {
@@ -798,12 +616,6 @@ describe('StatsView listening facts', () => {
 
     // Unrated songs are 0 in the model; counting them would drag this to 2.7.
     expect(vm.ratings).toEqual({ count: 2, average: 4 })
-  })
-
-  it('sums file sizes and ignores songs without one', () => {
-    const vm = mountStats([makeSong('1', { size: 1000 }), makeSong('2', { size: null })])
-
-    expect(vm.storageBytes).toBe(1000)
   })
 
   it('survives an empty library', () => {
@@ -905,6 +717,10 @@ describe('StatsView milestones', () => {
 
       expect(moment(wrapper)).toMatchObject({ kind: 'hours', value: 100 })
       expect(playHistory.saveMilestones).not.toHaveBeenCalled()
+      // In the page's language, with the plural for the count.
+      expect((wrapper.vm as unknown as { momentSubtitle: string }).momentSubtitle).toBe(
+        i18n.global.t('stats.milestoneHoursSub', { n: '4' }, 4),
+      )
     })
 
     it('land a moment on the figure it is about', async () => {

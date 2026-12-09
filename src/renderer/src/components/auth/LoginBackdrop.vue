@@ -15,6 +15,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import { getLoginBackdrops, type LoginBackdropImage } from '@/services/connect/fanart'
 import { createBackdropLayers, showBackdrop } from '@/services/crossfadeBackdrop'
 import { preloadImage } from '@/services/preloadImage'
@@ -73,7 +74,7 @@ export default {
     },
     start(): void {
       void this.show(0)
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const still = prefersReducedMotion()
       this.cycleTimer = setInterval(() => {
         if (still || document.hidden || this.images.length < 2) return
         void this.show((this.index + 1) % this.images.length)
