@@ -22,6 +22,7 @@ vi.mock('@/services/connect/diagnostics', () => ({
   getLog: vi.fn(),
   getLogSince: vi.fn(),
   getLogFile: vi.fn(),
+  getLogSources: vi.fn(async () => ['connect']),
 }))
 vi.mock('@/services/download', () => ({ saveBlob: vi.fn() }))
 
@@ -54,7 +55,8 @@ function view(entries: LogEntry[], extra: Partial<LogView> = {}): LogView {
     last: '2026-12-10T00:00:03',
     size: 2048,
     cursor: '7:300',
-    sources: [{ id: 'connect', size: 2048 }],
+    histogram: [],
+    restarts: [],
     ...extra,
   }
 }
@@ -203,6 +205,60 @@ describe('DiagnosticsLogDialog', () => {
     expect(vm.entries[2]?.more).toEqual(['Traceback (most recent call last):'])
     expect(vm.categoryCounts.delivery).toBe(4)
     expect(vi.mocked(getLogSince).mock.calls[0]?.[2]).toBe('7:300')
+  })
+
+  it('counts what arrives onto the last bar of the timeline', async () => {
+    vi.mocked(getLog).mockResolvedValue(
+      view([entry(120, '2026-12-10T00:00:03', 'room B stopped', { level: 'ERROR' })], {
+        histogram: [
+          [1, 0, 0],
+          [2, 0, 1],
+        ],
+      }),
+    )
+    const vm = mountDialog().vm as unknown as DialogVm & {
+      histogram: number[][]
+      restarts: string[]
+    }
+    await flushPromises()
+    vi.mocked(getLogSince).mockResolvedValue({
+      from_pos: 300,
+      entries: [
+        entry(300, '2026-12-10T00:00:09', 'room B slow', { level: 'WARNING' }),
+        entry(340, '2026-12-10T00:00:11', '[start] connect is starting', { restart: true }),
+      ],
+      categories: {},
+      problems: 1,
+      cursor: '7:380',
+      size: 2128,
+    })
+
+    await vm.follow()
+
+    expect(vm.histogram).toEqual([
+      [1, 0, 0],
+      [3, 1, 1],
+    ])
+    expect(vm.restarts).toEqual(['2026-12-10T00:00:11'])
+  })
+
+  it('leaves the list alone when only the last entry came again unchanged', async () => {
+    const vm = mountDialog().vm as unknown as DialogVm
+    await flushPromises()
+    const before = vm.entries
+    vi.mocked(getLogSince).mockResolvedValue({
+      from_pos: 120,
+      entries: [{ ...before[2]! }],
+      categories: {},
+      problems: 0,
+      cursor: '7:300',
+      size: 2048,
+    })
+
+    await vm.follow()
+
+    // The same array: nothing to redraw, so nothing flickers.
+    expect(vm.entries).toBe(before)
   })
 
   it('counts what arrives while the reader is further up, instead of jumping', async () => {

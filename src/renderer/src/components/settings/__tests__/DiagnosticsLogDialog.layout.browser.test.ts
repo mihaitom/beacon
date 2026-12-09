@@ -43,10 +43,15 @@ vi.mock('@/services/connect/diagnostics', () => ({
     last: '2026-12-04T10:00:39',
     size: 1024,
     cursor: null,
-    sources: [{ id: 'connect', size: 1024 }],
+    histogram: [
+      [3, 1, 0],
+      [2, 0, 1],
+    ],
+    restarts: [],
   })),
   getLogSince: vi.fn(),
   getLogFile: vi.fn(),
+  getLogSources: vi.fn(async () => ['connect']),
 }))
 
 const vuetify = createVuetify({ components, directives })

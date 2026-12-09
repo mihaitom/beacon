@@ -1,12 +1,8 @@
-"""The logs for the log view under Settings > System, read as entries and
-filtered here rather than in the browser: a filter has to cover the whole
-20 MB, not the end that would fit through to a phone.
-
-Three files can be there. connect's own (`connect.log`, rotated once to
-`.1`), and in the desktop app the window's (`main.log` for this start,
-`main.log.old` for the one before - src/main/index.ts), which carries
-connect's output too, plus what the app itself had to say. They share a
-folder, since the desktop app points connect's data folder at its own.
+"""connect's log for the log view under Settings > System, read as entries
+and filtered here rather than in the browser: a filter has to cover the
+whole 20 MB (`connect.log`, rotated once to `.1`), not the end that would
+fit through to a phone. The desktop app's own log is the window's to read
+(src/renderer/src/services/appLog.ts), on whichever machine it runs.
 
 Times are the log's own wall clock, compared as text: a server in another
 time zone filters by its time, which is also what its lines say.
@@ -20,29 +16,26 @@ from datetime import datetime
 from core import paths
 
 #: The line connect writes first on every start (main.py), so the view can
-#: show where it restarted.
+#: show where it restarted. services/appLog.ts looks for it too.
 START_MARKER = "[start] connect is starting"
 
 #: The newest this many matching entries go out at once.
 LIMIT = 3000
 
-_LEVELS = "TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL"
+#: Bars in the timeline over the log: one per ~10 minutes of a busy evening,
+#: still a readable width in a 960px dialog.
+HISTOGRAM_BUCKETS = 72
+
 _PROBLEMS = {"WARNING", "ERROR", "CRITICAL"}
-# connect.log: main.py's _LOG_FORMAT with a dated timestamp. The logger name
-# is padded to nine, so the message follows after one space or several.
-_CONNECT_LINE = re.compile(
-    rf"^(\d{{4}}-\d{{2}}-\d{{2}}) (\d{{2}}:\d{{2}}:\d{{2}}) ({_LEVELS})\s+(\S+)(?:\s+(.*))?$"
+# main.py's _LOG_FORMAT with a dated timestamp. The logger name is padded
+# to nine, so the message follows after one space or several.
+_LINE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) (TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL)"
+    r"\s+(\S+)(?:\s+(.*))?$"
 )
-# main.log: an ISO time in UTC and the console method, then the text.
-_APP_LINE = re.compile(
-    r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) \[(log|warn|error)\] (.*)$"
-)
-# ...where connect's own lines arrive whole, behind a "[connect]" tag.
-_APP_CONNECT = re.compile(rf"^\[connect\] \d{{2}}:\d{{2}}:\d{{2}} ({_LEVELS})\s+(\S+)(?:\s+(.*))?$")
-_APP_TAG = re.compile(r"^\[([\w-]+)\]\s*(.*)$")
-_APP_LEVELS = {"log": "INFO", "warn": "WARNING", "error": "ERROR"}
-# Colour codes, when connect's output reached the app with them.
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+#: The file a live view follows; the rotated part gets file index -1.
+_CURRENT = 0
 
 
 @dataclass
@@ -53,7 +46,7 @@ class Entry:
     source: str
     message: str
     more: list[str] = field(default_factory=list)
-    #: Where it starts: which file of the source, and the byte there.
+    #: Where it starts: which file, and the byte there.
     file: int = 0
     pos: int = 0
 
@@ -71,101 +64,31 @@ class Entry:
         }
 
 
-# ── Which files ─────────────────────────────────────────────────────────────
-
-#: The file a live view follows; older parts get file index -1.
-_CURRENT = 0
-
-
-def _folder() -> str:
-    return os.path.dirname(paths.log_file())
-
-
-def source_files(source: str) -> list[str]:
-    """A source's files, oldest first, only those that exist."""
-    folder = _folder()
-    names = {
-        "connect": ["connect.log.1", "connect.log"],
-        "app": ["main.log"],
-        "app-previous": ["main.log.old"],
-    }.get(source, [])
-    return [p for p in (os.path.join(folder, n) for n in names) if os.path.isfile(p)]
-
-
-def sources() -> list[dict]:
-    """What there is to choose from: connect's log always (even before it
-    has a line), the app's only in the desktop app."""
-    found = []
-    for source in ("connect", "app", "app-previous"):
-        files = source_files(source)
-        if files or source == "connect":
-            found.append({"id": source, "size": sum(os.path.getsize(p) for p in files)})
-    return found
-
-
-def _follows(source: str) -> bool:
-    """Whether the source still grows: the previous start's file does not."""
-    return source in ("connect", "app")
+def log_files() -> list[str]:
+    """The log, oldest part first, only the files that exist."""
+    current = paths.log_file()
+    return [p for p in (f"{current}.1", current) if os.path.isfile(p)]
 
 
 # ── Reading lines into entries ──────────────────────────────────────────────
 
 
-def _app_time(iso: str) -> str:
-    moment = datetime.fromisoformat(iso).astimezone()
-    return moment.strftime("%Y-%m-%dT%H:%M:%S")
-
-
 class _Parser:
-    def __init__(self, app: bool):
-        self.app = app
+    def __init__(self):
         self.entries: list[Entry] = []
-        # main.log has no continuation lines of its own: a traceback comes
-        # as more "[connect] ..." lines from the same write, which share
-        # their timestamp to the millisecond with the line they belong to.
-        self._last_stamp = ""
-        self._last_from_connect = False
 
     def feed(self, line: str, file: int, pos: int) -> None:
-        entry = self._app(line, file, pos) if self.app else self._connect(line, file, pos)
-        if entry is not None:
-            self.entries.append(entry)
-
-    def _continue(self, text: str, file: int, pos: int) -> None:
-        if self.entries:
-            self.entries[-1].more.append(text)
+        m = _LINE.match(line)
+        if m:
+            date, time, level, source, message = m.groups()
+            self.entries.append(
+                Entry(f"{date}T{time}", level, source, message or "", file=file, pos=pos)
+            )
+        elif self.entries:
+            # A traceback, or anything else logged over several lines.
+            self.entries[-1].more.append(line)
         else:
-            self.entries.append(Entry("", "", "", text, file=file, pos=pos))
-
-    def _connect(self, line: str, file: int, pos: int) -> Entry | None:
-        m = _CONNECT_LINE.match(line)
-        if not m:
-            self._continue(line, file, pos)
-            return None
-        date, time, level, source, message = m.groups()
-        return Entry(f"{date}T{time}", level, source, message or "", file=file, pos=pos)
-
-    def _app(self, line: str, file: int, pos: int) -> Entry | None:
-        line = _ANSI.sub("", line)
-        m = _APP_LINE.match(line)
-        if not m:
-            self._continue(line, file, pos)
-            return None
-        stamp, method, text = m.groups()
-        inner = _APP_CONNECT.match(text)
-        same_write = stamp == self._last_stamp
-        self._last_stamp = stamp
-        if inner:
-            self._last_from_connect = True
-            level, source, message = inner.groups()
-            return Entry(_app_time(stamp), level, source, message or "", file=file, pos=pos)
-        if same_write and self._last_from_connect and text.startswith("[connect] "):
-            self._continue(text.removeprefix("[connect] "), file, pos)
-            return None
-        self._last_from_connect = False
-        tag = _APP_TAG.match(text)
-        source, message = tag.groups() if tag else ("app", text)
-        return Entry(_app_time(stamp), _APP_LEVELS[method], source, message, file=file, pos=pos)
+            self.entries.append(Entry("", "", "", line, file=file, pos=pos))
 
 
 def _read(path: str, parser: _Parser, file: int, start: int = 0) -> int:
@@ -209,61 +132,90 @@ class Filters:
         return not self.categories or e.source in self.categories
 
 
+def _filter(entries: list[Entry], filters: Filters, since: int | None = None):
+    """The entries that pass every filter, and for each filter the count it
+    would give with the others applied - so the numbers beside the choices
+    say what picking one would show. With `since`, only entries from that
+    byte of the current file on are counted, for a view adding to what it
+    has."""
+    matched: list[Entry] = []
+    categories: dict[str, int] = {}
+    problems = 0
+    for e in entries:
+        if not (filters.in_range(e) and filters.found(e)):
+            continue
+        new = since is None or (e.file == _CURRENT and e.pos >= since)
+        if new and filters.level_ok(e) and e.source:
+            categories[e.source] = categories.get(e.source, 0) + 1
+        if filters.category_ok(e):
+            if new and e.level in _PROBLEMS:
+                problems += 1
+            if filters.level_ok(e):
+                matched.append(e)
+    return matched, categories, problems
+
+
+def _histogram(entries: list[Entry], filters: Filters) -> list[list[int]]:
+    """The whole log's span cut into equal slices, and per slice how many
+    entries, warnings and errors pass the filters other than the time span
+    and the level: the timeline is where a span is picked, and it shows
+    the problems in colour whatever the level filter says."""
+    dated = [e for e in entries if e.t]
+    buckets = [[0, 0, 0] for _ in range(HISTOGRAM_BUCKETS)]
+    if not dated:
+        return []
+    first = datetime.fromisoformat(dated[0].t).timestamp()
+    span = max(1.0, datetime.fromisoformat(dated[-1].t).timestamp() - first)
+    for e in dated:
+        if not (filters.category_ok(e) and filters.found(e)):
+            continue
+        at = (datetime.fromisoformat(e.t).timestamp() - first) / span
+        # Clamped: an hour that happens twice when the clocks go back puts
+        # a line before the first one.
+        bucket = buckets[min(HISTOGRAM_BUCKETS - 1, max(0, int(at * HISTOGRAM_BUCKETS)))]
+        bucket[2 if e.level in ("ERROR", "CRITICAL") else 1 if e.level == "WARNING" else 0] += 1
+    return buckets
+
+
 def _cursor(path: str, end: int) -> str:
     # The inode tells a rotation apart: after one, the same name is a new
     # file, and an offset into the old one means nothing there.
     return f"{os.stat(path).st_ino}:{end}"
 
 
-def read(source: str, filters: Filters, limit: int = LIMIT) -> dict:
-    """The newest `limit` entries that pass every filter, and for each
-    filter the count it would give with the others applied - so the numbers
-    beside the choices say what picking one would show."""
-    files = source_files(source)
-    parser = _Parser(app=source != "connect")
+def read(filters: Filters, limit: int = LIMIT) -> dict:
+    """The newest `limit` entries that pass the filters, with the counts."""
+    files = log_files()
+    parser = _Parser()
     end = 0
     for i, path in enumerate(files):
-        file = _CURRENT if i == len(files) - 1 else -1
-        end = _read(path, parser, file)
+        end = _read(path, parser, _CURRENT if i == len(files) - 1 else -1)
 
-    categories: dict[str, int] = {}
-    problems = 0
-    matched: list[Entry] = []
-    first = last = ""
-    for e in parser.entries:
-        if e.t:
-            first = first or e.t
-            last = e.t
-        if not (filters.in_range(e) and filters.found(e)):
-            continue
-        if filters.level_ok(e) and e.source:
-            categories[e.source] = categories.get(e.source, 0) + 1
-        if filters.category_ok(e):
-            if e.level in _PROBLEMS:
-                problems += 1
-            if filters.level_ok(e):
-                matched.append(e)
+    matched, categories, problems = _filter(parser.entries, filters)
 
+    dated = [e.t for e in parser.entries if e.t]
     return {
         "entries": [e.as_dict() for e in matched[-limit:]],
         "matched": len(matched),
         "truncated": len(matched) > limit,
         "categories": dict(sorted(categories.items())),
         "problems": problems,
-        "first": first,
-        "last": last,
+        "first": dated[0] if dated else "",
+        "last": dated[-1] if dated else "",
+        # Over `first` to `last`; normal entries, warnings, errors.
+        "histogram": _histogram(parser.entries, filters),
+        "restarts": [e.t for e in parser.entries if e.message == START_MARKER],
         "size": sum(os.path.getsize(p) for p in files),
-        "cursor": _cursor(files[-1], end) if files and _follows(source) else None,
-        "sources": sources(),
+        "cursor": _cursor(files[-1], end) if files else None,
     }
 
 
-def read_since(source: str, cursor: str, filters: Filters) -> dict:
+def read_since(cursor: str, filters: Filters) -> dict:
     """What was written after `cursor`, through the same filters. The view
     replaces its own entries from `from_pos` on with these, which is how an
     entry whose traceback was still being written gets the rest of it."""
-    files = source_files(source)
-    if not files or not _follows(source):
+    files = log_files()
+    if not files:
         return {"reset": True}
     path = files[-1]
     try:
@@ -275,24 +227,11 @@ def read_since(source: str, cursor: str, filters: Filters) -> dict:
 
     # From the start of the last entry already sent, not from the cursor:
     # lines appended to it since belong to it.
-    start = _last_entry_start(path, offset, app=source != "connect")
-    parser = _Parser(app=source != "connect")
+    start = _last_entry_start(path, offset)
+    parser = _Parser()
     end = _read(path, parser, _CURRENT, start)
-    fresh: list[Entry] = []
     # Counted once: only what starts past the cursor is new to the view.
-    categories: dict[str, int] = {}
-    problems = 0
-    for e in parser.entries:
-        if not (filters.in_range(e) and filters.found(e)):
-            continue
-        new = e.pos >= offset
-        if new and filters.level_ok(e) and e.source:
-            categories[e.source] = categories.get(e.source, 0) + 1
-        if filters.category_ok(e):
-            if new and e.level in _PROBLEMS:
-                problems += 1
-            if filters.level_ok(e):
-                fresh.append(e)
+    fresh, categories, problems = _filter(parser.entries, filters, since=offset)
     return {
         "from_pos": start,
         "entries": [e.as_dict() for e in fresh],
@@ -308,12 +247,12 @@ def read_since(source: str, cursor: str, filters: Filters) -> dict:
 _LOOKBACK = 64 * 1024
 
 
-def _last_entry_start(path: str, offset: int, app: bool) -> int:
+def _last_entry_start(path: str, offset: int) -> int:
     begin = max(0, offset - _LOOKBACK)
     with open(path, "rb") as f:
         f.seek(begin)
         data = f.read(offset - begin)
-    parser = _Parser(app=app)
+    parser = _Parser()
     pos = begin
     lines = data.split(b"\n")
     if begin > 0:
@@ -327,10 +266,10 @@ def _last_entry_start(path: str, offset: int, app: bool) -> int:
     return dated[-1].pos if dated else offset
 
 
-def chunks(source: str, chunk_size: int = 64 * 1024):
-    """A whole source for the download, oldest part first, read as it goes
+def chunks(chunk_size: int = 64 * 1024):
+    """The whole log for the download, oldest part first, read as it goes
     so twenty megabytes never sit in memory at once."""
-    for path in source_files(source):
+    for path in log_files():
         with open(path, "rb") as f:
             while chunk := f.read(chunk_size):
                 yield chunk

@@ -1,3 +1,4 @@
+import { appLogFile, appLogSources, readAppLog, readAppLogSince } from '@/services/appLog'
 import { fetchConnect } from './http'
 
 /** What connect adds to the setup summary (connect/core/diagnostics.py):
@@ -28,7 +29,7 @@ export async function getDiagnostics(): Promise<ConnectDiagnostics> {
 }
 
 /** Which log: connect's own, or in the desktop app the window's log of
- * this start or of the one before (connect/core/log_reader.py). */
+ * this start or of the one before (services/appLog.ts). */
 export type LogSource = 'connect' | 'app' | 'app-previous'
 
 export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL' | ''
@@ -73,11 +74,16 @@ export interface LogView {
   /** The first and last time in the whole source. */
   first: string
   last: string
+  /** `first` to `last` in equal slices: per slice normal entries,
+   * warnings, errors - through every filter but the time span and the
+   * level, since this is where a span is picked. Empty without dates. */
+  histogram: [number, number, number][]
+  /** When connect started, as `t`. */
+  restarts: string[]
   /** Bytes in the whole source, for the download. */
   size: number
   /** Where to follow on from; null for a log that no longer grows. */
   cursor: string | null
-  sources: { id: LogSource; size: number }[]
 }
 
 export type LogUpdate =
@@ -94,8 +100,8 @@ export type LogUpdate =
       size: number
     }
 
-function logQuery(source: LogSource, filters: LogFilters, since?: string): string {
-  const params = new URLSearchParams({ source })
+function logQuery(filters: LogFilters, since?: string): string {
+  const params = new URLSearchParams()
   if (filters.start) params.set('start', filters.start)
   if (filters.end) params.set('end', filters.end)
   if (filters.problems) params.set('problems', 'true')
@@ -105,11 +111,13 @@ function logQuery(source: LogSource, filters: LogFilters, since?: string): strin
   return params.toString()
 }
 
-/** Only for an administrator of the media server, or on the machine Beacon
- * runs on (the desktop app): the log names addresses, speakers and
- * accounts. connect checks this itself. */
+/** connect's log only for an administrator of the media server, or on the
+ * machine Beacon runs on (the desktop app): it names addresses, speakers
+ * and accounts. connect checks this itself. The app's own log is this
+ * machine's file and read here. */
 export async function getLog(source: LogSource, filters: LogFilters): Promise<LogView> {
-  return fetchConnect<LogView>(`/diagnostics/log?${logQuery(source, filters)}`)
+  if (source !== 'connect') return readAppLog(source, filters)
+  return fetchConnect<LogView>(`/diagnostics/log?${logQuery(filters)}`)
 }
 
 export async function getLogSince(
@@ -117,9 +125,16 @@ export async function getLogSince(
   filters: LogFilters,
   cursor: string,
 ): Promise<LogUpdate> {
-  return fetchConnect<LogUpdate>(`/diagnostics/log?${logQuery(source, filters, cursor)}`)
+  if (source !== 'connect') return readAppLogSince(filters, cursor)
+  return fetchConnect<LogUpdate>(`/diagnostics/log?${logQuery(filters, cursor)}`)
 }
 
 export async function getLogFile(source: LogSource): Promise<Blob> {
-  return fetchConnect<Blob>(`/diagnostics/log/download?source=${source}`, { blob: true })
+  if (source !== 'connect') return appLogFile(source)
+  return fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+}
+
+/** The logs to choose from: connect's, and in the desktop app its own. */
+export async function getLogSources(): Promise<LogSource[]> {
+  return ['connect', ...(await appLogSources())]
 }

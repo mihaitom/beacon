@@ -11,7 +11,6 @@ own connect over loopback. See core/diagnostics.py and core/log_reader.py.
 import asyncio
 import ipaddress
 import time
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -45,9 +44,6 @@ def require_log_reader(
     return session
 
 
-Source = Literal["connect", "app", "app-previous"]
-
-
 def _filters(
     start: str = "",
     end: str = "",
@@ -59,26 +55,21 @@ def _filters(
 
 
 @router.get("/diagnostics/log", dependencies=[Depends(require_log_reader)])
-async def get_log(
-    source: Source = "connect",
-    since: str | None = None,
-    filters: log_reader.Filters = Depends(_filters),
-):
+async def get_log(since: str | None = None, filters: log_reader.Filters = Depends(_filters)):
     """The newest entries through the filters, or with `since` (the cursor
     of the last answer) only what was written after it."""
     if since:
-        return await asyncio.to_thread(log_reader.read_since, source, since, filters)
-    return await asyncio.to_thread(log_reader.read, source, filters)
+        return await asyncio.to_thread(log_reader.read_since, since, filters)
+    return await asyncio.to_thread(log_reader.read, filters)
 
 
 @router.get("/diagnostics/log/download", dependencies=[Depends(require_log_reader)])
-async def download_log(source: Source = "connect"):
-    if not await asyncio.to_thread(log_reader.source_files, source):
+async def download_log():
+    if not await asyncio.to_thread(log_reader.log_files):
         raise HTTPException(status_code=404, detail="No log yet")
-    prefix = "beacon" if source == "connect" else f"beacon-{source}"
-    name = time.strftime(f"{prefix}-%Y%m%d-%H%M.log")
+    name = time.strftime("beacon-%Y%m%d-%H%M.log")
     return StreamingResponse(
-        log_reader.chunks(source),
+        log_reader.chunks(),
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )

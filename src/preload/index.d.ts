@@ -31,6 +31,19 @@ interface UpdaterApi {
   download(tag: string): Promise<void>
 }
 
+/** This window's own log, `main.log` of this start and `main.log.old` of
+ * the one before, as bytes; services/appLog.ts reads them into entries. */
+interface AppLogApi {
+  /** The bytes of each file there is. */
+  sizes(): Promise<Partial<Record<'current' | 'previous', number>>>
+  /** From byte `from` to the end - or, for a very long log, from as far
+   * back as one answer reaches: `start` says where it began. */
+  read(
+    which: 'current' | 'previous',
+    from: number,
+  ): Promise<{ start: number; size: number; bytes: Uint8Array }>
+}
+
 interface AppLifecycleApi {
   onBeforeQuit(handler: () => void): void
   beforeQuitDone(): void
@@ -66,6 +79,7 @@ declare global {
       secureStorage: SecureStorageApi
       appConfig: AppConfigApi
       appLifecycle: AppLifecycleApi
+      appLog: AppLogApi
       updater: UpdaterApi
       taskbar: TaskbarApi
     }

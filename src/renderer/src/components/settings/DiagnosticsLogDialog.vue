@@ -1,26 +1,107 @@
 <template>
   <v-dialog
     :model-value="modelValue"
-    max-width="960"
+    max-width="1040"
     :fullscreen="compact"
     scrollable
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <v-card :class="{ 'beacon-dialog': !compact }">
-      <v-card-title class="log-title">
-        <span>{{ $t('settings.diagnosticsLog') }}</span>
-        <!-- The one moving thing in the dialog: it says new lines are
-           - still arriving, which is the reason to keep it open. -->
-        <span v-if="following" class="log-live text-body-small" role="status">
+    <v-card class="log-card" :class="{ 'log-card--sheet': !compact }">
+      <div class="log-head">
+        <h2 class="log-head__title">{{ $t('settings.diagnosticsLog') }}</h2>
+        <!-- Lines are still arriving: the reason to keep it open. -->
+        <span v-if="following" class="log-live" role="status">
           <span class="log-live__dot" />
           {{ $t('settings.logLive') }}
         </span>
-      </v-card-title>
+        <v-spacer />
+        <template v-if="sources.length > 1">
+          <SegmentedControl
+            v-if="!compact"
+            v-model="source"
+            :options="sourceOptions"
+            :label="$t('settings.logSourceLabel')"
+            dense
+          />
+          <v-menu v-else location="bottom end">
+            <template #activator="{ props: activator }">
+              <v-btn
+                v-bind="activator"
+                class="log-chip"
+                variant="tonal"
+                rounded="pill"
+                size="small"
+                append-icon="mdi-menu-down"
+              >
+                {{ sourceTitle(source) }}
+              </v-btn>
+            </template>
+            <v-list density="compact">
+              <v-list-item
+                v-for="option in sourceOptions"
+                :key="option.value"
+                :active="option.value === source"
+                :title="option.title"
+                @click="source = option.value as LogSource"
+              />
+            </v-list>
+          </v-menu>
+        </template>
+      </div>
 
-      <!-- Outside the scrolling body on purpose: the view opens at the end
-         - of the log, and controls above the lines would scroll away with
-         - the first of them. -->
-      <div class="log-toolbar">
+      <!-- The memorable part on purpose: where the problems are shows here
+         - before a line of them is read, and a span is picked by dragging
+         - across it. -->
+      <DiagnosticsLogTimeline
+        v-if="histogram.length"
+        v-model="range"
+        :histogram="histogram"
+        :first="first"
+        :last="last"
+        :restarts="restarts"
+      />
+
+      <!-- Outside the scrolling lines on purpose: the view opens at their
+         - end, and controls above them would scroll away. -->
+      <div class="log-filters">
+        <SegmentedControl
+          :model-value="problems ? 'problems' : 'all'"
+          :options="levelOptions"
+          :label="$t('settings.logLevelFilter')"
+          dense
+          @update:model-value="problems = $event === 'problems'"
+        />
+        <template v-if="compact">
+          <DiagnosticsLogRange v-model="range" :first="first" :last="last" compact />
+          <v-menu :close-on-content-click="false" location="bottom start">
+            <template #activator="{ props: activator }">
+              <v-btn
+                v-bind="activator"
+                class="log-chip"
+                :class="{ 'log-chip--on': categories.length > 0 }"
+                variant="tonal"
+                rounded="pill"
+                size="small"
+                append-icon="mdi-menu-down"
+              >
+                {{ categoriesLabel }}
+              </v-btn>
+            </template>
+            <v-card class="log-areas-sheet">
+              <DiagnosticsLogFacet
+                v-for="category in categoryOptions"
+                :key="category.name"
+                :on="categories.includes(category.name)"
+                :count="category.count"
+                :share="category.share"
+                class="log-area"
+                @click="toggleCategory(category.name)"
+              >
+                {{ category.name }}
+              </DiagnosticsLogFacet>
+            </v-card>
+          </v-menu>
+        </template>
         <v-text-field
           v-model="query"
           :placeholder="$t('settings.logSearch')"
@@ -30,7 +111,7 @@
           flat
           hide-details
           clearable
-          class="log-toolbar__search"
+          class="log-filters__search"
         />
         <v-btn
           icon="mdi-refresh"
@@ -43,134 +124,66 @@
         />
       </div>
 
-      <div class="log-filters">
-        <v-menu v-if="sources.length > 1" location="bottom start">
-          <template #activator="{ props: activator }">
+      <div class="log-main">
+        <!-- Everything that narrows the list at once, without opening a
+           - menu - and the areas as a picture of where the lines come
+           - from. A phone has no room beside the lines: menus above. -->
+        <aside v-if="!compact" class="log-rail">
+          <h3 class="log-rail__title">{{ $t('settings.logRangeTitle') }}</h3>
+          <DiagnosticsLogRange v-model="range" :first="first" :last="last" />
+          <h3 class="log-rail__title">{{ $t('settings.logAreasTitle') }}</h3>
+          <DiagnosticsLogFacet :on="!categories.length" @click="categories = []">
+            {{ $t('settings.logCategoriesAll') }}
+          </DiagnosticsLogFacet>
+          <DiagnosticsLogFacet
+            v-for="category in categoryOptions"
+            :key="category.name"
+            :on="categories.includes(category.name)"
+            :count="category.count"
+            :share="category.share"
+            role="checkbox"
+            :aria-checked="categories.includes(category.name)"
+            class="log-area"
+            @click="toggleCategory(category.name)"
+          >
+            {{ category.name }}
+          </DiagnosticsLogFacet>
+          <v-btn
+            v-if="filtered"
+            variant="text"
+            size="small"
+            rounded="pill"
+            class="log-rail__reset"
+            @click="resetFilters"
+          >
+            {{ $t('settings.logResetFilters') }}
+          </v-btn>
+        </aside>
+
+        <div ref="body" class="log-body" @scroll.passive="onScroll">
+          <p v-if="failed" class="log-state">{{ $t('settings.logLoadFailed') }}</p>
+          <div v-else-if="loaded && entries.length === 0" class="log-state">
+            <p>{{ $t(filtered ? 'settings.logNoMatch' : 'settings.logEmpty') }}</p>
             <v-btn
-              v-bind="activator"
-              class="log-chip"
+              v-if="filtered"
               variant="tonal"
               rounded="pill"
               size="small"
-              prepend-icon="mdi-file-document-outline"
-              append-icon="mdi-menu-down"
+              @click="resetFilters"
             >
-              {{ sourceTitle(source) }}
+              {{ $t('settings.logResetFilters') }}
             </v-btn>
-          </template>
-          <v-list density="compact">
-            <v-list-item
-              v-for="option in sources"
-              :key="option.id"
-              :active="option.id === source"
-              :title="sourceTitle(option.id)"
-              :subtitle="megabytes(option.size)"
-              @click="source = option.id"
-            />
-          </v-list>
-        </v-menu>
-
-        <v-btn
-          class="log-chip"
-          :class="{ 'log-chip--on': problems }"
-          variant="tonal"
-          rounded="pill"
-          size="small"
-          :prepend-icon="problems ? 'mdi-check' : 'mdi-alert-outline'"
-          :aria-pressed="problems"
-          @click="problems = !problems"
-        >
-          {{ $t('settings.logFilterProblems', { count: problemCount }) }}
-        </v-btn>
-
-        <v-menu :close-on-content-click="false" location="bottom start">
-          <template #activator="{ props: activator }">
-            <v-btn
-              v-bind="activator"
-              class="log-chip"
-              :class="{ 'log-chip--on': categories.length > 0 }"
-              variant="tonal"
-              rounded="pill"
-              size="small"
-              prepend-icon="mdi-shape-outline"
-              append-icon="mdi-menu-down"
-            >
-              {{ categoriesLabel }}
-            </v-btn>
-          </template>
-          <v-list density="compact" class="log-categories">
-            <v-list-item :disabled="!categories.length" @click="categories = []">
-              <v-list-item-title>{{ $t('settings.logCategoriesAll') }}</v-list-item-title>
-            </v-list-item>
-            <v-divider />
-            <v-list-item
-              v-for="category in categoryOptions"
-              :key="category.name"
-              @click="toggleCategory(category.name)"
-            >
-              <template #prepend>
-                <v-checkbox-btn
-                  :model-value="categories.includes(category.name)"
-                  color="primary"
-                  density="compact"
-                  tabindex="-1"
-                />
-              </template>
-              <v-list-item-title class="log-categories__name">{{
-                category.name
-              }}</v-list-item-title>
-              <template #append>
-                <span class="log-categories__count text-body-small">{{ category.count }}</span>
-              </template>
-            </v-list-item>
-          </v-list>
-        </v-menu>
-
-        <DiagnosticsLogRange v-model="range" :first="first" :last="last" :compact="compact" />
-
-        <v-btn
-          v-if="filtered"
-          variant="text"
-          size="small"
-          rounded="pill"
-          class="log-chip"
-          @click="resetFilters"
-        >
-          {{ $t('settings.logResetFilters') }}
-        </v-btn>
-      </div>
-
-      <!-- Unlike the summary, the log names addresses, speakers and
-         - accounts: said before it is shared, not after. -->
-      <p class="log-warning text-body-small">
-        <v-icon icon="mdi-eye-outline" size="16" />
-        {{ $t('settings.logHint') }}
-      </p>
-
-      <v-card-text ref="body" class="log-body" @scroll.passive="onScroll">
-        <p v-if="failed" class="log-state text-body-medium">{{ $t('settings.logLoadFailed') }}</p>
-        <p v-else-if="loaded && entries.length === 0" class="log-state text-body-medium">
-          {{ $t(filtered ? 'settings.logNoMatch' : 'settings.logEmpty') }}
-        </p>
-        <template v-else>
-          <p v-if="truncated" class="log-state text-body-small">
-            {{ $t('settings.logTruncated', { shown: entries.length, matched }) }}
-          </p>
+          </div>
           <!-- Virtualised: a filter can let thousands of entries through,
              - and each one is several elements. Rows measure their own
              - height, so a traceback can be as long as it is. -->
-          <div ref="lines" class="log-lines" role="log">
+          <div v-else ref="lines" class="log-lines" role="log">
             <v-virtual-scroll ref="list" :items="rows" item-key="key" :item-height="21" renderless>
               <template #default="{ item, itemRef }">
-                <div v-if="item.kind === 'day'" :ref="itemRef" class="log-mark">
+                <div v-if="item.kind === 'day'" :ref="itemRef" class="log-day">
                   {{ item.label }}
                 </div>
-                <div
-                  v-else-if="item.kind === 'restart'"
-                  :ref="itemRef"
-                  class="log-mark log-mark--restart"
-                >
-                  <v-icon icon="mdi-restart" size="14" />
+                <div v-else-if="item.kind === 'restart'" :ref="itemRef" class="log-restart">
                   {{ $t('settings.logRestart', { time: item.label }) }}
                 </div>
                 <div
@@ -179,8 +192,8 @@
                   class="log-entry"
                   :class="`log-entry--${levelClass(item.entry.level)}`"
                 >
+                  <span class="log-entry__dot" :title="item.entry.level" />
                   <span class="log-entry__time">{{ item.entry.t.slice(11) }}</span>
-                  <span class="log-entry__level">{{ item.entry.level }}</span>
                   <span class="log-entry__source">{{ item.entry.source }}</span>
                   <span class="log-entry__message">{{ item.entry.message }}</span>
                   <pre v-if="item.entry.more.length" class="log-entry__more">{{
@@ -190,39 +203,46 @@
               </template>
             </v-virtual-scroll>
           </div>
-        </template>
 
-        <!-- Following the log only while at its end: someone reading
-           - further up is not pulled away from it. -->
-        <div v-if="unseen > 0" class="log-unseen">
+          <!-- Following the log only while at its end: someone reading
+             - further up is not pulled away from it. -->
+          <div v-if="unseen > 0" class="log-unseen">
+            <v-btn
+              color="primary"
+              variant="flat"
+              rounded="pill"
+              size="small"
+              prepend-icon="mdi-arrow-down"
+              @click="scrollToEnd"
+            >
+              {{ $t('settings.logUnseen', { count: unseen }, unseen) }}
+            </v-btn>
+          </div>
+        </div>
+      </div>
+
+      <div class="log-foot">
+        <!-- Said where the log leaves this dialog, not above it. -->
+        <p class="log-foot__privacy">
+          <v-icon icon="mdi-eye-outline" size="16" />
+          {{ $t('settings.logHint') }}
+        </p>
+        <span v-if="loaded" class="log-foot__count">{{ countLabel }}</span>
+        <div class="log-foot__actions">
+          <v-btn variant="text" @click="$emit('update:modelValue', false)">
+            {{ $t('common.close') }}
+          </v-btn>
           <v-btn
+            variant="text"
             color="primary"
-            variant="flat"
-            rounded="pill"
-            size="small"
-            prepend-icon="mdi-arrow-down"
-            @click="scrollToEnd"
+            :loading="downloading"
+            :disabled="size === 0"
+            @click="download"
           >
-            {{ $t('settings.logUnseen', { count: unseen }, unseen) }}
+            {{ $t('settings.logDownload', { size: megabytes(size) }) }}
           </v-btn>
         </div>
-      </v-card-text>
-
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="$emit('update:modelValue', false)">
-          {{ $t('common.close') }}
-        </v-btn>
-        <v-btn
-          variant="text"
-          color="primary"
-          :loading="downloading"
-          :disabled="size === 0"
-          @click="download"
-        >
-          {{ $t('settings.logDownload', { size: megabytes(size) }) }}
-        </v-btn>
-      </v-card-actions>
+      </div>
     </v-card>
   </v-dialog>
 </template>
@@ -233,12 +253,15 @@ import {
   getLog,
   getLogFile,
   getLogSince,
+  getLogSources,
   type LogEntry,
   type LogFilters,
   type LogSource,
-  type LogView,
 } from '@/services/connect/diagnostics'
+import SegmentedControl from '@/components/SegmentedControl.vue'
+import DiagnosticsLogFacet from './DiagnosticsLogFacet.vue'
 import DiagnosticsLogRange, { type LogRange } from './DiagnosticsLogRange.vue'
+import DiagnosticsLogTimeline from './DiagnosticsLogTimeline.vue'
 
 type Row =
   | { kind: 'day'; key: string; label: string }
@@ -254,6 +277,16 @@ const MAX_ENTRIES = 5000
 /** Close enough to the end to count as reading it. */
 const AT_END_PX = 48
 
+/** Where a level is counted in a timeline bar: [rest, warnings, errors]. */
+const TIMELINE_STACK: Record<string, 1 | 2> = { warning: 1, error: 2 }
+
+function sameEntries(a: readonly LogEntry[], b: readonly LogEntry[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((e, i) => e.key === b[i]?.key && e.more.length === b[i]?.more.length)
+  )
+}
+
 function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
@@ -267,7 +300,12 @@ function megabytes(bytes: number): string {
  */
 export default {
   name: 'DiagnosticsLogDialog',
-  components: { DiagnosticsLogRange },
+  components: {
+    DiagnosticsLogFacet,
+    DiagnosticsLogRange,
+    DiagnosticsLogTimeline,
+    SegmentedControl,
+  },
   props: {
     modelValue: { type: Boolean, default: false },
     /** Rendered inside the phone shell: fullscreen. */
@@ -277,7 +315,7 @@ export default {
   data() {
     return {
       source: 'connect' as LogSource,
-      sources: [] as LogView['sources'],
+      sources: ['connect'] as LogSource[],
       entries: [] as LogEntry[],
       matched: 0,
       truncated: false,
@@ -285,6 +323,8 @@ export default {
       problemCount: 0,
       first: '',
       last: '',
+      histogram: [] as [number, number, number][],
+      restarts: [] as string[],
       size: 0,
       cursor: null as string | null,
 
@@ -331,13 +371,38 @@ export default {
     following(): boolean {
       return this.modelValue && this.cursor !== null && !this.failed
     },
-    categoryOptions(): { name: string; count: number }[] {
+    categoryOptions(): { name: string; count: number; share: number }[] {
       // A picked category stays in the list even when the other filters
       // leave nothing of it, or it could not be unpicked.
       const names = new Set([...Object.keys(this.categoryCounts), ...this.categories])
+      const highest = Math.max(1, ...Object.values(this.categoryCounts))
       return [...names]
         .sort((a, b) => a.localeCompare(b))
-        .map((name) => ({ name, count: this.categoryCounts[name] ?? 0 }))
+        .map((name) => {
+          const count = this.categoryCounts[name] ?? 0
+          return { name, count, share: count / highest }
+        })
+    },
+    levelOptions(): { value: string; title: string }[] {
+      return [
+        { value: 'all', title: this.$t('settings.logFilterAll') },
+        {
+          value: 'problems',
+          title: this.$t('settings.logFilterProblems', { count: this.problemCount }),
+        },
+      ]
+    },
+    sourceOptions(): { value: string; title: string }[] {
+      return this.sources.map((value) => ({ value, title: this.sourceTitle(value) }))
+    },
+    countLabel(): string {
+      const shown = this.entries.length.toLocaleString(this.$i18n.locale)
+      if (!this.truncated)
+        return this.$t('settings.logCount', { count: shown }, this.entries.length)
+      return this.$t('settings.logCountTruncated', {
+        shown,
+        matched: this.matched.toLocaleString(this.$i18n.locale),
+      })
     },
     categoriesLabel(): string {
       if (!this.categories.length) return this.$t('settings.logCategories')
@@ -378,6 +443,7 @@ export default {
       immediate: true,
       handler(open: boolean) {
         if (open) {
+          void this.loadSources()
           void this.load()
           this.startFollowing()
         } else {
@@ -447,9 +513,10 @@ export default {
         this.problemCount = view.problems
         this.first = view.first
         this.last = view.last
+        this.histogram = view.histogram
+        this.restarts = view.restarts
         this.size = view.size
         this.cursor = view.cursor
-        this.sources = view.sources
         this.loaded = true
         await this.scrollToEnd()
       } catch (error) {
@@ -458,6 +525,14 @@ export default {
         console.error('[diagnostics] Failed to load the log:', error)
       } finally {
         if (generation === this.generation) this.loading = false
+      }
+    },
+    async loadSources() {
+      try {
+        this.sources = await getLogSources()
+      } catch (error) {
+        // connect's log is still there to read.
+        console.warn('[diagnostics] Failed to list the app logs:', error)
       }
     },
     /** One step of following: what was written since the last answer. */
@@ -474,23 +549,44 @@ export default {
         }
         const kept = this.entries.filter((e) => !(e.live && e.pos >= update.from_pos))
         const added = kept.length + update.entries.length - this.entries.length
-        this.entries = [...kept, ...update.entries].slice(-MAX_ENTRIES)
+        // The last entry comes again on every step, in case a traceback was
+        // written onto it. Set anew only when something did change: a new
+        // list redraws every visible row, and every two seconds that reads
+        // as flicker.
+        if (!sameEntries(this.entries.slice(kept.length), update.entries)) {
+          this.entries = [...kept, ...update.entries].slice(-MAX_ENTRIES)
+        }
         this.matched += Math.max(0, added)
         for (const [name, count] of Object.entries(update.categories)) {
           this.categoryCounts[name] = (this.categoryCounts[name] ?? 0) + count
         }
         this.problemCount += update.problems
+        this.extendTimeline(update.entries.slice(-Math.max(0, added)))
         this.cursor = update.cursor
         this.size = update.size
         if (added <= 0) return
-        if (this.atEnd) await this.scrollToEnd()
-        else this.unseen += added
+        // At the end, the lines' resize observer takes the view along
+        // (holdEnd); a jump to the last row here would be a second move.
+        if (!this.atEnd) this.unseen += added
       } catch (error) {
         // The next step tries again; a connect that went away shows up
         // when the view is loaded anew.
         console.warn('[diagnostics] Failed to follow the log:', error)
       } finally {
         this.polling = false
+      }
+    },
+    /**
+     * New lines are counted onto the timeline's last bar rather than
+     * spreading the bars over a longer span, which would take the whole
+     * log read again; the next load, from any filter, draws it afresh.
+     */
+    extendTimeline(fresh: LogEntry[]) {
+      const bar = this.histogram.at(-1)
+      if (!bar || !fresh.length) return
+      for (const entry of fresh) {
+        bar[TIMELINE_STACK[this.levelClass(entry.level)] ?? 0]++
+        if (entry.restart) this.restarts.push(entry.t)
       }
     },
     startFollowing() {
@@ -502,7 +598,7 @@ export default {
       this.timer = null
     },
     bodyElement(): HTMLElement | undefined {
-      return (this.$refs.body as { $el?: HTMLElement } | undefined)?.$el
+      return this.$refs.body as HTMLElement | undefined
     },
     onScroll() {
       const body = this.bodyElement()
@@ -559,38 +655,57 @@ export default {
   },
 }
 </script>
-
 <style scoped>
-.log-title {
+/* A log view is a tool to work in, not a form: one fixed height at the
+ * dialog cap, so narrowing the list does not make the dialog jump. */
+.log-card--sheet {
+  display: flex;
+  flex-direction: column;
+  height: var(--beacon-dialog-max-height);
+}
+
+.log-card {
+  overflow: hidden;
+}
+
+.log-head {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 18px 24px 14px;
+}
+
+.log-head__title {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .log-live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 0.75rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
-/* Amber as a signal, which is what the styleguide keeps it for: something
- * is happening right now. */
+/* Green, not the accent: it is a state of the log, not something the
+ * controls did - the accent stays theirs. */
 .log-live__dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-success));
   animation: log-live-pulse 2s ease-in-out infinite;
 }
 
 @keyframes log-live-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(var(--v-theme-primary), 0.5);
+    box-shadow: 0 0 0 0 rgba(var(--v-theme-success), 0.5);
   }
   50% {
-    box-shadow: 0 0 0 5px rgba(var(--v-theme-primary), 0);
+    box-shadow: 0 0 0 5px rgba(var(--v-theme-success), 0);
   }
 }
 
@@ -600,120 +715,139 @@ export default {
   }
 }
 
-.log-toolbar {
+.log-filters {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 24px 10px;
+  gap: 10px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--beacon-hairline);
 }
 
-.log-toolbar__search {
-  flex: 1 1 auto;
+.log-filters__search {
+  flex: 1 1 200px;
 }
 
 /* The type floor: a field that takes focus stays at 16px, or a phone zooms
  * the page in (docs/styleguide.md, "The one type floor"). */
-.log-toolbar__search :deep(input) {
+.log-filters__search :deep(input) {
   font-size: 16px;
 }
 
-.log-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0 24px 12px;
+/* The choices are short and few: on one line each, not stretched into
+ * two-line buttons by the space beside them. */
+.log-card :deep(.segmented__option) {
+  flex: none;
+  padding-inline: 12px;
+  white-space: nowrap;
 }
 
-/* The chips sit in this component and in DiagnosticsLogRange. */
-.log-filters :deep(.log-chip) {
+/* The phone's chips, here and in DiagnosticsLogRange. */
+.log-card :deep(.log-chip) {
   text-transform: none;
   letter-spacing: 0;
 }
 
-.log-filters :deep(.log-chip .v-btn__prepend) {
-  margin-inline-end: 6px;
-}
-
-/* A filter that is on looks it, in the accent: at a glance, the list is
- * narrowed. */
-.log-filters :deep(.log-chip--on) {
+.log-card :deep(.log-chip--on) {
   color: rgb(var(--v-theme-primary));
 }
 
-.log-categories {
+.log-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.log-rail {
+  flex: 0 0 232px;
+  padding: 10px 10px 16px 14px;
+  overflow-y: auto;
+  border-right: 1px solid var(--beacon-hairline);
+  background: rgba(var(--v-theme-on-surface), 0.02);
+}
+
+.log-rail__title {
+  margin: 12px 8px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.log-rail__title:first-child {
+  margin-top: 4px;
+}
+
+.log-rail__reset {
+  margin: 12px 0 0 2px;
+}
+
+/* Logger names are names in the log: set as they appear in its lines. */
+.log-area :deep(.log-facet__label) {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.log-areas-sheet {
   max-height: 360px;
+  min-width: 240px;
+  padding: 6px;
   overflow-y: auto;
 }
 
-.log-categories__name {
-  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-  font-size: 0.8125rem;
-}
-
-.log-categories__count {
-  margin-left: 16px;
-  font-variant-numeric: tabular-nums;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.log-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 24px;
-  border-top: 1px solid var(--beacon-hairline);
-  border-bottom: 1px solid var(--beacon-hairline);
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.log-warning .v-icon {
-  margin-top: 1px;
-  color: rgb(var(--v-theme-warning));
-}
-
 /* Positioned so it is the offsetParent of what is inside: the virtual list
- * places itself by offsetTop, which otherwise counts from the card, and
+ * places itself by offsetTop, which otherwise counts from further out, and
  * then draws a window shifted by everything above the list. */
 .log-body {
   position: relative;
-  padding-top: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0 12px;
+  overflow-y: auto;
 }
 
 .log-state {
-  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 20px 24px;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
-/* A log is read by its columns, so they are columns: time, level, source,
+/* A log is read by its columns, so they are columns: level, time, source,
  * then the message taking what is left. Monospaced, and not wrapped inside
  * a column, so the eye can run down any of them. */
 .log-lines {
   font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 0.75rem;
-  line-height: 1.6;
-  /* v-card-text tracks its text out, which makes a column of 8ch too
-   * narrow for eight characters. */
-  letter-spacing: 0;
+  line-height: 1.65;
 }
 
 .log-entry {
   display: grid;
-  grid-template-columns: 8ch 8ch 11ch minmax(0, 1fr);
-  column-gap: 1.5ch;
-  padding: 1px 8px 1px 10px;
-  border-left: 2px solid transparent;
+  grid-template-columns: 6px 8ch 12ch minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 1px 20px 1px 16px;
   user-select: text;
 }
 
-.log-entry__time,
-.log-entry__level {
-  white-space: nowrap;
+.log-entry:hover {
+  background: rgba(var(--v-theme-on-surface), 0.03);
 }
 
-.log-entry__time,
-.log-entry__source {
+/* The level as a mark rather than a word: INFO on every line is noise, and
+ * the two levels worth seeing get colour instead. The word is its title. */
+.log-entry__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  align-self: center;
+  background: rgba(var(--v-theme-on-surface), 0.18);
+}
+
+.log-entry__time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
@@ -721,66 +855,81 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .log-entry__message {
   overflow-wrap: anywhere;
 }
 
-/* Only what went wrong is coloured, and at the edge the eye scans: a page of
- * amber and red would say nothing. */
-.log-entry--warning {
-  border-left-color: rgb(var(--v-theme-warning));
-  background: rgba(var(--v-theme-warning), 0.06);
-}
-
-.log-entry--warning .log-entry__level {
-  color: rgb(var(--v-theme-warning));
-}
-
-.log-entry--error {
-  border-left-color: rgb(var(--v-theme-error));
-  background: rgba(var(--v-theme-error), 0.08);
-}
-
-.log-entry--error .log-entry__level {
-  color: rgb(var(--v-theme-error));
-}
-
 .log-entry--quiet {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
-/* A traceback runs under the message, across the full width: it is read
- * line by line and must not wrap. */
+.log-entry--warning {
+  background: rgba(var(--v-theme-warning), 0.05);
+}
+
+.log-entry--warning .log-entry__dot {
+  background: rgb(var(--v-theme-warning));
+}
+
+.log-entry--error {
+  background: rgba(var(--v-theme-error), 0.08);
+}
+
+.log-entry--error .log-entry__dot {
+  background: rgb(var(--v-theme-error));
+  box-shadow: 0 0 0 3px rgba(var(--v-theme-error), 0.2);
+}
+
+/* A traceback runs under the message it belongs to, line by line and not
+ * wrapped, held to it by a rule in the error's colour. */
 .log-entry__more {
-  grid-column: 1 / -1;
+  grid-column: 4;
   margin: 2px 0 4px;
+  padding: 2px 0 4px 10px;
+  border-left: 2px solid rgba(var(--v-theme-error), 0.5);
   font: inherit;
   white-space: pre;
   overflow-x: auto;
+  color: rgba(var(--v-theme-on-surface), 0.75);
 }
 
 /* The marks are set in the body's own face: they are about the log, not
  * lines of it. */
-.log-mark {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 14px 0 4px 12px;
+.log-day {
+  padding: 14px 20px 4px 42px;
   font-family: Inter, sans-serif;
   font-size: 0.75rem;
   font-weight: 600;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
-/* A restart is drawn across the log: everything above it belonged to the
- * connect before, which is often the answer to "why did it stop". */
-.log-mark--restart {
-  margin-bottom: 4px;
-  padding: 10px 0 6px 10px;
-  border-bottom: 1px dashed rgba(var(--v-theme-primary), 0.5);
-  color: rgb(var(--v-theme-primary));
+/* A restart is drawn across the log, in the same blue as its mark on the
+ * timeline: everything above it belonged to the connect before, often
+ * the answer to "why did it stop". */
+.log-restart {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px 6px 16px;
+  font-family: Inter, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgb(var(--v-theme-info));
+}
+
+.log-restart::before,
+.log-restart::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--v-theme-info), 0.5));
+}
+
+.log-restart::after {
+  background: linear-gradient(90deg, rgba(var(--v-theme-info), 0.5), transparent);
 }
 
 .log-unseen {
@@ -795,21 +944,66 @@ export default {
   pointer-events: auto;
 }
 
+.log-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px 12px 24px;
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.log-foot__privacy {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.log-foot__count {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.log-foot__actions {
+  display: flex;
+  margin-left: auto;
+}
+
 @media (max-width: 600px) {
-  .log-toolbar,
+  .log-head,
   .log-filters {
     padding-left: 16px;
     padding-right: 16px;
   }
 
-  /* A phone keeps time, level and message; the source goes, since the
+  /* The chips on one row, the search on its own below them. */
+  .log-filters {
+    flex-wrap: wrap;
+  }
+
+  .log-filters__search {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  /* A phone keeps the mark, time and message; the source goes, since the
    * message usually names its part in brackets anyway. */
   .log-entry {
-    grid-template-columns: 8ch 7ch minmax(0, 1fr);
+    grid-template-columns: 6px 8ch minmax(0, 1fr);
+    padding-left: 12px;
   }
 
   .log-entry__source {
     display: none;
+  }
+
+  .log-entry__more {
+    grid-column: 3;
   }
 }
 </style>

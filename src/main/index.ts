@@ -10,6 +10,7 @@ import {
 import { type ChildProcess, spawn } from 'child_process'
 import { randomBytes } from 'crypto'
 import { createConnection, createServer } from 'net'
+import { open as openFile } from 'fs/promises'
 import { format } from 'util'
 import {
   BrowserWindow,
@@ -83,6 +84,44 @@ function setupFileLogging(): void {
   console.log(`[logging] Writing to ${logFile}`)
 }
 if (isPrimaryInstance) setupFileLogging()
+
+// The log view in Settings reads this window's own log through here; it is
+// this machine's file whichever connect the window talks to. Only bytes:
+// reading them into entries and filtering is the renderer's
+// (services/appLog.ts), where it can be tested.
+const APP_LOG_FILES = { current: 'main.log', previous: 'main.log.old' } as const
+/** The most one answer reads: a log of a start that ran for weeks is not
+ * worth all of its first days. */
+const APP_LOG_READ_MAX = 16 * 1024 * 1024
+
+ipcMain.handle('app-log:sizes', async () => {
+  const sizes: Partial<Record<keyof typeof APP_LOG_FILES, number>> = {}
+  for (const [which, name] of Object.entries(APP_LOG_FILES)) {
+    try {
+      const file = await openFile(join(app.getPath('userData'), 'logs', name))
+      sizes[which as keyof typeof APP_LOG_FILES] = (await file.stat()).size
+      await file.close()
+    } catch {
+      // No such file yet.
+    }
+  }
+  return sizes
+})
+
+ipcMain.handle('app-log:read', async (_event, which: unknown, from: unknown) => {
+  if (which !== 'current' && which !== 'previous') throw new Error('Unknown log')
+  const offset = typeof from === 'number' && from >= 0 ? Math.floor(from) : 0
+  const file = await openFile(join(app.getPath('userData'), 'logs', APP_LOG_FILES[which]))
+  try {
+    const size = (await file.stat()).size
+    const start = Math.max(Math.min(offset, size), size - APP_LOG_READ_MAX)
+    const buffer = Buffer.alloc(size - start)
+    await file.read(buffer, 0, buffer.length, start)
+    return { start, size, bytes: new Uint8Array(buffer) }
+  } finally {
+    await file.close()
+  }
+})
 
 // Without this, Chromium's OSCrypt backend auto-detection on Linux only
 // tries libsecret/kwallet when it recognizes the desktop environment (GNOME/
