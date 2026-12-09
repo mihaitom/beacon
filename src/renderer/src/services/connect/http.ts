@@ -54,6 +54,8 @@ interface FetchConnectOptions {
   withSession?: boolean
   /** The answer as a file rather than JSON, for a download. */
   blob?: boolean
+  /** Outlives the page, for a request sent while it goes away. */
+  keepalive?: boolean
 }
 
 export async function fetchConnect<T>(
@@ -62,7 +64,14 @@ export async function fetchConnect<T>(
   isRetry = false,
 ): Promise<T> {
   const auth = useAuthStore()
-  const { method = 'GET', body, file, withSession = true, blob = false } = options
+  const {
+    method = 'GET',
+    body,
+    file,
+    withSession = true,
+    blob = false,
+    keepalive = false,
+  } = options
 
   const headers: Record<string, string> = {
     'X-Connect-Token': auth.connectToken,
@@ -82,6 +91,7 @@ export async function fetchConnect<T>(
       method,
       headers,
       body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
+      keepalive,
     })
   } catch (cause) {
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)

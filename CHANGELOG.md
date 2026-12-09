@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Pages no longer slow down for several seconds while the album catalog refreshes in the background, which used to delay covers, playlists and station logos after opening Albums or Genres
 - The playlist overview remembers its covers and artists between starts and only asks the server again for playlists that changed
 - Radio shows the station logos it already knows right away instead of waiting for a station whose website does not answer
+- With transitions on, reloading or closing Beacon no longer leaves the playback it had prepared running on the server for half an hour, where a few reloads could take up several hundred MB
 - Beacon no longer passes its own access token and the cookies of a login page in front of it on to a Navidrome or other Subsonic server
 - Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted (found by [@ugurcana](https://github.com/ugurcana))
 - Artist pictures, biographies and links go missing less often: Beacon asks MusicBrainz again when it is too busy to answer, instead of giving up at the first try (found by [@ugurcana](https://github.com/ugurcana))

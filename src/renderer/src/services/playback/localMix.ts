@@ -335,6 +335,18 @@ export class LocalMixPlayer {
 let instance: LocalMixPlayer | null = null
 
 export function getLocalMix(): LocalMixPlayer {
-  instance ??= new LocalMixPlayer()
+  if (!instance) {
+    instance = new LocalMixPlayer()
+    window.addEventListener('pagehide', onPageHide)
+  }
   return instance
+}
+
+/** A reload is a new tab to connect, with a player id of its own: the old
+ * one's mix would otherwise wait out connect's PAUSED_ORPHAN_SECONDS, decoders
+ * running - 25 of them after a dozen reloads, 650 MB (measured 2026-12-09).
+ * A page kept in the back-forward cache may come back, so it keeps its mix. */
+function onPageHide(event: PageTransitionEvent): void {
+  if (event.persisted || !instance?.active) return
+  void stopLocalMix(instance.player, true).catch(() => {})
 }

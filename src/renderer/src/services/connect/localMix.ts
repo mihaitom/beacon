@@ -82,8 +82,8 @@ export function resumeLocalMix(player: string): Promise<unknown> {
   return fetchConnect(path(player, '/resume'), { method: 'POST' })
 }
 
-export function stopLocalMix(player: string): Promise<unknown> {
-  return fetchConnect(path(player), { method: 'DELETE' })
+export function stopLocalMix(player: string, keepalive = false): Promise<unknown> {
+  return fetchConnect(path(player), { method: 'DELETE', keepalive })
 }
 
 export function fetchLocalMixTimeline(player: string, epoch: string): Promise<LocalMixState> {

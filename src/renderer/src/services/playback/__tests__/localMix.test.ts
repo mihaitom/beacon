@@ -4,7 +4,7 @@ import * as client from '@/services/connect/localMix'
 import { ConnectApiError } from '@/services/connect/http'
 import { prefersHls } from '@/services/streamQuality'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { LocalMixPlayer, upcomingSongs } from '../localMix'
+import { getLocalMix, LocalMixPlayer, upcomingSongs } from '../localMix'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
 vi.mock('@/services/connect/localMix', () => ({
@@ -281,5 +281,28 @@ describe('LocalMixPlayer', () => {
     expect(client.pauseLocalMix).not.toHaveBeenCalled()
     expect(client.updateLocalMixQueue).not.toHaveBeenCalled()
     expect(client.stopLocalMix).not.toHaveBeenCalled()
+  })
+})
+
+describe('leaving the page', () => {
+  const hide = (persisted: boolean) => {
+    const event = new Event('pagehide') as PageTransitionEvent
+    Object.defineProperty(event, 'persisted', { value: persisted })
+    window.dispatchEvent(event)
+  }
+
+  it('gives the mix up, so connect does not keep it for a tab that is gone', async () => {
+    engine()
+    vi.mocked(client.startLocalMix).mockResolvedValue(state())
+    const mix = getLocalMix()
+    await mix.start(startOptions())
+    vi.mocked(client.stopLocalMix).mockClear()
+
+    hide(true)
+    expect(client.stopLocalMix).not.toHaveBeenCalled()
+
+    hide(false)
+    expect(client.stopLocalMix).toHaveBeenCalledWith(mix.player, true)
+    mix.stop()
   })
 })
