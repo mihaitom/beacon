@@ -2484,6 +2484,86 @@ async def test_favicon_batch_reports_a_slow_lookup_as_pending_and_finishes_it_an
     assert json.loads(second.body)["results"]["s1"]["data_url"].startswith("data:image/png;base64,")
 
 
+def _seed_favicon(url: str, content: bytes) -> None:
+    radio_mod._cache_put((url, "", 0), radio_mod._Fetched(content, "image/png", 64))
+
+
+async def test_favicon_batch_does_not_hold_cached_icons_back_for_a_dead_station():
+    """A station whose homepage never answers must not keep the logos that
+    are already known waiting for the whole deadline."""
+    never = asyncio.Event()
+
+    async def dead_resolve(url, hint, min_size):
+        await never.wait()
+
+    _seed_favicon("https://known.example/", b"known-icon")
+    request = radio_mod.FaviconBatchRequest(
+        stations=[
+            radio_mod.FaviconBatchStation(key="known", url="https://known.example/"),
+            radio_mod.FaviconBatchStation(key="dead", url="https://dead.example/"),
+        ]
+    )
+    with (
+        patch.object(radio_mod, "_resolve_favicon", dead_resolve),
+        patch.object(radio_mod, "_BATCH_DEADLINE", 5.0),
+        patch.object(radio_mod, "_BATCH_SETTLE", 0.05),
+    ):
+        started = time.monotonic()
+        answer = json.loads((await radio_mod.radio_favicon_batch(request)).body)
+        elapsed = time.monotonic() - started
+        never.set()
+
+    assert elapsed < 1.0
+    assert answer["pending"] == ["dead"]
+    assert answer["results"]["known"]["data_url"].startswith("data:image/png;base64,")
+
+
+async def test_favicon_batch_still_takes_a_lookup_that_finishes_promptly():
+    """Answering early must not turn a homepage that responds in a moment
+    into a second round trip."""
+
+    async def quick_resolve(url, hint, min_size):
+        await asyncio.sleep(0.01)
+        return radio_mod._Fetched(b"quick-icon", "image/png", 64)
+
+    _seed_favicon("https://known.example/", b"known-icon")
+    request = radio_mod.FaviconBatchRequest(
+        stations=[
+            radio_mod.FaviconBatchStation(key="known", url="https://known.example/"),
+            radio_mod.FaviconBatchStation(key="quick", url="https://quick.example/"),
+        ]
+    )
+    with (
+        patch.object(radio_mod, "_resolve_favicon", quick_resolve),
+        patch.object(radio_mod, "_BATCH_SETTLE", 0.2),
+    ):
+        answer = json.loads((await radio_mod.radio_favicon_batch(request)).body)
+
+    assert answer["pending"] == []
+    assert set(answer["results"]) == {"known", "quick"}
+
+
+async def test_favicon_batch_with_nothing_ready_waits_for_the_first_answer():
+    """With nothing to show yet there is nothing to deliver early: the
+    batch keeps its full patience, past the settle time."""
+
+    async def slowish_resolve(url, hint, min_size):
+        await asyncio.sleep(0.2)
+        return radio_mod._Fetched(b"slow-icon", "image/png", 64)
+
+    request = radio_mod.FaviconBatchRequest(
+        stations=[radio_mod.FaviconBatchStation(key="s1", url="https://slowish.example/")]
+    )
+    with (
+        patch.object(radio_mod, "_resolve_favicon", slowish_resolve),
+        patch.object(radio_mod, "_BATCH_SETTLE", 0.05),
+    ):
+        answer = json.loads((await radio_mod.radio_favicon_batch(request)).body)
+
+    assert answer["pending"] == []
+    assert answer["results"]["s1"] is not None
+
+
 async def test_favicon_batch_and_the_single_icon_route_share_one_lookup():
     """Whether a screen asks one at a time or a list at once must change
     only how many HTTP requests cross the network, never how much work a

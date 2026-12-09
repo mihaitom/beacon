@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))
 - Pausing an internet radio station now stops fetching it, on this device and on a speaker, instead of the station going on streaming in the background the whole time. Play reconnects to it live (found by [@ugurcana](https://github.com/ugurcana))
 - Home fills its Discover shelves from ListenBrainz recommendations in moments instead of up to a quarter of a minute, and no longer redraws every shelf several times while the app starts
+- Pages no longer slow down for several seconds while the album catalog refreshes in the background, which used to delay covers, playlists and station logos after opening Albums or Genres
+- The playlist overview remembers its covers and artists between starts and only asks the server again for playlists that changed
+- Radio shows the station logos it already knows right away instead of waiting for a station whose website does not answer
 - Beacon no longer passes its own access token and the cookies of a login page in front of it on to a Navidrome or other Subsonic server
 - Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted (found by [@ugurcana](https://github.com/ugurcana))
 - Artist pictures, biographies and links go missing less often: Beacon asks MusicBrainz again when it is too busy to answer, instead of giving up at the first try (found by [@ugurcana](https://github.com/ugurcana))

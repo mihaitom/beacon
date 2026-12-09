@@ -2,7 +2,7 @@
 import { useLibraryFoldersStore } from '../libraryFolders'
 import { useLinkedServersStore } from '../linkedServers'
 import { isFresh, readCacheField, saveLibraryCacheField } from '@/services/library/libraryCache'
-import { fetchMembership, withRetry } from '@/services/library/catalogFetch'
+import { fetchMembership, withRetry, type Pace } from '@/services/library/catalogFetch'
 import { foldersChangedSinceLastStart } from '@/services/library/folderScope'
 import { wantedFields } from './shared'
 import type { LibraryContext } from './context'
@@ -34,9 +34,9 @@ export const folderActions: FolderActions & ThisType<LibraryContext> = {
 
   async fetchFolderMembership(force = false): Promise<void> {
     const ids = useLibraryFoldersStore().main.map((folder) => folder.id)
-    const fetcher = () => {
+    const fetcher = (pace: Pace) => {
       const client = this.client()
-      return Promise.all(ids.map((id) => fetchMembership(client, id)))
+      return Promise.all(ids.map((id) => fetchMembership(client, id, pace)))
     }
     const cached = force ? null : await readCacheField('folders')
     // A library added or removed since the map was cached: the map has to
@@ -50,7 +50,8 @@ export const folderActions: FolderActions & ThisType<LibraryContext> = {
       if (isFresh('folders', cached.fetchedAt)) return
     }
     try {
-      const fresh = await withRetry(fetcher)
+      // A map already in use has no hurry.
+      const fresh = await withRetry(() => fetcher(cached && matches ? 'background' : 'now'))
       this.put('folders', '', fresh)
       await saveLibraryCacheField('folders', fresh)
     } catch (error) {

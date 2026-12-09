@@ -6,11 +6,17 @@ import {
   type PlaylistSummary,
 } from '@/services/library/playlistSummary'
 import type { Playlist } from '@/types/library'
+import {
+  clearPlaylistSummaries,
+  readPlaylistSummary,
+  writePlaylistSummary,
+} from '@/services/library/playlistSummaryStore'
 
-// The overview's list carries no songs, so every summary is one
-// getPlaylist call with the whole track list. Visible cards ask for theirs
-// at once on opening the page; this keeps that from becoming one burst of
-// full playlists against the media server.
+// The overview's list carries no songs, so every summary not yet stored
+// (services/library/playlistSummaryStore.ts) is one getPlaylist call with
+// the whole track list. Visible cards ask for theirs at once on opening the
+// page; this keeps that from becoming one burst of full playlists against
+// the media server.
 export const MAX_CONCURRENT_FETCHES = 3
 
 interface Entry {
@@ -63,9 +69,17 @@ export const usePlaylistSummariesStore = defineStore('playlistSummaries', {
       pending.add(id)
       const startedIn = generation
       try {
+        const stored = await readPlaylistSummary(playlist.id, key)
+        if (startedIn !== generation) return
+        if (stored) {
+          this.entries[playlist.id] = { key, summary: stored }
+          return
+        }
         const full = await withSlot(() => useLibraryStore().client().getPlaylist(playlist.id))
         if (startedIn !== generation) return
-        this.entries[playlist.id] = { key, summary: summarizePlaylist(full.songs) }
+        const summary = summarizePlaylist(full.songs)
+        this.entries[playlist.id] = { key, summary }
+        writePlaylistSummary(playlist.id, key, summary)
       } catch (error) {
         console.warn('[playlists] Could not summarise playlist', playlist.id, error)
         if (startedIn !== generation) return
@@ -80,6 +94,13 @@ export const usePlaylistSummariesStore = defineStore('playlistSummaries', {
       generation++
       pending.clear()
       this.entries = {}
+    },
+
+    /** Settings' "clear caches": forgets the summaries here and on disk,
+     * so every card asks the server again. */
+    clear(): Promise<void> {
+      this.reset()
+      return clearPlaylistSummaries()
     },
   },
 })

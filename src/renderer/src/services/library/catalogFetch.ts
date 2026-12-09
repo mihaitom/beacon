@@ -7,6 +7,29 @@ import { serverOf } from '@/services/serverIds'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { FolderMembership } from './folderScope'
 
+/** How a catalog is fetched. `now` is for a view with nothing to show yet,
+ * or a rescan someone asked for: pages go out as fast as the server takes
+ * them. `background` refreshes a list that is already on screen from the
+ * cache, so it has no hurry: its pages go out one at a time, across every
+ * server and catalog refreshing at once. At full speed an hourly refresh of
+ * three servers was about 120 requests in 10 s, a dozen at a time, and
+ * whatever the page asked for meanwhile waited behind them - covers took up
+ * to 1 s instead of 50 ms, a playlist 4.8 s (measured 2026-12-09). */
+export type Pace = 'now' | 'background'
+
+let backgroundLane: Promise<unknown> = Promise.resolve()
+
+/** Runs `request` once every background request asked for before it is done. */
+function inBackgroundLane<T>(request: () => Promise<T>): Promise<T> {
+  const turn = backgroundLane.then(request, request)
+  backgroundLane = turn.catch(() => undefined)
+  return turn
+}
+
+function paced<T>(pace: Pace, request: () => Promise<T>): Promise<T> {
+  return pace === 'background' ? inBackgroundLane(request) : request()
+}
+
 /** Song catalogue pages go out one after another, so the size trades how
  * fast the first tracks appear against how long the whole catalog takes.
  * Measured on Jellyfin 12.0.0, 20k tracks: 200 puts data on screen after
@@ -42,11 +65,12 @@ export async function fetchSongPages(
   client: SubsonicClient,
   pageSize: number,
   onProgress?: (progress: { loaded: number; total: number | null }) => void,
+  pace: Pace = 'now',
 ): Promise<Song[]> {
   let all: Song[] = []
   let offset = 0
   while (true) {
-    const page = await client.search3('', pageSize, 0, 0, offset)
+    const page = await paced(pace, () => client.search3('', pageSize, 0, 0, offset))
     if (page.songs.length === 0) break
     all = all.concat(page.songs)
     onProgress?.({ loaded: all.length, total: page.totalRecordCount })
@@ -93,7 +117,9 @@ export async function fetchAlbumPages(
   pageSize: number,
   onPage?: (page: Album[]) => void,
   folders: string[] = [],
+  pace: Pace = 'now',
 ): Promise<Album[]> {
+  if (pace === 'background') return fetchAlbumPagesInBackground(client, pageSize, folders)
   // The first page on its own: it is what paints the view (see
   // fetchAlbums()'s no-cache branch), so nothing else should be competing
   // with it, and until it comes back there is no way to know whether there
@@ -119,6 +145,23 @@ export async function fetchAlbumPages(
       if (page.length < pageSize) return all
     }
     offset += ALBUM_PAGE_CONCURRENCY * pageSize
+  }
+}
+
+/** fetchAlbumPages() at the background pace: one page at a time, each
+ * waiting its turn in the lane. */
+async function fetchAlbumPagesInBackground(
+  client: SubsonicClient,
+  pageSize: number,
+  folders: string[],
+): Promise<Album[]> {
+  const all: Album[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await inBackgroundLane(() =>
+      client.getAlbumList2('alphabeticalByName', pageSize, offset, folders),
+    )
+    all.push(...page)
+    if (page.length < pageSize) return all
   }
 }
 
@@ -150,10 +193,11 @@ export async function withRetry<T>(
 export async function fetchMembership(
   client: SubsonicClient,
   folder: string,
+  pace: Pace = 'now',
 ): Promise<FolderMembership> {
   const [albums, artists] = await Promise.all([
-    fetchAlbumPages(client, albumPageSize(serverOf(folder)), undefined, [folder]),
-    client.getArtists([folder]),
+    fetchAlbumPages(client, albumPageSize(serverOf(folder)), undefined, [folder], pace),
+    paced(pace, () => client.getArtists([folder])),
   ])
   return {
     id: folder,

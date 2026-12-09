@@ -91,7 +91,7 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
       await cachedFetch(
         this,
         'albums',
-        () => fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE),
+        () => fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, undefined, [], 'background'),
         (albums) => this.put('albums', '', albums),
       )
       return linked
@@ -384,7 +384,7 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
       this.put('songs', '', cached.items)
       this.allSongsLoaded = true
       if (isFresh('songs', cached.fetchedAt)) return
-      withRetry(() => fetchSongPages(client, PAGE_SIZE))
+      withRetry(() => fetchSongPages(client, PAGE_SIZE, undefined, 'background'))
         .then((fresh) => {
           this.put('songs', '', fresh)
           saveLibraryCacheField('songs', fresh)

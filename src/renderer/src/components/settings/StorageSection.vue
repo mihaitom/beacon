@@ -24,6 +24,7 @@ import { useLibraryStore } from '@/stores/library'
 import { clearLyricsCache } from '@/stores/lyrics'
 import { clearCoverArtCache } from '@/services/connect/coverArtBatch'
 import { clearRadioFaviconCache } from '@/services/connect/radioFaviconBatch'
+import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
 
 /**
  * Throwing away what Beacon keeps locally: the library, lyrics, artwork
@@ -54,6 +55,7 @@ export default {
           this.libraryStore.invalidateCache(),
           clearLyricsCache(),
           clearCoverArtCache(),
+          usePlaylistSummariesStore().clear(),
         ])
         clearRadioFaviconCache()
       } finally {

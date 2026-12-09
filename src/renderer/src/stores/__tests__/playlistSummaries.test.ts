@@ -5,6 +5,20 @@ import { useLibraryStore } from '../library'
 import { makeSong } from './fixtures'
 import type { Playlist, Song } from '@/types/library'
 import type { SubsonicClient } from '@/services/subsonic/client'
+import { summaryKey } from '@/services/library/playlistSummary'
+
+// IndexedDB stands in as a map: jsdom has none.
+const stored = vi.hoisted(() => new Map<string, { version: string; summary: unknown }>())
+vi.mock('@/services/library/playlistSummaryStore', () => ({
+  readPlaylistSummary: vi.fn(async (id: string, version: string) => {
+    const record = stored.get(id)
+    return record?.version === version ? record.summary : null
+  }),
+  writePlaylistSummary: vi.fn((id: string, version: string, summary: unknown) => {
+    stored.set(id, { version, summary })
+  }),
+  clearPlaylistSummaries: vi.fn(async () => stored.clear()),
+}))
 
 function makePlaylist(id: string, overrides: Partial<Playlist> = {}): Playlist {
   return {
@@ -43,6 +57,7 @@ function serve(songsById: Record<string, Song[]>) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  stored.clear()
   getPlaylist = vi.fn()
   vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
     getPlaylist,
@@ -157,5 +172,47 @@ describe('playlist summaries', () => {
 
     expect(store.summaryFor(playlist)).toBeNull()
     expect(store.isSettled(edited)).toBe(false)
+  })
+})
+
+describe('stored playlist summaries', () => {
+  it('shows a summary kept from an earlier run without asking the server', async () => {
+    serve({ p1: [makeSong('1', { coverArtId: 'a' })] })
+    const playlist = makePlaylist('p1')
+    await usePlaylistSummariesStore().ensure(playlist)
+
+    setActivePinia(createPinia())
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      getPlaylist,
+    } as unknown as SubsonicClient)
+    const store = usePlaylistSummariesStore()
+    await store.ensure(playlist)
+
+    expect(getPlaylist).toHaveBeenCalledTimes(1)
+    expect(store.summaryFor(playlist)?.covers).toEqual(['a'])
+  })
+
+  it('asks again for a playlist edited since it was kept', async () => {
+    serve({ p1: [makeSong('1', { coverArtId: 'new' })] })
+    const edited = makePlaylist('p1', { changed: '2026-02-01T00:00:00Z' })
+    stored.set('p1', { version: summaryKey(makePlaylist('p1')), summary: { covers: ['old'] } })
+    const store = usePlaylistSummariesStore()
+
+    await store.ensure(edited)
+
+    expect(getPlaylist).toHaveBeenCalledTimes(1)
+    expect(store.summaryFor(edited)?.covers).toEqual(['new'])
+  })
+
+  it('asks the server again after the caches were cleared', async () => {
+    serve({ p1: [makeSong('1')] })
+    const playlist = makePlaylist('p1')
+    const store = usePlaylistSummariesStore()
+    await store.ensure(playlist)
+
+    await store.clear()
+    await store.ensure(playlist)
+
+    expect(getPlaylist).toHaveBeenCalledTimes(2)
   })
 })

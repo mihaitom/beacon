@@ -21,6 +21,7 @@ import {
   fetchSongPages,
   songPageSize,
   withRetry,
+  type Pace,
 } from '@/services/library/catalogFetch'
 import { overlapOf, type Overlap } from '@/services/library/duplicates'
 import { serverOf } from '@/services/serverIds'
@@ -42,6 +43,7 @@ export interface LinkedActions {
   fetchFromLinked(
     field: LibraryCacheField,
     server: string,
+    pace?: Pace,
   ): Promise<LibraryCacheTypes[LibraryCacheField][]>
   followLinkedServers(): void
   reloadServer(server: string): Promise<void>
@@ -83,7 +85,9 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
     const done = cached
       .then(async (record) => {
         if (!record || force || !isFresh(field, record.fetchedAt, server)) {
-          const items = await withRetry(() => this.fetchFromLinked(field, server))
+          // What is on screen from the cache has no hurry.
+          const pace = record && !force ? 'background' : 'now'
+          const items = await withRetry(() => this.fetchFromLinked(field, server, pace))
           if (!current()) return
           // A server that lists nothing where it had a library has lost
           // its disk far more often than its music.
@@ -126,14 +130,17 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
   async fetchFromLinked(
     field: LibraryCacheField,
     server: string,
+    pace: Pace = 'now',
   ): Promise<LibraryCacheTypes[LibraryCacheField][]> {
     const client = this.client(server)
-    if (field === 'songs') return fetchSongPages(client, songPageSize(server))
-    if (field === 'albums') return fetchAlbumPages(client, albumPageSize(server))
+    if (field === 'songs') return fetchSongPages(client, songPageSize(server), undefined, pace)
+    if (field === 'albums') {
+      return fetchAlbumPages(client, albumPageSize(server), undefined, [], pace)
+    }
     if (field === 'artists') return client.getArtists()
     if (field === 'playlists') return client.getPlaylists()
     const folders = useLibraryFoldersStore().linked[server] ?? []
-    return Promise.all(folders.map((folder) => fetchMembership(client, folder.id)))
+    return Promise.all(folders.map((folder) => fetchMembership(client, folder.id, pace)))
   },
 
   /** The list of linked servers has been read or changed: what is no
