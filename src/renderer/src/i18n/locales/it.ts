@@ -1263,7 +1263,12 @@ export default {
     tabSystem: 'Sistema',
     logLevel: 'Livello di log',
     reportHint:
-      'Per segnalare un problema: la versione e quali tipi di server multimediali usi. Nessun indirizzo e nessun nome.',
+      'Per una segnalazione di bug: spunta cosa vuoi condividere, poi copialo. Niente indirizzi né nomi, qualunque cosa spunti.',
+    reportServers: 'Server e versioni',
+    reportDevice: 'Questo dispositivo e browser',
+    reportSpeakers: 'Altoparlanti',
+    reportPlayback: 'Impostazioni di riproduzione',
+    reportSetup: 'Installazione',
     reportCopy: 'Copia',
     logLevelHint:
       'Quanto dettaglio scrive il backend Connect nel proprio log: influisce anche su ciò che compare nei log di Docker/container. Ha effetto immediato, nessun riavvio necessario.',

@@ -25,10 +25,10 @@ With the log level at Debug, Now Playing shows a small panel while casting: what
 
 ## What should a report contain?
 
-- The summary under Settings > System > Diagnostics, which has a copy button: Beacon's version, and the type and state of your media servers, without addresses or names.
+- The summary under Settings > System > Diagnostics, which has a copy button. You tick what goes in: your media servers with their versions, this device and browser, the speaker models Beacon found, your playback settings, and how Beacon is installed. Beacon's version is always there. Whatever you tick, it holds no addresses and no names - not of servers, accounts or speakers.
 - What you did, what you expected and what happened instead, with the time it happened.
 - The log around that time, at Debug or Trace.
-- For a casting problem: the kind and model of speaker, and the panel's reading from the moment it went wrong.
+- For a casting problem: the panel's reading from the moment it went wrong.
 - For a network problem: whether Beacon and the speaker are in the same network, and whether the server has more than one network connection. [Networking](../guides/networking.md#when-a-speaker-stops-or-starts-over) has a checklist worth going through first.
 
 Logs can be shared as they are: the media server login, tokens and API keys in addresses are masked.

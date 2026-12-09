@@ -1271,7 +1271,12 @@ export default {
     tabSystem: 'Système',
     logLevel: 'Niveau de journalisation',
     reportHint:
-      'Pour signaler un bug : la version et les types de serveurs multimédias que vous utilisez. Ni adresses ni noms.',
+      'Pour un rapport de bug : coche ce que tu veux partager, puis copie-le. Aucune adresse ni aucun nom, quoi que tu coches.',
+    reportServers: 'Serveurs et versions',
+    reportDevice: 'Cet appareil et navigateur',
+    reportSpeakers: 'Enceintes',
+    reportPlayback: 'Réglages de lecture',
+    reportSetup: 'Installation',
     reportCopy: 'Copier',
     logLevelHint:
       'Le niveau de détail que le backend Connect écrit dans son propre journal - affecte aussi ce qui apparaît dans les journaux Docker/du conteneur. Prend effet immédiatement, aucun redémarrage nécessaire.',

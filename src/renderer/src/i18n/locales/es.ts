@@ -1269,7 +1269,12 @@ export default {
     tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
     reportHint:
-      'Para informar de un error: la versión y qué tipo de servidores multimedia usas. Sin direcciones ni nombres.',
+      'Para un informe de errores: marca lo que quieras compartir y cópialo. Sin direcciones ni nombres, marques lo que marques.',
+    reportServers: 'Servidores y versiones',
+    reportDevice: 'Este dispositivo y navegador',
+    reportSpeakers: 'Altavoces',
+    reportPlayback: 'Ajustes de reproducción',
+    reportSetup: 'Instalación',
     reportCopy: 'Copiar',
     logLevelHint:
       'Cuánto detalle escribe el backend de Connect en su propio registro - también afecta lo que aparece en los registros de Docker/contenedor. Se aplica de inmediato, sin necesidad de reiniciar.',

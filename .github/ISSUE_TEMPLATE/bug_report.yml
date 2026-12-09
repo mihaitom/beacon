@@ -7,14 +7,20 @@ body:
       value: |
         Thanks for taking the time! The questions below are the ones that usually come up first, so answering them up front saves a round of back and forth. [Reporting a problem](https://github.com/mihaitom/beacon/blob/main/docs/help/faq/reporting.md) explains the log level and the cast panel.
 
+  - type: textarea
+    id: summary
+    attributes:
+      label: Setup summary
+      description: |
+        From Settings > System > Diagnostics: tick what you want to share and press Copy. It holds no addresses and no names. With it pasted here, the questions about versions, devices and servers below can be skipped.
+      render: text
+
   - type: input
     id: version
     attributes:
       label: Beacon version
-      description: Shown in Settings > About Beacon.
+      description: Shown in Settings > About Beacon. Not needed if the summary above is pasted.
       placeholder: e.g. 1.11.0
-    validations:
-      required: true
 
   - type: dropdown
     id: install
@@ -25,8 +31,6 @@ body:
         - Desktop app (macOS)
         - Desktop app (Linux)
         - Docker / web
-    validations:
-      required: true
 
   - type: input
     id: client
@@ -46,16 +50,12 @@ body:
         - Jellyfin
         - Plex
         - Other Subsonic-compatible server
-    validations:
-      required: true
 
   - type: input
     id: media-server-version
     attributes:
       label: Media server version
       placeholder: e.g. Jellyfin 10.10.7
-    validations:
-      required: true
 
   - type: dropdown
     id: playback

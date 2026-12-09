@@ -1249,7 +1249,12 @@ export default {
     tabSystem: 'System',
     logLevel: 'Log level',
     reportHint:
-      'For a bug report: the version, and what kind of media servers you use. No addresses and no names.',
+      'For a bug report: tick what you want to share, then copy it. No addresses and no names, whatever you tick.',
+    reportServers: 'Servers and versions',
+    reportDevice: 'This device and browser',
+    reportSpeakers: 'Speakers',
+    reportPlayback: 'Playback settings',
+    reportSetup: 'Installation',
     reportCopy: 'Copy',
     logLevelHint:
       'How much detail the Connect backend writes to its own log - also affects what shows up in Docker/container logs. Takes effect immediately, no restart needed.',

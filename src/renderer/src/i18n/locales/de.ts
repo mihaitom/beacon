@@ -1265,7 +1265,12 @@ export default {
     tabSystem: 'System',
     logLevel: 'Log-Level',
     reportHint:
-      'Für einen Fehlerbericht: die Version und welche Arten von Medienservern du nutzt. Keine Adressen, keine Namen.',
+      'Für einen Fehlerbericht: Hake an, was du teilen willst, und kopiere es dann. Keine Adressen und keine Namen, egal was du anhakst.',
+    reportServers: 'Server und Versionen',
+    reportDevice: 'Dieses Gerät und Browser',
+    reportSpeakers: 'Lautsprecher',
+    reportPlayback: 'Wiedergabe-Einstellungen',
+    reportSetup: 'Installation',
     reportCopy: 'Kopieren',
     logLevelHint:
       'Wie detailliert das Connect-Backend protokolliert - wirkt sich auch auf die Docker-/Container-Logs aus. Tritt sofort in Kraft, kein Neustart nötig.',

@@ -59,6 +59,7 @@ from routes.device_link import keys_router as device_keys_router
 from routes.device_link import router as device_link_router
 from routes.device_link import v1_router as device_link_v1_router
 from routes.devices import router as devices_router
+from routes.diagnostics import router as diagnostics_router
 from routes.discovery import discover_all
 from routes.discovery import router as discovery_router
 from routes.external_source import close as close_external_source_client
@@ -535,6 +536,7 @@ app.include_router(discovery_router)
 app.include_router(volume_router)
 app.include_router(join_router)
 app.include_router(log_level_router)
+app.include_router(diagnostics_router)
 app.include_router(lights_router)
 app.include_router(linked_servers_router)
 app.include_router(account_settings_router)
