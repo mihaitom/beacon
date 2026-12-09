@@ -208,7 +208,7 @@ export async function seek(position: number): Promise<void> {
 }
 
 /** Previews songs on the speakers being cast to, from songs[index] on -
- * see connect/routes/mix_cast.py's start_preview(). Also how a preview
+ * see connect/core/mix_cast.py's start_preview(). Also how a preview
  * moves to another of its excerpts. */
 export async function startPreview(songs: LocalMixSong[], index: number): Promise<void> {
   const response = await fetchConnect<{ error?: string }>('/preview', {

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-from core import local_mixes, queue_advance, server_away
+from core import local_mixes, mix_cast, queue_advance, server_away
 from core.local_mixes import SongEntry
 from core.session import SessionState
 from core.streamer import SourceUnavailableError
@@ -14,7 +14,7 @@ from media import linked_bridge
 from media.base import Track
 from media.login_errors import REASON_REJECTED, REASON_UNREACHABLE, LoginFailed
 from media.subsonic import SubsonicClient
-from routes import mix_cast, playback, stream
+from routes import playback, stream
 from routes.local_mix import MixSong, _first_there
 
 OFF = "srv:aaaa:"

@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 
-from core import app_library, linked_servers, media_login, now_playing
+from core import app_library, linked_servers, media_login, now_playing, queue_jump
 from core.cast_permissions import may_cast
 from core.claims import claims
 from core.device_keys import LIBRARY, KeyOwner
@@ -25,7 +25,7 @@ from core.session import SessionState, compute_position, holder_name, registry
 from core.state import ctx, list_target_pairs
 from delivery import credentials
 from media import resolve_account
-from routes import playback, stream
+from routes import playback
 from routes.coverart import cover_image
 from routes.devices import stop_device
 from routes.discovery import discover_all
@@ -225,7 +225,7 @@ async def _edit_queue(session: SessionState, **changes) -> None:
         repeat_mode=changes.get("repeat_mode", st.repeat_mode),
         autoplay_enabled=changes.get("autoplay_enabled", st.autoplay_enabled),
         autoplay_batch_size=st.autoplay_batch_size,
-        # Ahead of anything a window sent before: see stream.jump_to().
+        # Ahead of anything a window sent before: see queue_jump.jump_to().
         seq=max(session.play_seq + 1, int(time.time() * 1000)),
     )
     await playback.update_queue(request, session)
@@ -273,16 +273,16 @@ async def command(owner: KeyOwner, cmd, library=None) -> None:
         position = needs(cmd, "position")
         _failed(await playback.seek_playback(playback.SeekRequest(position=position), session))
     elif kind == "next":
-        if not await stream.advance_now(session):
+        if not await queue_jump.advance_now(session):
             raise HTTPException(status_code=409, detail="nothing_next")
     elif kind == "previous":
         back = st.queue_index - 1
         if compute_position(session) > _RESTART_THRESHOLD_SECONDS or back < 0:
             _failed(await playback.seek_playback(playback.SeekRequest(position=0), session))
-        elif not await stream.jump_to(session, back, "App previous"):
+        elif not await queue_jump.jump_to(session, back, "App previous"):
             raise HTTPException(status_code=409, detail="nothing_before")
     elif kind == "queue_jump":
-        if not await stream.jump_to(session, needs(cmd, "index"), "App queue jump"):
+        if not await queue_jump.jump_to(session, needs(cmd, "index"), "App queue jump"):
             raise HTTPException(status_code=409, detail="no_such_entry")
     elif kind == "volume":
         level = round(needs(cmd, "volume") * 100)

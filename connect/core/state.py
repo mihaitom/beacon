@@ -247,7 +247,7 @@ class AppState:
         # original_queue to revert to when toggling it off locally. Shuffle
         # stays renderer-side (stores/playback.ts's toggleShuffle()); repeat
         # is read by core/queue_advance.py's advance_or_end() and
-        # routes/mix_cast.py's next_item(), so a queue keeps repeating with
+        # core/mix_cast.py's next_item(), so a queue keeps repeating with
         # no window open. Not reset by /stop/-url:
         # switching to radio or stopping doesn't mean "forget the shuffle/
         # repeat preference for next time there's a queue again."
@@ -266,14 +266,14 @@ class AppState:
         self.autoplay_enabled: bool = False
         self.autoplay_batch_size: int = 10
         # The running mix while transitions are on (core/mix_engine.py,
-        # routes/mix_cast.py): one stream through song after song, instead
+        # core/mix_cast.py): one stream through song after song, instead
         # of one file per song. None whenever songs go out one at a time,
         # which is every path that existed before transitions.
         self.mix: MixEngine | None = None
         # A preview of an album or playlist playing over the queue
         # (core/preview.py's CastPreview), or None. Always with a mix.
         self.preview: Any = None
-        # The transitions setting the last /play brought (routes/mix_cast.py's
+        # The transitions setting the last /play brought (core/mix_cast.py's
         # TransitionSettings), for the runs a seek or a skip starts later.
         self.transitions: Any = None
         # What the frontend knows about upcoming songs and connect does not

@@ -2364,7 +2364,7 @@ def test_resync_position_once_follows_a_late_reconnect_in_a_long_mix(
     just reconnected deep into the stream (its position starts over at 0).
     The clock has to stay on the reconnect, not fall back to the probe -
     a clock off by that much holds back every song change follow() makes
-    (routes/mix_cast.py), while the speaker plays the next song."""
+    (core/mix_cast.py), while the speaker plays the next song."""
     st = default_session.state
     st.is_streaming = True
     st.mix = object()

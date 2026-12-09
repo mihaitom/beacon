@@ -27,7 +27,7 @@ _client = httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
 
 
 # A failed request raises in both functions below rather than answering
-# None: routes/lyrics.py remembers "nothing found" (for a day, 30 days for a
+# None: lyrics/lookup.py remembers "nothing found" (for a day, 30 days for a
 # search), and lrclib answering 503 for a moment (seen 2026-10-11) must not
 # turn into a song without lyrics.
 
@@ -91,7 +91,7 @@ async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | N
             # is exactly what a tap on this candidate would otherwise fetch
             # by id. Handed to the route under a leading underscore so it can
             # seed the by-remote-id cache with it; stripped before the answer
-            # reaches the app. See routes/lyrics.py's _seed_sheets().
+            # reaches the app. See lookup.py's _seed_sheets().
             "_lyrics": song.get("syncedLyrics") or song.get("plainLyrics") or None,
         }
         for song in songs

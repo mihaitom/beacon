@@ -47,6 +47,7 @@ from core.party import RateLimiter
 from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
 from core.session import SessionState, require_authenticated_session, session_account
 from core.trusted_proxies import client_ip
+from lyrics.lookup import auto_for_party
 from lyrics.shared import CONNECT_VERSION
 from media.base import UnknownServer
 from media.linked_bridge import LinkedServerFailed
@@ -54,7 +55,6 @@ from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login
 from routes import device_link_schema as schema
 from routes import player_desktop, player_server
 from routes.coverart import cover_image
-from routes.lyrics import auto_for_party
 from routes.lyrics_offsets import OffsetsPatch
 from routes.milkdrop_presets import PRESET_ID_PATTERN, PresetRow
 from routes.now_playing import NowPlayingReport, accept

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-import routes.lyrics as lyrics_routes
+import lyrics.lookup as lyrics_lookup
 from core.mix_engine import MixItem
 from lyrics import (
     ACTIVE_SOURCES,
@@ -16,8 +16,8 @@ from lyrics import (
     has_sung_lines,
     order_search_results,
 )
+from lyrics.lookup import GET_FETCHERS, SEARCH_FETCHERS, parse_sources, reset_cache
 from lyrics.shared import parse_lyrics
-from routes.lyrics import GET_FETCHERS, SEARCH_FETCHERS, _parse_sources, _reset_cache
 
 
 @pytest.fixture(autouse=True)
@@ -25,9 +25,9 @@ def _empty_cache():
     """The endpoints' cache is module-level and outlives one request, so
     without this a test asking what an earlier one already asked is
     answered by that test's fixtures instead of by its own."""
-    _reset_cache()
+    reset_cache()
     yield
-    _reset_cache()
+    reset_cache()
 
 
 # ── order_search_results ───────────────────────────────────────────────────
@@ -286,33 +286,33 @@ def test_parse_lyrics_leaves_credits_out():
 
 
 def test_parse_sources_defaults_to_all():
-    assert _parse_sources(None) == list(ACTIVE_SOURCES)
-    assert _parse_sources("") == list(ACTIVE_SOURCES)
+    assert parse_sources(None) == list(ACTIVE_SOURCES)
+    assert parse_sources("") == list(ACTIVE_SOURCES)
 
 
 def test_parse_sources_filters_unknown():
-    assert _parse_sources("lrclib.net,unknown,NetEase") == [
+    assert parse_sources("lrclib.net,unknown,NetEase") == [
         LyricSource.LRCLIB,
         LyricSource.NETEASE,
     ]
 
 
 def test_parse_sources_falls_back_to_all_when_nothing_recognized():
-    assert _parse_sources("unknown") == list(ACTIVE_SOURCES)
+    assert parse_sources("unknown") == list(ACTIVE_SOURCES)
 
 
 def test_simpmusic_is_never_asked():
     # Its API only answers its own app (403 for everyone else, 2026-10-11).
     # An app that still has it in its stored selection must not reach it.
-    assert LyricSource.SIMPMUSIC not in _parse_sources(None)
-    assert _parse_sources("lrclib.net,SimpMusic") == [LyricSource.LRCLIB]
+    assert LyricSource.SIMPMUSIC not in parse_sources(None)
+    assert parse_sources("lrclib.net,SimpMusic") == [LyricSource.LRCLIB]
 
 
 async def test_party_fallback_does_not_ask_a_disabled_source():
     simpmusic = AsyncMock(return_value=None)
     others = {source: AsyncMock(return_value=None) for source in ACTIVE_SOURCES}
     with patch.dict(SEARCH_FETCHERS, {**others, LyricSource.SIMPMUSIC: simpmusic}):
-        await lyrics_routes.auto_for_party({"title": "Song", "artist": "Artist"})
+        await lyrics_lookup.auto_for_party({"title": "Song", "artist": "Artist"})
 
     simpmusic.assert_not_awaited()
     assert all(fetch.await_count == 1 for fetch in others.values())
@@ -549,9 +549,9 @@ def test_a_prefilled_sheet_is_forgotten_with_the_track(client):
 
         # Wind the entry past its expiry, the way the clock would after the
         # track has run its length.
-        for key, (_expires, value) in list(lyrics_routes._cache.items()):
+        for key, (_expires, value) in list(lyrics_lookup._cache.items()):
             if key[0] == "by-remote-id":
-                lyrics_routes._cache[key] = (time.monotonic() - 1, value)
+                lyrics_lookup._cache[key] = (time.monotonic() - 1, value)
 
         after = client.get("/lyrics/by-remote-id", params={"source": "lrclib.net", "id": "1"})
 
@@ -1123,7 +1123,7 @@ def test_by_remote_id_is_cached_but_a_failed_fetch_is_not(client):
 
 
 def test_the_cache_gives_up_its_least_recently_used_entry(client, monkeypatch):
-    monkeypatch.setattr(lyrics_routes, "_CACHE_MAX_BYTES", 200)
+    monkeypatch.setattr(lyrics_lookup, "_CACHE_MAX_BYTES", 200)
     fetch = AsyncMock(return_value="x" * 100)
 
     with patch.dict(GET_FETCHERS, {LyricSource.LRCLIB: fetch}):
@@ -1143,15 +1143,15 @@ def test_a_cache_of_nothing_but_misses_is_still_bounded(client, monkeypatch):
     # a key carrying the whole song's metadata, so an entry has to be
     # charged for both - otherwise a library full of songs nothing has
     # grows the cache without limit whatever the budget says.
-    monkeypatch.setattr(lyrics_routes, "_CACHE_MAX_BYTES", 400)
+    monkeypatch.setattr(lyrics_lookup, "_CACHE_MAX_BYTES", 400)
     search = AsyncMock(return_value=[])
 
     with patch.dict(SEARCH_FETCHERS, {LyricSource.LRCLIB: search}):
         for i in range(20):
             client.get("/lyrics/auto", params={"name": f"Song {i}", "sources": "lrclib.net"})
 
-    assert lyrics_routes._cache_bytes <= 400
-    assert len(lyrics_routes._cache) < 20
+    assert lyrics_lookup._cache_bytes <= 400
+    assert len(lyrics_lookup._cache) < 20
 
 
 def test_an_answer_is_forgotten_once_its_time_is_up(client):
@@ -1165,8 +1165,8 @@ def test_an_answer_is_forgotten_once_its_time_is_up(client):
         client.get("/lyrics/auto", params=params)
         assert search.await_count == 1
 
-        for key, (_expires, value) in list(lyrics_routes._cache.items()):
-            lyrics_routes._cache[key] = (time.monotonic() - 1, value)
+        for key, (_expires, value) in list(lyrics_lookup._cache.items()):
+            lyrics_lookup._cache[key] = (time.monotonic() - 1, value)
 
         client.get("/lyrics/auto", params=params)
 
@@ -1176,7 +1176,7 @@ def test_an_answer_is_forgotten_once_its_time_is_up(client):
 def test_a_found_answer_outlives_a_miss(client):
     # Lyrics that exist do not stop existing; a song nothing has today may
     # well be added tomorrow.
-    assert lyrics_routes._CACHE_TTL > lyrics_routes._NEGATIVE_CACHE_TTL
+    assert lyrics_lookup._CACHE_TTL > lyrics_lookup._NEGATIVE_CACHE_TTL
 
 
 # ── Where a song's singing starts (DJ mixes) ──────────────────────────────
@@ -1207,13 +1207,13 @@ async def test_first_sung_line_is_where_the_first_synced_words_are(lyrics, start
     others = {source: AsyncMock(return_value=None) for source in ACTIVE_SOURCES}
     with patch.dict(SEARCH_FETCHERS, {**others, LyricSource.LRCLIB: _found(lyrics)}):
         item = MixItem("s", 0, duration=200.0, artist="Artist", title="Song")
-        assert await lyrics_routes.first_sung_line(item) == starts
+        assert await lyrics_lookup.first_sung_line(item) == starts
 
 
 async def test_first_sung_line_asks_nobody_without_artist_and_title():
     fetch = AsyncMock(return_value=None)
     with patch.dict(SEARCH_FETCHERS, {source: fetch for source in ACTIVE_SOURCES}):
-        assert await lyrics_routes.first_sung_line(MixItem("s", 0, title="Song")) is None
+        assert await lyrics_lookup.first_sung_line(MixItem("s", 0, title="Song")) is None
     fetch.assert_not_awaited()
 
 
@@ -1232,15 +1232,15 @@ async def test_first_sung_line_asks_nobody_without_artist_and_title():
     ],
 )
 async def test_the_party_fallback_hands_out_lines_or_nothing(found, expected):
-    with patch.object(lyrics_routes, "_lookup", AsyncMock(return_value=found)):
-        got = await lyrics_routes.auto_for_party({"title": "Song", "artist": "Artist"})
+    with patch.object(lyrics_lookup, "_lookup", AsyncMock(return_value=found)):
+        got = await lyrics_lookup.auto_for_party({"title": "Song", "artist": "Artist"})
     assert got == expected
 
 
 async def test_a_lookup_that_breaks_is_unavailable_and_asked_again_next_time():
     produce = AsyncMock(side_effect=[RuntimeError("parser crashed"), ({"lyrics": "x"}, True)])
     key = ("auto", "song-that-breaks")
-    first = await lyrics_routes._lookup(key, produce)
-    assert first is lyrics_routes._UNAVAILABLE
-    assert await lyrics_routes._lookup(key, produce) == {"lyrics": "x"}
+    first = await lyrics_lookup._lookup(key, produce)
+    assert first is lyrics_lookup.UNAVAILABLE
+    assert await lyrics_lookup._lookup(key, produce) == {"lyrics": "x"}
     assert produce.await_count == 2

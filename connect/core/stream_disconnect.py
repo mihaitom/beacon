@@ -4,6 +4,7 @@ from one that is only reconnecting.
 routes/stream.py calls capture_disconnect_snapshot() when a GET /stream
 connection is cancelled and hands it to mark_disconnected_if_not_reconnected(),
 which marks the session interrupted only if nothing reconnects in time.
+resume_after_interruption() is the way back, when someone asks for it.
 """
 
 import asyncio
@@ -11,8 +12,15 @@ import logging
 import time
 from dataclasses import dataclass
 
+from . import mix_cast
+from .cast_position import start_position_sync
 from .loop_health import peak_lag
-from .session import SessionState, mark_interrupted
+from .session import (
+    SessionState,
+    build_status_dict,
+    current_reconnect_args,
+    mark_interrupted,
+)
 from .state import StreamConnection
 
 # routes/stream.py's logger: the drop belongs to that connection's story.
@@ -191,3 +199,66 @@ async def mark_disconnected_if_not_reconnected(
         # delivery/airplay.py reaches the same conclusion by an entirely
         # different route and must not reimplement it.
         await mark_interrupted(session)
+
+
+async def resume_after_interruption(session: SessionState) -> bool:
+    """Re-dispatch the current track to the same target, from where the
+    clock got to.
+
+    The device stopped without anything asking it to, and beacon's only
+    reaction so far was to mark the session not-streaming and go quiet - the
+    music simply ended and stayed ended. Whatever makes these speakers stop
+    has resisted a full day of investigation (see
+    docs/investigations/casting/mid-track-drop/symptom-and-ruled-out-theories.md; the cause
+    is outside this codebase), so the useful thing left to do is to stop
+    letting it end the session.
+
+    Called only when someone asks for it - the toast the interrupted
+    broadcast raises in the frontend. Returns True if a fresh stream was
+    dispatched.
+
+    Resumes from the position the clock was frozen at when the drop was
+    declared (mark_disconnected_if_not_reconnected() pauses it there, the
+    same way /pause does) rather than wherever elapsed() has drifted to by
+    now - elapsed() has no notion of is_streaming and keeps advancing with
+    real time regardless, so reading it fresh here would seek an interruption
+    resumed minutes later past the track's own end, same class of bug
+    seek_to()'s and resume()'s own comments describe for a fresh stream's
+    start_position. clock.resume() is the same path a real /resume takes:
+    it un-pauses, bumps play_generation (which is what retires the resync
+    task belonging to the connection that just died), and re-zeroes
+    track_start_position - all three needed for the reconnect below to
+    calibrate correctly, not just the position number itself.
+    """
+    st = session.state
+    if not st.active_delivery or st.current_track is None:
+        return False
+
+    if st.mix is not None:
+        at = mix_cast.heard_item(session, st.clock.resume_offset)
+        if at is None:
+            return False
+        logger.info(f"[stream] Resuming the mix after an interruption from {at[1]:.1f}s")
+        return await mix_cast.restart(session, *at) is None
+
+    if st.clock.is_paused:
+        st.clock.resume()
+    else:
+        # Defensive fallback - shouldn't be reachable since the only path
+        # that sets interrupted=True (above) always pauses the clock first,
+        # but a duration clamp here costs nothing and keeps this function
+        # safe to call against whatever state it's actually handed.
+        position = min(st.clock.elapsed(), float(st.current_track.duration))
+        st.clock.seek_to(position)
+    position = st.clock.resume_offset
+    logger.info(f"[stream] Resuming after an interruption from {position:.1f}s")
+    try:
+        await st.active_delivery.play(*current_reconnect_args(session))
+    except Exception:
+        logger.exception("[stream] Resume-after-interruption failed")
+        return False
+
+    start_position_sync(session, st.active_delivery)
+    st.is_streaming = True
+    await session.event_bus.broadcast(build_status_dict(session))
+    return True

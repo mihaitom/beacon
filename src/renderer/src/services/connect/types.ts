@@ -451,7 +451,7 @@ export interface ConnectStatus {
   /** With transitions on: how the songs heard now blend into the next - see
    * stores/playback.ts's upcomingTransition. */
   transitions: MixTransition[]
-  /** A preview over the queue (connect/routes/mix_cast.py), which the
+  /** A preview over the queue (connect/core/mix_cast.py), which the
    * queue fields above do not show: the songs it plays, which of them now,
    * and where the queue's song goes back to. */
   preview: { song_ids: string[]; index: number; resume_at: number } | null

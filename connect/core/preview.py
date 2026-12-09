@@ -88,7 +88,7 @@ class PreviewSongs:
     # core/waveform.py's, looked up when used.
     waveform_fn: WaveformFn | None = None
     # How an entry becomes the whole song as a mix item - a cast needs the
-    # media server's Track as its payload (routes/mix_cast.py).
+    # media server's Track as its payload (core/mix_cast.py).
     item_fn: Callable[[SongEntry], Awaitable[MixItem]] | None = None
 
     async def item(self, index: int) -> MixItem | None:
@@ -125,7 +125,7 @@ def external_item(entry: SongEntry) -> MixItem:
 
 @dataclass
 class CastPreview:
-    """A preview playing on the session's speakers (routes/mix_cast.py), and
+    """A preview playing on the session's speakers (core/mix_cast.py), and
     what it interrupted: where the session goes back to, paused, when it
     ends. Track and OutputFormat are typed loosely to keep core/state.py
     free of this module."""

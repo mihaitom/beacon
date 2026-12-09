@@ -37,6 +37,7 @@ from pydantic import BaseModel
 from core import hls, local_mixes, preview, server_away
 from core.auth import require_token
 from core.local_mixes import SongEntry
+from core.mix_cast import TransitionSettings, mix_audio, planner_settings, source_url_fn
 from core.session import SessionState, require_authenticated_session
 from core.streamer import (
     OutputFormat,
@@ -45,11 +46,10 @@ from core.streamer import (
     lossy_codec_args,
     lossy_encode_args,
 )
+from lyrics.lookup import first_sung_line
 from media import server_ids
 
 from .local_stream import ALLOWED_BITRATES, LOSSLESS_FORMAT, refuse_byte_resume
-from .lyrics import first_sung_line
-from .mix_cast import TransitionSettings, mix_audio, planner_settings, source_url_fn
 
 logger = logging.getLogger("connect.mix")
 router = APIRouter(dependencies=[Depends(require_token)])

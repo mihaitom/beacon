@@ -25,7 +25,7 @@ TIMEOUT = 15.0
 
 # The search answers 24 hits a page, most of them covers and karaoke takes
 # of the same song. The picker fetches the sheet of every candidate it
-# lists (routes/lyrics.py's _fetch_missing_sheets), so this bounds that.
+# lists (lookup.py's _fetch_missing_sheets), so this bounds that.
 MAX_SEARCH_RESULTS = 10
 
 # Shared client so repeated requests reuse the same TCP/TLS connection.
@@ -55,7 +55,7 @@ def _length_seconds(value: str | None) -> float | None:
 
 async def get_lyrics_by_song_id(song_id: str) -> str | None:
     """None means lrc.red has no sheet under this ISRC. A failed request
-    raises, so it is not mistaken for that (see routes/lyrics.py)."""
+    raises, so it is not mistaken for that (see lookup.py)."""
     try:
         r = await _client.get(f"{BASE_URL}/s/{quote(song_id, safe='')}.lrc")
         if r.status_code == 404:

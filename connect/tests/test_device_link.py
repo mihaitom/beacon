@@ -35,6 +35,7 @@ from core import (
     now_playing,
     play_history,
     play_history_import,
+    queue_jump,
     server_link,
 )
 from core import session as session_module
@@ -47,7 +48,7 @@ from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
 from media.login_errors import SubsonicError
-from routes import device_link, playback, player_desktop, player_server, stream
+from routes import device_link, playback, player_desktop, player_server
 
 # Before the autouse fixture in conftest.py stands in for it.
 real_run = server_link.run
@@ -3113,7 +3114,7 @@ def handlers(monkeypatch):
     monkeypatch.setattr(playback, "update_queue", calls.queue)
     monkeypatch.setattr(playback, "play_tracks", calls.play)
     monkeypatch.setattr(playback, "play_url", calls.play_url)
-    monkeypatch.setattr(stream, "jump_to", calls.jump)
+    monkeypatch.setattr(queue_jump, "jump_to", calls.jump)
     monkeypatch.setattr(player_server, "set_device_volume", calls.volume)
     monkeypatch.setattr(player_server, "join_stream", calls.join)
     monkeypatch.setattr(player_server, "stop_device", calls.stop_device)

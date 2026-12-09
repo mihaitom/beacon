@@ -126,7 +126,7 @@ def _every_command() -> list[list[str]]:
         ),
         list(mix_output.encoder_cmd(list(lossy_encode_args("mp3", 192)[0]))),
         # A speaker's equalizer chain, which stream_tracks() and a mix
-        # listener's encoder (routes/mix_cast.py's mix_audio()) both put
+        # listener's encoder (core/mix_cast.py's mix_audio()) both put
         # after -af.
         [
             "-af",

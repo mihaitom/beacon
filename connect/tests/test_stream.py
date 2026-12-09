@@ -26,7 +26,11 @@ from core.session import (
     mark_interrupted,
     playback_duration,
 )
-from core.stream_disconnect import DisconnectSnapshot, mark_disconnected_if_not_reconnected
+from core.stream_disconnect import (
+    DisconnectSnapshot,
+    mark_disconnected_if_not_reconnected,
+    resume_after_interruption,
+)
 from core.streamer import (
     FALLBACK_FORMAT,
     OutputFormat,
@@ -35,7 +39,7 @@ from core.streamer import (
 from delivery import ChromecastDelivery
 from media import Track
 from media.base import ReplayGain
-from routes.stream import _resume_after_interruption, audio_stream
+from routes.stream import audio_stream
 
 
 async def _empty_stream(*args, **kwargs):
@@ -1086,7 +1090,7 @@ async def test_a_real_drop_freezes_the_clock_at_its_position(default_session, mo
     notion of is_streaming and keeps advancing with wall-clock time
     regardless, so leaving the clock running after a drop means whoever
     eventually taps "Resume" - sometimes minutes later - has
-    _resume_after_interruption() seek past the track's own end. Freezing it
+    resume_after_interruption() seek past the track's own end. Freezing it
     here the same way /pause does is what makes that resume, whenever it
     comes, pick up from where the drop actually happened instead."""
     monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
@@ -1129,12 +1133,12 @@ async def test_resume_after_interruption_resumes_from_the_frozen_position(
     default_session.state.clock.start(0.0)
     default_session.state.clock.pause(12.5)  # frozen where the drop happened
     monkeypatch.setattr(
-        "routes.stream.current_reconnect_args",
+        "core.stream_disconnect.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
     before = default_session.state.clock.play_generation
-    assert await _resume_after_interruption(default_session) is True
+    assert await resume_after_interruption(default_session) is True
 
     delivery.play.assert_awaited_once()
     assert default_session.state.clock.resume_offset == pytest.approx(12.5)
@@ -1162,11 +1166,11 @@ async def test_resume_after_interruption_clamps_an_unfrozen_clock_to_track_durat
     default_session.state.clock.start(0.0)
     default_session.state.clock.play_start_time -= 1000.0  # elapsed() now far past duration
     monkeypatch.setattr(
-        "routes.stream.current_reconnect_args",
+        "core.stream_disconnect.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
-    assert await _resume_after_interruption(default_session) is True
+    assert await resume_after_interruption(default_session) is True
 
     delivery.play.assert_awaited_once()
     assert default_session.state.clock.resume_offset == pytest.approx(300.0)
@@ -1174,7 +1178,7 @@ async def test_resume_after_interruption_clamps_an_unfrozen_clock_to_track_durat
 
 async def test_resume_after_interruption_does_nothing_without_a_target(default_session):
     default_session.state.active_delivery = None
-    assert await _resume_after_interruption(default_session) is False
+    assert await resume_after_interruption(default_session) is False
 
 
 async def test_resume_after_interruption_reports_a_failed_dispatch(default_session, monkeypatch):
@@ -1185,11 +1189,11 @@ async def test_resume_after_interruption_reports_a_failed_dispatch(default_sessi
     default_session.state.active_delivery = delivery
     default_session.state.current_track = MagicMock(duration=300)
     monkeypatch.setattr(
-        "routes.stream.current_reconnect_args",
+        "core.stream_disconnect.current_reconnect_args",
         lambda s: ("url", "t", "a", None, 300.0, "", "audio/mpeg"),
     )
 
-    assert await _resume_after_interruption(default_session) is False
+    assert await resume_after_interruption(default_session) is False
 
 
 def test_resume_interrupted_endpoint_reports_when_there_is_nothing_to_resume(client):
@@ -1213,7 +1217,7 @@ def test_resume_interrupted_endpoint_dispatches(client, default_session, monkeyp
     async def _ok(_session):
         return True
 
-    monkeypatch.setattr("routes.stream._resume_after_interruption", _ok)
+    monkeypatch.setattr("routes.stream.resume_after_interruption", _ok)
 
     assert client.post("/resume-interrupted").json() == {"resumed": True}
 
@@ -1364,7 +1368,7 @@ def test_track_end_is_not_scheduled_once_playback_has_stopped(default_session):
 
 
 async def test_a_mix_connection_leaves_the_track_end_to_the_mix(default_session):
-    """A mix moves on by itself (routes/mix_cast.py's follow()); scheduling
+    """A mix moves on by itself (core/mix_cast.py's follow()); scheduling
     a track end as well would advance the queue a second time."""
     st = _session_mid_track(default_session)
     st.mix = MagicMock()
@@ -1373,7 +1377,7 @@ async def test_a_mix_connection_leaves_the_track_end_to_the_mix(default_session)
         yield b"\x00" * 1024
 
     with (
-        patch("routes.stream.mix_cast.mix_audio", side_effect=_mix_audio),
+        patch("core.mix_cast.mix_audio", side_effect=_mix_audio),
         patch("routes.stream._schedule_track_end") as schedule,
     ):
         resp = await audio_stream(_device_request(), session_id=default_session.session_id)

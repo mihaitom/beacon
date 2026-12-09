@@ -16,10 +16,11 @@ import pytest
 from fastapi import Response
 from fastapi.testclient import TestClient
 
+import lyrics.lookup as lyrics_lookup
 import routes.coverart as coverart_module
-import routes.lyrics as lyrics_routes
 import routes.party as party_routes
 from core import fanart as fanart_module
+from core import queue_jump
 from core.party import Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
 from core.session import build_status_dict
@@ -1073,7 +1074,7 @@ async def test_connect_looks_up_the_lyrics_a_sleeping_window_never_named(
         asked.append(song["title"])
         return {"synced": True, "lines": [{"time": 1.0, "text": "Found by connect"}]}
 
-    monkeypatch.setattr(lyrics_routes, "auto_for_party", fake_auto)
+    monkeypatch.setattr(lyrics_lookup, "auto_for_party", fake_auto)
     party.rebuild()
     await asyncio.sleep(0.05)
     # The window never named b; guests still get connect's own match.
@@ -1095,7 +1096,7 @@ async def test_connect_looks_up_a_song_once(client, default_session, monkeypatch
         asked.append(song["title"])
         return {"synced": True, "lines": [{"time": 1.0, "text": "x"}]}
 
-    monkeypatch.setattr(lyrics_routes, "auto_for_party", fake_auto)
+    monkeypatch.setattr(lyrics_lookup, "auto_for_party", fake_auto)
     for _ in range(3):
         party.rebuild()
         await asyncio.sleep(0.05)
@@ -1447,7 +1448,6 @@ def test_a_skip_vote_skips_the_cast_itself(casting_party, monkeypatch):
 
 async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
     from core import queue_advance
-    from routes import stream
 
     _cast(default_session, ["a", "b"])
 
@@ -1460,16 +1460,15 @@ async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):
 
     monkeypatch.setattr(queue_advance, "resolve_track", resolve)
     monkeypatch.setattr(queue_advance, "dispatch_queued_track", dispatch)
-    assert await stream.advance_now(default_session) is True
+    assert await queue_jump.advance_now(default_session) is True
     assert default_session.state.queue_index == 1
     assert default_session.play_seq > 0
     # Nothing after b, and no autoplay to find more.
-    assert await stream.advance_now(default_session) is False
+    assert await queue_jump.advance_now(default_session) is False
 
 
 async def test_advance_now_starts_a_repeating_queue_over(default_session, monkeypatch):
     from core import queue_advance
-    from routes import stream
 
     _cast(default_session, ["a", "b"])
     default_session.state.queue_index = 1
@@ -1484,7 +1483,7 @@ async def test_advance_now_starts_a_repeating_queue_over(default_session, monkey
 
     monkeypatch.setattr(queue_advance, "resolve_track", resolve)
     monkeypatch.setattr(queue_advance, "dispatch_queued_track", dispatch)
-    assert await stream.advance_now(default_session) is True
+    assert await queue_jump.advance_now(default_session) is True
     assert default_session.state.queue_index == 0
     assert default_session.state.current_track.id == "a"
 
@@ -2356,7 +2355,7 @@ async def test_a_failing_lyrics_lookup_is_not_retried_for_the_song(
         asked.append(song["id"])
         raise RuntimeError("lrclib down")
 
-    monkeypatch.setattr(lyrics_routes, "auto_for_party", broken)
+    monkeypatch.setattr(lyrics_lookup, "auto_for_party", broken)
     party.rebuild()
     await asyncio.sleep(0.05)
     party.rebuild()

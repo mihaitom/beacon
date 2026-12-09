@@ -780,7 +780,7 @@ def compute_position(session: SessionState) -> float:
 def clock_position(session: SessionState) -> float:
     """Where to freeze the clock when playback stops: the song position,
     or for a mix its stream time - what its clock counts, and what a
-    resume maps back to a song (routes/mix_cast.py)."""
+    resume maps back to a song (core/mix_cast.py)."""
     st = session.state
     if st.mix is not None:
         return max(st.clock.elapsed(), 0.0) if st.is_streaming else st.clock.resume_offset
@@ -985,7 +985,7 @@ def build_status_dict(
     reason differs: the device left, rather than being taken away. Not
     `interrupted`, whose offer to carry on has nothing left to act on by
     then: that resume re-dispatches active_delivery/current_track (see
-    routes/stream.py's _resume_after_interruption()), and a station has
+    core/stream_disconnect.py's resume_after_interruption()), and a station has
     neither.
 
     `delivery_error` is a fourth one of the same shape, for the one failure
@@ -1037,7 +1037,7 @@ def build_status_dict(
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
         "transitions": st.mix.transitions() if st.mix is not None and st.preview is None else [],
-        # A preview over the queue (routes/mix_cast.py), which the queue
+        # A preview over the queue (core/mix_cast.py), which the queue
         # fields above do not show - see stores/playback.ts's preview.
         "preview": st.preview.describe() if st.preview is not None else None,
         "elapsed": elapsed,

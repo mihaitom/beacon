@@ -11,9 +11,9 @@ from collections.abc import AsyncGenerator
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
-from core import equalizer, queue_advance, server_away
+from core import equalizer, mix_cast, queue_advance, server_away
 from core.auth import require_token
-from core.cast_position import POSITION_RESYNC_INTERVAL, start_position_sync
+from core.cast_position import POSITION_RESYNC_INTERVAL
 from core.icy_metadata import (
     DEVICE_METAINT,
     IcyMuxer,
@@ -25,7 +25,6 @@ from core.session import (
     DEFAULT_SESSION_ID,
     SessionState,
     build_status_dict,
-    current_reconnect_args,
     get_session,
     mark_delivery_failed,
     playback_duration,
@@ -40,6 +39,7 @@ from core.stream_diagnostics import describe_stream
 from core.stream_disconnect import (
     capture_disconnect_snapshot,
     mark_disconnected_if_not_reconnected,
+    resume_after_interruption,
 )
 from core.stream_format import content_type_from_extension
 from core.streamer import (
@@ -53,8 +53,6 @@ from delivery.errors import source_error_response
 from delivery.sonos import model_in_user_agent
 from media import server_ids
 
-from . import mix_cast
-
 logger = logging.getLogger("connect.stream")
 router = APIRouter()
 
@@ -65,118 +63,6 @@ router = APIRouter()
 # only as large as it takes for the loop to terminate rather than spin on
 # sub-millisecond sleeps.
 _TRACK_END_TOLERANCE = 0.05
-
-
-async def advance_now(session: SessionState) -> bool:
-    """Skips the cast to the next queued track from inside connect - what a
-    party's skip vote does while the host's window may be asleep. The same
-    steps as core/queue_advance.py's advance_or_end(), without waiting for
-    the track to end; False when there is nothing to skip to."""
-    async with session.play_lock:
-        st = session.state
-        next_index = st.queue_index + 1
-        if st.active_delivery and st.is_streaming and next_index >= len(st.queue):
-            await queue_advance.maybe_autoplay_topup(session)
-        if next_index >= len(st.queue) and st.repeat_mode == "all":
-            next_index = 0
-        return await _jump_locked(session, next_index, "Party skip")
-
-
-async def jump_to(session: SessionState, index: int, context: str) -> bool:
-    """Moves the cast to queue entry `index` from inside connect - an app
-    steering it with no window open. False when there is no such entry or
-    nothing is casting."""
-    async with session.play_lock:
-        return await _jump_locked(session, index, context)
-
-
-async def _jump_locked(session: SessionState, index: int, context: str) -> bool:
-    st = session.state
-    if not st.active_delivery or not st.is_streaming:
-        return False
-    if not 0 <= index < len(st.queue):
-        return False
-    if st.mix is not None:
-        if not await mix_cast.skip_to(session, index):
-            return False
-        session.play_seq = max(session.play_seq, int(time.time() * 1000))
-        logger.info(f"[stream] {context} to queue entry {index} (mix)")
-        return True
-    found = await queue_advance.next_queued(session, index, context)
-    if found is None:
-        return False
-    index, track = found
-    if not await queue_advance.dispatch_queued_track(session, st.active_delivery, track):
-        return False
-    st.queue_index = index
-    # A window that slept through this must not put the old track back.
-    session.play_seq = max(session.play_seq, int(time.time() * 1000))
-    await session.event_bus.broadcast(build_status_dict(session))
-    logger.info(f"[stream] {context} to {track.artist} — {track.title}")
-    return True
-
-
-async def _resume_after_interruption(session: SessionState) -> bool:
-    """Re-dispatch the current track to the same target, from where the
-    clock got to.
-
-    The device stopped without anything asking it to, and beacon's only
-    reaction so far was to mark the session not-streaming and go quiet - the
-    music simply ended and stayed ended. Whatever makes these speakers stop
-    has resisted a full day of investigation (see
-    docs/investigations/casting/mid-track-drop/symptom-and-ruled-out-theories.md; the cause
-    is outside this codebase), so the useful thing left to do is to stop
-    letting it end the session.
-
-    Called only when someone asks for it - the toast the interrupted
-    broadcast raises in the frontend. Returns True if a fresh stream was
-    dispatched.
-
-    Resumes from the position the clock was frozen at when the drop was
-    declared (mark_disconnected_if_not_reconnected() pauses it there, the
-    same way /pause does) rather than wherever elapsed() has drifted to by
-    now - elapsed() has no notion of is_streaming and keeps advancing with
-    real time regardless, so reading it fresh here would seek an interruption
-    resumed minutes later past the track's own end, same class of bug
-    seek_to()'s and resume()'s own comments describe for a fresh stream's
-    start_position. clock.resume() is the same path a real /resume takes:
-    it un-pauses, bumps play_generation (which is what retires the resync
-    task belonging to the connection that just died), and re-zeroes
-    track_start_position - all three needed for the reconnect below to
-    calibrate correctly, not just the position number itself.
-    """
-    st = session.state
-    if not st.active_delivery or st.current_track is None:
-        return False
-
-    if st.mix is not None:
-        at = mix_cast.heard_item(session, st.clock.resume_offset)
-        if at is None:
-            return False
-        logger.info(f"[stream] Resuming the mix after an interruption from {at[1]:.1f}s")
-        return await mix_cast.restart(session, *at) is None
-
-    if st.clock.is_paused:
-        st.clock.resume()
-    else:
-        # Defensive fallback - shouldn't be reachable since the only path
-        # that sets interrupted=True (above) always pauses the clock first,
-        # but a duration clamp here costs nothing and keeps this function
-        # safe to call against whatever state it's actually handed.
-        position = min(st.clock.elapsed(), float(st.current_track.duration))
-        st.clock.seek_to(position)
-    position = st.clock.resume_offset
-    logger.info(f"[stream] Resuming after an interruption from {position:.1f}s")
-    try:
-        await st.active_delivery.play(*current_reconnect_args(session))
-    except Exception:
-        logger.exception("[stream] Resume-after-interruption failed")
-        return False
-
-    start_position_sync(session, st.active_delivery)
-    st.is_streaming = True
-    await session.event_bus.broadcast(build_status_dict(session))
-    return True
 
 
 @router.post("/resume-interrupted", dependencies=[Depends(require_token)])
@@ -196,7 +82,7 @@ async def resume_interrupted(session: SessionState = Depends(get_session)):
             # Something already picked it back up - the device reconnected on
             # its own, or another client resumed first. Not an error.
             return {"resumed": False, "reason": "already streaming"}
-        if not await _resume_after_interruption(session):
+        if not await resume_after_interruption(session):
             return {"resumed": False, "reason": "nothing to resume"}
     return {"resumed": True}
 
@@ -958,7 +844,7 @@ def _schedule_track_end(session: SessionState, my_generation: int) -> None:
     """FFmpeg may stream faster than real-time because Sonos buffers
     aggressively, so the track's end is scheduled in an independent task —
     Sonos closing the connection after receiving all data must not cancel
-    it. A mix's end is followed by routes/mix_cast.py's follow() instead."""
+    it. A mix's end is followed by core/mix_cast.py's follow() instead."""
     st = session.state
     if not st.is_streaming or st.clock.is_paused or st.clock.play_generation != my_generation:
         return

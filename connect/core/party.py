@@ -26,6 +26,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
+from lyrics import lookup as lyrics_lookup
+
 from . import local_mixes
 from .mix_engine import MixEngine
 from .party_broadcast import BITRATES_KBPS, Broadcaster, Hearing
@@ -522,11 +524,9 @@ class PartyState:
         asyncio.create_task(self._fetch_fallback_lyrics(song))
 
     async def _fetch_fallback_lyrics(self, song: dict) -> None:
-        from routes.lyrics import auto_for_party
-
         song_id = song["id"]
         try:
-            result = await auto_for_party(song)
+            result = await lyrics_lookup.auto_for_party(song)
         except Exception as e:
             logger.info(f"[party] Could not look up lyrics for {song_id}: {e}")
             result = None

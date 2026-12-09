@@ -4,7 +4,7 @@ Status: built 2026-11-07 on `feature/equalizer`, reworked the same day after
 a first try (toolbar button, presets of one's own, live with transitions on);
 not yet tried at length on real speakers. Kept as the design record, so the decisions below do not have to
 be re-derived from the code. The code is `connect/core/equalizer.py`, its
-uses in `core/streamer.py`, `routes/stream.py`, `routes/mix_cast.py`,
+uses in `core/streamer.py`, `routes/stream.py`, `core/mix_cast.py`,
 `routes/join.py`, `core/mix_output.py` and `/play` + `/equalizers` in
 `routes/playback.py`, and on the renderer side `services/equalizer.ts`,
 `stores/equalizer.ts`, `services/audioEngine.ts` and

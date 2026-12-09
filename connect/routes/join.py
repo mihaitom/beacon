@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from core import cast_permissions, equalizer
+from core import cast_permissions, equalizer, mix_cast
 from core.auth import require_token
 from core.session import (
     SessionState,
@@ -36,7 +36,6 @@ from delivery import (
     SonosDelivery,
 )
 from delivery.errors import delivery_error_response
-from routes import mix_cast
 from routes.playback import playback_error_reporter
 
 logger = logging.getLogger("connect.devices")
@@ -131,7 +130,7 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
 
     if st.mix is not None:
         # A mix is encoded for every device anyway; what changes is only
-        # which encode the whole set can take (routes/mix_cast.py).
+        # which encode the whole set can take (core/mix_cast.py).
         fmt = mix_cast.mix_output_format(session, prospective, st.current_output_format)
         if fmt.ffmpeg_args == st.current_output_format.ffmpeg_args:
             return False

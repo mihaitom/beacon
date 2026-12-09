@@ -1,6 +1,6 @@
 """Tests for the individual lyrics providers' own request/parsing logic
 (lyrics/lrclib.py, lyrics/lrcred.py, lyrics/netease.py, lyrics/simpmusic.py) — as opposed to
-test_lyrics.py, which only exercises routes/lyrics.py's own dispatch against
+test_lyrics.py, which only exercises the lookup's dispatch (lyrics/lookup.py, routes/lyrics.py) against
 mocked fetchers. See test_lyrics_live.py for the (opt-in, real-network)
 end-to-end equivalent of these same providers."""
 

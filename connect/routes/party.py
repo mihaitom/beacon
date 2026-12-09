@@ -48,13 +48,13 @@ from core.party import (
     party,
 )
 from core.party_broadcast import Broadcaster
+from core.queue_jump import advance_now
 from core.session import registry
 from core.state import PORT, get_local_ip
 from core.trusted_proxies import client_ip, is_trusted_proxy
 from routes.coverart import cover_image
 from routes.radio import radio_favicon
 from routes.remote import app_file_response, relay_command, relay_query, static_dir
-from routes.stream import advance_now
 
 logger = logging.getLogger("connect.party")
 

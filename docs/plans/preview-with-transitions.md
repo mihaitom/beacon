@@ -135,7 +135,7 @@ timeline's `queue_index` is the index into the preview's list.
 
 ### Casting
 
-`routes/mix_cast.py`, behind `POST /preview` (start, or move to another
+`core/mix_cast.py`, behind `POST /preview` (start, or move to another
 excerpt) and `POST /preview/end`. The session gets a `CastPreview`
 (`AppState.preview`, `core/preview.py`): the excerpt list, which one plays,
 and a snapshot of what it interrupted - the track, its gain and format,

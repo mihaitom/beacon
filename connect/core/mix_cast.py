@@ -1,4 +1,4 @@
-"""routes/mix_cast.py — casting with transitions on.
+"""core/mix_cast.py — casting with transitions on.
 
 Without transitions a speaker is handed one song at a time, and every song
 change is a new dispatch (core/queue_advance.py's advance_or_end()). With them
@@ -41,26 +41,26 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from core import deezer, preview, replay_gain
-from core.cast_position import start_position_sync
-from core.equalizer import Band
-from core.local_mixes import SongEntry
-from core.mix_engine import MixEngine, MixItem, song_label
-from core.mix_timeline import SAMPLE_RATE
-from core.queue_advance import maybe_autoplay_topup, next_queued, resolve_track
-from core.session import SessionState, build_status_dict, compute_position
-from core.state import playable_codecs, plays_continuous_flac, stream_url
-from core.streamer import (
+from delivery.errors import delivery_error_response
+from lyrics.lookup import first_sung_line
+from media.base import Track
+
+from . import deezer, preview, replay_gain
+from .cast_position import start_position_sync
+from .equalizer import Band
+from .local_mixes import SongEntry
+from .mix_engine import MixEngine, MixItem, song_label
+from .mix_timeline import SAMPLE_RATE
+from .queue_advance import maybe_autoplay_topup, next_queued, resolve_track
+from .session import SessionState, build_status_dict, compute_position
+from .state import playable_codecs, plays_continuous_flac, stream_url
+from .streamer import (
     LOOKAHEAD_SECONDS,
     REASON_DEVICE_FORMATS,
     OutputFormat,
     resolve_mix_format,
 )
-from core.transition_planner import Settings
-from delivery.errors import delivery_error_response
-from media.base import Track
-
-from .lyrics import first_sung_line
+from .transition_planner import Settings
 
 logger = logging.getLogger("connect.mix")
 

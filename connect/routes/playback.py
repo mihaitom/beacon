@@ -11,11 +11,12 @@ from typing import Any, Literal, NamedTuple
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from core import cast_permissions, equalizer, replay_gain, server_away
+from core import cast_permissions, equalizer, mix_cast, replay_gain, server_away
 from core.auth import require_token
 from core.cast_position import start_position_sync
 from core.claims import claims
 from core.local_mixes import SongEntry
+from core.mix_cast import SongHint, TransitionSettings, transitions_on
 from core.playlist_url import resolve_stream_url
 from core.radio_position import RadioPositionTracker
 from core.radio_relay import relay_format_for_target
@@ -56,9 +57,7 @@ from delivery.base import PlaybackFailure
 from delivery.errors import REASON_STATION_REFUSED, delivery_error_response, device_label
 from media.base import Track
 
-from . import mix_cast
 from .local_mix import MixSong
-from .mix_cast import SongHint, TransitionSettings, transitions_on
 
 logger = logging.getLogger("connect.playback")
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -287,7 +286,7 @@ class PlayRequest(BaseModel):
     # Strictly increasing per-session dispatch counter — see SessionState.
     # play_seq's comment. 0 (the default) opts out of the staleness check.
     seq: int = 0
-    # Gapless/crossfade (routes/mix_cast.py). None, or mode "off", plays one
+    # Gapless/crossfade (core/mix_cast.py). None, or mode "off", plays one
     # song at a time exactly as before transitions existed - which is also
     # what every client that does not send this gets.
     transitions: TransitionSettings | None = None
@@ -565,7 +564,7 @@ async def play_tracks(
             item = replace(mix_cast.mix_item(session, track, queue_index, req.gain), gain=req.gain)
             mix = mix_cast.new_mix(session, item, start_position)
             st.mix = mix
-            # A mix's clock counts stream time - see routes/mix_cast.py.
+            # A mix's clock counts stream time - see core/mix_cast.py.
             st.clock.start(0.0)
             if req.paused:
                 st.clock.pause(0.0)
@@ -1264,7 +1263,7 @@ async def start_preview(
     req: PreviewRequest, session: SessionState = Depends(require_authenticated_session)
 ):
     """Previews an album or playlist on the speakers being cast to - see
-    routes/mix_cast.py's start_preview(). Also how a preview moves to
+    core/mix_cast.py's start_preview(). Also how a preview moves to
     another of its excerpts."""
     if not 0 <= req.index < len(req.songs):
         return {"error": "No such song"}

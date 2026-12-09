@@ -4,7 +4,7 @@ import { accountScopedKey } from '@/services/accountKey'
 /** How one song turns into the next: a plain cut (`off`, one file at a
  * time, as Beacon always played), `gapless`, or `crossfade`. Anything but
  * `off` plays through connect's mixer as one continuous stream - see
- * connect/routes/mix_cast.py and docs/plans/gapless-and-transitions.md. */
+ * connect/core/mix_cast.py and docs/plans/gapless-and-transitions.md. */
 export type TransitionMode = 'off' | 'gapless' | 'crossfade'
 
 export const TRANSITION_MODES: readonly TransitionMode[] = ['off', 'gapless', 'crossfade']
@@ -29,7 +29,7 @@ export interface TransitionSettings {
 }
 
 /** What connect's /play and the local mix take - see TransitionSettings in
- * connect/routes/mix_cast.py. */
+ * connect/core/mix_cast.py. */
 export interface TransitionsPayload {
   mode: TransitionMode
   crossfade_seconds: number

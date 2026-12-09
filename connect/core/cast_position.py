@@ -521,7 +521,7 @@ async def finish_orphaned_track(session: SessionState, generation: int) -> bool:
     st = session.state
     track = st.current_track
     if track is None or not track.duration or st.mix is not None:
-        # A mix reports its own end (routes/mix_cast.py's follow()).
+        # A mix reports its own end (core/mix_cast.py's follow()).
         return False
     # elapsed_since_stream_start(), the same measure resync_position_once()
     # compares against — not elapsed(), whose position_offset is the very

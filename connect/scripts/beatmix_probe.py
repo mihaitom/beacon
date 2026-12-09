@@ -12,7 +12,7 @@ For a pair of songs from the Subsonic test server (SUBSONIC_TEST_* in
      sit from its grid, and what that makes the flam between the two kicks
      in the overlap - the one number that says whether the beat stumbles;
   4. looks up where the incoming song's singing starts, as the app does
-     (its first synced lyric line, routes/lyrics.py) - --no-lyrics skips it;
+     (its first synced lyric line, lyrics/lookup.py) - --no-lyrics skips it;
   5. with --wav-dir, renders the transition through the real MixEngine
      into two WAVs: the mix as it plays, and the same with a click track
      - the outgoing grid in the left ear, the incoming one in the right,
@@ -66,7 +66,7 @@ from core.transition_planner import (
     plan_transition,
     song_seconds,
 )
-from routes.lyrics import first_sung_line
+from lyrics.lookup import first_sung_line
 
 SR = SAMPLE_RATE
 # Rendered before the plan takes over and after the overlap ends.

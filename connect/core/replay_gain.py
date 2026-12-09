@@ -38,7 +38,7 @@ def multiplier(replay_gain: ReplayGain | None, mode: str) -> float:
 
 def gain_for(state, track: Track) -> float:
     """The gain for `track` in this session: the app's own number when it
-    sent one for this song (see routes/mix_cast.py's SongHint), otherwise
+    sent one for this song (see core/mix_cast.py's SongHint), otherwise
     worked out from the song's ReplayGain under the session's mode."""
     hint = state.song_hints.get(track.id)
     if hint and "gain" in hint:

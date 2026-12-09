@@ -3,7 +3,7 @@
 What happens when a song ends with no window around to pick the next one:
 the next queue entry is resolved, dispatched to the same target, and the
 queue topped up by Autoplay when it would run out. routes/stream.py calls
-advance_or_end() when a track finishes; routes/mix_cast.py resolves its
+advance_or_end() when a track finishes; core/mix_cast.py resolves its
 next songs through the same helpers.
 """
 
