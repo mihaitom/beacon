@@ -45,6 +45,15 @@ describe('LogAnonymizer', () => {
     expect(anonymize.apply(line)).toBe(line)
   })
 
+  it('learns names found later without moving the ones it has', () => {
+    const anonymize = new LogAnonymizer({ speakers: ['Study'], accounts: [], hosts: [] })
+    expect(anonymize.apply('Study and Attic at 192.168.1.4')).toBe('room A and Attic at 10.0.0.1')
+
+    expect(anonymize.learn({ speakers: ['Attic', 'Study'], accounts: [], hosts: [] })).toBe(true)
+    expect(anonymize.apply('Study and Attic at 192.168.1.4')).toBe('room A and room B at 10.0.0.1')
+    expect(anonymize.learn({ speakers: ['Attic'], accounts: [], hosts: [] })).toBe(false)
+  })
+
   it('never reads its own stand-ins again', () => {
     const anonymize = new LogAnonymizer({ speakers: [], accounts: ['10'], hosts: [] })
     // The address becomes 10.0.0.1: its "10" is not the account's.

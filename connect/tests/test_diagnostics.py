@@ -399,16 +399,25 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
 
     from core import account_settings, linked_servers, log_names
     from core.state import ctx
+    from delivery import credentials
 
     monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
     monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
+    monkeypatch.setattr(credentials, "_PATH", str(tmp_path / "airplay.json"))
     monkeypatch.setattr(
         ctx, "discovered", {"sonos": [{"name": "Kitchen"}], "airplay": [{"name": "Den"}]}
     )
     default_session.display_name = "Alice"
     default_session.account_username = "alice"
     default_session.account_server_url = "https://music.home.example:4533"
-    account_settings.save("jellyfin", "http://jelly.lan:8096", "bob", {"locale": "de"})
+    # Off or not found yet: known from what was set up for it.
+    account_settings.save(
+        "jellyfin",
+        "http://jelly.lan:8096",
+        "bob",
+        {"speakerEqualizers": {"sonos:Study": {}}, "speakerFormats": {"dlna:Hall": "flac"}},
+    )
+    (tmp_path / "airplay.json").write_text(json.dumps({"HomePod": "secret"}))
     (tmp_path / "linked.json").write_text(
         json.dumps({"x": [{"url": "https://plex.example/", "username": "carol", "name": "P"}]})
     )
@@ -416,7 +425,7 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
     names = log_names.known_names()
 
     assert names == {
-        "speakers": ["Den", "Kitchen"],
+        "speakers": ["Den", "Hall", "HomePod", "Kitchen", "Study"],
         "accounts": ["Alice", "alice", "bob", "carol"],
         "hosts": ["jelly.lan", "music.home.example", "plex.example"],
     }
@@ -427,9 +436,11 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
 def test_the_names_skip_what_would_hide_the_log_itself(default_session, tmp_path, monkeypatch):
     from core import account_settings, linked_servers, log_names
     from core.state import ctx
+    from delivery import credentials
 
     monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
     monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
+    monkeypatch.setattr(credentials, "_PATH", str(tmp_path / "airplay.json"))
     (tmp_path / "linked.json").write_text("not json")
     monkeypatch.setattr(ctx, "discovered", {"sonos": [{"name": "A"}], "dlna": [{}]})
     default_session.account_server_url = "http://localhost:4533"

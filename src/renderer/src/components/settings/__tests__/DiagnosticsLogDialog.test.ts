@@ -351,6 +351,30 @@ describe('DiagnosticsLogDialog', () => {
     )
   })
 
+  it('replaces a speaker found after it was opened, in the view and the download', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getLog).mockResolvedValue(view([entry(0, '2026-12-10T00:00:01', 'Kitchen gone')]))
+    vi.mocked(getLogNames).mockResolvedValueOnce({ speakers: [], accounts: [], hosts: [] })
+    const vm = mountDialog().vm as unknown as DialogVm
+    await flushPromises()
+    const shown = () => vm.rows.find((r) => r.kind === 'entry')?.entry?.message
+    expect(shown()).toBe('Kitchen gone')
+
+    // connect's first scan is through by the next time it is asked.
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(shown()).toBe('room A gone')
+
+    vi.mocked(getLogNames).mockResolvedValueOnce({
+      speakers: ['Kitchen', 'Attic'],
+      accounts: [],
+      hosts: [],
+    })
+    vi.mocked(getLogFile).mockResolvedValue(new Blob(['Kitchen, Attic\n']))
+    await vm.download()
+    const saved = vi.mocked(saveBlob).mock.lastCall?.[0] as Blob
+    expect(await saved.text()).toBe('room A, room B\n')
+  })
+
   it('says when only addresses could be replaced', async () => {
     vi.mocked(getLogNames).mockRejectedValueOnce(new Error('connect too old'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -313,6 +313,10 @@ type Row =
 
 /** How often a following view asks for new lines. */
 const FOLLOW_MS = 2000
+/** How often the names to replace are asked for again: a speaker can turn
+ * up after the view was opened - right after connect started, before its
+ * first scan is through. */
+const NAMES_MS = 30_000
 /** Typing waits this long before the log is asked again. */
 const SEARCH_DEBOUNCE_MS = 300
 /** A followed view keeps at most this many entries, dropping the oldest. */
@@ -396,6 +400,10 @@ export default {
       // connect has said which names it knows.
       anonymizer: markRaw(new LogAnonymizer()),
       namesFailed: false,
+      /** Bumped when the anonymizer learned a name: it is raw, so the rows
+       * would not notice by themselves. */
+      namesVersion: 0,
+      namesTimer: null as ReturnType<typeof setInterval> | null,
     }
   },
   computed: {
@@ -474,6 +482,7 @@ export default {
       return this.$t('settings.logCategoriesSome', { count: this.categories.length })
     },
     rows(): Row[] {
+      void this.namesVersion
       const dateFormat = new Intl.DateTimeFormat(this.$i18n.locale, {
         weekday: 'long',
         day: 'numeric',
@@ -599,7 +608,7 @@ export default {
     },
     async loadNames() {
       try {
-        this.anonymizer = markRaw(new LogAnonymizer(await getLogNames()))
+        if (this.anonymizer.learn(await getLogNames())) this.namesVersion++
         this.namesFailed = false
       } catch (error) {
         // Addresses are still replaced, and the note says that is all.
@@ -672,10 +681,13 @@ export default {
     startFollowing() {
       this.stopFollowing()
       this.timer = setInterval(() => void this.follow(), FOLLOW_MS)
+      this.namesTimer = setInterval(() => void this.loadNames(), NAMES_MS)
     },
     stopFollowing() {
       if (this.timer) clearInterval(this.timer)
+      if (this.namesTimer) clearInterval(this.namesTimer)
       this.timer = null
+      this.namesTimer = null
     },
     bodyElement(): HTMLElement | undefined {
       return this.$refs.body as HTMLElement | undefined
@@ -722,6 +734,8 @@ export default {
         const prefix = this.source === 'connect' ? 'beacon' : `beacon-${this.source}`
         let file = await getLogFile(this.source, this.filters)
         if (this.anonymize) {
+          // Whatever connect knows by now, not only what it knew at opening.
+          await this.loadNames()
           file = new Blob([this.anonymizer.apply(await file.text())], { type: 'text/plain' })
         }
         saveBlob(file, `${prefix}-${stamp}.log`)

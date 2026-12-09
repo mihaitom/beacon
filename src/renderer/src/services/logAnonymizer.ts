@@ -66,7 +66,7 @@ function letters(n: number): string {
 }
 
 export class LogAnonymizer {
-  private readonly pattern: RegExp
+  private pattern = /$^/
   private readonly stand = new Map<string, string>()
   private readonly counts: Record<Kind, number> = {
     speaker: 0,
@@ -79,8 +79,18 @@ export class LogAnonymizer {
   private readonly kindOf = new Map<string, Kind>()
 
   constructor(names: LogNames = { speakers: [], accounts: [], hosts: [] }) {
-    // Known names first, in a fixed order: the same speaker is the same
-    // room whichever line it turns up in first.
+    this.learn(names)
+  }
+
+  /**
+   * Takes on names learned since - a speaker found after the log view was
+   * opened. Those already known keep their stand-ins; the new ones get the
+   * next. Says whether there was anything new.
+   */
+  learn(names: LogNames): boolean {
+    const before = this.kindOf.size
+    // In a fixed order: the same speaker is the same room whichever line
+    // it turns up in first.
     for (const [kind, list] of [
       ['speaker', names.speakers],
       ['account', names.accounts],
@@ -104,6 +114,7 @@ export class LogAnonymizer {
     // One pattern for all, so a stand-in is never read again as something
     // to replace.
     this.pattern = new RegExp(parts.join('|'), 'giu')
+    return this.kindOf.size > before
   }
 
   apply(text: string): string {
