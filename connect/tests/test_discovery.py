@@ -429,3 +429,28 @@ async def test_background_rescan_logs_but_does_not_raise_on_failure(caplog):
         await discovery_mod._background_rescan()  # must not raise
 
     assert "Background rescan failed" in caplog.text
+
+
+def test_a_scan_is_logged_only_when_the_speakers_changed(monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    import routes.discovery as discovery_mod
+
+    monkeypatch.setattr(discovery_mod, "_last_found", None)
+    sonos = AsyncMock(return_value=[{"name": "Küche", "ip": "10.0.0.1"}])
+    with (
+        patch("routes.discovery.discover_sonos", new=sonos),
+        patch("routes.discovery.discover_airplay", new=AsyncMock(return_value=[])),
+        patch("routes.discovery.discover_chromecast", new=AsyncMock(return_value=[])),
+        patch("routes.discovery.discover_dlna", new=AsyncMock(return_value=[])),
+        caplog.at_level(logging.INFO, logger="connect.devices"),
+    ):
+        asyncio.run(discovery_mod.discover_all())
+        asyncio.run(discovery_mod.discover_all())
+        sonos.return_value = [{"name": "Bad", "ip": "10.0.0.9"}]
+        asyncio.run(discovery_mod.discover_all())
+
+    found = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    # The first scan and the one where a speaker was swapped for another.
+    assert found == ["[discover] 1 Sonos, 0 AirPlay, 0 Chromecast, 0 DLNA found"] * 2

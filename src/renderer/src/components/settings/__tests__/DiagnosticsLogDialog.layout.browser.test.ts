@@ -102,6 +102,13 @@ describe('DiagnosticsLogDialog layout', () => {
     expect(shown.top).toBeGreaterThanOrEqual(box.top)
   })
 
+  it('stays within the dialog height cap of the styleguide', async () => {
+    await open(1280, 900, false)
+
+    const card = document.querySelector('.log-card')!.getBoundingClientRect()
+    expect(card.height).toBeLessThanOrEqual(900 * 0.7 + 1)
+  })
+
   it('keeps the filters on a phone screen while the lines scroll', async () => {
     const body = await open(390, 844, true)
 

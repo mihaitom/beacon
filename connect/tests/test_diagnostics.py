@@ -328,6 +328,32 @@ def test_the_download_is_the_whole_log_oldest_first(log_path, default_session):
     assert "attachment" in r.headers["content-disposition"]
 
 
+def test_the_download_holds_what_the_filters_show_as_written(log_path, default_session):
+    (log_path.parent / "connect.log.1").write_text(
+        _line("08 10:00:00", "ERROR", "delivery", "older trouble")
+        + _line("08 10:00:05", "INFO", "delivery", "fine again")
+    )
+    log_path.write_text(LOG)
+    default_session.account_is_admin = True
+
+    with _client("192.168.1.20") as c:
+        r = c.get("/diagnostics/log/download?problems=true&category=delivery&start=2026-12-08")
+
+    assert r.status_code == 200
+    # Every match across both parts, the traceback with its entry, and the
+    # last entry up to the end of the file.
+    assert r.text == (
+        _line("08 10:00:00", "ERROR", "delivery", "older trouble")
+        + _line("10 00:00:01", "WARNING", "delivery", "room B paused")
+        + _line("10 00:00:03", "ERROR", "delivery", "room B stopped")
+        + "Traceback (most recent call last):\n"
+        + "OSError: timed out\n"
+    )
+    with _client("192.168.1.20") as c:
+        last = c.get("/diagnostics/log/download?category=mix").text
+    assert last == _line("10 08:15:00", "INFO", "mix", "Crossfade ready")
+
+
 def test_a_user_who_is_no_admin_cannot_read_the_log_from_elsewhere(log_path, default_session):
     log_path.write_text("alice played something\n")
     default_session.account_is_admin = False

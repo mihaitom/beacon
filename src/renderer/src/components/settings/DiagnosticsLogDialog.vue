@@ -6,7 +6,7 @@
     scrollable
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <v-card class="log-card" :class="{ 'log-card--sheet': !compact }">
+    <v-card class="log-card" :class="{ 'beacon-dialog log-card--sheet': !compact }">
       <div class="log-head">
         <h2 class="log-head__title">{{ $t('settings.diagnosticsLog') }}</h2>
         <!-- Lines are still arriving: the reason to keep it open. -->
@@ -236,10 +236,10 @@
             variant="text"
             color="primary"
             :loading="downloading"
-            :disabled="size === 0"
+            :disabled="size === 0 || (filtered && matched === 0)"
             @click="download"
           >
-            {{ $t('settings.logDownload', { size: megabytes(size) }) }}
+            {{ downloadLabel }}
           </v-btn>
         </div>
       </div>
@@ -394,6 +394,15 @@ export default {
     },
     sourceOptions(): { value: string; title: string }[] {
       return this.sources.map((value) => ({ value, title: this.sourceTitle(value) }))
+    },
+    /** The download is what the filters show, so it says that. */
+    downloadLabel(): string {
+      if (!this.filtered) return this.$t('settings.logDownload', { size: megabytes(this.size) })
+      return this.$t(
+        'settings.logDownloadFiltered',
+        { count: this.matched.toLocaleString(this.$i18n.locale) },
+        this.matched,
+      )
     },
     countLabel(): string {
       const shown = this.entries.length.toLocaleString(this.$i18n.locale)
@@ -640,7 +649,7 @@ export default {
       try {
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
         const prefix = this.source === 'connect' ? 'beacon' : `beacon-${this.source}`
-        saveBlob(await getLogFile(this.source), `${prefix}-${stamp}.log`)
+        saveBlob(await getLogFile(this.source, this.filters), `${prefix}-${stamp}.log`)
       } catch (error) {
         this.$emitter.emit('toast', {
           level: 'error',
@@ -655,12 +664,13 @@ export default {
   },
 }
 </script>
+
 <style scoped>
-/* A log view is a tool to work in, not a form: one fixed height at the
- * dialog cap, so narrowing the list does not make the dialog jump. */
+/* A log view is a tool to work in, not a form: the cap of .beacon-dialog
+ * as a fixed height, so narrowing the list does not make the dialog jump.
+ * The cap itself has to come from that class's max-height - a scrollable
+ * v-dialog gives its card `flex: 1 1 100%`, which a height alone loses to. */
 .log-card--sheet {
-  display: flex;
-  flex-direction: column;
   height: var(--beacon-dialog-max-height);
 }
 

@@ -240,10 +240,25 @@ export async function readAppLogSince(f: LogFilters, cursor: string): Promise<Lo
   }
 }
 
-/** The whole file, for the download. */
-export async function appLogFile(source: AppLogSource): Promise<Blob> {
-  const { bytes } = await window.api!.appLog.read(FILES[source], 0)
-  return new Blob([new Uint8Array(bytes)], { type: 'text/plain' })
+const passes = (e: LogEntry, f: LogFilters) =>
+  inRange(e, f) && found(e, f) && categoryOk(e, f) && levelOk(e, f)
+
+const unfiltered = (f: LogFilters) =>
+  !f.start && !f.end && !f.problems && !f.categories.length && !f.query.trim()
+
+/** For the download: the entries that pass the filters, all of them, as
+ * they stand in the file - each from its first byte to where the next one
+ * starts. Unfiltered, the file as it is. */
+export async function appLogFile(source: AppLogSource, f: LogFilters): Promise<Blob> {
+  const { start, bytes } = await window.api!.appLog.read(FILES[source], 0)
+  if (unfiltered(f)) return new Blob([new Uint8Array(bytes)], { type: 'text/plain' })
+  const parser = new AppLogParser()
+  const end = feedBytes(parser, bytes, start)
+  const parts = parser.entries.flatMap((e, i) => {
+    const stop = parser.entries[i + 1]?.pos ?? end
+    return passes(e, f) ? [bytes.slice(e.pos - start, stop - start)] : []
+  })
+  return new Blob(parts, { type: 'text/plain' })
 }
 
 /** Which of the app's logs there are; none outside the desktop app. */

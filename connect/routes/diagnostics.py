@@ -64,12 +64,14 @@ async def get_log(since: str | None = None, filters: log_reader.Filters = Depend
 
 
 @router.get("/diagnostics/log/download", dependencies=[Depends(require_log_reader)])
-async def download_log():
+async def download_log(filters: log_reader.Filters = Depends(_filters)):
     if not await asyncio.to_thread(log_reader.log_files):
         raise HTTPException(status_code=404, detail="No log yet")
     name = time.strftime("beacon-%Y%m%d-%H%M.log")
+    # What the view shows; unfiltered, the files as they are.
+    unfiltered = filters == log_reader.Filters()
     return StreamingResponse(
-        log_reader.chunks(),
+        log_reader.chunks() if unfiltered else log_reader.filtered_chunks(filters),
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )

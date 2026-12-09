@@ -76,6 +76,23 @@ def test_save_overwrites_only_the_given_field():
     }
 
 
+def test_saving_what_is_already_stored_writes_and_logs_nothing(caplog):
+    account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
+    caplog.clear()
+
+    with patch.object(account_settings, "_save_all") as save_all:
+        account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
+    account_settings.save(
+        "subsonic", "https://music.example.com", "alice", {"locale": "de", "fanartEnabled": True}
+    )
+
+    save_all.assert_not_called()
+    # Only what changed is named.
+    assert [r.getMessage() for r in caplog.records] == [
+        "[account-settings] Saved for subsonic:alice: ['fanartEnabled']"
+    ]
+
+
 def test_different_accounts_do_not_share_settings():
     account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
 

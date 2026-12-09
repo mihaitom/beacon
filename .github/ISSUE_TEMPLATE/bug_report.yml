@@ -102,5 +102,5 @@ body:
     attributes:
       label: Log
       description: |
-        Set the log level to Debug in Settings > System (Trace for a casting problem), reproduce the problem and paste the log from around that time, or attach the file. Settings > System > Show log shows it, narrows it to the time of the problem, and downloads it (on a server, for administrators). Otherwise Docker: `docker logs <container>`. Desktop app: `logs/connect.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are masked, but addresses and names are not: look through it first.
+        Set the log level to Debug in Settings > System (Trace for a casting problem), reproduce the problem and paste the log from around that time, or attach the file. Settings > System > Show log shows it, narrows it to the time of the problem, and downloads just that (on a server, for administrators). Otherwise Docker: `docker logs <container>`. Desktop app: `logs/connect.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are masked, but addresses and names are not: look through it first.
       render: text

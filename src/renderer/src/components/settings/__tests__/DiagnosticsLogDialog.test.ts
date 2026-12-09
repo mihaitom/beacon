@@ -311,7 +311,7 @@ describe('DiagnosticsLogDialog', () => {
     expect(vm.failed).toBe(true)
   })
 
-  it('saves the chosen log whole, named after it', async () => {
+  it('saves the chosen log as filtered, named after it', async () => {
     const file = new Blob(['the log'])
     vi.mocked(getLogFile).mockResolvedValue(file)
     const vm = mountDialog().vm as unknown as DialogVm
@@ -324,8 +324,12 @@ describe('DiagnosticsLogDialog', () => {
     )
 
     vm.source = 'app-previous'
+    vm.problems = true
     await vm.download()
-    expect(getLogFile).toHaveBeenLastCalledWith('app-previous')
+    expect(getLogFile).toHaveBeenLastCalledWith(
+      'app-previous',
+      expect.objectContaining({ problems: true }),
+    )
     expect(saveBlob).toHaveBeenLastCalledWith(
       file,
       expect.stringMatching(/^beacon-app-previous-\d{8}-\d{4}\.log$/),

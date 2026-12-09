@@ -129,9 +129,11 @@ export async function getLogSince(
   return fetchConnect<LogUpdate>(`/diagnostics/log?${logQuery(filters, cursor)}`)
 }
 
-export async function getLogFile(source: LogSource): Promise<Blob> {
-  if (source !== 'connect') return appLogFile(source)
-  return fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+/** What the filters let through, for the download; unfiltered, the whole
+ * log. */
+export async function getLogFile(source: LogSource, filters: LogFilters): Promise<Blob> {
+  if (source !== 'connect') return appLogFile(source, filters)
+  return fetchConnect<Blob>(`/diagnostics/log/download?${logQuery(filters)}`, { blob: true })
 }
 
 /** The logs to choose from: connect's, and in the desktop app its own. */

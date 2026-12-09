@@ -168,6 +168,12 @@ def save(server_type: str, server_url: str, username: str, patch: dict) -> dict:
             data = {}
         entry = data.get(key, {})
         settings = {k: v for k, v in entry.items() if k != "identity"}
+        changed = [k for k, v in patch.items() if k not in settings or settings[k] != v]
+        if not changed and key in data:
+            # A paired desktop mirrors the server's settings on every read
+            # (routes/account_settings.py), nearly always unchanged: no
+            # write, and no line in the log for it.
+            return settings
         settings.update(patch)
         data[key] = {
             # Kept purely for debuggability (inspecting account_settings.json
@@ -180,5 +186,5 @@ def save(server_type: str, server_url: str, username: str, patch: dict) -> dict:
             **settings,
         }
         _save_all(data)
-    logger.info(f"[account-settings] Saved for {server_type}:{username}: {list(patch.keys())}")
+    logger.info(f"[account-settings] Saved for {server_type}:{username}: {changed}")
     return settings

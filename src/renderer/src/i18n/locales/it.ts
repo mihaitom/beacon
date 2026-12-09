@@ -1276,6 +1276,7 @@ export default {
     logHint:
       'Contiene indirizzi, altoparlanti, account e brani: controllalo prima di condividerlo.',
     logDownload: 'Scarica ({size})',
+    logDownloadFiltered: 'Scarica ({count} voce) | Scarica ({count} voci)',
     logRefresh: 'Aggiorna',
     logLoadFailed: 'Impossibile caricare il log.',
     logEmpty: 'Il log per ora è vuoto.',
@@ -1286,7 +1287,7 @@ export default {
     logFilterProblems: 'Avvisi ed errori ({count})',
     logNoMatch: 'Nessuna voce corrisponde a questi filtri.',
     logLive: 'Live',
-    logSourceConnect: 'Server',
+    logSourceConnect: 'Servizio in background',
     logSourceApp: 'App, questo avvio',
     logSourceAppPrevious: 'App, avvio precedente',
     logCategories: 'Tutte le aree',

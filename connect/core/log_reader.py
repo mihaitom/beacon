@@ -131,6 +131,9 @@ class Filters:
     def category_ok(self, e: Entry) -> bool:
         return not self.categories or e.source in self.categories
 
+    def passes(self, e: Entry) -> bool:
+        return self.in_range(e) and self.found(e) and self.category_ok(e) and self.level_ok(e)
+
 
 def _filter(entries: list[Entry], filters: Filters, since: int | None = None):
     """The entries that pass every filter, and for each filter the count it
@@ -273,3 +276,18 @@ def chunks(chunk_size: int = 64 * 1024):
         with open(path, "rb") as f:
             while chunk := f.read(chunk_size):
                 yield chunk
+
+
+def filtered_chunks(filters: Filters):
+    """The entries that pass the filters, all of them and not only the
+    newest, as they stand in the file: each from its first byte to where
+    the next one starts, so a traceback comes along unchanged."""
+    for path in log_files():
+        parser = _Parser()
+        end = _read(path, parser, _CURRENT)
+        with open(path, "rb") as f:
+            data = f.read(end)
+        starts = [e.pos for e in parser.entries[1:]] + [end]
+        for e, stop in zip(parser.entries, starts, strict=True):
+            if filters.passes(e):
+                yield data[e.pos : stop]

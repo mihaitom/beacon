@@ -16,7 +16,7 @@ The setting takes effect immediately and survives a restart, so remember to put 
 
 ## Where is the log?
 
-The quickest way: **Settings > System > Show log**. It opens at the end and keeps up while it is open. A timeline across the top shows when warnings and errors happened; drag across it to see only that stretch. It narrows the whole log, up to the last 20 MB, down to warnings and errors, to areas such as `delivery` or `sonos`, to a time span, or to what you search for, and marks where Beacon restarted. The download is always the whole file. In the desktop app, the same dialog also shows the app's own log of this start and of the one before. On a server only administrators of the media server see it there, since it names everybody's activity; the desktop app always shows it.
+The quickest way: **Settings > System > Show log**. It opens at the end and keeps up while it is open. A timeline across the top shows when warnings and errors happened; drag across it to see only that stretch. It narrows the whole log, up to the last 20 MB, down to warnings and errors, to areas such as `delivery` or `sonos`, to a time span, or to what you search for, and marks where Beacon restarted. The download holds what the filters show, every matching entry and not only the newest; without filters it is the whole file. In the desktop app, the same dialog also shows the app's own log of this start and of the one before. On a server only administrators of the media server see it there, since it names everybody's activity; the desktop app always shows it.
 
 Otherwise:
 

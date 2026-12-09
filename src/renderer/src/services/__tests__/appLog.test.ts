@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AppLogParser,
+  appLogFile,
   appLogSources,
   feedBytes,
   filterEntries,
@@ -166,6 +167,23 @@ describe('the app log through the window', () => {
     expect(update.entries[1]?.more).toEqual(['more of it'])
     expect(update.categories).toEqual({ mix: 1 })
     expect(read).toHaveBeenLastCalledWith('current', encode(LOG).length)
+  })
+
+  it('downloads what the filters show as written, or the whole file without', async () => {
+    const lines = LOG.split('\n')
+    const problems = { ...NONE, problems: true }
+
+    expect(await (await appLogFile('app', NONE)).text()).toBe(LOG)
+    // The traceback with its entry; the last entry up to the end.
+    expect(await (await appLogFile('app', problems)).text()).toBe(
+      [lines[2], lines[3], lines[4], lines[5], ''].join('\n'),
+    )
+
+    // Read from the middle of a long file: the bytes count from there.
+    const long = encode(`xxxx\n${LOG}`)
+    read.mockResolvedValueOnce({ start: 3, size: long.length, bytes: long.subarray(3) })
+    const sonos = await appLogFile('app', { ...NONE, categories: ['sonos'] })
+    expect(await sonos.text()).toBe(`${lines[2]}\n${lines[3]}\n`)
   })
 
   it('starts over when the file shrank or the cursor is not its own', async () => {
