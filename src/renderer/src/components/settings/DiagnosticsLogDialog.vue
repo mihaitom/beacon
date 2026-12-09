@@ -64,14 +64,14 @@
       <!-- Outside the scrolling lines on purpose: the view opens at their
          - end, and controls above them would scroll away. -->
       <div class="log-filters">
-        <SegmentedControl
-          :model-value="problems ? 'problems' : 'all'"
-          :options="levelOptions"
-          :label="$t('settings.logLevelFilter')"
-          dense
-          @update:model-value="problems = $event === 'problems'"
-        />
         <template v-if="compact">
+          <SegmentedControl
+            :model-value="problems ? 'problems' : 'all'"
+            :options="levelOptions"
+            :label="$t('settings.logLevelFilter')"
+            dense
+            @update:model-value="problems = $event === 'problems'"
+          />
           <DiagnosticsLogRange v-model="range" :first="first" :last="last" compact />
           <v-menu :close-on-content-click="false" location="bottom start">
             <template #activator="{ props: activator }">
@@ -129,9 +129,40 @@
            - menu - and the areas as a picture of where the lines come
            - from. A phone has no room beside the lines: menus above. -->
         <aside v-if="!compact" class="log-rail">
-          <h3 class="log-rail__title">{{ $t('settings.logRangeTitle') }}</h3>
+          <!-- Titled as the help's contents are: the same rail, read the
+             - same way. -->
+          <h3 class="eyebrow-label panel-title log-rail__title">
+            {{ $t('settings.logLevelFilter') }}
+          </h3>
+          <div role="radiogroup" :aria-label="$t('settings.logLevelFilter')">
+            <DiagnosticsLogFacet
+              role="radio"
+              :aria-checked="!problems"
+              :on="!problems"
+              @click="problems = false"
+            >
+              {{ $t('settings.logFilterAll') }}
+            </DiagnosticsLogFacet>
+            <DiagnosticsLogFacet
+              role="radio"
+              :aria-checked="problems"
+              :on="problems"
+              :count="problemCount"
+              @click="problems = true"
+            >
+              <template #prepend>
+                <span class="log-rail__problem-dot" />
+              </template>
+              {{ $t('settings.logLevelProblems') }}
+            </DiagnosticsLogFacet>
+          </div>
+          <h3 class="eyebrow-label panel-title log-rail__title">
+            {{ $t('settings.logRangeTitle') }}
+          </h3>
           <DiagnosticsLogRange v-model="range" :first="first" :last="last" />
-          <h3 class="log-rail__title">{{ $t('settings.logAreasTitle') }}</h3>
+          <h3 class="eyebrow-label panel-title log-rail__title">
+            {{ $t('settings.logAreasTitle') }}
+          </h3>
           <DiagnosticsLogFacet :on="!categories.length" @click="categories = []">
             {{ $t('settings.logCategoriesAll') }}
           </DiagnosticsLogFacet>
@@ -776,14 +807,24 @@ export default {
 }
 
 .log-rail__title {
-  margin: 12px 8px 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  margin: 20px 0 4px;
+  padding-inline: 8px;
 }
 
 .log-rail__title:first-child {
-  margin-top: 4px;
+  margin-top: 8px;
+}
+
+/* The two levels worth filtering for, in their colours as on the timeline. */
+.log-rail__problem-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--v-theme-warning)) 50%,
+    rgb(var(--v-theme-error)) 50%
+  );
 }
 
 .log-rail__reset {
@@ -851,7 +892,10 @@ export default {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  align-self: center;
+  /* On the first line, with the time and the area: a message that wraps
+   * grows downwards, and the row is read from its top. */
+  align-self: start;
+  margin-top: calc((1.65em - 6px) / 2);
   background: rgba(var(--v-theme-on-surface), 0.18);
 }
 

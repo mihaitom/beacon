@@ -1290,6 +1290,7 @@ export default {
     logFilterAll: 'All',
     logSourceLabel: 'Which log',
     logLevelFilter: 'Level',
+    logLevelProblems: 'Warnings and errors',
     logRangeTitle: 'Time span',
     logAreasTitle: 'Areas',
     logRangeCustom: 'Pick a span…',

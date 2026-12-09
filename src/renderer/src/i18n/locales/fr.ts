@@ -1313,6 +1313,7 @@ export default {
     logFilterAll: 'Tout',
     logSourceLabel: 'Quel journal',
     logLevelFilter: 'Niveau',
+    logLevelProblems: 'Avertissements et erreurs',
     logRangeTitle: 'Période',
     logAreasTitle: 'Domaines',
     logRangeCustom: 'Choisir une période…',

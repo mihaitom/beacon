@@ -140,6 +140,19 @@ describe('DiagnosticsLogDialog', () => {
     expect(lastFilters()).toMatchObject({ problems: false, categories: [], start: '' })
   })
 
+  it('narrows to warnings and errors from the rail', async () => {
+    mountDialog()
+    await flushPromises()
+
+    const row = [...document.querySelectorAll<HTMLElement>('.log-rail .log-facet')].find((r) =>
+      r.textContent?.includes(i18n.global.t('settings.logLevelProblems')),
+    )
+    row!.click()
+    await flushPromises()
+
+    expect(lastFilters()?.problems).toBe(true)
+  })
+
   it('waits for the typing to stop before searching', async () => {
     vi.useFakeTimers()
     const vm = mountDialog().vm as unknown as DialogVm

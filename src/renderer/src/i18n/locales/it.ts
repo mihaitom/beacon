@@ -1306,6 +1306,7 @@ export default {
     logFilterAll: 'Tutto',
     logSourceLabel: 'Quale log',
     logLevelFilter: 'Livello',
+    logLevelProblems: 'Avvisi ed errori',
     logRangeTitle: 'Periodo',
     logAreasTitle: 'Aree',
     logRangeCustom: 'Scegli un periodo…',
