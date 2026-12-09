@@ -1275,6 +1275,11 @@ export default {
     diagnosticsLog: 'Log',
     logHint:
       'Contiene indirizzi, altoparlanti, account e brani: controllalo prima di condividerlo.',
+    logHintAnonymized:
+      'Indirizzi, account e altoparlanti sono sostituiti, i brani no. Controllalo prima di condividerlo.',
+    logHintAddressesOnly:
+      'Sono sostituiti solo gli indirizzi: non è stato possibile sapere quali altoparlanti e account ci sono. Controllalo prima di condividerlo.',
+    logAnonymize: 'Anonimizza',
     logDownload: 'Scarica ({size})',
     logDownloadFiltered: 'Scarica ({count} voce) | Scarica ({count} voci)',
     logRefresh: 'Aggiorna',

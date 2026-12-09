@@ -1,4 +1,5 @@
 import { appLogFile, appLogSources, readAppLog, readAppLogSince } from '@/services/appLog'
+import type { LogNames } from '@/services/logAnonymizer'
 import { fetchConnect } from './http'
 
 /** What connect adds to the setup summary (connect/core/diagnostics.py):
@@ -134,6 +135,12 @@ export async function getLogSince(
 export async function getLogFile(source: LogSource, filters: LogFilters): Promise<Blob> {
   if (source !== 'connect') return appLogFile(source, filters)
   return fetchConnect<Blob>(`/diagnostics/log/download?${logQuery(filters)}`, { blob: true })
+}
+
+/** The speakers, accounts and hosts connect knows, for the log view to
+ * replace before the log is shared (services/logAnonymizer.ts). */
+export async function getLogNames(): Promise<LogNames> {
+  return fetchConnect<LogNames>('/diagnostics/log/names')
 }
 
 /** The logs to choose from: connect's, and in the desktop app its own. */

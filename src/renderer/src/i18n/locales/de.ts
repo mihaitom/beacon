@@ -1276,6 +1276,11 @@ export default {
     diagnosticsSummary: 'Setup-Zusammenfassung',
     diagnosticsLog: 'Log',
     logHint: 'Nennt Adressen, Lautsprecher, Konten und Songs: vor dem Teilen durchsehen.',
+    logHintAnonymized:
+      'Adressen, Konten und Lautsprecher sind ersetzt, Songs nicht. Vor dem Teilen kurz durchsehen.',
+    logHintAddressesOnly:
+      'Nur Adressen sind ersetzt: welche Lautsprecher und Konten es gibt, war nicht zu erfahren. Vor dem Teilen durchsehen.',
+    logAnonymize: 'Anonymisieren',
     logDownload: 'Herunterladen ({size})',
     logDownloadFiltered: 'Herunterladen ({count} Eintrag) | Herunterladen ({count} Einträge)',
     logRefresh: 'Aktualisieren',

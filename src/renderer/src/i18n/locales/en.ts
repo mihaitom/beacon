@@ -1259,6 +1259,11 @@ export default {
     diagnosticsSummary: 'Setup summary',
     diagnosticsLog: 'Log',
     logHint: 'Names addresses, speakers, accounts and songs: look through it before sharing.',
+    logHintAnonymized:
+      'Addresses, accounts and speakers are replaced, songs are not. Look it over before sharing.',
+    logHintAddressesOnly:
+      'Only addresses are replaced: which speakers and accounts there are could not be found out. Look it over before sharing.',
+    logAnonymize: 'Anonymize',
     logDownload: 'Download ({size})',
     logDownloadFiltered: 'Download ({count} entry) | Download ({count} entries)',
     logRefresh: 'Refresh',

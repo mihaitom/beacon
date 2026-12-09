@@ -253,11 +253,20 @@
       </div>
 
       <div class="log-foot">
-        <!-- Said where the log leaves this dialog, not above it. -->
-        <p class="log-foot__privacy">
-          <v-icon icon="mdi-eye-outline" size="16" />
-          {{ $t('settings.logHint') }}
-        </p>
+        <!-- Said where the log leaves this dialog, not above it. On from
+           - the start: a log fetched for a bug report is usually posted in
+           - public, and the view shows exactly what the download holds. -->
+        <div class="log-foot__privacy">
+          <v-switch
+            v-model="anonymize"
+            :label="$t('settings.logAnonymize')"
+            color="primary"
+            density="compact"
+            hide-details
+            class="log-foot__anonymize"
+          />
+          <p>{{ $t(privacyHint) }}</p>
+        </div>
         <span v-if="loaded" class="log-foot__count">{{ countLabel }}</span>
         <div class="log-foot__actions">
           <v-btn variant="text" @click="$emit('update:modelValue', false)">
@@ -284,12 +293,15 @@ import {
   getLog,
   getLogFile,
   getLogSince,
+  getLogNames,
   getLogSources,
   type LogEntry,
   type LogFilters,
   type LogSource,
 } from '@/services/connect/diagnostics'
+import { markRaw } from 'vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import { LogAnonymizer } from '@/services/logAnonymizer'
 import DiagnosticsLogFacet from './DiagnosticsLogFacet.vue'
 import DiagnosticsLogRange, { type LogRange } from './DiagnosticsLogRange.vue'
 import DiagnosticsLogTimeline from './DiagnosticsLogTimeline.vue'
@@ -378,6 +390,12 @@ export default {
       polling: false,
       resizeObserver: null as ResizeObserver | null,
       heldLines: null as Element | null,
+      anonymize: true,
+      // Raw: it keeps its stand-ins in a Map, which must not be tracked
+      // from inside the rows it is applied in. Addresses only, until
+      // connect has said which names it knows.
+      anonymizer: markRaw(new LogAnonymizer()),
+      namesFailed: false,
     }
   },
   computed: {
@@ -426,6 +444,12 @@ export default {
     sourceOptions(): { value: string; title: string }[] {
       return this.sources.map((value) => ({ value, title: this.sourceTitle(value) }))
     },
+    /** Says what the switch did - and when connect could not say which
+     * speakers and accounts it knows, that only addresses were replaced. */
+    privacyHint(): string {
+      if (!this.anonymize) return 'settings.logHint'
+      return this.namesFailed ? 'settings.logHintAddressesOnly' : 'settings.logHintAnonymized'
+    },
     /** The download is what the filters show, so it says that. */
     downloadLabel(): string {
       if (!this.filtered) return this.$t('settings.logDownload', { size: megabytes(this.size) })
@@ -472,7 +496,7 @@ export default {
         if (entry.restart) {
           rows.push({ kind: 'restart', key: entry.key, label: entry.t.slice(11) })
         } else {
-          rows.push({ kind: 'entry', key: entry.key, entry })
+          rows.push({ kind: 'entry', key: entry.key, entry: this.shown(entry) })
         }
       }
       return rows
@@ -484,6 +508,7 @@ export default {
       handler(open: boolean) {
         if (open) {
           void this.loadSources()
+          void this.loadNames()
           void this.load()
           this.startFollowing()
         } else {
@@ -565,6 +590,21 @@ export default {
         console.error('[diagnostics] Failed to load the log:', error)
       } finally {
         if (generation === this.generation) this.loading = false
+      }
+    },
+    shown(entry: LogEntry): LogEntry {
+      if (!this.anonymize) return entry
+      const replace = (text: string) => this.anonymizer.apply(text)
+      return { ...entry, message: replace(entry.message), more: entry.more.map(replace) }
+    },
+    async loadNames() {
+      try {
+        this.anonymizer = markRaw(new LogAnonymizer(await getLogNames()))
+        this.namesFailed = false
+      } catch (error) {
+        // Addresses are still replaced, and the note says that is all.
+        this.namesFailed = true
+        console.warn('[diagnostics] Failed to get the names to replace:', error)
       }
     },
     async loadSources() {
@@ -680,7 +720,11 @@ export default {
       try {
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
         const prefix = this.source === 'connect' ? 'beacon' : `beacon-${this.source}`
-        saveBlob(await getLogFile(this.source, this.filters), `${prefix}-${stamp}.log`)
+        let file = await getLogFile(this.source, this.filters)
+        if (this.anonymize) {
+          file = new Blob([this.anonymizer.apply(await file.text())], { type: 'text/plain' })
+        }
+        saveBlob(file, `${prefix}-${stamp}.log`)
       } catch (error) {
         this.$emitter.emit('toast', {
           level: 'error',
@@ -1009,12 +1053,25 @@ export default {
 
 .log-foot__privacy {
   display: flex;
-  flex: 1 1 260px;
+  flex: 1 1 320px;
   align-items: center;
-  gap: 8px;
-  margin: 0;
+  gap: 12px;
   font-size: 0.75rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.log-foot__privacy p {
+  margin: 0;
+}
+
+.log-foot__anonymize {
+  flex: none;
+}
+
+.log-foot__anonymize :deep(.v-label) {
+  font-size: 0.8125rem;
+  opacity: 1;
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .log-foot__count {

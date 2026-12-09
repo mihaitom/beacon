@@ -176,8 +176,10 @@ def save(server_type: str, server_url: str, username: str, patch: dict) -> dict:
             return settings
         settings.update(patch)
         data[key] = {
-            # Kept purely for debuggability (inspecting account_settings.json
-            # by hand) — load()/save() themselves never read this back.
+            # Kept for debuggability (inspecting account_settings.json by
+            # hand) and for the log's anonymizer (core/log_names.py), which
+            # takes its account names and server hosts from here —
+            # load()/save() themselves never read this back.
             "identity": {
                 "server_type": server_type,
                 "server_url": server_url,

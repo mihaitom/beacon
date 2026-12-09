@@ -51,6 +51,7 @@ vi.mock('@/services/connect/diagnostics', () => ({
   })),
   getLogSince: vi.fn(),
   getLogFile: vi.fn(),
+  getLogNames: vi.fn(async () => ({ speakers: [], accounts: [], hosts: [] })),
   getLogSources: vi.fn(async () => ['connect']),
 }))
 

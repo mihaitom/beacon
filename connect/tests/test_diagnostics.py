@@ -361,6 +361,7 @@ def test_a_user_who_is_no_admin_cannot_read_the_log_from_elsewhere(log_path, def
     with _client("192.168.1.20") as c:
         assert c.get("/diagnostics/log").status_code == 403
         assert c.get("/diagnostics/log/download").status_code == 403
+        assert c.get("/diagnostics/log/names").status_code == 403
         # nginx in front forwards the real address: it is not "this machine".
         with _client("127.0.0.1") as local:
             r = local.get("/diagnostics/log", headers={"X-Forwarded-For": "192.168.1.20"})
@@ -389,3 +390,48 @@ def test_the_download_without_a_log_says_so(log_path, default_session):
     default_session.account_is_admin = True
     with _client("127.0.0.1") as c:
         assert c.get("/diagnostics/log/download").status_code == 404
+
+
+def test_the_names_to_hide_come_from_everything_connect_knows(
+    default_session, tmp_path, monkeypatch
+):
+    import json
+
+    from core import account_settings, linked_servers, log_names
+    from core.state import ctx
+
+    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
+    monkeypatch.setattr(
+        ctx, "discovered", {"sonos": [{"name": "Kitchen"}], "airplay": [{"name": "Den"}]}
+    )
+    default_session.display_name = "Alice"
+    default_session.account_username = "alice"
+    default_session.account_server_url = "https://music.home.example:4533"
+    account_settings.save("jellyfin", "http://jelly.lan:8096", "bob", {"locale": "de"})
+    (tmp_path / "linked.json").write_text(
+        json.dumps({"x": [{"url": "https://plex.example/", "username": "carol", "name": "P"}]})
+    )
+
+    names = log_names.known_names()
+
+    assert names == {
+        "speakers": ["Den", "Kitchen"],
+        "accounts": ["Alice", "alice", "bob", "carol"],
+        "hosts": ["jelly.lan", "music.home.example", "plex.example"],
+    }
+    with _client("127.0.0.1") as c:
+        assert c.get("/diagnostics/log/names").json() == names
+
+
+def test_the_names_skip_what_would_hide_the_log_itself(default_session, tmp_path, monkeypatch):
+    from core import account_settings, linked_servers, log_names
+    from core.state import ctx
+
+    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
+    (tmp_path / "linked.json").write_text("not json")
+    monkeypatch.setattr(ctx, "discovered", {"sonos": [{"name": "A"}], "dlna": [{}]})
+    default_session.account_server_url = "http://localhost:4533"
+
+    assert log_names.known_names() == {"speakers": [], "accounts": [], "hosts": []}

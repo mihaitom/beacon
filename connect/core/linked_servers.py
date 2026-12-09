@@ -131,6 +131,15 @@ def _read() -> dict[str, list[dict]]:
     return data
 
 
+def stored_all() -> dict[str, list[dict]]:
+    """Every account's added servers as stored, or none when the file cannot
+    be read: for a question about the installation, not one to act on."""
+    try:
+        return _read()
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def _write(accounts: dict[str, list[dict]]) -> None:
     tmp = f"{_PATH}.tmp"
     os.makedirs(os.path.dirname(_PATH), exist_ok=True)

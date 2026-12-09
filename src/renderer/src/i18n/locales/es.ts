@@ -1280,6 +1280,11 @@ export default {
     diagnosticsSummary: 'Resumen de la configuración',
     diagnosticsLog: 'Registro',
     logHint: 'Contiene direcciones, altavoces, cuentas y canciones: revísalo antes de compartirlo.',
+    logHintAnonymized:
+      'Se reemplazan direcciones, cuentas y altavoces, pero no las canciones. Revísalo antes de compartirlo.',
+    logHintAddressesOnly:
+      'Solo se reemplazan las direcciones: no se pudo saber qué altavoces y cuentas hay. Revísalo antes de compartirlo.',
+    logAnonymize: 'Anonimizar',
     logDownload: 'Descargar ({size})',
     logDownloadFiltered: 'Descargar ({count} entrada) | Descargar ({count} entradas)',
     logRefresh: 'Actualizar',

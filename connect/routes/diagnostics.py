@@ -15,7 +15,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from core import client_origin, diagnostics, log_reader
+from core import client_origin, diagnostics, log_names, log_reader
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 
@@ -75,3 +75,9 @@ async def download_log(filters: log_reader.Filters = Depends(_filters)):
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+@router.get("/diagnostics/log/names", dependencies=[Depends(require_log_reader)])
+def get_log_names() -> dict[str, list[str]]:
+    """The names the log view replaces before the log is shared."""
+    return log_names.known_names()

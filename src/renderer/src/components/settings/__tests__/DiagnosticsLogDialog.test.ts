@@ -11,6 +11,7 @@ import { i18n } from '@/i18n'
 import {
   getLog,
   getLogFile,
+  getLogNames,
   getLogSince,
   type LogEntry,
   type LogView,
@@ -22,6 +23,7 @@ vi.mock('@/services/connect/diagnostics', () => ({
   getLog: vi.fn(),
   getLogSince: vi.fn(),
   getLogFile: vi.fn(),
+  getLogNames: vi.fn(async () => ({ speakers: ['Kitchen'], accounts: ['alice'], hosts: [] })),
   getLogSources: vi.fn(async () => ['connect']),
 }))
 vi.mock('@/services/download', () => ({ saveBlob: vi.fn() }))
@@ -332,7 +334,7 @@ describe('DiagnosticsLogDialog', () => {
 
     await vm.download()
     expect(saveBlob).toHaveBeenLastCalledWith(
-      file,
+      expect.any(Blob),
       expect.stringMatching(/^beacon-\d{8}-\d{4}\.log$/),
     )
 
@@ -344,9 +346,46 @@ describe('DiagnosticsLogDialog', () => {
       expect.objectContaining({ problems: true }),
     )
     expect(saveBlob).toHaveBeenLastCalledWith(
-      file,
+      expect.any(Blob),
       expect.stringMatching(/^beacon-app-previous-\d{8}-\d{4}\.log$/),
     )
+  })
+
+  it('says when only addresses could be replaced', async () => {
+    vi.mocked(getLogNames).mockRejectedValueOnce(new Error('connect too old'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mountDialog()
+    await flushPromises()
+
+    expect(document.querySelector('.log-foot__privacy')?.textContent).toContain(
+      i18n.global.t('settings.logHintAddressesOnly'),
+    )
+  })
+
+  it('shows and saves the log anonymized, unless switched off', async () => {
+    vi.mocked(getLog).mockResolvedValue(
+      view([
+        entry(0, '2026-12-10T00:00:01', 'Kitchen gone from 192.168.1.20', {
+          more: ['alice was casting'],
+        }),
+      ]),
+    )
+    vi.mocked(getLogFile).mockResolvedValue(new Blob(['Kitchen at 192.168.1.20 for alice\n']))
+    const vm = mountDialog().vm as unknown as DialogVm & { anonymize: boolean }
+    await flushPromises()
+    const shown = () => vm.rows.find((r) => r.kind === 'entry')?.entry
+
+    expect(shown()?.message).toBe('room A gone from 10.0.0.1')
+    expect(shown()?.more).toEqual(['user 1 was casting'])
+    await vm.download()
+    const saved = vi.mocked(saveBlob).mock.lastCall?.[0] as Blob
+    expect(await saved.text()).toBe('room A at 10.0.0.1 for user 1\n')
+
+    vm.anonymize = false
+    expect(shown()?.message).toBe('Kitchen gone from 192.168.1.20')
+    await vm.download()
+    const real = vi.mocked(saveBlob).mock.lastCall?.[0] as Blob
+    expect(await real.text()).toBe('Kitchen at 192.168.1.20 for alice\n')
   })
 
   it('reports a failed download instead of saving nothing quietly', async () => {

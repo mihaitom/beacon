@@ -1282,6 +1282,11 @@ export default {
     diagnosticsSummary: 'Résumé de la configuration',
     diagnosticsLog: 'Journal',
     logHint: 'Contient adresses, enceintes, comptes et morceaux : à relire avant de le partager.',
+    logHintAnonymized:
+      'Adresses, comptes et enceintes sont remplacés, pas les morceaux. À relire avant de le partager.',
+    logHintAddressesOnly:
+      'Seules les adresses sont remplacées : impossible de savoir quelles enceintes et quels comptes existent. À relire avant de le partager.',
+    logAnonymize: 'Anonymiser',
     logDownload: 'Télécharger ({size})',
     logDownloadFiltered: 'Télécharger ({count} entrée) | Télécharger ({count} entrées)',
     logRefresh: 'Actualiser',

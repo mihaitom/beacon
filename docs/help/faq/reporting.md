@@ -23,7 +23,7 @@ Otherwise:
 - **Docker:** `docker logs <container>`, or `logs/connect.log` in the data folder (`/data` in the container), which outlives the container.
 - **Desktop app:** `logs/connect.log` in the app's data folder - `%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux. `logs/main.log` next to it also has what the app window itself logged; the previous session's is `main.log.old`.
 
-Unlike the summary, the log names addresses, speakers, accounts and songs. Look through it before posting it in public, or send it privately.
+Unlike the summary, the log names addresses, speakers, accounts and songs. The log dialog anonymizes it unless you switch that off: addresses, accounts and speakers become stand-ins such as `room A`, `user 1` or `10.0.0.1`, the same one throughout, so the log still shows what happened. Songs stay, since a playback problem is often about one particular file. The files in the data folder are not anonymized. Either way, look through it before posting it in public, or send it privately.
 
 ## What does the panel in Now Playing show while casting?
 
@@ -37,4 +37,4 @@ With the log level at Debug, Now Playing shows a small panel while casting: what
 - For a casting problem: the panel's reading from the moment it went wrong.
 - For a network problem: whether Beacon and the speaker are in the same network, and whether the server has more than one network connection. [Networking](../guides/networking.md#when-a-speaker-stops-or-starts-over) has a checklist worth going through first.
 
-Logs can be shared as they are: the media server login, tokens and API keys in addresses are masked.
+The media server login, tokens and API keys in addresses are always masked, in the files too.
