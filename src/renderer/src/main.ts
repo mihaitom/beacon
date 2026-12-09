@@ -7,6 +7,7 @@ import '@mdi/font/css/materialdesignicons.css'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
+import { de, en, es, fr, it } from 'vuetify/locale'
 
 import App from './App.vue'
 import router from './router'
@@ -19,6 +20,9 @@ const vuetify = createVuetify({
   components,
   directives,
   theme: themeOptions(loadThemePreference()),
+  // Only for the components that are handed the app's language through a
+  // v-locale-provider (the log's calendar): the default stays English.
+  locale: { messages: { de, en, es, fr, it } },
 })
 
 document.documentElement.setAttribute('lang', i18n.global.locale as unknown as string)

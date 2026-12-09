@@ -27,21 +27,99 @@ export async function getDiagnostics(): Promise<ConnectDiagnostics> {
   return fetchConnect<ConnectDiagnostics>('/diagnostics')
 }
 
-/** The end of connect's log, as lines. Only for an administrator of the
- * media server, or on the machine Beacon runs on (the desktop app): it
- * names addresses, speakers and accounts. */
-export interface ConnectLogTail {
-  lines: string[]
-  /** Whether there is more before the first line - the download has it. */
+/** Which log: connect's own, or in the desktop app the window's log of
+ * this start or of the one before (connect/core/log_reader.py). */
+export type LogSource = 'connect' | 'app' | 'app-previous'
+
+export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL' | ''
+
+export interface LogEntry {
+  /** Unique within one source. */
+  key: string
+  /** `YYYY-MM-DDTHH:MM:SS` in the log's own clock; empty before the first
+   * dated line. */
+  t: string
+  level: LogLevel
+  /** The logger's short name: `delivery`, `sonos`, `mix`... */
+  source: string
+  message: string
+  /** Continuation lines, a traceback above all. */
+  more: string[]
+  /** connect started here. */
+  restart: boolean
+  /** In the file a live view follows, at byte `pos`. */
+  live: boolean
+  pos: number
+}
+
+export interface LogFilters {
+  /** Inclusive, `YYYY-MM-DDTHH:MM:SS`; empty for open. */
+  start: string
+  end: string
+  problems: boolean
+  categories: string[]
+  query: string
+}
+
+export interface LogView {
+  entries: LogEntry[]
+  /** How many passed the filters; `entries` holds the newest of them. */
+  matched: number
   truncated: boolean
-  /** Bytes in the whole log. */
+  /** Per logger, how many entries picking it would add. */
+  categories: Record<string, number>
+  /** How many warnings and errors the other filters let through. */
+  problems: number
+  /** The first and last time in the whole source. */
+  first: string
+  last: string
+  /** Bytes in the whole source, for the download. */
   size: number
+  /** Where to follow on from; null for a log that no longer grows. */
+  cursor: string | null
+  sources: { id: LogSource; size: number }[]
 }
 
-export async function getLog(): Promise<ConnectLogTail> {
-  return fetchConnect<ConnectLogTail>('/diagnostics/log')
+export type LogUpdate =
+  | { reset: true }
+  | {
+      reset?: undefined
+      /** The view's own live entries from this position on are replaced. */
+      from_pos: number
+      entries: LogEntry[]
+      /** Added to the counts: only what is new past the cursor. */
+      categories: Record<string, number>
+      problems: number
+      cursor: string
+      size: number
+    }
+
+function logQuery(source: LogSource, filters: LogFilters, since?: string): string {
+  const params = new URLSearchParams({ source })
+  if (filters.start) params.set('start', filters.start)
+  if (filters.end) params.set('end', filters.end)
+  if (filters.problems) params.set('problems', 'true')
+  for (const category of filters.categories) params.append('category', category)
+  if (filters.query.trim()) params.set('q', filters.query.trim())
+  if (since) params.set('since', since)
+  return params.toString()
 }
 
-export async function getLogFile(): Promise<Blob> {
-  return fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+/** Only for an administrator of the media server, or on the machine Beacon
+ * runs on (the desktop app): the log names addresses, speakers and
+ * accounts. connect checks this itself. */
+export async function getLog(source: LogSource, filters: LogFilters): Promise<LogView> {
+  return fetchConnect<LogView>(`/diagnostics/log?${logQuery(source, filters)}`)
+}
+
+export async function getLogSince(
+  source: LogSource,
+  filters: LogFilters,
+  cursor: string,
+): Promise<LogUpdate> {
+  return fetchConnect<LogUpdate>(`/diagnostics/log?${logQuery(source, filters, cursor)}`)
+}
+
+export async function getLogFile(source: LogSource): Promise<Blob> {
+  return fetchConnect<Blob>(`/diagnostics/log/download?source=${source}`, { blob: true })
 }

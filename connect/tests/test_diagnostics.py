@@ -5,13 +5,14 @@ address leaves here."""
 
 import asyncio
 import json
+import os
 import time
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from core import auth, diagnostics, paths
+from core import auth, diagnostics, log_reader, paths
 from core.state import ctx
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
@@ -153,30 +154,194 @@ def log_path(tmp_path, monkeypatch):
     return path
 
 
-def test_the_tail_starts_at_a_whole_line_and_spans_the_rotated_part(log_path):
-    (log_path.parent / "connect.log.1").write_text("old 1\nold 2\n")
-    log_path.write_text("new 1\nnew 2\n")
+def _line(t, level, source, message):
+    return f"2026-12-{t} {level:<7} {source:<9}{message}\n"
 
-    whole = diagnostics.log_tail()
-    assert whole["lines"] == ["old 1", "old 2", "new 1", "new 2"]
-    assert whole["truncated"] is False
 
-    # 14 bytes reach two bytes into the rotated part, "2\n" of "old 2",
-    # which is not a whole line and is dropped.
-    tail = diagnostics.log_tail(limit=14)
-    assert tail["lines"] == ["new 1", "new 2"]
-    assert tail["truncated"] is True
-    assert tail["size"] == 24
+def _messages(result):
+    return [e["message"] for e in result["entries"]]
+
+
+LOG = (
+    _line("09 23:58:02", "INFO", "main", log_reader.START_MARKER)
+    + _line("09 23:59:40", "DEBUG", "sonos", "[poll] room A")
+    + _line("10 00:00:01", "WARNING", "delivery", "room B paused")
+    + _line("10 00:00:03", "ERROR", "delivery", "room B stopped")
+    + "Traceback (most recent call last):\n"
+    + "OSError: timed out\n"
+    + _line("10 08:15:00", "INFO", "mix", "Crossfade ready")
+)
+
+
+def test_entries_keep_their_traceback_and_span_the_rotated_part(log_path):
+    (log_path.parent / "connect.log.1").write_text(_line("08 10:00:00", "INFO", "main", "old"))
+    log_path.write_text(LOG)
+
+    result = log_reader.read("connect", log_reader.Filters())
+
+    assert _messages(result)[0] == "old"
+    stopped = result["entries"][4]
+    assert stopped["more"] == ["Traceback (most recent call last):", "OSError: timed out"]
+    assert stopped["t"] == "2026-12-10T00:00:03"
+    assert (stopped["level"], stopped["source"]) == ("ERROR", "delivery")
+    assert result["entries"][1]["restart"] is True
+    assert (result["first"], result["last"]) == ("2026-12-08T10:00:00", "2026-12-10T08:15:00")
+
+
+def test_each_filter_narrows_and_counts_the_others(log_path):
+    log_path.write_text(LOG)
+
+    problems = log_reader.read("connect", log_reader.Filters(problems=True))
+    assert _messages(problems) == ["room B paused", "room B stopped"]
+    # The categories count what picking one would show: warnings and errors.
+    assert problems["categories"] == {"delivery": 2}
+
+    delivery = log_reader.read("connect", log_reader.Filters(categories=("delivery", "mix")))
+    assert _messages(delivery) == ["room B paused", "room B stopped", "Crossfade ready"]
+    assert delivery["problems"] == 2
+    # ...and every category stays offered while some are picked.
+    assert set(delivery["categories"]) == {"main", "sonos", "delivery", "mix"}
+
+    night = log_reader.read(
+        "connect", log_reader.Filters(start="2026-12-10T00:00:01", end="2026-12-10T00:00:02")
+    )
+    assert _messages(night) == ["room B paused"]
+
+    traceback = log_reader.read("connect", log_reader.Filters(query="TIMED OUT"))
+    assert _messages(traceback) == ["room B stopped"]
+
+
+def test_only_the_newest_entries_go_out(log_path):
+    log_path.write_text(LOG)
+    result = log_reader.read("connect", log_reader.Filters(), limit=2)
+    assert _messages(result) == ["room B stopped", "Crossfade ready"]
+    assert (result["matched"], result["truncated"]) == (5, True)
 
 
 def test_no_log_yet_is_an_empty_view(log_path):
-    assert diagnostics.log_tail() == {"lines": [], "truncated": False, "size": 0}
+    result = log_reader.read("connect", log_reader.Filters())
+    assert (result["entries"], result["size"], result["cursor"]) == ([], 0, None)
+    assert result["sources"] == [{"id": "connect", "size": 0}]
+
+
+def test_following_returns_only_what_was_written_since(log_path):
+    log_path.write_text(LOG)
+    first = log_reader.read("connect", log_reader.Filters())
+
+    with open(log_path, "a") as f:
+        f.write(_line("10 08:16:00", "ERROR", "mix", "Decoder gone"))
+        f.write("half a line without its newl")
+
+    later = log_reader.read_since("connect", first["cursor"], log_reader.Filters())
+    # The last entry sent comes again, for lines written onto it since.
+    assert _messages(later) == ["Crossfade ready", "Decoder gone"]
+    assert later["from_pos"] == first["entries"][-1]["pos"]
+    # Counted once: the resent entry is not new.
+    assert (later["problems"], later["categories"]) == (1, {"mix": 1})
+
+    with open(log_path, "a") as f:
+        f.write("ine\n")
+    rest = log_reader.read_since("connect", later["cursor"], log_reader.Filters())
+    assert rest["entries"][0]["more"] == ["half a line without its newline"]
+
+
+def test_a_line_still_being_written_waits_for_its_end(log_path):
+    log_path.write_text(LOG + "2026-12-10 08:16:00 ERROR   mix      Deco")
+
+    result = log_reader.read("connect", log_reader.Filters())
+
+    assert _messages(result)[-1] == "Crossfade ready"
+    assert result["cursor"].endswith(f":{len(LOG)}")
+
+
+def test_a_traceback_written_after_its_line_joins_it(log_path):
+    log_path.write_text(_line("10 08:16:00", "ERROR", "mix", "Decoder gone"))
+    first = log_reader.read("connect", log_reader.Filters())
+
+    with open(log_path, "a") as f:
+        f.write("Traceback (most recent call last):\n")
+
+    later = log_reader.read_since("connect", first["cursor"], log_reader.Filters())
+    assert later["entries"][0]["more"] == ["Traceback (most recent call last):"]
+
+
+def test_a_rotation_makes_the_view_start_over(log_path):
+    log_path.write_text(LOG)
+    cursor = log_reader.read("connect", log_reader.Filters())["cursor"]
+
+    os.replace(log_path, log_path.parent / "connect.log.1")
+    # Longer than the old one was: only the file itself tells them apart.
+    log_path.write_text(_line("10 09:00:00", "INFO", "main", "fresh " * 100))
+
+    assert log_reader.read_since("connect", cursor, log_reader.Filters()) == {"reset": True}
+    assert log_reader.read_since("connect", "nonsense", log_reader.Filters()) == {"reset": True}
+
+
+APP_LOG = (
+    "2026-12-10T07:00:00.000Z [log] [logging] Writing to main.log\n"
+    "2026-12-10T07:00:01.250Z [log] [connect] \x1b[32m08:00:01 INFO\x1b[0m     main     "
+    "[start] connect is starting\n"
+    "2026-12-10T07:00:05.500Z [log] [connect] 08:00:05 ERROR    sonos    gone\n"
+    "2026-12-10T07:00:05.500Z [log] [connect] Traceback (most recent call last):\n"
+    "2026-12-10T07:00:06.000Z [error] [connect] Bundled backend exited (code=1)\n"
+    "2026-12-10T07:00:07.000Z [warn] update check skipped\n"
+)
+
+
+def test_the_desktop_apps_own_log_reads_like_connects(log_path, monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Vienna")
+    time.tzset()
+    try:
+        (log_path.parent / "main.log").write_text(APP_LOG)
+        (log_path.parent / "main.log.old").write_text(
+            "2026-12-09T07:00:00.000Z [log] [logging] the start before\n"
+        )
+        log_path.write_text("")
+
+        result = log_reader.read("app", log_reader.Filters())
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+    rows = [
+        (e["t"][11:], e["level"], e["source"], e["message"], e["more"]) for e in result["entries"]
+    ]
+    assert rows == [
+        ("08:00:00", "INFO", "logging", "Writing to main.log", []),
+        ("08:00:01", "INFO", "main", "[start] connect is starting", []),
+        ("08:00:05", "ERROR", "sonos", "gone", ["Traceback (most recent call last):"]),
+        ("08:00:06", "ERROR", "connect", "Bundled backend exited (code=1)", []),
+        ("08:00:07", "WARNING", "app", "update check skipped", []),
+    ]
+    assert result["cursor"] is not None
+    assert [s["id"] for s in result["sources"]] == ["connect", "app", "app-previous"]
+    previous = log_reader.read("app-previous", log_reader.Filters())
+    assert _messages(previous) == ["the start before"]
+    # The previous start's file is done growing: nothing to follow.
+    assert previous["cursor"] is None
 
 
 def _client(address):
     c = TestClient(app, client=(address, 50000))
     c.headers.update({"X-Connect-Token": auth.TOKEN})
     return c
+
+
+def test_the_route_passes_the_filters_on(log_path, default_session):
+    log_path.write_text(LOG)
+    default_session.account_is_admin = True
+
+    with _client("192.168.1.20") as c:
+        r = c.get(
+            "/diagnostics/log",
+            params={"problems": "true", "category": ["delivery", "mix"], "q": "stopped"},
+        )
+        assert _messages(r.json()) == ["room B stopped"]
+        cursor = r.json()["cursor"]
+        assert c.get("/diagnostics/log", params={"since": cursor}).json()["entries"] == [
+            {**c.get("/diagnostics/log").json()["entries"][-1]}
+        ]
+        assert c.get("/diagnostics/log", params={"source": "elsewhere"}).status_code == 422
 
 
 def test_the_download_is_the_whole_log_oldest_first(log_path, default_session):
@@ -212,7 +377,7 @@ def test_the_machine_beacon_runs_on_may_read_the_log(log_path, default_session):
     default_session.account_is_admin = False
 
     with _client("127.0.0.1") as c:
-        assert c.get("/diagnostics/log").json()["lines"] == ["line"]
+        assert _messages(c.get("/diagnostics/log").json()) == ["line"]
 
 
 def test_an_admin_reads_the_log_from_anywhere(log_path, default_session):
@@ -220,7 +385,7 @@ def test_an_admin_reads_the_log_from_anywhere(log_path, default_session):
     default_session.account_is_admin = True
 
     with _client("93.184.216.34") as c:
-        assert c.get("/diagnostics/log").json()["lines"] == ["line"]
+        assert _messages(c.get("/diagnostics/log").json()) == ["line"]
 
 
 def test_the_download_without_a_log_says_so(log_path, default_session):

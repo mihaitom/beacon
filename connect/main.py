@@ -36,6 +36,7 @@ from core.log_level import TRACE as _TRACE_LEVEL
 from core.log_level import apply as _apply_log_level
 from core.log_level import initial_level as _initial_log_level
 from core.log_level import is_at_least
+from core.log_reader import START_MARKER
 from core.log_redaction import redact
 from core.loop_health import monitor_loop_lag
 from core.party import party, reap_stale_party
@@ -212,6 +213,8 @@ logging.basicConfig(
     handlers=[_root_handler] + ([_file_handler] if _file_handler else []),
 )
 logger = logging.getLogger("connect")
+# First, so the log view can mark where connect started again.
+logger.info(START_MARKER)
 
 # The level Settings' log-level dropdown last persisted, falling back to
 # the LOG_LEVEL env var only when nothing's been persisted yet — see
