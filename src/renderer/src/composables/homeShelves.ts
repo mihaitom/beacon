@@ -53,6 +53,13 @@ const PERSONAL_ARTIST_POOL = 200
 // a minute, and only while Home is actually on screen.
 const HOME_REFRESH_INTERVAL_MS = 60 * 1000
 
+// A start brings several scope changes within moments that nobody asked for:
+// the library map, then each linked server's albums, artists and songs
+// (linkedArrivals). Each one used to redo every shelf - six times in two
+// seconds, measured 2026-12-09 - so such a burst is answered once, after it
+// settles. Picking other libraries is answered at once.
+const SCOPE_SETTLE_MS = 1000
+
 // Persists pickSeedArtistNames()'s last random pick (see its own comment)
 // — localStorage, not just component state, since the whole point is
 // surviving a fresh mount (navigating away from Home and back, an app
@@ -131,6 +138,9 @@ export const homeShelvesMixin = defineComponent({
       // can realistically be in flight at a time (each is a user click).
       playingAllShelf: null as string | null,
       refreshTimer: null as ReturnType<typeof setInterval> | null,
+      scopeTimer: null as ReturnType<typeof setTimeout> | null,
+      // The libraries the shelves were last drawn for.
+      drawnFor: useLibraryFoldersStore().active.join(','),
     }
   },
   computed: {
@@ -349,18 +359,11 @@ export const homeShelvesMixin = defineComponent({
     'libraryStore.scansFinished'() {
       void this.refreshNewest()
     },
-    // Another choice of libraries, or the map of the current one arriving
-    // after Home was built: the server-sorted shelves are asked again, and
-    // Discover and Rediscover are drawn afresh - Discover seeded from the
-    // most played albums of the new choice, the personal set redone too,
-    // since its albums come from whatever was in scope when it was made.
     'libraryStore.scopeKey'() {
-      void this.refreshNewest()
-      void this.refreshRecent()
-      const frequentPromise = this.refreshFrequent()
-      if (this.personalized) void this.loadPersonalShelves(frequentPromise)
-      else void frequentPromise.then((albums) => this.rerollDiscover(albums))
-      if (this.authStore.capabilities.playHistoryStats) void this.loadRediscover()
+      if (this.scopeTimer) clearTimeout(this.scopeTimer)
+      const chosen = useLibraryFoldersStore().active.join(',')
+      if (chosen !== this.drawnFor) this.onScopeChanged()
+      else this.scopeTimer = setTimeout(this.onScopeChanged, SCOPE_SETTLE_MS)
     },
   },
   created() {
@@ -415,9 +418,25 @@ export const homeShelvesMixin = defineComponent({
   },
   beforeUnmount() {
     if (this.refreshTimer) clearInterval(this.refreshTimer)
+    if (this.scopeTimer) clearTimeout(this.scopeTimer)
     document.removeEventListener('visibilitychange', this.refreshIfOnScreen)
   },
   methods: {
+    /** Another choice of libraries, or the map of the current one arriving
+     * after Home was built: the server-sorted shelves are asked again, and
+     * Discover and Rediscover are drawn afresh - Discover seeded from the
+     * most played albums of the new choice, the personal set redone too,
+     * since its albums come from whatever was in scope when it was made. */
+    onScopeChanged(): void {
+      this.scopeTimer = null
+      this.drawnFor = useLibraryFoldersStore().active.join(',')
+      void this.refreshNewest()
+      void this.refreshRecent()
+      const frequentPromise = this.refreshFrequent()
+      if (this.personalized) void this.loadPersonalShelves(frequentPromise)
+      else void frequentPromise.then((albums) => this.rerollDiscover(albums))
+      if (this.authStore.capabilities.playHistoryStats) void this.loadRediscover()
+    },
     /** No shelf of its own any more, only Discover's seeds. */
     refreshFrequent(): Promise<Album[]> {
       return this.refreshAlbums('frequent', () => this.libraryStore.fetchFrequentAlbums(30))
@@ -730,11 +749,13 @@ export const homeShelvesMixin = defineComponent({
       if (!username) return
       this.loadingDiscover = 'both'
       try {
-        // The owned check below reads this list, so it has to be there
-        // first. Cached, and created() already started it, so this is
-        // usually free.
-        await this.libraryStore.fetchArtists()
-        const artists = await getListenbrainzArtists(username, PERSONAL_ARTIST_POOL)
+        // The owned check below reads the artist list, so it has to be
+        // there first - asked side by side with the recommendations, the
+        // same as discoverFromSimilarArtists() does with its lookup.
+        const [, artists] = await Promise.all([
+          this.libraryStore.fetchArtists(),
+          getListenbrainzArtists(username, PERSONAL_ARTIST_POOL),
+        ])
         if (!artists.length) {
           await this.rerollDiscover(await seedAlbums)
           return

@@ -2,6 +2,7 @@
 LB Radio (genre and artist) and collaborative-filtering queries, the batched
 metadata resolve, and the route's mapping of failures onto status codes."""
 
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -683,3 +684,66 @@ async def test_calls_are_spaced_out(monkeypatch):
     monkeypatch.setattr(listenbrainz, "_last_call", listenbrainz.time.monotonic())
     await listenbrainz._throttle()
     assert len(slept) == 1 and 0 < slept[0] <= 1.0
+
+
+_ONE_ARTIST_FEED = {"payload": {"mbids": [{"recording_mbid": "a"}]}}
+_ONE_ARTIST_METADATA = {
+    "a": {"artist": {"name": "Portishead", "artists": [{"name": "Portishead", "artist_mbid": "p"}]}}
+}
+
+
+def _recommendation_server():
+    async def fake_request(method, path, **kwargs):
+        return _response(
+            200, _ONE_ARTIST_FEED if "cf/recommendation" in path else _ONE_ARTIST_METADATA
+        )
+
+    return AsyncMock(side_effect=fake_request)
+
+
+@pytest.mark.asyncio
+async def test_recommended_artists_are_asked_for_once_while_fresh():
+    server = _recommendation_server()
+    with patch.object(listenbrainz._client, "request", server):
+        first = await listenbrainz.get_recommended_artists("someone", 10)
+        again = await listenbrainz.get_recommended_artists("someone", 10)
+
+    assert again == first
+    assert server.await_count == 2  # the feed and its metadata, once
+
+
+@pytest.mark.asyncio
+async def test_recommended_artists_are_asked_for_again_once_stale(monkeypatch):
+    server = _recommendation_server()
+    with patch.object(listenbrainz._client, "request", server):
+        await listenbrainz.get_recommended_artists("someone", 10)
+        monkeypatch.setattr(listenbrainz, "_RECOMMENDED_TTL", 0.0)
+        await listenbrainz.get_recommended_artists("someone", 10)
+
+    assert server.await_count == 4
+
+
+@pytest.mark.asyncio
+async def test_concurrent_asks_for_recommended_artists_share_one_lookup():
+    server = _recommendation_server()
+    with patch.object(listenbrainz._client, "request", server):
+        results = await asyncio.gather(
+            *(listenbrainz.get_recommended_artists("someone", 10) for _ in range(5))
+        )
+
+    assert all(result == results[0] for result in results)
+    assert server.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_recommendation_lookup_is_not_remembered():
+    failing = AsyncMock(side_effect=httpx.ConnectError("down"))
+    with patch.object(listenbrainz._client, "request", failing):
+        with pytest.raises(listenbrainz.ListenbrainzError):
+            await listenbrainz.get_recommended_artists("someone", 10)
+
+    server = _recommendation_server()
+    with patch.object(listenbrainz._client, "request", server):
+        artists = await listenbrainz.get_recommended_artists("someone", 10)
+
+    assert artists == [{"name": "Portishead", "mbid": "p", "score": 1}]

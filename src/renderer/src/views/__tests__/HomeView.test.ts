@@ -426,9 +426,13 @@ describe('HomeView rediscover shelf', () => {
     folders.adopt(['2'])
     await flushPromises()
     const callsBefore = fetch.mock.calls.length
+    vi.useFakeTimers()
 
     useLibraryStore().folderMembership = [{ id: '2', albumIds: ['al-live'], artistIds: [] }]
     await flushPromises()
+    vi.advanceTimersByTime(1000)
+    await flushPromises()
+    vi.useRealTimers()
 
     expect(fetch.mock.calls.length).toBe(callsBefore + 1)
   })
@@ -677,5 +681,36 @@ describe('HomeView hero', () => {
       expect(wrapper.getComponent(HeroBand).props('radioLoading')).toBe(false)
       emitter.all.clear()
     })
+  })
+})
+
+describe('HomeView scope changes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('answers a burst of arriving libraries with one refresh', async () => {
+    await mountHome()
+    await flushPromises()
+    const library = useLibraryStore()
+    vi.useFakeTimers()
+    vi.mocked(library.fetchRecentlyPlayedAlbums).mockClear()
+
+    for (let arrival = 0; arrival < 4; arrival++) {
+      library.linkedArrivals++
+      await flushPromises()
+      vi.advanceTimersByTime(300)
+    }
+    expect(library.fetchRecentlyPlayedAlbums).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(1000)
+    await flushPromises()
+    expect(library.fetchRecentlyPlayedAlbums).toHaveBeenCalledTimes(1)
   })
 })

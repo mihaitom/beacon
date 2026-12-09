@@ -450,7 +450,36 @@ async def get_recommendations(username: str, limit: int) -> list[dict]:
     return await resolve_recordings(mbids)
 
 
+# Home asks for these on every visit, and while the app starts once more for
+# each library that arrives. Uncached, every ask is two calls queueing behind
+# all the others at _MIN_INTERVAL: six at once took 8-13 s each (measured
+# 2026-12-09). The model behind them is recomputed on ListenBrainz's side in
+# batches, not per listen, so an answer stays good for hours.
+_RECOMMENDED_TTL = 6 * 3600.0
+_recommended: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+_recommended_inflight: dict[tuple[str, int], asyncio.Task[list[dict]]] = {}
+
+
 async def get_recommended_artists(username: str, limit: int) -> list[dict]:
+    """The artists behind the listener's recommended recordings, cached for
+    _RECOMMENDED_TTL; concurrent asks for the same list share one lookup. A
+    failure is not cached."""
+    key = (username, limit)
+    cached = _recommended.get(key)
+    if cached and time.monotonic() - cached[0] < _RECOMMENDED_TTL:
+        return cached[1]
+    task = _recommended_inflight.get(key)
+    if task is None:
+        task = asyncio.ensure_future(_fetch_recommended_artists(username, limit))
+        _recommended_inflight[key] = task
+        task.add_done_callback(lambda _: _recommended_inflight.pop(key, None))
+    # Shielded: one caller giving up must not cancel the lookup others wait on.
+    artists = await asyncio.shield(task)
+    _recommended[key] = (time.monotonic(), artists)
+    return artists
+
+
+async def _fetch_recommended_artists(username: str, limit: int) -> list[dict]:
     """The artists behind the listener's recommended recordings, most
     recommended first.
 

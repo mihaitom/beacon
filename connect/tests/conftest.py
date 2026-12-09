@@ -431,6 +431,13 @@ def _isolate_radio_station_info_cache(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_listenbrainz_recommendations(monkeypatch):
+    """core/listenbrainz.py keeps the recommended artists for hours, process-wide."""
+    monkeypatch.setattr("core.listenbrainz._recommended", {})
+    monkeypatch.setattr("core.listenbrainz._recommended_inflight", {})
+
+
+@pytest.fixture(autouse=True)
 def _isolate_device_reports(monkeypatch):
     """The device reports core/stream_diagnostics.py reads are kept
     process-wide."""
