@@ -25,7 +25,8 @@ import {
 } from '@/services/library/catalogFetch'
 import { overlapOf, type Overlap } from '@/services/library/duplicates'
 import { serverOf } from '@/services/serverIds'
-import { linkedLoaded, linkedLoads, wantedFields } from './shared'
+import { catalogueHolds, linkedLoaded, linkedLoads, wantedFields } from './shared'
+import { CATALOGUE_FIELDS, keptInMemory, linkedServersInUse, serverInUse } from './residency'
 import type { LibraryContext } from './context'
 
 export interface LinkedActions {
@@ -46,6 +47,8 @@ export interface LinkedActions {
     pace?: Pace,
   ): Promise<LibraryCacheTypes[LibraryCacheField][]>
   followLinkedServers(): void
+  applyResidency(): Promise<void>
+  holdCatalogue(): { ready: Promise<void>; release: () => void }
   reloadServer(server: string): Promise<void>
   fetchLinkedFolders(server: string, force?: boolean): Promise<void>
 }
@@ -57,7 +60,8 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
   async fetchLinked(field: LibraryCacheField): Promise<void> {
     wantedFields.add(field)
     const { servers } = useLinkedServersStore()
-    await Promise.all(servers.map(({ key }) => this.loadLinked(field, key).shown))
+    const loads = servers.filter(({ key }) => keptInMemory(field, key))
+    await Promise.all(loads.map(({ key }) => this.loadLinked(field, key).shown))
   },
 
   loadLinked(
@@ -72,6 +76,8 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
       return { shown: Promise.resolve(), done: Promise.resolve() }
     }
     // Both the account and the server can be gone by the time it answers.
+    // One whose libraries are not shown renews its cache on a forced reload
+    // all the same; put() keeps it out of memory.
     const current = () =>
       fieldKey(field, server) === key && useLinkedServersStore().byKey.has(server)
     const apply = (items: LibraryCacheTypes[typeof field][]) => {
@@ -109,10 +115,16 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
     return load
   },
 
-  /** How much of a linked server's library the others have. */
+  /** How much of a linked server's library the others have - all of them,
+   * whichever are switched on. */
   async overlapWith(server: string): Promise<Overlap> {
-    await Promise.all([this.fetchAlbums(), this.loadLinked('albums', server).done])
-    return overlapOf(server, this.albums)
+    const { release } = this.holdCatalogue()
+    try {
+      await Promise.all([this.fetchAlbums(), this.loadLinked('albums', server).done])
+      return overlapOf(server, this.albums)
+    } finally {
+      release()
+    }
   },
 
   async readLinkedCache(
@@ -143,8 +155,10 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
     return Promise.all(folders.map((folder) => fetchMembership(client, folder.id, pace)))
   },
 
-  /** The list of linked servers has been read or changed: what is no
-   * longer linked goes, what is new brings the lists in use. */
+  /** The list of linked servers, or which of them are in use, has
+   * changed: what is no longer linked goes, along with its cache; the
+   * catalogue of one no longer in use leaves memory but keeps its cache;
+   * what is new or in use again brings the lists asked for. */
   followLinkedServers(): void {
     const { servers, byKey } = useLinkedServersStore()
     const gone = new Set(
@@ -161,11 +175,59 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
       void clearServerCache(server)
       this.linkedArrivals++
     }
+    const inUse = new Set(linkedServersInUse())
+    for (const server of gone) {
+      if (!server || !byKey.has(server) || inUse.has(server)) continue
+      for (const field of CATALOGUE_FIELDS) {
+        this.put(field, server, [])
+        linkedLoaded.delete(fieldKey(field, server))
+      }
+      this.linkedArrivals++
+    }
     if (!useAuthStore().authenticated) return
     for (const { key } of servers) {
-      for (const field of wantedFields) if (field !== 'folders') this.loadLinked(field, key)
+      for (const field of wantedFields) {
+        if (field !== 'folders' && keptInMemory(field, key)) this.loadLinked(field, key)
+      }
       if (wantedFields.has('folders')) void this.fetchLinkedFolders(key)
     }
+  },
+
+  /** The selected libraries, or what holds them all, have changed: every
+   * catalogue in use is read back from its cache through put(), which keeps
+   * what is shown now; one no longer in use leaves memory. */
+  async applyResidency(): Promise<void> {
+    this.followLinkedServers()
+    const fields = [...wantedFields].filter((field) => CATALOGUE_FIELDS.has(field))
+    const servers = ['', ...linkedServersInUse()]
+    // Read first, then put all at once: whatever counts over the catalogue
+    // (the stats) counts again after every put.
+    const reads = await Promise.all(
+      fields.flatMap((field) =>
+        servers.map(async (server) => {
+          if (!serverInUse(server)) return { field, server, items: [] }
+          const record = server
+            ? await this.readLinkedCache(field, server)
+            : await readCacheField(field)
+          return { field, server, items: record?.items ?? null }
+        }),
+      ),
+    )
+    for (const { field, server, items } of reads) if (items) this.put(field, server, items)
+    this.linkedArrivals++
+  },
+
+  /** Keeps every library's catalogue in memory, the ones not shown too,
+   * until released: for what counts across all of them (the stats, a newly
+   * linked server's overlap). Ready once it is all in. */
+  holdCatalogue(): { ready: Promise<void>; release: () => void } {
+    const hold = Symbol('catalogue hold')
+    catalogueHolds.add(hold)
+    const ready = this.applyResidency()
+    const release = () => {
+      if (catalogueHolds.delete(hold)) void this.applyResidency()
+    }
+    return { ready, release }
   },
 
   /** Reads a server's library again, now: after a scan, or by hand. */

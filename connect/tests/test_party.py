@@ -2404,6 +2404,16 @@ def test_the_host_picks_the_libraries_guests_may_use(client):
     assert client.post("/party-host/settings", json=body).json()["library_folders"] == []
 
 
+def test_party_settings_without_libraries_leave_the_guests_ones_as_they_are(client):
+    """A window that does not know its libraries yet sends none: that must
+    not open every library of the main server."""
+    _start(client, library_folders=["2"])
+    body = {"max_pending_per_guest": 4, "skip_ratio": 0.5}
+    answer = client.post("/party-host/settings", json=body).json()
+    assert answer["library_folders"] == ["2"]
+    assert answer["max_pending_per_guest"] == 4
+
+
 def test_a_library_selection_that_is_no_library_id_is_refused(client):
     _start(client)
     body = {"max_pending_per_guest": 3, "skip_ratio": 0.5, "library_folders": ["x" * 65]}

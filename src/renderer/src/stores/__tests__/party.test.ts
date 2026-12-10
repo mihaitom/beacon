@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { PartyRefusal, tabId, usePartyStore, wishInsertIndex } from '../party'
+import { NO_GUEST_LIBRARY, PartyRefusal, tabId, usePartyStore, wishInsertIndex } from '../party'
 import { useRemoteControlStore } from '../remoteControl'
 import { useConnectStore } from '../connect'
 import { useLibraryFoldersStore } from '../libraryFolders'
@@ -381,6 +381,39 @@ describe('which window hosts the party', () => {
     expect(vi.mocked(enableParty).mock.calls.at(-1)![0].library_folders).toEqual(['2'])
     party.saveSettings({ libraryFolders: ['1', '2'] })
     expect(vi.mocked(updatePartySettings).mock.calls.at(-1)![0].library_folders).toEqual([])
+  })
+
+  it('only ever narrows what the host shows', () => {
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+      { id: '3', name: 'Bootlegs' },
+    ])
+    const party = usePartyStore()
+    folders.adopt(['1', '2'])
+
+    // Nothing ticked: the main server's libraries the host shows.
+    expect(party.guestLibraryFolders).toEqual(['1', '2'])
+    party.saveSettings({ libraryFolders: ['2', '3'] })
+    expect(party.guestLibraryFolders).toEqual(['2'])
+    // Ticked, but none of it shown: nothing, not every library.
+    party.saveSettings({ libraryFolders: ['3'] })
+    expect(party.guestLibraryFolders).toEqual([NO_GUEST_LIBRARY])
+    // The tick counts again once the host shows it.
+    folders.adopt([])
+    expect(party.guestLibraryFolders).toEqual(['3'])
+  })
+
+  it('leaves the libraries out while the window does not know them yet', async () => {
+    vi.mocked(enableParty).mockResolvedValue({ ...status(tabId()), token: 'tok' })
+    vi.mocked(updatePartySettings).mockResolvedValue(status(tabId()))
+    const party = usePartyStore()
+    await party.enable()
+    expect(party.guestLibraryFolders).toBeNull()
+    party.saveSettings({ maxPendingPerGuest: 4 })
+    // Undefined is left out of the JSON connect gets.
+    expect(vi.mocked(updatePartySettings).mock.calls.at(-1)![0].library_folders).toBeUndefined()
   })
 
   it('keeps the guests’ libraries with the account, and takes them from it', async () => {

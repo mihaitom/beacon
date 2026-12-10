@@ -13,7 +13,9 @@ import {
 import { answerOr } from '@/services/library/catalogFetch'
 import { serverPart, withServerPart } from '@/services/library/mergeServers'
 import { linkedLoaded, linkedLoads, wantedFields } from './shared'
+import { everythingKept, serverWhole } from './residency'
 import type { LibraryContext } from './context'
+import type { Song } from '@/types/library'
 
 export interface CoreActions {
   client(server?: string): SubsonicClient
@@ -29,6 +31,26 @@ export interface CoreActions {
   resetForLogout(): void
 }
 
+/** The items of a list the store keeps, see residency.ts. A song goes with
+ * its album; one without an album is kept. */
+function keptOf<K extends LibraryCacheField>(
+  store: LibraryContext,
+  field: K,
+  items: LibraryCacheTypes[K][],
+): LibraryCacheTypes[K][] {
+  if (everythingKept() || (field !== 'songs' && field !== 'albums' && field !== 'artists')) {
+    return items
+  }
+  const inScope = field === 'artists' ? store.artistInScope : store.albumInScope
+  if (!inScope) return items
+  if (field === 'songs') {
+    return (items as Song[]).filter(
+      (song) => !song.albumId || inScope(song.albumId),
+    ) as LibraryCacheTypes[K][]
+  }
+  return (items as { id: string }[]).filter((item) => inScope(item.id)) as LibraryCacheTypes[K][]
+}
+
 export const coreActions: CoreActions & ThisType<LibraryContext> = {
   /** `server` is for calls that name no item: a linked server's lists. */
   client(server = ''): SubsonicClient {
@@ -42,11 +64,13 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
     )
   },
 
-  /** Replaces one server's part of a list. */
+  /** Replaces one server's part of a list - of a catalogue only what the
+   * selected libraries show (see residency.ts). */
   put<K extends LibraryCacheField>(field: K, server: string, items: LibraryCacheTypes[K][]): void {
     const servers = useLinkedServersStore().keys
+    const kept = keptOf(this, field, items)
     const merged = <T extends { id: string }>(all: T[]): T[] =>
-      withServerPart(all, server, items as unknown as T[], servers)
+      withServerPart(all, server, kept as unknown as T[], servers)
     if (field === 'songs') this.allSongs = merged(this.allSongs)
     else if (field === 'albums') this.albums = merged(this.albums)
     else if (field === 'artists') this.artists = merged(this.artists)
@@ -58,11 +82,16 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
    * made here. */
   savePart(field: 'songs' | 'albums' | 'artists' | 'playlists', server: string): Promise<void> {
     const all = field === 'songs' ? this.allSongs : this[field]
-    return saveLibraryCacheField(
-      field,
-      serverPart<LibraryCacheTypes[typeof field]>(all, server),
-      server,
-    )
+    const part = serverPart<LibraryCacheTypes[typeof field]>(all, server)
+    // The cache keeps every server whole: a catalogue only partly in memory
+    // (see residency.ts), or still on its way, would cut it down - and an
+    // album on several servers names them all when it is starred. Such a
+    // change reaches the cache with the next refresh. Playlists can really
+    // run out, and always load whole.
+    if (field !== 'playlists' && (!part.length || !serverWhole(server))) {
+      return Promise.resolve()
+    }
+    return saveLibraryCacheField(field, part, server)
   },
 
   /** Asks every server whose libraries are shown. One that is linked and

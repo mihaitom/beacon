@@ -642,6 +642,8 @@ export default {
   },
   party: {
     librariesOfMain: 'Alles von {server}',
+    librariesNoneShown:
+      'Gäste finden gerade nichts: Keine ihrer Bibliotheken ist bei dir selbst eingeblendet.',
     libraries: 'Bibliotheken für Gäste',
     copied: 'Kopiert',
     copyLink: 'Link kopieren',

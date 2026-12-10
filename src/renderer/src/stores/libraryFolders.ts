@@ -109,6 +109,10 @@ export const useLibraryFoldersStore = defineStore('libraryFolders', {
       }
       return active.size === known.size ? [] : [...active]
     },
+    /** The libraries shown, each by id - `active` spelt out. */
+    shown(): string[] {
+      return this.active.length ? this.active : this.folders.map((folder) => folder.id)
+    },
     /** How much of each server `ids` covers; a server it leaves out is not
      * in the map. */
     coverage(): (ids: readonly string[]) => Map<string, 'all' | Set<string>> {

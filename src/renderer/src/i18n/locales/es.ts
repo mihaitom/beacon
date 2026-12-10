@@ -643,6 +643,8 @@ export default {
   },
   party: {
     librariesOfMain: 'Todo de {server}',
+    librariesNoneShown:
+      'Ahora los invitados no encuentran nada: ninguna de sus bibliotecas está visible en tu propia app.',
     libraries: 'Bibliotecas para invitados',
     copied: 'Copiado',
     copyLink: 'Copiar enlace',

@@ -105,14 +105,13 @@
             hide-details
             @update:model-value="(v: number) => store.saveSettings({ durationHours: v })"
           />
-          <!-- What guests may search and wish from - their own choice, not
-             - whatever the host's app shows right now. Nothing ticked is
-             - every library of the main server; a linked one has to be
-             - ticked. -->
+          <!-- What guests may search and wish from: some of what the host
+             - shows, never more. Nothing ticked is every library of the main
+             - server the host shows; a linked one has to be ticked. -->
           <v-select
-            v-if="libraryFolders.choosable"
-            :model-value="store.guestLibraryFolders"
-            :items="libraryFolders.labelledFolders"
+            v-if="guestFolderItems.length > 1"
+            :model-value="store.guestFolderChoice"
+            :items="guestFolderItems"
             item-title="name"
             item-value="id"
             multiple
@@ -124,11 +123,13 @@
                 ? $t('party.librariesOfMain', { server: libraryFolders.groups[0]?.name })
                 : $t('library.allLibraries')
             "
+            :hint="guestsGetNothing ? $t('party.librariesNoneShown') : undefined"
+            :persistent-hint="guestsGetNothing"
             persistent-placeholder
             variant="solo-filled"
-            hide-details
+            :hide-details="!guestsGetNothing"
             class="party-settings__online"
-            @update:model-value="(v: string[]) => store.saveSettings({ libraryFolders: v })"
+            @update:model-value="chooseGuestFolders"
           />
           <v-select
             v-if="store.onlineAvailable"
@@ -197,7 +198,7 @@
 // ending it is PartyModeActions.vue, which each of the two places where
 // its kind of buttons go.
 import QRCode from 'qrcode'
-import { usePartyStore } from '@/stores/party'
+import { NO_GUEST_LIBRARY, usePartyStore } from '@/stores/party'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import PartyProbeDialog from './PartyProbeDialog.vue'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
@@ -227,6 +228,14 @@ export default {
     },
     libraryFolders() {
       return useLibraryFoldersStore()
+    },
+    /** Only what the host shows can be offered to guests. */
+    guestFolderItems(): { id: string; name: string }[] {
+      const shown = this.libraryFolders.shown
+      return this.libraryFolders.labelledFolders.filter((folder) => shown.includes(folder.id))
+    },
+    guestsGetNothing(): boolean {
+      return this.store.guestLibraryFolders?.[0] === NO_GUEST_LIBRARY
     },
     inviteOrigin(): string | null {
       return this.store.inviteUrl ? new URL(this.store.inviteUrl).origin : null
@@ -279,6 +288,13 @@ export default {
     clearTimeout(this.linkCopiedTimer)
   },
   methods: {
+    /** Ticks on libraries the host has switched off stay: they count again
+     * once those are back. */
+    chooseGuestFolders(ids: string[]) {
+      const shown = this.libraryFolders.shown
+      const hidden = this.store.settings.libraryFolders.filter((id) => !shown.includes(id))
+      this.store.saveSettings({ libraryFolders: [...hidden, ...ids] })
+    },
     /** Each time the panel is shown: a dialog keeps it mounted between
      * openings, so mounting alone is not enough. */
     refresh() {

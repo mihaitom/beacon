@@ -17,6 +17,11 @@ from itertools import chain, zip_longest
 from media import server_ids
 from media.dispatch import subsonic_call, subsonic_list
 
+# What the host's window sends when none of the guests' libraries is one it
+# shows itself: guests get nothing, where an empty list would open all of
+# the main server's.
+NO_LIBRARY = "-"
+
 
 def _released(folders: list[str] | None) -> dict[str, list[str]]:
     """The libraries guests may use, by server. None chosen means all of the
@@ -24,6 +29,8 @@ def _released(folders: list[str] | None) -> dict[str, list[str]]:
     open it to everybody with the invite."""
     if not folders:
         return {"": []}
+    if NO_LIBRARY in folders:
+        return {}
     by_server: dict[str, list[str]] = {}
     for folder in folders:
         by_server.setdefault(server_ids.server_of(folder), []).append(folder)

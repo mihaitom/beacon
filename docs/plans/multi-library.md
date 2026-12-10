@@ -162,9 +162,16 @@ own, so they mean the same on both sides.
 
 ### Party mode
 
-The host's own selection does **not** reach the guests. The party menu
-gets its own choice of which libraries guests may search and request from,
-default "All libraries", remembered per account (`partyLibraryFolders`).
+Guests get what the host shows, narrowed by the party menu's own choice,
+remembered per account (`partyLibraryFolders`); nothing ticked is every
+library of the main server the host shows. (Until 2026-12-10 the party's
+choice stood on its own and could open libraries the host had switched
+off; turned round so the host's selection is the upper bound, which also
+lets the app keep libraries that are not shown out of memory, see
+`stores/library/residency.ts`.) The window works out the intersection
+(`guestLibraryFolders`) and hands connect that, again whenever the host's
+selection changes; with nothing left it sends `-` (`NO_LIBRARY`), since an
+empty list means every library of the main server.
 
 The guest page is reachable without a login, so this is enforced in
 connect, on both of the paths guests are answered by:
@@ -177,8 +184,8 @@ connect, on both of the paths guests are answered by:
   during the evening becomes wishable, and dropped when the host changes
   the choice. An id outside it answers like an unknown id.
 - **No cast** (`routes/party.py` relays to the window): the window answers
-  party requests against the full catalogue filtered by the party's set,
-  not by the host's own selection - connect passes `folders` with every
+  party requests against its catalogue filtered by the party's set - which
+  never goes beyond what the window holds - connect passes `folders` with every
   guest query and wish (an empty list for all libraries, so the window
   never falls back to the host's choice), and `commands.ts` filters with
   `albumInFolders()`, which is strict: an album no library claims is not

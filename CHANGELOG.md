@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - All three are kept for your account, so your other devices only need your normal login. The Docker variables and `SERVER_LOCK` still take precedence
 - The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
+### Changed
+
+- Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
+- Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
+
 ### Fixed
 
 - A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))

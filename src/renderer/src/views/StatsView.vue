@@ -232,6 +232,9 @@ export default {
       now: Date.now(),
       TOP_FORMATS,
       ownHistory: null as PlayHistorySummary | null,
+      releaseCatalogue: null as (() => void) | null,
+      /** Every library is in: counting before would count it all twice. */
+      catalogueHeld: false,
       otherHistory: null as PlayHistorySummary | null,
       /** Null is this listener's own page. */
       viewedAccount: null as string | null,
@@ -286,7 +289,10 @@ export default {
         plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
     },
     songs(): Song[] {
-      return this.libraryStore.allSongs
+      return this.catalogueHeld ? this.libraryStore.allSongs : []
+    },
+    artists(): Artist[] {
+      return this.catalogueHeld ? this.libraryStore.artists : []
     },
     /** "Your collection" is what is in the libraries chosen in the sidebar;
      * everything about listening stays with every library. */
@@ -409,10 +415,11 @@ export default {
     },
     // For the artists' own artwork, see topArtists.
     artistsById(): Map<string, Artist> {
-      return new Map(this.libraryStore.artists.map((a) => [a.id, a]))
+      return new Map(this.artists.map((a) => [a.id, a]))
     },
     albumsById(): Map<string, Album> {
-      return new Map(this.libraryStore.albums.map((a) => [a.id, a]))
+      const albums = this.catalogueHeld ? this.libraryStore.albums : []
+      return new Map(albums.map((a) => [a.id, a]))
     },
     songsById(): Map<string, Song> {
       return new Map(this.songs.map((song) => [song.id, song]))
@@ -424,7 +431,7 @@ export default {
       )
     },
     libraryNames(): LibraryNames {
-      return new LibraryNames(this.songs, this.libraryStore.artists)
+      return new LibraryNames(this.songs, this.artists)
     },
     logLookup(): LogLookup {
       return {
@@ -566,6 +573,11 @@ export default {
   },
   created() {
     this.selectedDay = this.startOfToday()
+    // The history spans every server, the ones switched off too: their
+    // catalogues come back into memory for as long as the page is open.
+    const { ready, release } = this.libraryStore.holdCatalogue()
+    this.releaseCatalogue = release
+    void ready.then(() => (this.catalogueHeld = true))
     this.libraryStore.fetchAllSongs()
     this.libraryStore.fetchStarred()
     // For the artists' own artwork, see artistsById. A no-op once loaded.
@@ -577,6 +589,7 @@ export default {
     void this.prepareImport()
   },
   beforeUnmount() {
+    this.releaseCatalogue?.()
     clearTimeout(this.momentTimer)
     clearTimeout(this.freshTimer)
     clearTimeout(this.importTimer)

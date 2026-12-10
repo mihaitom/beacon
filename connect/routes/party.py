@@ -157,7 +157,10 @@ class SettingsRequest(BaseModel):
     max_pending_per_guest: int
     skip_ratio: float
     listen_kbps: int = 0
-    library_folders: list[str] = []
+    # Left out by a window that does not know its libraries yet: the guests'
+    # stay as they were, rather than opening up to every library of the main
+    # server for that moment.
+    library_folders: list[str] | None = None
 
 
 # A media server's library ids are short; a server with more libraries than
@@ -167,15 +170,20 @@ _MAX_FOLDER_ID_LENGTH = 64
 
 
 def _apply_settings(
-    max_pending: int, skip_ratio: float, listen_kbps: int, library_folders: list[str]
+    max_pending: int, skip_ratio: float, listen_kbps: int, library_folders: list[str] | None
 ) -> None:
     if not listen_kbps_allowed(listen_kbps):
         raise HTTPException(status_code=422, detail="Unsupported listen-along bitrate")
-    if len(library_folders) > _MAX_LIBRARY_FOLDERS or any(
-        not folder or len(folder) > _MAX_FOLDER_ID_LENGTH for folder in library_folders
+    if library_folders is not None and (
+        len(library_folders) > _MAX_LIBRARY_FOLDERS
+        or any(not folder or len(folder) > _MAX_FOLDER_ID_LENGTH for folder in library_folders)
     ):
         raise HTTPException(status_code=422, detail="Unsupported library selection")
-    folders = list(dict.fromkeys(library_folders))
+    folders = (
+        party.settings.library_folders
+        if library_folders is None
+        else list(dict.fromkeys(library_folders))
+    )
     if folders != party.settings.library_folders:
         party.settings.library_folders = folders
         party_library.forget_allowed()

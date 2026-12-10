@@ -633,6 +633,8 @@ export default {
   },
   party: {
     librariesOfMain: 'All of {server}',
+    librariesNoneShown:
+      'Guests find nothing right now: none of their libraries is shown in your own app.',
     libraries: 'Libraries for guests',
     copied: 'Copied',
     copyLink: 'Copy link',

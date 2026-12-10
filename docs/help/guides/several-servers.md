@@ -82,8 +82,9 @@ server in Settings deletes its login from Beacon.
 
 ## Party mode
 
-Guests get the music of your main server. They only get an added server if you
-tick it in the party menu.
+Guests get the music of your main server that you show yourself. They only get
+an added server if you tick it in the party menu, and only while you show it:
+the party menu can narrow what you show, never widen it.
 
 ## For whoever runs this Beacon
 

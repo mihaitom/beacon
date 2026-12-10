@@ -107,7 +107,11 @@ function mountView(
   store.fetchAlbums = vi.fn()
   store.allSongs = songs
   store.artists = artists
-  return mount(StatsView, { global: { plugins: [vuetify, i18n], stubs } })
+  // Every library is in memory already: no hold to wait for.
+  store.holdCatalogue = vi.fn(() => ({ ready: new Promise<void>(() => {}), release: vi.fn() }))
+  const wrapper = mount(StatsView, { global: { plugins: [vuetify, i18n], stubs } })
+  ;(wrapper.vm as unknown as { catalogueHeld: boolean }).catalogueHeld = true
+  return wrapper
 }
 
 function mountStats(songs: Song[], artists: Artist[] = []): StatsVm {
@@ -124,6 +128,22 @@ beforeEach(() => {
   vi.mocked(playHistory.saveMilestones).mockResolvedValue({})
   vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
   useLastfmStore().configured = true
+})
+
+describe('StatsView and the libraries not shown', () => {
+  it('holds every library while open, and lets them go on leaving', () => {
+    const wrapper = mountView([])
+    const store = useLibraryStore()
+    const { release } = vi.mocked(store.holdCatalogue).mock.results[0]!.value as {
+      release: () => void
+    }
+    expect(store.holdCatalogue).toHaveBeenCalledTimes(1)
+    expect(release).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+
+    expect(release).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('StatsView with several libraries', () => {
