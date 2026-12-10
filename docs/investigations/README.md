@@ -96,6 +96,7 @@ connect's stream pipeline: pacing, reconnects, track ends, the event loop.
 
 - **OPEN** [The radio visualizer never lined up with the cast audio](radio/visualizer-out-of-sync-when-casting.md) - feature switched off again 2026-09-07; the picture is fed the relay's live edge while the device plays ~13s behind it, which is not a clock offset and cannot be corrected as one. Read it before trusting any note dated before 2026-09-05 - the instrument itself was broken until then, and the overlay's delta reads ~0 for exactly this failure
 - **OPEN** [The buffering bar outlasts the sound (relayed Sonos)](radio/buffering-bar-outlasts-the-sound.md) - partly fixed 2026-09-10; the reference point is measured now, the window's length is still an ICY-derived upper bound used as a reading. Has the measurement showing the relay feeds a late-joining device at exactly 1x, and the probe (`BEACON_RADIO_BUFFER_PROBE=1`) built to replace the guess
+- **REFERENCE** [A station that goes quiet: when to wait and when to reconnect](radio/live-stream-stall-handling.md) - why the stall watchdog waits 4s, a held relay connection 20s (60s ruled out 2026-09-24), and what a tick after sleep does (2026-09-08)
 - **FIXED** [The radio list gets the household banned](radio/station-logos-get-the-household-banned.md) (2026-09-03) - the same proxy ban reached a second time, by uncacheable 404s from the station-logo route rather than by cover-art volume
 
 ## Transitions

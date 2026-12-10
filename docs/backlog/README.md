@@ -36,9 +36,3 @@ on a device, what is decided and what is not.
 
 - [Dependency majors: TypeScript 7](packaging/dependency-majors.md) - waits on a stable Vue Language Tools v4
 - [A Windows or Mac build made on Linux ships Linux binaries](packaging/cross-build-ships-host-binaries.md) - exits 0 and reports nothing; the build should refuse
-
-## Codebase
-
-- [PlaylistBuilderDialog.vue holds the builder's logic, not just its UI](codebase/playlist-builder-dialog-split.md) - search per source into services first, template split only after
-- [NowPlayingView.vue: visualizer and Milkdrop control as their own piece](codebase/now-playing-view-visualizer-control.md) - about 30 members of decisions, check against the guest page's copy
-- [audioEngine.ts: comments longer than the code](codebase/audio-engine-comments.md) - 54 % comments; keep quirks and numbers, move the stories to investigations

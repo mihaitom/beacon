@@ -1,8 +1,8 @@
-// The playlist builder's wiring: which service and query it sends for the
-// chosen source, that the result step reports what the library does and
-// doesn't have, and that creating the playlist sends the matched ids. The
-// matching itself has its own test next to it
-// (services/library/lastfmMatcher.ts).
+// The playlist builder's wiring: that the form reaches the service, that the
+// result step reports what the library does and doesn't have, and that
+// creating the playlist sends the matched ids. What each query asks for and
+// what the result is named is services/library/playlistBuilder.ts's, the
+// matching lastfmMatcher.ts's - both tested next to them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -86,35 +86,6 @@ describe('PlaylistBuilderDialog', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     document.body.innerHTML = ''
-  })
-
-  it('asks for the global chart when the scope is worldwide', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    // A country left in the field from before switching to worldwide is
-    // what makes this worth asserting: sending it anyway would quietly
-    // fetch that country's chart instead.
-    vm.country = 'spain'
-    vm.chartScope = 'global'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(expect.objectContaining({ op: 'charts', country: '' }))
-  })
-
-  it('sends the country for a country chart', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    vm.chartScope = 'country'
-    vm.country = 'Spain'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'charts', country: 'Spain' }),
-    )
   })
 
   it('offers the bundled Last.fm country names, not the directory spelling', async () => {
@@ -512,30 +483,6 @@ describe('PlaylistBuilderDialog', () => {
 
     expect(vm.tag).toBe('')
     expect(vm.canSearch).toBe(false)
-  })
-
-  it('sends the picked library song as the seed for a similar-tracks list', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    vm.op = 'similar'
-    vm.seedSong = makeSong('s1', { title: 'Roads', artist: 'Portishead' })
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'similar', artist: 'Portishead', track: 'Roads' }),
-    )
-  })
-
-  it('cannot search for similar tracks until a seed song is picked', async () => {
-    stubSearch([])
-    const { vm } = await openDialog()
-    vm.op = 'similar'
-
-    expect(vm.canSearch).toBe(false)
-    vm.seedSong = makeSong('s1', { title: 'Roads', artist: 'Portishead' })
-    expect(vm.canSearch).toBe(true)
   })
 
   describe('an existing playlist of the same name', () => {
@@ -1108,14 +1055,6 @@ describe('PlaylistBuilderDialog', () => {
       return { title, artist, mbid: '', album: '', coverArtUrl: '', duration: 0 }
     }
 
-    it('offers the ListenBrainz sources, not the Last.fm ones', async () => {
-      stubSearch([])
-      const { vm } = await openWith('listenbrainz')
-
-      const values = (vm.sourceOptions as { value: string }[]).map((option) => option.value)
-      expect(values).toEqual(['charts', 'genre', 'artist', 'mytop', 'recommended'])
-    })
-
     it('asks ListenBrainz for the chart and labels the column with it', async () => {
       const getTracks = vi
         .spyOn(listenbrainzApi, 'getListenbrainzTracks')
@@ -1137,49 +1076,6 @@ describe('PlaylistBuilderDialog', () => {
       stubSearch([])
       const { wrapper } = await openWith('listenbrainz')
       expect(wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(false)
-    })
-
-    it('sends the username and range for a listening history', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'mytop'
-      vm.username = 'listener'
-      vm.lbPeriod = 'year'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'mytop', username: 'listener', period: 'year' }),
-      )
-    })
-
-    it('sends the recommended op for the personalized feed', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'recommended'
-      vm.username = 'listener'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'recommended', username: 'listener' }),
-      )
-    })
-
-    it('sends the tag for a ListenBrainz genre', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'genre'
-      vm.genreTag = 'vaporwave'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'genre', tag: 'vaporwave' }),
-      )
     })
   })
   describe('AudioMuse', () => {
@@ -1203,7 +1099,6 @@ describe('PlaylistBuilderDialog', () => {
 
     const roads = makeSong('a', { title: 'Roads', artist: 'Portishead' })
     const teardrop = makeSong('b', { title: 'Teardrop', artist: 'Massive Attack' })
-    const angel = makeSong('c', { title: 'Angel', artist: 'Massive Attack' })
 
     it('is only offered while AudioMuse answers', async () => {
       const wrapper = mount(PlaylistBuilderDialog, { global: globalOptions })
@@ -1240,69 +1135,6 @@ describe('PlaylistBuilderDialog', () => {
         i18n.global.t('builder.nameMood', { mood: i18n.global.t('home.moods.happy') }),
         ['a', 'b'],
       )
-    })
-
-    it('walks a path from the first song to the second, start included', async () => {
-      const path = vi.spyOn(audiomuseApi, 'sonicPath').mockResolvedValue([teardrop, angel])
-      const { createPlaylist } = stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'path'
-      vm.seedSong = roads
-      vm.pathEnd = roads
-      expect(vm.canSearch).toBe(false)
-      vm.pathEnd = angel
-      expect(vm.canSearch).toBe(true)
-      vm.limit = 150
-      await vm.search()
-      await vm.create()
-
-      expect(path).toHaveBeenCalledWith('a', 'c', 150)
-      expect(createPlaylist).toHaveBeenCalledWith(expect.any(String), ['a', 'b', 'c'])
-    })
-
-    it('starts a discovery mix with its seed and keeps the seed out of the mix', async () => {
-      const mix = vi.spyOn(audiomuseApi, 'sonicMix').mockResolvedValue([teardrop])
-      const { createPlaylist } = stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'discovery'
-      vm.seedSong = roads
-      vm.limit = 20
-      await vm.search()
-      await vm.create()
-
-      expect(mix).toHaveBeenCalledWith({
-        method: 'discovery',
-        add: [{ id: 'a' }],
-        n: 19,
-        exclude: ['a'],
-      })
-      expect(createPlaylist).toHaveBeenCalledWith(expect.any(String), ['a', 'b'])
-    })
-
-    it('blends a few of the most played songs for "Sounds like you"', async () => {
-      const mix = vi.spyOn(audiomuseApi, 'sonicMix').mockResolvedValue([angel])
-      stubSearch([])
-      const library = useLibraryStore()
-      library.allSongs = Array.from({ length: 8 }, (_, i) =>
-        makeSong(`p${i}`, { albumId: `a${i}`, playCount: 10 + i }),
-      )
-      const vm = await openAudioMuse()
-      vm.op = 'soundsLikeYou'
-      expect(vm.canSearch).toBe(true)
-      await vm.search()
-
-      const request = mix.mock.calls[0]![0]
-      expect(request.method).toBe('blend')
-      expect(request.add).toHaveLength(5)
-      expect(request.add.every((item) => item.id.startsWith('p'))).toBe(true)
-    })
-
-    it('cannot blend without any played songs', async () => {
-      stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'soundsLikeYou'
-
-      expect(vm.canSearch).toBe(false)
     })
   })
 })

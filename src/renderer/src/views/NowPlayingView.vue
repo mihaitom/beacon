@@ -5,7 +5,6 @@
 </template>
 
 <script lang="ts">
-import { prefersReducedMotion } from '@/services/reducedMotion'
 import { markRaw } from 'vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { themeAccent } from '@/services/appAccent'
@@ -41,8 +40,22 @@ import { accountScopedKey } from '@/services/accountKey'
 import { reportForegroundPicture } from '@/services/lights/pictureReport'
 import { useLightsStore } from '@/stores/lights'
 import { useMilkdropStore } from '@/stores/milkdrop'
-import { isRetiredPreset, pickPresetKey, presetPool } from '@/services/milkdrop/presets'
-import { drawableHere, forgetTooHeavy, tooHeavyHere } from '@/services/milkdrop/deviceLimits'
+import { presetPool } from '@/services/milkdrop/presets'
+import { forgetTooHeavy } from '@/services/milkdrop/deviceLimits'
+import {
+  pickDrawablePreset,
+  presetLeftPool,
+  presetOnStart,
+  presetUsable,
+  switchTimerSeconds,
+} from '@/services/milkdrop/presetRotation'
+import {
+  barsMode,
+  canShowMilkdrop,
+  visualizerFeed,
+  type VisualizerFeed,
+  type VisualizerMode,
+} from '@/services/visualizerControl'
 import { decodeWaveform } from '@/services/milkdrop/waveform'
 import { SongBeats } from '@/services/milkdrop/songBeats'
 import type { BeatNow } from '@/services/milkdrop/beatSignal'
@@ -264,8 +277,11 @@ export default {
      * not: only on screen and while the music plays, so a paused song does
      * not come back to a picture that changed under it. */
     milkdropTimerSeconds(): number {
-      const { switchMode, intervalSeconds } = this.milkdropStore.settings
-      return this.milkdropActive && this.isPlaying && switchMode === 'time' ? intervalSeconds : 0
+      return switchTimerSeconds(this.milkdropStore.settings, this.milkdropActive, this.isPlaying)
+    },
+    /** What an automatic change picks from. */
+    milkdropPool(): string[] {
+      return presetPool(this.milkdropStore.presets, this.milkdropStore.settings.preferred)
     },
     lyricsStore() {
       return useLyricsStore()
@@ -503,24 +519,18 @@ export default {
       return this.playbackStore.isPlaying
     },
     /** Milkdrop reads this device's own Web Audio graph, or while casting
-     * the waveform connect decodes alongside the speaker - wherever the
-     * bars would have something to show. Not on a phone: a full-screen
-     * WebGL canvas there costs battery and heat for a small picture, and
-     * locally it has no graph anyway. Nor for anyone who has asked for less
-     * motion: it is nothing but motion. */
+     * the waveform connect decodes alongside the speaker. */
     milkdropAvailable(): boolean {
-      if (this.compact || !this.visualizerAvailable) return false
-      return !prefersReducedMotion()
+      return canShowMilkdrop(this.visualizerAvailable, this.compact)
     },
     milkdropActive(): boolean {
       return this.milkdropEnabled && this.milkdropAvailable && this.hasPlayable
     },
     /** Which frames connect has to send: the bars' bands, or for Milkdrop
      * the waveform with them. Nothing while not casting or not playing. */
-    castFeed(): 'none' | 'bands' | 'waveform' {
-      if (!this.playbackStore.isCasting || !this.playbackStore.isPlaying) return 'none'
-      if (this.milkdropActive) return 'waveform'
-      return this.visualizerMode === 'cast' ? 'bands' : 'none'
+    castFeed(): VisualizerFeed {
+      const needed = this.playbackStore.isCasting && this.playbackStore.isPlaying
+      return visualizerFeed(needed, this.milkdropActive, this.visualizerActive)
     },
     /** The song whose beats Milkdrop follows: none for radio, which
      * connect does not analyse. */
@@ -534,14 +544,12 @@ export default {
     milkdropMode(): 'local' | 'cast' {
       return this.playbackStore.isCasting ? 'cast' : 'local'
     },
-    /** 'local' has a real <audio> element to tap (services/audioEngine.ts),
-     * 'cast' gets real data from the backend instead
-     * (services/connect/visualizer.ts). 'idle' while fading out or paused:
-     * no data is needed then. */
-    visualizerMode(): 'local' | 'cast' | 'idle' {
-      if (!this.visualizerActive) return 'idle'
-      if (!this.playbackStore.isPlaying) return 'idle'
-      return this.playbackStore.isCasting ? 'cast' : 'local'
+    visualizerMode(): VisualizerMode {
+      return barsMode(
+        this.visualizerActive,
+        this.playbackStore.isPlaying,
+        this.playbackStore.isCasting,
+      )
     },
     visualizerSmoothing(): number {
       return this.visualizerMode === 'cast' ? SMOOTHING_CAST : SMOOTHING_LOCAL
@@ -738,8 +746,11 @@ export default {
       handler(active: boolean) {
         if (!active) return
         if (!this.milkdropStore.customLoaded) void this.milkdropStore.loadCustom()
-        this.milkdropPreset = this.milkdropStore.settings.preset ?? this.milkdropPreset
-        if (!this.milkdropPresetUsable(this.milkdropPreset)) this.pickMilkdropPreset()
+        this.milkdropPreset = presetOnStart(
+          this.milkdropStore.settings.preset,
+          this.milkdropPreset,
+          this.milkdropPool,
+        )
       },
     },
     // Settings taken over from another device while this is open: a fixed
@@ -747,14 +758,11 @@ export default {
     // on screen moves on to one of its own.
     'milkdropStore.settings.preset'(key: string | null) {
       if (!this.milkdropActive || this.milkdropStore.settings.switchMode !== 'fixed') return
-      if (this.milkdropPresetUsable(key)) this.milkdropPreset = key
+      if (presetUsable(key)) this.milkdropPreset = key
     },
     'milkdropStore.settings.preferred'() {
       if (!this.milkdropActive || this.milkdropStore.settings.switchMode === 'fixed') return
-      const pool = drawableHere(
-        presetPool(this.milkdropStore.presets, this.milkdropStore.settings.preferred),
-      )
-      if (!this.milkdropPreset || !pool.includes(this.milkdropPreset)) this.pickMilkdropPreset()
+      if (presetLeftPool(this.milkdropPreset, this.milkdropPool)) this.pickMilkdropPreset()
     },
     // Picked in the menu: shown at once, even when it is the one picked
     // before and an automatic change has moved on since.
@@ -782,7 +790,7 @@ export default {
     },
     castFeed: {
       immediate: true,
-      handler(feed: 'none' | 'bands' | 'waveform') {
+      handler(feed: VisualizerFeed) {
         this.stopVisualizerEvents()
         if (feed !== 'none') this.startVisualizerEvents(feed === 'waveform')
       },
@@ -858,13 +866,7 @@ export default {
     /** Another preset from the pool, at random - of those this device
      * can draw. */
     pickMilkdropPreset(): void {
-      const pool = drawableHere(
-        presetPool(this.milkdropStore.presets, this.milkdropStore.settings.preferred),
-      )
-      this.milkdropPreset = pickPresetKey(pool, Math.random(), this.milkdropPreset)
-    },
-    milkdropPresetUsable(key: string | null): key is string {
-      return key !== null && !isRetiredPreset(key) && !tooHeavyHere().has(key)
+      this.milkdropPreset = pickDrawablePreset(this.milkdropPool, this.milkdropPreset)
     },
     /** Replaced here only: a fixed choice on the account stays, the
      * account's other devices may well draw it. */

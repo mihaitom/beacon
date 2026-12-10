@@ -480,42 +480,37 @@ import { ConnectApiError } from '@/services/connect/http'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useAudioMuseStore } from '@/stores/audiomuse'
-import {
-  getSonicMoods,
-  getSonicThemes,
-  sonicMix,
-  sonicMood,
-  sonicPath,
-  sonicSearch,
-  sonicTheme,
-} from '@/services/connect/audiomuse'
+import { getSonicMoods, getSonicThemes } from '@/services/connect/audiomuse'
 import { MOODS } from '@/composables/sonicHomeShelves'
-import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
   getDeezerGenres,
-  getDeezerTracks,
   findDeezerPreview,
   searchDeezerPlaylists,
   type DeezerGenre,
-  type DeezerOp,
   type DeezerPlaylist,
 } from '@/services/connect/deezer'
 import { getLocale } from '@/i18n'
 import { deezerPreviewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
-import { getLastfmTracks, type LastfmOp, type LastfmPeriod } from '@/services/connect/lastfm'
+import type { LastfmPeriod } from '@/services/connect/lastfm'
+import type { ListenbrainzPeriod } from '@/services/connect/listenbrainz'
+import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/lastfmMatcher'
 import {
-  getListenbrainzTracks,
-  type ListenbrainzOp,
-  type ListenbrainzPeriod,
-} from '@/services/connect/listenbrainz'
-import {
-  matchedSongs,
-  playlistSongIds,
-  resolveTracks,
-  type ResolvedTrack,
-} from '@/services/library/lastfmMatcher'
+  GENRE_SUGGESTIONS,
+  PROVIDER_NAMES,
+  canSearch,
+  defaultName,
+  loadProvider,
+  opsFor,
+  periodsFor,
+  runBuilderSearch,
+  saveProvider,
+  type BuilderOp,
+  type BuilderPeriod,
+  type BuilderQuery,
+  type BuilderSource,
+} from '@/services/library/playlistBuilder'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Playlist, Song } from '@/types/library'
 import { LASTFM_COUNTRIES, type LastfmCountry } from '@/services/lastfmCountries'
@@ -527,93 +522,6 @@ import {
   type CountryDividerItem,
 } from '@/services/recentCountries'
 import { copyToClipboard } from '@/services/clipboard'
-
-/** Which service the builder reads from. Deezer, Last.fm and ListenBrainz
- * share the whole matcher/result/creation half and differ only in which
- * backend query they send (see search()); AudioMuse answers in library
- * songs, so it skips the matching. */
-type BuilderSource = 'deezer' | 'lastfm' | 'listenbrainz' | 'audiomuse'
-type AudioMuseOp =
-  'mood' | 'theme' | 'describe' | 'similar' | 'discovery' | 'path' | 'soundsLikeYou'
-type BuilderOp = LastfmOp | ListenbrainzOp | DeezerOp | AudioMuseOp
-
-// The same draw as Home's "Sounds like you": a blend of all the most
-// played songs averages out into the library's middle.
-const SOUNDS_LIKE_YOU_SEEDS = 5
-
-// Service names are brands, not copy, so they are not translated.
-const PROVIDER_NAMES: Record<BuilderSource, string> = {
-  deezer: 'Deezer',
-  lastfm: 'Last.fm',
-  listenbrainz: 'ListenBrainz',
-  audiomuse: 'AudioMuse',
-}
-
-// The service picked last, so the builder opens on it again. A per-device
-// convenience, not an account setting.
-const PROVIDER_KEY = 'beacon.playlist-builder-provider'
-
-function loadProvider(): BuilderSource | null {
-  try {
-    const stored = localStorage.getItem(PROVIDER_KEY)
-    return stored && stored in PROVIDER_NAMES ? (stored as BuilderSource) : null
-  } catch {
-    return null
-  }
-}
-
-function saveProvider(source: BuilderSource): void {
-  try {
-    localStorage.setItem(PROVIDER_KEY, source)
-  } catch {
-    // Only costs opening on the default next time.
-  }
-}
-
-// Common Last.fm tags, offered as suggestions rather than as the only
-// choices - the field is a combobox, and anything typed into it is sent
-// as-is. Deliberately international: the list a German listener wants is
-// not the one a Spanish or Italian one wants, and a picker that leans on
-// any single country reads as noise everywhere else. Grouped by family
-// rather than sorted alphabetically - the combobox filters as you type, so
-// the list is for browsing, and "House/Techno/Trance/Drum And Bass"
-// together is easier to scan than those four scattered through the
-// alphabet. Not translated: they go out as the search term itself, and
-// Last.fm's tags are the English ones (its tag index is case-insensitive,
-// so the capitalisation here is cosmetic).
-const GENRE_SUGGESTIONS = [
-  'Rock',
-  'Classic Rock',
-  'Alternative',
-  'Indie',
-  'Punk',
-  'Metal',
-  'Hard Rock',
-  'Pop',
-  'Dance',
-  'Disco',
-  'Electronic',
-  'House',
-  'Techno',
-  'Trance',
-  'Drum And Bass',
-  'Dubstep',
-  'Ambient',
-  'Hip Hop',
-  'Rap',
-  'RnB',
-  'Soul',
-  'Funk',
-  'Reggae',
-  'Latin',
-  'Jazz',
-  'Blues',
-  'Classical',
-  'Country',
-  'Folk',
-  'Singer-Songwriter',
-  'Soundtrack',
-]
 
 /**
  * Filling a new playlist from Deezer, Last.fm or ListenBrainz: a chart, a
@@ -815,41 +723,7 @@ export default {
         : this.$t('lastfm.period')
     },
     sourceOptions(): { title: string; value: BuilderOp }[] {
-      if (this.source === 'audiomuse') {
-        return [
-          { title: this.$t('builder.sourceMood'), value: 'mood' },
-          { title: this.$t('builder.sourceTheme'), value: 'theme' },
-          { title: this.$t('builder.sourceDescribe'), value: 'describe' },
-          { title: this.$t('builder.sourceSimilar'), value: 'similar' },
-          { title: this.$t('builder.sourceDiscovery'), value: 'discovery' },
-          { title: this.$t('builder.sourcePath'), value: 'path' },
-          { title: this.$t('builder.sourceSoundsLikeYou'), value: 'soundsLikeYou' },
-        ]
-      }
-      if (this.source === 'deezer') {
-        return [
-          { title: this.$t('deezer.sourceCharts'), value: 'charts' },
-          { title: this.$t('deezer.sourceArtist'), value: 'artist' },
-          { title: this.$t('deezer.sourceRadio'), value: 'radio' },
-          { title: this.$t('deezer.sourcePlaylist'), value: 'playlist' },
-        ]
-      }
-      if (this.source === 'listenbrainz') {
-        return [
-          { title: this.$t('listenbrainz.sourceCharts'), value: 'charts' },
-          { title: this.$t('listenbrainz.sourceGenre'), value: 'genre' },
-          { title: this.$t('listenbrainz.sourceArtist'), value: 'artist' },
-          { title: this.$t('listenbrainz.sourceMyTop'), value: 'mytop' },
-          { title: this.$t('listenbrainz.sourceRecommended'), value: 'recommended' },
-        ]
-      }
-      return [
-        { title: this.$t('lastfm.sourceCharts'), value: 'charts' },
-        { title: this.$t('lastfm.sourceGenre'), value: 'genre' },
-        { title: this.$t('lastfm.sourceArtist'), value: 'artist' },
-        { title: this.$t('lastfm.sourceSimilar'), value: 'similar' },
-        { title: this.$t('lastfm.sourceMyTop'), value: 'mytop' },
-      ]
+      return opsFor(this.source).map(({ value, key }) => ({ title: this.$t(key), value }))
     },
     chartScopeOptions(): { title: string; value: string }[] {
       return [
@@ -857,25 +731,8 @@ export default {
         { title: this.$t('lastfm.chartGlobal'), value: 'global' },
       ]
     },
-    periodOptions(): { title: string; value: LastfmPeriod | ListenbrainzPeriod }[] {
-      if (this.source === 'listenbrainz') {
-        return [
-          { title: this.$t('listenbrainz.periodWeek'), value: 'week' },
-          { title: this.$t('listenbrainz.periodMonth'), value: 'month' },
-          { title: this.$t('listenbrainz.periodQuarter'), value: 'quarter' },
-          { title: this.$t('listenbrainz.periodHalfYearly'), value: 'half_yearly' },
-          { title: this.$t('listenbrainz.periodYear'), value: 'year' },
-          { title: this.$t('listenbrainz.periodAllTime'), value: 'all_time' },
-        ]
-      }
-      return [
-        { title: this.$t('lastfm.period7day'), value: '7day' },
-        { title: this.$t('lastfm.period1month'), value: '1month' },
-        { title: this.$t('lastfm.period3month'), value: '3month' },
-        { title: this.$t('lastfm.period6month'), value: '6month' },
-        { title: this.$t('lastfm.period12month'), value: '12month' },
-        { title: this.$t('lastfm.periodOverall'), value: 'overall' },
-      ]
+    periodOptions(): { title: string; value: BuilderPeriod }[] {
+      return periodsFor(this.source).map(({ value, key }) => ({ title: this.$t(key), value }))
     },
     /** One v-model for the range picker, whichever service is active — the
      * template shows a single select and should not have to know which
@@ -889,26 +746,30 @@ export default {
         else this.period = value as LastfmPeriod
       },
     },
+    /** The form as the search service takes it. */
+    query(): BuilderQuery {
+      return {
+        source: this.source,
+        op: this.op,
+        limit: this.limit,
+        deezerGenre: this.deezerGenre,
+        deezerPlaylist: this.deezerPlaylist,
+        chartScope: this.chartScope,
+        country: this.country,
+        tag: this.tag,
+        artist: this.artist,
+        username: this.username,
+        period: this.period,
+        lbPeriod: this.lbPeriod,
+        seedSong: this.seedSong,
+        pathEnd: this.pathEnd,
+        sonicMood: this.sonicMood,
+        sonicTheme: this.sonicTheme,
+        description: this.description,
+      }
+    },
     canSearch(): boolean {
-      if (this.busy) return false
-      if (this.source === 'audiomuse') {
-        if (this.op === 'mood') return !!this.sonicMood
-        if (this.op === 'theme') return !!this.sonicTheme
-        if (this.op === 'describe') return !!this.description.trim()
-        if (this.op === 'path') {
-          return !!this.seedSong && !!this.pathEnd && this.seedSong.id !== this.pathEnd.id
-        }
-        if (this.op === 'soundsLikeYou') return this.mostPlayed.length > 0
-      }
-      if (this.op === 'genre') return !!this.tag.trim()
-      if (this.op === 'artist' || this.op === 'radio') return !!this.artist.trim()
-      if (this.op === 'playlist') return !!this.deezerPlaylist
-      if (this.op === 'similar') return !!this.seedSong
-      if (this.op === 'mytop' || this.op === 'recommended') return !!this.username.trim()
-      if (this.op === 'charts' && this.source === 'lastfm' && this.chartScope === 'country') {
-        return !!this.country.trim()
-      }
-      return true
+      return !this.busy && canSearch(this.query, this.mostPlayed.length)
     },
     foundCount(): number {
       return this.resolved.filter((entry) => entry.match).length
@@ -922,14 +783,6 @@ export default {
      * carry both. */
     countryItems(): (LastfmCountry | CountryDividerItem)[] {
       return pinRecentCountries(this.countryOptions, this.recentCountryCodes)
-    },
-    /** The picked country as it should read in a playlist name: the
-     * friendly label, not the API's own spelling ("Libya", not "Libyan
-     * Arab Jamahiriya"). */
-    countryName(): string {
-      return (
-        this.countryOptions.find((option) => option.value === this.country)?.name ?? this.country
-      )
     },
     /** What it builds is the main server's, so are the ones it can update. */
     ownPlaylists(): Playlist[] {
@@ -1116,41 +969,6 @@ export default {
       }
     },
 
-    /** The songs AudioMuse picks for the chosen source. A path, a similar
-     * and a discovery mix start with the song they were built from. */
-    async fetchSonicSongs(): Promise<Song[]> {
-      const n = this.limit
-      const seed = this.seedSong
-      switch (this.op as AudioMuseOp) {
-        case 'mood':
-          return sonicMood(this.sonicMood, n)
-        case 'theme':
-          return sonicTheme(this.sonicTheme, n)
-        case 'describe':
-          return sonicSearch('sound', this.description.trim(), n)
-        case 'path':
-          return [seed!, ...(await sonicPath(seed!.id, this.pathEnd!.id, n))]
-        case 'soundsLikeYou':
-          return sonicMix({
-            method: 'blend',
-            add: pickSoundsLikeYouSeeds(this.libraryStore.soundsLikeYouPool, {
-              count: SOUNDS_LIKE_YOU_SEEDS,
-            }).map((song) => ({ id: song.id })),
-            n,
-          })
-        default:
-          return [
-            seed!,
-            ...(await sonicMix({
-              method: this.op === 'discovery' ? 'discovery' : 'similar',
-              add: [{ id: seed!.id }],
-              n: n - 1,
-              exclude: [seed!.id],
-            })),
-          ]
-      }
-    },
-
     /** Stores the country just searched with, so it sits at the top of
      * the picker next time - here and in the radio station directory.
      * Recorded on use rather than on selection: a country clicked through
@@ -1174,69 +992,6 @@ export default {
       this.copyResetTimer = setTimeout(() => {
         this.copiedIndex = -1
       }, 2000)
-    },
-
-    /** The name a playlist gets before anyone edits it — descriptive
-     * enough that three imports don't sit in the list as "Last.fm",
-     * "Last.fm (1)" and "Last.fm (2)". */
-    defaultName(): string {
-      if (this.source === 'audiomuse') return this.sonicName()
-      if (this.source === 'deezer') {
-        if (this.op === 'artist')
-          return this.$t('deezer.nameArtist', { artist: this.artist.trim() })
-        if (this.op === 'radio') return this.$t('deezer.nameRadio', { artist: this.artist.trim() })
-        if (this.op === 'playlist') return this.deezerPlaylist?.title ?? ''
-        const genre = this.deezerGenres.find((entry) => entry.id === this.deezerGenre)
-        return this.deezerGenre && genre
-          ? this.$t('deezer.nameGenreCharts', { genre: genre.name })
-          : this.$t('deezer.nameCharts')
-      }
-      if (this.source === 'listenbrainz') {
-        if (this.op === 'genre') {
-          return this.$t('listenbrainz.nameGenre', { tag: this.tag.trim() })
-        }
-        if (this.op === 'artist') {
-          return this.$t('listenbrainz.nameArtist', { artist: this.artist.trim() })
-        }
-        if (this.op === 'mytop') {
-          const period = this.periodOptions.find((entry) => entry.value === this.lbPeriod)
-          return this.$t('listenbrainz.nameMyTop', { period: period?.title ?? '' })
-        }
-        if (this.op === 'recommended') return this.$t('listenbrainz.nameRecommended')
-        return this.$t('listenbrainz.nameCharts')
-      }
-      if (this.op === 'genre') return this.$t('lastfm.nameGenre', { tag: this.tag.trim() })
-      if (this.op === 'artist') return this.$t('lastfm.nameArtist', { artist: this.artist.trim() })
-      if (this.op === 'similar') {
-        return this.$t('lastfm.nameSimilar', { title: this.seedSong?.title ?? '' })
-      }
-      if (this.op === 'mytop') {
-        const period = this.periodOptions.find((entry) => entry.value === this.period)
-        return this.$t('lastfm.nameMyTop', { period: period?.title ?? '' })
-      }
-      return this.chartScope === 'global'
-        ? this.$t('lastfm.nameGlobalCharts')
-        : this.$t('lastfm.nameCountryCharts', { country: this.countryName.trim() })
-    },
-
-    sonicName(): string {
-      const title = this.seedSong?.title ?? ''
-      switch (this.op as AudioMuseOp) {
-        case 'mood':
-          return this.$t('builder.nameMood', { mood: this.$t(`home.moods.${this.sonicMood}`) })
-        case 'theme':
-          return this.$t('builder.nameTheme', { theme: this.$t(`home.themes.${this.sonicTheme}`) })
-        case 'describe':
-          return this.description.trim()
-        case 'path':
-          return this.$t('builder.namePath', { from: title, to: this.pathEnd?.title ?? '' })
-        case 'soundsLikeYou':
-          return this.$t('home.soundsLikeYou')
-        case 'discovery':
-          return this.$t('builder.nameDiscovery', { title })
-        default:
-          return this.$t('builder.nameSimilar', { title })
-      }
     },
 
     /** The backend's own reason when it sent one (an unknown Last.fm
@@ -1317,79 +1072,28 @@ export default {
       this.progressTotal = 0
 
       try {
-        if (this.source === 'audiomuse') {
-          const songs = await this.fetchSonicSongs()
-          if (this.abortSignal.aborted) return
-          if (songs.length === 0) {
-            this.error = this.$t('builder.noTracks', { provider: this.providerName })
-            this.step = 'form'
-            return
-          }
-          this.resolved = songs.map((song) => ({
-            track: { title: song.title, artist: song.artist, mbid: '' },
-            match: { song, confidence: 'exact' },
-          }))
-          this.playlistName = this.defaultName()
-          return
-        }
-        // "similar" sends the picked seed song, not the artist text field -
-        // that field belongs to the "top tracks of an artist" source.
-        const seed = this.op === 'similar' ? this.seedSong : null
-        const tracks =
-          this.source === 'deezer'
-            ? await getDeezerTracks({
-                op: this.op as DeezerOp,
-                limit: this.limit,
-                genre: this.deezerGenre,
-                artist: this.artist.trim(),
-                playlist: this.deezerPlaylist?.id,
-              })
-            : this.source === 'listenbrainz'
-              ? await getListenbrainzTracks({
-                  op: this.op as ListenbrainzOp,
-                  limit: this.limit,
-                  tag: this.tag.trim(),
-                  artist: this.artist.trim(),
-                  username: this.username.trim(),
-                  period: this.lbPeriod,
-                })
-              : await getLastfmTracks({
-                  op: this.op as LastfmOp,
-                  limit: this.limit,
-                  country:
-                    this.op === 'charts' && this.chartScope === 'country'
-                      ? this.country.trim()
-                      : '',
-                  tag: this.tag.trim(),
-                  artist: seed ? seed.artist : this.artist.trim(),
-                  track: seed ? seed.title : '',
-                  username: this.username.trim(),
-                  period: this.period,
-                })
-
+        const client = this.libraryStore.client()
+        const resolved = await runBuilderSearch(this.query, {
+          searchLibrary: async (query, limit) => (await client.search3(query, limit, 0, 0)).songs,
+          soundsLikeYouPool: this.libraryStore.soundsLikeYouPool,
+          onProgress: (done, total) => {
+            this.progressDone = done
+            this.progressTotal = total
+          },
+          signal: this.abortSignal,
+        })
         // The usernames are only read from Settings: typing one here to look
         // at someone else's charts must not repoint Home's shelf or the
         // Stats import.
-        if (this.source === 'lastfm') this.rememberCountry()
+        this.rememberCountry()
         if (this.abortSignal.aborted) return
-
-        if (tracks.length === 0) {
+        if (!resolved.length) {
           this.error = this.$t('builder.noTracks', { provider: this.providerName })
           this.step = 'form'
           return
         }
-
-        this.progressTotal = tracks.length
-        const client = this.libraryStore.client()
-        this.resolved = await resolveTracks(
-          tracks,
-          async (query, limit) => (await client.search3(query, limit, 0, 0)).songs,
-          (done) => {
-            this.progressDone = done
-          },
-          this.abortSignal,
-        )
-        this.playlistName = this.defaultName()
+        this.resolved = resolved
+        this.playlistName = defaultName(this.query, this.$t, this.deezerGenres)
       } catch (error) {
         this.error = this.messageFor(
           error,
