@@ -36,6 +36,7 @@ speaker fetches from connect, not from the app.
 
 ```bash
 pnpm dev                 # frontend + backend together (this is the one you want)
+node scripts/dev-inspect.mjs eval|requests|console   # look into the running dev window (see the script's header)
 pnpm test:unit           # frontend unit suite (jsdom)
 pnpm test:layout         # the *.browser.test.ts suite, real Chromium via Playwright
 pnpm type-check          # vue-tsc
@@ -47,6 +48,12 @@ cd connect && uv run pytest                        # backend suite
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
 ```
+
+`pnpm dev` opens the Electron window with the Chrome DevTools Protocol on
+localhost:9222, and development builds put a handle on the app at
+`window.__beacon` (`src/renderer/src/devHandle.ts`). Together they let a
+problem be looked at in the session it shows up in, instead of a fresh one
+that has lost the cast, the song and the open view.
 
 CI runs exactly these (`.github/workflows/test-frontend.yml`,
 `test-python.yml`), so a green local run means a green CI run.

@@ -25,7 +25,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -s first -n connect,electron,party \"pnpm:dev:connect\" \"pnpm:dev:electron\" \"pnpm:dev:party\"",
-    "dev:electron": "install-electron && electron-vite dev",
+    "dev:electron": "install-electron && electron-vite dev --remoteDebuggingPort 9222",
     "dev:connect": "cd connect && uv run python main.py",
     "dev:web": "concurrently -k -s first -n connect,web,party \"pnpm:dev:connect\" \"pnpm:dev:web:vite\" \"pnpm:dev:party\"",
     "dev:party": "vite build --config party.vite.config.ts --watch",
