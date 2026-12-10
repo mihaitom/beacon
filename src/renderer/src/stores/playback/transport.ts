@@ -255,12 +255,6 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // unwinds — the queue index included.
     if (connect.isActive && localSongChangeGuard.isCurrent(song.id)) return false
     const seq = startCurrentGuard.begin()
-    // A song without ReplayGain starts at its own level, not the preamp's.
-    const measuring = this.measureLoudness()
-    if (measuring) {
-      await measuring
-      if (!startCurrentGuard.isCurrent(seq)) return false
-    }
     this.localPosition = startPosition
     runtime.scrobbledSongId = null // fresh play-through, even if it's the same song id as before
     // Otherwise the extrapolation interval (see positionTracker.ts's own
@@ -284,6 +278,13 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
         autoplayBatchSize,
       } = this.castQueuePayload
       try {
+        // Inside the guard: until /play lands, every status tick still
+        // reports the previous song, and would take the queue back to it.
+        const measuring = this.measureLoudness()
+        if (measuring) {
+          await measuring
+          if (!startCurrentGuard.isCurrent(seq)) return false
+        }
         response = await connectPlayback.play(song.id, {
           targets: connect.activeTargets,
           startPosition,
@@ -310,6 +311,15 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       // preservePause) has to find it already loaded.
       await this.startLocalMix(song, startPosition, true)
     } else {
+      // A song without ReplayGain starts at its own level, not the
+      // preamp's. A mix needs no wait here: connect holds the song back
+      // itself (core/mix_engine.py's Deck), while the previous run keeps
+      // reporting its own song.
+      const measuring = this.measureLoudness()
+      if (measuring) {
+        await measuring
+        if (!startCurrentGuard.isCurrent(seq)) return false
+      }
       this.startLocalSong(song, startPosition, true)
     }
     // A newer startCurrent() already took over while the above awaited —

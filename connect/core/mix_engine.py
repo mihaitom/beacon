@@ -110,6 +110,9 @@ _EXCERPT_FADE_OUT_SECONDS = 2.0
 _RATE_MARK_SECONDS = 1.0
 # Rendered audio kept behind the listener's position for a reconnect.
 _RETAIN_SECONDS = 60.0
+# How long a song without ReplayGain may wait for its loudness to be
+# measured (core/loudness.py) - the same the app waits before it plays one.
+_MEASURE_WAIT_SECONDS = 3.0
 # Songs in a row whose source produced nothing before the mix gives up -
 # a broken file on repeat-one would otherwise be retried forever.
 _MAX_FAILED_IN_A_ROW = 3
@@ -263,7 +266,7 @@ class Deck:
             if url is None:
                 return
             if self.item.measure:
-                await loudness.measure(self.item.song_id, url)
+                await self._await_loudness(url)
             self._proc = await asyncio.create_subprocess_exec(
                 *decode_cmd(url, self.start, self.item.end),
                 stdin=asyncio.subprocess.DEVNULL,
@@ -289,6 +292,18 @@ class Deck:
             if self._proc is not None:
                 await self._stop_decoder(self._proc)
             self.decoder_done = True
+
+    async def _await_loudness(self, url: str) -> None:
+        """Holds the song back until its loudness is measured, so it starts
+        at its own level - but never long: past that it starts at the
+        preamp's and item_gain() takes the measurement up once it is in."""
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(loudness.measure(self.item.song_id, url)),
+                _MEASURE_WAIT_SECONDS,
+            )
+        except TimeoutError:
+            logger.info(f"[mix] {self.item.name} starts before its loudness is measured")
 
     @staticmethod
     async def _stop_decoder(proc: asyncio.subprocess.Process) -> None:

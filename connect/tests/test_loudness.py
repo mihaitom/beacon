@@ -70,7 +70,7 @@ def fresh_cache(monkeypatch):
 async def test_measures_a_song_once(monkeypatch, fresh_cache):
     calls = []
 
-    async def fake_measure(song_id, url):
+    async def fake_measure(song_id, url, duration=0.0):
         calls.append((song_id, url))
         await asyncio.sleep(0.01)
         return ReplayGain(track_gain=-8.0, track_peak=0.9)
@@ -86,7 +86,7 @@ async def test_measures_a_song_once(monkeypatch, fresh_cache):
 
 
 async def test_a_library_song_or_a_failure_is_not_remembered(monkeypatch, fresh_cache):
-    async def failing(song_id, url):
+    async def failing(song_id, url, duration=0.0):
         return None
 
     monkeypatch.setattr(loudness, "_measure", failing)
@@ -140,3 +140,90 @@ def test_a_preview_song_carries_the_apps_word_that_it_needs_measuring():
     entry = SongEntry(id="deezer:1", queue_index=0, gain=1.5, measure=True, duration=30.0)
     item = external_item(entry)
     assert item.measure and item.gain == 1.5
+
+
+def test_a_long_song_is_measured_from_stretches_spread_over_it():
+    """A DJ set costs no more to measure than a song."""
+    windows = loudness._windows(3600.0)
+    assert len(windows) == loudness._WINDOWS
+    assert sum(length for _, length in windows) <= 180
+    starts = [start for start, _ in windows]
+    assert starts[0] < 300 and starts[-1] > 3300
+    assert all(start + length <= 3600 for start, length in windows)
+    # A song is decoded whole, past the length its source states.
+    assert loudness._windows(200.0) == [(0.0, loudness._WHOLE_SECONDS)]
+
+
+async def test_stretches_read_the_same_level_as_the_whole(tmp_path):
+    """Ten minutes, loud then quiet: the stretches have to find both."""
+    wav = tmp_path / "set.wav"
+    raw = tmp_path / "set.raw"
+    raw.write_bytes(_pcm((0.1, 300), (0.05, 300)))
+    proc = await asyncio.create_subprocess_exec(
+        loudness.FFMPEG_BIN,
+        "-loglevel",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-i",
+        str(raw),
+        str(wav),
+    )
+    if await proc.wait() != 0:
+        pytest.skip("no ffmpeg")
+    whole, _ = _measure(raw.read_bytes())
+    gain = await loudness._measure("ext:set", str(wav), 600.0)
+    assert loudness.REFERENCE_LUFS - gain.track_gain == pytest.approx(whole, abs=0.3)
+
+
+async def test_a_song_waits_for_its_measurement_only_briefly(monkeypatch):
+    from core import mix_engine
+
+    async def never(song_id, url=None):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(loudness, "measure", never)
+    monkeypatch.setattr(mix_engine, "_MEASURE_WAIT_SECONDS", 0.05)
+    item = mix_engine.MixItem(song_id="ext:slow", queue_index=0, measure=True)
+    deck = mix_engine.Deck(item, 0.0, lambda _item: None)
+    await asyncio.wait_for(deck._await_loudness("http://a"), 1.0)
+
+
+async def test_busy_speaker_calls_do_not_hold_up_a_measurement(tmp_path):
+    """Device discovery fills asyncio.to_thread()'s pool with blocking
+    calls; a measurement queued behind them let a song start before its
+    level was known."""
+    import os
+    import time
+
+    raw = tmp_path / "tone.raw"
+    raw.write_bytes(_pcm((0.1, 5)))
+    wav = tmp_path / "tone.wav"
+    proc = await asyncio.create_subprocess_exec(
+        loudness.FFMPEG_BIN,
+        "-loglevel",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-i",
+        str(raw),
+        str(wav),
+    )
+    if await proc.wait() != 0:
+        pytest.skip("no ffmpeg")
+    workers = min(32, (os.cpu_count() or 1) + 4)
+    busy = [asyncio.ensure_future(asyncio.to_thread(time.sleep, 2)) for _ in range(workers)]
+    try:
+        start = time.monotonic()
+        await loudness._measure("ext:x", str(wav), 5.0)
+        assert time.monotonic() - start < 1.5
+    finally:
+        await asyncio.gather(*busy)

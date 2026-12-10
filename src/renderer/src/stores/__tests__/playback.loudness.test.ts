@@ -133,6 +133,39 @@ describe('playback of songs without ReplayGain', () => {
     }
   })
 
+  it('keeps the song while casting, though the speaker still reports the one before', async () => {
+    let finish!: () => void
+    measureReturns(new Promise<void>((resolve) => (finish = resolve)))
+    useConnectStore().status = makeStatus({ targets: [{ name: 'Room A', type: 'sonos' }] })
+    const playback = usePlaybackStore()
+    playback.setReplayGainMode('song')
+    const song = externalSong()
+    playback.setQueue([makeSong('al-1'), song], 1)
+
+    const started = playback.startCurrent()
+    // A status tick from before the switch, while the song is measured.
+    await playback.reconcileFromStatus(
+      makeStatus({
+        current_song: {
+          id: 'al-1',
+          artist: '',
+          album: '',
+          cover_art_url: null,
+          duration: 180,
+          title: 'Song al-1',
+        },
+        queue: ['al-1', song.id],
+        original_queue: ['al-1', song.id],
+        current_song_index: 0,
+      }),
+    )
+    finish()
+    await started
+
+    expect(playback.currentSong?.id).toBe(song.id)
+    expect(connectPlayback.play).toHaveBeenCalledWith(song.id, expect.anything())
+  })
+
   it('sends the cast the measured gain and the preamp for the songs after it', async () => {
     measureReturns(Promise.resolve())
     useConnectStore().status = makeStatus({ targets: [{ name: 'Room A', type: 'sonos' }] })

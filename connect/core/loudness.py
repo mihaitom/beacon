@@ -15,6 +15,7 @@ measuring a whole song means downloading it.
 import asyncio
 import logging
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -45,8 +46,24 @@ _TAPS = 8192
 # Seconds of audio filtered per FFT, a whole number of 100 ms steps.
 _CHUNK_FRAMES = _STEP * 100
 
-_DECODE_TIMEOUT_SECONDS = 120.0
+# See _windows().
+_WHOLE_SECONDS = 240.0
+_WINDOWS = 12
+_WINDOW_SECONDS = 10.0
+# Per stretch decoded.
+_DECODE_TIMEOUT_SECONDS = 30.0
 _CACHE_SIZE = 2000
+
+# Its own thread rather than asyncio.to_thread()'s shared pool: that one
+# also runs every blocking speaker call, and while device discovery filled
+# it a 1 s measurement took 7 (measured) - long enough for a song to start
+# before its level was known.
+_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="loudness")
+
+
+async def _in_thread(fn, *args):
+    return await asyncio.get_running_loop().run_in_executor(_executor, fn, *args)
+
 
 _cache: OrderedDict[str, ReplayGain] = OrderedDict()
 _pending: dict[str, asyncio.Task] = {}
@@ -136,13 +153,19 @@ def integrated_loudness(steps: np.ndarray) -> float | None:
     return float(-0.691 + 10 * np.log10(gated.mean()))
 
 
-def _decode_cmd(url: str) -> list[str]:
+def _decode_cmd(url: str, start: float, length: float) -> list[str]:
     return [
         FFMPEG_BIN,
         "-hide_banner",
         "-loglevel",
         "error",
         *client_cert.ffmpeg_args(url),
+        # Before -i: ffmpeg seeks in the input (a range request over http)
+        # rather than decoding its way there.
+        "-ss",
+        f"{start:.3f}",
+        "-t",
+        f"{length:.3f}",
         "-i",
         url,
         "-vn",
@@ -158,46 +181,79 @@ def _decode_cmd(url: str) -> list[str]:
     ]
 
 
-async def _measure(song_id: str, url: str) -> ReplayGain | None:
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *_decode_cmd(url),
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-    except FileNotFoundError:
-        logger.warning("[loudness] ffmpeg not found")
-        return None
-    meter = _Meter()
+def _windows(duration: float) -> list[tuple[float, float]]:
+    """(start, length) of the stretches measured. A song up to
+    _WHOLE_SECONDS long is decoded whole. A longer one - a DJ set from an
+    external source runs over an hour, 12 s of decoding measured for 49
+    minutes - is measured from _WINDOWS stretches spread evenly over it,
+    which costs the same however long it is. Without a known length, its
+    first _WHOLE_SECONDS."""
+    if duration <= _WHOLE_SECONDS:
+        # Not cut at `duration`: the length a source states can be short.
+        return [(0.0, _WHOLE_SECONDS)]
+    spacing = (duration - _WINDOW_SECONDS) / _WINDOWS
+    return [(spacing * (i + 0.5), _WINDOW_SECONDS) for i in range(_WINDOWS)]
+
+
+async def _decode_into(meter: "_Meter", url: str, start: float, length: float) -> bool:
+    proc = await asyncio.create_subprocess_exec(
+        *_decode_cmd(url, start, length),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
     assert proc.stdout is not None
-
-    async def read_all() -> None:
-        while chunk := await proc.stdout.read(1 << 20):
-            # Filtering a chunk is a few milliseconds of numpy, not worth a
-            # thread hop.
-            meter.feed(chunk)
-        await proc.wait()
-
     try:
-        await asyncio.wait_for(read_all(), _DECODE_TIMEOUT_SECONDS)
-    except TimeoutError:
-        logger.warning(f"[loudness] Decoding {song_id} timed out")
-        return None
+        while chunk := await proc.stdout.read(1 << 20):
+            # Off the event loop: the mix engine renders on it.
+            await _in_thread(meter.feed, chunk)
+        await proc.wait()
     finally:
         if proc.returncode is None:
             proc.kill()
             await proc.wait()
-    if proc.returncode != 0:
-        logger.info(f"[loudness] Could not decode {song_id}")
-        return None
     meter.finish()
-    lufs = integrated_loudness(np.concatenate(meter.steps)) if meter.steps else None
+    return proc.returncode == 0
+
+
+async def _measure(song_id: str, url: str, duration: float = 0.0) -> ReplayGain | None:
+    steps: list[np.ndarray] = []
+    peak = 0.0
+    try:
+        for start, length in _windows(duration):
+            # A meter per stretch: the filter must not run on across a jump.
+            meter = _Meter()
+            ok = await asyncio.wait_for(
+                _decode_into(meter, url, start, length), _DECODE_TIMEOUT_SECONDS
+            )
+            if not ok:
+                logger.info(f"[loudness] Could not decode {song_id}")
+                return None
+            steps.extend(meter.steps)
+            peak = max(peak, meter.peak)
+    except FileNotFoundError:
+        logger.warning("[loudness] ffmpeg not found")
+        return None
+    except TimeoutError:
+        logger.warning(f"[loudness] Decoding {song_id} timed out")
+        return None
+    lufs = integrated_loudness(np.concatenate(steps)) if steps else None
     if lufs is None:
         return None
-    gain = ReplayGain(track_gain=round(REFERENCE_LUFS - lufs, 2), track_peak=round(meter.peak, 6))
+    gain = ReplayGain(track_gain=round(REFERENCE_LUFS - lufs, 2), track_peak=round(peak, 6))
     logger.debug(f"[loudness] {song_id}: {lufs:.1f} LUFS, gain {gain.track_gain:+.1f} dB")
     return gain
+
+
+async def _duration(song_id: str) -> float:
+    """Seconds, 0 when unknown. A Deezer preview is short enough either way."""
+    if not external_source.is_external_id(song_id):
+        return 0.0
+    try:
+        track = await _in_thread(external_source.get_track, song_id)
+    except KeyError:
+        return 0.0
+    return float(track.duration or 0)
 
 
 def measurable(song_id: str | None) -> bool:
@@ -209,7 +265,7 @@ async def _source_url(song_id: str) -> str | None:
     if deezer.is_preview_id(song_id):
         return await deezer.preview_stream_url(song_id)
     try:
-        return await asyncio.to_thread(external_source.get_stream_url, song_id)
+        return await _in_thread(external_source.get_stream_url, song_id)
     except KeyError:
         return None
 
@@ -237,7 +293,9 @@ async def measure(song_id: str, url: str | None = None) -> ReplayGain | None:
 
         async def run() -> ReplayGain | None:
             source = url or await _source_url(song_id)
-            return await _measure(song_id, source) if source else None
+            if not source:
+                return None
+            return await _measure(song_id, source, await _duration(song_id))
 
         task = asyncio.create_task(run())
         _pending[song_id] = task
