@@ -374,7 +374,7 @@ export function useGuestNowPlayingSource(
   }
 
   async function loadColor(url: string, target: 'coverColor' | 'backdropColor'): Promise<void> {
-    const rgb = await extractDominantColor(url)
+    const rgb = await extractDominantColor(url, 'high')
     // The song or the picture may have changed while this loaded.
     const current = target === 'coverColor' ? song.value?.coverUrl : backdropSource.value
     if (url !== current) return

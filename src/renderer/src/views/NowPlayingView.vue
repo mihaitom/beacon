@@ -968,7 +968,7 @@ export default {
       return heights
     },
     async loadColor(url: string) {
-      const color = await extractDominantColor(url)
+      const color = await extractDominantColor(url, 'high')
       // The song may have changed again while the image was loading —
       // don't let a stale extraction overwrite whatever's current now.
       if (url !== this.coverArtUrl) return
@@ -991,7 +991,7 @@ export default {
         this.backgroundArtist = artist
         this.artistColor = null
         if (this.artistBackground) {
-          const color = await extractDominantColor(this.artistBackground)
+          const color = await extractDominantColor(this.artistBackground, 'high')
           if (this.currentArtist !== artist) return
           this.artistColor = color ? color.join(', ') : null
         }
@@ -1027,7 +1027,7 @@ export default {
       // The bars take this image's colour over the cover's (see
       // visualizerColor); the ambient wash and glow stay on the cover.
       if (this.artistBackground) {
-        const color = await extractDominantColor(this.artistBackground)
+        const color = await extractDominantColor(this.artistBackground, 'high')
         if (this.currentArtist !== artist) return
         this.artistColor = color ? color.join(', ') : null
       }
@@ -1046,7 +1046,7 @@ export default {
       if (this.backgroundArtist !== artist) return
       this.artistBackground = next
       rememberBackground(artist, next)
-      const color = await extractDominantColor(next)
+      const color = await extractDominantColor(next, 'high')
       if (this.artistBackground !== next) return
       this.artistColor = color ? color.join(', ') : null
     },

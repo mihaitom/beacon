@@ -9,13 +9,22 @@
  * Returns null if the image can't be loaded, the canvas read fails (e.g.
  * a CORS-tainted canvas), or the artwork turns out fully grayscale —
  * callers should fall back to a default color in all of those cases.
+ *
+ * `priority` 'high' is for a colour shown at once (Now Playing): the
+ * crossOrigin load misses the cache a plain <img> filled, and as a
+ * low-priority image it waits behind the cast visualizer's stream (see
+ * services/preloadImage.ts). A grid of cards leaves it at 'auto'.
  */
-export async function extractDominantColor(url: string): Promise<[number, number, number] | null> {
+export async function extractDominantColor(
+  url: string,
+  priority: 'high' | 'auto' = 'auto',
+): Promise<[number, number, number] | null> {
   const SAMPLE_SIZE = 32
 
   return new Promise((resolve) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
+    img.fetchPriority = priority
 
     img.onload = () => {
       try {
