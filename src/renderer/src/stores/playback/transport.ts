@@ -255,6 +255,12 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // unwinds — the queue index included.
     if (connect.isActive && localSongChangeGuard.isCurrent(song.id)) return false
     const seq = startCurrentGuard.begin()
+    // A song without ReplayGain starts at its own level, not the preamp's.
+    const measuring = this.measureLoudness()
+    if (measuring) {
+      await measuring
+      if (!startCurrentGuard.isCurrent(seq)) return false
+    }
     this.localPosition = startPosition
     runtime.scrobbledSongId = null // fresh play-through, even if it's the same song id as before
     // Otherwise the extrapolation interval (see positionTracker.ts's own
@@ -282,7 +288,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           targets: connect.activeTargets,
           startPosition,
           gain: this.replayGainMultiplier,
-          replayGainMode: this.replayGainMode,
+          replayGain: this.replayGainSettings,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,

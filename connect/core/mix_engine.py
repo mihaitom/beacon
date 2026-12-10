@@ -47,6 +47,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from . import loudness, replay_gain
 from .beat_analysis import RegionAnalysis, analyse_region
 from .equalizer import Band
 from .mix_dsp import DELAY_FRAMES, BandSplitter, Dither, pcm_to_float, soft_limit
@@ -121,6 +122,9 @@ class MixItem:
     song_id: str
     queue_index: int | None
     gain: float = 1.0
+    # `gain` is the preamp alone and the song's own loudness is measured
+    # when its deck opens (core/replay_gain.py's needs_measuring()).
+    measure: bool = False
     duration: float = 0.0  # seconds, 0 when unknown
     album_id: str | None = None
     disc: int | None = None
@@ -258,6 +262,8 @@ class Deck:
             url = await self._url_fn(self.item)
             if url is None:
                 return
+            if self.item.measure:
+                await loudness.measure(self.item.song_id, url)
             self._proc = await asyncio.create_subprocess_exec(
                 *decode_cmd(url, self.start, self.item.end),
                 stdin=asyncio.subprocess.DEVNULL,
@@ -299,6 +305,13 @@ class Deck:
             pass
 
 
+def item_gain(item: MixItem) -> float:
+    """`item`'s gain, with its measured loudness once that is in."""
+    if not item.measure:
+        return item.gain
+    return replay_gain.with_loudness(item.gain, loudness.cached(item.song_id))
+
+
 def apply_gain(pcm: bytes, gain: float) -> bytes:
     """`pcm` scaled by `gain`, clipped. Untouched at 1, so a join between
     two songs without gain is bit-exact."""
@@ -321,7 +334,7 @@ def _take_float(deck: DeckLike, frames: int) -> np.ndarray:
     always render in float (core/preview.py's SETTINGS), so the byte path
     has no need of this."""
     first = deck.position
-    x = pcm_to_float(deck.take(frames)) * np.float32(deck.item.gain)
+    x = pcm_to_float(deck.take(frames)) * np.float32(item_gain(deck.item))
     end = deck.item.end
     if end is not None and len(x):
         at = first + np.arange(len(x)) / SAMPLE_RATE
@@ -770,7 +783,7 @@ class MixEngine:
                 if self._t0 is None:
                     self._t0 = self._now()
                 self._failed_in_a_row = 0
-                out += apply_gain(pcm, deck.item.gain)
+                out += apply_gain(pcm, item_gain(deck.item))
                 remaining -= len(pcm) // FRAME_BYTES
                 continue
             if deck.finished:

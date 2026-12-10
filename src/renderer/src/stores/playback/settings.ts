@@ -1,6 +1,7 @@
 /** Standing preferences: Autoplay, ReplayGain and stream quality. */
 import { getAudioEngine } from '@/services/audioEngine'
-import type { ReplayGainMode } from '@/services/replayGain'
+import { needsMeasuring, PREAMP_MAX, PREAMP_MIN, type ReplayGainMode } from '@/services/replayGain'
+import { loadMeasuredLoudness } from '@/services/connect/loudness'
 import { bitrateFor, save as saveStreamQuality, type StreamFormat } from '@/services/streamQuality'
 import { useAutoplayStore } from '../autoplay'
 import { getLocalMix } from '@/services/playback/localMix'
@@ -9,9 +10,18 @@ import type { PlaybackContext } from './context'
 export interface SettingsActions {
   setAutoplayEnabled(value: boolean): void
   setReplayGainMode(mode: ReplayGainMode): void
+  setReplayGainPreamp(db: number): void
+  applyReplayGain(): void
+  measureLoudness(started?: boolean): Promise<void> | null
   setLocalQuality(format: StreamFormat, bitrate?: number): void
   persistQuality(): void
 }
+
+// How long a song without ReplayGain holds up its own start while connect
+// measures it: a Deezer preview takes a fraction of a second, a whole song
+// about one. Past this it starts at the preamp's level and is corrected as
+// soon as the measurement is in.
+const MEASURE_WAIT_MS = 3000
 
 export const settingsActions: SettingsActions & ThisType<PlaybackContext> = {
   /** The Autoplay toggle. While casting this is a setting of the session
@@ -42,11 +52,48 @@ export const settingsActions: SettingsActions & ThisType<PlaybackContext> = {
    * connect starts those songs itself, so it is told the new mode now. */
   setReplayGainMode(mode: ReplayGainMode): void {
     this.replayGainMode = mode
+    this.applyReplayGain()
+    void this.measureLoudness(true)
+  },
+
+  /** Same timing as setReplayGainMode(). */
+  setReplayGainPreamp(db: number): void {
+    this.replayGainPreamp = Math.min(PREAMP_MAX, Math.max(PREAMP_MIN, db))
+    this.applyReplayGain()
+  },
+
+  /** Puts the current ReplayGain settings into effect - see
+   * setReplayGainMode(). */
+  applyReplayGain(): void {
     if (this.isCasting) this.syncCastQueue()
     // A mix applies gain per song itself and is told the new values for
     // the songs still to come; the element's own stays flat.
     else if (getLocalMix().active) this.syncLocalMixQueue()
     else getAudioEngine().setReplayGain(this.replayGainMultiplier)
+  },
+
+  /** Has connect measure the current song and the next one where they come
+   * without ReplayGain (services/replayGain.ts's needsMeasuring()). Waits
+   * for the current one, so a caller about to start it starts it at its
+   * own level. `started` says the song is playing already: its gain is
+   * then corrected whenever the measurement arrives. Otherwise only one
+   * that arrives too late is - correcting it early would change the
+   * level of the song still playing before it. Null, without waiting at
+   * all, when the current song needs no measuring. */
+  measureLoudness(started = false): Promise<void> | null {
+    const settings = this.replayGainSettings
+    const next = this.queue[this.currentIndex + 1]
+    if (next && needsMeasuring(next, settings)) void loadMeasuredLoudness(next.id)
+    const song = this.currentSong
+    if (!song || !needsMeasuring(song, settings)) return null
+    let late = started
+    const measured = loadMeasuredLoudness(song.id).then(() => {
+      if (late && this.currentSong?.id === song.id) this.applyReplayGain()
+    })
+    const waited = new Promise<void>((resolve) => setTimeout(resolve, MEASURE_WAIT_MS))
+    return Promise.race([measured, waited]).then(() => {
+      late = true
+    })
   },
 
   /** Settings-driven. Takes effect from the next song start onward rather

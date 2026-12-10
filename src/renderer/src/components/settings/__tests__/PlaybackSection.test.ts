@@ -11,6 +11,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import PlaybackSection from '../PlaybackSection.vue'
 import { useTransitionsStore } from '@/stores/transitions'
+import { usePlaybackStore } from '@/stores/playback'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
@@ -29,6 +30,19 @@ describe('PlaybackSection', () => {
     })
 
     expect(wrapper.findComponent({ name: 'SegmentedControl' }).exists()).toBe(true)
+  })
+
+  it('offers the preamp only with ReplayGain on, and sets it by dragging', async () => {
+    const playback = usePlaybackStore()
+    vi.spyOn(playback, 'setReplayGainPreamp')
+    const wrapper = mount(PlaybackSection, { global: { plugins: [vuetify, i18n] } })
+    expect(wrapper.find('input[type="range"]').exists()).toBe(false)
+
+    playback.replayGainMode = 'song'
+    await wrapper.vm.$nextTick()
+    await wrapper.find('input[type="range"]').setValue('5')
+
+    expect(playback.setReplayGainPreamp).toHaveBeenCalledWith(5)
   })
 
   it('opens the doc on what gets converted', async () => {

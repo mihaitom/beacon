@@ -49,7 +49,7 @@ function engine() {
 
 function startOptions(autoplay = true) {
   return {
-    songs: upcomingSongs(queue, 0, 'off', 'off'),
+    songs: upcomingSongs(queue, 0, 'off', OFF),
     position: 12,
     repeatMode: 'off' as const,
     transitions: { mode: 'gapless' as const, crossfade_seconds: 10, beatmix_bars: 8 as const },
@@ -58,9 +58,11 @@ function startOptions(autoplay = true) {
   }
 }
 
+const OFF = { mode: 'off', preamp: 0 } as const
+
 describe('upcomingSongs', () => {
   it('lists the current song and the ones after it, with their place in the queue', () => {
-    const songs = upcomingSongs(queue, 1, 'off', 'off')
+    const songs = upcomingSongs(queue, 1, 'off', OFF)
     expect(songs.map((s) => [s.id, s.queue_index])).toEqual([
       ['b', 1],
       ['c', 2],
@@ -70,23 +72,26 @@ describe('upcomingSongs', () => {
 
   it('wraps round under repeat-all', () => {
     expect(
-      upcomingSongs(queue, 3, 'all', 'off')
+      upcomingSongs(queue, 3, 'all', OFF)
         .map((s) => s.queue_index)
         .slice(0, 3),
     ).toEqual([3, 0, 1])
   })
 
   it('needs only the current song under repeat-one', () => {
-    expect(upcomingSongs(queue, 2, 'one', 'off').map((s) => s.id)).toEqual(['c'])
+    expect(upcomingSongs(queue, 2, 'one', OFF).map((s) => s.id)).toEqual(['c'])
   })
 
   it('carries each song its own gain', () => {
     const loud = [makeSong('x', { replayGain: { trackGain: -6 } })]
-    expect(upcomingSongs(loud, 0, 'off', 'song')[0]!.gain).toBeCloseTo(0.501, 3)
+    expect(upcomingSongs(loud, 0, 'off', { mode: 'song', preamp: 0 })[0]!.gain).toBeCloseTo(
+      0.501,
+      3,
+    )
   })
 
   it('is empty without a current song', () => {
-    expect(upcomingSongs(queue, -1, 'off', 'off')).toEqual([])
+    expect(upcomingSongs(queue, -1, 'off', OFF)).toEqual([])
   })
 })
 
@@ -264,7 +269,7 @@ describe('LocalMixPlayer', () => {
     const fake = engine()
     vi.mocked(client.startLocalPreview).mockResolvedValue(state('p1'))
     const mix = new LocalMixPlayer()
-    const songs = upcomingSongs(queue, 0, 'off', 'off')
+    const songs = upcomingSongs(queue, 0, 'off', OFF)
     expect(await mix.startPreview({ songs, index: 2, quality })).toBe(true)
     expect(client.startLocalPreview).toHaveBeenCalledWith(mix.player, { songs, index: 2 })
     expect(client.startLocalMix).not.toHaveBeenCalled()
@@ -276,7 +281,7 @@ describe('LocalMixPlayer', () => {
   it('does nothing about a mix it does not have', () => {
     const mix = new LocalMixPlayer()
     mix.pause()
-    mix.syncQueue(upcomingSongs(queue, 0, 'off', 'off'), 'off')
+    mix.syncQueue(upcomingSongs(queue, 0, 'off', OFF), 'off')
     mix.stop()
     expect(client.pauseLocalMix).not.toHaveBeenCalled()
     expect(client.updateLocalMixQueue).not.toHaveBeenCalled()

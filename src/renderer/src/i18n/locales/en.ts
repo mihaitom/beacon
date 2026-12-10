@@ -1342,6 +1342,9 @@ export default {
     replayGainAlbum: 'Album',
     replayGainHint:
       'Evens out the volume of differently mastered recordings - "Track" normalizes each song individually, "Album" preserves the volume differences within an album. Applies to both local playback and casting; while already casting, a change only takes effect from the next track.',
+    replayGainPreamp: 'Preamp',
+    replayGainPreampHint:
+      "Raises every song alike. ReplayGain levels to a reference quieter than today's masters and the streaming services; about +4 to +6 dB brings it close to their level. Songs without ReplayGain data, such as Deezer previews and songs from an external source, are measured once.",
     replayGainMobileHint:
       'On this device it applies to casting only: playing here goes straight through the browser so that it keeps running while the screen is locked, which leaves no way to adjust the volume of the audio on the way.',
     localQuality: 'Audio quality (this device)',

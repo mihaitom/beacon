@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
 - An internal address for Navidrome and Jellyfin can be entered there too, so that music comes straight from the server instead of through a reverse proxy
 - All three are kept for your account, so your other devices only need your normal login. The Docker variables and `SERVER_LOCK` still take precedence
+- ReplayGain has a preamp under Settings > Playback that raises every song alike. ReplayGain levels to a quieter reference than the streaming services; about +4 to +6 dB comes close to their level
 - The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
 ### Changed
@@ -26,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))
+- With ReplayGain on, Deezer previews and songs from an external source are no longer much louder than the rest of your music: Beacon measures how loud they are once and plays them at the same level
 - Pausing an internet radio station now stops fetching it, on this device and on a speaker, instead of the station going on streaming in the background the whole time. Play reconnects to it live (found by [@ugurcana](https://github.com/ugurcana))
 - Home fills its Discover shelves from ListenBrainz recommendations in moments instead of up to a quarter of a minute, and no longer redraws every shelf several times while the app starts
 - In the desktop app, while casting with the visualizer on, the next artist background on Now Playing, and the visualizer colour taken from it, appear at once instead of about 15 seconds after the press

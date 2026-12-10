@@ -77,6 +77,7 @@ from routes.local_mix import router as local_mix_router
 from routes.local_stream import reset_hls_encodes
 from routes.local_stream import router as local_stream_router
 from routes.log_level import router as log_level_router
+from routes.loudness import router as loudness_router
 from routes.lyrics import router as lyrics_router
 from routes.lyrics_offsets import router as lyrics_offsets_router
 from routes.media_gate import router as media_gate_router
@@ -552,6 +553,7 @@ app.include_router(lyrics_offsets_router)
 app.include_router(milkdrop_presets_router)
 app.include_router(now_playing_router)
 app.include_router(waveform_router)
+app.include_router(loudness_router)
 app.include_router(radio_router)
 app.include_router(recommendations_router)
 app.include_router(fanart_router)

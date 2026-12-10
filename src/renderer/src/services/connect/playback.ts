@@ -5,7 +5,7 @@ import type { SongHint } from '@/services/playback/castPayload'
 import type { TransitionsPayload } from '@/stores/transitions'
 import type { EqualizerBand } from '@/services/equalizer'
 import type { DeviceFormat } from '@/stores/deviceFormats'
-import type { ReplayGainMode } from '@/services/replayGain'
+import type { ReplayGainMode, ReplayGainSettings } from '@/services/replayGain'
 
 /** Transitions and song hints for a mix - see buildCastMixPayload().
  * Absent means one song at a time, as before transitions existed. */
@@ -18,11 +18,15 @@ interface MixOptions {
  * every song after the first, which it starts by itself (see
  * connect/core/replay_gain.py). */
 interface ReplayGainOptions {
-  replayGainMode?: ReplayGainMode
+  replayGain?: ReplayGainSettings
 }
 
-function replayGainBody(options: ReplayGainOptions): { replay_gain_mode?: ReplayGainMode } {
-  return options.replayGainMode ? { replay_gain_mode: options.replayGainMode } : {}
+function replayGainBody(options: ReplayGainOptions): {
+  replay_gain_mode?: ReplayGainMode
+  replay_gain_preamp?: number
+} {
+  const settings = options.replayGain
+  return settings ? { replay_gain_mode: settings.mode, replay_gain_preamp: settings.preamp } : {}
 }
 
 interface PlayOptions extends MixOptions, ReplayGainOptions {

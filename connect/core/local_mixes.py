@@ -40,6 +40,8 @@ class SongEntry:
     id: str
     queue_index: int
     gain: float = 1.0
+    # See MixItem.measure.
+    measure: bool = False
     duration: float = 0.0
     album_id: str | None = None
     disc: int | None = None
@@ -53,6 +55,7 @@ class SongEntry:
             song_id=self.id,
             queue_index=self.queue_index,
             gain=self.gain,
+            measure=self.measure,
             duration=self.duration,
             album_id=self.album_id,
             disc=self.disc,

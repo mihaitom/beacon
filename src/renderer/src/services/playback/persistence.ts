@@ -29,6 +29,8 @@ export interface PersistedPlaybackState {
   repeatMode: RepeatMode
   volume: number
   replayGainMode: ReplayGainMode
+  /** Absent in snapshots from before it was kept. */
+  replayGainPreamp?: number
   localPosition: number
   /** The current song's id once this play-through has been counted, so a
    * reload that picks it up mid-song does not count it a second time.

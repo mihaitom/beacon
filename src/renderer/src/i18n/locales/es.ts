@@ -1363,6 +1363,9 @@ export default {
     replayGainAlbum: 'Álbum',
     replayGainHint:
       'Iguala el volumen de grabaciones masterizadas de forma diferente - «Pista» normaliza cada canción individualmente, «Álbum» conserva las diferencias de volumen dentro de un álbum. Se aplica tanto a la reproducción local como a la transmisión; mientras ya se está transmitiendo, un cambio solo tiene efecto a partir de la siguiente pista.',
+    replayGainPreamp: 'Preamplificación',
+    replayGainPreampHint:
+      'Sube todas las canciones por igual. ReplayGain apunta a un nivel más bajo que los masters actuales y los servicios de streaming; con unos +4 a +6 dB queda cerca de su nivel. Las canciones sin datos de ReplayGain, como las vistas previas de Deezer y las de una fuente externa, se miden una vez.',
     replayGainMobileHint:
       'En este dispositivo se aplica solo a la transmisión: la reproducción aquí pasa directamente por el navegador para que siga sonando con la pantalla bloqueada, lo que no deja forma de ajustar el volumen del audio por el camino.',
     localQuality: 'Calidad de audio (este dispositivo)',

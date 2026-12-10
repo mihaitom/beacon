@@ -42,7 +42,7 @@ describe('connect playback dispatch', () => {
       await play('song-1')
       expect(body()).not.toHaveProperty('transitions')
 
-      const hint = { gain: 0.5, album_id: 'al', disc: 1, track: 2, bpm: null }
+      const hint = { gain: 0.5, measure: false, album_id: 'al', disc: 1, track: 2, bpm: null }
       await play('song-1', {
         transitions: { mode: 'gapless', crossfade_seconds: 10, beatmix_bars: 8 },
         song_hints: { 'song-1': hint },
@@ -53,16 +53,21 @@ describe('connect playback dispatch', () => {
       })
     })
 
-    it('sends the ReplayGain mode for the songs connect starts by itself', async () => {
+    it('sends the ReplayGain settings for the songs connect starts by itself', async () => {
       const { play, updateQueue } = await freshModule()
-      await play('song-1', { gain: 0.5, replayGainMode: 'album' })
-      await updateQueue(['song-1'], 0, { replayGainMode: 'song' })
+      await play('song-1', { gain: 0.5, replayGain: { mode: 'album', preamp: 4 } })
+      await updateQueue(['song-1'], 0, { replayGain: { mode: 'song', preamp: 0 } })
       await play('song-1')
 
-      expect(body(0)).toMatchObject({ gain: 0.5, replay_gain_mode: 'album' })
-      expect(body(1)).toMatchObject({ replay_gain_mode: 'song' })
+      expect(body(0)).toMatchObject({
+        gain: 0.5,
+        replay_gain_mode: 'album',
+        replay_gain_preamp: 4,
+      })
+      expect(body(1)).toMatchObject({ replay_gain_mode: 'song', replay_gain_preamp: 0 })
       // Not sent is "keep what connect has", not "off".
       expect(body(2)).not.toHaveProperty('replay_gain_mode')
+      expect(body(2)).not.toHaveProperty('replay_gain_preamp')
     })
 
     it('sends a single song as a one-song queue, so connect has nothing to advance into', async () => {

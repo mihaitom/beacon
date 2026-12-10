@@ -49,7 +49,7 @@ from . import deezer, preview, replay_gain
 from .cast_position import start_position_sync
 from .equalizer import Band
 from .local_mixes import SongEntry
-from .mix_engine import MixEngine, MixItem, song_label
+from .mix_engine import MixEngine, MixItem, item_gain, song_label
 from .mix_timeline import SAMPLE_RATE
 from .queue_advance import maybe_autoplay_topup, next_queued, resolve_track
 from .session import SessionState, build_status_dict, compute_position
@@ -83,6 +83,9 @@ class SongHint(BaseModel):
     have to guess: its ReplayGain, and where it sits on its album."""
 
     gain: float = 1.0
+    # The song has no ReplayGain of its own: `gain` is the preamp alone,
+    # and connect measures the song (core/loudness.py).
+    measure: bool = False
     album_id: str | None = None
     disc: int | None = None
     track: int | None = None
@@ -106,12 +109,15 @@ def mix_item(
     started, or the one a preview interrupted); without it the song's own
     is worked out. A hint from the app wins over both."""
     hint = session.state.song_hints.get(track.id, {})
+    measure = False
     if gain is None or "gain" in hint:
-        gain = replay_gain.gain_for(session.state, track)
+        gain = replay_gain.base_gain(session.state, track)
+        measure = replay_gain.needs_measuring(session.state, track)
     return MixItem(
         song_id=track.id,
         queue_index=queue_index,
         gain=gain,
+        measure=measure,
         duration=float(track.duration or 0),
         album_id=hint.get("album_id"),
         disc=hint.get("disc"),
@@ -274,7 +280,7 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
                 return
             item: MixItem = change.payload
             st.current_track = item.payload
-            st.current_track_gain = item.gain
+            st.current_track_gain = item_gain(item)
             st.song_starts += 1
             _follow_queue(session, item)
             track = item.payload
@@ -310,7 +316,7 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
     fmt = mix_output_format(session, target, st.current_output_format)
     st.mix = mix
     st.current_track = item.payload
-    st.current_track_gain = item.gain
+    st.current_track_gain = item_gain(item)
     _follow_queue(session, item)
     st.current_output_format = fmt
     st.is_streaming = True
@@ -440,6 +446,7 @@ async def start_preview(session: SessionState, entries: list[SongEntry], index: 
             song_id=track.id,
             queue_index=entry.queue_index,
             gain=entry.gain,
+            measure=entry.measure,
             duration=float(track.duration or entry.duration),
             album_id=entry.album_id,
             disc=entry.disc,

@@ -395,6 +395,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.volume = saved.volume
     // Falls back to 'off' for data saved before this field existed.
     this.replayGainMode = saved.replayGainMode ?? 'off'
+    this.replayGainPreamp = saved.replayGainPreamp ?? 0
     // Not for radio: a live stream has no position to come back to, and
     // resumeLocalPlayback() never uses one for it either — it reconnects
     // at the live edge and the elapsed counter starts from zero again
@@ -441,6 +442,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       repeatMode: this.repeatMode,
       volume: this.volume,
       replayGainMode: this.replayGainMode,
+      replayGainPreamp: this.replayGainPreamp,
       // Never the preview's: a reload is back on the queue's song.
       localPosition: this.preview ? this.preview.resumeAt : this.localPosition,
       countedSongId: runtime.scrobbledSongId,

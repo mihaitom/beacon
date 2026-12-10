@@ -10,6 +10,9 @@ export interface LocalMixSong {
   id: string
   queue_index: number
   gain: number
+  /** The song has no ReplayGain: `gain` is the preamp alone, and connect
+   * measures the song itself (connect/core/loudness.py). */
+  measure: boolean
   duration: number
   album_id: string | null
   disc: number | null

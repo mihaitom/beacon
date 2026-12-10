@@ -70,6 +70,8 @@ class MixSong(BaseModel):
     id: str
     queue_index: int
     gain: float = 1.0
+    # See core/mix_cast.py's SongHint.measure.
+    measure: bool = False
     duration: float = 0.0
     album_id: str | None = None
     disc: int | None = None

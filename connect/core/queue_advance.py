@@ -12,7 +12,7 @@ import logging
 
 from media.base import Track
 
-from . import equalizer, replay_gain, server_away
+from . import equalizer, loudness, replay_gain, server_away
 from .cast_position import start_position_sync
 from .session import SessionState, build_status_dict
 from .state import (
@@ -27,6 +27,17 @@ from .streamer import resolve_output_format
 # routes/stream.py's logger: a song ending and the next one starting read
 # as one story in the log.
 logger = logging.getLogger("connect.stream")
+
+# How long a song without ReplayGain may hold up its own start while its
+# loudness is measured - a whole song takes about a second.
+_MEASURE_TIMEOUT_SECONDS = 5.0
+
+
+async def _measure_loudness(track: Track) -> None:
+    try:
+        await asyncio.wait_for(loudness.measure(track.id), _MEASURE_TIMEOUT_SECONDS)
+    except TimeoutError:
+        logger.info(f"[loudness] {track.id} not measured in time, starting without")
 
 
 # How hard to try resolving the next queued track before concluding there
@@ -51,6 +62,8 @@ async def dispatch_queued_track(session: SessionState, target, track) -> bool:
     failure, so the caller falls back to the normal "nothing more to play"
     broadcast instead of leaving state stuck mid-transition."""
     st = session.state
+    if replay_gain.needs_measuring(st, track):
+        await _measure_loudness(track)
     gain = replay_gain.gain_for(st, track)
     track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
     max_rate, max_depth, max_channels = audio_capability_limits(target)

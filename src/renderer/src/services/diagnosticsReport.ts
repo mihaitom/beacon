@@ -115,7 +115,7 @@ function playback(): string[] {
       : transitions.mode
   return [
     `Quality on this device: ${quality(playbackStore.localQuality.format, playbackStore.localQuality.bitrate)}`,
-    `Transitions: ${transition}, ReplayGain: ${playbackStore.replayGainMode}`,
+    `Transitions: ${transition}, ReplayGain: ${playbackStore.replayGainMode}, preamp ${playbackStore.replayGainPreamp} dB`,
     `Equalizer: ${isActive(equalizer.local) ? 'on' : 'off'} here, on for ${speakerCurves} speaker(s)`,
     `Radio: ${useRadioSettingsStore().castDirectly ? 'cast straight from the station' : 'through Beacon'}`,
   ]

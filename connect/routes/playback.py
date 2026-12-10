@@ -9,9 +9,9 @@ from dataclasses import replace
 from typing import Any, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from core import cast_permissions, equalizer, mix_cast, replay_gain, server_away
+from core import cast_permissions, equalizer, loudness, mix_cast, replay_gain, server_away
 from core.auth import require_token
 from core.cast_position import start_position_sync
 from core.claims import claims
@@ -295,6 +295,8 @@ class PlayRequest(BaseModel):
     # The ReplayGain setting `gain` came from, for the songs after this one
     # (see SessionState.replay_gain_mode). None leaves what the session has.
     replay_gain_mode: ReplayGainMode | None = None
+    # Its preamp in dB, the same way.
+    replay_gain_preamp: float | None = Field(default=None, ge=-15, le=15)
     # Each speaker's equalizer curve, keyed "type:name" (core/equalizer.py).
     # A standing preference like the quality ceiling, so it is remembered on
     # the session for auto-advance. None leaves what the session has.
@@ -420,9 +422,18 @@ def _gain_of(session: SessionState, req: PlayRequest, track: Track) -> float:
     """The request's own gain is for the song it asked for."""
     hint = req.song_hints.get(track.id)
     if hint is not None:
-        return hint.gain
+        return (
+            replay_gain.with_loudness(hint.gain, loudness.cached(track.id))
+            if hint.measure
+            else hint.gain
+        )
     mode = req.replay_gain_mode or session.state.replay_gain_mode
-    return replay_gain.multiplier(track.replay_gain, mode)
+    preamp = (
+        req.replay_gain_preamp
+        if req.replay_gain_preamp is not None
+        else session.state.replay_gain_preamp
+    )
+    return replay_gain.multiplier(track.replay_gain, mode, preamp)
 
 
 @router.post("/play")
@@ -503,6 +514,8 @@ async def play_tracks(
             session.state.device_formats = sanitize_device_formats(req.device_formats)
         if req.replay_gain_mode is not None:
             session.state.replay_gain_mode = req.replay_gain_mode
+        if req.replay_gain_preamp is not None:
+            session.state.replay_gain_preamp = req.replay_gain_preamp
         formats = session.state.device_formats
         output_format = await resolve_output_format(
             track_url,
@@ -1378,6 +1391,7 @@ class QueueRequest(BaseModel):
     # See PlayRequest.replay_gain_mode - a mode switched mid-song reaches
     # connect with the next queue push rather than the next /play.
     replay_gain_mode: ReplayGainMode | None = None
+    replay_gain_preamp: float | None = Field(default=None, ge=-15, le=15)
     # Set by the frontend's own Autoplay top-up only. Only these are checked
     # against a racing second top-up (see _is_duplicate_queue_topup()): a
     # user's "Play next" right after a top-up is shaped exactly like such a
@@ -1435,6 +1449,8 @@ async def update_queue(
                 st.song_hints.update({k: v.model_dump() for k, v in req.song_hints.items()})
             if req.replay_gain_mode is not None:
                 st.replay_gain_mode = req.replay_gain_mode
+            if req.replay_gain_preamp is not None:
+                st.replay_gain_preamp = req.replay_gain_preamp
             mix_cast.queue_changed(session)
             await session.event_bus.broadcast(build_status_dict(session))
         return {"status": "ok"}

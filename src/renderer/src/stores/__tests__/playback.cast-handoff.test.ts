@@ -70,7 +70,7 @@ describe('castTo', () => {
 
     expect(connectPlayback.play).toHaveBeenCalledWith(
       'a',
-      expect.objectContaining({ replayGainMode: 'song' }),
+      expect.objectContaining({ replayGain: { mode: 'song', preamp: 0 } }),
     )
   })
 

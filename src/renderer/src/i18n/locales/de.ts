@@ -1359,6 +1359,9 @@ export default {
     replayGainAlbum: 'Album',
     replayGainHint:
       'Gleicht die Lautstärke unterschiedlich lauter Aufnahmen an - „Titel“ normalisiert jeden Titel einzeln, „Album“ behält die Lautstärkeunterschiede innerhalb eines Albums bei. Gilt für lokale Wiedergabe und Casting; bei laufendem Casting wirkt eine Änderung erst ab dem nächsten Titel.',
+    replayGainPreamp: 'Vorverstärkung',
+    replayGainPreampHint:
+      'Hebt alle Titel gleichermaßen an. ReplayGain zielt auf einen leiseren Pegel als heutige Masterings und Streamingdienste; mit etwa +4 bis +6 dB liegt es nahe an deren Pegel. Titel ohne ReplayGain-Daten, etwa Deezer-Vorschauen und Titel aus externen Quellen, werden einmal vermessen.',
     replayGainMobileHint:
       'Auf diesem Gerät gilt es nur fürs Casting: Die Wiedergabe hier läuft direkt über den Browser, damit sie bei gesperrtem Bildschirm weiterspielt - dabei lässt sich die Lautstärke des Tons unterwegs nicht anpassen.',
     localQuality: 'Audioqualität (dieses Gerät)',

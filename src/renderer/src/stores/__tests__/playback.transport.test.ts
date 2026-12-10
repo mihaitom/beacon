@@ -350,7 +350,10 @@ describe('playback transport', () => {
 
       expect(connectPlayback.play).toHaveBeenCalledWith(
         'a',
-        expect.objectContaining({ gain: playback.replayGainMultiplier, replayGainMode: 'album' }),
+        expect.objectContaining({
+          gain: playback.replayGainMultiplier,
+          replayGain: { mode: 'album', preamp: 0 },
+        }),
       )
     })
 
@@ -1459,7 +1462,7 @@ describe('playback transport', () => {
       expect(connectPlayback.updateQueue).toHaveBeenCalledWith(
         ['a', 'b'],
         0,
-        expect.objectContaining({ replayGainMode: 'album' }),
+        expect.objectContaining({ replayGain: { mode: 'album', preamp: 0 } }),
       )
     })
   })
