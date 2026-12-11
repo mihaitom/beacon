@@ -462,7 +462,6 @@ quirks become Beacon's bug reports.
   moved, re-tagged, replaced and vanished ones, and an unmounted root.
 - Access per user on **every** endpoint, Subsonic and the service's own, as a
   table over all routes, so a new endpoint without a check fails the suite.
-- The API against the OpenSubsonic schema, in XML and JSON.
 - Beacon's own Subsonic calls and AudioMuse's, as each makes them,
   parameters and auth included, so a change that breaks either fails the
   suite.
@@ -478,6 +477,47 @@ quirks become Beacon's bug reports.
   account's history on the kept song after one, none of it when the move
   fails.
 - A generated library of 100,000 songs for speed, run by hand.
+
+### Compatibility with Navidrome
+
+"Works like Navidrome" is checked in four layers, from the cheapest to the
+one that settles it. What was found where (looked at 2026-12-11):
+
+1. **Schema.** OpenSubsonic publishes its API as OpenAPI
+   (`opensubsonic/open-subsonic-api`, folder `openapi/`, one file per
+   endpoint, Apache-2.0). Every JSON answer of the suite is validated
+   against it: names, types, required fields.
+2. **Format.** Navidrome keeps a snapshot of every response type in JSON
+   and XML (`server/subsonic/responses/.snapshots/`, about 120 files). They
+   answer what the schema leaves open: attribute or element in XML, empty
+   lists sent or left out, number or string. Taken over as golden files.
+   Navidrome is GPL-3.0 like Beacon, so they may be copied; their origin
+   and licence go into a note in the folder they are copied to.
+3. **Behaviour.** Navidrome's end-to-end suite (`server/subsonic/e2e/`,
+   about twenty files by area: browsing, search, playlists, annotation,
+   streaming, transcoding, multiple users and libraries, API keys, ...)
+   runs inside Navidrome against its own internals, so it cannot be pointed
+   at another server. Its cases and its small test library (tags as
+   templates) are a good catalogue, and are written again as tests over
+   HTTP.
+4. **The same answers as a real Navidrome.** A pinned Navidrome version in
+   a container and the library scan the same generated folder. A corpus of
+   requests goes to both, and the answers are compared after normalising
+   what may differ: ids (matched by path), dates of the scan, the server's
+   type and version, order where the API leaves it open. The corpus: the
+   cases of layer 3, Beacon's own calls, AudioMuse's twelve, and real apps'
+   traffic recorded once through a logging proxy in front of Navidrome.
+   Every difference is either fixed or listed as deliberate, with its
+   reason; the list is part of the suite. Raising the pinned version is a
+   change of its own, and shows what Navidrome changed.
+
+Layer 4 runs in the library's CI workflow with Navidrome as a service
+container. It is what "100 %" can mean: the same answers to every call
+that is known to be made. Calls nobody records stay untested, so phase 6's
+real apps still get tried by hand.
+
+Not compared: how albums and artists are grouped. That is the scanner's
+quality, judged once on a real library in phase 1, not an API question.
 
 ## Decided
 
