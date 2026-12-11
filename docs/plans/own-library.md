@@ -138,6 +138,10 @@ guessed. Missing songs are kept and marked, never deleted by a scan: **an
 unmounted drive looks exactly like an emptied library.** A scan that finds
 the root missing or empty stops before it changes anything.
 
+Paths are compared in Unicode NFC. A share from macOS, or over SMB, may hand
+the same name over decomposed (NFD), and without that the same file would
+count as moved.
+
 ### Albums and artists
 
 Where a scanner shows its quality, and where users will compare. Needed:
@@ -223,6 +227,42 @@ does break is the moment of the update: a tab or home-screen app still
 running the old code asks the old path, so the next song or cover fails
 until it reloads. The reload hint (`build.json`) covers that.
 
+### Running in the image
+
+- **Listening on 127.0.0.1 only.** Beacon runs on the host network for
+  casting, and connect listens on every address. The library must not: it
+  is reached through nginx and connect, never directly from the network.
+- **A crash restarts the library, not the container.** `start.sh` stops the
+  container today as soon as connect or nginx exits, which is right for
+  those two. A file that crashes the scanner must not end every running
+  cast, so `start.sh` restarts the library on its own, with a pause that
+  grows after repeated crashes.
+- **Guessing passwords** on the public `/rest/` is slowed down per account
+  and per address, as Navidrome does. Failed logins are logged in a fixed
+  form with the address, for CrowdSec or fail2ban to act on.
+- **A newer database than the code** (an image downgraded) makes the
+  library refuse to start, with a clear log line, instead of writing into
+  a schema it does not know.
+- **Small machines.** How many cores measuring and fingerprinting may use
+  is a setting, defaulting to half of them.
+
+### Artwork
+
+The library extracts covers from the tags and from image files next to the
+music, scales them to the size asked, and keeps the scaled ones in a cache
+on disk, as Navidrome does. Other apps fetch thousands of covers at once
+when they sync, so that cache is needed.
+
+This is not a fourth caching layer: Beacon's three (in memory, IndexedDB,
+connect's server cache) sit in front of the media server today, and
+Navidrome has the same cache of its own behind them. The library takes
+Navidrome's place, not a new one.
+
+**Cover ids carry a version**, as Navidrome's do (the album id plus the time
+the cover last changed). A new cover, from a scan or from MusicBrainz, gets a
+new id, so every cache on the way, Beacon's and other apps', simply asks for
+the new one, and none has to be told to forget anything.
+
 ### The first account
 
 Whoever opens a fresh instance first must not become its admin, since it may
@@ -302,14 +342,39 @@ its own:
 - **Only measuring, tagging and resolving duplicates write**, never the
   scan. The first two only into tags, never the audio; the third only moves
   files.
-- **Never in place**: a copy in the same folder gets the new tags, is read
-  back and checked (same audio length, the new values there), and only then
-  replaces the original by rename. A failed or interrupted write leaves the
-  original as it was.
-- **Ownership and permissions stay** as they were, and the container runs
-  as the user the files belong to (`PUID`/`PGID`).
+- **Patched in place when it fits, through a copy otherwise**, with a
+  journal; see "How a value gets into the file" below.
+- **Nobody else's change is overwritten.** Right before writing, the file's
+  modification time and quick hash are compared with the scan's. If another
+  tagger changed it in between, the file is skipped and read again.
+- **Hardlinked files are not written** by default, and are listed instead.
+  A file a download client still seeds is often a hardlink to the one in
+  the library: written in place it breaks the torrent, written as a new
+  file it doubles the space. A setting allows it.
+- **Ownership, permissions and extended attributes stay** as they were, and
+  the container runs as the user the files belong to (`PUID`/`PGID`).
 - **A read-only mount switches writing off**, and the tools page says why
   instead of failing on the first file.
+
+### How a value gets into the file
+
+- The new tags are first written into a copy. If the copy has the same size
+  and differs from the original only inside the tag area, the tag fits the
+  space the file has kept free for it. That is the usual case: ReplayGain
+  and BPM take a few hundred bytes, and most taggers and encoders leave
+  kilobytes free (`flac` leaves 8 KB).
+- **It fits:** only those bytes are written into the original, in place.
+  The original's bytes of that range go into the library's database first,
+  as a journal; after a crash in that moment, the next start puts them
+  back. Everything else about the file stays: its inode, so hardlinks and
+  snapshots share all but one block with the old version, its extended
+  attributes, its creation time.
+- **It does not fit:** the copy replaces the original by rename. Safe, but
+  a new file: a snapshot keeps the old one in full, and
+  a backup that compares by inode or blocks sends all of it again.
+
+Copying every time would be simpler, and measuring a whole library would
+then cost as much space in every snapshot as the library itself.
 
 ### The methods, in Go
 
@@ -325,7 +390,9 @@ ffmpeg:
   middle of the song, folded by octaves into 70 to 180. There is no mature
   Go library for it, so this is the risky part. Before it ships, it is
   compared with essentia's values on the same few hundred songs of several
-  genres; where it is clearly worse, it does not ship.
+  genres; where it is clearly worse, it does not ship. The essentia values
+  exist already, from the earlier tools' runs over a real library, so the
+  comparison needs no Python in the build.
 
 ### Tags from MusicBrainz (later)
 
@@ -454,6 +521,20 @@ extra. The bigger cost
 comes after the release: unusual tags, odd file systems and other apps'
 quirks become Beacon's bug reports.
 
+## Around it
+
+- **Repository:** `CLAUDE.md` gets the third half (`library/`), its
+  commands and conventions. `test-library.yml` by the workflow rules, and
+  Dependabot for Go modules.
+- **Releases:** the library reports Beacon's version and joins the files
+  changed when the version is raised.
+- **README:** the new environment variables (music folder, its mount
+  read-write, `PUID`/`PGID`), and a compose example with them.
+- **Help pages:** setting up the library, letting `/rest/` past a forward
+  auth, app passwords, switching an app like Feishin to Subsonic, measuring
+  and what it changes in the files, the duplicates folder.
+- **All new text in the five languages.**
+
 ## Testing
 
 `go test` in `library/`, run by its own workflow.
@@ -473,6 +554,9 @@ quirks become Beacon's bug reports.
   the audio untouched, an existing value kept without overwrite, an
   interrupted write leaving the original intact, the library's own write
   not measured again.
+- A file changed by another tagger between scan and write left alone, a
+  hardlinked file skipped, and a crash in the middle of an in-place write
+  repaired from the journal on the next start.
 - Duplicates: each kind found, nothing moved before a decision, every
   account's history on the kept song after one, none of it when the move
   fails.
@@ -553,3 +637,6 @@ quality, judged once on a real library in phase 1, not an API question.
 - **No measuring for Navidrome, Jellyfin or Plex.** Beacon often cannot
   reach their music folders: a linked server may be a friend's, shared
   between music servers. Measuring is for the own library only.
+- **Measured values are patched in place when they fit**, through a copy
+  otherwise, with a journal for the moment of writing; hardlinked files are
+  left alone unless allowed.
