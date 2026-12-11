@@ -1,82 +1,124 @@
 # Plan: Beacon's own library, without a media server
 
-Status: planned 2026-12-07, nothing built and no start date. What had to be
-decided is decided, see the end.
+Status: planned 2026-12-07, reworked 2026-12-11 into a service of its own in
+Go that measures into the files. Nothing built and no start date. What had to
+be decided is decided, see the end.
 
 ## What it is for
 
-Beacon needs a media server today. With this, mounting a music folder is
-enough: Beacon scans it, keeps users, favourites, ratings and playlists,
-scrobbles, and answers other Subsonic apps. It should be able to replace a
-Navidrome, for every Beacon user, in Docker and in the desktop app. The few
-things left out on purpose are listed under "Decided".
+Beacon needs a media server today. With this, mounting a music folder into
+the Docker image is enough: Beacon scans it, keeps users, favourites, ratings
+and playlists, scrobbles, and answers other Subsonic apps as Navidrome does.
+It should be able to replace a Navidrome for every Beacon user. The few things
+left out on purpose are listed under "Decided".
+
+**The main reason is measuring.** Beacon should offer BPM and ReplayGain
+measurements, later tags from MusicBrainz too, written straight into the
+files' tags. The library is what reads those files anyway, so it measures,
+writes, and picks the new values up in the same step, without a separate
+tool and without waiting for another server's rescan. Every app gets them
+through the Subsonic API, and every other player that reads the files too.
+See "Measuring" below.
 
 **Nothing existing changes.** Navidrome, other Subsonic servers, Jellyfin and
-Plex stay as they are. The own library is a fourth server type next to them,
-and without a configured music folder it does not show up.
+Plex stay as they are. Without a configured music folder the library does not
+run at all.
 
 ## Where it docks on
 
-The frontend only knows Subsonic calls through connect, and a bridge answers
-them for Jellyfin and Plex. The own library is a third bridge that asks a
-database instead of a remote server.
+The library is a service of its own, written in Go, in the same Docker image
+as nginx and connect. **It is a Subsonic server**, and connect talks to it as
+it talks to a Navidrome.
 
 ```
-Beacon UI ---- /api/rest/* --> proxy.py --> library_bridge --+
-                                                             +--> library/ --> library.db
-other apps --- /rest/* ------> subsonic_server --------------+             --> music folder (read-only)
+Beacon UI ---> connect (proxy, casting, party, ...) ---+
+                                                       +--> library service --> library.db
+other apps ---> nginx /rest/ --------------------------+    (Go, Subsonic)  --> music folder (read-write)
 ```
 
-| New                                 | What it does                                               |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `connect/library/`                  | schema, scanner, tags, artwork, queries, users, scrobbling |
-| `connect/media/library_client.py`   | `MediaClient` for a session on the own library             |
-| `connect/media/library_bridge.py`   | the calls Beacon's UI makes                                |
-| `connect/routes/subsonic_server.py` | the public API for other apps, with its own auth           |
+| New                | What it does                                                                    |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `library/`         | the service: schema, scanner, tags, artwork, queries, accounts, scrobbling, API |
+| `start.sh`, nginx  | start it as a third process when a music folder is set, route `/rest/` to it    |
+| connect, renderer  | sign in to it, recognise it, offer its settings (accounts, scans, passwords)    |
+| `test-library.yml` | its test suite in CI, watching `[main, development]` like the other two         |
 
-Both API surfaces use the same queries and the same song/album mapping.
+Why a service of its own and not a part of connect:
 
-**Every "else" means Subsonic today.** `server_type_name()`, `build_client()`
-and `capture()` in `core/media_login.py`, `proxy.py`, `coverart.py`,
-`party_library.py`, AudioMuse's `_COMPATIBLE_TYPES` and the cast permissions'
-`_SUPPORTED_SERVER_TYPES` branch on the type, and most fall through to
-Subsonic. A new type that is forgotten in one of them does not fail, it is
-treated as a Navidrome. Go through all of them first, and the renderer's
-`serverType` unions and `capabilities.ts` with them.
+- **Casting stays apart.** When AudioMuse downloads the whole library through
+  `stream`, or ten apps sync at once, none of it runs through connect's event
+  loop, which keeps the playback clock and the paced streams.
+- **Almost nothing in connect changes.** No fourth server type, no bridge, no
+  client: connect's Subsonic path already does everything. Every place that
+  branches on the server type and falls through to Subsonic
+  (`core/media_login.py`, `proxy.py`, `coverart.py`, `party_library.py`, the
+  cast permissions) is right for it. Streams, covers for speakers,
+  transcoding, waveform, mixing and the party work as with a Navidrome.
+- **Other apps and Beacon ask the same API.** What the UI needs is tested by
+  the UI, so the public API is not a second surface that drifts away.
 
-**Streams stay URLs.** Casting, transcoding, waveform, mixing and the party
-all take `get_stream_url()` and hand it to ffmpeg. The client returns a signed
-loopback URL that serves the file with Range support, so none of them changes.
-Cover art for a cast device needs an address the speaker can reach instead.
+Why Go: not for speed of the queries, Python would do there. It is a server
+that runs for months on its own, and measuring decodes every file of the
+library. Go gives one binary with little memory, real parallelism for many
+apps and the measuring at once, and a stack Navidrome has proven over years:
+SQLite, TagLib, a Subsonic API. Rust would gain nothing more here and cost
+much more time to write. The price is a third language in the repository:
+its own toolchain, CI workflow, Dependabot ecosystem and a build stage in
+the Dockerfile, for amd64 and arm64 only. And the measuring has to be
+written anew, since what exists is Python (see "Measuring").
+
+### What connect and the renderer still need
+
+- **Recognising it.** The service reports `type: "beacon"` in its OpenSubsonic
+  answers. `capabilities.ts` switches the library's settings on by that, and
+  AudioMuse's `_COMPATIBLE_TYPES` (`core/audiomuse.py`) maps it like
+  `subsonic` to AudioMuse's "navidrome".
+- **Signing in.** See "Accounts and passwords".
+- **Navidrome's native API is not there.** Smart playlists and playlist
+  owners go through it today (`routes/navidrome.py`, `proxy.py`'s
+  catch-all). They are switched off through `capabilities.ts` until phase 3,
+  when the service answers them through its own API.
+- **Settings for the service:** accounts, libraries, app passwords, scan,
+  scrobbling targets. connect forwards them to the service's own API, under
+  the signed-in user.
+
+## Not in the desktop app
+
+The library runs only in Docker. The desktop app can sign in to a server's
+library like to any Navidrome, but it has no library of its own. A local
+folder on a desktop is what Beacon Folders, an external source, is for.
+
+That saves a folder picker, an automatic local account, a public API on a
+laptop, and builds of the service for four platforms.
 
 ## Feature parity with Navidrome
 
 Taken from Navidrome's documentation for 0.65.
 
-| Navidrome                                       | Beacon today                         | To build                                   | Phase |
-| ----------------------------------------------- | ------------------------------------ | ------------------------------------------ | ----- |
-| Scan, tags, compilations, multi-disc            | -                                    | scanner                                    | 1     |
-| Browsing, search, artwork                       | UI                                   | bridge and queries                         | 1     |
-| Streaming, transcoding                          | done                                 | file endpoint; per-app settings in phase 4 | 1, 4  |
-| Embedded and sidecar lyrics                     | UI, online providers                 | read `.lrc` and the tags                   | 1     |
-| Watching for changes, scheduled scans           | -                                    | watcher and schedule                       | 2     |
-| Users, admin, login limits                      | verifies against the media server    | own accounts                               | 2     |
-| Favourites, ratings, play counts, queue         | UI                                   | storage                                    | 2     |
-| Playlists, `.m3u` import and sync               | UI                                   | storage, import                            | 2     |
-| Internet radio                                  | done (`core/radio_stations.py`)      | reuse                                      | 2     |
-| Several libraries with access per user          | UI (`multi-library.md`)              | storage, checks in every query             | 2     |
-| Automated backup                                | -                                    | SQLite backup on a schedule                | 2     |
-| Scrobbling to ListenBrainz, Maloja              | only reads ListenBrainz              | account linking, sending, retry queue      | 3     |
-| Smart playlists, `.nsp` files                   | editor (`smart-playlist-builder.md`) | rule engine in SQL                         | 3     |
-| Similar songs, artist and album info            | artist data from several sources     | map onto the library                       | 3     |
-| Subsonic and OpenSubsonic API                   | only as a client                     | public server                              | 4     |
-| Bookmarks                                       | -                                    | storage and API                            | 4     |
-| Public share links                              | -                                    | page and API                               | 5     |
-| External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header                    | 5     |
-| Prometheus metrics                              | -                                    | endpoint                                   | 5     |
-| Scrobbling to Last.fm                           | only reads it                        | left out                                   | -     |
-| Jukebox (sound card of the server)              | casting covers most of it            | left out                                   | -     |
-| Plugins, Jellyfin-compatible API (experimental) | -                                    | left out                                   | -     |
+| Navidrome                                       | Beacon today                         | To build in the service               | Phase |
+| ----------------------------------------------- | ------------------------------------ | ------------------------------------- | ----- |
+| Scan, tags, compilations, multi-disc            | -                                    | scanner                               | 1     |
+| Browsing, search, artwork                       | UI                                   | queries, artwork                      | 1     |
+| Streaming, transcoding                          | connect transcodes for Beacon        | file with Range; per-app transcoding  | 1, 4  |
+| Embedded and sidecar lyrics                     | UI, online providers                 | read `.lrc` and the tags              | 1     |
+| Watching for changes, scheduled scans           | -                                    | watcher and schedule                  | 2     |
+| Users, admin, login limits                      | verifies against the media server    | own accounts                          | 2     |
+| Favourites, ratings, play counts, queue         | UI                                   | storage                               | 2     |
+| Playlists, `.m3u` import and sync               | UI                                   | storage, import                       | 2     |
+| Internet radio stations for other apps          | connect's radio, for Beacon itself   | stations in the Subsonic API          | 2     |
+| Several libraries with access per user          | UI (`multi-library.md`)              | storage, checks in every query        | 2     |
+| Automated backup                                | -                                    | SQLite backup on a schedule           | 2     |
+| Scrobbling to ListenBrainz, Maloja              | only reads ListenBrainz              | account linking, sending, retry queue | 3     |
+| Smart playlists, `.nsp` files                   | editor (`smart-playlist-builder.md`) | rule engine in SQL                    | 3     |
+| Similar songs, artist and album info            | artist data from several sources     | map onto the library                  | 3     |
+| Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 4     |
+| Bookmarks                                       | -                                    | storage and API                       | 4     |
+| Public share links                              | -                                    | page and API                          | 5     |
+| External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 5     |
+| Prometheus metrics                              | -                                    | endpoint                              | 5     |
+| Scrobbling to Last.fm                           | only reads it                        | left out                              | -     |
+| Jukebox (sound card of the server)              | casting covers most of it            | left out                              | -     |
+| Plugins, Jellyfin-compatible API (experimental) | -                                    | left out                              | -     |
 
 Podcasts are not a gap: Navidrome does not have them either.
 
@@ -108,47 +150,92 @@ version, which is Navidrome's default too. Beacon Folders groups by folder
 instead. That is right for unsorted folders and wrong here, where an album
 may be spread over several.
 
-### Passwords and other apps
+### Accounts and passwords
 
 Subsonic's usual login sends `md5(password + salt)`. Checking that takes the
 password itself, so a server that supports it cannot store only a hash.
 
 - The account password is hashed (scrypt) and only used to sign in to Beacon.
 - Every other app gets its own generated password, shown once, listed and
-  revocable in Settings. These are stored encrypted. A leaked one is not the
-  account password and opens only the Subsonic API.
+  revocable in Beacon's settings. These are stored encrypted. A leaked one is
+  not the account password and opens only the Subsonic API.
 - `apiKey` from OpenSubsonic works with the same entries.
+- **Beacon itself signs in the same way.** At login connect hands the account
+  password once to the service's own API and gets a generated password for
+  this sign-in back, listed as such and revoked at logout. With it connect
+  builds the Subsonic credential exactly as for a Navidrome, so its Subsonic
+  client does not change.
 
 The cost: the account password does not work in another app, unlike in
 Navidrome. The login error and the help page have to say so.
 
+With a music folder set, Beacon's login is fixed to the service, as with
+`SERVER_LOCK`: only user name and password.
+
 ### The public API's address
 
-Apps append `/rest/` to the server address. `ng.conf.template` already has
-`/rest/`, and **it injects connect's internal token**. The web UI goes through
-`/api/rest/`, and a search of the renderer and the remote found no user of the
-bare path. So `/rest/` becomes the public API: its own route in connect, the
-token header emptied as for `/party/` and `/device-link/`. Confirm in nginx
-logs that nothing uses it before switching.
+**Other apps must work with Beacon as they do with Navidrome**: the server's
+address, `/rest/` appended, the same calls. nginx routes `/rest/` straight to
+the service, past connect. The service answers:
 
-The desktop app talks to connect's own `/rest/` directly, so the route inside
-connect needs another name. The public API is always on its own account
-system, never on a Beacon session. Like `/party/`, it has to be safe alone,
-because a forward auth in front of Beacon must let it through.
+- every method with and without `.view`, by GET and by POST form;
+- XML and JSON;
+- `u` with `p` (plain or `enc:`), `u` with `t` and `s`, and `apiKey`;
+- the OpenSubsonic extensions Navidrome announces, through
+  `getOpenSubsonicExtensions`.
+
+It reports itself as Beacon, not as Navidrome. Whether an app misses
+something because of that shows in phase 4.
+
+Navidrome's native API (`/auth/login`, `/api/*`) is not rebuilt: it is
+undocumented and changes between versions. An app that uses it, such as
+Feishin with the server type "Navidrome", is switched once to its Subsonic
+mode.
+
+**The web UI moves off the bare `/rest/`.** It uses that path today: the web
+build sets `__CONNECT_URL_BASE__` to `""` (`settings.js.template`), so the
+browser asks `/rest/` and nginx injects connect's token. That route is
+connect's proxy, Subsonic with Beacon's additions and tied to one session
+(Jellyfin and Plex bridges, the external sources' `ext:` ids, linked
+servers), and it has to stay out of the way of the public one.
+
+- **Web build:** `__CONNECT_URL_BASE__` becomes `/api`, so the UI asks
+  `/api/rest/`, which nginx hands to connect's `/rest/` with the prefix
+  stripped. connect, `client.ts` and their tests stay as they are.
+- **nginx:** a location for `/api/rest/` with what `/rest/` has today and
+  `/api/` lacks: `Host` passed on and the 300-second read timeout. `/rest/`
+  goes to the service without connect's token. Without a music folder
+  `start.sh` leaves that location out, and `/rest/` is a 404.
+- **Desktop app:** not affected, it talks to connect directly.
+- **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
+  through, while `/api/` stays behind it. So the service has to be safe
+  alone, as `/party/` is. Share links in phase 5 add `/share/`.
+
+**This move can come ahead of everything else**, in an ordinary release: it
+does not depend on the library and frees `/rest/` before anything is built
+on it. Not yet started; when is the maintainer's call.
+
+**Nothing outside the UI uses Beacon's `/rest/`** (checked 2026-12-11):
+speakers get `/stream` and their own cover route, linked servers and the
+login check ask the media server's `/rest/`, not Beacon's, and device-link,
+the remote and the Home Assistant integration have their own paths. What
+does break is the moment of the update: a tab or home-screen app still
+running the old code asks the old path, so the next song or cover fails
+until it reloads. The reload hint (`build.json`) covers that.
 
 ### The first account
 
 Whoever opens a fresh instance first must not become its admin, since it may
-already be on the internet. The first account needs a setup code from the
-container log, or comes from environment variables. The desktop app creates
-one local account by itself and shows no login; its public API is off until
-switched on.
+already be on the internet. The first account comes from environment
+variables, or needs a setup code the service writes to the container log.
 
 ### Database
 
-SQLite in the data directory, as `play-history.db`. It holds what cannot be
-recomputed (users, favourites, playlists, ids), so it gets migrations and
-backups from the first version on. FTS5 for search.
+SQLite in the data directory, as `library.db`, next to connect's
+`play-history.db`. It holds what cannot be recomputed (users, favourites,
+playlists, ids), so it gets migrations and backups from the first version
+on. FTS5 for search. A pure-Go driver (`modernc.org/sqlite`, FTS5 included)
+keeps the build free of cgo.
 
 `play-history.db` avoids WAL because data directories may be on a network
 share. Here a long scan writes while people browse. Start with short write
@@ -156,39 +243,145 @@ batches without WAL and measure in phase 1 whether browsing stalls.
 
 ### Tags and file watching
 
-mutagen reads the tags, as in Beacon Folders and beacon-tools. Its licence
-fits Beacon's GPL-3.0. It does not cover every format the bundled ffmpeg
-plays (Matroska, Shorten), so those fall back to what ffmpeg reports.
+TagLib reads and writes the tags, through go-taglib (TagLib compiled to
+WebAssembly, no cgo), which Navidrome uses for reading. Before the first
+line: its licence against Beacon's GPL-3.0, and whether its writing covers
+what measuring needs in every format (ID3 `TXXX`, MP4 freeform atoms,
+Vorbis comments, Opus' `R128_*` tags). Formats it does not cover fall back to
+what the bundled ffmpeg reports, and are not written.
 
-`watchfiles` is already installed through `fastapi[all]`. File events do not
-arrive from NFS and SMB mounts, so the scheduled scan is the base and the
-watcher only makes it faster.
+fsnotify watches the folder. File events do not arrive from NFS and SMB
+mounts, so the scheduled scan is the base and the watcher only makes it
+faster.
 
-### Scrobbling
+### Scrobbling and play history
 
-Sent by connect, from one place, for Beacon and for other apps alike. Failed
-sends are kept and retried. Plays from other apps then also land in the play
-history, which they do not today.
+The service scrobbles, as Navidrome does: every play reaches it through
+Subsonic's `scrobble`, Beacon's and other apps' alike. Failed sends are kept
+and retried. ListenBrainz needs only a user token, and Maloja works the same
+way through its own address. Last.fm is left out (see "Decided").
 
-Only for the own library: Navidrome scrobbles by itself, and sending from both
-would count every play twice.
+Plays from other apps also go into Beacon's play history, which they do not
+today: the service reports them to connect over an internal address with a
+token of its own. Beacon's own plays are already there and are not reported
+twice.
 
-ListenBrainz needs only a user token, and Maloja works the same way through
-its own address. Last.fm is left out (see "Decided").
+## Measuring
+
+### BPM and ReplayGain
+
+- **Written into the file's tags**: ReplayGain 2.0 track and album gain with
+  their peaks, and `BPM`. Opus gets its `R128_TRACK_GAIN` and
+  `R128_ALBUM_GAIN`, which count against -23 LUFS, not -18. An existing value
+  is kept unless the admin asks to overwrite.
+- **Served as any server serves them**: OpenSubsonic's `replayGain` and
+  `bpm` on every song, read back from the tags like any other. Beacon
+  already reads both (`replayGain` in playback, `bpm` in song columns, smart
+  playlists, local mixes, as the beat analysis' tempo hint), so nothing
+  changes in the UI.
+- **Album gain over the library's albums**, not by folder: the library knows
+  which songs make an album, also one spread across folders.
+- **Started by the admin**, on the tools page, for everything not yet
+  measured or for a selection. Measuring new songs after each scan is a
+  setting, off by default, since it changes files. It runs in the
+  background at low priority, so browsing and casts on the same machine stay
+  smooth, and can be paused.
+- **Its own writes do not count as changes.** After writing, the library
+  stores the file's new modification time and quick hash, so the next scan
+  neither re-reads nor re-measures it. A file changed by someone else is
+  measured again only if its values are missing.
+- **Shown on the tools page** (`/tools`, built on `feature/tools`): it talks
+  to the library instead of the unreleased beacon-tools, which this
+  replaces. connect's passthrough with the admin check stays.
+
+### Writing files safely
+
+The library mounts the music read-write for this, so writing gets rules of
+its own:
+
+- **Only measuring, tagging and resolving duplicates write**, never the
+  scan. The first two only into tags, never the audio; the third only moves
+  files.
+- **Never in place**: a copy in the same folder gets the new tags, is read
+  back and checked (same audio length, the new values there), and only then
+  replaces the original by rename. A failed or interrupted write leaves the
+  original as it was.
+- **Ownership and permissions stay** as they were, and the container runs
+  as the user the files belong to (`PUID`/`PGID`).
+- **A read-only mount switches writing off**, and the tools page says why
+  instead of failing on the first file.
+
+### The methods, in Go
+
+What exists is Python: the loudness measurement in `connect/core/loudness.py`
+(numpy) and BPM by essentia's beat tracker in the unreleased beacon-tools.
+Both are written anew in Go, with the audio decoded to PCM by the bundled
+ffmpeg:
+
+- **ReplayGain**: BS.1770 (K-weighting, 400 ms blocks, absolute and relative
+  gate) against -18 LUFS, plus the true peak. Well described and small; the
+  numpy version is the reference its results are checked against.
+- **BPM**: onset strength, then the tempo from its autocorrelation over the
+  middle of the song, folded by octaves into 70 to 180. There is no mature
+  Go library for it, so this is the risky part. Before it ships, it is
+  compared with essentia's values on the same few hundred songs of several
+  genres; where it is clearly worse, it does not ship.
+
+### Tags from MusicBrainz (later)
+
+- **Found by fingerprint and ids**: AcoustID (chromaprint, an AcoustID key
+  needed), the MusicBrainz ids a file already has, then the tags. Matched
+  per album, since a release is what MusicBrainz describes.
+- **Nothing without a look.** The admin sees each album's proposal against
+  its current tags and takes it, edits it or leaves it.
+- **Written into the files**, by the same rules as above. The song keeps
+  its id, since the id does not depend on the tags.
+- **MusicBrainz' rules**: at most one request a second, and a User-Agent that
+  names the application, never the user.
+
+## Duplicates
+
+Taken over from beacon-tools, whose page on `feature/tools` already shows
+them. The library makes the hard part easier: it holds every account's
+listening itself, so nothing has to be looked up through the Subsonic API
+or guessed from a path.
+
+- **Three kinds**: the same file (hash), the same recording (audio
+  fingerprint), the same song by its tags (artist, title, length).
+  Fingerprints come from chromaprint: ffmpeg's `chromaprint` muxer, which
+  the bundled ffmpeg does not contain yet (`build/ffmpeg/README.md` first),
+  or `fpcalc` next to it. An AcoustID key is optional and only adds the
+  AcoustID ids.
+- **Find, then decide.** The search only groups; nothing moves until the
+  admin resolves a group, on the library's suggestion or another copy.
+  Twenty groups at a time, filtered by kind and by words, since a first
+  search over a large library finds thousands.
+- **The copy with history is suggested** over the "better" file, unless
+  the admin picks otherwise.
+- **History goes with the kept song, for every account**: favourites,
+  ratings, play counts and dates, playlist entries in their place, the
+  play history in connect. One transaction in the database, so a failure
+  carries nothing and moves nothing. Over the Subsonic API only the
+  signed-in account's favourites and own playlists could be carried, and no
+  plays; here all of it can.
+- **Moved, never deleted**, into a duplicates folder outside the scanned
+  folders, so a wrong call is undone by moving the file back, and a later
+  scan sees the file again.
 
 ## Moving over from Navidrome
 
-An admin gives Beacon a copy of `navidrome.db`. The music folder is scanned
-first, then the copy is matched by path, with tags as the fallback.
+An admin gives the service a copy of `navidrome.db`. The music folder is
+scanned first, then the copy is matched by path, with tags as the fallback.
 
 - **Taken over:** users, favourites, ratings, play counts and dates,
   playlists with their rules, radio stations, bookmarks.
 - **Song, album and artist ids are kept** where they match, so the play
   history, queues and AudioMuse's analysis can stay valid.
 - **Beacon's own data** (play history, settings, cast permissions) is filed
-  under server type, address and user name. It moves to the new account.
+  under server type, address and user name. It moves from the Navidrome's
+  address to the library's.
 - **Passwords are not taken over.** Each user gets a one-time link from the
-  admin to set a new one.
+  admin to set a new one, and new app passwords in Beacon's settings.
 - A dry run first shows what matches and lists what does not. Navidrome's
   file is only read, so going back stays possible.
 
@@ -199,63 +392,124 @@ Jellyfin and Plex could follow through their APIs. Not planned.
 
 ## Other services
 
-- **AudioMuse** reads a library through the media server's API. With phase 4
-  it may be able to use Beacon as a Navidrome. Untested; it may depend on
-  Navidrome's native API.
-- **beacon-tools** writes into the files, so it works unchanged. It should
-  trigger a scan afterwards. It stays the only container with write access:
-  Beacon mounts the music read-only.
-- **device-link:** favourites and playlists are left out of the sync because
-  they are on the media server. That holds for a desktop app signed in to a
-  server's library, not for one with its own local folder.
+- **AudioMuse** works with Beacon as with a Navidrome, set up there with the
+  server type "Navidrome" and Beacon's address. Its Navidrome provider
+  (`tasks/mediaserver/navidrome.py`, read 2026-12-11) uses only the Subsonic
+  API, twelve calls: `getMusicFolders`, `getAlbumList2`, `getAlbum`,
+  `getSong`, `search3`, `stream`, `getLyricsBySongId`, `getPlaylists`,
+  `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`, in JSON
+  with `.view`, authenticated by `apiKey` or `u`/`t`/`s`. What it relies on:
+  - `stream` without `format`, saved under the song's `suffix`: an app's
+    default has to be the untouched file, never a transcode.
+  - `played` on a song (OpenSubsonic) for its most played songs.
+  - Libraries matched by name through `getMusicFolders`.
+  - Its analysis hangs on the song ids, which the import keeps.
+
+  Beacon's own AudioMuse integration finds the matching server in AudioMuse
+  by type and address (`docs/plans/audiomuse.md`). The address compared is
+  the public one. AudioMuse's Navidrome plugin is not needed, since Beacon
+  talks to AudioMuse itself.
+
+- **beacon-tools**, never released, is replaced: its measuring and its
+  duplicate search move into the library.
 
 ## Phases
 
 Each one ends in something usable and a decision whether to go on.
 
-1. **Read-only prototype.** Schema, scanner, bridge for browsing, search,
-   artwork, lyrics and playing, one account. The schema already has users,
+1. **Read-only prototype.** The service with schema, scanner, and the Subsonic
+   calls Beacon's UI makes for browsing, search, artwork, lyrics and playing,
+   one account from environment variables. Started by `start.sh`, signed in
+   to by connect as a Subsonic server. The schema already has users,
    libraries and stable ids. Compared with Navidrome on the same real
    library: every album and artist that differs is explained, and first scan,
    rescan, memory and response times are measured.
    _Stop here if the grouping or the speed does not hold up._
-2. **Daily use.** Accounts and their management, setup, favourites, ratings,
-   playlists, queue, libraries per user, watcher, backup. Folder picker in the
-   desktop app. First version that can be released, marked as beta.
-3. **Listening.** Scrobbling, smart playlists, similar songs, artist info.
-4. **Other apps.** The public Subsonic API with XML and JSON, app passwords,
-   transcoding per app. Tried with real apps on Android and iOS, since each
-   one leans on different corners of the API.
-5. **Replacing Navidrome.** The import, share links, external auth, metrics.
+2. **Measuring.** ReplayGain and BPM in Go, written into the files by the
+   rules above, on the tools page. Right after the prototype, since it is
+   the reason for all of it. ReplayGain checked against the numpy version,
+   BPM against essentia's values on the same files.
+   _BPM does not ship if it is clearly worse._
+3. **Daily use.** Accounts and their management in Beacon's settings, setup,
+   sign-in passwords, favourites, ratings, playlists, queue, libraries per
+   user, radio stations, watcher, backup. First version that can be
+   released, marked as beta, with measuring in it.
+4. **Duplicates.** The search, the page, carrying history over for every
+   account, the duplicates folder. After daily use, since only then is
+   there history to carry.
+5. **Listening.** Scrobbling, play history from other apps, smart playlists,
+   similar songs, artist info.
+6. **Other apps.** `/rest/` opened in nginx, app passwords, `apiKey`, XML,
+   transcoding per app, and the web UI's move to `/api/rest/` if it has not
+   come ahead. AudioMuse first: its calls are known and few, and it is the
+   one that has to work. Then real apps on Android and iOS, since each one
+   leans on different corners of the API.
+7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
+8. **Tags from MusicBrainz.** Proposals per album, written into the files.
 
-Rough size: 8,000 to 12,000 lines without tests, most of it in connect. For
-comparison, connect has about 49,000 lines now. The bigger cost comes after
-the release: unusual tags, odd file systems and other apps' quirks become
-Beacon's bug reports.
+Rough size: 12,000 to 17,000 lines of Go without tests, measuring
+included, and a few hundred in connect and the renderer. MusicBrainz is
+extra. The bigger cost
+comes after the release: unusual tags, odd file systems and other apps'
+quirks become Beacon's bug reports.
 
 ## Testing
 
+`go test` in `library/`, run by its own workflow.
+
 - The scanner against small generated files in every format, including
   moved, re-tagged, replaced and vanished ones, and an unmounted root.
-- Access per user on **every** endpoint of both APIs, as a table over all
-  routes, so a new endpoint without a check fails the suite.
-- The public API against the OpenSubsonic schema, in XML and JSON.
+- Access per user on **every** endpoint, Subsonic and the service's own, as a
+  table over all routes, so a new endpoint without a check fails the suite.
+- The API against the OpenSubsonic schema, in XML and JSON.
+- Beacon's own Subsonic calls and AudioMuse's, as each makes them,
+  parameters and auth included, so a change that breaks either fails the
+  suite.
+- connect's sign-in against a running service, in pytest.
 - The import against databases of several Navidrome versions.
+- Measuring against generated tones of known loudness and click tracks of
+  known tempo, and against the numpy loudness on real files.
+- Writing in every format: the values read back by TagLib and by mutagen,
+  the audio untouched, an existing value kept without overwrite, an
+  interrupted write leaving the original intact, the library's own write
+  not measured again.
+- Duplicates: each kind found, nothing moved before a decision, every
+  account's history on the kept song after one, none of it when the move
+  fails.
 - A generated library of 100,000 songs for speed, run by hand.
 
-## Decided (2026-12-07)
+## Decided
 
-- **The library runs in connect**, not as a service of its own. Only then does
-  it save a container and work in the desktop app. The scan runs in its own
-  process, so it cannot interrupt a running cast.
+2026-12-07:
+
 - **Other apps get their own revocable passwords**, as described under
-  "Passwords and other apps". Storing account passwords in a recoverable form
+  "Accounts and passwords". Storing account passwords in a recoverable form
   would be as convenient as Navidrome, and less safe.
 - **No scrobbling to Last.fm.** It needs an application key with its secret,
   and since 2026-12-01 creating one needs Last.fm Pro, so most users could not
-  bring their own. One shipped with Beacon would be readable in the desktop
-  app. What Beacon already reads from Last.fm is not affected.
+  bring their own. One shipped with Beacon would be readable by anyone with
+  the image. What Beacon already reads from Last.fm is not affected.
 - **No jukebox, no plugins, no Jellyfin-compatible API.** Casting covers most
   of the jukebox, a plugin system is a project of its own, and the Jellyfin
   API is experimental in Navidrome too.
+
+2026-12-11:
+
+- **A service of its own**, not a part of connect: casting stays apart, and
+  as a Subsonic server it needs next to nothing in connect. This replaces
+  the decision of 2026-12-07 to run it inside connect. Written in Go, in
+  Beacon's image as a third process, started only when a music folder is
+  set.
+- **Not in the desktop app.** Local folders there are Beacon Folders' job.
+- **Other apps use it as they use Navidrome**: `/rest/` at the root, the same
+  calls, AudioMuse included. Navidrome's native API is not rebuilt.
+- **Measuring is the main reason**: BPM and ReplayGain measured in Go and
+  written into the files' tags, so every app and every player sees them.
+  Tags from MusicBrainz follow later, the same way. The music is mounted
+  read-write for it.
+- **beacon-tools is not released**; the library replaces it, duplicate search
+  included.
+- **No measuring for Navidrome, Jellyfin or Plex.** Beacon often cannot
+  reach their music folders: a linked server may be a friend's, shared
+  between music servers. Measuring is for the own library only.
