@@ -111,6 +111,9 @@ type SongWrite struct {
 	Suffix    string
 	Track     tags.Track
 	Props     tags.Properties
+	// For a new song, when it counts as added; zero for now. See
+	// Scanner.scanLibrary.
+	Added int64
 }
 
 // WriteSongs stores a batch of read files in one transaction, and returns
@@ -166,7 +169,7 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 				rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak,
 				duration, bitrate, sample_rate, bit_depth, channels,
 				suffix, has_picture, updated_at, id, created_at
-			) VALUES (`+placeholders(len(args)+2)+`)`, append(args, id, now)...)
+			) VALUES (`+placeholders(len(args)+2)+`)`, append(args, id, addedAt(w.Added, now))...)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE song SET
 				library_id = ?, path = ?, mtime = ?, size = ?,
@@ -195,6 +198,13 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 		}
 	}
 	return ids, tx.Commit()
+}
+
+func addedAt(added, now int64) int64 {
+	if added > 0 && added < now {
+		return added
+	}
+	return now
 }
 
 // MarkMissing flags songs whose file is gone. They are never deleted by a

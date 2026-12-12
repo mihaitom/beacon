@@ -69,7 +69,7 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 				release_types, labels, moods, explicit_status, song_count, duration, size, cover_path,
 				cover_song_id, cover_version, missing, created_at, updated_at)
 				VALUES (?, ?, `+placeholders(29)+`)`,
-				append([]any{a.id, c.libraryID}, albumValues(a, now, now)...)...); err != nil {
+				append([]any{a.id, c.libraryID}, albumValues(a, addedAt(a.created, now), now)...)...); err != nil {
 				return err
 			}
 		} else if !sameAlbum(old, a) {

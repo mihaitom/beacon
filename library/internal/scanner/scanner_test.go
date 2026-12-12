@@ -426,3 +426,31 @@ func TestAPathIsTheSameSongHoweverItsUnicodeIsComposed(t *testing.T) {
 		t.Fatal("recomposing the name made it another song")
 	}
 }
+
+func TestTheFirstScanDatesSongsByTheirFilesLaterScansByWhenSeen(t *testing.T) {
+	f := newFixture(t)
+	f.write("Old/01.mp3", map[string][]string{"TITLE": {"One"}, "ALBUM": {"Old"}, "ARTIST": {"A"}})
+	f.write("Older/01.mp3", map[string][]string{"TITLE": {"Two"}, "ALBUM": {"Older"}, "ARTIST": {"A"}})
+	older := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)
+	old := time.Date(2021, 6, 1, 12, 0, 0, 0, time.UTC)
+	os.Chtimes(filepath.Join(f.root, "Older/01.mp3"), older, older)
+	os.Chtimes(filepath.Join(f.root, "Old/01.mp3"), old, old)
+	f.mustRun()
+
+	if got := f.int(`SELECT created_at FROM album WHERE name = 'Older'`); got != int(older.Unix()) {
+		t.Errorf("album of the first scan added at %d, want its file's time %d", got, older.Unix())
+	}
+	if got := f.int(`SELECT created_at FROM song WHERE title = 'One'`); got != int(old.Unix()) {
+		t.Errorf("song of the first scan added at %d, want its file's time %d", got, old.Unix())
+	}
+
+	// Copied in later with its old time kept (rsync -a, a restored backup):
+	// still new to this library.
+	f.write("Late/01.mp3", map[string][]string{"TITLE": {"Three"}, "ALBUM": {"Late"}, "ARTIST": {"A"}})
+	os.Chtimes(filepath.Join(f.root, "Late/01.mp3"), older, older)
+	before := time.Now().Unix()
+	f.mustRun()
+	if got := f.int(`SELECT created_at FROM album WHERE name = 'Late'`); int64(got) < before {
+		t.Errorf("album of a later scan added at %d, want the scan's time (>= %d)", got, before)
+	}
+}

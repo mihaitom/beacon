@@ -33,6 +33,7 @@ type groupSong struct {
 	albumID        string
 	path           string
 	mtime          int64
+	created        int64
 	album          string
 	sortAlbum      string
 	albumArtist    string
@@ -72,6 +73,9 @@ type albumRow struct {
 	coverPath, coverSongID, coverVersion        string
 	missing                                     bool
 	artistIDs                                   []string
+	// Its earliest song's; only used for a new album row, so an album
+	// that gets a new id keeps its place in "newest".
+	created int64
 }
 
 type artistRow struct {
@@ -379,6 +383,9 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 		a.songCount++
 		a.duration += sg.duration
 		a.size += sg.size
+		if a.created == 0 || sg.created < a.created {
+			a.created = sg.created
+		}
 		a.compilation = a.compilation || sg.compilation
 		a.year = max(a.year, sg.year)
 		if a.originalYear == 0 || (sg.originalYear > 0 && sg.originalYear < a.originalYear) {
@@ -446,7 +453,7 @@ func appendNew(list []string, values ...string) []string {
 }
 
 func (s *Store) groupSongs(ctx context.Context, libraryID int64) ([]*groupSong, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT rowid, id, album_id, path, mtime, album, sort_album,
+	rows, err := s.db.QueryContext(ctx, `SELECT rowid, id, album_id, path, mtime, created_at, album, sort_album,
 		album_artist, album_artists, artists, album_version, mbz_album_id, mbz_release_group_id,
 		compilation, year, original_year, original_date, release_year, release_date,
 		genres, labels, release_types, moods, explicit_status, duration, size, disc, track, has_picture
@@ -459,7 +466,7 @@ func (s *Store) groupSongs(ctx context.Context, libraryID int64) ([]*groupSong, 
 	for rows.Next() {
 		var sg groupSong
 		var albumArtists, artists, genres, labels, types, moods string
-		if err := rows.Scan(&sg.rowid, &sg.id, &sg.albumID, &sg.path, &sg.mtime, &sg.album, &sg.sortAlbum,
+		if err := rows.Scan(&sg.rowid, &sg.id, &sg.albumID, &sg.path, &sg.mtime, &sg.created, &sg.album, &sg.sortAlbum,
 			&sg.albumArtist, &albumArtists, &artists, &sg.version, &sg.mbzAlbumID, &sg.mbzReleaseGrp,
 			&sg.compilation, &sg.year, &sg.originalYear, &sg.originalDate, &sg.releaseYear, &sg.releaseDate,
 			&genres, &labels, &types, &moods, &sg.explicitStatus, &sg.duration, &sg.size, &sg.disc, &sg.track,

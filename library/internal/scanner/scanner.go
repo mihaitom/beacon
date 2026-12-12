@@ -195,6 +195,11 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 	// wait, and only when something is gone: they may be it, moved, and
 	// that is decided once all of them are known (match.go).
 	holdNew := len(gone) > 0
+	// On the first scan every song would count as added right now, and
+	// "newest" would be the whole library in name order. The file's
+	// modification time is the best guess there is for when it arrived;
+	// from then on, a song is added when the scan first sees it.
+	firstScan := lib.LastScanAt == 0
 	var held []*readFile
 	var batch []store.SongWrite
 	flush := func() error {
@@ -214,6 +219,8 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 		r.write.LibraryID = lib.ID
 		if k := knownByPath[r.write.Path]; k != nil {
 			r.write.ID = k.ID
+		} else if firstScan {
+			r.write.Added = r.write.Mtime
 		} else if holdNew {
 			held = append(held, r)
 			continue
