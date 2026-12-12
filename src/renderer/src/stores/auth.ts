@@ -77,15 +77,14 @@ interface AuthState {
   // Opens the account's access through a login page in front of the media
   // server, which connect keeps sealed (connect/core/login_access.py).
   accessKey: string
-  // Base for Subsonic-proxy calls (/rest, /auth, stream.view/getCoverArt.view
-  // URLs — see services/subsonic/client.ts). Electron talks to the connect
-  // backend directly, so this and apiUrl below are always equal there; the
-  // web/Docker build's nginx proxies the two differently (see
-  // ng.conf.template), so only there do they diverge.
+  // connect's root for the routes that stand on their own credentials and
+  // get no injected token: the external sources' /external-ui/ pages. Equal
+  // to apiUrl in Electron; the web build's nginx serves them unprefixed.
   connectUrl: string
-  // Base for "connect-native" calls (/config, /health, /play, ... — see
-  // services/connect/http.ts). Same value as connectUrl in Electron; in the
-  // web build this is nginx's prefix-stripped "/api" location instead.
+  // Base for every call that carries connect's token, the Subsonic proxy's
+  // /rest/ included (services/connect/http.ts, services/subsonic/client.ts).
+  // In the web build nginx's prefix-stripped "/api" location, which keeps the
+  // bare /rest/ free for the own library's public API.
   apiUrl: string
   connectToken: string
   credential: string

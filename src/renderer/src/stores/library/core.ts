@@ -56,7 +56,7 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
   client(server = ''): SubsonicClient {
     const auth = useAuthStore()
     return new SubsonicClient(
-      auth.connectUrl,
+      auth.apiUrl,
       auth.credential,
       auth.connectToken,
       auth.sessionId,

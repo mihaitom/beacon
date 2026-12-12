@@ -59,13 +59,12 @@ server {
     add_header Cache-Control "no-store";
   }
 
-  # Everything the connect backend exposes except the three proxy-shaped
-  # routes below (see connect/main.py's router list) — /config, /health,
-  # /play, /discover, /volume, /join, /claim, /pairing/*, /lyrics/*, /events,
-  # /status, ... all fall through to this one location. The trailing slash
-  # on both the location and proxy_pass URL is what makes nginx strip the
-  # "/api/" prefix down to the backend root (see connect/routes/proxy.py's
-  # own "nginx strips /api/" comment, which assumes exactly this).
+  # Everything the web UI asks connect for, with connect's token added:
+  # /config, /health, /play, /events, /stream/local/*, /rest/* (below), ...
+  # The trailing slash on both the location and proxy_pass URL is what makes
+  # nginx strip the "/api/" prefix down to the backend root (see
+  # connect/routes/proxy.py's own "nginx strips /api/" comment, which assumes
+  # exactly this).
   location /api/ {
     proxy_pass http://127.0.0.1:${PORT}/;
     proxy_set_header X-Real-IP $remote_addr;
@@ -78,8 +77,7 @@ server {
     # (a live stream) nginx ends up batching it into internal buffers
     # instead of forwarding each chunk as it arrives. The backend already
     # sends X-Accel-Buffering: no for exactly this, but that alone wasn't
-    # reliably disabling it in practice — this is the actual fix, matching
-    # /rest/'s proxy_buffering off below.
+    # reliably disabling it in practice — this is the actual fix.
     proxy_http_version 1.1;
     proxy_buffering off;
   }
@@ -96,24 +94,19 @@ server {
     client_max_body_size 512m;
   }
 
-  # Subsonic proxy — matches connect/routes/proxy.py's /rest/{path} route
-  # directly (unprefixed), same as Electron's direct connection would hit.
-  location /rest/ {
+  # The UI's Subsonic calls (connect/routes/proxy.py): /api/ plus what the
+  # bare /rest/ had before them, Host and a five-minute wait for a slow media
+  # server. Not at /rest/ itself, which other apps expect to be a Subsonic
+  # server of their own (docs/plans/own-library.md).
+  location /api/rest/ {
     proxy_pass http://127.0.0.1:${PORT}/rest/;
     proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
+    proxy_http_version 1.1;
     proxy_buffering off;
     proxy_read_timeout 300s;
-  }
-
-  location /auth/ {
-    proxy_pass http://127.0.0.1:${PORT}/auth/;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
   }
 
   # Party mode's guest page and API (connect/routes/party.py). Its own
@@ -180,22 +173,6 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "";
     client_max_body_size 4m;
-    proxy_http_version 1.1;
-    proxy_buffering off;
-  }
-
-  location /stream {
-    proxy_pass http://127.0.0.1:${PORT}/stream;
-    proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
-    # Same reasoning as /api/'s identical two lines above: without
-    # proxy_http_version 1.1, nginx speaks HTTP/1.0 to the backend, which
-    # has no chunked transfer encoding, so a response with no known
-    # Content-Length (this live ffmpeg-fed audio stream) gets buffered
-    # internally instead of forwarded chunk-by-chunk as it arrives — the
-    # backend's own X-Accel-Buffering: no header alone isn't reliably
-    # enough to prevent that. Matters even more here than for /api/: a cast
-    # device pulling this in real time needs the data flowing continuously,
-    # not held back by nginx and then released in an unpredictable burst.
     proxy_http_version 1.1;
     proxy_buffering off;
   }

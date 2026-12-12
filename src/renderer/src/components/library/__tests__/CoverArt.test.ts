@@ -203,7 +203,7 @@ describe('CoverArt', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useAuthStore().$patch({
-      connectUrl: 'http://beacon.test',
+      apiUrl: 'http://beacon.test',
       credential: 'u=thomas&t=abc&s=def',
     })
     vi.useFakeTimers()
@@ -772,7 +772,7 @@ describe('CoverArt', () => {
   // an auth store that has no credential yet.
 
   it('retries after auth catches up on a cover whose first attempt failed', async () => {
-    useAuthStore().$patch({ connectUrl: 'http://beacon.test', credential: '' })
+    useAuthStore().$patch({ apiUrl: 'http://beacon.test', credential: '' })
     const wrapper = await scrollIntoRest(mountCover({ coverArtId: 'cover-1' }))
     requests[0]!.fail()
     await flush()

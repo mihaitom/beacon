@@ -196,36 +196,40 @@ undocumented and changes between versions. An app that uses it, such as
 Feishin with the server type "Navidrome", is switched once to its Subsonic
 mode.
 
-**The web UI moves off the bare `/rest/`.** It uses that path today: the web
-build sets `__CONNECT_URL_BASE__` to `""` (`settings.js.template`), so the
-browser asks `/rest/` and nginx injects connect's token. That route is
+**The web UI has moved off the bare `/rest/`** (2026-12-12). It used that
+path before: the Subsonic client took `connectUrl`, `""` in the web build, so
+the browser asked `/rest/` and nginx injected connect's token. That route is
 connect's proxy, Subsonic with Beacon's additions and tied to one session
 (Jellyfin and Plex bridges, the external sources' `ext:` ids, linked
 servers), and it has to stay out of the way of the public one.
 
-- **Web build:** `__CONNECT_URL_BASE__` becomes `/api`, so the UI asks
+- **Web build:** the Subsonic client takes `apiUrl` (`/api`) instead, the
+  base every other call to connect already uses, so the UI asks
   `/api/rest/`, which nginx hands to connect's `/rest/` with the prefix
-  stripped. connect, `client.ts` and their tests stay as they are.
-- **nginx:** a location for `/api/rest/` with what `/rest/` has today and
-  `/api/` lacks: `Host` passed on and the 300-second read timeout. `/rest/`
-  goes to the service without connect's token. Without a music folder
-  `start.sh` leaves that location out, and `/rest/` is a 404.
+  stripped. `__CONNECT_URL_BASE__` stays `""`: `connectUrl` is now only the
+  external sources' `/external-ui/` pages, which must not get the injected
+  token and which a forward auth lets past at the root. connect and its
+  tests are unchanged.
+- **nginx:** a location for `/api/rest/` with what `/rest/` had and `/api/`
+  lacks: `Host` passed on and the 300-second read timeout. The bare
+  `/rest/`, `/auth/` and `/stream` locations are gone; their few browser
+  calls (`/stream/local/*`) go through `/api/` like the rest. `/rest/` is now
+  the SPA fallback until the service takes it: with a music folder it goes
+  to the service without connect's token, without one `start.sh` leaves
+  the location out.
 - **Desktop app:** not affected, it talks to connect directly.
 - **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
   through, while `/api/` stays behind it. So the service has to be safe
   alone, as `/party/` is. Share links in phase 5 add `/share/`.
 
-**This move can come ahead of everything else**, in an ordinary release: it
-does not depend on the library and frees `/rest/` before anything is built
-on it. Not yet started; when is the maintainer's call.
-
-**Nothing outside the UI uses Beacon's `/rest/`** (checked 2026-12-11):
-speakers get `/stream` and their own cover route, linked servers and the
-login check ask the media server's `/rest/`, not Beacon's, and device-link,
-the remote and the Home Assistant integration have their own paths. What
-does break is the moment of the update: a tab or home-screen app still
-running the old code asks the old path, so the next song or cover fails
-until it reloads. The reload hint (`build.json`) covers that.
+**Nothing outside the UI used Beacon's `/rest/`** (checked 2026-12-11):
+speakers get `/stream` from connect's own port and their own cover route,
+linked servers and the login check ask the media server's `/rest/`, not
+Beacon's, and device-link, the remote and the Home Assistant integration
+have their own paths. What does break is the moment of the update: a tab or
+home-screen app still running the old code asks the old path, so the next
+song or cover fails until it reloads. The reload hint (`build.json`) covers
+that.
 
 ### Running in the image
 
@@ -507,8 +511,7 @@ Each one ends in something usable and a decision whether to go on.
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
    similar songs, artist info.
 6. **Other apps.** `/rest/` opened in nginx, app passwords, `apiKey`, XML,
-   transcoding per app, and the web UI's move to `/api/rest/` if it has not
-   come ahead. AudioMuse first: its calls are known and few, and it is the
+   transcoding per app. AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
    leans on different corners of the API.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.

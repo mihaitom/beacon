@@ -11,9 +11,11 @@ Proxied paths:
   /auth/{path}   → Navidrome Auth (NAVIDROME_INTERNAL_URL/auth/{path}) — dead
                    code path, nothing in this frontend calls it, kept for
                    completeness/third-party API consumers.
-  /{path}        → Navidrome REST API via /api/ nginx prefix
-                   (NAVIDROME_INTERNAL_URL/api/{path}) — same, unused by this
-                   frontend (nginx strips /api/ before forwarding here)
+  /{path}        → Navidrome REST API (NAVIDROME_INTERNAL_URL/api/{path}) —
+                   same, unused by this frontend
+
+The Docker image's nginx serves all three under /api/ only and strips the
+prefix before forwarding here; the bare /rest/ is kept for the own library.
 """
 
 import os
