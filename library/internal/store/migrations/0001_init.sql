@@ -7,6 +7,8 @@ CREATE TABLE library (
     name         TEXT    NOT NULL,
     path         TEXT    NOT NULL UNIQUE,
     last_scan_at INTEGER NOT NULL DEFAULT 0,
+    -- tags.ReadVersion the files were last read with in full
+    read_version INTEGER NOT NULL DEFAULT 0,
     created_at   INTEGER NOT NULL
 );
 

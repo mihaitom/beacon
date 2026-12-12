@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
@@ -68,6 +70,13 @@ func (f *fixture) int(query string, args ...any) int {
 		f.t.Fatal(err)
 	}
 	return n
+}
+
+func (f *fixture) exec(query string, args ...any) {
+	f.t.Helper()
+	if _, err := f.store.DB().Exec(query, args...); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 func (f *fixture) str(query string, args ...any) string {
@@ -320,4 +329,63 @@ func bumpMtimes(t *testing.T, root string) {
 		}
 		return nil
 	})
+}
+
+func TestFilesAreReadAgainWhenTagsAreReadDifferently(t *testing.T) {
+	f := newFixture(t)
+	f.write("A/01.mp3", testmusic.Song("a", "Alpha", "One", 1))
+	f.mustRun()
+	// What an older reader might have made of the file.
+	f.exec(`UPDATE song SET album = 'Misread'`)
+	f.mustRun()
+	if f.str(`SELECT album FROM song`) != "Misread" {
+		t.Fatal("an unchanged file was read again without a reason")
+	}
+
+	f.exec(`UPDATE library SET read_version = read_version - 1`)
+	f.mustRun()
+	if got := f.str(`SELECT album FROM song`); got != "One" {
+		t.Fatalf("not read again: %q", got)
+	}
+	if f.int(`SELECT read_version FROM library`) != tags.ReadVersion {
+		t.Fatal("read version not recorded")
+	}
+}
+
+func TestAFolderThatCannotBeReadKeepsItsSongs(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	f := newFixture(t)
+	f.write("A/01.mp3", testmusic.Song("a", "Alpha", "One", 1))
+	f.write("B/01.mp3", testmusic.Song("b", "Beta", "Two", 1))
+	f.mustRun()
+	locked := filepath.Join(f.root, "B")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+
+	f.exec(`UPDATE library SET read_version = read_version - 1`)
+	f.mustRun()
+	if f.int(`SELECT missing FROM song WHERE path = 'B/01.mp3'`) != 0 {
+		t.Fatal("a song in an unreadable folder was marked missing")
+	}
+	if f.int(`SELECT read_version FROM library`) == tags.ReadVersion {
+		t.Fatal("recorded as read in full though a folder was not read")
+	}
+}
+
+func TestAnArtistIsNamedAsMostOfItsCreditsSpellIt(t *testing.T) {
+	f := newFixture(t)
+	for i, name := range []string{"Beyonce", "Beyoncé", "Beyoncé"} {
+		s := testmusic.Song("s"+strconv.Itoa(i), name, "One", i+1)
+		s["MUSICBRAINZ_ARTISTID"] = []string{"859d0860-d480-4efd-970c-c05d5f1776b8"}
+		s["MUSICBRAINZ_ALBUMARTISTID"] = s["MUSICBRAINZ_ARTISTID"]
+		f.write("A/0"+strconv.Itoa(i)+".mp3", s)
+	}
+	f.mustRun()
+	if got := f.str(`SELECT group_concat(name) FROM artist`); got != "Beyoncé" {
+		t.Fatalf("artists %q", got)
+	}
 }

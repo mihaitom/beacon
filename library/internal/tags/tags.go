@@ -5,9 +5,15 @@ package tags
 
 import (
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+// ReadVersion goes up whenever Parse reads a file differently. A library
+// read with an older one has every file read again on its next scan, since
+// an unchanged file is otherwise never looked at twice.
+const ReadVersion = 1
 
 // VariousArtistsMBID is MusicBrainz' "Various Artists", the album artist
 // of a compilation that names none.
@@ -79,12 +85,16 @@ type Track struct {
 }
 
 // Separators inside a single ARTIST or ALBUMARTIST value, the same set
-// Navidrome splits on by default, so both group a library alike. " & " is
-// left out on purpose: it is part of too many band names.
-var artistSeparators = []string{" / ", " feat. ", " ft. ", "; "}
+// Navidrome splits on by default and in any case ("Feat."), so both group a
+// library alike. " & " is left out on purpose: it is part of too many band
+// names.
+var artistSeparators = regexp.MustCompile(`(?i) / | feat\. | feat | ft\. | ft |; `)
 
 // Genres are split more eagerly, again as Navidrome does.
-var genreSeparators = []string{";", "/", ","}
+var genreSeparators = regexp.MustCompile(`[;/,]`)
+
+// MBIDs and release types, when a tagger wrote them as one value.
+var listSeparators = regexp.MustCompile(`[;/]`)
 
 // Parse reads a file's tags, keyed as TagLib's property map keys them.
 func Parse(raw map[string][]string) Track {
@@ -95,7 +105,9 @@ func Parse(raw map[string][]string) Track {
 	t.SortTitle = get("TITLESORT")
 	t.Album = get("ALBUM")
 	t.SortAlbum = get("ALBUMSORT")
-	t.AlbumVersion = firstOf(raw, "ALBUMVERSION", "MUSICBRAINZ_ALBUMCOMMENT", "RELEASECOMMENT")
+	// ID3 keeps MusicBrainz' release comment in a TXXX frame TagLib does not
+	// know, so it arrives under its own description, spaces and all.
+	t.AlbumVersion = firstOf(raw, "ALBUMVERSION", "MUSICBRAINZ_ALBUMCOMMENT", "MUSICBRAINZ ALBUM COMMENT", "RELEASECOMMENT")
 
 	t.Artists = credits(raw, "ARTISTS", "ARTIST", "ARTISTSORT", "MUSICBRAINZ_ARTISTID")
 	t.DisplayArtist = displayName(raw["ARTIST"], t.Artists)
@@ -115,7 +127,7 @@ func Parse(raw map[string][]string) Track {
 	t.ISRC = nonEmpty(raw["ISRC"])
 	t.Labels = nonEmpty(raw["LABEL"])
 	t.Moods = nonEmpty(raw["MOOD"])
-	t.ReleaseTypes = lowerAll(splitAll(append(append([]string{}, raw["RELEASETYPE"]...), raw["MUSICBRAINZ_ALBUMTYPE"]...), []string{";", "/"}))
+	t.ReleaseTypes = lowerAll(splitAll(append(append([]string{}, raw["RELEASETYPE"]...), raw["MUSICBRAINZ_ALBUMTYPE"]...), listSeparators))
 	t.Comment = get("COMMENT")
 	t.Lyrics = get("LYRICS")
 	t.BPM = bpm(get("BPM"))
@@ -161,7 +173,7 @@ func credits(raw map[string][]string, multiKey, displayKey, sortKey, mbidKey str
 	if len(names) == 0 {
 		return nil
 	}
-	mbids := splitAll(raw[mbidKey], []string{";", "/"})
+	mbids := splitAll(raw[mbidKey], listSeparators)
 	sorts := nonEmpty(raw[sortKey])
 	out := make([]Credit, len(names))
 	for i, name := range names {
@@ -314,14 +326,10 @@ func nonEmpty(values []string) []string {
 
 // splitAll splits every value on every separator and drops duplicates,
 // keeping the first spelling and the order.
-func splitAll(values []string, separators []string) []string {
-	parts := nonEmpty(values)
-	for _, sep := range separators {
-		var next []string
-		for _, p := range parts {
-			next = append(next, nonEmpty(strings.Split(p, sep))...)
-		}
-		parts = next
+func splitAll(values []string, separators *regexp.Regexp) []string {
+	var parts []string
+	for _, v := range nonEmpty(values) {
+		parts = append(parts, nonEmpty(separators.Split(v, -1))...)
 	}
 	seen := map[string]bool{}
 	var out []string

@@ -149,6 +149,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		row      artistRow
 		songIDs  []string
 		albumKey []string
+		names    map[string]int
 	}
 	artistUses := map[string]*artistUse{}
 	var artistKeys []string
@@ -156,9 +157,14 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		k := artistKey(c)
 		u, ok := artistUses[k]
 		if !ok {
-			u = &artistUse{row: artistRow{key: k, name: c.Name, sortName: c.Sort, mbid: c.MBID}}
+			u = &artistUse{row: artistRow{key: k, name: c.Name, sortName: c.Sort, mbid: c.MBID}, names: map[string]int{}}
 			artistUses[k] = u
 			artistKeys = append(artistKeys, k)
+		}
+		// One artist by MBID may be spelled several ways; most credits win.
+		u.names[c.Name]++
+		if u.names[c.Name] > u.names[u.row.name] {
+			u.row.name = c.Name
 		}
 		if u.row.sortName == "" && c.Sort != "" {
 			u.row.sortName = c.Sort
@@ -331,10 +337,10 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	})
 	first := songs[0]
 	a := &albumRow{
-		name:              first.album,
+		name:              mostCommon(songs, func(sg *groupSong) string { return sg.album }),
 		sortName:          first.sortAlbum,
-		albumArtist:       first.albumArtist,
-		version:           first.version,
+		albumArtist:       mostCommon(songs, func(sg *groupSong) string { return sg.albumArtist }),
+		version:           mostCommon(songs, func(sg *groupSong) string { return sg.version }),
 		mbzAlbumID:        first.mbzAlbumID,
 		mbzReleaseGroupID: first.mbzReleaseGrp,
 		originalDate:      first.originalDate,
@@ -392,6 +398,21 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 		a.coverPath, a.coverSongID, a.coverVersion = c.Path, c.SongID, c.Version
 	}
 	return a
+}
+
+// mostCommon is the value most of an album's songs agree on, the first in
+// track order among equals: one stray "With Luv'" does not rename the album.
+func mostCommon(songs []*groupSong, value func(*groupSong) string) string {
+	count := map[string]int{}
+	best := ""
+	for _, sg := range songs {
+		v := value(sg)
+		count[v]++
+		if count[v] > count[best] || (best == "" && v != "" && count[v] == count[best]) {
+			best = v
+		}
+	}
+	return best
 }
 
 func appendNew(list []string, values ...string) []string {

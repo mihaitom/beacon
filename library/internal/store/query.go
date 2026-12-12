@@ -21,7 +21,7 @@ type Ref struct {
 type Song struct {
 	ID, LibraryID                              string
 	Path, Title, SortTitle, Artist             string
-	AlbumID, Album, AlbumArtist                string
+	AlbumID, Album, AlbumArtist, AlbumVersion  string
 	Track, Disc, Year, BPM                     int
 	DiscSubtitle, Comment, Suffix              string
 	Duration                                   float64
@@ -107,7 +107,7 @@ const songColumns = `s.id, s.library_id, s.path, s.title, s.sort_title, s.artist
 	s.disc_subtitle, s.comment, s.suffix, s.duration, s.bitrate, s.sample_rate, s.bit_depth, s.channels,
 	s.size, s.created_at, s.compilation, s.explicit_status, s.mbz_recording_id, s.genres, s.isrc, s.moods,
 	s.rg_track_gain, s.rg_track_peak, s.rg_album_gain, s.rg_album_peak, COALESCE(al.cover_version, ''),
-	l.path`
+	l.path, COALESCE(al.version, s.album_version)`
 
 const songFrom = ` FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN album al ON al.id = s.album_id`
 
@@ -121,7 +121,7 @@ func scanSongs(rows *sql.Rows) ([]*Song, error) {
 			&s.Album, &s.AlbumArtist, &s.Track, &s.Disc, &s.Year, &s.BPM, &s.DiscSubtitle, &s.Comment,
 			&s.Suffix, &s.Duration, &s.BitRate, &s.SampleRate, &s.BitDepth, &s.Channels, &s.Size, &s.Created,
 			&s.Compilation, &s.ExplicitStatus, &s.MBRecordingID, &genres, &isrc, &moods, &s.TrackGain,
-			&s.TrackPeak, &s.AlbumGain, &s.AlbumPeak, &coverVersion, &s.LibraryPath); err != nil {
+			&s.TrackPeak, &s.AlbumGain, &s.AlbumPeak, &coverVersion, &s.LibraryPath, &s.AlbumVersion); err != nil {
 			return nil, err
 		}
 		json.Unmarshal([]byte(genres), &s.Genres)

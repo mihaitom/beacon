@@ -2,8 +2,9 @@
 
 Status: planned 2026-12-07, reworked 2026-12-11 into a service of its own in
 Go that measures into the files. Phase 1 built on `feature/own-library`
-(2026-12-12), see "Phase 1 so far"; the comparison with Navidrome is still
-open. What had to be decided is decided, see the end.
+(2026-12-12) and compared with Navidrome, see "Phase 1 so far"; a sign-in
+through the UI in a running image is still open. What had to be decided is
+decided, see the end.
 
 ## What it is for
 
@@ -540,9 +541,36 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Apache-2.0), both fine under GPL-3.0. Writing ReplayGain, `BPM` and Opus'
   `R128_*` lands where it belongs in MP3, FLAC, M4A, Opus and Ogg (ID3
   `TXXX`/`TBPM`, MP4 freeform/`tmpo`, Vorbis comments), read back by mutagen.
-- **Deliberately unlike Navidrome**, to be confirmed in the comparison:
+- **Compared with Navidrome 0.65** over the same 19,736 files (2026-12-12):
+  the same 12,613 albums; 14 of them named differently, 6,047 artists
+  against 6,014. What it found and changed here:
+  - MusicBrainz' release comment arrives from ID3 as
+    `MUSICBRAINZ ALBUM COMMENT`, spaces and all; it is read now. Albums carry it as their
+    version and are named with it, "Duran Duran (debut album)", as
+    Navidrome does by default: two albums of one name stay apart in every
+    app.
+  - "feat" and "ft" split a credit without their dot and in any case
+    ("Feat."), Navidrome's full set.
+  - When an album's songs disagree on its name, artist or version, most of
+    them win, the first track among equals; an artist with one MBID is
+    named as most of its credits spell it.
+  - `[Various Artists]` stays as tagged: Picard's own setting, chosen on
+    purpose.
+  - A library read with an older tag reader (`tags.ReadVersion`) has every
+    file read again on its next scan; this is how the fixes above reached an
+    existing library, and every album id survived it.
+- **Left different on purpose**, each seen in the comparison:
   - Without an album artist, a song's first artist stands in, not its whole
     credit: "A" and "A feat. B" stay one album. Navidrome splits them.
+  - One artist per MBID: "Michael Mittermeier & Friends" with Michael
+    Mittermeier's MBID is Michael Mittermeier. Navidrome lists both names.
+  - A stray `ALBUM ARTIST` tag (with a space, next to a proper
+    `ALBUMARTIST`) is ignored; Navidrome adds it, "Avicii • Various
+    Artists".
+  - Where an album's songs disagree, the majority decides, Navidrome takes
+    the last file by path: the remaining 14 album names, all mixed tags.
+  - Navidrome's album list counts gone files ("Harvest Moon", 2 songs, of
+    which `getAlbum` returns 1); here a gone song is not counted.
   - A song's cover is its album's cover (`al-` id), not one per song
     (`mf-`): one picture per album for every cache on the way.
 - **Measured** on a real library of 19,736 files over SMB from a workstation
@@ -550,7 +578,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 
   | What                               | Result                                                                                       |
   | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-  | First scan                         | 12 min 22 s, ~28 files/s                                                                     |
+  | First scan                         | 12 min 22 s, ~28 files/s; reading every file again 10 min 30 s                               |
   | Rescan, nothing changed            | 16 s, nearly all of it listing the share                                                     |
   | Memory                             | ~140 MB                                                                                      |
   | Album list, 100 albums             | 9 ms                                                                                         |
@@ -563,9 +591,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   needs 0.5 ms of CPU a file. Without WAL, browsing did not stall while the
   scan wrote (writes come in batches of 200), so it stays without.
 
-- **Open in phase 1:** the comparison with a Navidrome over the same folder
-  (albums, artists, song counts; every difference explained), and a sign-in
-  through Beacon's UI in a running image.
+- **Open in phase 1:** a sign-in through Beacon's UI in a running image.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

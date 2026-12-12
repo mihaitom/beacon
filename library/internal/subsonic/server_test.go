@@ -424,3 +424,20 @@ func TestXMLIsTheDefault(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+func TestAnAlbumWithAVersionIsNamedWithIt(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.store.DB().Exec(`UPDATE album SET version = 'debut album' WHERE id = ?`, e.albums["Third"]); err != nil {
+		t.Fatal(err)
+	}
+	al := e.ok("getAlbum", "id", e.albums["Third"])["album"].(map[string]any)
+	if al["name"] != "Third (debut album)" || al["version"] != "debut album" {
+		t.Fatalf("album %v / %v", al["name"], al["version"])
+	}
+	if s := al["song"].([]any)[0].(map[string]any); s["album"] != "Third (debut album)" {
+		t.Fatalf("song's album %v", s["album"])
+	}
+	if got := withVersion("Duran Duran (Debut Album)", "debut album"); got != "Duran Duran (Debut Album)" {
+		t.Fatalf("named twice: %q", got)
+	}
+}

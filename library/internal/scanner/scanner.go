@@ -163,11 +163,15 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 
 	var toRead []found
 	seen := map[string]bool{}
+	readAgain := lib.ReadVersion != tags.ReadVersion
+	if readAgain && present > 0 {
+		s.log.Info("reading every file again: tags are read differently since the last scan", "library", lib.Name)
+	}
 	for _, f := range files {
 		k := knownByPath[f.rel]
 		if k != nil {
 			seen[f.rel] = true
-			if !k.Missing && k.Mtime == f.mtime && k.Size == f.size {
+			if !readAgain && !k.Missing && k.Mtime == f.mtime && k.Size == f.size {
 				s.count.Add(1)
 				continue
 			}
@@ -267,7 +271,12 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 	if err := s.store.Regroup(ctx, lib.ID, coverFinder(images)); err != nil {
 		return err
 	}
-	if err := s.store.MarkScanned(ctx, lib.ID, started); err != nil {
+	// Files in a folder that could not be read were not read again.
+	readVersion := tags.ReadVersion
+	if len(unreadable) > 0 {
+		readVersion = lib.ReadVersion
+	}
+	if err := s.store.MarkScanned(ctx, lib.ID, started, readVersion); err != nil {
 		return err
 	}
 	s.log.Info("scan done", "library", lib.Name, "files", len(files), "read", read,

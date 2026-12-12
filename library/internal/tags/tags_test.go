@@ -69,6 +69,17 @@ func TestVariousArtistsByIdMakesACompilation(t *testing.T) {
 	if !tr.Compilation {
 		t.Fatal("not a compilation")
 	}
+	// Named as tagged: "[Various Artists]" is a common, deliberate choice.
+	if tr.DisplayAlbumArtist != "Verschiedene" {
+		t.Fatalf("renamed to %q", tr.DisplayAlbumArtist)
+	}
+}
+
+func TestTheReleaseCommentIsTheVersionAlsoUnderItsID3Name(t *testing.T) {
+	tr := Parse(map[string][]string{"ALBUM": {"Duran Duran"}, "MUSICBRAINZ ALBUM COMMENT": {"debut album"}})
+	if tr.AlbumVersion != "debut album" {
+		t.Fatalf("version %q", tr.AlbumVersion)
+	}
 }
 
 func TestNumbersDatesAndGenres(t *testing.T) {
@@ -143,4 +154,18 @@ func names(credits []Credit) []string {
 		out[i] = c.Name
 	}
 	return out
+}
+
+func TestFeaturingIsSplitWithoutItsDotAndInAnyCase(t *testing.T) {
+	for _, credit := range []string{"A Feat. B", "A feat B", "A FT B", "A ft. B"} {
+		tr := Parse(map[string][]string{"ALBUMARTIST": {credit}})
+		if got := names(tr.AlbumArtists); !reflect.DeepEqual(got, []string{"A", "B"}) {
+			t.Errorf("%q: %v", credit, got)
+		}
+	}
+	// Inside a word it is no separator.
+	tr := Parse(map[string][]string{"ARTIST": {"Left Feather"}})
+	if got := names(tr.Artists); !reflect.DeepEqual(got, []string{"Left Feather"}) {
+		t.Fatalf("%v", got)
+	}
 }

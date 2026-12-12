@@ -17,6 +17,8 @@ type Library struct {
 	Name       string
 	Path       string
 	LastScanAt int64
+	// The tags.ReadVersion every file was last read with.
+	ReadVersion int
 }
 
 // EnsureLibrary returns the library for a path, creating it on first use.
@@ -30,14 +32,14 @@ func (s *Store) EnsureLibrary(ctx context.Context, name, path string) (Library, 
 	}
 	var l Library
 	err = s.db.QueryRowContext(ctx,
-		`SELECT id, name, path, last_scan_at FROM library WHERE path = ?`, path).
-		Scan(&l.ID, &l.Name, &l.Path, &l.LastScanAt)
+		`SELECT id, name, path, last_scan_at, read_version FROM library WHERE path = ?`, path).
+		Scan(&l.ID, &l.Name, &l.Path, &l.LastScanAt, &l.ReadVersion)
 	return l, err
 }
 
 // Libraries lists every library.
 func (s *Store) Libraries(ctx context.Context) ([]Library, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, last_scan_at FROM library ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, last_scan_at, read_version FROM library ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +47,7 @@ func (s *Store) Libraries(ctx context.Context) ([]Library, error) {
 	var out []Library
 	for rows.Next() {
 		var l Library
-		if err := rows.Scan(&l.ID, &l.Name, &l.Path, &l.LastScanAt); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.Path, &l.LastScanAt, &l.ReadVersion); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -53,9 +55,11 @@ func (s *Store) Libraries(ctx context.Context) ([]Library, error) {
 	return out, rows.Err()
 }
 
-// MarkScanned records when a library was last scanned in full.
-func (s *Store) MarkScanned(ctx context.Context, libraryID int64, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE library SET last_scan_at = ? WHERE id = ?`, at.Unix(), libraryID)
+// MarkScanned records when a library was last scanned in full, and with
+// which tags.ReadVersion all of its files have now been read.
+func (s *Store) MarkScanned(ctx context.Context, libraryID int64, at time.Time, readVersion int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE library SET last_scan_at = ?, read_version = ? WHERE id = ?`,
+		at.Unix(), readVersion, libraryID)
 	return err
 }
 

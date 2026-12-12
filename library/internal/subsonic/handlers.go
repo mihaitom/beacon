@@ -498,7 +498,7 @@ func (s *Server) startScan(ctx context.Context, r *request) (*Response, error) {
 func child(s *store.Song) Child {
 	created := time.Unix(s.Created, 0).UTC()
 	c := Child{
-		ID: s.ID, Parent: s.AlbumID, Title: s.Title, Album: s.Album, Artist: s.Artist,
+		ID: s.ID, Parent: s.AlbumID, Title: s.Title, Album: withVersion(s.Album, s.AlbumVersion), Artist: s.Artist,
 		Track: s.Track, Year: s.Year, CoverArt: s.CoverArt, Size: s.Size,
 		ContentType: contentType(s.Suffix), Suffix: s.Suffix, Duration: int(s.Duration + 0.5),
 		BitRate: s.BitRate, Path: s.Path, DiscNumber: s.Disc, Created: &created,
@@ -532,9 +532,19 @@ func children(songs []*store.Song) []Child {
 	return out
 }
 
+// withVersion names an album with its version, "Duran Duran (debut album)",
+// as Navidrome does by default: two albums of one name stay apart in every
+// app, including those that never read the version field.
+func withVersion(name, version string) string {
+	if version == "" || strings.HasSuffix(strings.ToLower(name), "("+strings.ToLower(version)+")") {
+		return name
+	}
+	return name + " (" + version + ")"
+}
+
 func albumID3(a *store.Album) AlbumID3 {
 	out := AlbumID3{
-		ID: a.ID, Name: a.Name, Artist: a.Artist, ArtistID: a.ArtistID, CoverArt: a.CoverArt,
+		ID: a.ID, Name: withVersion(a.Name, a.Version), Artist: a.Artist, ArtistID: a.ArtistID, CoverArt: a.CoverArt,
 		SongCount: a.SongCount, Duration: int(a.Duration + 0.5), Created: time.Unix(a.Created, 0).UTC(),
 		Year: a.Year, Genre: a.Genre, Genres: []ItemGenre{}, MusicBrainzID: a.MBAlbumID,
 		IsCompilation: a.Compilation, SortName: a.SortName, DiscTitles: []struct{}{},
