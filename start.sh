@@ -14,6 +14,15 @@ export PORT="${PORT:-7071}"
 CONNECT_INTERNAL_TOKEN="$(/app/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
 export CONNECT_INTERNAL_TOKEN
 
+# Beacon's own library (docs/plans/own-library.md), only with a music
+# folder. Beacon signs in to it like to a Navidrome on this machine, so the
+# login is fixed to it unless set otherwise.
+if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
+    export LIBRARY_PORT="${LIBRARY_PORT:-7072}"
+    export NAVIDROME_INTERNAL_URL="${NAVIDROME_INTERNAL_URL:-http://127.0.0.1:${LIBRARY_PORT}}"
+    export SERVER_LOCK="${SERVER_LOCK:-true}"
+fi
+
 if [ -z "$SERVER_INTERNAL_URL" ] && [ -z "$NAVIDROME_INTERNAL_URL" ]; then
     echo "WARNING: SERVER_INTERNAL_URL is not set — the proxy (connect/routes/proxy.py)" >&2
     echo "has no Navidrome address to forward /rest, /auth and library requests to." >&2
@@ -50,6 +59,32 @@ envsubst \
 # Python backend
 (cd /app && .venv/bin/python main.py) &
 API_PID=$!
+
+# The library restarts on its own when it crashes, instead of taking the
+# container down: a file that crashes the scanner must not end every cast.
+# The pause grows with repeated crashes and starts over after a run that
+# lasted. It stops for good on a configuration error (exit code 78), which
+# a restart would only repeat.
+if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
+    (
+        pause=1
+        while true; do
+            started=$(date +%s)
+            /usr/local/bin/beacon-library
+            code=$?
+            if [ "$code" -eq 0 ] || [ "$code" -eq 78 ]; then
+                exit "$code"
+            fi
+            if [ $(($(date +%s) - started)) -gt 300 ]; then
+                pause=1
+            fi
+            echo "Library exited with code ${code}. Restarting in ${pause}s..." >&2
+            sleep "$pause"
+            pause=$((pause * 2))
+            [ "$pause" -gt 300 ] && pause=300
+        done
+    ) &
+fi
 
 # nginx (keep in background so we can monitor both processes)
 nginx -g "daemon off;" &

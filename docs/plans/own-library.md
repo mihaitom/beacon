@@ -1,8 +1,9 @@
 # Plan: Beacon's own library, without a media server
 
 Status: planned 2026-12-07, reworked 2026-12-11 into a service of its own in
-Go that measures into the files. Nothing built and no start date. What had to
-be decided is decided, see the end.
+Go that measures into the files. Phase 1 built on `feature/own-library`
+(2026-12-12), see "Phase 1 so far"; the comparison with Navidrome is still
+open. What had to be decided is decided, see the end.
 
 ## What it is for
 
@@ -517,6 +518,54 @@ Each one ends in something usable and a decision whether to go on.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
 8. **Tags from MusicBrainz.** Proposals per album, written into the files.
+
+### Phase 1 so far
+
+Built on `feature/own-library`, 2026-12-12: the service in `library/`, its
+start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
+
+- **Settings:** `LIBRARY_MUSIC_FOLDER` switches it on, `LIBRARY_USER` and
+  `LIBRARY_PASSWORD` are the one account, `LIBRARY_PORT` (7072),
+  `LIBRARY_NAME`, `LIBRARY_SCAN_WORKERS` (16). The data goes to
+  `CONNECT_DATA_DIR`. With a music folder, `start.sh` points
+  `NAVIDROME_INTERNAL_URL` at the library and sets `SERVER_LOCK`, unless
+  either is set already; connect needed no change.
+- **Answered:** ping, extensions, music folders, artists, artist, album,
+  song, genres, album lists, random songs, songs by genre, search3, stream
+  and download (the file, with Range), covers, lyrics (`.lrc`, `.txt`, the
+  tag), user, users, scan status and start. Favourites, playlists, the queue,
+  radio stations and similar songs answer empty, `scrobble` is accepted and
+  not kept: those are phase 3 and 5. JSON and XML.
+- **Checked against go-taglib before the first line:** LGPL-2.1 (wazero:
+  Apache-2.0), both fine under GPL-3.0. Writing ReplayGain, `BPM` and Opus'
+  `R128_*` lands where it belongs in MP3, FLAC, M4A, Opus and Ogg (ID3
+  `TXXX`/`TBPM`, MP4 freeform/`tmpo`, Vorbis comments), read back by mutagen.
+- **Deliberately unlike Navidrome**, to be confirmed in the comparison:
+  - Without an album artist, a song's first artist stands in, not its whole
+    credit: "A" and "A feat. B" stay one album. Navidrome splits them.
+  - A song's cover is its album's cover (`al-` id), not one per song
+    (`mf-`): one picture per album for every cache on the way.
+- **Measured** on a real library of 19,736 files over SMB from a workstation
+  (the worst case; in the image the music is usually local):
+
+  | What                               | Result                                                                                       |
+  | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+  | First scan                         | 12 min 22 s, ~28 files/s                                                                     |
+  | Rescan, nothing changed            | 16 s, nearly all of it listing the share                                                     |
+  | Memory                             | ~140 MB                                                                                      |
+  | Album list, 100 albums             | 9 ms                                                                                         |
+  | All songs, a page of 100 (search3) | 50 ms                                                                                        |
+  | Search for a word                  | 29 ms                                                                                        |
+  | getArtists (6,045 artists)         | 75 ms                                                                                        |
+  | Browsing during the scan's writes  | 60-130 ms, no stalls (~60 ms of it was then hashing the password on each call, since cached) |
+
+  The share is the limit: 8 and 16 readers read equally fast, and TagLib
+  needs 0.5 ms of CPU a file. Without WAL, browsing did not stall while the
+  scan wrote (writes come in batches of 200), so it stays without.
+
+- **Open in phase 1:** the comparison with a Navidrome over the same folder
+  (albums, artists, song counts; every difference explained), and a sign-in
+  through Beacon's UI in a running image.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

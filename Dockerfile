@@ -140,6 +140,25 @@ COPY scripts/verify-ffmpeg.sh /build/
 RUN sh /build/verify-ffmpeg.sh /usr/local/bin/ffmpeg /build/ffmpeg/required-components
 
 
+# --- Build Beacon's own library (library/, docs/plans/own-library.md)
+#
+# Pure Go, no cgo (SQLite and TagLib are both compiled to Go/WebAssembly),
+# so the binary needs nothing from the final image. It reports Beacon's
+# version: a development build's from BEACON_VERSION, a release's from
+# package.json.
+FROM golang:1.26-alpine AS library-builder
+
+WORKDIR /src
+COPY library/go.mod library/go.sum ./
+RUN go mod download
+COPY library/ ./
+COPY package.json /package.json
+ARG BEACON_VERSION=""
+RUN version="${BEACON_VERSION:-$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /package.json)}" \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${version}" \
+        -o /out/beacon-library ./cmd/beacon-library
+
+
 # --- Build Python venv
 #
 # `miniaudio` (a pyatv/AirPlay dependency) has no musllinux wheel for arm64 —
@@ -191,6 +210,7 @@ RUN apk upgrade --no-cache \
     && apk add --no-cache nginx gettext rubberband-libs fmt \
     && python -m pip uninstall --yes --quiet pip
 COPY --from=ffmpeg-builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
+COPY --from=library-builder /out/beacon-library /usr/local/bin/beacon-library
 COPY --chown=nginx:nginx --from=frontend-builder /app/out/web /usr/share/nginx/html
 COPY --chown=nginx:nginx ./settings.js.template /etc/nginx/templates/settings.js.template
 COPY --chown=nginx:nginx ng.conf.template /etc/nginx/templates/default.conf.template

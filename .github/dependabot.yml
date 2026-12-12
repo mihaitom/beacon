@@ -28,6 +28,18 @@ updates:
           - "minor"
           - "patch"
 
+  # Beacon's own library (Go modules, see library/go.mod)
+  - package-ecosystem: "gomod"
+    directory: "/library"
+    target-branch: "development"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
   # Dockerfile base images
   - package-ecosystem: "docker"
     directory: "/"

@@ -27,6 +27,22 @@ conventions are, and which mistakes have already been made once.
 | `connect/static/remote/` | The phone Remote Control UI - plain JS, no build step, served by connect itself                                                                                                                                                                    |
 | `connect/static/party/`  | Build output (gitignored) of the party-mode guest page, `src/renderer/src/party/` via `pnpm build:party`. Reachable without a login, so `routes/party.py` serves only it and checks everything (see `docs/help/guides/party-over-the-internet.md`) |
 
+**`library/` - Beacon's own library** (Go, `docs/plans/own-library.md`)
+
+A Subsonic server over a mounted music folder, in the Docker image only,
+started by `start.sh` when `LIBRARY_MUSIC_FOLDER` is set and listening on
+127.0.0.1. connect signs in to it like to a Navidrome on the same machine;
+it reports `type: "beacon"`. It only ever reads the music.
+
+| Path                         | What it is                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server |
+| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                 |
+| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                 |
+| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids  |
+| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                      |
+| `library/internal/artwork`   | Covers, scaled and cached on disk                                                         |
+
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like
 Subsonic to everything above it. Casting is entirely connect's job - the
@@ -47,6 +63,9 @@ pnpm screenshots         # README screenshots as WebP, set up in scripts/screens
 cd connect && uv run pytest                        # backend suite
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
+
+cd library && go test ./...                        # library suite (needs ffmpeg for its test files)
+cd library && go vet ./... && gofmt -l .           # library lint and format check
 ```
 
 `pnpm dev` opens the Electron window with the Chrome DevTools Protocol on
@@ -56,7 +75,8 @@ problem be looked at in the session it shows up in, instead of a fresh one
 that has lost the cast, the song and the open view.
 
 CI runs exactly these (`.github/workflows/test-frontend.yml`,
-`test-python.yml`), so a green local run means a green CI run.
+`test-python.yml`, `test-library.yml`), so a green local run means a green
+CI run.
 
 ## Testing
 
@@ -70,6 +90,11 @@ Three layers, and which one a test belongs in is a real decision:
   "pass" these against a fake layout without checking anything.
 - **pytest** (`connect/tests/`) - the backend, including the Jellyfin/Plex
   bridges and every delivery target.
+- **go test** (`library/`) - the library, held to the backend's standard.
+  Scanner and API tests run against real files ffmpeg writes
+  (`internal/testmusic`). Every API route is in the access table of
+  `server_test.go`: a new one fails the suite until its answer to an account
+  without libraries is written down.
 
 ### How much to test where
 

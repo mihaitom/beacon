@@ -1,0 +1,426 @@
+package subsonic
+
+import (
+	"bytes"
+	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/xml"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+)
+
+const (
+	owner    = "owner"
+	ownerPw  = "s3cret"
+	stranger = "stranger"
+	strangPw = "other"
+)
+
+type secrets map[string]string
+
+func (s secrets) Password(u string) (string, bool) { p, ok := s[u]; return p, ok }
+
+type env struct {
+	t      *testing.T
+	srv    *httptest.Server
+	api    *Server
+	store  *store.Store
+	root   string
+	ids    map[string]string // title -> song id
+	albums map[string]string // name -> album id
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	testmusic.Require(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	rg := testmusic.Song("Gain", "Alpha", "First", 2)
+	rg["REPLAYGAIN_TRACK_GAIN"] = []string{"-7.25 dB"}
+	rg["BPM"] = []string{"120"}
+	rg["GENRE"] = []string{"Rock"}
+	testmusic.Write(t, root, "Alpha/First/01.mp3", testmusic.Song("Opening", "Alpha", "First", 1))
+	testmusic.Write(t, root, "Alpha/First/02.flac", rg)
+	testmusic.Write(t, root, "Beta/Second/01.opus", testmusic.Song("Björk Cover", "Beta", "Second", 1))
+	testmusic.Write(t, root, "Beta/Third/01.m4a", testmusic.Song("Closing", "Beta", "Third", 1))
+	os.WriteFile(filepath.Join(root, "Alpha/First/01.lrc"), []byte("[00:01.00]Hello\n[00:02.50]World\n"), 0o644)
+	writeJPEG(t, filepath.Join(root, "Alpha/First/cover.jpg"), 800, 600)
+
+	if _, err := st.EnsureLibrary(ctx, "Music", root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnsureUser(ctx, owner, ownerPw, true); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.EnsureUser(ctx, stranger, strangPw, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An account that may see no library at all.
+	if _, err := st.DB().Exec(`DELETE FROM user_library WHERE user_id = ?`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sc := scanner.New(st, 2, log)
+	if err := sc.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	api := New(st, sc, artwork.New(st, t.TempDir()), secrets{owner: ownerPw, stranger: strangPw}, "test", log)
+	mux := http.NewServeMux()
+	mux.Handle("/rest/", api.Handler())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	e := &env{t: t, srv: srv, api: api, store: st, root: root, ids: map[string]string{}, albums: map[string]string{}}
+	rows, _ := st.DB().Query(`SELECT id, title FROM song`)
+	for rows.Next() {
+		var id, title string
+		rows.Scan(&id, &title)
+		e.ids[title] = id
+	}
+	rows.Close()
+	rows, _ = st.DB().Query(`SELECT id, name FROM album`)
+	for rows.Next() {
+		var id, name string
+		rows.Scan(&id, &name)
+		e.albums[name] = id
+	}
+	rows.Close()
+	return e
+}
+
+func writeJPEG(t *testing.T, path string, w, h int) {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for x := range w {
+		for y := range h {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), 100, 255})
+		}
+	}
+	var buf bytes.Buffer
+	jpeg.Encode(&buf, img, nil)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) raw(method string, params url.Values) *http.Response {
+	e.t.Helper()
+	resp, err := http.Get(e.srv.URL + "/rest/" + method + "?" + params.Encode())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return resp
+}
+
+func auth(user, pw string, extra ...string) url.Values {
+	v := url.Values{"u": {user}, "p": {pw}, "v": {APIVersion}, "c": {"test"}, "f": {"json"}}
+	for i := 0; i+1 < len(extra); i += 2 {
+		v.Add(extra[i], extra[i+1])
+	}
+	return v
+}
+
+// call returns the subsonic-response object.
+func (e *env) call(method string, params url.Values) map[string]any {
+	e.t.Helper()
+	resp := e.raw(method, params)
+	defer resp.Body.Close()
+	var body map[string]map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		e.t.Fatalf("%s: %v", method, err)
+	}
+	return body["subsonic-response"]
+}
+
+func (e *env) ok(method string, extra ...string) map[string]any {
+	e.t.Helper()
+	r := e.call(method, auth(owner, ownerPw, extra...))
+	if r["status"] != "ok" {
+		e.t.Fatalf("%s failed: %v", method, r["error"])
+	}
+	return r
+}
+
+func errorCode(r map[string]any) int {
+	if errObj, ok := r["error"].(map[string]any); ok {
+		return int(errObj["code"].(float64))
+	}
+	return -1
+}
+
+func TestLoginByPasswordHexPasswordAndToken(t *testing.T) {
+	e := newEnv(t)
+	if r := e.call("ping", auth(owner, ownerPw)); r["status"] != "ok" || r["type"] != ServerType || r["openSubsonic"] != true {
+		t.Fatalf("plain password: %v", r)
+	}
+	if r := e.call("ping.view", auth(owner, "enc:"+hex.EncodeToString([]byte(ownerPw)))); r["status"] != "ok" {
+		t.Fatalf("enc: password: %v", r)
+	}
+	sum := md5.Sum([]byte(ownerPw + "salty"))
+	v := url.Values{"u": {owner}, "t": {hex.EncodeToString(sum[:])}, "s": {"salty"}, "f": {"json"}}
+	if r := e.call("ping", v); r["status"] != "ok" {
+		t.Fatalf("token: %v", r)
+	}
+	v.Set("t", strings.Repeat("0", 32))
+	if r := e.call("ping", v); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("wrong token: %v", r)
+	}
+	if r := e.call("ping", auth(owner, "nope")); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("wrong password: %v", r)
+	}
+	if r := e.call("ping", auth("nobody", ownerPw)); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("unknown user: %v", r)
+	}
+	if r := e.call("ping", url.Values{"f": {"json"}}); errorCode(r) != ErrMissingParam {
+		t.Fatalf("no user: %v", r)
+	}
+}
+
+func TestAFormPostIsReadLikeAQuery(t *testing.T) {
+	e := newEnv(t)
+	resp, err := http.PostForm(e.srv.URL+"/rest/getSong.view", auth(owner, ownerPw, "id", e.ids["Opening"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body map[string]map[string]any
+	json.NewDecoder(resp.Body).Decode(&body)
+	if body["subsonic-response"]["status"] != "ok" {
+		t.Fatalf("%v", body)
+	}
+}
+
+// Every route, as an account that may see no library. Nothing of the
+// library may show, and a route missing from this table fails the test,
+// so a new one cannot arrive without its access being thought about.
+func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
+	e := newEnv(t)
+	song, album := e.ids["Opening"], e.albums["First"]
+	var artist string
+	e.store.DB().QueryRow(`SELECT id FROM artist WHERE name = 'Alpha'`).Scan(&artist)
+	params := map[string][]string{
+		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil,
+		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
+		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
+		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
+		"getAlbumList2": {"type", "alphabeticalByName", "size", "50"}, "getRandomSongs": {"size", "50"},
+		"getSongsByGenre": {"genre", "Rock"}, "getStarred2": nil, "getNowPlaying": nil,
+		"search3": {"query", ""}, "stream": {"id", song}, "download": {"id", song},
+		"getCoverArt": {"id", "al-" + album}, "getLyrics": {"title", "Opening"},
+		"getLyricsBySongId": {"id", song}, "getUser": {"username", owner}, "getUsers": nil,
+		"getScanStatus": nil, "startScan": nil, "getPlaylists": nil, "getPlayQueue": nil,
+		"getPlayQueueByIndex": nil, "getInternetRadioStations": nil, "scrobble": {"id", song},
+	}
+	var routes []string
+	for name := range e.api.routes() {
+		routes = append(routes, name)
+	}
+	sort.Strings(routes)
+	secrets := []string{song, album, artist, "Opening", "First", "Alpha", "Hello"}
+	for _, route := range routes {
+		extra, ok := params[route]
+		if !ok {
+			t.Errorf("route %s is not in this table: add it with how it must answer a stranger", route)
+			continue
+		}
+		resp := e.raw(route, auth(stranger, strangPw, extra...))
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		for _, s := range secrets {
+			if bytes.Contains(body, []byte(s)) {
+				t.Errorf("%s shows %q to an account without libraries: %s", route, s, body)
+			}
+		}
+		if bytes.HasPrefix(body, []byte("ID3")) || bytes.HasPrefix(body, []byte{0xff, 0xd8}) {
+			t.Errorf("%s sends a file to an account without libraries", route)
+		}
+	}
+}
+
+func TestAnEmptySearchPagesThroughEverySongOnce(t *testing.T) {
+	e := newEnv(t)
+	seen := map[string]int{}
+	for offset := 0; offset < 10; offset += 3 {
+		r := e.ok("search3", "query", `""`, "songCount", "3", "songOffset", itoa(offset), "artistCount", "0", "albumCount", "0")
+		res, _ := r["searchResult3"].(map[string]any)
+		songs, _ := res["song"].([]any)
+		for _, s := range songs {
+			seen[s.(map[string]any)["id"].(string)]++
+		}
+	}
+	if len(seen) != 4 {
+		t.Fatalf("songs seen: %d", len(seen))
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("%s seen %d times", id, n)
+		}
+	}
+}
+
+func TestSearchMatchesPrefixesWithoutDiacritics(t *testing.T) {
+	e := newEnv(t)
+	r := e.ok("search3", "query", "bjo cov", "artistCount", "0", "albumCount", "0")
+	songs := r["searchResult3"].(map[string]any)["song"].([]any)
+	if len(songs) != 1 || songs[0].(map[string]any)["title"] != "Björk Cover" {
+		t.Fatalf("%v", songs)
+	}
+	// FTS syntax in a query is taken as text, not as an operator.
+	e.ok("search3", "query", `NOT "("`)
+}
+
+func TestAlbumListsPageInOrder(t *testing.T) {
+	e := newEnv(t)
+	var names []string
+	for offset := 0; offset < 4; offset += 2 {
+		r := e.ok("getAlbumList2", "type", "alphabeticalByName", "size", "2", "offset", itoa(offset))
+		list, _ := r["albumList2"].(map[string]any)["album"].([]any)
+		for _, a := range list {
+			names = append(names, a.(map[string]any)["name"].(string))
+		}
+	}
+	if strings.Join(names, ",") != "First,Second,Third" {
+		t.Fatalf("%v", names)
+	}
+	r := e.call("getAlbumList2", auth(owner, ownerPw, "type", "nonsense"))
+	if r["status"] != "failed" {
+		t.Fatal("an unknown list type was accepted")
+	}
+}
+
+func TestASongCarriesWhatBeaconReads(t *testing.T) {
+	e := newEnv(t)
+	s := e.ok("getSong", "id", e.ids["Gain"])["song"].(map[string]any)
+	if s["replayGain"].(map[string]any)["trackGain"] != -7.25 {
+		t.Fatalf("replayGain %v", s["replayGain"])
+	}
+	if s["bpm"] != 120.0 || s["genre"] != "Rock" || s["suffix"] != "flac" || s["albumId"] != e.albums["First"] {
+		t.Fatalf("%v", s)
+	}
+	if !strings.HasPrefix(s["coverArt"].(string), "al-"+e.albums["First"]+"_") {
+		t.Fatalf("cover id carries no version: %v", s["coverArt"])
+	}
+	for _, list := range []string{"artists", "albumArtists", "genres", "isrc", "moods"} {
+		if _, isList := s[list].([]any); !isList {
+			t.Errorf("%s is %v, not a list", list, s[list])
+		}
+	}
+}
+
+func TestStreamServesRanges(t *testing.T) {
+	e := newEnv(t)
+	v := auth(owner, ownerPw, "id", e.ids["Opening"])
+	req, _ := http.NewRequest("GET", e.srv.URL+"/rest/stream.view?"+v.Encode(), nil)
+	req.Header.Set("Range", "bytes=0-9")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || len(body) != 10 || resp.Header.Get("Content-Type") != "audio/mpeg" {
+		t.Fatalf("%d %d %s", resp.StatusCode, len(body), resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestCoversAreScaledAndMissingOnesAre404(t *testing.T) {
+	e := newEnv(t)
+	resp := e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["First"], "size", "100"))
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(body))
+	if err != nil || cfg.Width != 100 || cfg.Height != 75 {
+		t.Fatalf("scaled cover: %v %+v", err, cfg)
+	}
+	resp = e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["Third"]))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("no cover: %d", resp.StatusCode)
+	}
+}
+
+func TestLyricsComeFromTheSidecarFile(t *testing.T) {
+	e := newEnv(t)
+	r := e.ok("getLyricsBySongId", "id", e.ids["Opening"])
+	list := r["lyricsList"].(map[string]any)["structuredLyrics"].([]any)
+	l := list[0].(map[string]any)
+	lines := l["line"].([]any)
+	if l["synced"] != true || len(lines) != 2 || lines[1].(map[string]any)["start"] != 2500.0 {
+		t.Fatalf("%v", l)
+	}
+}
+
+func TestArtistsAreIndexedByLetter(t *testing.T) {
+	e := newEnv(t)
+	idx := e.ok("getArtists")["artists"].(map[string]any)["index"].([]any)
+	if len(idx) != 2 || idx[0].(map[string]any)["name"] != "A" {
+		t.Fatalf("%v", idx)
+	}
+}
+
+func TestOnlyAnAdministratorMayScanOrListAccounts(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.store.DB().Exec(`INSERT INTO user_library SELECT u.id, l.id FROM user u, library l WHERE u.username = ?`, stranger); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"startScan", "getUsers"} {
+		if r := e.call(m, auth(stranger, strangPw)); errorCode(r) != ErrNotAuthorized {
+			t.Errorf("%s: %v", m, r)
+		}
+	}
+	if r := e.call("getUser", auth(stranger, strangPw, "username", owner)); errorCode(r) != ErrNotAuthorized {
+		t.Errorf("getUser of someone else: %v", r)
+	}
+}
+
+func TestXMLIsTheDefault(t *testing.T) {
+	e := newEnv(t)
+	v := auth(owner, ownerPw, "id", e.albums["First"])
+	v.Del("f")
+	resp := e.raw("getAlbum", v)
+	defer resp.Body.Close()
+	var doc struct {
+		XMLName xml.Name
+		Status  string `xml:"status,attr"`
+		Album   struct {
+			Name  string `xml:"name,attr"`
+			Songs []struct {
+				Title string `xml:"title,attr"`
+			} `xml:"song"`
+		} `xml:"album"`
+	}
+	if err := xml.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.XMLName.Local != "subsonic-response" || doc.Status != "ok" || doc.Album.Name != "First" || len(doc.Album.Songs) != 2 {
+		t.Fatalf("%+v", doc)
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

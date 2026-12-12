@@ -1,0 +1,433 @@
+// Package scanner keeps the database in step with the music folders. It
+// only ever reads the files.
+package scanner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"go.senan.xyz/taglib"
+
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
+)
+
+// AudioSuffixes are the files the scanner reads, lowercase without the dot.
+var AudioSuffixes = map[string]bool{
+	"mp3": true, "flac": true, "ogg": true, "oga": true, "opus": true, "m4a": true, "m4b": true,
+	"mp4": true, "aac": true, "alac": true, "wav": true, "aif": true, "aiff": true, "wv": true,
+	"ape": true, "mpc": true, "wma": true, "dsf": true,
+}
+
+var imageSuffixes = map[string]bool{"jpg": true, "jpeg": true, "png": true, "webp": true, "gif": true}
+
+// ErrRootUnavailable stops a library's scan before anything changes: its
+// folder is missing, unreadable, or empty where songs were known.
+var ErrRootUnavailable = errors.New("music folder unavailable")
+
+// Status is what getScanStatus reports.
+type Status struct {
+	Scanning bool
+	Count    int64
+	LastScan time.Time
+}
+
+// Scanner scans every library of the store. One scan runs at a time.
+type Scanner struct {
+	store   *store.Store
+	workers int
+	log     *slog.Logger
+
+	mu       sync.Mutex
+	running  bool
+	count    atomic.Int64
+	lastScan atomic.Int64
+}
+
+// New makes a scanner that reads with this many files at once.
+func New(s *store.Store, workers int, log *slog.Logger) *Scanner {
+	return &Scanner{store: s, workers: max(workers, 1), log: log}
+}
+
+// Status reports whether a scan runs and how far it got.
+func (s *Scanner) Status() Status {
+	s.mu.Lock()
+	running := s.running
+	s.mu.Unlock()
+	st := Status{Scanning: running, Count: s.count.Load()}
+	if t := s.lastScan.Load(); t > 0 {
+		st.LastScan = time.Unix(t, 0)
+	}
+	return st
+}
+
+// Start runs a scan in the background unless one is already running, and
+// says whether it started one.
+func (s *Scanner) Start(ctx context.Context) bool {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return false
+	}
+	s.running = true
+	s.mu.Unlock()
+	go func() {
+		defer s.finish()
+		if err := s.scanAll(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			s.log.Error("scan failed", "err", err)
+		}
+	}()
+	return true
+}
+
+// Run scans in the foreground, for tests and the first start.
+func (s *Scanner) Run(ctx context.Context) error {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return errors.New("a scan is already running")
+	}
+	s.running = true
+	s.mu.Unlock()
+	defer s.finish()
+	return s.scanAll(ctx)
+}
+
+func (s *Scanner) finish() {
+	s.mu.Lock()
+	s.running = false
+	s.mu.Unlock()
+}
+
+func (s *Scanner) scanAll(ctx context.Context) error {
+	s.count.Store(0)
+	libs, err := s.store.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, lib := range libs {
+		if err := s.scanLibrary(ctx, lib); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", lib.Name, err))
+		}
+	}
+	s.lastScan.Store(time.Now().Unix())
+	return errors.Join(errs...)
+}
+
+type imageFile struct {
+	name  string
+	mtime int64
+	size  int64
+}
+
+type found struct {
+	rel   string
+	abs   string
+	mtime int64
+	size  int64
+}
+
+func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
+	started := time.Now()
+	known, err := s.store.KnownFiles(ctx, lib.ID)
+	if err != nil {
+		return err
+	}
+	knownByPath := map[string]*store.KnownFile{}
+	present := 0
+	for i := range known {
+		knownByPath[known[i].Path] = &known[i]
+		if !known[i].Missing {
+			present++
+		}
+	}
+
+	files, images, unreadable, err := walk(ctx, lib.Path, s.log)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 && present > 0 {
+		return fmt.Errorf("%w: %s has no music, but %d songs are known; not changing anything", ErrRootUnavailable, lib.Path, present)
+	}
+
+	var toRead []found
+	seen := map[string]bool{}
+	for _, f := range files {
+		k := knownByPath[f.rel]
+		if k != nil {
+			seen[f.rel] = true
+			if !k.Missing && k.Mtime == f.mtime && k.Size == f.size {
+				s.count.Add(1)
+				continue
+			}
+		}
+		toRead = append(toRead, f)
+	}
+
+	// What is gone from where it was: songs not seen at their path, unless
+	// their folder could not be read (then they are not known to be gone).
+	var gone []*store.KnownFile
+	for i := range known {
+		k := &known[i]
+		if seen[k.Path] || underAny(k.Path, unreadable) {
+			continue
+		}
+		gone = append(gone, k)
+	}
+
+	// Files are written as they are read, so a long first scan fills the
+	// library as it goes and a crash loses little. Only files at a new path
+	// wait, and only when something is gone: they may be it, moved, and
+	// that is decided once all of them are known (match.go).
+	holdNew := len(gone) > 0
+	var held []*readFile
+	var batch []store.SongWrite
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		_, err := s.store.WriteSongs(ctx, batch)
+		batch = batch[:0]
+		return err
+	}
+	lastRegroup := time.Now()
+	progress := time.NewTicker(30 * time.Second)
+	defer progress.Stop()
+	read := 0
+	for r := range s.readAll(ctx, toRead) {
+		read++
+		r.write.LibraryID = lib.ID
+		if k := knownByPath[r.write.Path]; k != nil {
+			r.write.ID = k.ID
+		} else if holdNew {
+			held = append(held, r)
+			continue
+		}
+		batch = append(batch, r.write)
+		if len(batch) >= 200 {
+			if err := flush(); err != nil {
+				return err
+			}
+			if time.Since(lastRegroup) > 2*time.Minute {
+				if err := s.store.Regroup(ctx, lib.ID, coverFinder(images)); err != nil {
+					return err
+				}
+				lastRegroup = time.Now()
+			}
+		}
+		select {
+		case <-progress.C:
+			s.log.Info("scanning", "library", lib.Name, "read", read, "of", len(toRead))
+		default:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := flush(); err != nil {
+		return err
+	}
+	for newIdx, goneIdx := range match(held, gone) {
+		held[newIdx].write.ID = gone[goneIdx].ID
+		gone[goneIdx] = nil
+	}
+	for _, r := range held {
+		batch = append(batch, r.write)
+		if len(batch) >= 200 {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := flush(); err != nil {
+		return err
+	}
+
+	var missing []string
+	for _, k := range gone {
+		if k != nil && !k.Missing {
+			missing = append(missing, k.ID)
+		}
+	}
+	if err := s.store.MarkMissing(ctx, missing, time.Now()); err != nil {
+		return err
+	}
+
+	if err := s.store.Regroup(ctx, lib.ID, coverFinder(images)); err != nil {
+		return err
+	}
+	if err := s.store.MarkScanned(ctx, lib.ID, started); err != nil {
+		return err
+	}
+	s.log.Info("scan done", "library", lib.Name, "files", len(files), "read", read,
+		"missing", len(missing), "unreadable_folders", len(unreadable), "took", time.Since(started).Round(time.Millisecond))
+	return nil
+}
+
+// walk lists a library's audio and image files. A folder that cannot be
+// read is listed instead of failing the scan, so its songs are not taken
+// for gone.
+func walk(ctx context.Context, root string, log *slog.Logger) ([]found, map[string][]imageFile, []string, error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %v", ErrRootUnavailable, err)
+	}
+	if !info.IsDir() {
+		return nil, nil, nil, fmt.Errorf("%w: %s is not a folder", ErrRootUnavailable, root)
+	}
+	if _, err := os.ReadDir(root); err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %v", ErrRootUnavailable, err)
+	}
+
+	var files []found
+	images := map[string][]imageFile{}
+	var unreadable []string
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		rel := relPath(root, p)
+		if err != nil {
+			log.Warn("folder not readable, its songs are kept as they are", "path", rel, "err", err)
+			unreadable = append(unreadable, rel)
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if p != root && skipDir(name) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if strings.HasPrefix(name, ".") || !d.Type().IsRegular() {
+			return nil
+		}
+		suffix := suffixOf(name)
+		if !AudioSuffixes[suffix] && !imageSuffixes[suffix] {
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if AudioSuffixes[suffix] {
+			files = append(files, found{rel: rel, abs: p, mtime: fi.ModTime().Unix(), size: fi.Size()})
+		} else {
+			dir := path.Dir(rel)
+			images[dir] = append(images[dir], imageFile{name: tags.NFC(name), mtime: fi.ModTime().Unix(), size: fi.Size()})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return files, images, unreadable, nil
+}
+
+func skipDir(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "@eaDir" || name == "#recycle" || name == "#snapshot"
+}
+
+// relPath is a path inside the library as stored: slashes, NFC.
+func relPath(root, p string) string {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		rel = p
+	}
+	return tags.NFC(filepath.ToSlash(rel))
+}
+
+func suffixOf(name string) string {
+	ext := filepath.Ext(name)
+	return strings.ToLower(strings.TrimPrefix(ext, "."))
+}
+
+func underAny(p string, dirs []string) bool {
+	for _, d := range dirs {
+		if d == "." || p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+type readFile struct {
+	write store.SongWrite
+}
+
+// readAll reads tags and properties with the configured number of readers,
+// handing each file on as it is read. A file TagLib cannot read is skipped
+// and logged; it is not a song.
+func (s *Scanner) readAll(ctx context.Context, files []found) <-chan *readFile {
+	jobs := make(chan found)
+	results := make(chan *readFile, s.workers)
+	var wg sync.WaitGroup
+	for range s.workers {
+		wg.Go(func() {
+			for f := range jobs {
+				r, err := readOne(f)
+				s.count.Add(1)
+				if err != nil {
+					s.log.Warn("file not readable, skipped", "path", f.rel, "err", err)
+					continue
+				}
+				results <- r
+			}
+		})
+	}
+	go func() {
+		defer close(jobs)
+		for _, f := range files {
+			select {
+			case jobs <- f:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+	return results
+}
+
+func readOne(f found) (*readFile, error) {
+	raw, err := taglib.ReadTags(f.abs)
+	if err != nil {
+		return nil, err
+	}
+	props, err := taglib.ReadProperties(f.abs)
+	if err != nil {
+		return nil, err
+	}
+	return &readFile{write: store.SongWrite{
+		Path:   f.rel,
+		Mtime:  f.mtime,
+		Size:   f.size,
+		Suffix: suffixOf(f.rel),
+		Track:  tags.Parse(raw),
+		Props: tags.Properties{
+			Duration:   props.Length.Seconds(),
+			BitRate:    int(props.BitRate),
+			SampleRate: int(props.SampleRate),
+			BitDepth:   int(props.BitDepth),
+			Channels:   int(props.Channels),
+			HasPicture: len(props.Images) > 0,
+		},
+	}}, nil
+}
