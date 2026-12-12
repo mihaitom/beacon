@@ -689,6 +689,30 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   in 0.3 s, decoding included), after skipping the interpolation where no
   sample nearby comes close to the peak so far. Over SMB with 8 at a time,
   258 songs took under 4 minutes.
+- **BPM measured in Go** (`library/internal/tempo`), not yet written
+  anywhere: connect's beat analysis (spectral flux at 11025 Hz, the
+  autocorrelation scored with its multiples, the period refined by how
+  sharply the onsets fold onto it), over the middle 120 s, folded into 70
+  to 180. **A song it is not sure of gets no value**: too little beat
+  (confidence under 0.3), or a related tempo nearly as likely (the double
+  or half, 3:2, 4:3, within a margin of 1.1). Compared with essentia's
+  values in the tags, chosen on ~630 songs of 16 genres and checked on
+  another ~630:
+
+  | Rule                              | Songs with a value | Of them as essentia | An octave off | Otherwise off |
+  | --------------------------------- | ------------------ | ------------------- | ------------- | ------------- |
+  | Every song                        | 99%                | 88%                 | 7%            | 4-5%          |
+  | Confidence 0.3, margin 1.1 (used) | 83-84%             | 94.5-94.8%          | 2.7-3%        | 2.5%          |
+  | Confidence 0.5, margin 1.15       | 70-75%             | 95.8-96.8%          | 1.6-2.3%      | 1.6-1.9%      |
+
+  Agreement with essentia is not accuracy: essentia is often an octave off
+  itself. In a blind test of 26 disagreements (clicks at both tempos over
+  the song), ours fitted 9 times, essentia's 5, neither 12, with the
+  listener often unsure. So BPM is not clearly worse, and ships. Most of
+  what remained off before the margin covered 4:3 was the beat counted in
+  triplets (Flo Rida's "Whistle" at 139 instead of 104). The rest is
+  octaves people disagree on too, and 2-4% from live tempo drift or from
+  measuring only the middle. ~400 songs a minute over SMB.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
