@@ -2,9 +2,12 @@
 
 Status: planned 2026-12-07, reworked 2026-12-11 into a service of its own in
 Go that measures into the files. Phase 1 built on `feature/own-library`
-(2026-12-12) and compared with Navidrome, see "Phase 1 so far"; a sign-in
-through the UI in a running image is still open. What had to be decided is
-decided, see the end.
+(2026-12-12), compared with Navidrome and signed in to through the UI, see
+"Phase 1 so far"; phase 2 under way. 2026-12-12: no settings in the
+environment any more, the library is recognised by its mount and set up in
+Beacon (see "Switched on by its mount" and "The first account"). The first
+live test comes after phase 3. What had to be decided is decided, see the
+end.
 
 ## What it is for
 
@@ -23,8 +26,8 @@ through the Subsonic API, and every other player that reads the files too.
 See "Measuring" below.
 
 **Nothing existing changes.** Navidrome, other Subsonic servers, Jellyfin and
-Plex stay as they are. Without a configured music folder the library does not
-run at all.
+Plex stay as they are. Without music mounted at `/music` the library does
+not run at all.
 
 ## Where it docks on
 
@@ -41,7 +44,7 @@ other apps ---> nginx /rest/ --------------------------+    (Go, Subsonic)  --> 
 | New                | What it does                                                                    |
 | ------------------ | ------------------------------------------------------------------------------- |
 | `library/`         | the service: schema, scanner, tags, artwork, queries, accounts, scrobbling, API |
-| `start.sh`, nginx  | start it as a third process when a music folder is set, route `/rest/` to it    |
+| `start.sh`, nginx  | start it as a third process when `/music` is mounted, route `/rest/` to it      |
 | connect, renderer  | sign in to it, recognise it, offer its settings (accounts, scans, passwords)    |
 | `test-library.yml` | its test suite in CI, watching `[main, development]` like the other two         |
 
@@ -83,6 +86,37 @@ written anew, since what exists is Python (see "Measuring").
 - **Settings for the service:** accounts, libraries, app passwords, scan,
   scrobbling targets. connect forwards them to the service's own API, under
   the signed-in user.
+- **Setting it up:** the login page's first-start form (see "The first
+  account").
+
+### Switched on by its mount
+
+An instance is either a library or a client of another server, never both
+at once: replacing a Navidrome is the point, and a library next to one is
+what the several-servers feature is for, not this. Nothing in the
+environment says which:
+
+- **Music lives under `/music`.** One folder mounted there, or several at
+  `/music/<name>`. The image has no `/music` of its own.
+- **`start.sh` looks at the container's mounts** (`/proc/self/mountinfo`):
+  a mount at `/music` or below it starts the library, points connect at it
+  and fixes Beacon's login to it, as `SERVER_LOCK` does. A folder that
+  merely exists does not count, so an image built on Beacon's with a
+  `/music` in it does not switch on by accident.
+- **An explicitly set `NAVIDROME_INTERNAL_URL` wins**: the library does not
+  start, and the log says why. An instance that mounts `/music` for some
+  other reason keeps working as it did.
+- **Libraries are made in Beacon's settings**, by the admin: a name and a
+  folder, picked from the folders under `/music`, never above it. Two
+  libraries may not overlap (one inside the other), since a song would then
+  be in both. Which user sees which library is set there too.
+- **Mounted read-only, it still works**, without measuring and tagging; see
+  "Writing files safely".
+
+The environment variables of the prototype (`LIBRARY_MUSIC_FOLDER`,
+`LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`) go with phase 3. An
+account fixed in the compose file could only be changed through Docker, and
+one folder there could only ever be one library.
 
 ## Not in the desktop app
 
@@ -175,8 +209,9 @@ password itself, so a server that supports it cannot store only a hash.
 The cost: the account password does not work in another app, unlike in
 Navidrome. The login error and the help page have to say so.
 
-With a music folder set, Beacon's login is fixed to the service, as with
-`SERVER_LOCK`: only user name and password.
+While the library runs, Beacon's login is fixed to it, as with
+`SERVER_LOCK`: only user name and password. Both can be changed in Beacon's
+settings, the user name too.
 
 ### The public API's address
 
@@ -216,8 +251,8 @@ servers), and it has to stay out of the way of the public one.
   lacks: `Host` passed on and the 300-second read timeout. The bare
   `/rest/`, `/auth/` and `/stream` locations are gone; their few browser
   calls (`/stream/local/*`) go through `/api/` like the rest. `/rest/` is now
-  the SPA fallback until the service takes it: with a music folder it goes
-  to the service without connect's token, without one `start.sh` leaves
+  the SPA fallback until the service takes it: while the library runs it
+  goes to the service without connect's token, otherwise `start.sh` leaves
   the location out.
 - **Desktop app:** not affected, it talks to connect directly.
 - **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
@@ -242,9 +277,11 @@ that.
   container today as soon as connect or nginx exits, which is right for
   those two. A file that crashes the scanner must not end every running
   cast, so `start.sh` restarts the library on its own, with a pause that
-  grows after repeated crashes. A configuration error (exit code 78) is not
+  grows after repeated crashes. A configuration error (exit code 78: the
+  data directory not writable, a database newer than the code) is not
   retried and ends the container: a login pointing at a library that is not
-  there would otherwise look healthy.
+  there would otherwise look healthy. Docker's restart policy starts it
+  again, so it shows as restarting, with the error in the log each time.
 - **Guessing passwords** on the public `/rest/` is slowed down per account
   and per address, as Navidrome does. Failed logins are logged in a fixed
   form with the address, for CrowdSec or fail2ban to act on.
@@ -274,8 +311,21 @@ the new one, and none has to be told to forget anything.
 ### The first account
 
 Whoever opens a fresh instance first must not become its admin, since it may
-already be on the internet. The first account comes from environment
-variables, or needs a setup code the service writes to the container log.
+already be on the internet. Fixed, documented first credentials that must be
+changed after the first login do not help: bots try exactly those, and
+whoever is first takes the instance before its owner can change anything.
+
+- **A setup code in the container log.** While the library has no account,
+  it writes a one-time code to the log at every start, a new one each time.
+  Long and random, and guessing is slowed down like a login.
+- **Beacon's login page sets it up.** As long as there is no account, it
+  shows a first-start form instead of the login: the code, then user name
+  and password of the admin, then the first library (the whole of `/music`
+  by default, or a folder below it). The scan starts right after.
+- **Lost the admin password:** the same way back. A command in the
+  container (`docker exec ... beacon-library reset-admin`) writes a new
+  setup code to the log, and the form sets a new password for the admin.
+  Nothing in the environment, nothing over the network.
 
 ### Database
 
@@ -505,10 +555,13 @@ Each one ends in something usable and a decision whether to go on.
    the reason for all of it. ReplayGain checked against the numpy version,
    BPM against essentia's values on the same files.
    _BPM does not ship if it is clearly worse._
-3. **Daily use.** Accounts and their management in Beacon's settings, setup,
-   sign-in passwords, favourites, ratings, playlists, queue, libraries per
-   user, radio stations, watcher, backup. First version that can be
-   released, marked as beta, with measuring in it.
+3. **Daily use.** Switched on by the `/music` mount, setup by the code in
+   the log, accounts and their management in Beacon's settings (user name
+   and password changeable), libraries made from folders under `/music`
+   and given to users, sign-in passwords, favourites, ratings, playlists,
+   queue, radio stations, watcher, backup. The prototype's environment
+   variables go. First version that can be released, marked as beta, with
+   measuring in it, and the first live test in the image.
 4. **Duplicates.** The search, the page, carrying history over for every
    account, the duplicates folder. After daily use, since only then is
    there history to carry.
@@ -528,7 +581,8 @@ Each one ends in something usable and a decision whether to go on.
 Built on `feature/own-library`, 2026-12-12: the service in `library/`, its
 start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 
-- **Settings:** `LIBRARY_MUSIC_FOLDER` switches it on, `LIBRARY_USER` and
+- **Settings** (the prototype's, replaced in phase 3, see "Switched on by
+  its mount"): `LIBRARY_MUSIC_FOLDER` switches it on, `LIBRARY_USER` and
   `LIBRARY_PASSWORD` are the one account, `LIBRARY_PORT` (7072),
   `LIBRARY_NAME`, `LIBRARY_SCAN_WORKERS` (16). The data goes to
   `CONNECT_DATA_DIR`. With a music folder, `start.sh` points
@@ -603,7 +657,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   share was not mounted yet) a song now counts as added when its file was
   last modified, and an album as added with its earliest song, also when it
   gets a new id.
-  Left for the image: `start.sh` starting it.
+  Left for the first live test after phase 3: `start.sh` starting it in
+  the image.
 
 ### Phase 2 so far
 
@@ -648,9 +703,11 @@ quirks become Beacon's bug reports.
   Dependabot for Go modules.
 - **Releases:** the library reports Beacon's version and joins the files
   changed when the version is raised.
-- **README:** the new environment variables (music folder, its mount
-  read-write, `PUID`/`PGID`), and a compose example with them.
-- **Help pages:** setting up the library, letting `/rest/` past a forward
+- **README:** mounting the music at `/music` (read-write for measuring,
+  `PUID`/`PGID`), where the setup code is found, and a compose example. No
+  new environment variables.
+- **Help pages:** setting up the library (the code in the log, the first
+  library), several libraries and who sees them, a lost admin password, letting `/rest/` past a forward
   auth, app passwords, switching an app like Feishin to Subsonic, measuring
   and what it changes in the files, the duplicates folder.
 - **All new text in the five languages.**
@@ -760,3 +817,14 @@ quality, judged once on a real library in phase 1, not an API question.
 - **Measured values are patched in place when they fit**, through a copy
   otherwise, with a journal for the moment of writing; hardlinked files are
   left alone unless allowed.
+
+2026-12-12:
+
+- **Nothing about the library in the environment.** It switches on when
+  something is mounted at `/music`, without a switch of its own. An
+  instance is a library or a client of another server, not both.
+- **The first account by a setup code in the container log**, entered on
+  Beacon's login page; no fixed first credentials, no account in the
+  compose file. User name and password are changed in Beacon's settings.
+- **Libraries are made in Beacon's settings** from folders under `/music`,
+  not set in the compose file.
