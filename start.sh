@@ -66,6 +66,9 @@ API_PID=$!
 # lasted. On a configuration error (exit code 78), which a restart would
 # only repeat, the loop ends, and with it the container (below): a Beacon
 # whose login points at a library that is not there is broken, not healthy.
+# With `restart: unless-stopped` Docker starts it again anyway, whatever the
+# code (0 too), at growing intervals: it shows as restarting, with the
+# library's error in the log each time, which is the point.
 LIBRARY_PID=""
 if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
     (

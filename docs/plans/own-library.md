@@ -599,8 +599,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   the library, Home, an album page and playing a song work, the waveform
   included. That showed "Recently added" as the whole library in name
   order, since the first scan stamped every song with its own time: on the
-  first scan a song now counts as added when its file was last modified,
-  and an album as added with its earliest song, also when it gets a new id.
+  first scan (also one cut short, or one that found nothing because the
+  share was not mounted yet) a song now counts as added when its file was
+  last modified, and an album as added with its earliest song, also when it
+  gets a new id.
   Left for the image: `start.sh` starting it.
 
 ### Phase 2 so far

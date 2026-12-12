@@ -454,3 +454,17 @@ func TestTheFirstScanDatesSongsByTheirFilesLaterScansByWhenSeen(t *testing.T) {
 		t.Errorf("album of a later scan added at %d, want the scan's time (>= %d)", got, before)
 	}
 }
+
+// A share not mounted yet when the library first starts: its music, found
+// later, is still dated by its files.
+func TestAFirstScanThatFoundNothingDoesNotCount(t *testing.T) {
+	f := newFixture(t)
+	f.mustRun()
+	f.write("Old/01.mp3", map[string][]string{"TITLE": {"One"}, "ALBUM": {"Old"}, "ARTIST": {"A"}})
+	old := time.Date(2021, 6, 1, 12, 0, 0, 0, time.UTC)
+	os.Chtimes(filepath.Join(f.root, "Old/01.mp3"), old, old)
+	f.mustRun()
+	if got := f.int(`SELECT created_at FROM album WHERE name = 'Old'`); got != int(old.Unix()) {
+		t.Errorf("added at %d, want its file's time %d", got, old.Unix())
+	}
+}

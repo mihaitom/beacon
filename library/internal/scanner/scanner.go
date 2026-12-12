@@ -198,8 +198,10 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 	// On the first scan every song would count as added right now, and
 	// "newest" would be the whole library in name order. The file's
 	// modification time is the best guess there is for when it arrived;
-	// from then on, a song is added when the scan first sees it.
-	firstScan := lib.LastScanAt == 0
+	// from then on, a song is added when the scan first sees it. A first
+	// scan cut short counts as unfinished, and one that found nothing (a
+	// share not mounted yet) as not having happened.
+	firstScan := lib.LastScanAt == 0 || len(known) == 0
 	var held []*readFile
 	var batch []store.SongWrite
 	flush := func() error {

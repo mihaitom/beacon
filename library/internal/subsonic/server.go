@@ -205,11 +205,27 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 	if username == "" {
 		return fail(ErrMissingParam, "required parameter u is missing")
 	}
+	password, token, salt := r.Form.Get("p"), r.Form.Get("t"), r.Form.Get("s")
+	// Before the name is looked up: answered differently for a known name
+	// than for an unknown one, it would tell which accounts exist.
+	if password == "" && (token == "" || salt == "") {
+		return fail(ErrMissingParam, "a password (p) or token and salt (t, s) is required")
+	}
+	if hexed, isHex := strings.CutPrefix(password, "enc:"); isHex {
+		b, err := hex.DecodeString(hexed)
+		if err != nil {
+			// Hashed all the same, for the same reason as an unknown name.
+			store.SpendPasswordCheck(password)
+			s.loginFailed(r, username)
+			return fail(ErrWrongLogin, "wrong username or password")
+		}
+		password = string(b)
+	}
 	user, err := s.store.UserByName(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
 		// A password is hashed for a real account; an unknown name answering
 		// at once would give the account names away.
-		if password := r.Form.Get("p"); password != "" {
+		if password != "" {
 			store.SpendPasswordCheck(password)
 		}
 		s.loginFailed(r, username)
@@ -219,26 +235,12 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 		return err
 	}
 	ok := false
-	switch {
-	case r.Form.Get("p") != "":
-		password := r.Form.Get("p")
-		if hexed, isHex := strings.CutPrefix(password, "enc:"); isHex {
-			b, err := hex.DecodeString(hexed)
-			if err != nil {
-				s.loginFailed(r, username)
-				return fail(ErrWrongLogin, "wrong username or password")
-			}
-			password = string(b)
-		}
+	if password != "" {
 		ok = s.checkPassword(user, password)
-	case r.Form.Get("t") != "" && r.Form.Get("s") != "":
-		if password, has := s.secrets.Password(user.Username); has {
-			sum := md5.Sum([]byte(password + r.Form.Get("s")))
-			want := hex.EncodeToString(sum[:])
-			ok = subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(r.Form.Get("t")))) == 1
-		}
-	default:
-		return fail(ErrMissingParam, "a password (p) or token and salt (t, s) is required")
+	} else if secret, has := s.secrets.Password(user.Username); has {
+		sum := md5.Sum([]byte(secret + salt))
+		want := hex.EncodeToString(sum[:])
+		ok = subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(token))) == 1
 	}
 	if !ok {
 		s.loginFailed(r, username)

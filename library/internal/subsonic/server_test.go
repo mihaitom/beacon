@@ -203,6 +203,31 @@ func TestLoginByPasswordHexPasswordAndToken(t *testing.T) {
 	}
 }
 
+// Neither the answer nor the time it takes may tell whether an account
+// of that name exists.
+func TestAFailedLoginDoesNotTellWhetherTheNameExists(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{owner, "nobody"} {
+		if r := e.call("ping", url.Values{"u": {name}, "f": {"json"}}); errorCode(r) != ErrMissingParam {
+			t.Errorf("%s without a password: %v", name, r)
+		}
+		if r := e.call("ping", auth(name, "enc:zz")); errorCode(r) != ErrWrongLogin {
+			t.Errorf("%s with a broken enc: password: %v", name, r)
+		}
+	}
+	took := func(name, password string) time.Duration {
+		started := time.Now()
+		e.call("ping", auth(name, password))
+		return time.Since(started)
+	}
+	// A password check is one scrypt, tens of milliseconds; a third of it
+	// leaves room for a busy machine and none for skipping it.
+	unknown := took("nobody", "wrong")
+	if broken := took(owner, "enc:zz"); broken < unknown/3 {
+		t.Errorf("a broken enc: password took %s for a real account, a wrong one %s for an unknown name", broken, unknown)
+	}
+}
+
 func TestAFormPostIsReadLikeAQuery(t *testing.T) {
 	e := newEnv(t)
 	resp, err := http.PostForm(e.srv.URL+"/rest/getSong.view", auth(owner, ownerPw, "id", e.ids["Opening"]))
@@ -504,14 +529,18 @@ func TestNothingScannedYetIsLastModifiedZero(t *testing.T) {
 // looks like. The song, its .lrc and its album's cover file are all found.
 func TestFilesAreFoundWhateverTheirUnicodeIsOnDisk(t *testing.T) {
 	e := newEnv(t)
-	if err := os.Rename(filepath.Join(e.root, "Alpha"), filepath.Join(e.root, "Álpha")); err != nil {
+	// Decomposed on disk, as macOS and some NAS write it; composed in the
+	// database, as the scanner stores every path. Escaped, since the two
+	// look the same.
+	const nfd, nfc = "A\u0301lpha", "\u00c1lpha"
+	if err := os.Rename(filepath.Join(e.root, "Alpha"), filepath.Join(e.root, nfd)); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`UPDATE song SET path = 'Álpha' || substr(path, 6) WHERE path LIKE 'Alpha/%'`,
-		`UPDATE album SET cover_path = 'Álpha' || substr(cover_path, 6) WHERE cover_path LIKE 'Alpha/%'`,
+		`UPDATE song SET path = ? || substr(path, 6) WHERE path LIKE 'Alpha/%'`,
+		`UPDATE album SET cover_path = ? || substr(cover_path, 6) WHERE cover_path LIKE 'Alpha/%'`,
 	} {
-		if _, err := e.store.DB().Exec(q); err != nil {
+		if _, err := e.store.DB().Exec(q, nfc); err != nil {
 			t.Fatal(err)
 		}
 	}
