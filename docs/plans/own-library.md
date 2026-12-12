@@ -594,7 +594,44 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   needs 0.5 ms of CPU a file. Without WAL, browsing did not stall while the
   scan wrote (writes come in batches of 200), so it stays without.
 
-- **Open in phase 1:** a sign-in through Beacon's UI in a running image.
+- **Signed in to through Beacon's UI** (2026-12-12), with connect and the
+  web UI from the working tree in place of the image: the login is fixed to
+  the library, Home, an album page and playing a song work, the waveform
+  included. That showed "Recently added" as the whole library in name
+  order, since the first scan stamped every song with its own time: on the
+  first scan a song now counts as added when its file was last modified,
+  and an album as added with its earliest song, also when it gets a new id.
+  Left for the image: `start.sh` starting it.
+
+### Phase 2 so far
+
+- **ReplayGain measured in Go** (`library/internal/loudness`), not yet
+  written anywhere: BS.1770 at the file's own rate (the K-weighting
+  computed for any rate, as libebur128 does, instead of resampling to
+  48 kHz), album gain gated over all of the album's blocks, true peak by
+  libebur128's 4x interpolation. Decoded to 32-bit float, so the bundled
+  ffmpeg gained the `f32le` muxer and `pcm_f32le` encoder. Mono counts as
+  the two equal channels it plays on ("dual mono", r128gain's default; what
+  rsgain does is not documented), so it is not turned up 3 dB too far.
+- **Checked against ffmpeg's `ebur128` filter** in the suite (FLAC, MP3,
+  Opus, mono: within 0.1 LU and 0.15 dB of true peak), and **against the
+  ReplayGain already in a real library's tags**, 258 songs over SMB:
+
+  | What                  | Difference to the tags (ours - theirs)                  |
+  | --------------------- | ------------------------------------------------------- |
+  | MP3 track gain, n=163 | mean -0.05 dB, mean absolute 0.07 dB                    |
+  | FLAC track gain, n=64 | mean -0.09 dB; `ebur128` agreed with ours on one        |
+  | Album gain, 12 albums | mean -0.06 dB, all within 0.14 dB                       |
+  | Mono track gain, n=11 | -3 dB: the tags count mono once, we twice               |
+  | Peak                  | higher: the tags hold sample peaks, ours are true peaks |
+
+  The few larger differences are files whose tags have a peak of 0, written
+  by something else.
+
+- **Speed:** ~500x real time per core for the meter itself (a 2.5 min FLAC
+  in 0.3 s, decoding included), after skipping the interpolation where no
+  sample nearby comes close to the peak so far. Over SMB with 8 at a time,
+  258 songs took under 4 minutes.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

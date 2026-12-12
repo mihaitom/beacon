@@ -92,6 +92,11 @@
 # doesn't, which is the second name in here that does not match what the
 # binary reports.
 #
+# Beacon's library measures loudness (library/internal/loudness) from
+# "-f f32le", the same pair for 32-bit float: 16 bit would clip a lossy
+# file's decoded samples above full scale, which are exactly the peaks
+# ReplayGain records. Reported as `f32le`, like s16le.
+#
 # The muxers are also what the copy tier needs: resolve_output_format()
 # prefers stream-copying a source codec straight through, and a copy needs an
 # output container rather than an encoder. Opus is deliberately not in that
@@ -105,8 +110,8 @@
 # mp4 is for WebKit's HLS segments (core/hls.py): the local player's aac,
 # opus and flac reach Safari as fragmented MP4, cut at the fragments ffmpeg
 # writes. mp3 goes as packed audio through the mp3 muxer instead.
---enable-encoder=aac,libmp3lame,libopus,pcm_s16le,flac
---enable-muxer=mp3,pcm_s16le,flac,adts,ogg,mp4
+--enable-encoder=aac,libmp3lame,libopus,pcm_s16le,pcm_f32le,flac
+--enable-muxer=mp3,pcm_s16le,pcm_f32le,flac,adts,ogg,mp4
 --enable-libmp3lame
 --enable-libopus
 
