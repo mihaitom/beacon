@@ -1,0 +1,239 @@
+// Package api is the library's own API under /library/v1/: what Beacon,
+// through connect, needs and Subsonic has no call for. Plain JSON and
+// HTTP status codes. Signed in to as Subsonic is (u with p, or with t and
+// s), so connect passes on the credential its session already holds; only
+// an admin gets in. The image never routes it to the outside, but it is
+// as safe alone as /rest/.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/measure"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
+)
+
+// Prefix is where the API is served.
+const Prefix = "/library/v1"
+
+// Authenticator checks a request's credentials (subsonic.Server).
+type Authenticator interface {
+	Authenticate(r *http.Request) (*store.User, error)
+}
+
+// Server is the API.
+type Server struct {
+	ctx     context.Context
+	auth    Authenticator
+	store   *store.Store
+	measure *measure.Job
+	version string
+	log     *slog.Logger
+}
+
+// New builds the API. ctx is the service's: a measuring started through
+// it runs until the service stops, not until the request ends.
+func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job, version string, log *slog.Logger) *Server {
+	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log}
+}
+
+type handler func(r *http.Request) (any, error)
+
+// routes are every route, by "METHOD path" below Prefix. All are the
+// admin's.
+func (s *Server) routes() map[string]handler {
+	return map[string]handler{
+		"GET ":          s.info,
+		"GET /measure":  s.measureStatus,
+		"POST /measure": s.measureStart,
+		"POST /measure/pause": func(*http.Request) (any, error) {
+			s.measure.Pause()
+			return s.measureStatus(nil)
+		},
+		"POST /measure/resume": func(*http.Request) (any, error) {
+			s.measure.Resume()
+			return s.measureStatus(nil)
+		},
+		"POST /measure/stop": func(*http.Request) (any, error) {
+			s.measure.Stop()
+			return s.measureStatus(nil)
+		},
+	}
+}
+
+// Error is an answer that is not 2xx: a key the frontend words for
+// itself, and for the unexpected, the error as it came.
+type Error struct {
+	Status int    `json:"-"`
+	Key    string `json:"error"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func (e *Error) Error() string { return e.Key }
+
+// The keys of Error.
+const (
+	KeyLogin    = "login"
+	KeyNotAdmin = "not_admin"
+	KeyNotFound = "not_found"
+	KeyBadBody  = "bad_request"
+	KeyRunning  = "running"
+	KeyInternal = "internal"
+)
+
+// Handler serves everything below Prefix.
+func (s *Server) Handler() http.Handler {
+	routes := s.routes()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path[len(Prefix):]
+		if path == "/" {
+			path = ""
+		}
+		h, ok := routes[r.Method+" "+path]
+		if !ok {
+			s.write(w, nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound})
+			return
+		}
+		user, err := s.auth.Authenticate(r)
+		if err != nil {
+			s.write(w, nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin})
+			return
+		}
+		if !user.IsAdmin {
+			s.write(w, nil, &Error{Status: http.StatusForbidden, Key: KeyNotAdmin})
+			return
+		}
+		body, err := h(r)
+		s.write(w, body, err)
+	})
+}
+
+func (s *Server) write(w http.ResponseWriter, body any, err error) {
+	status := http.StatusOK
+	if err != nil {
+		var e *Error
+		if !errors.As(err, &e) {
+			s.log.Error("request failed", "err", err)
+			e = &Error{Status: http.StatusInternalServerError, Key: KeyInternal}
+		}
+		status, body = e.Status, e
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		s.log.Debug("answer not sent", "err", err)
+	}
+}
+
+// Info is GET /library/v1.
+type Info struct {
+	Name      string        `json:"name"`
+	Version   string        `json:"version"`
+	Libraries []LibraryInfo `json:"libraries"`
+}
+
+// LibraryInfo is one library as the tools page needs it: whether
+// measuring can write into it.
+type LibraryInfo struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Writable bool   `json:"writable"`
+}
+
+func (s *Server) info(r *http.Request) (any, error) {
+	libs, err := s.store.Libraries(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := Info{Name: "beacon-library", Version: s.version, Libraries: []LibraryInfo{}}
+	for _, l := range libs {
+		ro, err := tagwrite.ReadOnly(l.Path)
+		out.Libraries = append(out.Libraries, LibraryInfo{ID: l.ID, Name: l.Name, Writable: err == nil && !ro})
+	}
+	return out, nil
+}
+
+// MeasureRequest is POST /library/v1/measure (measure.Request).
+type MeasureRequest struct {
+	Albums    []string `json:"albums"`
+	Loudness  bool     `json:"loudness"`
+	Tempo     bool     `json:"tempo"`
+	Overwrite bool     `json:"overwrite"`
+	Hardlinks bool     `json:"hardlinks"`
+}
+
+// MeasureStatus is a run's progress (measure.Status).
+type MeasureStatus struct {
+	Running      bool       `json:"running"`
+	Paused       bool       `json:"paused"`
+	Albums       int        `json:"albums"`
+	AlbumsDone   int        `json:"albumsDone"`
+	Written      int        `json:"written"`
+	Unchanged    int        `json:"unchanged"`
+	ReadOnly     []string   `json:"readOnly"`
+	Problems     []Problem  `json:"problems"`
+	ProblemCount int        `json:"problemCount"`
+	Error        string     `json:"error,omitempty"`
+	Started      *time.Time `json:"started"`
+	Finished     *time.Time `json:"finished"`
+}
+
+// Problem is a song a run left as it was (measure.Problem).
+type Problem struct {
+	Library string `json:"library"`
+	Path    string `json:"path"`
+	Kind    string `json:"kind"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+func (s *Server) measureStatus(*http.Request) (any, error) {
+	st := s.measure.Status()
+	out := MeasureStatus{
+		Running: st.Running, Paused: st.Paused, Albums: st.Albums, AlbumsDone: st.AlbumsDone,
+		Written: st.Written, Unchanged: st.Unchanged, ReadOnly: append([]string{}, st.ReadOnly...),
+		Problems: []Problem{}, ProblemCount: st.ProblemCount, Error: st.Err,
+		Started: timeOrNil(st.Started), Finished: timeOrNil(st.Finished),
+	}
+	for _, p := range st.Problems {
+		out.Problems = append(out.Problems, Problem(p))
+	}
+	return out, nil
+}
+
+func timeOrNil(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	t = t.UTC()
+	return &t
+}
+
+func (s *Server) measureStart(r *http.Request) (any, error) {
+	var req MeasureRequest
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return nil, &Error{Status: http.StatusBadRequest, Key: KeyBadBody, Detail: err.Error()}
+	}
+	if !req.Loudness && !req.Tempo {
+		return nil, &Error{Status: http.StatusBadRequest, Key: KeyBadBody, Detail: "nothing to measure"}
+	}
+	err := s.measure.Start(s.ctx, measure.Request{
+		AlbumIDs: req.Albums, Loudness: req.Loudness, Tempo: req.Tempo,
+		Overwrite: req.Overwrite, Hardlinks: req.Hardlinks,
+	})
+	if errors.Is(err, measure.ErrRunning) {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.measureStatus(r)
+}

@@ -250,7 +250,7 @@ func TestAFileChangedSinceTheScanIsLeftForTheNextScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := f.measure(everything)
-	if st.Written != 1 || st.ProblemCount != 1 {
+	if st.Written != 1 || st.ProblemCount != 1 || st.Problems[0].Kind != ProblemChanged {
 		t.Errorf("status %+v", st)
 	}
 	if len(f.tags(a)["REPLAYGAIN_TRACK_GAIN"]) != 0 {
@@ -277,7 +277,7 @@ func TestAHardlinkedSongIsMeasuredForItsAlbumOnly(t *testing.T) {
 	if len(f.tags(b)["REPLAYGAIN_ALBUM_GAIN"]) != 1 {
 		t.Error("the other song got no album gain")
 	}
-	if st.ProblemCount != 1 {
+	if st.ProblemCount != 1 || st.Problems[0].Kind != ProblemHardlinked {
 		t.Errorf("problems: %+v", st.Problems)
 	}
 
@@ -287,8 +287,7 @@ func TestAHardlinkedSongIsMeasuredForItsAlbumOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	f2.scanNow()
-	f2.job.cfg.Hardlinks = true
-	f2.measure(everything)
+	f2.measure(Request{Loudness: true, Hardlinks: true})
 	if len(f2.tags(alone)["REPLAYGAIN_TRACK_GAIN"]) != 1 {
 		t.Error("allowed, but not written")
 	}

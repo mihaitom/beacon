@@ -84,6 +84,7 @@ from routes.media_gate import router as media_gate_router
 from routes.milkdrop_presets import router as milkdrop_presets_router
 from routes.navidrome import router as navidrome_router
 from routes.now_playing import router as now_playing_router
+from routes.own_library import router as own_library_router
 from routes.pairing import reap_stale_pairings
 from routes.pairing import router as pairing_router
 from routes.party import add_security_headers as add_party_security_headers
@@ -559,6 +560,7 @@ app.include_router(recommendations_router)
 app.include_router(fanart_router)
 app.include_router(lastfm_router)
 app.include_router(navidrome_router)
+app.include_router(own_library_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)
 app.include_router(device_keys_router)

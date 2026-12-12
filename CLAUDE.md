@@ -45,6 +45,7 @@ it reports `type: "beacon"`. It only ever reads the music.
 | `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                          |
 | `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy |
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back         |
+| `library/internal/api`       | The service's own API (`/library/v1/`), admins only; connect forwards it as `/own-library/*` |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                   |
 | `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed    |
 

@@ -9,6 +9,7 @@ import (
 type MeasureSong struct {
 	ID          string
 	LibraryID   int64
+	LibraryName string
 	LibraryPath string
 	Path        string
 	Suffix      string
@@ -67,7 +68,7 @@ func (s *Store) AlbumsToMeasure(ctx context.Context, suffixes []string, loudness
 
 // MeasureSongs lists an album's present songs.
 func (s *Store) MeasureSongs(ctx context.Context, albumID string) ([]MeasureSong, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.mtime, s.size,
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.name, l.path, s.path, s.suffix, s.mtime, s.size,
 		s.duration, s.sample_rate, s.channels,
 		s.rg_track_gain IS NOT NULL, s.rg_album_gain IS NOT NULL, s.bpm > 0,
 		s.loudness_checked_mtime = s.mtime, s.tempo_checked_mtime = s.mtime
@@ -80,7 +81,7 @@ func (s *Store) MeasureSongs(ctx context.Context, albumID string) ([]MeasureSong
 	var out []MeasureSong
 	for rows.Next() {
 		var m MeasureSong
-		if err := rows.Scan(&m.ID, &m.LibraryID, &m.LibraryPath, &m.Path, &m.Suffix, &m.Mtime, &m.Size,
+		if err := rows.Scan(&m.ID, &m.LibraryID, &m.LibraryName, &m.LibraryPath, &m.Path, &m.Suffix, &m.Mtime, &m.Size,
 			&m.Duration, &m.SampleRate, &m.Channels,
 			&m.HasTrackGain, &m.HasAlbumGain, &m.HasBPM,
 			&m.LoudnessChecked, &m.TempoChecked); err != nil {

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -195,6 +196,27 @@ func (s *Server) Handler() http.Handler {
 		s.write(w, hr, resp, err)
 		s.log.Debug("request", "method", method, "user", r.user.Username, "took", time.Since(started))
 	})
+}
+
+// ErrLogin is a request's credentials refused or missing.
+var ErrLogin = errors.New("wrong or missing credentials")
+
+// Authenticate checks the credentials a request carries the Subsonic way
+// (u with p, or with t and s), for the service's own API: one place that
+// checks a password, with the same slowing down and logging.
+func (s *Server) Authenticate(hr *http.Request) (*store.User, error) {
+	if err := hr.ParseForm(); err != nil {
+		return nil, ErrLogin
+	}
+	r := &request{Request: hr}
+	if err := s.authenticate(hr.Context(), r); err != nil {
+		var ae *apiError
+		if errors.As(err, &ae) {
+			return nil, fmt.Errorf("%w: %s", ErrLogin, ae.msg)
+		}
+		return nil, err
+	}
+	return r.user, nil
 }
 
 func (s *Server) authenticate(ctx context.Context, r *request) error {

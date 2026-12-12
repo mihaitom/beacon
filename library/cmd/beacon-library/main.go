@@ -17,7 +17,10 @@ import (
 	"syscall"
 	"time"
 
+	ownapi "github.com/mihaitom/beacon/library/internal/api"
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/loudness"
+	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
@@ -26,6 +29,11 @@ import (
 
 // version is set at build time to Beacon's version.
 var version = "dev"
+
+// measureWorkers is how many songs are measured at once: measuring runs
+// beside browsing and casts on the same machine, so it leaves most of a
+// small server's cores to them.
+const measureWorkers = 2
 
 type config struct {
 	musicFolder string
@@ -153,8 +161,15 @@ func run() error {
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
 	api := subsonic.New(st, sc, covers, envSecrets{cfg.username, cfg.password}, version, log)
 
+	// Started by the admin only, never by a scan; it waits while one runs.
+	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
+		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, log)
+	own := ownapi.New(ctx, api, st, measuring, version, log)
+
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())
+	mux.Handle(ownapi.Prefix, own.Handler())
+	mux.Handle(ownapi.Prefix+"/", own.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})

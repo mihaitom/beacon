@@ -772,10 +772,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     mutagen, ID3v2.4 and the covers kept.
   - **Open:** Opus, Ogg Vorbis and M4A (0.07% of the real library).
 
-- **The measuring job** (`library/internal/measure`), not yet reachable:
-  the service has no API of its own yet, and the tools page comes after
-  it. Started by hand only, for everything not yet measured, a selection
-  of albums, or with overwriting for every album.
+- **The measuring job** (`library/internal/measure`). Started by hand
+  only, for everything not yet measured, a selection of albums, or with
+  overwriting for every album; the tools page that starts it is still to
+  come.
   - **Album by album**, so the album gain is over all of its songs, a song
     in a format not written included. It gets one only when every song
     could be measured, and only where none of its songs has one yet (or
@@ -792,6 +792,18 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     while a scan runs and can be paused and stopped between songs. A
     hardlinked song still counts for its album's gain, and is listed. A
     library mounted read-only is left out and named.
+  - **Its API** (`library/internal/api`), the service's first own one:
+    JSON under `/library/v1/` (the service's info with each library's
+    writability, the run's status, start, pause, resume, stop). Signed in
+    to the Subsonic way, so connect passes on the session's own
+    credential, and an admin's only, so it is safe without connect in
+    front. connect forwards it as `/own-library/*`, only for a session
+    signed in to the own library and only for its admins; the service's
+    refusals keep their key (`{"error": "running"}` becomes the detail),
+    and a refused credential there is a 502, not a sign-out. A problem
+    is a key (`changed`, `hardlinked`, `unsupported`, `mixed_album_gain`,
+    `unreadable`, `failed`) for the page to word, and a library is named,
+    never its path in the container.
   - **Checked** on copies of three real albums (27 songs, MP3 and FLAC),
     every value overwritten: 17 s, the gains within 0.1 dB of the tags'
     (different taggers, see the table above), the next scan read none of

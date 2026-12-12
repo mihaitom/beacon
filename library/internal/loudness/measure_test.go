@@ -48,13 +48,15 @@ func number(t *testing.T, s, pattern string) float64 {
 }
 
 // Music-like test audio: pink noise with a beat, loud enough that a lossy
-// encoder's output goes over full scale between samples.
+// encoder's output goes over full scale between samples. Seeded: with new
+// noise every run, the two true-peak oversamplers now and then disagreed
+// by just over the tolerance on a peak neither got wrong.
 func writeTestAudio(t *testing.T, name string, args ...string) string {
 	t.Helper()
 	testmusic.Require(t)
 	p := filepath.Join(t.TempDir(), name)
 	cmd := append([]string{"-loglevel", "error", "-y", "-f", "lavfi", "-i",
-		"anoisesrc=color=pink:amplitude=0.9:duration=20:sample_rate=44100,volume='0.4+0.6*gt(mod(t,0.5),0.25)':eval=frame",
+		"anoisesrc=color=pink:amplitude=0.9:duration=20:sample_rate=44100:seed=1,volume='0.4+0.6*gt(mod(t,0.5),0.25)':eval=frame",
 		"-ac", "2"}, args...)
 	if out, err := exec.Command("ffmpeg", append(cmd, p)...).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg: %v: %s", err, out)

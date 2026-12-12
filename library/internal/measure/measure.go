@@ -32,22 +32,41 @@ type Request struct {
 	Loudness  bool
 	Tempo     bool
 	Overwrite bool
+	// Hardlinks allows writing files with other names (tagwrite.Options);
+	// without, such a song is measured for its album only.
+	Hardlinks bool
 }
 
 // Config is how the job runs.
 type Config struct {
 	FFmpeg  string
 	Workers int
-	// Hardlinks allows writing files with other names (tagwrite.Options);
-	// without, such a song is measured for its album only.
-	Hardlinks bool
 }
 
-// Problem is a song left as it was, and why.
+// Problem is a song left as it was, and why: a key the tools page words
+// for itself, and for an unexpected failure the error as it came.
 type Problem struct {
-	Path   string
-	Reason string
+	Library string // its name
+	Path    string // in the library
+	Kind    string
+	Detail  string
 }
+
+// The kinds of Problem.
+const (
+	// Changed since the last scan, which reads it first.
+	ProblemChanged = "changed"
+	// Has other names; see Request.Hardlinks.
+	ProblemHardlinked = "hardlinked"
+	// A tag this library does not write (tagwrite.ErrUnsupported).
+	ProblemUnsupported = "unsupported"
+	// Some songs of the album have an album gain, others not.
+	ProblemMixedAlbumGain = "mixed_album_gain"
+	// Could not be decoded.
+	ProblemUnreadable = "unreadable"
+	// Anything else.
+	ProblemFailed = "failed"
+)
 
 // maxProblems is how many problems a run keeps for the tools page; the
 // count goes on.
@@ -64,12 +83,14 @@ type Status struct {
 	// to be sure of, too short for a loudness).
 	Written   int
 	Unchanged int
-	// Libraries whose music is mounted read-only: nothing of them is
-	// measured.
+	// Libraries (their names) whose music is mounted read-only: nothing
+	// of them is measured.
 	ReadOnly     []string
 	Problems     []Problem
 	ProblemCount int
 	Err          string
+	Started      time.Time
+	Finished     time.Time
 }
 
 // Job runs one measuring at a time.
@@ -124,7 +145,7 @@ func (j *Job) begin(ctx context.Context) (context.Context, error) {
 		return nil, ErrRunning
 	}
 	ctx, j.cancel = context.WithCancel(ctx)
-	j.status = Status{Running: true}
+	j.status = Status{Running: true, Started: time.Now()}
 	return ctx, nil
 }
 
@@ -175,6 +196,7 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	defer func() {
 		j.mu.Lock()
 		j.status.Running, j.status.Paused = false, false
+		j.status.Finished = time.Now()
 		if err != nil && !errors.Is(err, context.Canceled) {
 			j.status.Err = err.Error()
 		}
@@ -222,11 +244,11 @@ func (j *Job) update(f func(*Status)) {
 	j.mu.Unlock()
 }
 
-func (j *Job) problem(path, reason string) {
+func (j *Job) problem(song store.MeasureSong, kind, detail string) {
 	j.update(func(s *Status) {
 		s.ProblemCount++
 		if len(s.Problems) < maxProblems {
-			s.Problems = append(s.Problems, Problem{Path: path, Reason: reason})
+			s.Problems = append(s.Problems, Problem{Library: song.LibraryName, Path: song.Path, Kind: kind, Detail: detail})
 		}
 	})
 }
@@ -284,11 +306,11 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly m
 	if ro, known := readOnly[lib]; !known {
 		ro, err = tagwrite.ReadOnly(lib)
 		if err != nil {
-			return fmt.Errorf("%s: %w", lib, err)
+			return fmt.Errorf("%s: %w", rows[0].LibraryName, err)
 		}
 		readOnly[lib] = ro
 		if ro {
-			j.update(func(s *Status) { s.ReadOnly = append(s.ReadOnly, lib) })
+			j.update(func(s *Status) { s.ReadOnly = append(s.ReadOnly, rows[0].LibraryName) })
 		}
 	}
 	if readOnly[lib] {
@@ -309,11 +331,11 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly m
 		fi, err := os.Lstat(s.abs)
 		switch {
 		case err != nil:
-			j.problem(r.Path, err.Error())
+			j.problem(r, ProblemFailed, err.Error())
 			s.failed = true
 		case fi.ModTime().Unix() != r.Mtime || fi.Size() != r.Size:
 			// The next scan reads it; measured after that.
-			j.problem(r.Path, "changed since the last scan")
+			j.problem(r, ProblemChanged, "")
 			s.failed = true
 		default:
 			s.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
@@ -342,7 +364,7 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly m
 		if s.failed || !s.write {
 			continue
 		}
-		if err := j.writeSong(ctx, s, album, req.Overwrite); err != nil {
+		if err := j.writeSong(ctx, s, album, req); err != nil {
 			return err
 		}
 	}
@@ -368,7 +390,7 @@ func (j *Job) albumGainWanted(rows []store.MeasureSong, req Request) bool {
 		}
 	}
 	if have > 0 && lack > 0 {
-		j.problem(rows[0].Path, "some songs of the album have an album gain, others not: measure it with overwriting")
+		j.problem(rows[0], ProblemMixedAlbumGain, "")
 		return false
 	}
 	return lack > 0
@@ -407,7 +429,7 @@ func (j *Job) measureOne(ctx context.Context, s *song) {
 		t, err := loudness.MeasureFile(ctx, j.cfg.FFmpeg, s.abs, s.SampleRate, s.Channels)
 		if err != nil {
 			if ctx.Err() == nil {
-				j.problem(s.Path, err.Error())
+				j.problem(s.MeasureSong, ProblemUnreadable, err.Error())
 			}
 			s.failed = true
 			return
@@ -418,7 +440,7 @@ func (j *Job) measureOne(ctx context.Context, s *song) {
 		r, ok, err := tempo.MeasureFile(ctx, j.cfg.FFmpeg, s.abs, s.Duration)
 		if err != nil {
 			if ctx.Err() == nil {
-				j.problem(s.Path, err.Error())
+				j.problem(s.MeasureSong, ProblemUnreadable, err.Error())
 			}
 			s.failed = true
 			return
@@ -427,7 +449,7 @@ func (j *Job) measureOne(ctx context.Context, s *song) {
 	}
 }
 
-func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, overwrite bool) error {
+func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req Request) error {
 	var fields []tagwrite.Field
 	if s.loudness && s.track.Measured {
 		fields = append(fields,
@@ -447,18 +469,18 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, over
 	written := false
 	if len(fields) > 0 {
 		res, err := tagwrite.Write(ctx, j.store.Journal(), s.abs, s.expect, fields,
-			tagwrite.Options{Overwrite: overwrite, Hardlinks: j.cfg.Hardlinks})
+			tagwrite.Options{Overwrite: req.Overwrite, Hardlinks: req.Hardlinks})
 		switch {
 		case errors.Is(err, tagwrite.ErrUnsupported):
 			// Measured, and the next run would find the same tag.
-			j.problem(s.Path, err.Error())
+			j.problem(s.MeasureSong, ProblemUnsupported, err.Error())
 		case err != nil:
-			j.problem(s.Path, err.Error())
+			j.problem(s.MeasureSong, problemKind(err), errDetail(err))
 			return nil
 		case res.Written:
 			sw, err := scanner.ReadFile(s.LibraryPath, s.Path)
 			if err != nil {
-				j.problem(s.Path, "written, but not read again: "+err.Error())
+				j.problem(s.MeasureSong, ProblemFailed, "written, but not read again: "+err.Error())
 				return nil
 			}
 			sw.ID, sw.LibraryID = s.ID, s.LibraryID
@@ -479,6 +501,23 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, over
 		}
 	})
 	return nil
+}
+
+func problemKind(err error) string {
+	switch {
+	case errors.Is(err, tagwrite.ErrChanged):
+		return ProblemChanged
+	case errors.Is(err, tagwrite.ErrHardlinked):
+		return ProblemHardlinked
+	}
+	return ProblemFailed
+}
+
+func errDetail(err error) string {
+	if problemKind(err) != ProblemFailed {
+		return ""
+	}
+	return err.Error()
 }
 
 // gain and peak are written as ReplayGain's taggers write them.
