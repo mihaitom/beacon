@@ -148,19 +148,25 @@ func TestSparseOrIrregularOnsetsGetNone(t *testing.T) {
 	}
 }
 
-// A beat that jumps by half a beat in the middle (two pieces cut
-// together): each half is a clear beat, but not the same one.
-func TestABeatTheHalvesDisagreeOnGetsNone(t *testing.T) {
-	jump := envelope(40, func(yield func(at, strength float64)) {
-		for at := 0.0; at < 40; at += 0.5 {
-			if at >= 20 {
-				yield(at+0.25, 1)
-			} else {
-				yield(at, 1)
+// A beat that jumps in the middle (two pieces cut together, or the
+// offbeat taking over). Half a beat is the same tempo still; a third of
+// one is a triplet grid, and the tempo is not to be trusted.
+func TestABeatTheHalvesPutAThirdApartGetsNone(t *testing.T) {
+	jump := func(by float64) []float64 {
+		return envelope(40, func(yield func(at, strength float64)) {
+			for at := 0.0; at < 40; at += 0.5 {
+				if at >= 20 {
+					yield(at+by, 1)
+				} else {
+					yield(at, 1)
+				}
 			}
-		}
-	})
-	if got, ok := FromEnvelope(jump); ok {
-		t.Errorf("a beat jumping half a beat: %.2f BPM (confidence %.2f)", got.BPM, got.Confidence)
+		})
+	}
+	if got, ok := FromEnvelope(jump(0.5 / 3)); ok {
+		t.Errorf("a beat jumping a third: %.2f BPM (confidence %.2f)", got.BPM, got.Confidence)
+	}
+	if got, ok := FromEnvelope(jump(0.25)); !ok || math.Abs(got.BPM-120) > 0.5 {
+		t.Errorf("a beat jumping half a beat: %.2f BPM, ok %v, want 120", got.BPM, ok)
 	}
 }

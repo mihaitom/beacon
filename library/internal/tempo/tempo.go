@@ -126,7 +126,7 @@ func normalise(env []float64) []float64 {
 // A song is given no tempo rather than a doubtful one: with less
 // confidence than this, or a related tempo nearly as likely. Chosen on
 // ~630 songs of 16 genres against essentia's values and checked on
-// another ~630: 5 in 6 songs get a tempo, ~95% of them essentia's
+// another ~630: 4 in 5 songs get a tempo, ~97% of them essentia's
 // (docs/plans/own-library.md, "Phase 2 so far").
 const (
 	minConfidence = 0.3
@@ -180,22 +180,28 @@ func FromEnvelope(env []float64) (Result, bool) {
 	}
 	confidence := math.Min(math.Max((bestSharp-1.5)/2.5, 0), 1)
 	// A few onsets fold sharply onto almost any period, so sharpness
-	// alone can be sure of a beat that is not there. A real one is played
-	// on most of its beats, and both halves of the song put it in the
-	// same place.
-	if beatCoverage(env, best) < minCoverage || halvesDrift(env, best) >= maxDrift {
+	// alone can be sure of a beat that is not there: a real one is played
+	// on most of its beats. And where the two halves of the song put the
+	// beat a third of one apart, the onsets fall on a triplet grid and the
+	// tempo is likely 3:2 off.
+	if beatCoverage(env, best) < minCoverage || isTripletShift(halvesShift(env, best)) {
 		confidence = 0
 	}
 	r := Result{BPM: bpm, Confidence: confidence, Margin: margin}
 	return r, r.Confidence >= minConfidence && r.Margin >= minMargin
 }
 
-const (
-	// The share of a grid's beats with an onset on them, and how far apart
-	// (seconds) the two halves may put the beat: connect's 25 ms.
-	minCoverage = 0.25
-	maxDrift    = 0.025
-)
+// The share of a grid's beats with an onset on them.
+const minCoverage = 0.25
+
+// isTripletShift tells a shift between the halves (in beats, 0 to 0.5)
+// that puts them a third of a beat apart. Half a beat is not one: on
+// ~1,260 real songs that is the offbeat taking over in one half (the
+// snare on 2 and 4), with the tempo right nearly every time, while the
+// wrong tempi sat within 0.02 of a third.
+func isTripletShift(shift float64) bool {
+	return math.IsInf(shift, 1) || math.Abs(shift-1.0/3) < 0.03
+}
 
 // peakBin is where a fold's peak is.
 func peakBin(hist []float64) int {
@@ -234,10 +240,11 @@ func beatCoverage(env []float64, period float64) float64 {
 	return float64(played) / float64(beats)
 }
 
-// halvesDrift is how far apart, in seconds, the two halves of the onsets
-// put the beat. Halved by onset strength, not time, so a song half of
-// which is an ambient tail is not checked against a half with no beat.
-func halvesDrift(env []float64, period float64) float64 {
+// halvesShift is how far apart, in beats (0 to 0.5), the two halves of
+// the onsets put the beat; infinite when the song is too short to tell.
+// Halved by onset strength, not time, so a song half of which is an
+// ambient tail is not checked against a half with no beat.
+func halvesShift(env []float64, period float64) float64 {
 	var total float64
 	for _, v := range env {
 		total += v
@@ -260,7 +267,7 @@ func halvesDrift(env []float64, period float64) float64 {
 	second := (peakBin(fold(env[half:], period)) + shift) % phaseBins
 	bins := abs(first - second)
 	bins = min(bins, phaseBins-bins)
-	return float64(bins) / phaseBins * period / fps
+	return float64(bins) / phaseBins
 }
 
 func abs(x int) int {

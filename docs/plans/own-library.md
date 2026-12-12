@@ -716,11 +716,23 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 
 - **After the review (2026-12-12):** sharpness alone was sure of a beat
   in one hit or a few irregular ones (any period folds them sharply). Now
-  a beat also has to be played on a quarter of its grid's beats, and both
-  halves of the onsets have to put it within 25 ms of each other
-  (connect's check); otherwise no value. **Open:** the table above was
-  measured before these two checks; measure the same ~1,260 songs again
-  before the measuring is wired into anything.
+  a beat also has to be played on a quarter of its grid's beats, and the
+  two halves of the onsets must not put it a third of a beat apart.
+  Measured again on the same ~1,260 songs:
+
+  | Rule                                      | Songs with a value | Of them as essentia | An octave off | Otherwise off |
+  | ----------------------------------------- | ------------------ | ------------------- | ------------- | ------------- |
+  | Confidence 0.3, margin 1.1 (above)        | 83-84%             | 95.3-96.6%          | 1.9-2.4%      | 1.5-2.3%      |
+  | Halves within 25 ms (connect's check)     | 69-72%             | 96.7-97.7%          | 2.1-2.4%      | 0.2-0.9%      |
+  | Halves not a third of a beat apart (used) | 81-83%             | 96.7-97.6%          | 2.0-2.5%      | 0.4-0.8%      |
+
+  (The first row differs a little from the table above, which classed
+  "an octave off" and "otherwise" with another tolerance.) The 25 ms check
+  dropped 147 songs essentia agrees with for 17 wrong ones: in most of them
+  the halves sat half a beat apart, the offbeat taking over in one half
+  (the snare on 2 and 4), with the tempo right. The wrong tempi sat within
+  0.02 of a third of a beat, a triplet grid. Coverage rejected none of the
+  real songs; it is there for the sparse cases of the suite.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
