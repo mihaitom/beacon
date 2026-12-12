@@ -250,6 +250,13 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	song, album := e.ids["Opening"], e.albums["First"]
 	var artist string
 	e.store.DB().QueryRow(`SELECT id FROM artist WHERE name = 'Alpha'`).Scan(&artist)
+	// The owner's public playlist, favourites and queue: none of what is
+	// in them may reach the stranger.
+	created := e.ok("createPlaylist", "name", "Shared", "songId", song)
+	playlist := created["playlist"].(map[string]any)["id"].(string)
+	e.ok("updatePlaylist", "playlistId", playlist, "public", "true")
+	e.ok("star", "id", song, "albumId", album, "artistId", artist)
+	e.ok("savePlayQueue", "id", song)
 	params := map[string][]string{
 		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil,
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
@@ -262,9 +269,9 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 		"getLyricsBySongId": {"id", song}, "getUser": {"username", owner}, "getUsers": nil,
 		"getScanStatus": nil, "startScan": nil, "getPlaylists": nil, "getPlayQueue": nil,
 		"getPlayQueueByIndex": nil, "getInternetRadioStations": nil, "scrobble": {"id", song},
-		"getPlaylist": {"id", "x"}, "star": {"id", song}, "unstar": {"id", song},
+		"getPlaylist": {"id", playlist}, "star": {"id", song}, "unstar": {"id", song},
 		"setRating": {"id", song, "rating", "5"}, "createPlaylist": {"name", "x", "songId", song},
-		"updatePlaylist": {"playlistId", "x"}, "deletePlaylist": {"id", "x"},
+		"updatePlaylist": {"playlistId", playlist, "songIdToAdd", song}, "deletePlaylist": {"id", playlist},
 		"savePlayQueue": {"id", song}, "savePlayQueueByIndex": {"id", song},
 		"createInternetRadioStation": {"name", "x", "streamUrl", "http://x"},
 		"updateInternetRadioStation": {"id", "x"}, "deleteInternetRadioStation": {"id", "x"},
@@ -474,17 +481,8 @@ func TestAnAlbumWithAVersionIsNamedWithIt(t *testing.T) {
 	}
 }
 
-func TestWhatIsNotKeptYetIsRefusedAsASubsonicError(t *testing.T) {
+func TestAnUnknownMethodIsA404(t *testing.T) {
 	e := newEnv(t)
-	resp := e.raw("star", auth(owner, ownerPw, "id", e.ids["Opening"]))
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("HTTP %d", resp.StatusCode)
-	}
-	r := e.call("star", auth(owner, ownerPw, "id", e.ids["Opening"]))
-	if r["status"] != "failed" || r["error"].(map[string]any)["code"] != float64(ErrGeneric) {
-		t.Fatalf("%v", r)
-	}
 	if resp := e.raw("noSuchMethod", auth(owner, ownerPw)); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("an unknown method answered HTTP %d", resp.StatusCode)
 	}

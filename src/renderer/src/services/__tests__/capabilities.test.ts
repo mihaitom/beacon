@@ -164,21 +164,27 @@ describe('capabilitiesFor', () => {
 
   it("hides on Beacon's own library what it does not keep yet, and only there", () => {
     const library = capabilitiesFor('subsonic', true, 'beacon')
+    for (const missing of ['songRadio', 'playHistoryStats'] as const) {
+      expect(library[missing]).toBe(false)
+      expect(capabilitiesFor('subsonic', true, 'navidrome')[missing]).toBe(true)
+    }
+    // What it keeps per account and answers stays.
     for (const kept of [
       'favorites',
       'personalRating',
+      'emptyPlaylistCreation',
+      'playlistDetails',
       'internetRadio',
-      'songRadio',
-      'playHistoryStats',
+      'internetRadioManagement',
       'serverQueue',
+      'libraryScan',
+      'castPermissions',
+      'fileLyrics',
     ] as const) {
-      expect(library[kept]).toBe(false)
-      expect(capabilitiesFor('subsonic', true, 'navidrome')[kept]).toBe(true)
+      expect(library[kept]).toBe(true)
     }
-    // What it does answer stays.
-    expect(library.libraryScan).toBe(true)
-    expect(library.castPermissions).toBe(true)
-    expect(library.fileLyrics).toBe(true)
+    // Its stations are the administrator's to change, as on Navidrome.
+    expect(capabilitiesFor('subsonic', false, 'beacon').internetRadioManagement).toBe(false)
   })
 
   it('gives playlist administration only to a definite Navidrome admin', () => {

@@ -141,30 +141,23 @@ func (s *Server) routes() map[string]handler {
 		"startScan":                 s.startScan,
 		"getPlaylists":              s.getPlaylists,
 		"getPlayQueue":              s.getPlayQueue,
-		"getPlayQueueByIndex":       s.getPlayQueue,
+		"getPlayQueueByIndex":       s.getPlayQueueByIndex,
 		"getInternetRadioStations":  s.getInternetRadioStations,
 		"scrobble":                  s.scrobble,
 		"getPlaylist":               s.getPlaylist,
 
-		// What Beacon writes and this library keeps from phase 3 on.
-		// Refused as a Subsonic error, not HTTP 404, so an app shows a
-		// plain message; never accepted, since nothing would be kept.
-		"star":                       notYet,
-		"unstar":                     notYet,
-		"setRating":                  notYet,
-		"createPlaylist":             notYet,
-		"updatePlaylist":             notYet,
-		"deletePlaylist":             notYet,
-		"savePlayQueue":              notYet,
-		"savePlayQueueByIndex":       notYet,
-		"createInternetRadioStation": notYet,
-		"updateInternetRadioStation": notYet,
-		"deleteInternetRadioStation": notYet,
+		"star":                       s.star(true),
+		"unstar":                     s.star(false),
+		"setRating":                  s.setRating,
+		"createPlaylist":             s.createPlaylist,
+		"updatePlaylist":             s.updatePlaylist,
+		"deletePlaylist":             s.deletePlaylist,
+		"savePlayQueue":              s.savePlayQueue(false),
+		"savePlayQueueByIndex":       s.savePlayQueue(true),
+		"createInternetRadioStation": s.createInternetRadioStation,
+		"updateInternetRadioStation": s.updateInternetRadioStation,
+		"deleteInternetRadioStation": s.deleteInternetRadioStation,
 	}
-}
-
-func notYet(context.Context, *request) (*Response, error) {
-	return nil, fail(ErrGeneric, "Beacon's library does not keep this yet")
 }
 
 // Handler serves /rest/<method> and /rest/<method>.view, by GET and by
@@ -192,6 +185,9 @@ func (s *Server) Handler() http.Handler {
 		resp, err := h(hr.Context(), r)
 		if errors.Is(err, errAnswered) {
 			return
+		}
+		if err == nil && resp != nil {
+			err = s.annotate(hr.Context(), r, resp)
 		}
 		s.write(w, hr, resp, err)
 		s.log.Debug("request", "method", method, "user", r.user.Username, "took", time.Since(started))

@@ -224,20 +224,12 @@ const PLEX_CAPABILITIES: ServerCapabilities = {
 }
 
 // Beacon's own library (library/, docs/plans/own-library.md) speaks
-// Subsonic and reports itself as "beacon". Until phase 3 it keeps nothing
-// per account: what would be written is refused, so the controls go instead
-// of failing on use. Playlists have no switch of their own; adding to one
-// gets the server's plain "not kept yet" message.
+// Subsonic and reports itself as "beacon". It keeps favourites, ratings,
+// playlists, the queue and radio stations like Navidrome, but no plays yet
+// and no similar songs: those controls go instead of coming up empty.
 const BEACON_LIBRARY_LIMITS: Partial<ServerCapabilities> = {
-  favorites: false,
-  personalRating: false,
-  emptyPlaylistCreation: false,
-  playlistDetails: false,
-  internetRadio: false,
-  internetRadioManagement: false,
   songRadio: false,
   playHistoryStats: false,
-  serverQueue: false,
 }
 
 /**

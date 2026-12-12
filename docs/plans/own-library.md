@@ -592,9 +592,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 - **Answered:** ping, extensions, music folders, artists, artist, album,
   song, genres, album lists, random songs, songs by genre, search3, stream
   and download (the file, with Range), covers, lyrics (`.lrc`, `.txt`, the
-  tag), user, users, scan status and start. Favourites, playlists, the queue,
-  radio stations and similar songs answer empty, `scrobble` is accepted and
-  not kept: those are phase 3 and 5. JSON and XML.
+  tag), user, users, scan status and start. Similar songs answer empty,
+  `scrobble` is accepted and not kept: those are phase 5. Favourites,
+  playlists, the queue and radio stations came with phase 3. JSON and XML.
 - **Checked against go-taglib before the first line:** LGPL-2.1 (wazero:
   Apache-2.0), both fine under GPL-3.0. Writing ReplayGain, `BPM` and Opus'
   `R128_*` lands where it belongs in MP3, FLAC, M4A, Opus and Ogg (ID3
@@ -843,6 +843,25 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     every value overwritten: 17 s, the gains within 0.1 dB of the tags'
     (different taggers, see the table above), the next scan read none of
     the files, the decoded audio identical.
+
+### Phase 3 so far
+
+- **What each account keeps** (migration `0004_user_data.sql`):
+  favourites (the time first starred is kept when starred again) and
+  ratings for songs, albums and artists, on every song, album and artist
+  an answer lists; `getStarred2`, and the album lists `starred` and
+  `highest`. Playlists with Navidrome's rules: one's own and everyone's
+  public ones are listed, only the owner changes or deletes, someone
+  else's private one is not there at all. The queue per account, by id or
+  by index (`indexBasedQueue`), the same song twice included. Radio
+  stations shared by everyone, changed by an administrator only, as on
+  Navidrome.
+- **A song gone missing or out of an account's reach** drops out of what a
+  playlist or the queue shows and keeps its place: it is back when the
+  file is. `songIndexToRemove` counts the songs shown, so a client removes
+  what it sees. The marks stay too, named by the song's id.
+- **In the renderer** `capabilities.ts` keeps only similar songs and the
+  play statistics off for the own library, until phase 5.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

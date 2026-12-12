@@ -1,0 +1,146 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// The kinds of item an account marks.
+const (
+	ItemSong   = "song"
+	ItemAlbum  = "album"
+	ItemArtist = "artist"
+)
+
+// Annotation is what one account has marked an item with.
+type Annotation struct {
+	// StarredAt is Unix milliseconds; 0 when not a favourite.
+	StarredAt int64
+	// Rating is 1 to 5; 0 for none.
+	Rating int
+}
+
+// ItemType says what an id is: a song, album or artist the user may see.
+func (s *Store) ItemType(ctx context.Context, id string, libs Libraries) (string, error) {
+	if _, err := s.Song(ctx, id, libs); err == nil {
+		return ItemSong, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return "", err
+	}
+	in, args := libs.clause("library_id")
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM album WHERE id = ? AND missing = 0 AND `+in,
+		append([]any{id}, args...)...).Scan(&n); err != nil {
+		return "", err
+	}
+	if n > 0 {
+		return ItemAlbum, nil
+	}
+	if _, _, err := s.Artist(ctx, id, libs); err == nil {
+		return ItemArtist, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return "", err
+	}
+	return "", ErrNotFound
+}
+
+// Star marks items as favourites, or takes the mark away. A favourite
+// starred again keeps the time it was first starred.
+func (s *Store) Star(ctx context.Context, userID, itemType string, ids []string, on bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().UnixMilli()
+	for _, id := range ids {
+		if on {
+			_, err = tx.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, starred_at) VALUES (?, ?, ?, ?)
+				ON CONFLICT DO UPDATE SET starred_at = COALESCE(starred_at, excluded.starred_at)`, userID, itemType, id, now)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE annotation SET starred_at = NULL
+				WHERE user_id = ? AND item_type = ? AND item_id = ?`, userID, itemType, id)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// SetRating rates an item, 1 to 5; 0 takes the rating away.
+func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rating int) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, rating) VALUES (?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET rating = excluded.rating`, userID, itemType, id, rating)
+	return err
+}
+
+// Annotations are an account's marks on the items, by id; an item without
+// any is not in the map.
+func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []string) (map[string]Annotation, error) {
+	out := map[string]Annotation{}
+	for start := 0; start < len(ids); start += 500 {
+		end := min(start+500, len(ids))
+		args := []any{userID, itemType}
+		for _, id := range ids[start:end] {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT item_id, starred_at, rating FROM annotation
+			WHERE user_id = ? AND item_type = ? AND item_id IN (`+placeholders(end-start)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var starred sql.NullInt64
+			var a Annotation
+			if err := rows.Scan(&id, &starred, &a.Rating); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			a.StarredAt = starred.Int64
+			if a.StarredAt != 0 || a.Rating != 0 {
+				out[id] = a
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// starredFilter narrows a query to an account's favourites of a kind, the
+// latest first; column is the item's id.
+func starredFilter(column, userID, itemType string) (where, order string, args []any) {
+	where = column + ` IN (SELECT item_id FROM annotation WHERE user_id = ? AND item_type = ? AND starred_at IS NOT NULL)`
+	order = `(SELECT starred_at FROM annotation WHERE user_id = ? AND item_type = ? AND item_id = ` + column + `) DESC`
+	return where, order, []any{userID, itemType}
+}
+
+// StarredSongs are an account's favourite songs it may see, the latest
+// first.
+func (s *Store) StarredSongs(ctx context.Context, userID string, libs Libraries) ([]*Song, error) {
+	in, args := libs.clause("s.library_id")
+	where, order, a := starredFilter("s.id", userID, ItemSong)
+	args = append(append(args, a...), a...)
+	return s.songs(ctx, `s.missing = 0 AND `+in+` AND `+where+` ORDER BY `+order+`, s.id`, args...)
+}
+
+// StarredArtists are an account's favourite artists it may see, the latest
+// first.
+func (s *Store) StarredArtists(ctx context.Context, userID string, libs Libraries) ([]*Artist, error) {
+	in, args := libs.clause("al.library_id")
+	where, order, a := starredFilter("ar.id", userID, ItemArtist)
+	args = append(append(args, a...), a...)
+	artists, err := s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, count(*), ''
+		FROM artist ar JOIN album_artist aa ON aa.artist_id = ar.id JOIN album al ON al.id = aa.album_id
+		WHERE al.missing = 0 AND `+in+` AND `+where+` GROUP BY ar.id ORDER BY `+order+`, ar.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return artists, s.artistCovers(ctx, artists, libs)
+}

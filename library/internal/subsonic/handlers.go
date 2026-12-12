@@ -28,6 +28,7 @@ func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response
 	r := s.envelope()
 	r.OpenSubsonicExtensions = &[]Extension{
 		{Name: "formPost", Versions: []int32{1}},
+		{Name: "indexBasedQueue", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
 	}
 	return r, nil
@@ -179,6 +180,7 @@ func (s *Server) getAlbumList2(ctx context.Context, r *request) (*Response, erro
 	}
 	q := store.AlbumList{
 		Type:     listType,
+		UserID:   r.user.ID,
 		Size:     clamp(r.intOr("size", 10), 0, 500),
 		Offset:   max(r.intOr("offset", 0), 0),
 		FromYear: r.intOr("fromYear", 0),
@@ -231,38 +233,10 @@ func (s *Server) getSongsByGenre(ctx context.Context, r *request) (*Response, er
 	return resp, nil
 }
 
-// Favourites, plays, playlists, the queue and radio stations are kept from
-// phase 3 on; until then they are honestly empty.
-func (s *Server) getStarred2(context.Context, *request) (*Response, error) {
-	resp := s.envelope()
-	resp.Starred2 = &SearchResult3{}
-	return resp, nil
-}
-
+// getNowPlaying is empty until the library keeps plays (phase 5).
 func (s *Server) getNowPlaying(context.Context, *request) (*Response, error) {
 	resp := s.envelope()
 	resp.NowPlaying = &NowPlaying{}
-	return resp, nil
-}
-
-func (s *Server) getPlaylists(context.Context, *request) (*Response, error) {
-	resp := s.envelope()
-	resp.Playlists = &Playlists{}
-	return resp, nil
-}
-
-// getPlaylist finds nothing: there are no playlists yet.
-func (s *Server) getPlaylist(context.Context, *request) (*Response, error) {
-	return nil, fail(ErrNotFound, "playlist not found")
-}
-
-func (s *Server) getPlayQueue(context.Context, *request) (*Response, error) {
-	return s.envelope(), nil
-}
-
-func (s *Server) getInternetRadioStations(context.Context, *request) (*Response, error) {
-	resp := s.envelope()
-	resp.InternetRadioStations = &InternetRadioStations{}
 	return resp, nil
 }
 

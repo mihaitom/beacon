@@ -312,6 +312,7 @@ func (s *Store) Album(ctx context.Context, id string, libs Libraries) (*Album, [
 // AlbumList is getAlbumList2's question.
 type AlbumList struct {
 	Type             string
+	UserID           string // whose favourites and ratings
 	Size, Offset     int
 	FromYear, ToYear int
 	Genre            string
@@ -320,9 +321,8 @@ type AlbumList struct {
 // ErrUnknownListType is a getAlbumList2 type the library does not know.
 var ErrUnknownListType = errors.New("unknown list type")
 
-// Albums answers getAlbumList2. Lists built on listening (recent,
-// frequent, starred, highest) are empty until the library keeps plays and
-// favourites (phase 3).
+// Albums answers getAlbumList2. The lists built on listening (recent,
+// frequent) are empty until the library keeps plays (phase 5).
 func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Album, error) {
 	in, args := libs.clause("al.library_id")
 	where := `al.missing = 0 AND ` + in
@@ -349,7 +349,18 @@ func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Alb
 			JOIN genre g ON g.id = sg.genre_id WHERE g.name = ? AND s.missing = 0)`
 		args = append(args, q.Genre)
 		order = `al.order_name, al.id`
-	case "recent", "frequent", "starred", "highest":
+	case "starred":
+		filter, starred, a := starredFilter("al.id", q.UserID, ItemAlbum)
+		where += ` AND ` + filter
+		args = append(args, a...)
+		order = starred + `, al.id`
+		args = append(args, a...)
+	case "highest":
+		rating := `(SELECT rating FROM annotation WHERE user_id = ? AND item_type = 'album' AND item_id = al.id)`
+		where += ` AND ` + rating + ` > 0`
+		order = rating + ` DESC, al.order_name, al.id`
+		args = append(args, q.UserID, q.UserID)
+	case "recent", "frequent":
 		return nil, nil
 	default:
 		return nil, ErrUnknownListType

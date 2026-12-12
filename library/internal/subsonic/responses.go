@@ -44,7 +44,9 @@ type Response struct {
 	SimilarSongs2          *Songs                 `xml:"similarSongs2,omitempty" json:"similarSongs2,omitempty"`
 	TopSongs               *Songs                 `xml:"topSongs,omitempty" json:"topSongs,omitempty"`
 	Playlists              *Playlists             `xml:"playlists,omitempty" json:"playlists,omitempty"`
+	Playlist               *PlaylistWithSongs     `xml:"playlist,omitempty" json:"playlist,omitempty"`
 	PlayQueue              *PlayQueue             `xml:"playQueue,omitempty" json:"playQueue,omitempty"`
+	PlayQueueByIndex       *PlayQueueByIndex      `xml:"playQueueByIndex,omitempty" json:"playQueueByIndex,omitempty"`
 	InternetRadioStations  *InternetRadioStations `xml:"internetRadioStations,omitempty" json:"internetRadioStations,omitempty"`
 	User                   *User                  `xml:"user,omitempty" json:"user,omitempty"`
 	Users                  *Users                 `xml:"users,omitempty" json:"users,omitempty"`
@@ -137,6 +139,8 @@ type Child struct {
 	ArtistID    string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
 	Type        string     `xml:"type,attr,omitempty" json:"type,omitempty"`
 	IsVideo     bool       `xml:"isVideo,attr,omitempty" json:"isVideo,omitempty"`
+	Starred     *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating  int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
 
 	BPM                int         `xml:"bpm,attr,omitempty" json:"bpm"`
 	Comment            string      `xml:"comment,attr,omitempty" json:"comment"`
@@ -164,14 +168,16 @@ type Songs struct {
 }
 
 type ArtistID3 struct {
-	ID             string   `xml:"id,attr" json:"id"`
-	Name           string   `xml:"name,attr" json:"name"`
-	CoverArt       string   `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	AlbumCount     int      `xml:"albumCount,attr" json:"albumCount"`
-	ArtistImageURL string   `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
-	MusicBrainzID  string   `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
-	SortName       string   `xml:"sortName,attr,omitempty" json:"sortName"`
-	Roles          []string `xml:"roles,omitempty" json:"roles"`
+	ID             string     `xml:"id,attr" json:"id"`
+	Name           string     `xml:"name,attr" json:"name"`
+	CoverArt       string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	AlbumCount     int        `xml:"albumCount,attr" json:"albumCount"`
+	ArtistImageURL string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
+	Starred        *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating     int        `xml:"userRating,attr,omitempty" json:"userRating"`
+	MusicBrainzID  string     `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
+	SortName       string     `xml:"sortName,attr,omitempty" json:"sortName"`
+	Roles          []string   `xml:"roles,omitempty" json:"roles"`
 }
 
 type Index struct {
@@ -191,16 +197,17 @@ type ArtistWithAlbums struct {
 }
 
 type AlbumID3 struct {
-	ID        string    `xml:"id,attr" json:"id"`
-	Name      string    `xml:"name,attr" json:"name"`
-	Artist    string    `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	ArtistID  string    `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
-	CoverArt  string    `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	SongCount int       `xml:"songCount,attr" json:"songCount"`
-	Duration  int       `xml:"duration,attr" json:"duration"`
-	Created   time.Time `xml:"created,attr" json:"created"`
-	Year      int       `xml:"year,attr,omitempty" json:"year,omitempty"`
-	Genre     string    `xml:"genre,attr,omitempty" json:"genre,omitempty"`
+	ID        string     `xml:"id,attr" json:"id"`
+	Name      string     `xml:"name,attr" json:"name"`
+	Artist    string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
+	ArtistID  string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
+	CoverArt  string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	SongCount int        `xml:"songCount,attr" json:"songCount"`
+	Duration  int        `xml:"duration,attr" json:"duration"`
+	Created   time.Time  `xml:"created,attr" json:"created"`
+	Year      int        `xml:"year,attr,omitempty" json:"year,omitempty"`
+	Genre     string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
+	Starred   *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
 
 	UserRating          int           `xml:"userRating,attr,omitempty" json:"userRating"`
 	Genres              []ItemGenre   `xml:"genres,omitempty" json:"genres"`
@@ -258,16 +265,56 @@ type AlbumInfo struct {
 	MusicBrainzID string `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
 }
 
-type Playlists struct {
-	Playlist []struct{} `xml:"playlist" json:"playlist,omitempty"`
+type Playlist struct {
+	ID        string    `xml:"id,attr" json:"id"`
+	Name      string    `xml:"name,attr" json:"name"`
+	Comment   string    `xml:"comment,attr,omitempty" json:"comment,omitempty"`
+	SongCount int       `xml:"songCount,attr" json:"songCount"`
+	Duration  int       `xml:"duration,attr" json:"duration"`
+	Public    bool      `xml:"public,attr" json:"public"`
+	Owner     string    `xml:"owner,attr,omitempty" json:"owner,omitempty"`
+	Created   time.Time `xml:"created,attr" json:"created"`
+	Changed   time.Time `xml:"changed,attr" json:"changed"`
+	CoverArt  string    `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	Readonly  bool      `xml:"readonly,attr,omitempty" json:"readonly"`
 }
 
-type PlayQueue struct {
+type PlaylistWithSongs struct {
+	Playlist
 	Entry []Child `xml:"entry" json:"entry,omitempty"`
 }
 
+type Playlists struct {
+	Playlist []Playlist `xml:"playlist" json:"playlist,omitempty"`
+}
+
+type PlayQueue struct {
+	Entry     []Child    `xml:"entry" json:"entry,omitempty"`
+	Current   string     `xml:"current,attr,omitempty" json:"current,omitempty"`
+	Position  int64      `xml:"position,attr,omitempty" json:"position,omitempty"`
+	Username  string     `xml:"username,attr" json:"username"`
+	Changed   *time.Time `xml:"changed,attr,omitempty" json:"changed,omitempty"`
+	ChangedBy string     `xml:"changedBy,attr" json:"changedBy"`
+}
+
+type PlayQueueByIndex struct {
+	Entry        []Child    `xml:"entry" json:"entry,omitempty"`
+	CurrentIndex *int       `xml:"currentIndex,attr,omitempty" json:"currentIndex,omitempty"`
+	Position     int64      `xml:"position,attr,omitempty" json:"position,omitempty"`
+	Username     string     `xml:"username,attr" json:"username"`
+	Changed      *time.Time `xml:"changed,attr,omitempty" json:"changed,omitempty"`
+	ChangedBy    string     `xml:"changedBy,attr" json:"changedBy"`
+}
+
+type InternetRadioStation struct {
+	ID          string `xml:"id,attr" json:"id"`
+	Name        string `xml:"name,attr" json:"name"`
+	StreamURL   string `xml:"streamUrl,attr" json:"streamUrl"`
+	HomePageURL string `xml:"homePageUrl,attr,omitempty" json:"homePageUrl,omitempty"`
+}
+
 type InternetRadioStations struct {
-	Stations []struct{} `xml:"internetRadioStation" json:"internetRadioStation,omitempty"`
+	Stations []InternetRadioStation `xml:"internetRadioStation" json:"internetRadioStation,omitempty"`
 }
 
 type User struct {
