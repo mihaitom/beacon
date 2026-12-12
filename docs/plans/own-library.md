@@ -714,6 +714,14 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   octaves people disagree on too, and 2-4% from live tempo drift or from
   measuring only the middle. ~400 songs a minute over SMB.
 
+- **After the review (2026-12-12):** sharpness alone was sure of a beat
+  in one hit or a few irregular ones (any period folds them sharply). Now
+  a beat also has to be played on a quarter of its grid's beats, and both
+  halves of the onsets have to put it within 25 ms of each other
+  (connect's check); otherwise no value. **Open:** the table above was
+  measured before these two checks; measure the same ~1,260 songs again
+  before the measuring is wired into anything.
+
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
 extra. The bigger cost

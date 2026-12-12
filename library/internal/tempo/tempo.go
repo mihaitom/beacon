@@ -1,8 +1,9 @@
 // Package tempo measures a song's tempo in beats per minute: an onset
 // envelope (spectral flux), its autocorrelation, then the period whose beat
-// grid the onsets line up on best. The same method as connect's beat
+// grid the onsets line up on best. The tempo half of connect's beat
 // analysis (connect/core/beat_analysis.py), which the beatmix relies on,
-// without a server's number to lean towards.
+// without a server's number to lean towards; its kick envelope and
+// downbeats are left out, a tag needs neither.
 package tempo
 
 import (
@@ -170,17 +171,103 @@ func FromEnvelope(env []float64) (Result, bool) {
 			alt = math.Max(alt, weightedAt(b))
 		}
 	}
-	// Nothing related in range, or nothing related with a beat at all.
+	// Nothing related in range, or nothing related with a beat at all:
+	// no rival. Whether there is a beat at all is the confidence's
+	// question, below.
 	margin := math.Inf(1)
 	if alt > 0 {
 		margin = own / alt
 	}
-	r := Result{
-		BPM:        bpm,
-		Confidence: math.Min(math.Max((bestSharp-1.5)/2.5, 0), 1),
-		Margin:     margin,
+	confidence := math.Min(math.Max((bestSharp-1.5)/2.5, 0), 1)
+	// A few onsets fold sharply onto almost any period, so sharpness
+	// alone can be sure of a beat that is not there. A real one is played
+	// on most of its beats, and both halves of the song put it in the
+	// same place.
+	if beatCoverage(env, best) < minCoverage || halvesDrift(env, best) >= maxDrift {
+		confidence = 0
 	}
+	r := Result{BPM: bpm, Confidence: confidence, Margin: margin}
 	return r, r.Confidence >= minConfidence && r.Margin >= minMargin
+}
+
+const (
+	// The share of a grid's beats with an onset on them, and how far apart
+	// (seconds) the two halves may put the beat: connect's 25 ms.
+	minCoverage = 0.25
+	maxDrift    = 0.025
+)
+
+// peakBin is where a fold's peak is.
+func peakBin(hist []float64) int {
+	best := 0
+	for i, v := range hist {
+		if v > hist[best] {
+			best = i
+		}
+	}
+	return best
+}
+
+// beatCoverage is the share of the beats of a period's grid with an onset
+// stronger than the envelope's mean within two hops of them.
+func beatCoverage(env []float64, period float64) float64 {
+	var mean float64
+	for _, v := range env {
+		mean += v
+	}
+	mean /= float64(len(env))
+	phase := (float64(peakBin(fold(env, period))) + 0.5) / phaseBins * period
+	var beats, played int
+	for at := phase; at < float64(len(env)); at += period {
+		beats++
+		c := int(at)
+		for i := max(0, c-2); i <= min(len(env)-1, c+2); i++ {
+			if env[i] > mean {
+				played++
+				break
+			}
+		}
+	}
+	if beats == 0 {
+		return 0
+	}
+	return float64(played) / float64(beats)
+}
+
+// halvesDrift is how far apart, in seconds, the two halves of the onsets
+// put the beat. Halved by onset strength, not time, so a song half of
+// which is an ambient tail is not checked against a half with no beat.
+func halvesDrift(env []float64, period float64) float64 {
+	var total float64
+	for _, v := range env {
+		total += v
+	}
+	half, sum := 0, 0.0
+	for i, v := range env {
+		sum += v
+		if sum >= total/2 {
+			half = i
+			break
+		}
+	}
+	half = min(max(half, int(4*period)), len(env)-int(4*period))
+	if half <= 0 || half >= len(env) {
+		return math.Inf(1)
+	}
+	first := peakBin(fold(env[:half], period))
+	// The second half's phase counts from its own start; shift it back.
+	shift := int(math.Round(math.Mod(float64(half), period) / period * phaseBins))
+	second := (peakBin(fold(env[half:], period)) + shift) % phaseBins
+	bins := abs(first - second)
+	bins = min(bins, phaseBins-bins)
+	return float64(bins) / phaseBins * period / fps
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }
 
 // coarsePeriod is the beat period in hops from the envelope's

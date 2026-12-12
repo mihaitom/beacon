@@ -129,3 +129,38 @@ func TestAnAmbiguousTempoGetsNone(t *testing.T) {
 		t.Errorf("accented pulse: %.2f BPM, ok %v (margin %.3f), want 80", got.BPM, ok, got.Margin)
 	}
 }
+
+// Onsets without a beat: one hit in 20 s, or a few at random. Almost any
+// period folds a handful of onsets into a sharp peak, so sharpness alone
+// would be sure of a tempo here.
+func TestSparseOrIrregularOnsetsGetNone(t *testing.T) {
+	single := envelope(20, func(yield func(at, strength float64)) { yield(7.3, 5) })
+	if got, ok := FromEnvelope(single); ok {
+		t.Errorf("one hit: %.2f BPM (confidence %.2f, margin %.3f)", got.BPM, got.Confidence, got.Margin)
+	}
+	irregular := envelope(20, func(yield func(at, strength float64)) {
+		for _, at := range []float64{0.7, 2.9, 3.4, 6.8, 9.1, 12.6, 13.3, 17.9} {
+			yield(at, 1)
+		}
+	})
+	if got, ok := FromEnvelope(irregular); ok {
+		t.Errorf("8 irregular hits: %.2f BPM (confidence %.2f, margin %.3f)", got.BPM, got.Confidence, got.Margin)
+	}
+}
+
+// A beat that jumps by half a beat in the middle (two pieces cut
+// together): each half is a clear beat, but not the same one.
+func TestABeatTheHalvesDisagreeOnGetsNone(t *testing.T) {
+	jump := envelope(40, func(yield func(at, strength float64)) {
+		for at := 0.0; at < 40; at += 0.5 {
+			if at >= 20 {
+				yield(at+0.25, 1)
+			} else {
+				yield(at, 1)
+			}
+		}
+	})
+	if got, ok := FromEnvelope(jump); ok {
+		t.Errorf("a beat jumping half a beat: %.2f BPM (confidence %.2f)", got.BPM, got.Confidence)
+	}
+}

@@ -1,11 +1,9 @@
 package tempo
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -74,9 +72,11 @@ func MeasureFile(ctx context.Context, ffmpeg, path string, duration float64) (r 
 	return r, ok, nil
 }
 
+// readFloats reads all of it: at most Stretch seconds for a song of known
+// length (5 MB), the whole song for one without.
 func readFloats(r io.Reader) ([]float32, error) {
-	data, err := io.ReadAll(bufio.NewReaderSize(r, 1<<16))
-	if err != nil && !errors.Is(err, io.EOF) {
+	data, err := io.ReadAll(r)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]float32, len(data)/4)

@@ -23,7 +23,9 @@ func TestAFileIsMeasured(t *testing.T) {
 	for i, v := range samples {
 		binary.LittleEndian.PutUint32(buf[4*i:], math.Float32bits(v))
 	}
-	os.WriteFile(raw, buf, 0o644)
+	if err := os.WriteFile(raw, buf, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	mp3 := filepath.Join(dir, "clicks.mp3")
 	if out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", "11025", "-ac", "1",
 		"-i", raw, "-ar", "44100", "-b:a", "192k", mp3).CombinedOutput(); err != nil {
@@ -61,12 +63,19 @@ func TestTheBundledFFmpegIsAskedForWhatItContains(t *testing.T) {
 		}
 	}
 	args := DecodeArgs("x", 10, 120)
+	format := ""
 	for i, a := range args[:len(args)-1] {
-		if a == "-f" && !listed["muxer "+args[i+1]] {
-			t.Errorf("muxer %s is not in required-components", args[i+1])
+		if a == "-f" {
+			format = args[i+1]
 		}
-		if a == "-f" && !listed["encoder pcm_"+args[i+1]] {
-			t.Errorf("encoder pcm_%s is not in required-components", args[i+1])
+	}
+	if format == "" {
+		t.Fatal("the decode names no output format")
+	}
+	// A raw PCM muxer needs the encoder of the same name.
+	for _, c := range []string{"muxer " + format, "encoder pcm_" + format} {
+		if !listed[c] {
+			t.Errorf("%s is not in required-components", c)
 		}
 	}
 }
