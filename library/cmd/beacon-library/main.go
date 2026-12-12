@@ -21,6 +21,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // version is set at build time to Beacon's version.
@@ -135,6 +136,11 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+
+	// Before the scan, so it reads the files as they are meant to be.
+	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {
+		log.Warn("finishing interrupted tag writes", "err", err)
+	}
 
 	if _, err := st.EnsureLibrary(ctx, cfg.libraryName, cfg.musicFolder); err != nil {
 		return err

@@ -598,6 +598,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Apache-2.0), both fine under GPL-3.0. Writing ReplayGain, `BPM` and Opus'
   `R128_*` lands where it belongs in MP3, FLAC, M4A, Opus and Ogg (ID3
   `TXXX`/`TBPM`, MP4 freeform/`tmpo`, Vorbis comments), read back by mutagen.
+  It changes more than that, though, so it only reads; see "Phase 2 so far".
 - **Compared with Navidrome 0.65** over the same 19,736 files (2026-12-12):
   the same 12,613 albums; 14 of them named differently, 6,047 artists
   against 6,014. What it found and changed here:
@@ -733,6 +734,43 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   (the snare on 2 and 4), with the tempo right. The wrong tempi sat within
   0.02 of a third of a beat, a triplet grid. Coverage rejected none of the
   real songs; it is there for the sparse cases of the suite.
+
+- **Writing into the files** (`library/internal/tagwrite`), not yet wired
+  to the measuring. TagLib's own write, as go-taglib calls it, was tried
+  first and dropped: it makes every ID3v2.3 tag a v2.4 one, adds an ID3v1
+  tag to every MP3, and lays the whole tag out anew, cover included (on
+  real files, 18 MB rewritten for five values). So the two formats that
+  are 98% of a real library get writers of their own that touch only the
+  frames and comments written:
+  - **MP3, ID3v2.3 and 2.4:** a value is replaced in its frame, in that
+    frame's encoding and with its terminator, so a value of the same
+    length keeps the frame's length and nothing after it moves. A new one
+    goes at the end, into the padding. The version stays, an ID3v1 or APE
+    tag at the end is not touched. Left alone (not written): v2.2, a tag
+    unsynchronised as a whole, compressed or encrypted frames among those
+    written, a CRC, a footer, and v2.3's extended header, past which TagLib
+    reads no tags at all, so the library would never see the value.
+  - **FLAC:** the Vorbis comment takes its room from a padding block.
+    When a cover sits between the two, the old comment becomes padding
+    and the new one goes where the padding was, instead of the cover
+    moving.
+  - **In place or by copy:** when the new head has the old one's length,
+    only the stretches that differ are written, after the journal (in
+    `library.db`) has them old and new. A restart after a crash puts back
+    the old bytes of a write cut short, all of its stretches or none,
+    keeps one that got through, and leaves alone one someone else has
+    written over since. Otherwise, and when more than 1 MB would change (a
+    value of a new length before a big cover), a copy with the new head
+    and the untouched audio replaces the file by rename, with owner,
+    permissions and extended attributes, or not at all.
+  - **Checked** on copies of 12 real files (6 MP3, 6 FLAC, covers up to
+    18 MB), every value overwritten: 11 written in place, 17 to 2,100
+    bytes changed where the new values were as long as the old; the one
+    whose shorter value would have moved an 18 MB cover went by copy. The
+    decoded audio identical (MD5), the values read back by TagLib and
+    mutagen, ID3v2.4 and the covers kept.
+  - **Open:** Opus, Ogg Vorbis and M4A (0.07% of the real library), and
+    the job that measures, writes and updates the song in `library.db`.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

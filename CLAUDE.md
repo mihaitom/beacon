@@ -34,17 +34,18 @@ started by `start.sh` when `LIBRARY_MUSIC_FOLDER` is set and listening on
 127.0.0.1. connect signs in to it like to a Navidrome on the same machine;
 it reports `type: "beacon"`. It only ever reads the music.
 
-| Path                         | What it is                                                                                |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server |
-| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                 |
-| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                 |
-| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids  |
-| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                      |
-| `library/internal/artwork`   | Covers, scaled and cached on disk                                                         |
-| `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                       |
-| `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                |
-| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed |
+| Path                         | What it is                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server    |
+| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                    |
+| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                    |
+| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids     |
+| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                         |
+| `library/internal/artwork`   | Covers, scaled and cached on disk                                                            |
+| `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                          |
+| `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy |
+| `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                   |
+| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed    |
 
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like

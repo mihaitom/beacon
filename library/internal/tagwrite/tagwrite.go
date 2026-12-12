@@ -1,0 +1,506 @@
+// Package tagwrite writes measured values into music files' tags, and
+// nothing else: only the tag area changes, never the audio, and as little
+// of it as the value needs (docs/plans/own-library.md, "Writing files
+// safely").
+//
+// Each format plans a new head of the file (an MP3's ID3v2 tag, a FLAC
+// file's metadata blocks). When it has the old head's length, only the
+// bytes that differ are written into the file in place, after a journal
+// has kept the old ones. Otherwise the new head and the untouched rest of
+// the file go into a copy, which replaces the original by rename.
+package tagwrite
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// The keys written, as Vorbis comments name them.
+const (
+	TrackGain = "REPLAYGAIN_TRACK_GAIN"
+	TrackPeak = "REPLAYGAIN_TRACK_PEAK"
+	AlbumGain = "REPLAYGAIN_ALBUM_GAIN"
+	AlbumPeak = "REPLAYGAIN_ALBUM_PEAK"
+	BPM       = "BPM"
+)
+
+// Field is one value to write.
+type Field struct {
+	Key   string
+	Value string
+}
+
+var (
+	// ErrUnsupported: a format, or a tag inside one, this package does
+	// not write. The file is left alone.
+	ErrUnsupported = errors.New("not writable")
+	// ErrChanged: the file is not as the caller last saw it; someone else
+	// wrote it. It is read again instead.
+	ErrChanged = errors.New("the file changed since it was read")
+	// ErrHardlinked: the file has other names, which a write would change
+	// too (in place) or leave behind (by rename).
+	ErrHardlinked = errors.New("the file is hardlinked")
+	// ErrReadOnly: the file system is mounted read-only.
+	ErrReadOnly = errors.New("the music is mounted read-only")
+)
+
+// newPadding is the room left free when a head has to grow: FLAC's own
+// default, and plenty for every later value.
+const newPadding = 8192
+
+// Expect is the file as the caller read it.
+type Expect struct {
+	ModTime time.Time
+	Size    int64
+}
+
+// Options for a write.
+type Options struct {
+	// Overwrite replaces a value the file already has; otherwise it is
+	// kept.
+	Overwrite bool
+	// Hardlinks allows writing a file with other names.
+	Hardlinks bool
+}
+
+// Result is what happened to the file.
+type Result struct {
+	// Kept are the fields left as the file had them.
+	Kept []string
+	// Written is false when every field was kept.
+	Written bool
+	// InPlace is true when only the changed bytes were written.
+	InPlace bool
+	// The file's state after the write, for the caller's records, so its
+	// own write does not count as someone else's change.
+	ModTime time.Time
+	Size    int64
+}
+
+// JournalEntry is one write in progress: bytes about to be written in
+// place, or a copy about to replace its original.
+type JournalEntry struct {
+	ID   int64
+	Path string
+	Runs []Run
+	// Temp is the copy's path, for a write by rename.
+	Temp string
+}
+
+// Run is one stretch of a file written in place.
+type Run struct {
+	Offset int64
+	Old    []byte
+	New    []byte
+}
+
+// Journal keeps entries where a crash cannot lose them.
+type Journal interface {
+	Begin(ctx context.Context, e JournalEntry) (int64, error)
+	Done(ctx context.Context, id int64) error
+	Pending(ctx context.Context) ([]JournalEntry, error)
+}
+
+type plan struct {
+	oldLen int
+	head   []byte // nil when nothing changes
+	kept   []string
+}
+
+type planner func(r io.ReaderAt, fields []Field, overwrite bool) (plan, error)
+
+var planners = map[string]planner{
+	".mp3":  id3Head,
+	".flac": flacHead,
+}
+
+// Supported says whether a file's format is written at all.
+func Supported(path string) bool {
+	_, ok := planners[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
+// Write puts the fields into the file's tags.
+func Write(ctx context.Context, j Journal, path string, expect Expect, fields []Field, opts Options) (Result, error) {
+	plan, ok := planners[strings.ToLower(filepath.Ext(path))]
+	if !ok {
+		return Result{}, fmt.Errorf("%w: %s files", ErrUnsupported, filepath.Ext(path))
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return Result{}, err
+	}
+	if !fi.Mode().IsRegular() {
+		return Result{}, fmt.Errorf("%w: not a regular file", ErrUnsupported)
+	}
+	if err := checkSame(fi, expect); err != nil {
+		return Result{}, err
+	}
+	if links(fi) > 1 && !opts.Hardlinks {
+		return Result{}, ErrHardlinked
+	}
+
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		if errors.Is(err, syscall.EROFS) {
+			return Result{}, ErrReadOnly
+		}
+		return Result{}, err
+	}
+	defer f.Close()
+
+	p, err := plan(f, fields, opts.Overwrite)
+	if err != nil {
+		return Result{}, err
+	}
+	res := Result{Kept: p.kept}
+	if p.head == nil {
+		res.ModTime, res.Size = fi.ModTime(), fi.Size()
+		return res, nil
+	}
+	var runs []Run
+	if len(p.head) == p.oldLen {
+		old := make([]byte, p.oldLen)
+		if _, err := f.ReadAt(old, 0); err != nil {
+			return Result{}, err
+		}
+		runs = diffRuns(old, p.head)
+	}
+	if len(p.head) == p.oldLen && changed(runs) <= maxInPlace {
+		err = writeInPlace(ctx, j, f, path, expect, runs)
+		res.InPlace = true
+	} else {
+		err = writeByRename(ctx, j, f, path, fi, expect, p)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	after, err := os.Lstat(path)
+	if err != nil {
+		return Result{}, err
+	}
+	res.Written, res.ModTime, res.Size = true, after.ModTime(), after.Size()
+	return res, nil
+}
+
+func checkSame(fi os.FileInfo, expect Expect) error {
+	if !fi.ModTime().Equal(expect.ModTime) || fi.Size() != expect.Size {
+		return ErrChanged
+	}
+	return nil
+}
+
+// maxInPlace is the most a write in place changes. A value of a new
+// length in an ID3 tag moves every frame after it, a cover of megabytes
+// too; past this, a copy is cheaper than a journal holding all of it.
+const maxInPlace = 1 << 20
+
+func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expect Expect, runs []Run) error {
+	e := JournalEntry{Path: path, Runs: runs}
+	if len(e.Runs) == 0 {
+		return nil
+	}
+	// Checked again right before: the window someone else could write in
+	// is the planning, which reads the head only.
+	if fi, err := f.Stat(); err != nil {
+		return err
+	} else if err := checkSame(fi, expect); err != nil {
+		return err
+	}
+	id, err := j.Begin(ctx, e)
+	if err != nil {
+		return err
+	}
+	for _, r := range e.Runs {
+		if _, err := f.WriteAt(r.New, r.Offset); err != nil {
+			return err // the journal entry stays: the next start puts the old bytes back
+		}
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	return j.Done(ctx, id)
+}
+
+func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi os.FileInfo, expect Expect, p plan) (err error) {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".beacon-write-*.tmp")
+	if err != nil {
+		if errors.Is(err, syscall.EROFS) {
+			return ErrReadOnly
+		}
+		return err
+	}
+	id, err := j.Begin(ctx, JournalEntry{Path: path, Temp: tmp.Name()})
+	if err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+			if doneErr := j.Done(ctx, id); doneErr != nil {
+				err = errors.Join(err, doneErr)
+			}
+		}
+	}()
+
+	if _, err = tmp.Write(p.head); err != nil {
+		return err
+	}
+	if _, err = io.Copy(tmp, io.NewSectionReader(f, int64(p.oldLen), fi.Size()-int64(p.oldLen))); err != nil {
+		return err
+	}
+	if err = keepAttributes(tmp, path, fi); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	now, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if err = checkSame(now, expect); err != nil {
+		return err
+	}
+	if err = os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	syncDir(dir)
+	return j.Done(ctx, id)
+}
+
+// keepAttributes gives the copy the original's owner, permissions and
+// extended attributes. One it cannot give ends the write: the file would
+// otherwise change hands, or lose a label something else relies on.
+func keepAttributes(tmp *os.File, path string, fi os.FileInfo) error {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		if err := tmp.Chown(int(st.Uid), int(st.Gid)); err != nil {
+			mine, statErr := tmp.Stat()
+			if statErr != nil {
+				return err
+			}
+			if m, ok := mine.Sys().(*syscall.Stat_t); !ok || m.Uid != st.Uid || m.Gid != st.Gid {
+				return fmt.Errorf("keeping the owner: %w", err)
+			}
+		}
+	}
+	if err := tmp.Chmod(fi.Mode().Perm()); err != nil {
+		return err
+	}
+	return copyXattrs(path, tmp.Name())
+}
+
+func copyXattrs(from, to string) error {
+	size, err := unix.Llistxattr(from, nil)
+	if err != nil {
+		if errors.Is(err, unix.ENOTSUP) {
+			return nil
+		}
+		return fmt.Errorf("listing extended attributes: %w", err)
+	}
+	if size == 0 {
+		return nil
+	}
+	buf := make([]byte, size)
+	size, err = unix.Llistxattr(from, buf)
+	if err != nil {
+		return fmt.Errorf("listing extended attributes: %w", err)
+	}
+	for _, name := range strings.Split(strings.TrimRight(string(buf[:size]), "\x00"), "\x00") {
+		if name == "" {
+			continue
+		}
+		n, err := unix.Lgetxattr(from, name, nil)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", name, err)
+		}
+		val := make([]byte, n)
+		if n, err = unix.Lgetxattr(from, name, val); err != nil {
+			return fmt.Errorf("reading %s: %w", name, err)
+		}
+		if err := unix.Lsetxattr(to, name, val[:n], 0); err != nil {
+			return fmt.Errorf("keeping %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
+}
+
+func links(fi os.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Nlink)
+	}
+	return 1
+}
+
+// ReadOnly says whether the file system holding root is mounted
+// read-only, so writing can be switched off before the first file fails.
+func ReadOnly(root string) (bool, error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(root, &st); err != nil {
+		return false, err
+	}
+	if st.Flags&unix.ST_RDONLY != 0 {
+		return true, nil
+	}
+	return unix.Access(root, unix.W_OK) == unix.EROFS, nil
+}
+
+// Recover finishes what a crash interrupted, at start-up: a write in
+// place cut short has its old bytes put back (one that got through is
+// kept), and a copy that never replaced its original is removed.
+func Recover(ctx context.Context, j Journal) error {
+	entries, err := j.Pending(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if err := recoverOne(e); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", e.Path, err))
+			continue
+		}
+		if err := j.Done(ctx, e.ID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func recoverOne(e JournalEntry) error {
+	if e.Temp != "" {
+		if err := os.Remove(e.Temp); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	f, err := os.OpenFile(e.Path, os.O_RDWR, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	// All runs or none: half of a head new and half old may not be a head
+	// at all.
+	finished := true
+	for _, r := range e.Runs {
+		cur := make([]byte, len(r.Old))
+		if _, err := f.ReadAt(cur, r.Offset); err != nil {
+			return nil // shorter now: someone else rewrote it
+		}
+		for i := range cur {
+			if cur[i] != r.Old[i] && cur[i] != r.New[i] {
+				return nil // neither ours nor the old: someone else wrote it since
+			}
+		}
+		finished = finished && bytes.Equal(cur, r.New)
+	}
+	if finished {
+		return nil
+	}
+	for _, r := range e.Runs {
+		if _, err := f.WriteAt(r.Old, r.Offset); err != nil {
+			return err
+		}
+	}
+	return f.Sync()
+}
+
+// runGap is how many equal bytes end a run; fewer are written along.
+const runGap = 64
+
+// diffRuns are the stretches where old and new (of one length) differ.
+func diffRuns(old, new []byte) []Run {
+	var runs []Run
+	from, last := -1, -1
+	flush := func() {
+		if from >= 0 {
+			runs = append(runs, Run{Offset: int64(from),
+				Old: bytes.Clone(old[from : last+1]), New: bytes.Clone(new[from : last+1])})
+		}
+	}
+	for i := range old {
+		if old[i] == new[i] {
+			continue
+		}
+		if from >= 0 && i-last > runGap {
+			flush()
+			from = -1
+		}
+		if from < 0 {
+			from = i
+		}
+		last = i
+	}
+	flush()
+	return runs
+}
+
+// changedBytes is how much a write in place of new over old writes.
+func changedBytes(old, new []byte) int { return changed(diffRuns(old, new)) }
+
+func changed(runs []Run) int {
+	n := 0
+	for _, r := range runs {
+		n += len(r.New)
+	}
+	return n
+}
+
+// EncodeRuns packs runs into one value, for a journal that keeps an entry
+// in a row.
+func EncodeRuns(runs []Run) []byte {
+	var out []byte
+	for _, r := range runs {
+		out = binary.LittleEndian.AppendUint64(out, uint64(r.Offset))
+		out = binary.LittleEndian.AppendUint32(out, uint32(len(r.Old)))
+		out = append(out, r.Old...)
+		out = append(out, r.New...)
+	}
+	return out
+}
+
+// DecodeRuns unpacks what EncodeRuns packed.
+func DecodeRuns(b []byte) ([]Run, error) {
+	var runs []Run
+	for len(b) > 0 {
+		if len(b) < 12 {
+			return nil, errors.New("a broken journal entry")
+		}
+		off := int64(binary.LittleEndian.Uint64(b))
+		n := int(binary.LittleEndian.Uint32(b[8:]))
+		b = b[12:]
+		if n < 0 || len(b) < 2*n {
+			return nil, errors.New("a broken journal entry")
+		}
+		runs = append(runs, Run{Offset: off, Old: bytes.Clone(b[:n]), New: bytes.Clone(b[n : 2*n])})
+		b = b[2*n:]
+	}
+	return runs, nil
+}
