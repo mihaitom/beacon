@@ -242,7 +242,9 @@ that.
   container today as soon as connect or nginx exits, which is right for
   those two. A file that crashes the scanner must not end every running
   cast, so `start.sh` restarts the library on its own, with a pause that
-  grows after repeated crashes.
+  grows after repeated crashes. A configuration error (exit code 78) is not
+  retried and ends the container: a login pointing at a library that is not
+  there would otherwise look healthy.
 - **Guessing passwords** on the public `/rest/` is slowed down per account
   and per address, as Navidrome does. Failed logins are logged in a fixed
   form with the address, for CrowdSec or fail2ban to act on.
@@ -512,8 +514,9 @@ Each one ends in something usable and a decision whether to go on.
    there history to carry.
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
    similar songs, artist info.
-6. **Other apps.** `/rest/` opened in nginx, app passwords, `apiKey`, XML,
-   transcoding per app. AudioMuse first: its calls are known and few, and it is the
+6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
+   account and per address, app passwords, `apiKey`, XML, transcoding per
+   app. AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
    leans on different corners of the API.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.

@@ -28,6 +28,7 @@ import (
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -156,7 +157,7 @@ func (s *Service) load(ctx context.Context, key string, src store.CoverSource, s
 
 func readSource(src store.CoverSource) ([]byte, error) {
 	if src.ImagePath != "" {
-		data, err := os.ReadFile(filepath.Join(src.LibraryPath, filepath.FromSlash(src.ImagePath)))
+		data, err := os.ReadFile(ondisk.Path(src.LibraryPath, src.ImagePath))
 		if err == nil {
 			return data, nil
 		}
@@ -164,7 +165,7 @@ func readSource(src store.CoverSource) ([]byte, error) {
 			return nil, err
 		}
 	}
-	data, err := taglib.ReadImage(filepath.Join(src.LibraryPath, filepath.FromSlash(src.SongPath)))
+	data, err := taglib.ReadImage(ondisk.Path(src.LibraryPath, src.SongPath))
 	if err != nil {
 		return nil, err
 	}
@@ -174,8 +175,8 @@ func readSource(src store.CoverSource) ([]byte, error) {
 	return data, nil
 }
 
-// scale fits the picture into size x size. Smaller pictures, and size 0,
-// keep their bytes as they are.
+// scale fits the picture into size x size, upright. Smaller upright
+// pictures, and size 0, keep their bytes as they are.
 func scale(original []byte, size int) ([]byte, error) {
 	if size <= 0 {
 		return original, nil
@@ -184,18 +185,24 @@ func scale(original []byte, size int) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cover not readable: %w", err)
 	}
-	if cfg.Width <= size && cfg.Height <= size {
+	orientation := exifOrientation(original)
+	if orientation == 1 && cfg.Width <= size && cfg.Height <= size {
 		return original, nil
 	}
 	img, _, err := image.Decode(bytes.NewReader(original))
 	if err != nil {
 		return nil, fmt.Errorf("cover not readable: %w", err)
 	}
-	w, h := size, size
-	if cfg.Width > cfg.Height {
-		h = max(1, cfg.Height*size/cfg.Width)
-	} else {
-		w = max(1, cfg.Width*size/cfg.Height)
+	img = orient(img, orientation)
+	iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
+	w, h := min(size, iw), min(size, ih)
+	if iw > size || ih > size {
+		w, h = size, size
+		if iw > ih {
+			h = max(1, ih*size/iw)
+		} else {
+			w = max(1, iw*size/ih)
+		}
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Src, nil)

@@ -143,7 +143,27 @@ func (s *Server) routes() map[string]handler {
 		"getPlayQueueByIndex":       s.getPlayQueue,
 		"getInternetRadioStations":  s.getInternetRadioStations,
 		"scrobble":                  s.scrobble,
+		"getPlaylist":               s.getPlaylist,
+
+		// What Beacon writes and this library keeps from phase 3 on.
+		// Refused as a Subsonic error, not HTTP 404, so an app shows a
+		// plain message; never accepted, since nothing would be kept.
+		"star":                       notYet,
+		"unstar":                     notYet,
+		"setRating":                  notYet,
+		"createPlaylist":             notYet,
+		"updatePlaylist":             notYet,
+		"deletePlaylist":             notYet,
+		"savePlayQueue":              notYet,
+		"savePlayQueueByIndex":       notYet,
+		"createInternetRadioStation": notYet,
+		"updateInternetRadioStation": notYet,
+		"deleteInternetRadioStation": notYet,
 	}
+}
+
+func notYet(context.Context, *request) (*Response, error) {
+	return nil, fail(ErrGeneric, "Beacon's library does not keep this yet")
 }
 
 // Handler serves /rest/<method> and /rest/<method>.view, by GET and by
@@ -187,6 +207,11 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 	}
 	user, err := s.store.UserByName(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
+		// A password is hashed for a real account; an unknown name answering
+		// at once would give the account names away.
+		if password := r.Form.Get("p"); password != "" {
+			store.SpendPasswordCheck(password)
+		}
 		s.loginFailed(r, username)
 		return fail(ErrWrongLogin, "wrong username or password")
 	}
@@ -200,6 +225,7 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 		if hexed, isHex := strings.CutPrefix(password, "enc:"); isHex {
 			b, err := hex.DecodeString(hexed)
 			if err != nil {
+				s.loginFailed(r, username)
 				return fail(ErrWrongLogin, "wrong username or password")
 			}
 			password = string(b)

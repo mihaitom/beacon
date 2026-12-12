@@ -42,6 +42,7 @@ it reports `type: "beacon"`. It only ever reads the music.
 | `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids  |
 | `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                      |
 | `library/internal/artwork`   | Covers, scaled and cached on disk                                                         |
+| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed |
 
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like

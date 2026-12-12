@@ -204,6 +204,17 @@ describe('what an item can do', () => {
     expect(servers.capabilitiesOf(own('1')).libraryScan).toBe(true)
     expect(auth.capabilities.libraryScan).toBe(false)
   })
+
+  it("counts a linked server by what it says it is, Beacon's library keeping no favorites yet", () => {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    const servers = useLinkedServersStore()
+    adopt(server({ server_type: 'subsonic', software: 'beacon' }))
+    expect(servers.anyServerHas('favorites')).toBe(false)
+    adopt(server({ server_type: 'subsonic', software: 'navidrome' }))
+    expect(servers.anyServerHas('favorites')).toBe(true)
+  })
 })
 
 it('ignores a list that arrives after another account has signed in', async () => {

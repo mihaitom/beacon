@@ -39,6 +39,14 @@ func HashPassword(password string) (string, error) {
 	return fmt.Sprintf("scrypt$%d$%d$%d$%s$%s", scryptN, scryptR, scryptP, enc.EncodeToString(salt), enc.EncodeToString(key)), nil
 }
 
+// SpendPasswordCheck takes as long as checking a password against an
+// account, for a name that has none: the time a wrong login takes must not
+// tell whether the name exists.
+func SpendPasswordCheck(password string) {
+	var salt [16]byte
+	scrypt.Key([]byte(password), salt[:], scryptN, scryptR, scryptP, scryptLen)
+}
+
 // CheckPassword says whether a password matches the user's stored hash.
 func (u *User) CheckPassword(password string) bool {
 	parts := strings.Split(u.hash, "$")

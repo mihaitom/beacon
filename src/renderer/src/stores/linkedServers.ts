@@ -82,7 +82,8 @@ export const useLinkedServersStore = defineStore('linkedServers', {
       return (capability) =>
         useAuthStore().capabilities[capability] ||
         this.servers.some(
-          (server) => capabilitiesFor(server.server_type, server.is_admin)[capability],
+          (server) =>
+            capabilitiesFor(server.server_type, server.is_admin, server.software)[capability],
         )
     },
     /** The types whose columns and filters a list can show. */

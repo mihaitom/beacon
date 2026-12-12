@@ -162,6 +162,25 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('plex').playlistDetails).toBe(false)
   })
 
+  it("hides on Beacon's own library what it does not keep yet, and only there", () => {
+    const library = capabilitiesFor('subsonic', true, 'beacon')
+    for (const kept of [
+      'favorites',
+      'personalRating',
+      'internetRadio',
+      'songRadio',
+      'playHistoryStats',
+      'serverQueue',
+    ] as const) {
+      expect(library[kept]).toBe(false)
+      expect(capabilitiesFor('subsonic', true, 'navidrome')[kept]).toBe(true)
+    }
+    // What it does answer stays.
+    expect(library.libraryScan).toBe(true)
+    expect(library.castPermissions).toBe(true)
+    expect(library.fileLyrics).toBe(true)
+  })
+
   it('gives playlist administration only to a definite Navidrome admin', () => {
     expect(capabilitiesFor('subsonic', true, 'navidrome').playlistAdmin).toBe(true)
     expect(capabilitiesFor('subsonic', null, 'navidrome').playlistAdmin).toBe(false)

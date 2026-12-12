@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -34,10 +35,12 @@ type Store struct {
 // Open opens (and creates) the database and brings its schema up to date.
 //
 // No WAL: data directories may sit on a network share, where WAL's shared
-// memory does not work. Whether a scan's writes stall browsing without it
-// is measured in phase 1 (docs/plans/own-library.md, "Database").
+// memory does not work, and a scan's writes did not stall browsing without
+// it (measured in phase 1, docs/plans/own-library.md).
 func Open(ctx context.Context, path string) (*Store, error) {
-	dsn := "file:" + filepath.ToSlash(path) +
+	// A URI, so the path is escaped: SQLite decodes %xx in it, and a ? or #
+	// in a folder name would end the path early.
+	dsn := "file:" + (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath() +
 		"?_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

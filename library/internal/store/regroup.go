@@ -119,6 +119,10 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		}
 		byKey[k] = append(byKey[k], sg)
 	}
+	// In track order once, for everything below that picks one song.
+	for _, k := range keys {
+		inTrackOrder(byKey[k])
+	}
 	oldAlbumByKey := map[string]*albumRow{}
 	for _, a := range oldAlbums {
 		oldAlbumByKey[a.key] = a
@@ -183,7 +187,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	}
 	albumArtistKeys := map[string][]string{}
 	for _, k := range keys {
-		for _, c := range byKey[k][0].albumArtists {
+		for _, c := range albumArtistSong(byKey[k]).albumArtists {
 			ak := use(c)
 			if !contains(albumArtistKeys[k], ak) {
 				albumArtistKeys[k] = append(albumArtistKeys[k], ak)
@@ -325,7 +329,7 @@ func artistKey(c storedCredit) string {
 	return "name:" + tags.Fold(c.Name)
 }
 
-func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
+func inTrackOrder(songs []*groupSong) {
 	sort.SliceStable(songs, func(i, j int) bool {
 		if songs[i].disc != songs[j].disc {
 			return songs[i].disc < songs[j].disc
@@ -335,11 +339,28 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 		}
 		return songs[i].path < songs[j].path
 	})
+}
+
+// albumArtistSong is the song whose album artist the album shows, so the
+// name shown and the artists linked are the same credit. Songs in track
+// order.
+func albumArtistSong(songs []*groupSong) *groupSong {
+	shown := mostCommon(songs, func(sg *groupSong) string { return sg.albumArtist })
+	for _, sg := range songs {
+		if sg.albumArtist == shown {
+			return sg
+		}
+	}
+	return songs[0]
+}
+
+// aggregateAlbum takes an album's songs in track order.
+func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	first := songs[0]
 	a := &albumRow{
 		name:              mostCommon(songs, func(sg *groupSong) string { return sg.album }),
 		sortName:          first.sortAlbum,
-		albumArtist:       mostCommon(songs, func(sg *groupSong) string { return sg.albumArtist }),
+		albumArtist:       albumArtistSong(songs).albumArtist,
 		version:           mostCommon(songs, func(sg *groupSong) string { return sg.version }),
 		mbzAlbumID:        first.mbzAlbumID,
 		mbzReleaseGroupID: first.mbzReleaseGrp,

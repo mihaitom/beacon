@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
 )
@@ -65,8 +65,13 @@ func (s *Server) getArtists(ctx context.Context, r *request) (*Response, error) 
 	return resp, nil
 }
 
+// lastModified is 0 before the first scan, not the zero time's large
+// negative millisecond count.
 func (s *Server) lastModified() int64 {
 	st := s.scanner.Status()
+	if st.LastScan.IsZero() {
+		return 0
+	}
 	return st.LastScan.UnixMilli()
 }
 
@@ -246,6 +251,11 @@ func (s *Server) getPlaylists(context.Context, *request) (*Response, error) {
 	return resp, nil
 }
 
+// getPlaylist finds nothing: there are no playlists yet.
+func (s *Server) getPlaylist(context.Context, *request) (*Response, error) {
+	return nil, fail(ErrNotFound, "playlist not found")
+}
+
 func (s *Server) getPlayQueue(context.Context, *request) (*Response, error) {
 	return s.envelope(), nil
 }
@@ -296,7 +306,7 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(song.LibraryPath, filepath.FromSlash(song.Path)))
+	f, err := os.Open(ondisk.Path(song.LibraryPath, song.Path))
 	if err != nil {
 		return nil, fail(ErrNotFound, "the file is not there")
 	}
@@ -366,10 +376,9 @@ func (s *Server) songLyrics(ctx context.Context, id string, libs store.Libraries
 	if err != nil {
 		return nil, err
 	}
-	base := filepath.Join(libPath, filepath.FromSlash(rel))
-	base = strings.TrimSuffix(base, filepath.Ext(base))
+	base := strings.TrimSuffix(rel, path.Ext(rel))
 	for _, ext := range []string{".lrc", ".txt"} {
-		if data, err := os.ReadFile(base + ext); err == nil {
+		if data, err := os.ReadFile(ondisk.Path(libPath, base+ext)); err == nil {
 			if l, ok := tags.ParseLyrics(string(data)); ok {
 				return []tags.Lyrics{l}, nil
 			}

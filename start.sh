@@ -63,15 +63,22 @@ API_PID=$!
 # The library restarts on its own when it crashes, instead of taking the
 # container down: a file that crashes the scanner must not end every cast.
 # The pause grows with repeated crashes and starts over after a run that
-# lasted. It stops for good on a configuration error (exit code 78), which
-# a restart would only repeat.
+# lasted. On a configuration error (exit code 78), which a restart would
+# only repeat, the loop ends, and with it the container (below): a Beacon
+# whose login points at a library that is not there is broken, not healthy.
+LIBRARY_PID=""
 if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
     (
+        child=""
+        trap '[ -n "$child" ] && kill "$child" 2>/dev/null; wait "$child"; exit 0' TERM INT
         pause=1
         while true; do
             started=$(date +%s)
-            /usr/local/bin/beacon-library
+            /usr/local/bin/beacon-library &
+            child=$!
+            wait "$child"
             code=$?
+            child=""
             if [ "$code" -eq 0 ] || [ "$code" -eq 78 ]; then
                 exit "$code"
             fi
@@ -79,36 +86,56 @@ if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
                 pause=1
             fi
             echo "Library exited with code ${code}. Restarting in ${pause}s..." >&2
-            sleep "$pause"
+            # In the background, so a stop does not wait out the pause.
+            sleep "$pause" &
+            child=$!
+            wait "$child"
+            child=""
             pause=$((pause * 2))
             [ "$pause" -gt 300 ] && pause=300
         done
     ) &
+    LIBRARY_PID=$!
 fi
 
 # nginx (keep in background so we can monitor both processes)
 nginx -g "daemon off;" &
 NGINX_PID=$!
 
-# Whichever of the two processes exits first, stop the other and exit the
-# container with that process's exit code, so `restart: unless-stopped`
-# actually restarts on a crash of either one.
+# Stop every process and wait for it: the library may be writing its
+# database, connect its state.
+stop_all() {
+    for pid in "$API_PID" "$NGINX_PID" "$LIBRARY_PID"; do
+        [ -n "$pid" ] && kill "$pid" 2>/dev/null
+    done
+    for pid in "$API_PID" "$NGINX_PID" "$LIBRARY_PID"; do
+        [ -n "$pid" ] && wait "$pid" 2>/dev/null
+    done
+}
+
+# As PID 1, sh ignores the SIGTERM of `docker stop` unless it is trapped;
+# everything would then be killed hard after the grace period.
+trap 'stop_all; exit 0' TERM INT
+
+# Whichever process exits first, stop the others and exit the container
+# with that process's exit code, so `restart: unless-stopped` actually
+# restarts on a crash of any one. The library counts only once its restart
+# loop has given up.
 while true; do
-    if ! kill -0 "$API_PID" 2>/dev/null; then
-        wait "$API_PID"
-        EXIT_CODE=$?
-        echo "Backend process exited with code ${EXIT_CODE}. Stopping nginx..."
-        kill "$NGINX_PID" 2>/dev/null || true
-        wait "$NGINX_PID" 2>/dev/null || true
-        exit "$EXIT_CODE"
-    fi
-    if ! kill -0 "$NGINX_PID" 2>/dev/null; then
-        wait "$NGINX_PID"
-        EXIT_CODE=$?
-        echo "nginx exited with code ${EXIT_CODE}. Stopping backend..."
-        kill "$API_PID" 2>/dev/null || true
-        wait "$API_PID" 2>/dev/null || true
-        exit "$EXIT_CODE"
-    fi
+    for name in backend nginx library; do
+        case "$name" in
+            backend) pid=$API_PID ;;
+            nginx) pid=$NGINX_PID ;;
+            library) pid=$LIBRARY_PID ;;
+        esac
+        [ -z "$pid" ] && continue
+        if ! kill -0 "$pid" 2>/dev/null; then
+            wait "$pid"
+            EXIT_CODE=$?
+            echo "${name} exited with code ${EXIT_CODE}. Stopping the rest..."
+            stop_all
+            exit "$EXIT_CODE"
+        fi
+    done
     sleep 1
 done

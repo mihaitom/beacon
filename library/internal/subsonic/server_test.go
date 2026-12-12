@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/scanner"
@@ -236,6 +237,12 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 		"getLyricsBySongId": {"id", song}, "getUser": {"username", owner}, "getUsers": nil,
 		"getScanStatus": nil, "startScan": nil, "getPlaylists": nil, "getPlayQueue": nil,
 		"getPlayQueueByIndex": nil, "getInternetRadioStations": nil, "scrobble": {"id", song},
+		"getPlaylist": {"id", "x"}, "star": {"id", song}, "unstar": {"id", song},
+		"setRating": {"id", song, "rating", "5"}, "createPlaylist": {"name", "x", "songId", song},
+		"updatePlaylist": {"playlistId", "x"}, "deletePlaylist": {"id", "x"},
+		"savePlayQueue": {"id", song}, "savePlayQueueByIndex": {"id", song},
+		"createInternetRadioStation": {"name", "x", "streamUrl", "http://x"},
+		"updateInternetRadioStation": {"id", "x"}, "deleteInternetRadioStation": {"id", "x"},
 	}
 	var routes []string
 	for name := range e.api.routes() {
@@ -439,5 +446,116 @@ func TestAnAlbumWithAVersionIsNamedWithIt(t *testing.T) {
 	}
 	if got := withVersion("Duran Duran (Debut Album)", "debut album"); got != "Duran Duran (Debut Album)" {
 		t.Fatalf("named twice: %q", got)
+	}
+}
+
+func TestWhatIsNotKeptYetIsRefusedAsASubsonicError(t *testing.T) {
+	e := newEnv(t)
+	resp := e.raw("star", auth(owner, ownerPw, "id", e.ids["Opening"]))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("HTTP %d", resp.StatusCode)
+	}
+	r := e.call("star", auth(owner, ownerPw, "id", e.ids["Opening"]))
+	if r["status"] != "failed" || r["error"].(map[string]any)["code"] != float64(ErrGeneric) {
+		t.Fatalf("%v", r)
+	}
+	if resp := e.raw("noSuchMethod", auth(owner, ownerPw)); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("an unknown method answered HTTP %d", resp.StatusCode)
+	}
+}
+
+// Measured, since the point is time: a wrong password for an account that
+// exists and one for a name that does not take about as long.
+func TestAnUnknownNameTakesAsLongAsAWrongPassword(t *testing.T) {
+	e := newEnv(t)
+	slowest := func(user string) time.Duration {
+		var most time.Duration
+		for i := range 3 {
+			start := time.Now()
+			r := e.call("ping", auth(user, "wrong-"+itoa(i)))
+			if r["status"] != "failed" {
+				t.Fatalf("%s got in", user)
+			}
+			most = max(most, time.Since(start))
+		}
+		return most
+	}
+	known, unknown := slowest(owner), slowest("nobody")
+	if unknown < known/3 {
+		t.Fatalf("unknown name %v, wrong password %v", unknown, known)
+	}
+}
+
+func TestNothingScannedYetIsLastModifiedZero(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	api := New(st, scanner.New(st, 1, log), artwork.New(st, t.TempDir()), secrets{}, "test", log)
+	if got := api.lastModified(); got != 0 {
+		t.Fatalf("lastModified %d", got)
+	}
+}
+
+// Stored composed, on disk decomposed: what a share written from a Mac
+// looks like. The song, its .lrc and its album's cover file are all found.
+func TestFilesAreFoundWhateverTheirUnicodeIsOnDisk(t *testing.T) {
+	e := newEnv(t)
+	if err := os.Rename(filepath.Join(e.root, "Alpha"), filepath.Join(e.root, "Álpha")); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE song SET path = 'Álpha' || substr(path, 6) WHERE path LIKE 'Alpha/%'`,
+		`UPDATE album SET cover_path = 'Álpha' || substr(cover_path, 6) WHERE cover_path LIKE 'Alpha/%'`,
+	} {
+		if _, err := e.store.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := e.raw("stream", auth(owner, ownerPw, "id", e.ids["Opening"]))
+	resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "audio/") {
+		t.Fatalf("stream: %s", ct)
+	}
+	lyrics := e.ok("getLyricsBySongId", "id", e.ids["Opening"])["lyricsList"].(map[string]any)
+	if list, _ := lyrics["structuredLyrics"].([]any); len(list) == 0 || !list[0].(map[string]any)["synced"].(bool) {
+		t.Fatalf("the .lrc was not found: %v", lyrics)
+	}
+	resp = e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["First"], "size", "50"))
+	resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/") {
+		t.Fatalf("cover: %s", ct)
+	}
+}
+
+func TestInfoCallsCarryTheMusicBrainzIDs(t *testing.T) {
+	e := newEnv(t)
+	var artist string
+	e.store.DB().QueryRow(`SELECT id FROM artist WHERE name = 'Alpha'`).Scan(&artist)
+	e.store.DB().Exec(`UPDATE artist SET mbz_artist_id = 'artist-mbid' WHERE id = ?`, artist)
+	e.store.DB().Exec(`UPDATE album SET mbz_album_id = 'album-mbid' WHERE id = ?`, e.albums["First"])
+	if got := e.ok("getArtistInfo2", "id", artist)["artistInfo2"].(map[string]any)["musicBrainzId"]; got != "artist-mbid" {
+		t.Fatalf("artist info %v", got)
+	}
+	if got := e.ok("getAlbumInfo2", "id", e.albums["First"])["albumInfo"].(map[string]any)["musicBrainzId"]; got != "album-mbid" {
+		t.Fatalf("album info %v", got)
+	}
+}
+
+func TestAnyoneMayAskAboutTheirOwnAccount(t *testing.T) {
+	e := newEnv(t)
+	r := e.call("getUser", auth(stranger, strangPw, "username", strings.ToUpper(stranger)))
+	u, _ := r["user"].(map[string]any)
+	if u == nil || u["username"] != stranger || u["adminRole"] != false {
+		t.Fatalf("%v", r)
+	}
+	if folders, _ := u["folder"].([]any); len(folders) != 0 {
+		t.Fatalf("an account without libraries is shown %v", folders)
+	}
+	if u := e.ok("getUser", "username", owner)["user"].(map[string]any); u["adminRole"] != true || len(u["folder"].([]any)) != 1 {
+		t.Fatalf("owner %v", u)
 	}
 }

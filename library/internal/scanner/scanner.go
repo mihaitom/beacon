@@ -280,7 +280,7 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 		return err
 	}
 	s.log.Info("scan done", "library", lib.Name, "files", len(files), "read", read,
-		"missing", len(missing), "unreadable_folders", len(unreadable), "took", time.Since(started).Round(time.Millisecond))
+		"missing", len(missing), "unreadable", len(unreadable), "took", time.Since(started).Round(time.Millisecond))
 	return nil
 }
 
@@ -331,6 +331,11 @@ func walk(ctx context.Context, root string, log *slog.Logger) ([]found, map[stri
 		}
 		fi, err := d.Info()
 		if err != nil {
+			// Not known to be gone: kept as it is, like an unreadable folder.
+			if AudioSuffixes[suffix] {
+				log.Warn("file not readable, its song is kept as it is", "path", rel, "err", err)
+				unreadable = append(unreadable, rel)
+			}
 			return nil
 		}
 		if AudioSuffixes[suffix] {

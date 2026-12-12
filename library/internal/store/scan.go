@@ -197,25 +197,6 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 	return ids, tx.Commit()
 }
 
-// MovePaths records files found again under a new path, unchanged inside.
-func (s *Store) MovePaths(ctx context.Context, moves map[string]string) error {
-	if len(moves) == 0 {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for id, path := range moves {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE song SET path = ?, missing = 0, missing_since = 0 WHERE id = ?`, path, id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 // MarkMissing flags songs whose file is gone. They are never deleted by a
 // scan: an unmounted drive looks exactly like an emptied library.
 func (s *Store) MarkMissing(ctx context.Context, ids []string, at time.Time) error {

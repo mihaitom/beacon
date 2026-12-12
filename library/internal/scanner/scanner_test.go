@@ -389,3 +389,40 @@ func TestAnArtistIsNamedAsMostOfItsCreditsSpellIt(t *testing.T) {
 		t.Fatalf("artists %q", got)
 	}
 }
+
+func TestTheAlbumArtistShownIsTheOneLinked(t *testing.T) {
+	f := newFixture(t)
+	// One release, its first track credited differently from the rest.
+	for i, albumArtist := range []string{"Stray", "Main", "Main"} {
+		s := testmusic.Song("s"+strconv.Itoa(i), albumArtist, "One", i+1)
+		s["ALBUMARTIST"] = []string{albumArtist}
+		s["MUSICBRAINZ_ALBUMID"] = []string{"1c2d0a4e-0000-4000-8000-000000000001"}
+		f.write("A/0"+strconv.Itoa(i)+".mp3", s)
+	}
+	f.mustRun()
+	shown := f.str(`SELECT album_artist FROM album`)
+	linked := f.str(`SELECT group_concat(ar.name) FROM album_artist aa JOIN artist ar ON ar.id = aa.artist_id`)
+	if shown != "Main" || linked != "Main" {
+		t.Fatalf("shown %q, linked %q", shown, linked)
+	}
+}
+
+// A share that hands names out decomposed (macOS writes "o" + combining
+// diaeresis), and later composed, still has the same songs.
+func TestAPathIsTheSameSongHoweverItsUnicodeIsComposed(t *testing.T) {
+	f := newFixture(t)
+	decomposed := "Björk"
+	f.write(decomposed+"/01.mp3", testmusic.Song("Joga", "Björk", "Homogenic", 1))
+	f.mustRun()
+	id := f.idOf("Björk/01.mp3")
+	if id == "" {
+		t.Fatal("not stored under the composed path")
+	}
+	if err := os.Rename(filepath.Join(f.root, decomposed), filepath.Join(f.root, "Björk")); err != nil {
+		t.Fatal(err)
+	}
+	f.mustRun()
+	if f.idOf("Björk/01.mp3") != id || f.int(`SELECT count(*) FROM song WHERE missing = 1`) != 0 {
+		t.Fatal("recomposing the name made it another song")
+	}
+}

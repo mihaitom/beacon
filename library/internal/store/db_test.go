@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -45,5 +46,21 @@ func TestAnEmptyLibrarySetSeesNothing(t *testing.T) {
 	}
 	if got := (Libraries{1}).Narrow([]int64{3}); len(got) != 0 {
 		t.Fatalf("asking for a library one may not see: %v", got)
+	}
+}
+
+func TestADataFolderMayBeNamedAnything(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a b?c#d%20e&f")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "library.db")
+	s, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("not where it was asked to be: %v", err)
 	}
 }
