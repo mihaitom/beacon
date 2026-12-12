@@ -21,7 +21,7 @@ type flacBlock struct {
 // flacHead plans a FLAC file's new metadata blocks. The new Vorbis
 // comment takes room from a padding block when there is one, so the
 // metadata keeps its length and the audio frames stay where they are.
-func flacHead(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
+func flacHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error) {
 	start, err := flacStart(r)
 	if err != nil {
 		return plan{}, err
@@ -73,7 +73,7 @@ func flacHead(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
 		return plan{}, err
 	}
 	if !changed {
-		return plan{oldLen: oldLen, head: nil, kept: kept}, nil
+		return headPlan(oldLen, nil, kept), nil
 	}
 	if len(newComment) > 0xFFFFFF {
 		return plan{}, fmt.Errorf("%w: the comment would be too large", ErrUnsupported)
@@ -93,7 +93,7 @@ func flacHead(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
 	if best == nil {
 		best = serializeFlac(prefix, grownFlac(blocks, ci, newComment))
 	}
-	return plan{oldLen: oldLen, head: best, kept: kept}, nil
+	return headPlan(oldLen, best, kept), nil
 }
 
 // flacStart skips an ID3v2 tag some taggers put in front of a FLAC file.
@@ -200,8 +200,9 @@ func serializeFlac(prefix []byte, blocks []flacBlock) []byte {
 func applyVorbis(comment []byte, fields []Field, overwrite bool) (out []byte, kept []string, changed bool, err error) {
 	vendor := []byte("Beacon")
 	var entries []string
+	var rest []byte
 	if comment != nil {
-		vendor, entries, err = parseVorbis(comment)
+		vendor, entries, rest, err = parseVorbis(comment)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -249,10 +250,12 @@ func applyVorbis(comment []byte, fields []Field, overwrite bool) (out []byte, ke
 		out = binary.LittleEndian.AppendUint32(out, uint32(len(e)))
 		out = append(out, e...)
 	}
-	return out, kept, true, nil
+	return append(out, rest...), kept, true, nil
 }
 
-func parseVorbis(b []byte) (vendor []byte, entries []string, err error) {
+// parseVorbis reads a Vorbis comment; rest is what follows its entries
+// (Ogg Vorbis' framing bit, Opus' padding), kept as it is.
+func parseVorbis(b []byte) (vendor []byte, entries []string, rest []byte, err error) {
 	bad := fmt.Errorf("%w: a broken Vorbis comment", ErrUnsupported)
 	read := func() ([]byte, bool) {
 		if len(b) < 4 {
@@ -268,18 +271,18 @@ func parseVorbis(b []byte) (vendor []byte, entries []string, err error) {
 	}
 	vendor, ok := read()
 	if !ok || len(b) < 4 {
-		return nil, nil, bad
+		return nil, nil, nil, bad
 	}
 	count := int(binary.LittleEndian.Uint32(b))
 	b = b[4:]
 	for range count {
 		e, ok := read()
 		if !ok {
-			return nil, nil, bad
+			return nil, nil, nil, bad
 		}
 		entries = append(entries, string(e))
 	}
-	return vendor, entries, nil
+	return vendor, entries, b, nil
 }
 
 func clone(b []flacBlock) []flacBlock { return append([]flacBlock(nil), b...) }

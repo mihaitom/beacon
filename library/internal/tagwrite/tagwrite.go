@@ -3,11 +3,12 @@
 // of it as the value needs (docs/plans/own-library.md, "Writing files
 // safely").
 //
-// Each format plans a new head of the file (an MP3's ID3v2 tag, a FLAC
-// file's metadata blocks). When it has the old head's length, only the
+// Each format plans the stretches of the file that change: an MP3's ID3v2
+// tag, a FLAC file's metadata blocks, an APE tag at the end and the
+// sizes that point to it. When every stretch keeps its length, only the
 // bytes that differ are written into the file in place, after a journal
-// has kept the old ones. Otherwise the new head and the untouched rest of
-// the file go into a copy, which replaces the original by rename.
+// has kept the old ones. Otherwise the new stretches and the untouched
+// rest of the file go into a copy, which replaces the original by rename.
 package tagwrite
 
 import (
@@ -114,16 +115,67 @@ type Journal interface {
 }
 
 type plan struct {
-	oldLen int
-	head   []byte // nil when nothing changes
-	kept   []string
+	edits []edit // in file order, apart; none when nothing changes
+	kept  []string
 }
 
-type planner func(r io.ReaderAt, fields []Field, overwrite bool) (plan, error)
+// edit replaces oldLen bytes at off with data.
+type edit struct {
+	off    int64
+	oldLen int
+	data   []byte
+}
+
+// headPlan is a plan that replaces the first oldLen bytes, or nothing
+// when head is nil.
+func headPlan(oldLen int, head []byte, kept []string) plan {
+	p := plan{kept: kept}
+	if head != nil {
+		p.edits = []edit{{off: 0, oldLen: oldLen, data: head}}
+	}
+	return p
+}
+
+func (p plan) check(size int64) error {
+	var end int64
+	for _, e := range p.edits {
+		if e.off < end || e.oldLen < 0 || e.off+int64(e.oldLen) > size {
+			return fmt.Errorf("a planned write outside the file or overlapping another (%d+%d)", e.off, e.oldLen)
+		}
+		end = e.off + int64(e.oldLen)
+	}
+	return nil
+}
+
+func (p plan) sameLength() bool {
+	for _, e := range p.edits {
+		if len(e.data) != e.oldLen {
+			return false
+		}
+	}
+	return true
+}
+
+type planner func(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 
 var planners = map[string]planner{
 	".mp3":  id3Head,
 	".flac": flacHead,
+	".ogg":  oggHead,
+	".oga":  oggHead,
+	".opus": oggHead,
+	".m4a":  mp4Head,
+	".m4b":  mp4Head,
+	".mp4":  mp4Head,
+	".alac": mp4Head,
+	".wv":   apeTail,
+	".ape":  apeTail,
+	".mpc":  apeTail,
+	".wav":  riffHead,
+	".aif":  riffHead,
+	".aiff": riffHead,
+	".dsf":  dsfTail,
+	".wma":  asfHead,
 }
 
 // Suffixes are the formats written, as the scanner stores a song's
@@ -172,24 +224,32 @@ func Write(ctx context.Context, j Journal, path string, expect Expect, fields []
 	}
 	defer f.Close()
 
-	p, err := plan(f, fields, opts.Overwrite)
+	p, err := plan(io.NewSectionReader(f, 0, fi.Size()), fields, opts.Overwrite)
 	if err != nil {
 		return Result{}, err
 	}
+	if err := p.check(fi.Size()); err != nil {
+		return Result{}, err
+	}
 	res := Result{Kept: p.kept}
-	if p.head == nil {
+	if len(p.edits) == 0 {
 		res.ModTime, res.Size = fi.ModTime(), fi.Size()
 		return res, nil
 	}
 	var runs []Run
-	if len(p.head) == p.oldLen {
-		old := make([]byte, p.oldLen)
-		if _, err := f.ReadAt(old, 0); err != nil {
-			return Result{}, err
+	if p.sameLength() {
+		for _, e := range p.edits {
+			old := make([]byte, e.oldLen)
+			if _, err := f.ReadAt(old, e.off); err != nil {
+				return Result{}, err
+			}
+			for _, r := range diffRuns(old, e.data) {
+				r.Offset += e.off
+				runs = append(runs, r)
+			}
 		}
-		runs = diffRuns(old, p.head)
 	}
-	if len(p.head) == p.oldLen && changed(runs) <= maxInPlace {
+	if p.sameLength() && changed(runs) <= maxInPlace {
 		err = writeInPlace(ctx, j, f, path, expect, runs)
 		res.InPlace = true
 	} else {
@@ -270,10 +330,17 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 		}
 	}()
 
-	if _, err = tmp.Write(p.head); err != nil {
-		return err
+	var pos int64
+	for _, e := range p.edits {
+		if _, err = io.Copy(tmp, io.NewSectionReader(f, pos, e.off-pos)); err != nil {
+			return err
+		}
+		if _, err = tmp.Write(e.data); err != nil {
+			return err
+		}
+		pos = e.off + int64(e.oldLen)
 	}
-	if _, err = io.Copy(tmp, io.NewSectionReader(f, int64(p.oldLen), fi.Size()-int64(p.oldLen))); err != nil {
+	if _, err = io.Copy(tmp, io.NewSectionReader(f, pos, fi.Size()-pos)); err != nil {
 		return err
 	}
 	if err = keepAttributes(tmp, path, fi); err != nil {

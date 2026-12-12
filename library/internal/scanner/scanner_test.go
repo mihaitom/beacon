@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -466,5 +467,29 @@ func TestAFirstScanThatFoundNothingDoesNotCount(t *testing.T) {
 	f.mustRun()
 	if got := f.int(`SELECT created_at FROM album WHERE name = 'Old'`); got != int(old.Unix()) {
 		t.Errorf("added at %d, want its file's time %d", got, old.Unix())
+	}
+}
+
+// TagLib reads no ReplayGain in WMA; the scanner reads it itself, as the
+// measuring writes it and foobar2000 does.
+func TestAWMAFilesReplayGainIsRead(t *testing.T) {
+	testmusic.Require(t)
+	root := t.TempDir()
+	out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "wmav2",
+		"-metadata", "title=Tone", "-metadata", "replaygain_track_gain=-6.52 dB", "-metadata", "REPLAYGAIN_ALBUM_PEAK=0.5",
+		filepath.Join(root, "a.wma")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+	song, err := ReadFile(root, "a.wma")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg := song.Track.ReplayGain
+	if rg.TrackGain == nil || *rg.TrackGain != -6.52 || rg.AlbumPeak == nil || *rg.AlbumPeak != 0.5 {
+		t.Errorf("%+v", rg)
+	}
+	if song.Track.Title != "Tone" {
+		t.Errorf("title %q", song.Track.Title)
 	}
 }

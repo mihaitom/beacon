@@ -11,10 +11,12 @@ import (
 
 // id3Head plans an MP3's new ID3v2 tag. Only the tag at the start is
 // looked at; an ID3v1 or APE tag at the end is left as it is.
-func id3Head(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
+func id3Head(r *io.SectionReader, fields []Field, overwrite bool) (plan, error) {
 	hdr := make([]byte, 10)
-	if _, err := r.ReadAt(hdr, 0); err != nil {
-		return plan{}, err
+	if r.Size() >= 10 {
+		if _, err := r.ReadAt(hdr, 0); err != nil {
+			return plan{}, err
+		}
 	}
 	if string(hdr[:3]) != "ID3" {
 		// No tag yet: a new one in front of the audio.
@@ -23,7 +25,7 @@ func id3Head(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
 		if err != nil {
 			return plan{}, err
 		}
-		return plan{oldLen: 0, head: tag, kept: kept}, nil
+		return headPlan(0, tag, kept), nil
 	}
 	major, flags := hdr[3], hdr[5]
 	if major != 3 && major != 4 {
@@ -63,7 +65,7 @@ func id3Head(r io.ReaderAt, fields []Field, overwrite bool) (plan, error) {
 	if len(kept) == len(fields) {
 		tag = nil
 	}
-	return plan{oldLen: 10 + size, head: tag, kept: kept}, nil
+	return headPlan(10+size, tag, kept), nil
 }
 
 // extHeaderLen is the length of a v2.4 extended header, which is copied
@@ -199,6 +201,9 @@ func applyID3(frames []id3Frame, fields []Field, overwrite bool, major byte) []i
 		style := textStyle{}
 		if first >= 0 {
 			style = out[first].style
+		} else if strings.HasPrefix(f.Key, frameKey) && major == 4 {
+			// Carried over from elsewhere, so not only ASCII.
+			style = textStyle{enc: 3}
 		}
 		built := id3Frame{id: id, raw: textFrame(id, desc, f.Value, major, style), key: f.Key}
 		next := make([]id3Frame, 0, len(out)+1)
@@ -223,7 +228,14 @@ func applyID3(frames []id3Frame, fields []Field, overwrite bool, major byte) []i
 
 const keptMarker = "\x00kept:"
 
+// frameKey before a frame id makes a field that frame (a WAV's INFO
+// fields, carried over).
+const frameKey = "\x00frame:"
+
 func id3Target(key string) (id, desc string) {
+	if frame, ok := strings.CutPrefix(key, frameKey); ok {
+		return frame, ""
+	}
 	if key == BPM {
 		return "TBPM", ""
 	}
@@ -255,12 +267,16 @@ func styleOf(content []byte, major byte) textStyle {
 	return st
 }
 
-// textFrame builds a text frame. Every value written here is ASCII, so
-// each encoding holds it.
+// textFrame builds a text frame (or a comment). A measured value is
+// ASCII, which each encoding holds; one carried over gets UTF-8.
 func textFrame(id, desc, value string, major byte, st textStyle) []byte {
 	content := []byte{st.enc}
-	if id == "TXXX" {
+	switch id {
+	case "TXXX":
 		content = append(content, encodeString(st.enc, desc, true)...)
+	case "COMM":
+		content = append(content, "eng"...)
+		content = append(content, encodeString(st.enc, "", true)...)
 	}
 	content = append(content, encodeString(st.enc, value, st.terminated)...)
 	h := make([]byte, 10)

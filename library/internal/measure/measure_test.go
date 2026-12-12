@@ -298,12 +298,13 @@ func TestAHardlinkedSongIsMeasuredForItsAlbumOnly(t *testing.T) {
 func TestASongNotWrittenCountsForItsAlbum(t *testing.T) {
 	f := newFixture(t, Config{})
 	a := f.tone("A/1.mp3", "A", 1, 30)
-	f.tone("A/2.ogg", "A", 2, 0)
+	// FLAC in Ogg: read, but not written.
+	f.tone("A/2.oga", "A", 2, 0, "-c:a", "flac")
 	f.scanNow()
 	f.measure(Request{Loudness: true})
 	tg, ag, _, _ := f.row("A/1.mp3")
 	if !tg.Valid || !ag.Valid || ag.Float64 > tg.Float64-10 {
-		t.Errorf("track gain %v, album gain %v: the loud ogg did not count", tg, ag)
+		t.Errorf("track gain %v, album gain %v: the loud oga did not count", tg, ag)
 	}
 	if len(f.tags(a)["REPLAYGAIN_ALBUM_GAIN"]) != 1 {
 		t.Error("no album gain in the file")

@@ -108,34 +108,18 @@ func wantTags(t *testing.T, path string, fields []Field) {
 	}
 }
 
-// headLen is how much of the file is tags: the rest is the audio, which a
-// write must leave byte for byte.
-func headLen(t *testing.T, path string) int {
+// audioOf is the file's audio as its demuxer hands it on, packet by
+// packet, without decoding: a write must leave every byte of it.
+func audioOf(t *testing.T, path string) string {
 	t.Helper()
-	f, err := os.Open(path)
+	var stderr bytes.Buffer
+	cmd := exec.Command("ffmpeg", "-loglevel", "error", "-i", path, "-map", "0:a", "-c", "copy", "-f", "md5", "-")
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ffmpeg: %v: %s", err, stderr.Bytes())
 	}
-	defer f.Close()
-	var p plan
-	if filepath.Ext(path) == ".flac" {
-		p, err = flacHead(f, nil, false)
-	} else {
-		p, err = id3Head(f, nil, false)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p.oldLen
-}
-
-func audioOf(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b[headLen(t, path):]
+	return string(out)
 }
 
 func TestValuesLandAndTheAudioStays(t *testing.T) {
@@ -155,7 +139,7 @@ func TestValuesLandAndTheAudioStays(t *testing.T) {
 			if got := readTags(t, p)["TITLE"]; name != "no tag" && (len(got) != 1 || got[0] != "Tone") {
 				t.Errorf("the title went: %q", got)
 			}
-			if !bytes.Equal(audioOf(t, p), audio) {
+			if audioOf(t, p) != audio {
 				t.Error("the audio changed")
 			}
 			after, _ := os.ReadFile(p)
@@ -443,13 +427,15 @@ func TestJournalRunsSurviveEncoding(t *testing.T) {
 }
 
 func TestUnsupportedFormatsAreNotWritten(t *testing.T) {
-	for _, name := range []string{"a.m4a", "a.opus", "a.wav"} {
+	for _, name := range []string{"a.aac", "a.shn", "a.dff", "a.txt"} {
 		if Supported(name) {
 			t.Errorf("%s: supported", name)
 		}
 	}
-	if !Supported("A.MP3") || !Supported("a.flac") {
-		t.Error("mp3 and flac not supported")
+	for _, name := range []string{"A.MP3", "a.flac", "a.ogg", "a.opus", "a.m4a", "a.wv", "a.wav", "a.aiff", "a.dsf", "a.wma"} {
+		if !Supported(name) {
+			t.Errorf("%s: not supported", name)
+		}
 	}
 }
 
@@ -562,4 +548,21 @@ func TestABigShiftIsWrittenByCopy(t *testing.T) {
 		t.Error("written in place")
 	}
 	wantTags(t, p, []Field{{BPM, "128"}})
+}
+
+// A planner's edits that overlap or leave the file are refused, not
+// written.
+func TestEditsOutsideTheFileOrOverlappingAreRefused(t *testing.T) {
+	for _, edits := range [][]edit{
+		{{off: 0, oldLen: 10}, {off: 5, oldLen: 1}},
+		{{off: 95, oldLen: 10}},
+		{{off: 10, oldLen: 1}, {off: 0, oldLen: 1}},
+	} {
+		if err := (plan{edits: edits}).check(100); err == nil {
+			t.Errorf("%v: accepted", edits)
+		}
+	}
+	if err := (plan{edits: []edit{{off: 0, oldLen: 10}, {off: 10, oldLen: 90}}}).check(100); err != nil {
+		t.Error(err)
+	}
 }

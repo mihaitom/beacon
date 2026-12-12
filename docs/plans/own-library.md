@@ -736,13 +736,15 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   0.02 of a third of a beat, a triplet grid. Coverage rejected none of the
   real songs; it is there for the sparse cases of the suite.
 
-- **Writing into the files** (`library/internal/tagwrite`), not yet wired
-  to the measuring. TagLib's own write, as go-taglib calls it, was tried
+- **Writing into the files** (`library/internal/tagwrite`). TagLib's own write, as go-taglib calls it, was tried
   first and dropped: it makes every ID3v2.3 tag a v2.4 one, adds an ID3v1
   tag to every MP3, and lays the whole tag out anew, cover included (on
   real files, 18 MB rewritten for five values). So the two formats that
   are 98% of a real library get writers of their own that touch only the
-  frames and comments written:
+  frames and comments written, and so does every other format the
+  scanner reads but raw AAC (no tags TagLib reads). Shorten and DSDIFF
+  (`.shn`, `.dff`) are not read at all; they come when somebody has
+  them (decided 2026-12-12).
   - **MP3, ID3v2.3 and 2.4:** a value is replaced in its frame, in that
     frame's encoding and with its terminator, so a value of the same
     length keeps the frame's length and nothing after it moves. A new one
@@ -755,8 +757,38 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     When a cover sits between the two, the old comment becomes padding
     and the new one goes where the padding was, instead of the cover
     moving.
-  - **In place or by copy:** when the new head has the old one's length,
-    only the stretches that differ are written, after the journal (in
+  - **Ogg Vorbis and Opus** (`.ogg`, `.oga`, `.opus`): the comment
+    header's pages are laid out again, as many as before when the packet
+    fits, so the audio pages keep their numbers; otherwise every later
+    page of the stream is numbered again, its checksum with it. Opus gets
+    R128 gains (1/256 dB against -23 LUFS) and no peaks, as RFC 7845
+    asks, unless the file already has ReplayGain's keys; its padding, when
+    it has some, gives way. FLAC in Ogg, Speex and files of several
+    streams are left alone.
+  - **MP4** (`.m4a`, `.m4b`, `.mp4`, `.alac`): freeform items
+    (`----:com.apple.iTunes:replaygain_track_gain`) and `tmpo`, in
+    moov/udta/meta/ilst. A movie box that changes length takes the room
+    from a free box in meta or right after it; failing that, with the
+    audio after it, every chunk offset moves along. Fragmented files are
+    left alone.
+  - **WavPack, Monkey's Audio, Musepack:** the APEv2 tag at the end,
+    before an ID3v1 tag. It has no room to spare, so a value of a new
+    length goes by copy. APEv1 is left alone.
+  - **WAV and AIFF:** the ID3 chunk, where TagLib reads these formats'
+    tags, and the form's size. TagLib reads a WAV's ID3 tag instead of
+    its INFO list, not besides, so a new tag takes the list's fields
+    along; a field it cannot carry, or a file whose chunks do not add up
+    (three of three real WAVs, each with a DivX trailer), is left alone.
+  - **DSF:** the ID3v2 tag at the end, and the header's file size and
+    pointer to it.
+  - **WMA:** the extended content description, the header's padding
+    object giving way. TagLib reads the tempo there but no ReplayGain at
+    all, so the gains go in foobar2000's spelling (`replaygain_track_gain`),
+    which the players that read them in WMA read, and the scanner reads
+    them itself. A value kept in the header extension's metadata objects
+    leaves the file alone.
+  - **In place or by copy:** when every changed stretch keeps its length,
+    only the bytes that differ are written, after the journal (in
     `library.db`) has them old and new. A restart after a crash puts back
     the old bytes of a write cut short, all of its stretches or none,
     keeps one that got through, and leaves alone one someone else has
@@ -769,8 +801,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     bytes changed where the new values were as long as the old; the one
     whose shorter value would have moved an 18 MB cover went by copy. The
     decoded audio identical (MD5), the values read back by TagLib and
-    mutagen, ID3v2.4 and the covers kept.
-  - **Open:** Opus, Ogg Vorbis and M4A (0.07% of the real library).
+    mutagen, ID3v2.4 and the covers kept. The other formats on copies of
+    the real library's few (3 Opus, 3 M4A, 3 WMA): all written, the audio
+    packets identical, every other tag TagLib read still there, every
+    second write in place; the WMAs and one M4A changed up to 230 KB in
+    place, a cover sitting between the values and the room taken.
 
 - **The measuring job** (`library/internal/measure`). Started by hand
   only, for everything not yet measured, a selection of albums, or with

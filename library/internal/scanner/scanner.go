@@ -21,6 +21,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // AudioSuffixes are the files the scanner reads, lowercase without the dot.
@@ -430,10 +431,29 @@ func (s *Scanner) readAll(ctx context.Context, files []found) <-chan *readFile {
 	return results
 }
 
+// addASFReplayGain adds a WMA file's ReplayGain values, which TagLib
+// does not read.
+func addASFReplayGain(path string, raw map[string][]string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	for k, v := range tagwrite.ReadASFReplayGain(file) {
+		raw[k] = v
+	}
+	return nil
+}
+
 func readOne(f found) (*readFile, error) {
 	raw, err := taglib.ReadTags(f.abs)
 	if err != nil {
 		return nil, err
+	}
+	if suffixOf(f.rel) == "wma" {
+		if err := addASFReplayGain(f.abs, raw); err != nil {
+			return nil, err
+		}
 	}
 	props, err := taglib.ReadProperties(f.abs)
 	if err != nil {
