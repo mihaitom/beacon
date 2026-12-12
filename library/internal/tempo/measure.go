@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // Stretch is how much of a song is analysed: the middle of it, where the
@@ -54,6 +56,10 @@ func MeasureFile(ctx context.Context, ffmpeg, path string, duration float64) (r 
 	if err := cmd.Start(); err != nil {
 		return Result{}, false, err
 	}
+	// Measuring runs in the background: the decode yields the CPU, and
+	// with it the disk (Linux takes I/O priority from niceness), to
+	// browsing and casts.
+	unix.Setpriority(unix.PRIO_PROCESS, cmd.Process.Pid, 10)
 	samples, readErr := readFloats(out)
 	if readErr != nil {
 		cmd.Process.Kill()

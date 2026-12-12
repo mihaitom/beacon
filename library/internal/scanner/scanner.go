@@ -18,6 +18,7 @@ import (
 
 	"go.senan.xyz/taglib"
 
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
 )
@@ -453,4 +454,19 @@ func readOne(f found) (*readFile, error) {
 			HasPicture: len(props.Images) > 0,
 		},
 	}}, nil
+}
+
+// ReadFile reads one song's file as a scan does, for a caller that has
+// just changed it and stores it again itself.
+func ReadFile(root, rel string) (store.SongWrite, error) {
+	abs := ondisk.Path(root, rel)
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return store.SongWrite{}, err
+	}
+	r, err := readOne(found{rel: rel, abs: abs, mtime: fi.ModTime().Unix(), size: fi.Size()})
+	if err != nil {
+		return store.SongWrite{}, err
+	}
+	return r.write, nil
 }

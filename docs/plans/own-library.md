@@ -379,14 +379,14 @@ twice.
   changes in the UI.
 - **Album gain over the library's albums**, not by folder: the library knows
   which songs make an album, also one spread across folders.
-- **Started by the admin**, on the tools page, for everything not yet
-  measured or for a selection. Measuring new songs after each scan is a
-  setting, off by default, since it changes files. It runs in the
-  background at low priority, so browsing and casts on the same machine stay
-  smooth, and can be paused.
+- **Only ever started by the admin**, on the tools page, for everything
+  not yet measured or for a selection; never by a scan, since it changes
+  files (decided 2026-12-12). It waits while a scan runs, runs in the
+  background at low priority, so browsing and casts on the same machine
+  stay smooth, and can be paused.
 - **Its own writes do not count as changes.** After writing, the library
-  stores the file's new modification time and quick hash, so the next scan
-  neither re-reads nor re-measures it. A file changed by someone else is
+  reads the file again and stores it with its new modification time, so
+  the next scan neither re-reads nor re-measures it. A file changed by someone else is
   measured again only if its values are missing.
 - **Shown on the tools page** (`/tools`, built on `feature/tools`): it talks
   to the library instead of the unreleased beacon-tools, which this
@@ -402,9 +402,10 @@ its own:
   files.
 - **Patched in place when it fits, through a copy otherwise**, with a
   journal; see "How a value gets into the file" below.
-- **Nobody else's change is overwritten.** Right before writing, the file's
-  modification time and quick hash are compared with the scan's. If another
-  tagger changed it in between, the file is skipped and read again.
+- **Nobody else's change is overwritten.** Before measuring, the file has
+  to be as the scan stored it; right before writing, its modification time
+  (to the nanosecond) and size are compared with what was measured. If
+  another tagger changed it in between, the file is skipped and read again.
 - **Hardlinked files are not written** by default, and are listed instead.
   A file a download client still seeds is often a hardlink to the one in
   the library: written in place it breaks the torrent, written as a new
@@ -769,8 +770,32 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     whose shorter value would have moved an 18 MB cover went by copy. The
     decoded audio identical (MD5), the values read back by TagLib and
     mutagen, ID3v2.4 and the covers kept.
-  - **Open:** Opus, Ogg Vorbis and M4A (0.07% of the real library), and
-    the job that measures, writes and updates the song in `library.db`.
+  - **Open:** Opus, Ogg Vorbis and M4A (0.07% of the real library).
+
+- **The measuring job** (`library/internal/measure`), not yet reachable:
+  the service has no API of its own yet, and the tools page comes after
+  it. Started by hand only, for everything not yet measured, a selection
+  of albums, or with overwriting for every album.
+  - **Album by album**, so the album gain is over all of its songs, a song
+    in a format not written included. It gets one only when every song
+    could be measured, and only where none of its songs has one yet (or
+    when overwriting): a new value next to old ones would make the
+    album's songs disagree, and the run lists the album instead.
+  - **What is measured:** a song is skipped when it changed since the
+    last scan (the next scan reads it first). After a write the file is
+    read again and stored with its new modification time, so the next
+    scan does not read it. Each song keeps the file state it was measured
+    at, so a song with no tempo to be sure of, or too short for a
+    loudness, is not decoded again on every run.
+  - **In the background:** two songs at a time, the decode at a lower
+    priority (Linux gives it the disk's lower priority with it); it waits
+    while a scan runs and can be paused and stopped between songs. A
+    hardlinked song still counts for its album's gain, and is listed. A
+    library mounted read-only is left out and named.
+  - **Checked** on copies of three real albums (27 songs, MP3 and FLAC),
+    every value overwritten: 17 s, the gains within 0.1 dB of the tags'
+    (different taggers, see the table above), the next scan read none of
+    the files, the decoded audio identical.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

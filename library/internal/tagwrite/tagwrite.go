@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -123,6 +124,17 @@ type planner func(r io.ReaderAt, fields []Field, overwrite bool) (plan, error)
 var planners = map[string]planner{
 	".mp3":  id3Head,
 	".flac": flacHead,
+}
+
+// Suffixes are the formats written, as the scanner stores a song's
+// suffix: lowercase, without the dot.
+func Suffixes() []string {
+	out := make([]string, 0, len(planners))
+	for ext := range planners {
+		out = append(out, strings.TrimPrefix(ext, "."))
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Supported says whether a file's format is written at all.

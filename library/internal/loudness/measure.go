@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // Track is one song's measurement.
@@ -83,6 +85,10 @@ func MeasureFile(ctx context.Context, ffmpeg, path string, sampleRate, channels 
 	if err := cmd.Start(); err != nil {
 		return Track{}, err
 	}
+	// Measuring runs in the background: the decode yields the CPU, and
+	// with it the disk (Linux takes I/O priority from niceness), to
+	// browsing and casts.
+	unix.Setpriority(unix.PRIO_PROCESS, cmd.Process.Pid, 10)
 	meter := NewMeter(rate, channels)
 	readErr := feed(meter, out, channels)
 	if readErr != nil {
