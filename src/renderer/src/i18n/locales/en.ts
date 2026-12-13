@@ -1314,6 +1314,7 @@ export default {
         errorAddress: 'Enter an address starting with http:// or https://',
         errorNotListenbrainz: 'There is no ListenBrainz API at this address',
         errorUnreachable: 'Nothing answers at this address',
+        errorBusy: 'The service is busy right now. Try again in a moment',
       },
     },
     deviceKeysTitle: 'Apps and devices',

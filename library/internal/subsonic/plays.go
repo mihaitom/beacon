@@ -119,7 +119,10 @@ func (s *Server) scrobble(ctx context.Context, r *request) (*Response, error) {
 		}
 	}
 	// Beacon writes its own plays into its play history itself; those of
-	// any other app, a paired desktop's too, go there from here.
+	// any other app, a paired desktop's too, go there from here. Only
+	// Beacon's sign-in makes sign-in passwords: one copied into another app
+	// would count as Beacon and its plays would not reach the history.
+	// connect relies on this split, see play_history.record.
 	fromBeacon := r.login != nil && r.login.Kind == store.KindSignIn
 	n, err := s.store.RecordPlays(ctx, r.user.ID, plays, r.str("c"), !fromBeacon, r.libs)
 	if err != nil {

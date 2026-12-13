@@ -434,7 +434,12 @@ def account_row(conn: sqlite3.Connection, account: Account) -> int:
 def record(account: Account, listen: dict, now: float | None = None) -> bool:
     """Stores one play, stamped here so a wrong client clock cannot damage the
     log. False when it was the same play again or could not be written.
-    Never raises: a log that cannot be written is not a reason to fail."""
+    Never raises: a log that cannot be written is not a reason to fail.
+
+    Only the last play in memory is compared, not the database: a play
+    must reach the log either through here or through receive_listens,
+    never both. The own library holds to this by handing over only the
+    plays of apps other than Beacon (library/internal/subsonic/plays.go)."""
     now = time.time() if now is None else now
     song_id = listen.get("song_id", "")
     with _lock:

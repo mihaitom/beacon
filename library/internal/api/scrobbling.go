@@ -28,6 +28,7 @@ const (
 	KeyScrobbleToken           = "scrobble_token"
 	KeyScrobbleNotListenBrainz = "scrobble_not_listenbrainz"
 	KeyScrobbleUnreachable     = "scrobble_unreachable"
+	KeyScrobbleBusy            = "scrobble_busy"
 	KeyScrobbleAddress         = "scrobble_address"
 )
 
@@ -56,6 +57,10 @@ func unixOrNil(sec int64) *time.Time {
 }
 
 func toScrobbleTarget(t store.ScrobbleTarget) ScrobbleTarget {
+	if t.Sealed && t.LastError == "" {
+		// Nothing was sent with it yet; it will fail the same way.
+		t.LastError = scrobbling.ErrToken.Error()
+	}
 	return ScrobbleTarget{
 		ID: t.ID, Kind: t.Kind, URL: t.URL, RemoteUser: t.RemoteUser, Created: time.Unix(t.Created, 0).UTC(),
 		LastSent: unixOrNil(t.LastSent), Problem: t.LastError, ProblemAt: unixOrNil(t.LastErrorAt), Waiting: t.Waiting,
@@ -135,6 +140,8 @@ func (s *Server) createScrobbleTarget(r *http.Request, c *caller) (any, error) {
 			key = KeyScrobbleToken
 		case errors.Is(err, scrobbling.ErrNotListenBrainz):
 			key = KeyScrobbleNotListenBrainz
+		case errors.Is(err, scrobbling.ErrBusy):
+			key = KeyScrobbleBusy
 		}
 		return nil, &Error{Status: http.StatusUnprocessableEntity, Key: key}
 	}

@@ -1190,8 +1190,16 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   again at a growing interval, or when it says (`X-RateLimit-Reset-In`).
   Unlike Navidrome, a token that stopped working keeps the plays: the
   settings say so, and the same address with a new token sends them. Only
-  a play the service refuses to read (400) is dropped, found by sending
-  the batch again play by play.
+  a play the service refuses to read (400, 413, 422) is dropped, found by
+  sending the batch again play by play. A batch that stays in the queue
+  after it went is a failure, not a loop that sends it again.
+- **Any address, within limits:** every account may name an address,
+  plain `http://` in the house included, so the server sends where an
+  account says. It follows no redirect and never dials a link-local
+  address (a cloud host's metadata service). A token that no longer opens
+  (a database moved without `library-secret.key`) shows as a token problem
+  instead of a silent wait. What is playing goes one request at a time per
+  account; a player reporting faster only moves the latest song up.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library; song radio stays off until similar
   songs come.

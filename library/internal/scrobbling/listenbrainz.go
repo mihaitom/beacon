@@ -13,9 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -23,6 +25,39 @@ import (
 
 // ListenBrainzURL is ListenBrainz's API root.
 const ListenBrainzURL = "https://api.listenbrainz.org"
+
+// NewHTTP is the connection a Client sends with. An account may name any
+// address, a Maloja in the house included, so the server sends where an
+// account says; it does not follow a redirect elsewhere, and never asks a
+// link-local address, where a cloud host answers with its own secrets.
+func NewHTTP() *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: refuseLinkLocal}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = dialer.DialContext
+	transport.Proxy = nil
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
+var errLinkLocal = errors.New("link-local addresses are not asked")
+
+// refuseLinkLocal checks the address actually dialled, after the name was
+// looked up, so a name that resolves there is refused too.
+func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return errLinkLocal
+	}
+	return nil
+}
 
 // Client speaks ListenBrainz's API to any root.
 type Client struct {
@@ -38,6 +73,8 @@ var (
 	// ErrNotListenBrainz: something answers at the address, but not
 	// ListenBrainz's API.
 	ErrNotListenBrainz = errors.New("not_listenbrainz")
+	// ErrBusy: the service asks to come back later.
+	ErrBusy = errors.New("busy")
 	// ErrUnreachable: nothing answers at the address.
 	ErrUnreachable = errors.New("unreachable")
 )
@@ -61,8 +98,14 @@ func (e *SendError) Error() string {
 func (e *SendError) Unwrap() error { return e.Err }
 
 // Refused says the service will not take what was sent, however often it
-// is sent again: a listen it cannot read.
-func (e *SendError) Refused() bool { return e.Status == http.StatusBadRequest }
+// is sent again: a listen it cannot read, or a batch too large for it.
+func (e *SendError) Refused() bool {
+	switch e.Status {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
+}
 
 // Validate asks whose the token is.
 func (c *Client) Validate(ctx context.Context, root, token string) (string, error) {
@@ -84,6 +127,11 @@ func (c *Client) Validate(ctx context.Context, root, token string) (string, erro
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return "", ErrToken
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
+		return "", ErrBusy
+	case resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout:
+		// A proxy in front of a service that is down.
+		return "", ErrUnreachable
 	case resp.StatusCode != http.StatusOK || decodeErr != nil || answer.Valid == nil:
 		return "", ErrNotListenBrainz
 	case !*answer.Valid:

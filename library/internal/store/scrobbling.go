@@ -24,6 +24,9 @@ type ScrobbleTarget struct {
 	Waiting int
 	// Token is filled in only where it is sent with (ScrobbleTargetsToSend).
 	Token string
+	// Sealed says its token was sealed with another key (a database moved
+	// without library-secret.key): it has to be entered again.
+	Sealed bool
 }
 
 // SaveScrobbleTarget adds a target to an account, or gives the one it has
@@ -88,25 +91,22 @@ func (s *Store) scrobbleTargets(ctx context.Context, where string, args ...any) 
 // ScrobbleTargets are an account's targets, without their tokens.
 func (s *Store) ScrobbleTargets(ctx context.Context, userID string) ([]ScrobbleTarget, error) {
 	out, err := s.scrobbleTargets(ctx, `t.user_id = ?`, userID)
+	out = s.withTokens(out)
 	for i := range out {
 		out[i].Token = ""
 	}
 	return out, err
 }
 
-// withTokens opens the targets' tokens. One that does not open (sealed with
-// another key) is left out: it has to be entered again.
+// withTokens opens the targets' tokens. One that does not open is marked
+// Sealed, so the settings can ask for it again.
 func (s *Store) withTokens(targets []ScrobbleTarget) []ScrobbleTarget {
-	out := targets[:0]
-	for _, t := range targets {
+	for i, t := range targets {
 		token, err := s.openSecret(t.Token, t.ID)
-		if err != nil {
-			continue
-		}
-		t.Token = token
-		out = append(out, t)
+		targets[i].Token = token
+		targets[i].Sealed = err != nil
 	}
-	return out
+	return targets
 }
 
 // ScrobbleTargetsToSend are the targets with plays waiting, with their
@@ -207,20 +207,25 @@ func (s *Store) songArtistCredits(ctx context.Context, songID string) (names, mb
 	return names, mbids, rows.Err()
 }
 
-// ScrobblesTaken removes plays a target has taken, or refused for good.
-func (s *Store) ScrobblesTaken(ctx context.Context, targetID string, playIDs []string) error {
+// ScrobblesTaken removes plays a target has taken, or refused for good,
+// and answers how many it removed.
+func (s *Store) ScrobblesTaken(ctx context.Context, targetID string, playIDs []string) (int, error) {
+	removed := 0
 	for start := 0; start < len(playIDs); start += 500 {
 		end := min(start+500, len(playIDs))
 		args := []any{targetID}
 		for _, id := range playIDs[start:end] {
 			args = append(args, id)
 		}
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM scrobble_queue WHERE target_id = ?
-			AND play_id IN (`+placeholders(end-start)+`)`, args...); err != nil {
-			return err
+		res, err := s.db.ExecContext(ctx, `DELETE FROM scrobble_queue WHERE target_id = ?
+			AND play_id IN (`+placeholders(end-start)+`)`, args...)
+		if err != nil {
+			return removed, err
 		}
+		n, _ := res.RowsAffected()
+		removed += int(n)
 	}
-	return nil
+	return removed, nil
 }
 
 // NoteScrobbleResult notes a delivery: problem is "" when it worked.

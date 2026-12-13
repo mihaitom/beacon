@@ -10,14 +10,16 @@ import (
 )
 
 // fakeTokens answers like a service: "good" is lb-user's, anything else no
-// one's; an address with "nothing" in it does not answer, one with "web"
-// is a website.
+// one's; an address with "nothing" in it does not answer, one with "busy"
+// asks to come back later, one with "web" is a website.
 type fakeTokens struct{}
 
 func (fakeTokens) Validate(_ context.Context, root, token string) (string, error) {
 	switch {
 	case strings.Contains(root, "nothing"):
 		return "", scrobbling.ErrUnreachable
+	case strings.Contains(root, "busy"):
+		return "", scrobbling.ErrBusy
 	case strings.Contains(root, "web"):
 		return "", scrobbling.ErrNotListenBrainz
 	case token != "good":
@@ -73,6 +75,7 @@ func TestATargetIsSavedOnlyOnceItsServiceTakesTheToken(t *testing.T) {
 		{`{"kind": "listenbrainz", "token": "wrong"}`, KeyScrobbleToken},
 		{`{"kind": "custom", "url": "https://nothing.example", "token": "good"}`, KeyScrobbleUnreachable},
 		{`{"kind": "custom", "url": "https://web.example", "token": "good"}`, KeyScrobbleNotListenBrainz},
+		{`{"kind": "custom", "url": "https://busy.example", "token": "good"}`, KeyScrobbleBusy},
 		{`{"kind": "custom", "url": "ftp://maloja.example", "token": "good"}`, KeyScrobbleAddress},
 		{`{"kind": "custom", "url": "https://user:pw@maloja.example", "token": "good"}`, KeyScrobbleAddress},
 		{`{"kind": "custom", "url": "", "token": "good"}`, KeyScrobbleAddress},
@@ -106,5 +109,20 @@ func TestANewTokenForTheSameAddressReplacesTheOld(t *testing.T) {
 	targets, _ := e.store.UserScrobbleTargets(ctx, u.ID)
 	if len(targets) != 1 || targets[0].Token != "good" || targets[0].LastError != "" {
 		t.Errorf("targets %+v", targets)
+	}
+}
+
+func TestATokenThatNoLongerOpensShowsAsATokenProblem(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u, _ := e.store.UserByName(ctx, member)
+	if _, err := e.store.SaveScrobbleTarget(ctx, u.ID, "listenbrainz", scrobbling.ListenBrainzURL, "tok", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.DB().Exec(`UPDATE scrobble_target SET sealed_token = 'sealed elsewhere'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := as[[]ScrobbleTarget](e, http.MethodGet, "/account/scrobbling", member, memberPw, ""); len(got) != 1 || got[0].Problem != "token" {
+		t.Errorf("listed as %+v", got)
 	}
 }

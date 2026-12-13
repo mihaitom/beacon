@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -39,12 +40,18 @@ type Sender struct {
 	Client *Client
 	Log    *slog.Logger
 	wake   chan struct{}
+
+	// playing holds, per account, the song still to be said while one is
+	// being said, so a player reporting often opens one connection at a
+	// time and the last song wins.
+	playingMu sync.Mutex
+	playing   map[string]*string
 }
 
 // New builds a sender; ctx bounds what it sends on its own.
 func New(ctx context.Context, st *store.Store, version string, log *slog.Logger) *Sender {
 	return &Sender{ctx: ctx, Store: st, Log: log, wake: make(chan struct{}, 1),
-		Client: &Client{HTTP: &http.Client{Timeout: 30 * time.Second}, Version: version}}
+		playing: map[string]*string{}, Client: &Client{HTTP: NewHTTP(), Version: version}}
 }
 
 // Wake asks for a delivery soon; never blocks.
@@ -98,6 +105,13 @@ func (s *Sender) SendAll(ctx context.Context) (retryIn time.Duration, failed boo
 		return 0, true
 	}
 	for _, t := range targets {
+		if t.Sealed {
+			// Nothing to try until the token is entered again.
+			if err := s.Store.NoteScrobbleResult(ctx, t.ID, ErrToken.Error()); err != nil {
+				s.Log.Error("scrobble result not noted", "err", err)
+			}
+			continue
+		}
 		err := s.sendTarget(ctx, t)
 		problem := ""
 		if err != nil {
@@ -120,7 +134,7 @@ func (s *Sender) SendAll(ctx context.Context) (retryIn time.Duration, failed boo
 
 // Problem is the key the settings word a failure with.
 func Problem(err error) string {
-	for _, known := range []error{ErrToken, ErrNotListenBrainz, ErrUnreachable} {
+	for _, known := range []error{ErrToken, ErrNotListenBrainz, ErrUnreachable, ErrBusy} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -151,21 +165,30 @@ func (s *Sender) sendTarget(ctx context.Context, t store.ScrobbleTarget) error {
 				send = append(send, l)
 			}
 		}
-		if err := s.Store.ScrobblesTaken(ctx, t.ID, unknown); err != nil {
+		dropped, err := s.Store.ScrobblesTaken(ctx, t.ID, unknown)
+		if err != nil {
 			return err
 		}
 		taken, err := s.submit(ctx, t, send)
-		if err := s.Store.ScrobblesTaken(ctx, t.ID, taken); err != nil {
-			return err
+		removed, takenErr := s.Store.ScrobblesTaken(ctx, t.ID, taken)
+		if takenErr != nil {
+			return takenErr
 		}
 		if err != nil {
 			return err
+		}
+		// Sent but still waiting would be sent again and again: better a
+		// failure the settings show than plays counted twice.
+		if dropped+removed < len(listens) {
+			return errNotTaken
 		}
 		if len(listens) < batch {
 			return nil
 		}
 	}
 }
+
+var errNotTaken = errors.New("plays sent stayed in the queue")
 
 // submit sends a batch. One the service refuses is sent again play by play,
 // so only the play it cannot read is dropped. Answers the plays the queue
@@ -206,23 +229,48 @@ func playIDs(listens []store.ScrobbleListen) []string {
 }
 
 // NowPlaying tells the account's services what it plays, in the
-// background, once.
+// background, once. While one is being said, only the latest song waits.
 func (s *Sender) NowPlaying(userID, songID string) {
+	s.playingMu.Lock()
+	defer s.playingMu.Unlock()
+	if next, busy := s.playing[userID]; busy {
+		*next = songID
+		return
+	}
+	next := ""
+	s.playing[userID] = &next
 	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, nowPlayingTimeout)
-		defer cancel()
-		targets, err := s.Store.UserScrobbleTargets(ctx, userID)
-		if err != nil || len(targets) == 0 {
-			return
-		}
-		song, err := s.Store.ScrobbleSong(ctx, songID)
-		if err != nil {
-			return
-		}
-		for _, t := range targets {
-			if err := s.Client.Submit(ctx, t.URL, t.Token, []store.ScrobbleListen{*song}, true); err != nil {
-				s.Log.Debug("playing now not said", "target", t.URL, "err", err)
+		for {
+			s.sayPlaying(userID, songID)
+			s.playingMu.Lock()
+			if next == "" {
+				delete(s.playing, userID)
+				s.playingMu.Unlock()
+				return
 			}
+			songID, next = next, ""
+			s.playingMu.Unlock()
 		}
 	}()
+}
+
+func (s *Sender) sayPlaying(userID, songID string) {
+	ctx, cancel := context.WithTimeout(s.ctx, nowPlayingTimeout)
+	defer cancel()
+	targets, err := s.Store.UserScrobbleTargets(ctx, userID)
+	if err != nil || len(targets) == 0 {
+		return
+	}
+	song, err := s.Store.ScrobbleSong(ctx, songID)
+	if err != nil {
+		return
+	}
+	for _, t := range targets {
+		if t.Sealed {
+			continue
+		}
+		if err := s.Client.Submit(ctx, t.URL, t.Token, []store.ScrobbleListen{*song}, true); err != nil {
+			s.Log.Debug("playing now not said", "target", t.URL, "err", err)
+		}
+	}
 }

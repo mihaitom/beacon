@@ -1338,6 +1338,7 @@ export default {
         errorAddress: 'Saisissez une adresse commençant par http:// ou https://',
         errorNotListenbrainz: "Il n'y a pas d'API ListenBrainz à cette adresse",
         errorUnreachable: 'Rien ne répond à cette adresse',
+        errorBusy: 'Le service est occupé pour le moment. Réessayez dans un instant',
       },
     },
     deviceKeysTitle: 'Applications et appareils',

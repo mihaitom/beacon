@@ -140,6 +140,8 @@ export default {
           this.urlError = this.$t('settings.ownLibrary.scrobbling.errorNotListenbrainz')
         } else if (key === 'scrobble_unreachable') {
           this.urlError = this.$t('settings.ownLibrary.scrobbling.errorUnreachable')
+        } else if (key === 'scrobble_busy') {
+          this.urlError = this.$t('settings.ownLibrary.scrobbling.errorBusy')
         } else {
           this.tokenError = this.$t('settings.ownLibrary.failed')
           console.error('[settings] Adding a scrobble service failed:', error)

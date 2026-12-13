@@ -100,6 +100,7 @@ func (f *fixture) waiting(targetID string) int {
 
 // service is a fake ListenBrainz: answer decides each submission's status.
 type service struct {
+	root        string
 	mu          sync.Mutex
 	token       string
 	answer      func(sub submission) (int, http.Header)
@@ -156,6 +157,7 @@ func (s *service) listens() []listen {
 func startService(t *testing.T, s *service) string {
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
+	s.root = srv.URL
 	return srv.URL
 }
 
@@ -294,11 +296,17 @@ func TestATokenThatStoppedWorkingKeepsThePlaysAndSaysSo(t *testing.T) {
 }
 
 func TestOnlyThePlayTheServiceCannotReadIsDropped(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity} {
+		t.Run(http.StatusText(status), func(t *testing.T) { onlyTheRefusedPlayIsDropped(t, status) })
+	}
+}
+
+func onlyTheRefusedPlayIsDropped(t *testing.T, status int) {
 	f := newFixture(t)
 	s := &service{token: "secret", answer: func(sub submission) (int, http.Header) {
 		for _, l := range sub.Payload {
 			if l.TrackMetadata.TrackName == "Broken" {
-				return http.StatusBadRequest, nil
+				return status, nil
 			}
 		}
 		return http.StatusOK, nil
@@ -375,4 +383,135 @@ func TestPlayingNowIsSaidToEveryTarget(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Error("not said to both")
+}
+
+func TestValidateTellsABusyServiceFromOneThatIsAway(t *testing.T) {
+	c := &Client{HTTP: NewHTTP()}
+	for status, want := range map[int]error{
+		http.StatusTooManyRequests:    ErrBusy,
+		http.StatusServiceUnavailable: ErrBusy,
+		http.StatusBadGateway:         ErrUnreachable,
+		http.StatusGatewayTimeout:     ErrUnreachable,
+		http.StatusFound:              ErrNotListenBrainz,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status == http.StatusFound {
+				// A redirect is not followed, wherever it points.
+				w.Header().Set("Location", "/1/validate-token-elsewhere")
+			}
+			w.WriteHeader(status)
+		}))
+		if _, err := c.Validate(context.Background(), srv.URL, "x"); !errors.Is(err, want) {
+			t.Errorf("%d: %v, want %v", status, err, want)
+		}
+		srv.Close()
+	}
+}
+
+func TestLinkLocalAddressesAreNeverAsked(t *testing.T) {
+	for address, refused := range map[string]bool{
+		"169.254.169.254:80": true,
+		"[fe80::1]:80":       true,
+		"127.0.0.1:80":       false,
+		"192.168.1.20:42010": false,
+		"[::1]:80":           false,
+	} {
+		if err := refuseLinkLocal("tcp", address, nil); (err != nil) != refused {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	c := &Client{HTTP: NewHTTP()}
+	if _, err := c.Validate(context.Background(), "http://169.254.169.254", "x"); !errors.Is(err, ErrUnreachable) {
+		t.Errorf("metadata address: %v", err)
+	}
+}
+
+func TestATokenThatNoLongerOpensIsAskedForAgain(t *testing.T) {
+	f := newFixture(t)
+	s := &service{token: "secret"}
+	target := f.target(startService(t, s), "secret")
+	f.play("Opening", time.Now())
+	// As after a database moved without its key.
+	f.exec(`UPDATE scrobble_target SET sealed_token = 'sealed elsewhere'`)
+
+	targets, _ := f.st.ScrobbleTargets(f.ctx, f.userID)
+	if len(targets) != 1 || !targets[0].Sealed {
+		t.Fatalf("listed as %+v", targets)
+	}
+	sender := newSender(f)
+	if _, failed := sender.SendAll(f.ctx); failed {
+		t.Error("nothing to try again until a new token comes")
+	}
+	targets, _ = f.st.ScrobbleTargets(f.ctx, f.userID)
+	if targets[0].LastError != ErrToken.Error() || f.waiting(target.ID) != 1 || len(s.auth) != 0 {
+		t.Errorf("problem %q, waiting %d, asked %d times", targets[0].LastError, f.waiting(target.ID), len(s.auth))
+	}
+
+	f.target(s.root, "secret")
+	if _, failed := sender.SendAll(f.ctx); failed || f.waiting(target.ID) != 0 {
+		t.Errorf("with the token again: failed %v, waiting %d", failed, f.waiting(target.ID))
+	}
+}
+
+func TestPlaysThatStayQueuedAreNotSentOverAndOver(t *testing.T) {
+	f := newFixture(t)
+	s := &service{token: "secret"}
+	target := f.target(startService(t, s), "secret")
+	for i := range batch {
+		f.play("Opening", time.Now().Add(-time.Duration(batch-i)*time.Minute))
+	}
+	// A queue that silently keeps what it is told to remove.
+	f.exec(`CREATE TRIGGER keep BEFORE DELETE ON scrobble_queue BEGIN SELECT RAISE(IGNORE); END`)
+	sender := newSender(f)
+	if _, failed := sender.SendAll(f.ctx); !failed {
+		t.Error("not reported")
+	}
+	s.mu.Lock()
+	sent := len(s.submissions)
+	s.mu.Unlock()
+	targets, _ := f.st.ScrobbleTargets(f.ctx, f.userID)
+	if sent != 1 || targets[0].LastError != ProblemFailed || f.waiting(target.ID) != batch {
+		t.Errorf("sent %d times, problem %q", sent, targets[0].LastError)
+	}
+}
+
+func TestPlayingNowSaysOneAtATimeAndTheLatestLast(t *testing.T) {
+	f := newFixture(t)
+	started, release := make(chan struct{}, 10), make(chan struct{})
+	first := true
+	s := &service{token: "secret", answer: func(sub submission) (int, http.Header) {
+		started <- struct{}{}
+		if first {
+			first = false
+			<-release
+		}
+		return http.StatusOK, nil
+	}}
+	f.target(startService(t, s), "secret")
+	sender := newSender(f)
+	sender.NowPlaying(f.userID, f.songs["Opening"])
+	<-started
+	sender.NowPlaying(f.userID, f.songs["Broken"])
+	sender.NowPlaying(f.userID, f.songs["Closing"])
+	close(release)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		sender.playingMu.Lock()
+		idle := len(sender.playing) == 0
+		sender.playingMu.Unlock()
+		if idle {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var titles []string
+	for _, sub := range s.submissions {
+		titles = append(titles, sub.Payload[0].TrackMetadata.TrackName)
+	}
+	if len(titles) != 2 || titles[0] != "Opening" || titles[1] != "Closing" {
+		t.Errorf("said %v", titles)
+	}
 }

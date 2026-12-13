@@ -1334,6 +1334,7 @@ export default {
         errorAddress: 'Gib eine Adresse an, die mit http:// oder https:// beginnt',
         errorNotListenbrainz: 'Unter dieser Adresse gibt es keine ListenBrainz-Schnittstelle',
         errorUnreachable: 'Unter dieser Adresse antwortet nichts',
+        errorBusy: 'Der Dienst ist gerade ausgelastet. Versuch es gleich noch einmal',
       },
     },
     deviceKeysTitle: 'Apps und Geräte',
