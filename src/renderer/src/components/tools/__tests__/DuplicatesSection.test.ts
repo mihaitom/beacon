@@ -177,7 +177,32 @@ describe('DuplicatesSection', () => {
     const { wrapper } = mountIt()
     await flushPromises()
     const suggested = wrapper.findAll('.dupes__copy').filter((c) => c.text().includes('Suggested'))
-    expect(suggested.map((c) => c.text().split(' ')[0])).toEqual(['A/g1.mp3', 'A/g2.mp3'])
+    const paths = suggested.map((c) => c.find('.dupes__copy-path').text().split(' ')[0])
+    expect(paths).toEqual(['A/g1.mp3', 'A/g2.mp3'])
+  })
+
+  it('says what tells the copies apart, and only that beyond format, bitrate and length', async () => {
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const flac = { ...copy('a', 'A/x.flac'), bitDepth: 24, sampleRate: 96000 }
+    const mp3 = { ...copy('b', 'B/x.mp3'), suffix: 'mp3', bitrate: 320, bitDepth: 0 }
+    const g: DuplicateGroup = { id: 'x', kind: 'tags', suggested: 'a', songs: [flac, mp3] }
+    const facts = (
+      wrapper.vm as unknown as {
+        factsOf(
+          c: DuplicateCopy,
+          g: DuplicateGroup,
+        ): { key: string; text: string; differs: boolean }[]
+      }
+    ).factsOf
+    expect(facts(flac, g)).toEqual([
+      { key: 'format', text: 'FLAC', differs: true },
+      { key: 'bitrate', text: '900 kbps', differs: true },
+      { key: 'sampleRate', text: '96 kHz', differs: true },
+      { key: 'bitDepth', text: '24 bit', differs: true },
+      { key: 'duration', text: '3:20', differs: false },
+    ])
+    expect(facts(mp3, g).map((f) => f.key)).toEqual(['format', 'bitrate', 'sampleRate', 'duration'])
   })
 
   it('asks for one kind, or for words after a pause, from the first page', async () => {

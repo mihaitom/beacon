@@ -48,108 +48,131 @@
       </div>
     </div>
 
-    <template v-if="list?.searchedAt && !search?.running">
-      <div class="dupes__filters">
-        <segmented-control
-          v-model="kind"
-          :options="kinds"
-          :label="$t('tools.duplicates.kind')"
-          dense
-        />
-        <v-text-field
-          v-model="words"
-          :label="$t('tools.duplicates.filter')"
-          prepend-inner-icon="mdi-magnify"
-          density="compact"
-          variant="outlined"
-          hide-details
-          clearable
-          class="dupes__words"
-        />
-      </div>
+    <div v-if="showList" class="dupes__filters">
+      <segmented-control
+        v-model="kind"
+        :options="kinds"
+        :label="$t('tools.duplicates.kind')"
+        dense
+      />
+      <v-text-field
+        v-model="words"
+        :label="$t('tools.duplicates.filter')"
+        prepend-inner-icon="mdi-magnify"
+        density="compact"
+        variant="outlined"
+        hide-details
+        clearable
+        class="dupes__words"
+      />
+    </div>
 
-      <div class="dupes__total">
-        <span class="text-body-small text-medium-emphasis">
-          {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
-        </span>
-        <v-btn
-          v-if="list.apart"
-          variant="text"
-          size="small"
-          :loading="forgetting"
-          :disabled="acting || !!search?.running"
-          class="dupes__forget-apart"
-          @click="forgetApart"
-        >
-          {{ $t('tools.duplicates.forgetApart') }}
-        </v-btn>
-      </div>
-
-      <div v-for="group in list.groups" :key="group.id" class="beacon-panel dupes__group">
-        <div class="dupes__group-head">
-          <span class="dupes__group-title">{{ titleOf(group) }}</span>
+    <!-- The groups: beside the controls when the page has room for both
+     - (ToolsView.vue), so the filter stays in view while they scroll. -->
+    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
+      <div v-if="list && showList" class="dupes__output">
+        <h3 v-if="outputTo" class="eyebrow-label panel-title">
+          {{ $t('tools.duplicates.title') }}
+        </h3>
+        <div class="dupes__total">
           <span class="text-body-small text-medium-emphasis">
-            {{ $t(`tools.duplicates.kinds.${group.kind}`) }}
+            {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
           </span>
+          <v-btn
+            v-if="list.apart"
+            variant="text"
+            size="small"
+            :loading="forgetting"
+            :disabled="acting || !!search?.running"
+            class="dupes__forget-apart"
+            @click="forgetApart"
+          >
+            {{ $t('tools.duplicates.forgetApart') }}
+          </v-btn>
         </div>
-        <v-radio-group
-          v-model="keep[group.id]"
-          hide-details
-          density="compact"
-          :aria-label="$t('tools.duplicates.keepWhich', { title: titleOf(group) })"
-        >
-          <v-radio v-for="copy in group.songs" :key="copy.id" :value="copy.id" class="dupes__copy">
-            <template #label>
-              <span class="dupes__copy-text">
-                <span class="dupes__copy-path">
-                  {{ copy.path }}
-                  <span v-if="copy.id === group.suggested" class="dupes__suggested">
-                    {{ $t('tools.duplicates.suggested') }}
+
+        <div v-for="group in list.groups" :key="group.id" class="beacon-panel dupes__group">
+          <div class="dupes__group-head">
+            <span class="dupes__group-title">{{ titleOf(group) }}</span>
+            <span class="text-body-small text-medium-emphasis">
+              {{ $t(`tools.duplicates.kinds.${group.kind}`) }}
+            </span>
+          </div>
+          <v-radio-group
+            v-model="keep[group.id]"
+            hide-details
+            density="compact"
+            :aria-label="$t('tools.duplicates.keepWhich', { title: titleOf(group) })"
+          >
+            <v-radio
+              v-for="copy in group.songs"
+              :key="copy.id"
+              :value="copy.id"
+              class="dupes__copy"
+            >
+              <template #label>
+                <span class="dupes__copy-text">
+                  <span class="dupes__facts">
+                    <span
+                      v-for="fact in factsOf(copy, group)"
+                      :key="fact.key"
+                      class="dupes__fact"
+                      :class="{ 'dupes__fact--differs': fact.differs }"
+                    >
+                      {{ fact.text }}
+                    </span>
+                    <span v-if="copy.id === group.suggested" class="dupes__suggested">
+                      {{ $t('tools.duplicates.suggested') }}
+                    </span>
+                  </span>
+                  <span class="text-body-small text-medium-emphasis dupes__copy-path">
+                    {{ whereOf(copy) }}
+                  </span>
+                  <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
+                    {{ marksOf(copy) }}
                   </span>
                 </span>
-                <span class="text-body-small text-medium-emphasis">{{ detailsOf(copy) }}</span>
-                <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
-                  {{ marksOf(copy) }}
-                </span>
-              </span>
-            </template>
-          </v-radio>
-        </v-radio-group>
-        <div class="dupes__actions">
-          <v-btn
-            variant="tonal"
-            rounded="pill"
-            prepend-icon="mdi-check"
-            :loading="resolving === group.id"
-            :disabled="acting && resolving !== group.id"
-            class="dupes__resolve"
-            @click="resolve(group)"
-          >
-            {{ $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1) }}
-          </v-btn>
-          <v-btn
-            variant="text"
-            rounded="pill"
-            prepend-icon="mdi-call-split"
-            :loading="parting === group.id"
-            :disabled="acting && parting !== group.id"
-            class="dupes__apart"
-            @click="keepApart(group)"
-          >
-            {{ $t('tools.duplicates.apart') }}
-          </v-btn>
+              </template>
+            </v-radio>
+          </v-radio-group>
+          <div class="dupes__actions">
+            <v-btn
+              variant="tonal"
+              rounded="pill"
+              prepend-icon="mdi-check"
+              :loading="resolving === group.id"
+              :disabled="acting && resolving !== group.id"
+              class="dupes__resolve"
+              @click="resolve(group)"
+            >
+              {{
+                $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1)
+              }}
+            </v-btn>
+            <v-btn
+              variant="text"
+              rounded="pill"
+              prepend-icon="mdi-call-split"
+              :loading="parting === group.id"
+              :disabled="acting && parting !== group.id"
+              class="dupes__apart"
+              @click="keepApart(group)"
+            >
+              {{ $t('tools.duplicates.apart') }}
+            </v-btn>
+          </div>
         </div>
-      </div>
 
-      <v-pagination
-        v-if="pages > 1"
-        v-model="page"
-        :length="pages"
-        density="comfortable"
-        rounded="circle"
-        class="dupes__pages"
-      />
-    </template>
+        <v-pagination
+          v-if="pages > 1"
+          v-model="page"
+          :length="pages"
+          density="comfortable"
+          rounded="circle"
+          class="dupes__pages"
+        />
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -183,6 +206,52 @@ const SEARCH_POLL_MS = 2000
 const PAGE_SIZE = 20
 const FILTER_DELAY_MS = 300
 
+type FactKey = 'format' | 'bitrate' | 'sampleRate' | 'bitDepth' | 'duration' | 'album' | 'library'
+
+interface CopyFact {
+  key: FactKey
+  text: string
+  differs: boolean
+}
+
+const FACTS: { key: FactKey; always: boolean }[] = [
+  { key: 'format', always: true },
+  { key: 'bitrate', always: true },
+  { key: 'sampleRate', always: false },
+  { key: 'bitDepth', always: false },
+  { key: 'duration', always: true },
+  { key: 'album', always: false },
+  { key: 'library', always: false },
+]
+
+function factText(copy: DuplicateCopy, key: FactKey): string | null {
+  switch (key) {
+    case 'format':
+      return copy.suffix.toUpperCase() || null
+    case 'bitrate':
+      return copy.bitrate ? `${copy.bitrate} kbps` : null
+    case 'sampleRate':
+      return formatSampleRate(copy.sampleRate)
+    case 'bitDepth':
+      return copy.bitDepth ? `${copy.bitDepth} bit` : null
+    case 'duration':
+      return formatDuration(copy.duration)
+    case 'album':
+      return copy.album || null
+    case 'library':
+      return copy.library || null
+  }
+}
+
+/** Compared as shown: two lengths a fraction of a second apart read the
+ * same, and are not marked as different. */
+function differingFacts(group: DuplicateGroup): Set<FactKey> {
+  const keys = FACTS.map((f) => f.key).filter(
+    (key) => new Set(group.songs.map((copy) => factText(copy, key))).size > 1,
+  )
+  return new Set(keys)
+}
+
 /**
  * Finding duplicates in Beacon's own library and keeping one copy of each
  * (library/internal/duplicates): a search started by hand, then its groups
@@ -193,6 +262,10 @@ const FILTER_DELAY_MS = 300
 export default {
   name: 'DuplicatesSection',
   components: { SegmentedControl },
+  props: {
+    /** Where the groups go; left out, they stay here. */
+    outputTo: { type: String, default: null },
+  },
   data() {
     return {
       search: null as DuplicateSearch | null,
@@ -214,6 +287,9 @@ export default {
     }
   },
   computed: {
+    showList(): boolean {
+      return !!this.list?.searchedAt && !this.search?.running
+    },
     /** One decision at a time: both change the list. */
     acting(): boolean {
       return this.resolving !== null || this.parting !== null || this.forgetting
@@ -429,22 +505,19 @@ export default {
       if (!first) return ''
       return first.artist ? `${first.artist} – ${first.title}` : first.title
     },
-    detailsOf(copy: DuplicateCopy): string {
-      const quality = [
-        copy.suffix.toUpperCase(),
-        copy.bitrate ? `${copy.bitrate} kbps` : null,
-        formatSampleRate(copy.sampleRate),
-        copy.bitDepth ? `${copy.bitDepth} bit` : null,
-      ]
-      return [
-        ...quality,
-        formatDuration(copy.duration),
-        formatSize(copy.size),
-        copy.album || null,
-        copy.library,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    /** What tells the copies apart, in the order one picks by. Format,
+     * bitrate and length always; the rest only where the copies differ,
+     * since a value they share says nothing about which to keep. */
+    factsOf(copy: DuplicateCopy, group: DuplicateGroup): CopyFact[] {
+      const differing = differingFacts(group)
+      return FACTS.flatMap(({ key, always }) => {
+        const text = factText(copy, key)
+        const differs = differing.has(key)
+        return text && (always || differs) ? [{ key, text, differs }] : []
+      })
+    },
+    whereOf(copy: DuplicateCopy): string {
+      return [copy.path, formatSize(copy.size)].filter(Boolean).join(' · ')
     },
     marksOf(copy: DuplicateCopy): string {
       return [
@@ -462,10 +535,6 @@ export default {
 </script>
 
 <style scoped>
-.dupes {
-  margin-top: 40px;
-}
-
 .dupes__intro {
   max-width: 70ch;
   margin-bottom: 16px;
@@ -490,14 +559,13 @@ export default {
 
 .dupes__filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 16px;
-  margin-bottom: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .dupes__words {
-  flex: 1 1 240px;
+  width: 100%;
   max-width: 420px;
 }
 
@@ -538,13 +606,34 @@ export default {
   padding-top: 6px;
 }
 
-.dupes__copy-path {
-  overflow-wrap: anywhere;
+.dupes__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.dupes__fact + .dupes__fact::before {
+  content: '·';
+  margin-right: 6px;
+  font-weight: 400;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+/* What sets this copy apart from the others in the group. */
+.dupes__fact--differs {
+  font-weight: 600;
   color: rgb(var(--v-theme-on-surface));
 }
 
+.dupes__copy-path {
+  overflow-wrap: anywhere;
+}
+
 .dupes__suggested {
-  margin-left: 8px;
+  margin-left: 6px;
   font-size: 0.75rem;
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
