@@ -1,5 +1,6 @@
 """Tests for routes/own_library.py - Beacon's own library's API, passed
-through for the admin of a session signed in to it."""
+through for a session signed in to it, and the sign-in that gets that
+session its password."""
 
 from unittest.mock import MagicMock
 
@@ -9,7 +10,7 @@ import pytest
 from media import http_client
 from media.jellyfin import JellyfinClient
 from media.subsonic import SubsonicClient
-from routes.own_library import LIBRARY_LOGIN, NOT_ADMIN, NOT_OWN_LIBRARY, UNREACHABLE
+from routes.own_library import LIBRARY_LOGIN, NOT_OWN_LIBRARY, UNREACHABLE
 
 
 @pytest.fixture
@@ -68,15 +69,26 @@ def test_the_root_is_the_librarys_info(client, own_library, library_api):
     assert calls[0]["content"] is None
 
 
-def test_only_an_admin_gets_through(client, own_library, library_api):
-    calls, _ = library_api
+def test_the_library_decides_who_may_do_what(client, own_library, library_api):
+    calls, answers = library_api
     own_library.account_is_admin = False
+    answers.append(httpx.Response(403, json={"error": "not_admin"}))
 
     r = client.get("/own-library/measure")
 
-    assert r.status_code == 403
-    assert r.json()["detail"] == NOT_ADMIN
-    assert calls == []
+    assert (r.status_code, r.json()["detail"]) == (403, "not_admin")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_changes_and_deletions_are_passed_on(client, own_library, library_api, method):
+    calls, _ = library_api
+
+    r = client.request(method, "/own-library/account/passwords/abc", content=b"{}")
+
+    assert r.status_code == 200
+    assert calls[0]["method"] == method
+    assert calls[0]["url"] == "http://127.0.0.1:7072/library/v1/account/passwords/abc"
 
 
 @pytest.mark.parametrize("software", ["navidrome", ""])
@@ -151,3 +163,122 @@ def test_a_huge_body_is_not_passed_on(client, own_library, library_api):
     r = client.post("/own-library/measure", content=b"x" * (2 << 20))
     assert r.status_code == 413
     assert calls == []
+
+
+@pytest.fixture
+def sign_in_server(monkeypatch):
+    """A server at the sign-in's address: what its ping says it is, and what
+    the library's sign-in answers."""
+    seen: list[tuple[str, dict]] = []
+    state = {"type": "beacon", "answer": httpx.Response(200, json={"password": "gen-pw"})}
+
+    def get(url, params=None, timeout=None):
+        seen.append((url, params))
+        if isinstance(state["type"], Exception):
+            raise state["type"]
+        body = {"subsonic-response": {"status": "failed", "type": state["type"]}}
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    def post(url, json=None, timeout=None):
+        seen.append((url, json))
+        answer = state["answer"]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(http_client, "get", get)
+    monkeypatch.setattr(http_client, "post", post)
+    monkeypatch.delenv("SERVER_LOCK", raising=False)
+    return seen, state
+
+
+_SIGN_IN = {"url": "https://music.example", "username": "thomas", "password": "account-pw"}
+
+
+def test_the_account_password_is_traded_for_a_generated_one(client, sign_in_server):
+    seen, _ = sign_in_server
+
+    r = client.post("/own-library/sign-in", json={**_SIGN_IN, "name": "Beacon on Firefox"})
+
+    assert r.status_code == 200
+    assert r.json() == {"password": "gen-pw"}
+    ping, sign_in = seen
+    assert ping[0] == "https://music.example/rest/ping.view"
+    assert "u" not in ping[1] and "p" not in ping[1]
+    assert sign_in == (
+        "https://music.example/library/v1/sign-in",
+        {"username": "thomas", "password": "account-pw", "name": "Beacon on Firefox"},
+    )
+
+
+@pytest.mark.parametrize("software", ["navidrome", ""])
+def test_another_server_never_sees_the_password(client, sign_in_server, software):
+    seen, state = sign_in_server
+    state["type"] = software
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert (r.status_code, r.json()["detail"]) == (404, NOT_OWN_LIBRARY)
+    assert len(seen) == 1
+
+
+def test_a_wrong_password_is_a_refused_login(client, sign_in_server):
+    _, state = sign_in_server
+    state["answer"] = httpx.Response(401, json={"error": "login"})
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert r.json()["reason"] == "rejected"
+
+
+def test_the_internal_address_is_asked_instead(client, sign_in_server):
+    seen, _ = sign_in_server
+
+    client.post("/own-library/sign-in", json={**_SIGN_IN, "internal_url": "http://lib:7072/"})
+
+    assert [url for url, _ in seen] == [
+        "http://lib:7072/rest/ping.view",
+        "http://lib:7072/library/v1/sign-in",
+    ]
+
+
+def test_a_locked_deployment_signs_in_to_its_own_server_only(client, sign_in_server, monkeypatch):
+    seen, _ = sign_in_server
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    monkeypatch.setenv("SERVER_URL", "https://music.example")
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://127.0.0.1:7072")
+
+    elsewhere = client.post(
+        "/own-library/sign-in", json={**_SIGN_IN, "url": "https://evil.example"}
+    )
+    own = client.post("/own-library/sign-in", json={**_SIGN_IN, "internal_url": "http://evil:1"})
+
+    assert elsewhere.status_code == 403
+    assert own.status_code == 200
+    assert [url for url, _ in seen] == [
+        "http://127.0.0.1:7072/rest/ping.view",
+        "http://127.0.0.1:7072/library/v1/sign-in",
+    ]
+
+
+def test_an_unreachable_library_says_why(client, sign_in_server):
+    _, state = sign_in_server
+    state["answer"] = httpx.ConnectError("refused")
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert r.status_code >= 400
+    assert r.json()["reason"] == "unreachable"
+
+
+@pytest.mark.parametrize("ping", [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow")])
+def test_a_server_that_does_not_answer_is_left_to_the_login(client, sign_in_server, ping):
+    """Behind a login page or a certificate, only /config gets through, and it
+    says better why it did not."""
+    seen, state = sign_in_server
+    state["type"] = ping
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert (r.status_code, r.json()["detail"]) == (404, NOT_OWN_LIBRARY)
+    assert len(seen) == 1

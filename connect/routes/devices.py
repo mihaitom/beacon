@@ -73,11 +73,7 @@ router = APIRouter(dependencies=[Depends(require_token)])
 # Left unenforced if SERVER_URL isn't set, so it can't accidentally lock
 # everyone out on a deployment that hasn't been given one.
 _SERVER_LOCK = media_login.server_locked()
-_LOCKED_URLS = {
-    u.rstrip("/")
-    for u in (os.getenv("SERVER_URL", ""), os.getenv("NAVIDROME_INTERNAL_URL", ""))
-    if u
-}
+_LOCKED_URLS = media_login.locked_urls()
 # What /health hands the login screen to skip asking for a server URL at all
 # once SERVER_LOCK is on (see ServerLoginView.vue) — SERVER_URL is the
 # deployment's own public identity for the server, preferred when set;

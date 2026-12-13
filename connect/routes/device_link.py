@@ -52,6 +52,7 @@ from lyrics.shared import CONNECT_VERSION
 from media.base import UnknownServer
 from media.linked_bridge import LinkedServerFailed
 from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login_error
+from media.subsonic import SubsonicClient
 from routes import device_link_schema as schema
 from routes import player_desktop, player_server
 from routes.coverart import cover_image
@@ -1152,6 +1153,18 @@ async def create_device_key(
     scopes.discard(device_keys.SOURCES)
     if device_keys.SYNC in scopes and session.account_is_admin:
         scopes.add(device_keys.SOURCES)
+    login = media_login.capture(session.media)
+    library_password = None
+    if device_keys.LIBRARY in scopes and _is_own_library(session.media):
+        # The session's own password goes when that browser logs out; the
+        # key needs one that lasts as long as the key does.
+        try:
+            library_password, login["credential"] = await asyncio.to_thread(
+                session.media.own_library_app_password, f"Beacon key: {new_key.label}"
+            )
+        except Exception as e:
+            logger.warning(f"[device-keys] The own library made no password for the key: {e}")
+            raise HTTPException(status_code=502, detail="own_library_unreachable") from e
     try:
         made = await asyncio.to_thread(
             device_keys.create,
@@ -1159,24 +1172,46 @@ async def create_device_key(
             new_key.label,
             device_keys.settings_identity_of(session),
             scopes=scopes,
-            login=media_login.capture(session.media),
+            login=login,
             session_id=session.session_id,
+            library_password_id=library_password,
         )
-    except device_keys.InvalidScopes as e:
-        raise HTTPException(status_code=422, detail="Invalid scopes") from e
-    except device_keys.TooManyKeys as e:
+    except (device_keys.InvalidScopes, device_keys.TooManyKeys) as e:
+        if library_password:
+            await _revoke_library_password(session.media, library_password)
+        if isinstance(e, device_keys.InvalidScopes):
+            raise HTTPException(status_code=422, detail="Invalid scopes") from e
         raise HTTPException(status_code=409, detail="Too many device keys") from e
     await mdns.sync()
     return made
+
+
+def _is_own_library(media) -> bool:
+    return isinstance(media, SubsonicClient) and media.server_software == "beacon"
+
+
+async def _revoke_library_password(media, password_id: str) -> None:
+    """Best effort: one left behind is listed in the account's settings,
+    where it can be revoked by hand."""
+    try:
+        await asyncio.to_thread(
+            media.own_library_request, "DELETE", f"account/passwords/{password_id}"
+        )
+    except Exception as e:
+        logger.warning(f"[device-keys] The key's own library password stays: {e}")
 
 
 @keys_router.delete("/{key_id}")
 async def delete_device_key(
     key_id: str, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    revoked = await asyncio.to_thread(device_keys.revoke, _require_account(session), key_id)
+    account = _require_account(session)
+    library_password = await asyncio.to_thread(device_keys.library_password_of, account, key_id)
+    revoked = await asyncio.to_thread(device_keys.revoke, account, key_id)
     if not revoked:
         raise HTTPException(status_code=404, detail="No such key")
+    if library_password and _is_own_library(session.media):
+        await _revoke_library_password(session.media, library_password)
     # Its decrypted login goes with it. Music it started plays on, as any
     # cast does after its window closed.
     _library_clients.pop(key_id, None)

@@ -83,6 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
+          <library-users-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <linked-servers-section />
           <language-section />
           <appearance-section />
@@ -113,6 +114,7 @@
 
         <v-tabs-window-item value="connections" eager>
           <server-link-section />
+          <app-passwords-section v-if="authStore.isOwnLibrary" />
           <device-keys-section />
         </v-tabs-window-item>
 
@@ -140,6 +142,7 @@ import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
+import AppPasswordsSection from '@/components/settings/AppPasswordsSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
 import CastingSection from '@/components/settings/CastingSection.vue'
@@ -150,6 +153,7 @@ import ExternalSourceSection from '@/components/settings/ExternalSourceSection.v
 import LanguageSection from '@/components/settings/LanguageSection.vue'
 import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
+import LibraryUsersSection from '@/components/settings/LibraryUsersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ProfilesSection from '@/components/settings/ProfilesSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
@@ -198,6 +202,7 @@ export default {
     NewReleaseCard,
     AccountSection,
     ApiKeysSection,
+    AppPasswordsSection,
     AppearanceSection,
     AudioMuseSection,
     CastingSection,
@@ -207,6 +212,7 @@ export default {
     ExternalSourceSection,
     LanguageSection,
     LibrarySection,
+    LibraryUsersSection,
     LinkedServersSection,
     PlaybackSection,
     ProfilesSection,

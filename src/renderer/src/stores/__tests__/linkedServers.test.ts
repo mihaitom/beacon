@@ -205,15 +205,13 @@ describe('what an item can do', () => {
     expect(auth.capabilities.libraryScan).toBe(false)
   })
 
-  it("counts a linked server by what it says it is, Beacon's library keeping no favorites yet", () => {
+  it('counts a linked server by what it says it is', () => {
     const auth = useAuthStore()
-    auth.serverType = 'subsonic'
-    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    auth.serverType = 'jellyfin'
     const servers = useLinkedServersStore()
+    expect(servers.anyServerHas('personalRating')).toBe(false)
     adopt(server({ server_type: 'subsonic', software: 'beacon' }))
-    expect(servers.anyServerHas('favorites')).toBe(false)
-    adopt(server({ server_type: 'subsonic', software: 'navidrome' }))
-    expect(servers.anyServerHas('favorites')).toBe(true)
+    expect(servers.anyServerHas('personalRating')).toBe(true)
   })
 })
 

@@ -85,6 +85,7 @@ ignore = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 # A test that hangs would otherwise hold a CI runner until GitHub's own
 # six-hour ceiling and produce no output at all about where it stopped -

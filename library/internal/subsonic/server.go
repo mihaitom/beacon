@@ -5,7 +5,6 @@ package subsonic
 import (
 	"context"
 	"crypto/md5"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
@@ -24,71 +22,25 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
-// Secrets checks a password a Subsonic request carries. Phase 1 has the one
-// account from the environment, whose password the service holds, which
-// token logins (md5 of password and salt) need. Phase 3 replaces it with
-// generated app passwords (docs/plans/own-library.md, "Accounts and
-// passwords").
-type Secrets interface {
-	// Password is the plain password a token login is checked against,
-	// if the service has one for this account.
-	Password(username string) (string, bool)
-}
-
 // Server answers /rest/.
 type Server struct {
 	store   *store.Store
 	scanner *scanner.Scanner
 	covers  *artwork.Service
-	secrets Secrets
 	version string
 	log     *slog.Logger
-
-	verified verifiedPasswords
-}
-
-// verifiedPasswords remembers passwords that were checked and right, for a
-// few minutes. scrypt takes ~60 ms by design, and an app that sends its
-// password with every request (p=) asks for thousands of covers when it
-// syncs. Only a hash of user and password is kept, and only in memory.
-// Changing a password (phase 3) has to empty it.
-type verifiedPasswords struct {
-	mu   sync.Mutex
-	seen map[[32]byte]time.Time
-}
-
-const verifiedFor = 10 * time.Minute
-
-func (s *Server) checkPassword(user *store.User, password string) bool {
-	key := sha256.Sum256([]byte(user.ID + "\x00" + password))
-	v := &s.verified
-	v.mu.Lock()
-	at, ok := v.seen[key]
-	v.mu.Unlock()
-	if ok && time.Since(at) < verifiedFor {
-		return true
-	}
-	if !user.CheckPassword(password) {
-		return false
-	}
-	v.mu.Lock()
-	if v.seen == nil || len(v.seen) > 10000 {
-		v.seen = map[[32]byte]time.Time{}
-	}
-	v.seen[key] = time.Now()
-	v.mu.Unlock()
-	return true
 }
 
 // New builds the API.
-func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, secrets Secrets, version string, log *slog.Logger) *Server {
-	return &Server{store: s, scanner: sc, covers: covers, secrets: secrets, version: version, log: log}
+func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
+	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log}
 }
 
 type request struct {
 	*http.Request
 	w     http.ResponseWriter
 	user  *store.User
+	login *store.AppPassword // the password the request signed in with
 	libs  store.Libraries
 	jsonp bool
 }
@@ -199,22 +151,28 @@ var ErrLogin = errors.New("wrong or missing credentials")
 
 // Authenticate checks the credentials a request carries the Subsonic way
 // (u with p, or with t and s), for the service's own API: one place that
-// checks a password, with the same slowing down and logging.
-func (s *Server) Authenticate(hr *http.Request) (*store.User, error) {
+// checks a password, with the same logging. It returns the password the
+// request signed in with too.
+func (s *Server) Authenticate(hr *http.Request) (*store.User, *store.AppPassword, error) {
 	if err := hr.ParseForm(); err != nil {
-		return nil, ErrLogin
+		return nil, nil, ErrLogin
 	}
 	r := &request{Request: hr}
 	if err := s.authenticate(hr.Context(), r); err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
-			return nil, fmt.Errorf("%w: %s", ErrLogin, ae.msg)
+			return nil, nil, fmt.Errorf("%w: %s", ErrLogin, ae.msg)
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return r.user, nil
+	return r.user, r.login, nil
 }
 
+// authenticate takes generated passwords only, never the account password
+// (docs/plans/own-library.md, "Accounts and passwords"): a token login
+// needs the password itself, and the account password is kept only as a
+// hash. Checking one is no slower than a lookup, so an unknown name is
+// answered as fast as a wrong password.
 func (s *Server) authenticate(ctx context.Context, r *request) error {
 	username := r.Form.Get("u")
 	if r.Form.Get("apiKey") != "" {
@@ -232,8 +190,6 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 	if hexed, isHex := strings.CutPrefix(password, "enc:"); isHex {
 		b, err := hex.DecodeString(hexed)
 		if err != nil {
-			// Hashed all the same, for the same reason as an unknown name.
-			store.SpendPasswordCheck(password)
 			s.loginFailed(r, username)
 			return fail(ErrWrongLogin, "wrong username or password")
 		}
@@ -241,41 +197,48 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 	}
 	user, err := s.store.UserByName(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
-		// A password is hashed for a real account; an unknown name answering
-		// at once would give the account names away.
-		if password != "" {
-			store.SpendPasswordCheck(password)
-		}
 		s.loginFailed(r, username)
 		return fail(ErrWrongLogin, "wrong username or password")
 	}
 	if err != nil {
 		return err
 	}
-	ok := false
-	if password != "" {
-		ok = s.checkPassword(user, password)
-	} else if secret, has := s.secrets.Password(user.Username); has {
-		sum := md5.Sum([]byte(secret + salt))
-		want := hex.EncodeToString(sum[:])
-		ok = subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(token))) == 1
+	matches := func(secret string) bool {
+		return subtle.ConstantTimeCompare([]byte(secret), []byte(password)) == 1
 	}
-	if !ok {
+	if password == "" {
+		token = strings.ToLower(token)
+		matches = func(secret string) bool {
+			sum := md5.Sum([]byte(secret + salt))
+			return subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(token)) == 1
+		}
+	}
+	login, err := s.store.MatchAppPassword(ctx, user.ID, matches)
+	if errors.Is(err, store.ErrNotFound) {
 		s.loginFailed(r, username)
 		return fail(ErrWrongLogin, "wrong username or password")
+	}
+	if err != nil {
+		return err
 	}
 	libs, err := s.store.UserLibraries(ctx, user.ID)
 	if err != nil {
 		return err
 	}
-	r.user, r.libs = user, libs
+	r.user, r.login, r.libs = user, login, libs
 	return nil
 }
 
 // loginFailed logs in one fixed form, address included, for CrowdSec or
 // fail2ban to act on.
 func (s *Server) loginFailed(r *request, username string) {
-	s.log.Warn("login failed", "user", username, "address", clientAddress(r.Request))
+	s.LoginFailed(r.Request, username)
+}
+
+// LoginFailed is loginFailed for the service's own sign-in, in the same
+// form.
+func (s *Server) LoginFailed(r *http.Request, username string) {
+	s.log.Warn("login failed", "user", username, "address", clientAddress(r))
 }
 
 func clientAddress(r *http.Request) string {

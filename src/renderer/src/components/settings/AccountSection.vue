@@ -12,11 +12,29 @@
           <p class="account-info__url">{{ serverUrl }}</p>
           <p class="account-info__user text-medium-emphasis">{{ username }}</p>
         </div>
+        <v-btn
+          v-if="authStore.isOwnLibrary"
+          variant="text"
+          rounded="pill"
+          size="small"
+          @click="changingPassword = true"
+        >
+          {{ $t('settings.ownLibrary.changePassword') }}
+        </v-btn>
         <v-btn variant="text" rounded="pill" color="error" size="small" @click="logout">
           {{ $t('settings.logout') }}
         </v-btn>
       </div>
     </div>
+    <library-password-dialog
+      v-if="authStore.isOwnLibrary"
+      v-model="changingPassword"
+      ask-current
+      :title="$t('settings.ownLibrary.changePassword')"
+      :hint="$t('settings.ownLibrary.passwordChangeHint')"
+      :save="changeOwnPassword"
+      @saved="onPasswordChanged"
+    />
   </section>
 </template>
 
@@ -25,6 +43,8 @@ import { useAuthStore } from '@/stores/auth'
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
+import LibraryPasswordDialog from '@/components/settings/LibraryPasswordDialog.vue'
+import { changeOwnPassword } from '@/services/connect/ownLibrary'
 /**
  * Who is signed in, and where. The badge echoes
  * ServerLoginView's lit server mark - the same signal that confirmed which
@@ -32,11 +52,12 @@ import PlexIcon from '@/components/auth/PlexIcon.vue'
  */
 export default {
   name: 'AccountSection',
-  components: { NavidromeIcon, PlexIcon, JellyfinIcon },
+  components: { NavidromeIcon, PlexIcon, JellyfinIcon, LibraryPasswordDialog },
   data() {
     return {
       serverUrl: '',
       username: '',
+      changingPassword: false,
     }
   },
   created() {
@@ -49,6 +70,14 @@ export default {
     },
   },
   methods: {
+    changeOwnPassword,
+    onPasswordChanged() {
+      this.$emitter.emit('toast', {
+        level: 'success',
+        title: this.$t('settings.ownLibrary.changePassword'),
+        message: this.$t('settings.ownLibrary.passwordChanged'),
+      })
+    },
     async logout() {
       await this.authStore.logout()
       this.$router.push('/login')

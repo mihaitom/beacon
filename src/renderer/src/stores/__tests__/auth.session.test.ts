@@ -7,6 +7,8 @@ import { usePlaybackStore } from '../playback'
 import { getHealth, postConfig } from '@/services/connect/config'
 import { ConnectApiError } from '@/services/connect/http'
 import { internalAddressOf } from '@/services/internalAddresses'
+import { signInToOwnLibrary, signOutOfOwnLibrary } from '@/services/connect/ownLibrary'
+import md5 from 'blueimp-md5'
 import type { SubsonicClient } from '@/services/subsonic/client'
 
 vi.mock('@/services/connect/config', () => ({
@@ -14,6 +16,11 @@ vi.mock('@/services/connect/config', () => ({
   getHealth: vi.fn(),
 }))
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn(() => ({ stop: vi.fn() })) }))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  signInToOwnLibrary: vi.fn().mockResolvedValue(null),
+  signOutOfOwnLibrary: vi.fn().mockResolvedValue({}),
+}))
 
 const STORAGE_KEY = 'beacon.auth'
 
@@ -48,6 +55,8 @@ describe('auth session handling', () => {
     vi.clearAllMocks()
     vi.restoreAllMocks()
     vi.mocked(postConfig).mockResolvedValue({ status: 'ok' })
+    vi.mocked(signInToOwnLibrary).mockResolvedValue(null)
+    vi.mocked(signOutOfOwnLibrary).mockResolvedValue({})
     vi.mocked(getHealth).mockResolvedValue({
       ffmpeg: true,
       navidrome_configured: true,
@@ -307,6 +316,63 @@ describe('auth session handling', () => {
       expect(library).toHaveBeenCalledOnce()
       expect(playback).toHaveBeenCalledOnce()
       expect(connect).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe("Beacon's own library", () => {
+    const form = { serverUrl: 'https://music.example', username: 'thomas', password: 'account-pw' }
+
+    /** Whether a Subsonic credential was built from this password. */
+    function builtFrom(credential: string, password: string): boolean {
+      const query = new URLSearchParams(credential)
+      return md5(password + query.get('s')) === query.get('t')
+    }
+
+    it('signs in with a password of its own and never keeps the account password', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+      vi.mocked(signInToOwnLibrary).mockResolvedValue({
+        username: 'Thomas',
+        password: 'gen-pw',
+        admin: true,
+      })
+
+      await auth.login(form)
+
+      expect(signInToOwnLibrary).toHaveBeenCalledWith(
+        expect.objectContaining({ url: 'https://music.example', password: 'account-pw' }),
+      )
+      expect(builtFrom(auth.credential, 'gen-pw')).toBe(true)
+      expect(new URLSearchParams(auth.credential).get('u')).toBe('Thomas')
+      expect(localStorage.getItem(STORAGE_KEY)).not.toContain('account-pw')
+    })
+
+    it('signs in to any other server as before', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+
+      await auth.login(form)
+
+      expect(builtFrom(auth.credential, 'account-pw')).toBe(true)
+    })
+
+    it("revokes the sign-in's password on logout, and logs out even when that fails", async () => {
+      const auth = useAuthStore()
+      vi.spyOn(useLibraryStore(), 'resetForLogout').mockImplementation(() => {})
+      vi.spyOn(usePlaybackStore(), 'resetForLogout').mockImplementation(() => {})
+      vi.spyOn(useConnectStore(), 'resetForLogout').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      auth.health = { session_server_software: 'navidrome' } as typeof auth.health
+      await auth.logout()
+      expect(signOutOfOwnLibrary).not.toHaveBeenCalled()
+
+      storeCredentials()
+      auth.health = { session_server_software: 'beacon' } as typeof auth.health
+      vi.mocked(signOutOfOwnLibrary).mockRejectedValue(new Error('gone'))
+      await auth.logout()
+
+      expect(signOutOfOwnLibrary).toHaveBeenCalledOnce()
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     })
   })
 

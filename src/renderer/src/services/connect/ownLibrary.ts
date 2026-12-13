@@ -1,0 +1,135 @@
+import { browserName, systemName } from '@/services/userAgent'
+import { ConnectApiError, fetchConnect } from './http'
+
+/** Beacon's own library's accounts, through connect (connect/routes/
+ * own_library.py, library/internal/api/accounts.go). The library takes the
+ * account password only here and at sign-in; everything else signs in with
+ * a password it generated. */
+
+export interface OwnLibrarySignIn {
+  username: string
+  /** Generated for this sign-in: what the Subsonic credential is built from. */
+  password: string
+  admin: boolean
+}
+
+/** The account password for a generated one, or null when the server is
+ * not Beacon's own library and the login goes on as for any other. */
+export async function signInToOwnLibrary(req: {
+  url: string
+  username: string
+  password: string
+  name: string
+  internalUrl?: string
+}): Promise<OwnLibrarySignIn | null> {
+  try {
+    return await fetchConnect<OwnLibrarySignIn>('/own-library/sign-in', {
+      method: 'POST',
+      withSession: false,
+      body: {
+        url: req.url,
+        username: req.username,
+        password: req.password,
+        name: req.name,
+        internal_url: req.internalUrl ?? '',
+      },
+    })
+  } catch (error) {
+    if (ownLibraryErrorKey(error) === 'not_own_library') return null
+    throw error
+  }
+}
+
+/** What a sign-in is listed as in the account's passwords, so the listener
+ * can tell which one to revoke: "Beacon, Firefox on Linux". */
+export function signInName(userAgent: string, touch: boolean): string {
+  const browser = browserName(userAgent)
+  const system = systemName(userAgent, touch)
+  if (browser === 'Beacon desktop app') return system ? `Beacon desktop app on ${system}` : browser
+  const parts = [browser, system].filter(Boolean).join(' on ')
+  return parts ? `Beacon, ${parts}` : 'Beacon'
+}
+
+/** Revokes this sign-in's password. */
+export function signOutOfOwnLibrary(): Promise<unknown> {
+  return fetchConnect('/own-library/sign-out', { method: 'POST' })
+}
+
+export type PasswordKind = 'sign_in' | 'app'
+
+export interface AppPassword {
+  id: string
+  kind: PasswordKind
+  name: string
+  /** ISO time. */
+  created: string
+  lastUsed: string | null
+  /** The one this sign-in uses. */
+  current: boolean
+}
+
+export function listAppPasswords(): Promise<AppPassword[]> {
+  return fetchConnect<AppPassword[]>('/own-library/account/passwords')
+}
+
+/** The password is in the answer this once, never again. */
+export function createAppPassword(name: string): Promise<AppPassword & { password: string }> {
+  return fetchConnect('/own-library/account/passwords', { method: 'POST', body: { name } })
+}
+
+export function revokeAppPassword(id: string): Promise<unknown> {
+  return fetchConnect(`/own-library/account/passwords/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function changeOwnPassword(currentPassword: string, password: string): Promise<unknown> {
+  return fetchConnect('/own-library/account', {
+    method: 'PATCH',
+    body: { currentPassword, password },
+  })
+}
+
+export interface LibraryUser {
+  id: string
+  username: string
+  admin: boolean
+}
+
+export function listUsers(): Promise<LibraryUser[]> {
+  return fetchConnect<LibraryUser[]>('/own-library/users')
+}
+
+export function createUser(user: {
+  username: string
+  password: string
+  admin: boolean
+}): Promise<LibraryUser> {
+  return fetchConnect<LibraryUser>('/own-library/users', { method: 'POST', body: user })
+}
+
+export function updateUser(
+  id: string,
+  change: { password?: string; admin?: boolean },
+): Promise<LibraryUser> {
+  return fetchConnect<LibraryUser>(`/own-library/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: change,
+  })
+}
+
+export function deleteUser(id: string): Promise<unknown> {
+  return fetchConnect(`/own-library/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/** The library's or connect's key for a refusal (`wrong_password`,
+ * `user_exists`, `last_admin`, ...), or null for anything else. */
+export function ownLibraryErrorKey(error: unknown): string | null {
+  if (!(error instanceof ConnectApiError)) return null
+  const body = error.body
+  if (body !== null && typeof body === 'object' && 'detail' in body) {
+    const detail = (body as { detail?: unknown }).detail
+    return typeof detail === 'string' ? detail : null
+  }
+  return null
+}

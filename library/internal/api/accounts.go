@@ -1,0 +1,343 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+// SignInRequest is POST /library/v1/sign-in: the account password, given
+// once for a generated password this sign-in uses from then on.
+type SignInRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	// What the sign-in is listed as, say "Beacon on Firefox".
+	Name string `json:"name"`
+}
+
+// SignIn is the answer: the name as the account spells it, and the
+// password to build the Subsonic credential from.
+type SignIn struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Admin    bool   `json:"admin"`
+}
+
+const defaultSignInName = "Beacon"
+
+func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
+	var req SignInRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if req.Username == "" || req.Password == "" {
+		return nil, badBody("username and password are needed")
+	}
+	user, err := s.store.UserByName(r.Context(), req.Username)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		// As slow as a wrong password, so the time does not tell which
+		// names exist.
+		store.SpendPasswordCheck(req.Password)
+		s.auth.LoginFailed(r, req.Username)
+		return nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
+	case err != nil:
+		return nil, err
+	}
+	if !user.CheckPassword(req.Password) {
+		s.auth.LoginFailed(r, req.Username)
+		return nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
+	}
+	name := cleanName(req.Name, defaultSignInName)
+	_, secret, err := s.store.CreateAppPassword(r.Context(), user.ID, store.KindSignIn, name)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info("signed in", "user", user.Username, "as", name)
+	return SignIn{Username: user.Username, Password: secret, Admin: user.IsAdmin}, nil
+}
+
+// signOut revokes the sign-in's own password. One made for an app stays:
+// an app that asks to sign out has not asked to lose its password.
+func (s *Server) signOut(r *http.Request, c *caller) (any, error) {
+	if c.login.Kind != store.KindSignIn {
+		return struct{}{}, nil
+	}
+	if err := s.store.RevokeAppPassword(r.Context(), c.user.ID, c.login.ID); err != nil &&
+		!errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	return struct{}{}, nil
+}
+
+// Account is GET /library/v1/account.
+type Account struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Admin    bool   `json:"admin"`
+}
+
+func (s *Server) account(_ *http.Request, c *caller) (any, error) {
+	return Account{ID: c.user.ID, Username: c.user.Username, Admin: c.user.IsAdmin}, nil
+}
+
+// AccountChange is PATCH /library/v1/account: either or both, with the
+// current password, since a sign-in left open must not be enough to take
+// the account over.
+type AccountChange struct {
+	CurrentPassword string  `json:"currentPassword"`
+	Username        *string `json:"username"`
+	Password        *string `json:"password"`
+}
+
+func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
+	var req AccountChange
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if !c.user.CheckPassword(req.CurrentPassword) {
+		s.auth.LoginFailed(r, c.user.Username)
+		return nil, &Error{Status: http.StatusForbidden, Key: KeyWrongPassword}
+	}
+	if err := s.applyChange(r, c.user.ID, req.Username, req.Password, nil); err != nil {
+		return nil, err
+	}
+	u, err := s.store.UserByID(r.Context(), c.user.ID)
+	if err != nil {
+		return nil, err
+	}
+	return Account{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+}
+
+// applyChange checks everything before it changes anything, so a refused
+// field leaves the others as they were too.
+func (s *Server) applyChange(r *http.Request, id string, username, password *string, admin *bool) error {
+	ctx := r.Context()
+	if username != nil {
+		name, err := validUsername(*username)
+		if err != nil {
+			return err
+		}
+		username = &name
+	}
+	if password != nil && *password == "" {
+		return badBody("the password is empty")
+	}
+	if username != nil {
+		if err := s.store.RenameUser(ctx, id, *username); err != nil {
+			return storeError(err)
+		}
+	}
+	if admin != nil {
+		if err := s.store.SetAdmin(ctx, id, *admin); err != nil {
+			return storeError(err)
+		}
+	}
+	if password != nil {
+		if err := s.store.SetPassword(ctx, id, *password); err != nil {
+			return storeError(err)
+		}
+	}
+	return nil
+}
+
+// Password is one generated password, without the password.
+type Password struct {
+	ID       string     `json:"id"`
+	Kind     string     `json:"kind"`
+	Name     string     `json:"name"`
+	Created  time.Time  `json:"created"`
+	LastUsed *time.Time `json:"lastUsed"`
+	// The one this request signed in with: revoking it signs this sign-in
+	// out.
+	Current bool `json:"current"`
+}
+
+func toPassword(p store.AppPassword, c *caller) Password {
+	return Password{
+		ID: p.ID, Kind: string(p.Kind), Name: p.Name, Created: p.Created.UTC(),
+		LastUsed: timeOrNil(p.LastUsed), Current: c.login != nil && c.login.ID == p.ID,
+	}
+}
+
+func (s *Server) passwords(r *http.Request, c *caller) (any, error) {
+	list, err := s.store.AppPasswords(r.Context(), c.user.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Password, 0, len(list))
+	for _, p := range list {
+		out = append(out, toPassword(p, c))
+	}
+	return out, nil
+}
+
+// NewPassword is POST /library/v1/account/passwords.
+type NewPassword struct {
+	Name string `json:"name"`
+}
+
+// CreatedPassword is its answer: the only time the password is shown.
+type CreatedPassword struct {
+	Password
+	Secret string `json:"password"`
+}
+
+func (s *Server) createPassword(r *http.Request, c *caller) (any, error) {
+	var req NewPassword
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	name := cleanName(req.Name, "")
+	if name == "" {
+		return nil, badBody("the name is empty")
+	}
+	p, secret, err := s.store.CreateAppPassword(r.Context(), c.user.ID, store.KindApp, name)
+	if err != nil {
+		return nil, err
+	}
+	return CreatedPassword{Password: toPassword(*p, c), Secret: secret}, nil
+}
+
+func (s *Server) revokePassword(r *http.Request, c *caller) (any, error) {
+	if err := s.store.RevokeAppPassword(r.Context(), c.user.ID, r.PathValue("id")); err != nil {
+		return nil, storeError(err)
+	}
+	return struct{}{}, nil
+}
+
+// User is one account as an administrator sees it.
+type User struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Admin    bool   `json:"admin"`
+}
+
+func (s *Server) users(r *http.Request, _ *caller) (any, error) {
+	list, err := s.store.Users(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]User, 0, len(list))
+	for _, u := range list {
+		out = append(out, User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin})
+	}
+	return out, nil
+}
+
+// NewUser is POST /library/v1/users.
+type NewUser struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Admin    bool   `json:"admin"`
+}
+
+func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
+	var req NewUser
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	name, err := validUsername(req.Username)
+	if err != nil {
+		return nil, err
+	}
+	if req.Password == "" {
+		return nil, badBody("the password is empty")
+	}
+	u, err := s.store.CreateUser(r.Context(), name, req.Password, req.Admin)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+}
+
+// UserChange is PATCH /library/v1/users/{id}: any of the three. An
+// administrator sets a password without knowing the old one, for whoever
+// forgot theirs.
+type UserChange struct {
+	Username *string `json:"username"`
+	Password *string `json:"password"`
+	Admin    *bool   `json:"admin"`
+}
+
+func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
+	var req UserChange
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	id := r.PathValue("id")
+	if err := s.applyChange(r, id, req.Username, req.Password, req.Admin); err != nil {
+		return nil, err
+	}
+	u, err := s.store.UserByID(r.Context(), id)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+}
+
+// deleteUser refuses the caller's own account: deleting it would end the
+// sign-in doing it halfway through.
+func (s *Server) deleteUser(r *http.Request, c *caller) (any, error) {
+	id := r.PathValue("id")
+	if id == c.user.ID {
+		return nil, &Error{Status: http.StatusConflict, Key: KeySelf}
+	}
+	if err := s.store.DeleteUser(r.Context(), id); err != nil {
+		return nil, storeError(err)
+	}
+	return struct{}{}, nil
+}
+
+func storeError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	case errors.Is(err, store.ErrUserExists):
+		return &Error{Status: http.StatusConflict, Key: KeyUserExists}
+	case errors.Is(err, store.ErrLastAdmin):
+		return &Error{Status: http.StatusConflict, Key: KeyLastAdmin}
+	}
+	return err
+}
+
+const maxNameLength = 64
+
+// validUsername trims the name and refuses one other apps would choke on:
+// empty, too long, or with control signs. Colons too, since HTTP Basic
+// auth splits at the first one.
+func validUsername(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		return "", badBody("the user name is empty")
+	case utf8.RuneCountInString(name) > maxNameLength:
+		return "", badBody("the user name is too long")
+	case strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || r == ':' }):
+		return "", badBody("the user name has signs that are not allowed")
+	}
+	return name, nil
+}
+
+// cleanName is what a password is listed as: trimmed, shortened, and
+// def where nothing is left.
+func cleanName(name, def string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(name))
+	if utf8.RuneCountInString(name) > 100 {
+		name = string([]rune(name)[:100])
+	}
+	if name == "" {
+		return def
+	}
+	return name
+}

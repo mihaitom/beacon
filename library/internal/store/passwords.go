@@ -1,0 +1,368 @@
+package store
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+)
+
+// PasswordKind is what a generated password is for.
+type PasswordKind string
+
+const (
+	// KindSignIn is one sign-in to Beacon, revoked at its logout.
+	KindSignIn PasswordKind = "sign_in"
+	// KindApp is another app, made and revoked in Beacon's settings.
+	KindApp PasswordKind = "app"
+)
+
+// AppPassword is a generated password, without the password.
+type AppPassword struct {
+	ID       string
+	UserID   string
+	Kind     PasswordKind
+	Name     string
+	Created  time.Time
+	LastUsed time.Time // zero for never
+}
+
+// ErrNoKey means the store was opened without the key that seals
+// generated passwords (UseKey).
+var ErrNoKey = errors.New("no key to seal passwords with")
+
+const keySize = 32
+
+// LoadKey reads the key that seals generated passwords, and makes it the
+// first time. It lives next to library.db, so a copy of the database alone
+// opens none of them.
+func LoadKey(path string) ([]byte, error) {
+	key, err := os.ReadFile(path)
+	if err == nil {
+		if len(key) != keySize {
+			return nil, fmt.Errorf("%s is not a key (%d bytes)", path, len(key))
+		}
+		return key, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	key = make([]byte, keySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	// O_EXCL: two starts at once must not each write a key of their own.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Write(key); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return key, f.Close()
+}
+
+// UseKey sets the key generated passwords are sealed with.
+func (s *Store) UseKey(key []byte) error {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return err
+	}
+	s.seal = aead
+	return nil
+}
+
+func (s *Store) sealSecret(secret, id string) (string, error) {
+	if s.seal == nil {
+		return "", ErrNoKey
+	}
+	nonce := make([]byte, s.seal.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	// The id as additional data: a sealed password copied onto another
+	// row does not open.
+	out := s.seal.Seal(nonce, nonce, []byte(secret), []byte(id))
+	return base64.RawStdEncoding.EncodeToString(out), nil
+}
+
+func (s *Store) openSecret(sealed, id string) (string, error) {
+	if s.seal == nil {
+		return "", ErrNoKey
+	}
+	b, err := base64.RawStdEncoding.DecodeString(sealed)
+	if err != nil {
+		return "", err
+	}
+	n := s.seal.NonceSize()
+	if len(b) < n {
+		return "", errors.New("sealed password too short")
+	}
+	plain, err := s.seal.Open(nil, b[:n], b[n:], []byte(id))
+	return string(plain), err
+}
+
+// passwordAlphabet leaves out l, o, 0 and 1, which read alike. 32 signs, so
+// 20 of them are 100 bits.
+const passwordAlphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+
+// newPassword is 20 signs in four groups, for typing into a phone.
+func newPassword() (string, error) {
+	raw := make([]byte, 20)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	out := make([]byte, 0, 23)
+	for i, b := range raw {
+		if i > 0 && i%5 == 0 {
+			out = append(out, '-')
+		}
+		out = append(out, passwordAlphabet[b&31])
+	}
+	return string(out), nil
+}
+
+// CreateAppPassword makes a password for the account and returns it: the
+// only time it is shown.
+func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind PasswordKind, name string) (*AppPassword, string, error) {
+	secret, err := newPassword()
+	if err != nil {
+		return nil, "", err
+	}
+	p := &AppPassword{ID: NewID(), UserID: userID, Kind: kind, Name: name, Created: time.Unix(time.Now().Unix(), 0)}
+	sealed, err := s.sealSecret(secret, p.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix()); err != nil {
+		return nil, "", err
+	}
+	return p, secret, nil
+}
+
+// AppPasswords lists the account's passwords, newest first.
+func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, kind, name, created_at, last_used_at
+		FROM app_password WHERE user_id = ? ORDER BY created_at DESC, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AppPassword{}
+	for rows.Next() {
+		var p AppPassword
+		var created, used int64
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &created, &used); err != nil {
+			return nil, err
+		}
+		p.Created = time.Unix(created, 0)
+		if used > 0 {
+			p.LastUsed = time.Unix(used, 0)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// RevokeAppPassword deletes one of the account's passwords. ErrNotFound if
+// the account has no such password.
+func (s *Store) RevokeAppPassword(ctx context.Context, userID, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM app_password WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MatchAppPassword finds the account's password `matches` accepts, and
+// notes that it was used. ErrNotFound if none does.
+func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches func(secret string) bool) (*AppPassword, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, sealed, created_at, last_used_at
+		FROM app_password WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	var found *AppPassword
+	for rows.Next() {
+		var p AppPassword
+		var sealed string
+		var created, used int64
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &sealed, &created, &used); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		secret, err := s.openSecret(sealed, p.ID)
+		if err != nil {
+			// Sealed with another key (a data folder put together from two
+			// backups): that one password does not work, the others do.
+			continue
+		}
+		if matches(secret) {
+			p.UserID, p.Created = userID, time.Unix(created, 0)
+			if used > 0 {
+				p.LastUsed = time.Unix(used, 0)
+			}
+			found = &p
+			break
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, ErrNotFound
+	}
+	s.noteUsed(ctx, found.ID)
+	return found, nil
+}
+
+// usedNotedEvery keeps an app that fetches a thousand covers from writing
+// a thousand times: the list shows the day, not the second.
+const usedNotedEvery = 10 * time.Minute
+
+type usedNotes struct {
+	mu   sync.Mutex
+	last map[string]time.Time
+}
+
+func (s *Store) noteUsed(ctx context.Context, id string) {
+	now := time.Now()
+	n := &s.used
+	n.mu.Lock()
+	if at, ok := n.last[id]; ok && now.Sub(at) < usedNotedEvery {
+		n.mu.Unlock()
+		return
+	}
+	if n.last == nil || len(n.last) > 10000 {
+		n.last = map[string]time.Time{}
+	}
+	n.last[id] = now
+	n.mu.Unlock()
+	// Not worth failing a request over.
+	s.db.ExecContext(ctx, `UPDATE app_password SET last_used_at = ? WHERE id = ?`, now.Unix(), id)
+}
+
+// ErrUserExists means the user name is taken (names compare without case).
+var ErrUserExists = errors.New("user name taken")
+
+// ErrLastAdmin means the change would leave the library without an
+// administrator, and nobody could manage it any more.
+var ErrLastAdmin = errors.New("the last administrator")
+
+// UserByID finds an account.
+func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
+	var u User
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, password_hash FROM user WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}
+
+// CreateUser makes an account. It sees no library until it is given one.
+func (s *Store) CreateUser(ctx context.Context, username, password string, admin bool) (*User, error) {
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	id := NewID()
+	_, err = s.db.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, created_at)
+		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = ?)`,
+		id, username, hash, admin, time.Now().Unix(), username)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.UserByID(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrUserExists
+	}
+	return u, err
+}
+
+// RenameUser changes an account's user name. Its marks, playlists and
+// passwords stay: they belong to the id.
+func (s *Store) RenameUser(ctx context.Context, id, username string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE user SET username = ?
+		WHERE id = ? AND NOT EXISTS (SELECT 1 FROM user WHERE username = ? AND id <> ?)`,
+		username, id, username, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if _, err := s.UserByID(ctx, id); err != nil {
+			return err
+		}
+		return ErrUserExists
+	}
+	return nil
+}
+
+// SetPassword changes an account password. The generated passwords stay:
+// they never were the account password.
+func (s *Store) SetPassword(ctx context.Context, id, password string) error {
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetAdmin makes an account an administrator or takes it back, never from
+// the last one.
+func (s *Store) SetAdmin(ctx context.Context, id string, admin bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE user SET is_admin = ?
+		WHERE id = ? AND (? OR NOT is_admin OR (SELECT count(*) FROM user WHERE is_admin) > 1)`,
+		admin, id, admin)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if _, err := s.UserByID(ctx, id); err != nil {
+			return err
+		}
+		return ErrLastAdmin
+	}
+	return nil
+}
+
+// DeleteUser deletes an account and all it keeps, never the last
+// administrator. Its playlists go too, the public ones included.
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM user
+		WHERE id = ? AND (NOT is_admin OR (SELECT count(*) FROM user WHERE is_admin) > 1)`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if _, err := s.UserByID(ctx, id); err != nil {
+			return err
+		}
+		return ErrLastAdmin
+	}
+	return nil
+}

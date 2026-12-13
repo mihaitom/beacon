@@ -3,19 +3,26 @@ package subsonic
 import (
 	"context"
 	"testing"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
-const other, otherPw = "other", "pw-other"
+const other = "other"
 
 // asOther is a second account that sees the library too.
 func (e *env) asOther(method string, extra ...string) map[string]any {
 	e.t.Helper()
-	if _, err := e.store.UserByName(context.Background(), other); err != nil {
-		if _, err := e.store.EnsureUser(context.Background(), other, otherPw, false); err != nil {
+	if e.otherPw == "" {
+		ctx := context.Background()
+		u, err := e.store.EnsureUser(ctx, other, "pw-other", false)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if _, e.otherPw, err = e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "test"); err != nil {
 			e.t.Fatal(err)
 		}
 	}
-	return e.call(method, auth(other, otherPw, extra...))
+	return e.call(method, auth(other, e.otherPw, extra...))
 }
 
 func list(r map[string]any, path ...string) []any {

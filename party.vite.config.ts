@@ -2,7 +2,7 @@ import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
-import { milkdropPresets } from './vite.milkdrop-presets';
+import { milkdropPresets } from './vite.milkdrop-presets.ts';
 
 // The party-mode guest page (src/renderer/src/party/), built into
 // connect/static/party/ where connect serves it under /party/ - in the

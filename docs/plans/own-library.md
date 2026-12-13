@@ -862,6 +862,36 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   what it sees. The marks stay too, named by the song's id.
 - **In the renderer** `capabilities.ts` keeps only similar songs and the
   play statistics off for the own library, until phase 5.
+- **Accounts and passwords** (migration `0005_app_passwords.sql`, as in
+  "Accounts and passwords" above): `/rest/` takes generated passwords
+  only, by `p` or by token, never the account password. They are sealed
+  with AES-GCM under `library-secret.key` in the data folder, made on the
+  first start; the row's id goes in as additional data, so a sealed value
+  copied onto another row opens nowhere. `POST /library/v1/sign-in` is the
+  one route open to anyone: account password in, a password for this
+  sign-in out, named after the browser and system ("Beacon, Firefox on
+  Linux"). connect's `POST /own-library/sign-in` asks first, without a
+  login, whether the server is the own library at all, so the password
+  never goes anywhere else; anything that does not answer that way (a
+  login page in front, a certificate) is left to `/config`. Logout revokes
+  the sign-in's password; an app's survives its sign-out. The account
+  changes its own password with the current one; an administrator makes,
+  deletes, promotes and gives new passwords to accounts, never taking the
+  last administrator away and never deleting itself. Every route below
+  `/library/v1/` says who may call it in the access table of
+  `api_test.go`, and connect leaves that decision to the library. In
+  Settings: the password under General's account, "Sign-ins and app
+  passwords" on Connections, "Accounts" on General for administrators.
+- **Not renamed from Beacon (decided 2026-12-13).** The library renames,
+  but connect and the renderer keep settings, play history, paired devices
+  and some forty local settings by user name, and would lose them. The
+  rename comes as a step of its own that moves all of that along; until
+  then the settings offer no field for it.
+- **Paired devices.** A device key seals the login of the session that
+  made it (`core/media_login.py`), which on the own library would be a
+  sign-in password, revoked when that browser logs out. A key with the
+  library right gets an app password of its own instead ("Beacon key:
+  ..."), whose id connect keeps beside the key and revokes with it.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

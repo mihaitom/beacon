@@ -51,6 +51,16 @@ def server_locked() -> bool:
     return os.getenv("SERVER_LOCK", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def locked_urls() -> set[str]:
+    """The addresses SERVER_LOCK allows a login to. Empty when SERVER_URL is
+    not set, so a deployment that has not been given one is not locked out."""
+    return {
+        u.rstrip("/")
+        for u in (os.getenv("SERVER_URL", ""), os.getenv("NAVIDROME_INTERNAL_URL", ""))
+        if u
+    }
+
+
 def takes_own_internal_url(server_type: str) -> bool:
     """Whether an account may choose an internal address itself, or bring an
     access for a login page in front of the server."""

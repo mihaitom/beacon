@@ -3,6 +3,7 @@ server's side (core/device_keys.py, routes/device_link.py) and the desktop's
 (core/server_link.py, routes/server_link.py and the routes it hooks into)."""
 
 import asyncio
+import hashlib
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -2900,6 +2902,69 @@ def test_a_library_key_takes_the_login_of_the_session_that_made_it(client, on_se
         "/device-keys", json={"label": "Home Assistant", "scopes": ["control", "library"]}
     ).json()
     assert device_keys.media_login_of(made["key"]) == SUBSONIC_LOGIN
+
+
+def _own_library_session(on_server, monkeypatch):
+    """A session on Beacon's own library, whose API records each call and
+    makes a password when asked for one."""
+    media = SubsonicClient("https://music.example", credential=SUBSONIC_LOGIN["credential"])
+    media.server_software = "beacon"
+    on_server.media = media
+    calls: list[tuple[str, str, bytes]] = []
+
+    def request(method, path, body=b""):
+        calls.append((method, path, body))
+        if method == "POST":
+            return httpx.Response(
+                200,
+                json={"id": "pw-1", "password": "key-pw"},
+                request=httpx.Request(method, "http://lib"),
+            )
+        return httpx.Response(200, json={}, request=httpx.Request(method, "http://lib"))
+
+    monkeypatch.setattr(media, "own_library_request", request)
+    return calls
+
+
+def test_on_the_own_library_a_key_gets_a_password_of_its_own(client, on_server, monkeypatch):
+    """The session's password is revoked when that browser logs out; the key
+    must outlive it, and take its own password with it when it goes."""
+    calls = _own_library_session(on_server, monkeypatch)
+
+    made = client.post(
+        "/device-keys", json={"label": "Home Assistant", "scopes": ["control", "library"]}
+    ).json()
+
+    login = device_keys.media_login_of(made["key"])
+    query = parse_qs(login["credential"])
+    assert query["u"] == ["alice"]
+    assert query["t"] == [hashlib.md5(f"key-pw{query['s'][0]}".encode()).hexdigest()]
+    assert calls[0][:2] == ("POST", "account/passwords")
+    assert b"Home Assistant" in calls[0][2]
+
+    assert client.delete(f"/device-keys/{made['id']}").status_code == 200
+    assert calls[-1][:2] == ("DELETE", "account/passwords/pw-1")
+
+
+def test_a_key_without_the_library_makes_no_password(client, on_server, monkeypatch):
+    calls = _own_library_session(on_server, monkeypatch)
+    made = client.post("/device-keys", json={"label": "Display", "scopes": ["control"]}).json()
+    client.delete(f"/device-keys/{made['id']}")
+    assert calls == []
+
+
+def test_no_key_without_its_password(client, on_server, monkeypatch):
+    calls = _own_library_session(on_server, monkeypatch)
+
+    def refuse(method, path, body=b""):
+        raise httpx.ConnectError("gone")
+
+    monkeypatch.setattr(on_server.media, "own_library_request", refuse)
+    r = client.post("/device-keys", json={"label": "HA", "scopes": ["control", "library"]})
+
+    assert (r.status_code, r.json()["detail"]) == (502, "own_library_unreachable")
+    assert client.get("/device-keys").json()["keys"] == []
+    assert calls == []
 
 
 def test_the_login_is_never_stored_readable():

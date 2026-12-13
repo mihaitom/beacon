@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
+import { signInName, signInToOwnLibrary, signOutOfOwnLibrary } from '@/services/connect/ownLibrary'
 import { useAudioMuseStore } from './audiomuse'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import { rememberInternalAddress } from '@/services/internalAddresses'
@@ -129,6 +130,11 @@ export const useAuthStore = defineStore('auth', {
         state.isAdmin,
         state.health?.session_server_software ?? null,
       )
+    },
+    /** Signed in to Beacon's own library (library/), whose accounts and
+     * passwords are managed in Beacon's settings. */
+    isOwnLibrary(state): boolean {
+      return state.health?.session_server_software === 'beacon'
     },
     /** Whether this session may change what is shared by everyone using
      * this Beacon: the API keys, AudioMuse, forgetting an AirPlay pairing. On the
@@ -318,12 +324,25 @@ export const useAuthStore = defineStore('auth', {
           this.userId = login.user_id
           this.accessKey = login.access_key ?? ''
         } else {
+          // Beacon's own library takes the account password only once, for
+          // a password of this sign-in's own.
+          const own = await signInToOwnLibrary({
+            url: this.serverUrl,
+            username: this.username,
+            password: this.password,
+            name: signInName(navigator.userAgent, navigator.maxTouchPoints > 1),
+            internalUrl: params.internalUrl,
+          })
+          if (own) {
+            this.username = own.username
+            this.password = own.password
+          }
           this.credential = buildSubsonicCredential(this.username, this.password)
           this.userId = ''
         }
 
         const entered =
-          access && this.serverType === 'subsonic' ? { access, password: this.password } : {}
+          access && this.serverType === 'subsonic' ? { access, password: params.password } : {}
         await this._authenticate('', params.internalUrl, entered)
         await this.persist()
       } catch (error) {
@@ -578,6 +597,13 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async logout(): Promise<void> {
+      if (this.isOwnLibrary) {
+        // Its password would otherwise stay valid, listed until revoked by
+        // hand. Signing out must not hang on a library that is gone.
+        await signOutOfOwnLibrary().catch((error) =>
+          console.warn('[auth] The own library sign-in was not revoked:', error),
+        )
+      }
       await secureStorage.delete(STORAGE_KEY)
       clearPersistedPlayback()
       useLibraryStore().resetForLogout()

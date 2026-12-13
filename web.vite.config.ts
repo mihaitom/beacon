@@ -4,9 +4,9 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
 import { config as loadDotenv } from 'dotenv';
-import { vuetifyComponentModules } from './vite.vuetify-deps';
-import { milkdropPresets } from './vite.milkdrop-presets';
-import { buildId } from './vite.build-id';
+import { vuetifyComponentModules } from './vite.vuetify-deps.ts';
+import { milkdropPresets } from './vite.milkdrop-presets.ts';
+import { buildId } from './vite.build-id.ts';
 
 // Mirrors src/main/index.ts's readConnectDefaults() — the backend's own
 // persisted connect/.connect-token, same PORT default — so this config's dev-server

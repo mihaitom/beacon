@@ -16,6 +16,7 @@ import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore } from '@/stores/transitions'
 import { isActive } from '@/services/equalizer'
 import type { ConnectDiagnostics } from '@/services/connect/diagnostics'
+import { BROWSERS, systemName } from '@/services/userAgent'
 
 export const DIAGNOSTICS_SECTIONS = ['servers', 'device', 'speakers', 'playback', 'setup'] as const
 export type DiagnosticsSection = (typeof DIAGNOSTICS_SECTIONS)[number]
@@ -45,25 +46,12 @@ function servers(connect: ConnectDiagnostics | null): string[] {
 /** The operating system and browser from the user agent: no more than any
  * web page it visits already sees. */
 export function describeDevice(userAgent: string, standalone: boolean, touch: boolean): string {
-  let os = 'unknown system'
-  if (/iPhone/.test(userAgent)) os = 'iPhone'
-  else if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touch)) os = 'iPad'
-  else if (/Android/.test(userAgent)) os = 'Android'
-  else if (/Windows/.test(userAgent)) os = 'Windows'
-  else if (/Mac OS X|Macintosh/.test(userAgent)) os = 'macOS'
-  else if (/Linux|X11/.test(userAgent)) os = 'Linux'
+  let os = systemName(userAgent, touch) ?? 'unknown system'
   const ios = os === 'iPhone' || os === 'iPad'
   const osVersion = ios ? userAgent.match(/OS (\d+)[_.](\d+)/) : userAgent.match(/Android (\d+)/)
   if (osVersion) os += ` ${osVersion.slice(1).filter(Boolean).join('.')}`
 
-  const browsers: [string, RegExp][] = [
-    ['Beacon desktop app', /Electron\/(\d+)/],
-    ['Edge', /Edg\w*\/(\d+)/],
-    ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/],
-    ['Chrome', /(?:Chrome|CriOS)\/(\d+)/],
-    ['Safari', /Version\/(\d+)[\d.]*.*Safari/],
-  ]
-  const found = browsers.find(([, pattern]) => pattern.test(userAgent))
+  const found = BROWSERS.find(([, pattern]) => pattern.test(userAgent))
   let browser = found ? `${found[0]} ${userAgent.match(found[1])![1]}` : 'unknown browser'
   if (found?.[0] === 'Beacon desktop app')
     browser = `desktop app (Electron ${userAgent.match(found[1])![1]})`

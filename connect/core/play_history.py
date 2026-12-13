@@ -131,6 +131,10 @@ _KEY_MEDIA_LOGIN_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN media_login BLOB"
 # starts there is what a browser of that account sees.
 _KEY_SESSION_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN session_id TEXT",)
 
+# On Beacon's own library a key with the library right gets an app password
+# of its own there, revoked with the key (core/device_keys.py).
+_KEY_LIBRARY_PASSWORD_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN library_password_id TEXT",)
+
 _OWN_SOURCE = "beacon"
 _TEXT_FIELDS = (
     "song_id",
@@ -329,6 +333,11 @@ def _add_key_session(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _add_key_library_password(conn: sqlite3.Connection) -> None:
+    for statement in _KEY_LIBRARY_PASSWORD_SCHEMA:
+        conn.execute(statement)
+
+
 def _add_milkdrop_presets(conn: sqlite3.Connection) -> None:
     for statement in _MILKDROP_PRESETS_SCHEMA:
         conn.execute(statement)
@@ -345,6 +354,7 @@ _MIGRATIONS = (
     _add_key_media_login,
     _add_key_session,
     _add_milkdrop_presets,
+    _add_key_library_password,
 )
 
 

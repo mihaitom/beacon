@@ -1,9 +1,9 @@
 // Package api is the library's own API under /library/v1/: what Beacon,
 // through connect, needs and Subsonic has no call for. Plain JSON and
 // HTTP status codes. Signed in to as Subsonic is (u with p, or with t and
-// s), so connect passes on the credential its session already holds; only
-// an admin gets in. The image never routes it to the outside, but it is
-// as safe alone as /rest/.
+// s), so connect passes on the credential its session already holds; the
+// sign-in that gets that credential is the one route open to anyone. The
+// image never routes it to the outside, but it is as safe alone as /rest/.
 package api
 
 import (
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/measure"
@@ -24,7 +25,8 @@ const Prefix = "/library/v1"
 
 // Authenticator checks a request's credentials (subsonic.Server).
 type Authenticator interface {
-	Authenticate(r *http.Request) (*store.User, error)
+	Authenticate(r *http.Request) (*store.User, *store.AppPassword, error)
+	LoginFailed(r *http.Request, username string)
 }
 
 // Server is the API.
@@ -43,27 +45,51 @@ func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job
 	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log}
 }
 
-type handler func(r *http.Request) (any, error)
+// access is who may call a route.
+type access int
 
-// routes are every route, by "METHOD path" below Prefix. All are the
-// admin's.
-func (s *Server) routes() map[string]handler {
-	return map[string]handler{
-		"GET ":          s.info,
-		"GET /measure":  s.measureStatus,
-		"POST /measure": s.measureStart,
-		"POST /measure/pause": func(*http.Request) (any, error) {
-			s.measure.Pause()
-			return s.measureStatus(nil)
-		},
-		"POST /measure/resume": func(*http.Request) (any, error) {
-			s.measure.Resume()
-			return s.measureStatus(nil)
-		},
-		"POST /measure/stop": func(*http.Request) (any, error) {
-			s.measure.Stop()
-			return s.measureStatus(nil)
-		},
+const (
+	anyone     access = iota // the sign-in itself
+	anyAccount               // any account, about itself
+	adminOnly
+)
+
+// caller is who signed in, and with which password; nil for a public
+// route.
+type caller struct {
+	user  *store.User
+	login *store.AppPassword
+}
+
+type handler func(r *http.Request, c *caller) (any, error)
+
+type route struct {
+	access access
+	h      handler
+}
+
+// routes are every route, by ServeMux pattern below Prefix.
+func (s *Server) routes() map[string]route {
+	return map[string]route{
+		"POST /sign-in":  {anyone, s.signIn},
+		"POST /sign-out": {anyAccount, s.signOut},
+
+		"GET /account":                   {anyAccount, s.account},
+		"PATCH /account":                 {anyAccount, s.changeAccount},
+		"GET /account/passwords":         {anyAccount, s.passwords},
+		"POST /account/passwords":        {anyAccount, s.createPassword},
+		"DELETE /account/passwords/{id}": {anyAccount, s.revokePassword},
+
+		"GET /users":           {adminOnly, s.users},
+		"POST /users":          {adminOnly, s.createUser},
+		"PATCH /users/{id}":    {adminOnly, s.changeUser},
+		"DELETE /users/{id}":   {adminOnly, s.deleteUser},
+		"GET /{$}":             {adminOnly, s.info},
+		"GET /measure":         {adminOnly, s.measureStatus},
+		"POST /measure":        {adminOnly, s.measureStart},
+		"POST /measure/pause":  {adminOnly, s.measurePause},
+		"POST /measure/resume": {adminOnly, s.measureResume},
+		"POST /measure/stop":   {adminOnly, s.measureStop},
 	}
 }
 
@@ -79,37 +105,54 @@ func (e *Error) Error() string { return e.Key }
 
 // The keys of Error.
 const (
-	KeyLogin    = "login"
-	KeyNotAdmin = "not_admin"
-	KeyNotFound = "not_found"
-	KeyBadBody  = "bad_request"
-	KeyRunning  = "running"
-	KeyInternal = "internal"
+	KeyLogin         = "login"
+	KeyNotAdmin      = "not_admin"
+	KeyNotFound      = "not_found"
+	KeyBadBody       = "bad_request"
+	KeyRunning       = "running"
+	KeyInternal      = "internal"
+	KeyWrongPassword = "wrong_password"
+	KeyUserExists    = "user_exists"
+	KeyLastAdmin     = "last_admin"
+	KeySelf          = "self"
 )
 
 // Handler serves everything below Prefix.
 func (s *Server) Handler() http.Handler {
-	routes := s.routes()
+	mux := http.NewServeMux()
+	for pattern, rt := range s.routes() {
+		method, path, _ := strings.Cut(pattern, " ")
+		mux.Handle(method+" "+Prefix+path, s.serve(rt))
+		if path == "/{$}" {
+			mux.Handle(method+" "+Prefix, s.serve(rt))
+		}
+	}
+	// Also for a known path with another method: the frontend gets a key
+	// either way.
+	notFound := func(w http.ResponseWriter, r *http.Request) {
+		s.write(w, nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound})
+	}
+	mux.HandleFunc(Prefix, notFound)
+	mux.HandleFunc(Prefix+"/", notFound)
+	return mux
+}
+
+func (s *Server) serve(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path[len(Prefix):]
-		if path == "/" {
-			path = ""
+		var c *caller
+		if rt.access != anyone {
+			user, login, err := s.auth.Authenticate(r)
+			if err != nil {
+				s.write(w, nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin})
+				return
+			}
+			if rt.access == adminOnly && !user.IsAdmin {
+				s.write(w, nil, &Error{Status: http.StatusForbidden, Key: KeyNotAdmin})
+				return
+			}
+			c = &caller{user: user, login: login}
 		}
-		h, ok := routes[r.Method+" "+path]
-		if !ok {
-			s.write(w, nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound})
-			return
-		}
-		user, err := s.auth.Authenticate(r)
-		if err != nil {
-			s.write(w, nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin})
-			return
-		}
-		if !user.IsAdmin {
-			s.write(w, nil, &Error{Status: http.StatusForbidden, Key: KeyNotAdmin})
-			return
-		}
-		body, err := h(r)
+		body, err := rt.h(r, c)
 		s.write(w, body, err)
 	})
 }
@@ -132,6 +175,20 @@ func (s *Server) write(w http.ResponseWriter, body any, err error) {
 	}
 }
 
+// decode reads a JSON body into v, refusing fields it does not know.
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return badBody(err.Error())
+	}
+	return nil
+}
+
+func badBody(detail string) error {
+	return &Error{Status: http.StatusBadRequest, Key: KeyBadBody, Detail: detail}
+}
+
 // Info is GET /library/v1.
 type Info struct {
 	Name      string        `json:"name"`
@@ -147,7 +204,7 @@ type LibraryInfo struct {
 	Writable bool   `json:"writable"`
 }
 
-func (s *Server) info(r *http.Request) (any, error) {
+func (s *Server) info(r *http.Request, _ *caller) (any, error) {
 	libs, err := s.store.Libraries(r.Context())
 	if err != nil {
 		return nil, err
@@ -193,7 +250,22 @@ type Problem struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-func (s *Server) measureStatus(*http.Request) (any, error) {
+func (s *Server) measurePause(r *http.Request, c *caller) (any, error) {
+	s.measure.Pause()
+	return s.measureStatus(r, c)
+}
+
+func (s *Server) measureResume(r *http.Request, c *caller) (any, error) {
+	s.measure.Resume()
+	return s.measureStatus(r, c)
+}
+
+func (s *Server) measureStop(r *http.Request, c *caller) (any, error) {
+	s.measure.Stop()
+	return s.measureStatus(r, c)
+}
+
+func (s *Server) measureStatus(*http.Request, *caller) (any, error) {
 	st := s.measure.Status()
 	out := MeasureStatus{
 		Running: st.Running, Paused: st.Paused, Albums: st.Albums, AlbumsDone: st.AlbumsDone,
@@ -215,15 +287,13 @@ func timeOrNil(t time.Time) *time.Time {
 	return &t
 }
 
-func (s *Server) measureStart(r *http.Request) (any, error) {
+func (s *Server) measureStart(r *http.Request, c *caller) (any, error) {
 	var req MeasureRequest
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		return nil, &Error{Status: http.StatusBadRequest, Key: KeyBadBody, Detail: err.Error()}
+	if err := decode(r, &req); err != nil {
+		return nil, err
 	}
 	if !req.Loudness && !req.Tempo {
-		return nil, &Error{Status: http.StatusBadRequest, Key: KeyBadBody, Detail: "nothing to measure"}
+		return nil, badBody("nothing to measure")
 	}
 	err := s.measure.Start(s.ctx, measure.Request{
 		AlbumIDs: req.Albums, Loudness: req.Loudness, Tempo: req.Tempo,
@@ -235,5 +305,5 @@ func (s *Server) measureStart(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.measureStatus(r)
+	return s.measureStatus(r, c)
 }

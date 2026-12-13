@@ -26,15 +26,15 @@ import (
 )
 
 const (
-	admin    = "admin"
-	adminPw  = "s3cret"
-	member   = "member"
-	memberPw = "other"
+	admin           = "admin"
+	adminAccountPw  = "s3cret"
+	member          = "member"
+	memberAccountPw = "other"
 )
 
-type secrets map[string]string
-
-func (s secrets) Password(u string) (string, bool) { p, ok := s[u]; return p, ok }
+// The generated passwords the API takes, made anew by newEnv. App
+// passwords, so a sign-out in a test leaves them working.
+var adminPw, memberPw string
 
 type env struct {
 	t     *testing.T
@@ -54,19 +54,29 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if err := st.UseKey(make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.EnsureLibrary(ctx, "Music", root); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.EnsureUser(ctx, admin, adminPw, true); err != nil {
+	a, err := st.EnsureUser(ctx, admin, adminAccountPw, true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.EnsureUser(ctx, member, memberPw, false); err != nil {
+	m, err := st.EnsureUser(ctx, member, memberAccountPw, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, adminPw, err = st.CreateAppPassword(ctx, a.ID, store.KindApp, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, memberPw, err = st.CreateAppPassword(ctx, m.ID, store.KindApp, "test"); err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sc := scanner.New(st, 2, log)
-	sub := subsonic.New(st, sc, artwork.New(st, t.TempDir()),
-		secrets{admin: adminPw, member: memberPw}, "test", log)
+	sub := subsonic.New(st, sc, artwork.New(st, t.TempDir()), "test", log)
 	job := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: "ffmpeg", Workers: 1}, log)
 	own := New(ctx, sub, st, job, "test", log)
@@ -105,6 +115,21 @@ func credentials(user, password string) url.Values {
 
 func (e *env) do(method, path string, creds url.Values, body string) (int, map[string]any) {
 	e.t.Helper()
+	var out map[string]any
+	code := e.request(method, path, creds, body, &out)
+	return code, out
+}
+
+// doList is do for an answer that is a list.
+func (e *env) doList(method, path string, creds url.Values) (int, []map[string]any) {
+	e.t.Helper()
+	var out []map[string]any
+	code := e.request(method, path, creds, "", &out)
+	return code, out
+}
+
+func (e *env) request(method, path string, creds url.Values, body string, out any) int {
+	e.t.Helper()
 	u := e.srv.URL + Prefix + path
 	if creds != nil {
 		u += "?" + creds.Encode()
@@ -116,37 +141,119 @@ func (e *env) do(method, path string, creds url.Values, body string) (int, map[s
 		e.t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var out map[string]any
-	json.NewDecoder(resp.Body).Decode(&out)
-	return resp.StatusCode, out
+	json.NewDecoder(resp.Body).Decode(out)
+	return resp.StatusCode
 }
 
-// Every route, wrong or no credentials and a non-admin included. A route
-// added without a line here fails, so none is open by accident.
-func TestEveryRouteIsTheAdminsOnly(t *testing.T) {
+// call is a request a route answers 2xx to, made fresh for each try: some
+// delete what they are given.
+type call func(e *env) (path, body string)
+
+func fixed(path, body string) call { return func(*env) (string, string) { return path, body } }
+
+// Every route with who may call it, wrong or no credentials and a
+// non-admin included. A route added without a line here fails, so none is
+// open by accident.
+func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 	e := newEnv(t)
-	routes := (&Server{}).routes()
-	bodies := map[string]string{"POST /measure": `{"loudness": true}`}
-	for route := range routes {
-		method, path, _ := strings.Cut(route, " ")
+	ctx := context.Background()
+	throwawayUser := func(e *env) string {
+		u, err := e.store.CreateUser(ctx, "throwaway-"+store.NewID(), "pw", false)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		return u.ID
+	}
+	table := map[string]struct {
+		access access
+		call   call
+	}{
+		"POST /sign-in":  {anyone, fixed("/sign-in", `{"username": "admin", "password": "s3cret"}`)},
+		"POST /sign-out": {anyAccount, fixed("/sign-out", "")},
+
+		"GET /account":                   {anyAccount, fixed("/account", "")},
+		"PATCH /account":                 {anyAccount, nil}, // the current password differs, see below
+		"GET /account/passwords":         {anyAccount, fixed("/account/passwords", "")},
+		"POST /account/passwords":        {anyAccount, fixed("/account/passwords", `{"name": "phone"}`)},
+		"DELETE /account/passwords/{id}": {anyAccount, nil},
+
+		"GET /users": {adminOnly, fixed("/users", "")},
+		"POST /users": {adminOnly, func(*env) (string, string) {
+			return "/users", `{"username": "u-` + store.NewID() + `", "password": "pw"}`
+		}},
+		"PATCH /users/{id}": {adminOnly, func(e *env) (string, string) {
+			return "/users/" + throwawayUser(e), `{"admin": true}`
+		}},
+		"DELETE /users/{id}": {adminOnly, func(e *env) (string, string) { return "/users/" + throwawayUser(e), "" }},
+
+		"GET /{$}":             {adminOnly, fixed("", "")},
+		"GET /measure":         {adminOnly, fixed("/measure", "")},
+		"POST /measure":        {adminOnly, fixed("/measure", `{"loudness": true}`)},
+		"POST /measure/pause":  {adminOnly, fixed("/measure/pause", "")},
+		"POST /measure/resume": {adminOnly, fixed("/measure/resume", "")},
+		"POST /measure/stop":   {adminOnly, fixed("/measure/stop", "")},
+	}
+	for route := range (&Server{}).routes() {
+		want, ok := table[route]
+		if !ok {
+			t.Errorf("%s is not in the table", route)
+			continue
+		}
+		method, _, _ := strings.Cut(route, " ")
 		t.Run(route, func(t *testing.T) {
-			if code, out := e.do(method, path, nil, bodies[route]); code != http.StatusUnauthorized || out["error"] != KeyLogin {
+			as := func(user, pw string) call {
+				switch route {
+				case "PATCH /account":
+					current := map[string]string{admin: adminAccountPw, member: memberAccountPw}[user]
+					return fixed("/account", `{"currentPassword": "`+current+`"}`)
+				case "DELETE /account/passwords/{id}":
+					return func(e *env) (string, string) {
+						u, _ := e.store.UserByName(ctx, user)
+						p, _, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "x")
+						if err != nil {
+							t.Fatal(err)
+						}
+						return "/account/passwords/" + p.ID, ""
+					}
+				}
+				return want.call
+			}
+			try := func(user, pw string, creds url.Values) (int, map[string]any) {
+				path, body := as(user, pw)(e)
+				return e.do(method, path, creds, body)
+			}
+			if want.access == anyone {
+				if code, out := try(admin, "", nil); code != http.StatusOK {
+					t.Errorf("no credentials: %d %v", code, out)
+				}
+				return
+			}
+			if code, out := try(admin, "", nil); code != http.StatusUnauthorized || out["error"] != KeyLogin {
 				t.Errorf("no credentials: %d %v", code, out)
 			}
-			if code, _ := e.do(method, path, credentials(admin, "wrong"), bodies[route]); code != http.StatusUnauthorized {
+			if code, _ := try(admin, "", credentials(admin, "wrong")); code != http.StatusUnauthorized {
 				t.Errorf("wrong password: %d", code)
 			}
-			if code, out := e.do(method, path, credentials(member, memberPw), bodies[route]); code != http.StatusForbidden || out["error"] != KeyNotAdmin {
+			code, out := try(member, memberPw, credentials(member, memberPw))
+			if want.access == adminOnly && (code != http.StatusForbidden || out["error"] != KeyNotAdmin) {
 				t.Errorf("not an admin: %d %v", code, out)
 			}
-			if code, out := e.do(method, path, credentials(admin, adminPw), bodies[route]); code != http.StatusOK {
+			if want.access == anyAccount && code != http.StatusOK {
+				t.Errorf("not an admin: %d %v", code, out)
+			}
+			if code, out := try(admin, adminPw, credentials(admin, adminPw)); code != http.StatusOK {
 				t.Errorf("admin: %d %v", code, out)
 			}
 		})
 		e.waitIdle()
 	}
-	if code, _ := e.do("GET", "/nothing", credentials(admin, adminPw), ""); code != http.StatusNotFound {
-		t.Errorf("unknown route: %d", code)
+	for _, path := range []string{"/nothing", "/users/x/y"} {
+		if code, out := e.do("GET", path, credentials(admin, adminPw), ""); code != http.StatusNotFound || out["error"] != KeyNotFound {
+			t.Errorf("unknown route %s: %d %v", path, code, out)
+		}
+	}
+	if code, out := e.do("PUT", "/measure", credentials(admin, adminPw), ""); code != http.StatusNotFound || out["error"] != KeyNotFound {
+		t.Errorf("another method: %d %v", code, out)
 	}
 }
 

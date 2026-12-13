@@ -94,16 +94,6 @@ func envOr(key, def string) string {
 	return def
 }
 
-// envSecrets holds the environment account's password for token logins.
-type envSecrets struct{ username, password string }
-
-func (e envSecrets) Password(username string) (string, bool) {
-	if strings.EqualFold(username, e.username) {
-		return e.password, true
-	}
-	return "", false
-}
-
 // exitConfig is EX_CONFIG: start.sh does not restart the library after it,
 // since a restart would only repeat the mistake.
 const exitConfig = 78
@@ -144,6 +134,13 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+	key, err := store.LoadKey(filepath.Join(cfg.dataDir, "library-secret.key"))
+	if err != nil {
+		return err
+	}
+	if err := st.UseKey(key); err != nil {
+		return err
+	}
 
 	// Before the scan, so it reads the files as they are meant to be.
 	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {
@@ -159,7 +156,7 @@ func run() error {
 
 	sc := scanner.New(st, cfg.workers, log)
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
-	api := subsonic.New(st, sc, covers, envSecrets{cfg.username, cfg.password}, version, log)
+	api := subsonic.New(st, sc, covers, version, log)
 
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },

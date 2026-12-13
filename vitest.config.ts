@@ -1,7 +1,7 @@
 import { resolve } from 'path';
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
-import { milkdropPresets } from './vite.milkdrop-presets';
+import { milkdropPresets } from './vite.milkdrop-presets.ts';
 
 // Renderer-only for now (src/main and src/preload are thin Electron glue,
 // not worth a second test environment) — mirrors the `@` alias and Vue

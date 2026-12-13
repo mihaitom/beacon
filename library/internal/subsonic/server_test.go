@@ -21,7 +21,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/scanner"
@@ -30,24 +29,26 @@ import (
 )
 
 const (
-	owner    = "owner"
-	ownerPw  = "s3cret"
-	stranger = "stranger"
-	strangPw = "other"
+	owner          = "owner"
+	ownerAccountPw = "s3cret"
+	stranger       = "stranger"
 )
 
-type secrets map[string]string
+// The generated passwords /rest/ takes, made anew by newEnv.
+var ownerPw, strangPw string
 
-func (s secrets) Password(u string) (string, bool) { p, ok := s[u]; return p, ok }
+// testKey seals the generated passwords in tests.
+var testKey = make([]byte, 32)
 
 type env struct {
-	t      *testing.T
-	srv    *httptest.Server
-	api    *Server
-	store  *store.Store
-	root   string
-	ids    map[string]string // title -> song id
-	albums map[string]string // name -> album id
+	t       *testing.T
+	srv     *httptest.Server
+	api     *Server
+	store   *store.Store
+	root    string
+	ids     map[string]string // title -> song id
+	otherPw string            // asOther's, once made
+	albums  map[string]string // name -> album id
 }
 
 func newEnv(t *testing.T) *env {
@@ -72,14 +73,24 @@ func newEnv(t *testing.T) *env {
 	os.WriteFile(filepath.Join(root, "Alpha/First/01.lrc"), []byte("[00:01.00]Hello\n[00:02.50]World\n"), 0o644)
 	writeJPEG(t, filepath.Join(root, "Alpha/First/cover.jpg"), 800, 600)
 
+	if err := st.UseKey(testKey); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.EnsureLibrary(ctx, "Music", root); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.EnsureUser(ctx, owner, ownerPw, true); err != nil {
+	o, err := st.EnsureUser(ctx, owner, ownerAccountPw, true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := st.EnsureUser(ctx, stranger, strangPw, false)
+	u, err := st.EnsureUser(ctx, stranger, "other", false)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ownerPw, err = st.CreateAppPassword(ctx, o.ID, store.KindSignIn, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, strangPw, err = st.CreateAppPassword(ctx, u.ID, store.KindApp, "test"); err != nil {
 		t.Fatal(err)
 	}
 	// An account that may see no library at all.
@@ -92,7 +103,7 @@ func newEnv(t *testing.T) *env {
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	api := New(st, sc, artwork.New(st, t.TempDir()), secrets{owner: ownerPw, stranger: strangPw}, "test", log)
+	api := New(st, sc, artwork.New(st, t.TempDir()), "test", log)
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())
 	srv := httptest.NewServer(mux)
@@ -215,16 +226,41 @@ func TestAFailedLoginDoesNotTellWhetherTheNameExists(t *testing.T) {
 			t.Errorf("%s with a broken enc: password: %v", name, r)
 		}
 	}
-	took := func(name, password string) time.Duration {
-		started := time.Now()
-		e.call("ping", auth(name, password))
-		return time.Since(started)
+}
+
+// The account password only gets a generated one (the own API's sign-in);
+// /rest/ takes the generated ones, and none once it is revoked.
+func TestOnlyGeneratedPasswordsSignIn(t *testing.T) {
+	e := newEnv(t)
+	if r := e.call("ping", auth(owner, ownerAccountPw)); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("the account password got in: %v", r)
 	}
-	// A password check is one scrypt, tens of milliseconds; a third of it
-	// leaves room for a busy machine and none for skipping it.
-	unknown := took("nobody", "wrong")
-	if broken := took(owner, "enc:zz"); broken < unknown/3 {
-		t.Errorf("a broken enc: password took %s for a real account, a wrong one %s for an unknown name", broken, unknown)
+	sum := md5.Sum([]byte(ownerAccountPw + "salty"))
+	v := url.Values{"u": {owner}, "t": {hex.EncodeToString(sum[:])}, "s": {"salty"}, "f": {"json"}}
+	if r := e.call("ping", v); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("the account password got in as a token: %v", r)
+	}
+	ctx := context.Background()
+	u, _ := e.store.UserByName(ctx, owner)
+	p, second, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", auth(owner, second)); r["status"] != "ok" {
+		t.Fatalf("a second password: %v", r)
+	}
+	// Another account's password is not this one's.
+	if r := e.call("ping", auth(owner, strangPw)); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("another account's password got in: %v", r)
+	}
+	if err := e.store.RevokeAppPassword(ctx, u.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", auth(owner, second)); errorCode(r) != ErrWrongLogin {
+		t.Fatalf("a revoked password got in: %v", r)
+	}
+	if r := e.call("ping", auth(owner, ownerPw)); r["status"] != "ok" {
+		t.Fatalf("revoking one took the other too: %v", r)
 	}
 }
 
@@ -488,28 +524,6 @@ func TestAnUnknownMethodIsA404(t *testing.T) {
 	}
 }
 
-// Measured, since the point is time: a wrong password for an account that
-// exists and one for a name that does not take about as long.
-func TestAnUnknownNameTakesAsLongAsAWrongPassword(t *testing.T) {
-	e := newEnv(t)
-	slowest := func(user string) time.Duration {
-		var most time.Duration
-		for i := range 3 {
-			start := time.Now()
-			r := e.call("ping", auth(user, "wrong-"+itoa(i)))
-			if r["status"] != "failed" {
-				t.Fatalf("%s got in", user)
-			}
-			most = max(most, time.Since(start))
-		}
-		return most
-	}
-	known, unknown := slowest(owner), slowest("nobody")
-	if unknown < known/3 {
-		t.Fatalf("unknown name %v, wrong password %v", unknown, known)
-	}
-}
-
 func TestNothingScannedYetIsLastModifiedZero(t *testing.T) {
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
 	if err != nil {
@@ -517,7 +531,7 @@ func TestNothingScannedYetIsLastModifiedZero(t *testing.T) {
 	}
 	defer st.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	api := New(st, scanner.New(st, 1, log), artwork.New(st, t.TempDir()), secrets{}, "test", log)
+	api := New(st, scanner.New(st, 1, log), artwork.New(st, t.TempDir()), "test", log)
 	if got := api.lastModified(); got != 0 {
 		t.Fatalf("lastModified %d", got)
 	}

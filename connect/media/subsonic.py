@@ -1,6 +1,7 @@
 """media/subsonic.py — Navidrome / Subsonic API Client"""
 
 import hashlib
+import json
 import logging
 import secrets
 from urllib.parse import parse_qs, urlencode
@@ -229,6 +230,23 @@ class SubsonicClient:
             content=body or None,
             timeout=15,
         )
+
+    def own_library_app_password(self, name: str) -> tuple[str, str]:
+        """A password of its own on Beacon's own library, for whatever outlives
+        this sign-in (a device key). Returns its id and the Subsonic
+        credential built from it; raises if the library made none."""
+        response = self.own_library_request(
+            "POST", "account/passwords", json.dumps({"name": name}).encode()
+        )
+        response.raise_for_status()
+        made = response.json()
+        username = self._auth_params().get("u", "")
+        salt = secrets.token_hex(6)
+        token = hashlib.md5(f"{made['password']}{salt}".encode()).hexdigest()
+        credential = urlencode(
+            {"u": username, "t": token, "s": salt, "v": self.api_version, "c": self.app_name}
+        )
+        return made["id"], credential
 
     def navidrome_request(
         self, method: str, path: str, token: str, body: dict | None = None, params=None

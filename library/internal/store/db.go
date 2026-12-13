@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"database/sql"
 	"embed"
@@ -30,6 +31,10 @@ var ErrNewerSchema = errors.New("library.db was written by a newer version of Be
 // Store is the database. Safe for concurrent use.
 type Store struct {
 	db *sql.DB
+
+	// seal opens and seals generated passwords (UseKey).
+	seal cipher.AEAD
+	used usedNotes
 }
 
 // Open opens (and creates) the database and brings its schema up to date.
