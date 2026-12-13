@@ -1229,6 +1229,26 @@ export default {
     serverLinkSharedSpeakers: 'Belegte Lautsprecher',
     serverLinkFailed: 'Die Verbindung konnte nicht geändert werden',
     ownLibrary: {
+      librariesTitle: 'Bibliotheken',
+      librariesWhat:
+        'Jede Bibliothek ist ein Ordner deiner Musik. Ein Konto sieht nur die Bibliotheken, die ihm zugeteilt sind.',
+      librariesAdd: 'Neue Bibliothek',
+      libraryEdit: 'Bearbeiten',
+      libraryDelete: 'Löschen',
+      libraryActions: 'Aktionen für {name}',
+      libraryName: 'Name',
+      libraryFolder: 'Ordner',
+      allMusic: 'Die ganze Musik',
+      noFreeFolder: 'Jeder Ordner gehört schon zu einer Bibliothek',
+      librarySeenBy: 'Wer sie sieht',
+      librarySeenByNobody: 'niemand sieht sie',
+      librarySongs: '{n} Song | {n} Songs',
+      libraryDeleteTitle: '{name} löschen?',
+      libraryDeleteText:
+        'Ihre Songs verschwinden aus Beacon, und mit ihnen Favoriten, Bewertungen und Playlist-Einträge aller Konten. Die Dateien bleiben, wo sie sind.',
+      libraryBusy:
+        'Die Bibliothek wird gerade eingelesen oder gemessen. Versuch es danach noch einmal.',
+      overlap: 'Dieser Ordner liegt in einer anderen Bibliothek oder enthält eine',
       changePassword: 'Passwort ändern',
       currentPassword: 'Aktuelles Passwort',
       newPassword: 'Neues Passwort',

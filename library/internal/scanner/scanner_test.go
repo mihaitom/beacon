@@ -493,3 +493,34 @@ func TestAWMAFilesReplayGainIsRead(t *testing.T) {
 		t.Errorf("title %q", song.Track.Title)
 	}
 }
+
+// A library added while a scan runs is read by one more scan right after,
+// not left for the next one, which may be a day away.
+func TestStartAgainFollowsARunningScan(t *testing.T) {
+	f := newFixture(t)
+	f.scan.mu.Lock()
+	f.scan.running = true // as if a scan were halfway
+	f.scan.mu.Unlock()
+	f.scan.StartAgain(context.Background())
+	f.scan.StartAgain(context.Background())
+	if f.scan.runs.Load() != 0 {
+		t.Fatal("started a second scan beside the running one")
+	}
+
+	f.scan.loop(context.Background())
+
+	if n := f.scan.runs.Load(); n != 2 {
+		t.Errorf("%d scans, want the running one and one after it", n)
+	}
+	if f.scan.Status().Scanning {
+		t.Error("still scanning")
+	}
+	f.scan.StartAgain(context.Background())
+	deadline := time.Now().Add(10 * time.Second)
+	for f.scan.Status().Scanning || f.scan.runs.Load() < 3 {
+		if time.Now().After(deadline) {
+			t.Fatal("an idle scanner did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

@@ -1,0 +1,178 @@
+// The own library's libraries, for an administrator: a new one is shown to
+// everyone unless unticked, only free folders are offered, and what the
+// library refuses is said in words.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import LibrariesSection from '../LibrariesSection.vue'
+import LibraryDialog from '../LibraryDialog.vue'
+import { ConnectApiError } from '@/services/connect/http'
+import {
+  createLibrary,
+  deleteLibrary,
+  listLibraries,
+  listLibraryFolders,
+  listUsers,
+  updateLibrary,
+  type LibraryUser,
+  type OwnLibrary,
+} from '@/services/connect/ownLibrary'
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
+    .ownLibraryErrorKey,
+  listLibraries: vi.fn(),
+  listLibraryFolders: vi.fn(),
+  listUsers: vi.fn(),
+  createLibrary: vi.fn(),
+  updateLibrary: vi.fn(),
+  deleteLibrary: vi.fn(),
+}))
+
+const vuetify = createVuetify({ components, directives })
+const USERS: LibraryUser[] = [
+  { id: 'u1', username: 'Thomas', admin: true },
+  { id: 'u2', username: 'kids', admin: false },
+]
+const ROCK: OwnLibrary = { id: 1, name: 'Rock', folder: 'Rock', songs: 12, users: ['u1'] }
+
+function refusal(key: string) {
+  return new ConnectApiError(key, { detail: key })
+}
+
+function mountIt(component: unknown, props: Record<string, unknown> = {}) {
+  const emit = vi.fn()
+  const wrapper = mount(component as never, {
+    props: props as never,
+    global: {
+      plugins: [vuetify, i18n],
+      mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
+      stubs: { LibraryDialog: true },
+    },
+  })
+  return { wrapper, emit }
+}
+
+type DialogVm = {
+  name: string
+  folder: string | null
+  seenBy: string[]
+  error: string
+  folderItems: { title: string; value: string }[]
+  canSave: boolean
+  save(): Promise<void>
+}
+
+describe('LibraryDialog', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  async function open(props: Record<string, unknown>) {
+    const { wrapper } = mountIt(LibraryDialog, { modelValue: false, users: USERS, ...props })
+    await wrapper.setProps({ modelValue: true } as never)
+    return { wrapper, vm: wrapper.vm as unknown as DialogVm }
+  }
+
+  it('offers only free folders and shows a new library to everyone', async () => {
+    vi.mocked(createLibrary).mockResolvedValue({ ...ROCK, id: 2, folder: 'Jazz' })
+    const { wrapper, vm } = await open({
+      folders: [
+        { folder: '', free: false },
+        { folder: 'Jazz', free: true },
+        { folder: 'Rock', free: false },
+      ],
+    })
+    expect(vm.folderItems.map((f) => f.value)).toEqual(['Jazz'])
+    expect(vm.seenBy).toEqual(['u1', 'u2'])
+    expect(vm.canSave).toBe(false)
+
+    vm.folder = 'Jazz'
+    vm.seenBy = ['u1']
+    await vm.save()
+
+    expect(createLibrary).toHaveBeenCalledWith({ name: '', folder: 'Jazz', users: ['u1'] })
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  it('changes name and accounts of an existing library, never its folder', async () => {
+    vi.mocked(updateLibrary).mockRejectedValueOnce(refusal('overlap'))
+    const { wrapper, vm } = await open({ library: ROCK })
+    expect(vm.name).toBe('Rock')
+    expect(vm.seenBy).toEqual(['u1'])
+
+    await vm.save()
+    expect(vm.error).toBe(i18n.global.t('settings.ownLibrary.overlap'))
+
+    vi.mocked(updateLibrary).mockResolvedValueOnce({ ...ROCK, name: 'Loud' })
+    vm.name = ' Loud '
+    await vm.save()
+    expect(updateLibrary).toHaveBeenLastCalledWith(1, { name: 'Loud', users: ['u1'] })
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(createLibrary).not.toHaveBeenCalled()
+  })
+})
+
+type SectionVm = {
+  libraries: OwnLibrary[]
+  deleting: OwnLibrary | null
+  detailsOf(library: OwnLibrary): string
+  confirmDelete(): Promise<void>
+  onSaved(library: OwnLibrary): Promise<void>
+}
+
+describe('LibrariesSection', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(listLibraries).mockResolvedValue([ROCK])
+    vi.mocked(listUsers).mockResolvedValue(USERS)
+    vi.mocked(listLibraryFolders).mockResolvedValue([{ folder: 'Jazz', free: true }])
+  })
+
+  it('says where a library is and who sees it', async () => {
+    const { wrapper } = mountIt(LibrariesSection)
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm
+    expect(vm.detailsOf(ROCK)).toContain('Thomas')
+    expect(vm.detailsOf(ROCK)).not.toContain('kids')
+    expect(vm.detailsOf({ ...ROCK, users: [] })).toContain(
+      i18n.global.t('settings.ownLibrary.librarySeenByNobody'),
+    )
+  })
+
+  it('a new library joins the list and takes its folder off the offer', async () => {
+    const { wrapper } = mountIt(LibrariesSection)
+    await flushPromises()
+    vi.mocked(listLibraryFolders).mockResolvedValue([{ folder: 'Jazz', free: false }])
+    await (wrapper.vm as unknown as SectionVm).onSaved({ ...ROCK, id: 2, name: 'Jazz' })
+
+    expect((wrapper.vm as unknown as SectionVm).libraries.map((l) => l.id)).toEqual([1, 2])
+    expect(wrapper.findComponent(LibraryDialog).props('folders')).toEqual([
+      { folder: 'Jazz', free: false },
+    ])
+  })
+
+  it('deletes after the question, and says when the library is busy', async () => {
+    const { wrapper, emit } = mountIt(LibrariesSection)
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm
+
+    vi.mocked(deleteLibrary).mockRejectedValueOnce(refusal('busy'))
+    vm.deleting = ROCK
+    await vm.confirmDelete()
+    expect(vm.libraries).toHaveLength(1)
+    expect(emit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ message: i18n.global.t('settings.ownLibrary.libraryBusy') }),
+    )
+
+    vi.mocked(deleteLibrary).mockResolvedValueOnce({})
+    vm.deleting = ROCK
+    await vm.confirmDelete()
+    expect(deleteLibrary).toHaveBeenLastCalledWith(1)
+    expect(vm.libraries).toHaveLength(0)
+  })
+})

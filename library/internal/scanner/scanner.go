@@ -52,6 +52,8 @@ type Scanner struct {
 
 	mu       sync.Mutex
 	running  bool
+	again    bool // one more scan once this one ends
+	runs     atomic.Int64
 	count    atomic.Int64
 	lastScan atomic.Int64
 }
@@ -83,13 +85,43 @@ func (s *Scanner) Start(ctx context.Context) bool {
 	}
 	s.running = true
 	s.mu.Unlock()
-	go func() {
-		defer s.finish()
+	go s.loop(ctx)
+	return true
+}
+
+// StartAgain is Start for a change the running scan may have missed, such
+// as a library added halfway through it: one more scan follows it.
+func (s *Scanner) StartAgain(ctx context.Context) {
+	s.mu.Lock()
+	if s.running {
+		s.again = true
+		s.mu.Unlock()
+		return
+	}
+	s.running = true
+	s.mu.Unlock()
+	go s.loop(ctx)
+}
+
+func (s *Scanner) loop(ctx context.Context) {
+	for {
+		s.runs.Add(1)
 		if err := s.scanAll(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Error("scan failed", "err", err)
 		}
-	}()
-	return true
+		// Deciding and stopping under one lock, or a StartAgain in between
+		// would find it still running and be lost.
+		s.mu.Lock()
+		again := s.again && ctx.Err() == nil
+		s.again = false
+		if !again {
+			s.running = false
+		}
+		s.mu.Unlock()
+		if !again {
+			return
+		}
+	}
 }
 
 // Run scans in the foreground, for tests and the first start.

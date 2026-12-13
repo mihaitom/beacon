@@ -912,6 +912,15 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   locks the instance to the library (point 4), the prototype's
   `LIBRARY_USER` still makes the account at the first start, and with it
   set no code is written.
+- **Libraries** (Settings, General, for administrators): a name, a folder
+  right below the music root (or all of it), and the accounts that see
+  it, all of them ticked for a new one. Overlapping folders are refused,
+  and the folder is chosen once: another folder is another library. A new
+  library is read right away, after the running scan if there is one.
+  Deleting one takes its songs and what accounts kept about them
+  (favourites, ratings, playlist and queue entries), since a song's id is
+  new when its folder comes back; it is refused while a scan or a
+  measuring run is going. The files are never touched.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

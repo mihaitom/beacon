@@ -83,6 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
+          <libraries-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <library-users-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <linked-servers-section />
           <language-section />
@@ -153,6 +154,7 @@ import ExternalSourceSection from '@/components/settings/ExternalSourceSection.v
 import LanguageSection from '@/components/settings/LanguageSection.vue'
 import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
+import LibrariesSection from '@/components/settings/LibrariesSection.vue'
 import LibraryUsersSection from '@/components/settings/LibraryUsersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ProfilesSection from '@/components/settings/ProfilesSection.vue'
@@ -212,6 +214,7 @@ export default {
     ExternalSourceSection,
     LanguageSection,
     LibrarySection,
+    LibrariesSection,
     LibraryUsersSection,
     LinkedServersSection,
     PlaybackSection,

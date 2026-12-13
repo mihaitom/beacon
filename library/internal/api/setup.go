@@ -18,7 +18,10 @@ import (
 type Setup struct {
 	// MusicRoot is the folder libraries are made from, never above it.
 	MusicRoot string
+	// StartScan reads the libraries, again after a running scan if one is.
 	StartScan func()
+	// Scanning says whether a scan runs: a library is not deleted under it.
+	Scanning func() bool
 }
 
 // setupGate lets one setup request through at a time, and holds a wrong
@@ -79,19 +82,32 @@ func (s *Server) setupFolders(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	return s.checkCode(r, store.SetupFirst, req.Code, func() (any, error) {
-		entries, err := os.ReadDir(s.setup.MusicRoot)
+		folders, err := s.musicFolders()
 		if err != nil {
 			return nil, err
 		}
 		out := SetupFolders{Folders: []string{""}}
-		for _, e := range entries {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				out.Folders = append(out.Folders, e.Name())
-			}
+		for _, f := range folders {
+			out.Folders = append(out.Folders, f)
 		}
-		sort.Strings(out.Folders[1:])
 		return out, nil
 	})
+}
+
+// musicFolders are the folders right below the music root, by name.
+func (s *Server) musicFolders() ([]string, error) {
+	entries, err := os.ReadDir(s.setup.MusicRoot)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // FirstSetup is POST /library/v1/setup: the first administrator and the

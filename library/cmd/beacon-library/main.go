@@ -183,7 +183,8 @@ func run() error {
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, log)
 	own := ownapi.New(ctx, api, st, measuring, version, log).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
-		StartScan: func() { sc.Start(ctx) },
+		StartScan: func() { sc.StartAgain(ctx) },
+		Scanning:  func() bool { return sc.Status().Scanning },
 	})
 
 	mux := http.NewServeMux()

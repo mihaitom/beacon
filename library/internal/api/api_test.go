@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +43,13 @@ type env struct {
 	srv   *httptest.Server
 	store *store.Store
 	root  string
+	// music is the root libraries are made from; the env's own library
+	// lies outside it, so a new one never overlaps that.
+	music string
+	scan  func() error
+	busy  *atomic.Bool
+	// scans counts the scans the API asked for.
+	scans *atomic.Int32
 }
 
 func newEnv(t *testing.T) *env {
@@ -79,14 +88,21 @@ func newEnv(t *testing.T) *env {
 	sub := subsonic.New(st, sc, artwork.New(st, t.TempDir()), "test", log)
 	job := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: "ffmpeg", Workers: 1}, log)
-	own := New(ctx, sub, st, job, "test", log)
+	music := t.TempDir()
+	busy, scans := &atomic.Bool{}, &atomic.Int32{}
+	own := New(ctx, sub, st, job, "test", log).WithSetup(Setup{
+		MusicRoot: music,
+		StartScan: func() { scans.Add(1) },
+		Scanning:  func() bool { return busy.Load() || sc.Status().Scanning },
+	})
 	mux := http.NewServeMux()
 	mux.Handle(Prefix, own.Handler())
 	mux.Handle(Prefix+"/", own.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	e := &env{t: t, srv: srv, store: st, root: root}
+	e := &env{t: t, srv: srv, store: st, root: root, music: music,
+		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -96,7 +112,12 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) song(rel string) string {
 	e.t.Helper()
-	p := filepath.Join(e.root, rel)
+	return e.songAt(filepath.Join(e.root, rel), rel)
+}
+
+// songAt writes a two-second song titled rel at p.
+func (e *env) songAt(p, rel string) string {
+	e.t.Helper()
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	out, err := exec.Command("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2",
 		"-metadata", "album=A", "-metadata", "title="+rel, p).CombinedOutput()
@@ -189,6 +210,18 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 			return "/users/" + throwawayUser(e), `{"admin": true}`
 		}},
 		"DELETE /users/{id}": {adminOnly, func(e *env) (string, string) { return "/users/" + throwawayUser(e), "" }},
+
+		"GET /libraries":         {adminOnly, fixed("/libraries", "")},
+		"GET /libraries/folders": {adminOnly, fixed("/libraries/folders", "")},
+		"POST /libraries": {adminOnly, func(e *env) (string, string) {
+			return "/libraries", `{"folder": "` + e.folder() + `"}`
+		}},
+		"PATCH /libraries/{id}": {adminOnly, func(e *env) (string, string) {
+			return "/libraries/" + e.throwawayLibrary(), `{"name": "x"}`
+		}},
+		"DELETE /libraries/{id}": {adminOnly, func(e *env) (string, string) {
+			return "/libraries/" + e.throwawayLibrary(), ""
+		}},
 
 		"GET /{$}":             {adminOnly, fixed("", "")},
 		"GET /measure":         {adminOnly, fixed("/measure", "")},
@@ -345,4 +378,23 @@ func TestABadRequestIsRefused(t *testing.T) {
 	if _, st := e.do("GET", "/measure", creds, ""); st["running"] != false {
 		t.Errorf("started anyway: %v", st)
 	}
+}
+
+// folder makes a new folder below the music root and names it.
+func (e *env) folder() string {
+	e.t.Helper()
+	name := "f-" + store.NewID()
+	if err := os.Mkdir(filepath.Join(e.music, name), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	return name
+}
+
+func (e *env) throwawayLibrary() string {
+	e.t.Helper()
+	lib, err := e.store.CreateLibrary(context.Background(), "x", filepath.Join(e.music, e.folder()), nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return strconv.FormatInt(lib.ID, 10)
 }

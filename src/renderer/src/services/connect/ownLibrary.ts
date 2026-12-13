@@ -176,6 +176,53 @@ export function deleteUser(id: string): Promise<unknown> {
   return fetchConnect(`/own-library/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
+/** A library as its administrator manages it. */
+export interface OwnLibrary {
+  id: number
+  name: string
+  /** Below the music folder, '' for all of it. */
+  folder: string
+  songs: number
+  /** The ids of the accounts that see it. */
+  users: string[]
+}
+
+export interface LibraryFolder {
+  folder: string
+  /** False where a library already holds it, or it holds one. */
+  free: boolean
+}
+
+export function listLibraries(): Promise<OwnLibrary[]> {
+  return fetchConnect<OwnLibrary[]>('/own-library/libraries')
+}
+
+export function listLibraryFolders(): Promise<LibraryFolder[]> {
+  return fetchConnect<LibraryFolder[]>('/own-library/libraries/folders')
+}
+
+export function createLibrary(library: {
+  name: string
+  folder: string
+  users: string[]
+}): Promise<OwnLibrary> {
+  return fetchConnect<OwnLibrary>('/own-library/libraries', { method: 'POST', body: library })
+}
+
+export function updateLibrary(
+  id: number,
+  change: { name?: string; users?: string[] },
+): Promise<OwnLibrary> {
+  return fetchConnect<OwnLibrary>(`/own-library/libraries/${id}`, {
+    method: 'PATCH',
+    body: change,
+  })
+}
+
+export function deleteLibrary(id: number): Promise<unknown> {
+  return fetchConnect(`/own-library/libraries/${id}`, { method: 'DELETE' })
+}
+
 /** The library's or connect's key for a refusal (`wrong_password`,
  * `user_exists`, `last_admin`, ...), or null for anything else. */
 export function ownLibraryErrorKey(error: unknown): string | null {

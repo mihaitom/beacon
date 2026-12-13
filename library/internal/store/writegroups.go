@@ -148,29 +148,8 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 		}
 	}
 
-	// Artists nothing credits any more.
-	rows, err := tx.QueryContext(ctx, `SELECT rowid FROM artist WHERE
-		id NOT IN (SELECT artist_id FROM song_artist) AND id NOT IN (SELECT artist_id FROM album_artist)`)
-	if err != nil {
+	if err := deleteOrphanArtists(ctx, tx); err != nil {
 		return err
-	}
-	var orphans []int64
-	for rows.Next() {
-		var rowid int64
-		if err := rows.Scan(&rowid); err != nil {
-			rows.Close()
-			return err
-		}
-		orphans = append(orphans, rowid)
-	}
-	rows.Close()
-	for _, rowid := range orphans {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM artist_fts WHERE rowid = ?`, rowid); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM artist WHERE rowid = ?`, rowid); err != nil {
-			return err
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -238,4 +217,32 @@ func (s *Store) idSet(ctx context.Context, query string, args ...any) (map[strin
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// deleteOrphanArtists removes the artists nothing credits any more.
+func deleteOrphanArtists(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT rowid FROM artist WHERE
+		id NOT IN (SELECT artist_id FROM song_artist) AND id NOT IN (SELECT artist_id FROM album_artist)`)
+	if err != nil {
+		return err
+	}
+	var orphans []int64
+	for rows.Next() {
+		var rowid int64
+		if err := rows.Scan(&rowid); err != nil {
+			rows.Close()
+			return err
+		}
+		orphans = append(orphans, rowid)
+	}
+	rows.Close()
+	for _, rowid := range orphans {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM artist_fts WHERE rowid = ?`, rowid); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM artist WHERE rowid = ?`, rowid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
