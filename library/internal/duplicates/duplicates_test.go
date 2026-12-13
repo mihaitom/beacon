@@ -561,6 +561,29 @@ func TestAFileThatCannotGoBackIsTriedAgainAtTheStart(t *testing.T) {
 	}
 }
 
+func TestAMovedFileDoesNotGoBackOntoANewOne(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root renames into a read-only folder")
+	}
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	first := e.add("B/Song.mp3", "b")
+	second := e.add("C/Song.mp3", "c")
+	blockMoveInto(t, filepath.Join(e.root, Folder, "C"))
+	newcomer := filepath.Join(e.root, "B/Song.mp3")
+	e.job.afterMove = func() { os.WriteFile(newcomer, []byte("new"), 0o644) }
+
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, first, second), keep, direct); !errors.Is(err, ErrMove) {
+		t.Fatalf("err %v", err)
+	}
+	if data, _ := os.ReadFile(newcomer); string(data) != "new" {
+		t.Errorf("the new file was replaced: %q", data)
+	}
+	if v := e.one(`SELECT song_id FROM duplicate_move`); v != first {
+		t.Errorf("journal %v", v)
+	}
+}
+
 func TestNoSearchStartsWhileADecisionIsMade(t *testing.T) {
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "a")

@@ -305,9 +305,25 @@ func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expec
 	return j.Done(ctx, id)
 }
 
-// rename is os.Rename, or a test's stand-in for a file system that
-// behaves differently.
-var rename = os.Rename
+// rename moves a file to a free name and refuses a taken one: something
+// else may have taken the name in the moment it was free. A test puts a
+// stand-in for a file system that behaves differently here.
+var rename = renameNoReplace
+
+func renameNoReplace(from, to string) error {
+	err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
+	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
+		// Without RENAME_NOREPLACE (SMB among them): look first.
+		if _, err := os.Lstat(to); err == nil {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrExist}
+		}
+		return os.Rename(from, to)
+	}
+	if err != nil {
+		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
+	}
+	return nil
+}
 
 // backupOf is where the original waits while its copy takes its name:
 // beside the copy, so the journal's entry names both.
@@ -386,10 +402,11 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 		return err // refused, nothing moved: in use elsewhere, say
 	}
 	asideYet = true
+	syncDir(dir)
 	if err = rename(tmp.Name(), path); err != nil {
 		if backErr := rename(backup, path); backErr != nil {
-			// Both stay, and the entry: the next start puts the original back.
-			return errors.Join(err, fmt.Errorf("the original waits at %s: %w", backup, backErr))
+			// Both stay, and the entry: the next start sorts them out.
+			return errors.Join(err, fmt.Errorf("left for the next start to put back (%s): %w", backup, backErr))
 		}
 		os.Remove(tmp.Name())
 		return errors.Join(err, j.Done(ctx, id))
@@ -564,8 +581,11 @@ func recoverCopy(path, temp string) error {
 	for _, whole := range []string{backup, temp} {
 		err := rename(whole, path)
 		if err == nil {
-			os.Remove(temp)
 			syncDir(filepath.Dir(path))
+			// A copy left behind keeps the entry, so the next start clears it.
+			if err := os.Remove(temp); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 			return nil
 		}
 		if !errors.Is(err, os.ErrNotExist) {
