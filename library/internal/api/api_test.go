@@ -93,7 +93,7 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	dupes := duplicates.New(st, nil, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithSetup(Setup{
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -210,6 +210,10 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /account/passwords":         {anyAccount, fixed("/account/passwords", "")},
 		"POST /account/passwords":        {anyAccount, fixed("/account/passwords", `{"name": "phone"}`)},
 		"DELETE /account/passwords/{id}": {anyAccount, nil},
+		"GET /account/scrobbling":        {anyAccount, fixed("/account/scrobbling", "")},
+		"POST /account/scrobbling": {anyAccount, fixed("/account/scrobbling",
+			`{"kind": "listenbrainz", "token": "good"}`)},
+		"DELETE /account/scrobbling/{id}": {anyAccount, nil},
 
 		"GET /users": {adminOnly, fixed("/users", "")},
 		"POST /users": {adminOnly, func(*env) (string, string) {
@@ -283,6 +287,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 							t.Fatal(err)
 						}
 						return "/account/passwords/" + p.ID, ""
+					}
+				case "DELETE /account/scrobbling/{id}":
+					return func(e *env) (string, string) {
+						u, _ := e.store.UserByName(ctx, user)
+						target, err := e.store.SaveScrobbleTarget(ctx, u.ID, "custom", "https://x.example/"+user, "t", "")
+						if err != nil {
+							t.Fatal(err)
+						}
+						return "/account/scrobbling/" + target.ID, ""
 					}
 				}
 				return want.call

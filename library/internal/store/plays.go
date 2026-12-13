@@ -16,8 +16,9 @@ type Play struct {
 // RecordPlays counts an account's plays as Navidrome does: the song's and
 // its album's count go up by one, and their latest play moves to the
 // play's time unless a later one is there already (an app sending plays
-// it kept while offline). Every play is logged; forConnect marks those
-// Beacon's play history has still to hear of. A song the account may not
+// it kept while offline). Every play is logged and waits for each of the
+// account's scrobble targets; forConnect marks those Beacon's play history
+// has still to hear of. A song the account may not
 // see is left out. Answers how many were counted.
 func (s *Store) RecordPlays(ctx context.Context, userID string, plays []Play, client string, forConnect bool, libs Libraries) (int, error) {
 	in, libArgs := libs.clause("library_id")
@@ -46,8 +47,13 @@ func (s *Store) RecordPlays(ctx context.Context, userID string, plays []Play, cl
 				return 0, err
 			}
 		}
+		playID := NewID()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO play (id, user_id, song_id, played_at, client, for_connect)
-			VALUES (?, ?, ?, ?, ?, ?)`, NewID(), userID, p.SongID, at, client, forConnect); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?)`, playID, userID, p.SongID, at, client, forConnect); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scrobble_queue (target_id, play_id)
+			SELECT id, ? FROM scrobble_target WHERE user_id = ?`, playID, userID); err != nil {
 			return 0, err
 		}
 		counted++

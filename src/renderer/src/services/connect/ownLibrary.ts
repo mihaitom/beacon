@@ -148,6 +148,48 @@ export function revokeAppPassword(id: string): Promise<unknown> {
   })
 }
 
+export type ScrobbleKind = 'listenbrainz' | 'custom'
+
+/** Why a target's last delivery failed; '' when it worked. */
+export type ScrobbleProblem = '' | 'token' | 'not_listenbrainz' | 'unreachable' | 'busy' | 'failed'
+
+/** A service the account's plays are scrobbled to. */
+export interface ScrobbleTarget {
+  id: string
+  kind: ScrobbleKind
+  url: string
+  /** The account there the token belongs to. */
+  remoteUser: string
+  /** ISO times. */
+  created: string
+  lastSent: string | null
+  problem: ScrobbleProblem
+  problemAt: string | null
+  /** Plays it has not taken yet. */
+  waiting: number
+}
+
+export function listScrobbleTargets(): Promise<ScrobbleTarget[]> {
+  return fetchConnect<ScrobbleTarget[]>('/own-library/account/scrobbling')
+}
+
+/** Checked with the service first: refused with the key scrobble_token,
+ * scrobble_unreachable, scrobble_not_listenbrainz or scrobble_address. The
+ * same address again gives it a new token. */
+export function addScrobbleTarget(target: {
+  kind: ScrobbleKind
+  url?: string
+  token: string
+}): Promise<ScrobbleTarget> {
+  return fetchConnect('/own-library/account/scrobbling', { method: 'POST', body: target })
+}
+
+export function removeScrobbleTarget(id: string): Promise<unknown> {
+  return fetchConnect(`/own-library/account/scrobbling/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function changeOwnPassword(currentPassword: string, password: string): Promise<unknown> {
   return fetchConnect('/own-library/account', {
     method: 'PATCH',

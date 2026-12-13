@@ -28,6 +28,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/scrobbling"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -197,11 +198,20 @@ func run() error {
 	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "lib.scan"))
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
 	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest"))
+	scrobbler := scrobbling.New(ctx, st, version, logfmt.Named(log, "lib.scrobble"))
+	go scrobbler.Run(ctx)
+	api.OnNowPlaying(scrobbler.NowPlaying)
+	var toConnect *playreport.Reporter
 	if cfg.connect != "" && cfg.playsToken != "" {
-		plays := playreport.New(st, strings.TrimRight(cfg.connect, "/"), cfg.playsToken, logfmt.Named(log, "lib.plays"))
-		api.OnPlays(plays.Wake)
-		go plays.Run(ctx)
+		toConnect = playreport.New(st, strings.TrimRight(cfg.connect, "/"), cfg.playsToken, logfmt.Named(log, "lib.plays"))
+		go toConnect.Run(ctx)
 	}
+	api.OnPlays(func(fromBeacon bool) {
+		scrobbler.Wake()
+		if toConnect != nil && !fromBeacon {
+			toConnect.Wake()
+		}
+	})
 
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
@@ -231,7 +241,7 @@ func run() error {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithSetup(ownapi.Setup{
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithScrobbling(scrobbler.Client).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

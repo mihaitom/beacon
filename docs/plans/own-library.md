@@ -1178,6 +1178,20 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   route sits beside CONNECT_TOKEN, which nginx adds to every request from
   outside: start.sh hands both processes a token of their own,
   `BEACON_LIBRARY_TOKEN`, and the library connect's address by `-connect`.
+- **Scrobbling** (`internal/scrobbling`, migration `0012`): an account
+  adds ListenBrainz (a user token) or another service with ListenBrainz's
+  API at an address of its own (Maloja at `/apis/listenbrainz` with an API
+  key, Koito, ...), in Settings > Services. The token is checked with the
+  service before it is kept, sealed like app passwords. Every play from
+  then on, Beacon's and other apps' alike, waits per service in
+  `scrobble_queue` and goes in batches of 100, oldest first, with what
+  Navidrome sends (the MusicBrainz ids among it). What is playing goes
+  once, without a second try. A service that is away or busy is tried
+  again at a growing interval, or when it says (`X-RateLimit-Reset-In`).
+  Unlike Navidrome, a token that stopped working keeps the plays: the
+  settings say so, and the same address with a new token sends them. Only
+  a play the service refuses to read (400) is dropped, found by sending
+  the batch again play by play.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library; song radio stays off until similar
   songs come.

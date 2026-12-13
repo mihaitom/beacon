@@ -107,6 +107,7 @@
         <v-tabs-window-item value="services" eager>
           <services-section />
           <profiles-section />
+          <scrobbling-section v-if="authStore.isOwnLibrary" />
           <!-- Installation-wide; left out rather than hidden so they do not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
@@ -144,6 +145,7 @@ import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import AppPasswordsSection from '@/components/settings/AppPasswordsSection.vue'
+import ScrobblingSection from '@/components/settings/ScrobblingSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
 import CastingSection from '@/components/settings/CastingSection.vue'
@@ -205,6 +207,7 @@ export default {
     AccountSection,
     ApiKeysSection,
     AppPasswordsSection,
+    ScrobblingSection,
     AppearanceSection,
     AudioMuseSection,
     CastingSection,

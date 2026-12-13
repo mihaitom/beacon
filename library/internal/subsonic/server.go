@@ -30,7 +30,9 @@ type Server struct {
 	version string
 	log     *slog.Logger
 	plays   *nowPlaying
-	onPlays func()
+
+	onPlays      func(fromBeacon bool)
+	onNowPlaying func(userID, songID string)
 }
 
 // New builds the API.

@@ -74,9 +74,13 @@ func (n *nowPlaying) prune(now time.Time) {
 	}
 }
 
-// OnPlays is called after plays another app reported were counted, for
-// Beacon's play history to fetch them.
-func (s *Server) OnPlays(f func()) { s.onPlays = f }
+// OnPlays is called after plays were counted, for them to be sent on;
+// fromBeacon says Beacon reported them, which writes its play history
+// itself.
+func (s *Server) OnPlays(f func(fromBeacon bool)) { s.onPlays = f }
+
+// OnNowPlaying is called when an account starts a song.
+func (s *Server) OnNowPlaying(f func(userID, songID string)) { s.onNowPlaying = f }
 
 func (s *Server) scrobble(ctx context.Context, r *request) (*Response, error) {
 	ids := r.Form["id"]
@@ -122,8 +126,8 @@ func (s *Server) scrobble(ctx context.Context, r *request) (*Response, error) {
 		return nil, err
 	}
 	s.log.Debug("scrobbled", "user", r.user.Username, "client", r.str("c"), "plays", n, "of", len(ids))
-	if n > 0 && !fromBeacon && s.onPlays != nil {
-		s.onPlays()
+	if n > 0 && s.onPlays != nil {
+		s.onPlays(fromBeacon)
 	}
 	return s.envelope(), nil
 }
@@ -144,6 +148,9 @@ func (s *Server) nowPlaying(ctx context.Context, r *request, id string) error {
 		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: player,
 		positionMs: int64(max(r.intOr("position", 0), 0)) * 1000,
 	}, song.Duration)
+	if s.onNowPlaying != nil {
+		s.onNowPlaying(r.user.ID, song.ID)
+	}
 	return nil
 }
 

@@ -42,6 +42,8 @@ type Server struct {
 	log        *slog.Logger
 	setup      Setup
 	gate       setupGate
+	// scrobbleTokens is nil until WithScrobbling.
+	scrobbleTokens TokenValidator
 }
 
 // New builds the API. ctx is the service's: a measuring started through
@@ -89,11 +91,14 @@ func (s *Server) routes() map[string]route {
 		"POST /setup/reset":   {anyone, s.resetAdmin},
 		"POST /sign-out":      {anyAccount, s.signOut},
 
-		"GET /account":                   {anyAccount, s.account},
-		"PATCH /account":                 {anyAccount, s.changeAccount},
-		"GET /account/passwords":         {anyAccount, s.passwords},
-		"POST /account/passwords":        {anyAccount, s.createPassword},
-		"DELETE /account/passwords/{id}": {anyAccount, s.revokePassword},
+		"GET /account":                    {anyAccount, s.account},
+		"PATCH /account":                  {anyAccount, s.changeAccount},
+		"GET /account/passwords":          {anyAccount, s.passwords},
+		"POST /account/passwords":         {anyAccount, s.createPassword},
+		"DELETE /account/passwords/{id}":  {anyAccount, s.revokePassword},
+		"GET /account/scrobbling":         {anyAccount, s.scrobbleTargets},
+		"POST /account/scrobbling":        {anyAccount, s.createScrobbleTarget},
+		"DELETE /account/scrobbling/{id}": {anyAccount, s.deleteScrobbleTarget},
 
 		"GET /users":             {adminOnly, s.users},
 		"POST /users":            {adminOnly, s.createUser},

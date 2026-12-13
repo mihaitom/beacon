@@ -121,7 +121,11 @@ func TestASongTheAccountCannotSeeIsNotCounted(t *testing.T) {
 func TestOnlyOtherAppsPlaysAreForBeaconsHistory(t *testing.T) {
 	e := newEnv(t)
 	woken := 0
-	e.api.OnPlays(func() { woken++ })
+	e.api.OnPlays(func(fromBeacon bool) {
+		if !fromBeacon {
+			woken++
+		}
+	})
 	// owner signs in with a Beacon sign-in password, other with an app's.
 	e.ok("scrobble", "id", e.ids["Opening"])
 	if r := e.asOther("scrobble", "id", e.ids["Gain"]); r["status"] != "ok" {
@@ -215,5 +219,16 @@ func TestNowPlayingShowsOnlyWhatTheAccountMaySee(t *testing.T) {
 	}
 	if entries := nowPlayingEntries(e.ok("getNowPlaying")); len(entries) != 1 || entries[0]["playCount"] != float64(1) {
 		t.Errorf("own view: %v", entries)
+	}
+}
+
+func TestStartingASongIsPassedOnForTheScrobbleServices(t *testing.T) {
+	e := newEnv(t)
+	var started []string
+	e.api.OnNowPlaying(func(userID, songID string) { started = append(started, songID) })
+	e.ok("scrobble", "id", e.ids["Opening"], "submission", "false")
+	e.ok("scrobble", "id", e.ids["Gain"])
+	if len(started) != 1 || started[0] != e.ids["Opening"] {
+		t.Errorf("started %v", started)
 	}
 }
