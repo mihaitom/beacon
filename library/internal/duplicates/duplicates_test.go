@@ -328,6 +328,43 @@ func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
 	}
 }
 
+func TestResolvingAddsUpThePlays(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "album-keep")
+	other := e.add("B/Song.mp3", "album-other")
+	ann, bob := e.users[0], e.users[1]
+	// Ann played both, the other copy last; Bob only the other; Bob's
+	// album goes with its last song.
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, play_count, played_at) VALUES
+		(?, 'song', ?, 3, 1000), (?, 'song', ?, 2, 5000), (?, 'song', ?, 4, NULL),
+		(?, 'album', 'album-other', 4, 7000), (?, 'album', 'album-keep', 1, 9000)`,
+		ann, keep, ann, other, bob, other, bob, bob)
+	e.exec(`INSERT INTO play (id, user_id, song_id, played_at, for_connect) VALUES ('p1', ?, ?, 5000, 1)`, ann, other)
+
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		user, item  string
+		count, last any
+	}{
+		{ann, keep, int64(5), int64(5000)},
+		{bob, keep, int64(4), nil},
+		{bob, "album-keep", int64(5), int64(9000)},
+	} {
+		var count, last any
+		e.st.DB().QueryRow(`SELECT play_count, played_at FROM annotation WHERE user_id = ? AND item_id = ?`,
+			c.user, c.item).Scan(&count, &last)
+		if count != c.count || last != c.last {
+			t.Errorf("%s: %v plays, latest %v; want %v, %v", c.item, count, last, c.count, c.last)
+		}
+	}
+	// The log, which the counts are rebuilt from and connect is sent from.
+	if v := e.one(`SELECT song_id FROM play WHERE id = 'p1'`); v != keep {
+		t.Errorf("logged play of %v", v)
+	}
+}
+
 func TestAnAlbumWithOtherSongsKeepsItsMarks(t *testing.T) {
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "album-keep")

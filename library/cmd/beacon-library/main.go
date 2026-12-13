@@ -26,6 +26,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/logfmt"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
+	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
@@ -52,6 +53,10 @@ type config struct {
 	address     string
 	logFile     string
 	debug       bool
+	// connect is connect's address, playsToken the token for handing it
+	// other apps' plays; without both, they are only counted here.
+	connect    string
+	playsToken string
 }
 
 // scanWorkers is how many files are read at once. Reading tags costs half
@@ -84,9 +89,12 @@ func loadConfig(args []string) (config, error) {
 	// directly from the network.
 	flags.StringVar(&c.address, "listen", "127.0.0.1:7072", "the address to answer at")
 	flags.StringVar(&c.logFile, "log-file", "", "connect's log file, to write the lines into as well")
+	flags.StringVar(&c.connect, "connect", "", "connect's address, for other apps' plays in Beacon's play history")
 	if err := flags.Parse(args); err != nil {
 		return c, err
 	}
+	// Not a flag: a command line is readable by every process.
+	c.playsToken = os.Getenv("BEACON_LIBRARY_TOKEN")
 	switch strings.ToLower(os.Getenv("DEBUG")) {
 	case "1", "true", "yes", "on":
 		c.debug = true
@@ -189,6 +197,11 @@ func run() error {
 	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "lib.scan"))
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
 	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest"))
+	if cfg.connect != "" && cfg.playsToken != "" {
+		plays := playreport.New(st, strings.TrimRight(cfg.connect, "/"), cfg.playsToken, logfmt.Named(log, "lib.plays"))
+		api.OnPlays(plays.Wake)
+		go plays.Run(ctx)
+	}
 
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },

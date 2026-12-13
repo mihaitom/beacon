@@ -141,6 +141,8 @@ type Child struct {
 	IsVideo     bool       `xml:"isVideo,attr,omitempty" json:"isVideo,omitempty"`
 	Starred     *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
 	UserRating  int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	PlayCount   int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	Played      *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
 
 	BPM                int         `xml:"bpm,attr,omitempty" json:"bpm"`
 	Comment            string      `xml:"comment,attr,omitempty" json:"comment"`
@@ -208,6 +210,8 @@ type AlbumID3 struct {
 	Year      int        `xml:"year,attr,omitempty" json:"year,omitempty"`
 	Genre     string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
 	Starred   *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	PlayCount int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	Played    *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
 
 	UserRating          int           `xml:"userRating,attr,omitempty" json:"userRating"`
 	Genres              []ItemGenre   `xml:"genres,omitempty" json:"genres"`
@@ -252,7 +256,18 @@ type SearchResult3 struct {
 }
 
 type NowPlaying struct {
-	Entry []Child `xml:"entry" json:"entry,omitempty"`
+	Entry []NowPlayingEntry `xml:"entry" json:"entry,omitempty"`
+}
+
+type NowPlayingEntry struct {
+	Child
+	Username     string  `xml:"username,attr" json:"username"`
+	MinutesAgo   int     `xml:"minutesAgo,attr" json:"minutesAgo"`
+	PlayerID     int     `xml:"playerId,attr" json:"playerId"`
+	PlayerName   string  `xml:"playerName,attr,omitempty" json:"playerName,omitempty"`
+	State        string  `xml:"state,attr" json:"state"`
+	PositionMs   int64   `xml:"positionMs,attr" json:"positionMs"`
+	PlaybackRate float64 `xml:"playbackRate,attr" json:"playbackRate"`
 }
 
 type ArtistInfo struct {

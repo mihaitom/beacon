@@ -164,10 +164,8 @@ describe('capabilitiesFor', () => {
 
   it("hides on Beacon's own library what it does not keep yet, and only there", () => {
     const library = capabilitiesFor('subsonic', true, 'beacon')
-    for (const missing of ['songRadio', 'playHistoryStats'] as const) {
-      expect(library[missing]).toBe(false)
-      expect(capabilitiesFor('subsonic', true, 'navidrome')[missing]).toBe(true)
-    }
+    expect(library.songRadio).toBe(false)
+    expect(capabilitiesFor('subsonic', true, 'navidrome').songRadio).toBe(true)
     // What it keeps per account and answers stays.
     for (const kept of [
       'favorites',
@@ -180,6 +178,7 @@ describe('capabilitiesFor', () => {
       'libraryScan',
       'castPermissions',
       'fileLyrics',
+      'playHistoryStats',
     ] as const) {
       expect(library[kept]).toBe(true)
     }

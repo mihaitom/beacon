@@ -37,6 +37,11 @@ if [ -n "$LIBRARY_ON" ]; then
     # kind of server on the login page: the other three stay open beside it.
     export BEACON_OWN_LIBRARY=1
     export BEACON_LIBRARY_URL="http://127.0.0.1:${LIBRARY_PORT}"
+    # For the plays other apps report there, which the library hands to
+    # connect's play history. Its own, since nginx adds the one above to
+    # every request from outside.
+    BEACON_LIBRARY_TOKEN="$(/app/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
+    export BEACON_LIBRARY_TOKEN
 fi
 
 # Persistent backend files (currently just paired AirPlay 2 credentials) land
@@ -101,6 +106,7 @@ if [ -n "$LIBRARY_ON" ]; then
         while true; do
             started=$(date +%s)
             /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" \
+                -connect "http://127.0.0.1:${PORT}" \
                 -log-file "${CONNECT_DATA_DIR}/logs/connect.log" &
             child=$!
             wait "$child"

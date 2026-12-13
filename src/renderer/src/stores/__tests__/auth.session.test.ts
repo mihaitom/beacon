@@ -409,12 +409,11 @@ describe('auth session handling', () => {
     expect(auth.capabilities.smartPlaylistEditor).toBe(true)
   })
 
-  it('gives song radio and stats to the own library once a server with them is linked', () => {
+  it('gives song radio to the own library once a server with it is linked', () => {
     const auth = useAuthStore()
     auth.serverType = 'subsonic'
     auth.health = { session_server_software: 'beacon' } as typeof auth.health
     expect(auth.capabilities.songRadio).toBe(false)
-    expect(auth.capabilities.playHistoryStats).toBe(false)
 
     useLinkedServersStore().servers = [
       {
@@ -427,8 +426,7 @@ describe('auth session handling', () => {
     ]
 
     expect(auth.capabilities.songRadio).toBe(true)
-    expect(auth.capabilities.playHistoryStats).toBe(true)
-    // Only those: being admin there gives nothing here.
+    // Only that: being admin there gives nothing here.
     expect(auth.capabilities.smartPlaylistEditor).toBe(false)
   })
 })

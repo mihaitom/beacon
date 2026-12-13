@@ -1150,6 +1150,38 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   and the marks are pairs, n(n-1)/2 for a group of n, all read by each
   search, which is nothing at a few copies a group.
 
+### Phase 5 so far
+
+- **Plays** (migration `0011_plays.sql`), as Navidrome keeps them:
+  `scrobble` with `submission` (the default) counts a play of the song
+  and of its album per account, and moves their latest play to its time
+  unless a later one is there (an app sending what it kept offline). A
+  `time` ahead of the clock counts as now. Songs and albums carry
+  `playCount` and `played`, `getAlbumList2` answers `recent` and
+  `frequent`, and resolving duplicates adds the copies' plays up. Every
+  play is also logged (`play`): the counts can be rebuilt from it, and it
+  is the outbox below. Artists are not counted: no answer shows it, and
+  the log keeps it possible.
+- **Now playing:** `scrobble` with `submission=false` lists the song for
+  that player (account, `c` and user agent) until it is over, five
+  seconds past its end, as Navidrome does; in memory only.
+  `getNowPlaying` lists every account's songs the asker may see, the
+  latest first, with Navidrome's fields.
+- **Other apps' plays in Beacon's play history:** Beacon writes its own
+  there itself, so only plays signed in with an app password (another app,
+  a paired desktop) are handed on, by the library to connect's
+  `POST /library-plays` (`internal/playreport`), filed under the account
+  of that name at the library's address. A play stays marked until
+  connect took it, sent at once, again every ten minutes, and after a
+  failure at a growing interval. connect stores a play it already has
+  from another path once (a paired desktop syncs its own log too). The
+  route sits beside CONNECT_TOKEN, which nginx adds to every request from
+  outside: start.sh hands both processes a token of their own,
+  `BEACON_LIBRARY_TOKEN`, and the library connect's address by `-connect`.
+- **Frontend:** the Stats page, its entry and Home's shelves built on
+  plays are on for the own library; song radio stays off until similar
+  songs come.
+
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
 extra. The bigger cost

@@ -454,8 +454,8 @@ type DuplicateResolution struct {
 
 // ResolveDuplicates keeps one copy of a group, once the others' files are
 // moved (their journal rows written by PlanDuplicateMoves). In one
-// transaction: every account's favourites, ratings, playlist and queue
-// entries of the others go to it, and the marks of an album that loses its
+// transaction: every account's favourites, ratings, plays, playlist and
+// queue entries of the others go to it, and the marks of an album that loses its
 // last song to this go to the kept copy's album, where it has one. The
 // others are marked missing, the group, and the moves' journal rows, are
 // removed, and the decision is kept for connect to carry its plays.
@@ -504,6 +504,9 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 			return err
 		}
 		if err := carryPlaylistEntries(ctx, tx, id, keep.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE play SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
 			return err
 		}
 		// A queue is an order of play, not a set: both copies queued are
@@ -626,16 +629,24 @@ func albumsLeftEmpty(ctx context.Context, tx *sql.Tx, others []string, keepAlbum
 
 // carryAnnotations moves every account's mark on one item to another. Where
 // the account marked both, the earlier favourite and the target's rating
-// (the source's where the target has none) are kept.
+// (the source's where the target has none) are kept, the plays add up and
+// the later of the latest plays stays.
 func carryAnnotations(ctx context.Context, tx *sql.Tx, itemType, from, to string) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating)
-		SELECT user_id, item_type, ?3, starred_at, rating FROM annotation WHERE item_type = ?1 AND item_id = ?2
+	if _, err := tx.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating,
+			play_count, played_at)
+		SELECT user_id, item_type, ?3, starred_at, rating, play_count, played_at FROM annotation
+		WHERE item_type = ?1 AND item_id = ?2
 		ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
 			starred_at = CASE
 				WHEN annotation.starred_at IS NULL THEN excluded.starred_at
 				WHEN excluded.starred_at IS NULL THEN annotation.starred_at
 				ELSE min(annotation.starred_at, excluded.starred_at) END,
-			rating = CASE WHEN annotation.rating > 0 THEN annotation.rating ELSE excluded.rating END`,
+			rating = CASE WHEN annotation.rating > 0 THEN annotation.rating ELSE excluded.rating END,
+			play_count = annotation.play_count + excluded.play_count,
+			played_at = CASE
+				WHEN annotation.played_at IS NULL THEN excluded.played_at
+				WHEN excluded.played_at IS NULL THEN annotation.played_at
+				ELSE max(annotation.played_at, excluded.played_at) END`,
 		itemType, from, to); err != nil {
 		return err
 	}

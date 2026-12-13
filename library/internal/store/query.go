@@ -321,8 +321,7 @@ type AlbumList struct {
 // ErrUnknownListType is a getAlbumList2 type the library does not know.
 var ErrUnknownListType = errors.New("unknown list type")
 
-// Albums answers getAlbumList2. The lists built on listening (recent,
-// frequent) are empty until the library keeps plays (phase 5).
+// Albums answers getAlbumList2.
 func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Album, error) {
 	in, args := libs.clause("al.library_id")
 	where := `al.missing = 0 AND ` + in
@@ -360,8 +359,16 @@ func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Alb
 		where += ` AND ` + rating + ` > 0`
 		order = rating + ` DESC, al.order_name, al.id`
 		args = append(args, q.UserID, q.UserID)
-	case "recent", "frequent":
-		return nil, nil
+	case "recent":
+		played := `(SELECT played_at FROM annotation WHERE user_id = ? AND item_type = 'album' AND item_id = al.id)`
+		where += ` AND ` + played + ` IS NOT NULL`
+		order = played + ` DESC, al.id`
+		args = append(args, q.UserID, q.UserID)
+	case "frequent":
+		count := `(SELECT play_count FROM annotation WHERE user_id = ? AND item_type = 'album' AND item_id = al.id)`
+		where += ` AND ` + count + ` > 0`
+		order = count + ` DESC, al.order_name, al.id`
+		args = append(args, q.UserID, q.UserID)
 	default:
 		return nil, ErrUnknownListType
 	}

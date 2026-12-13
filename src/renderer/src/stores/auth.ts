@@ -136,18 +136,14 @@ export const useAuthStore = defineStore('auth', {
         state.isAdmin,
         state.health?.session_server_software ?? null,
       )
-      // Song radio and the play-count stats work across servers
-      // (stores/playback/similar.ts asks the others by artist), so a linked
-      // server that has them gives them to the whole app: Beacon's own
-      // library has neither yet, a Navidrome linked to it has both.
+      // Song radio works across servers (stores/playback/similar.ts asks
+      // the others by artist), so a linked server that has it gives it to
+      // the whole app: Beacon's own library has none yet, a Navidrome
+      // linked to it has.
       const linked = useLinkedServersStore().servers.map((server) =>
         capabilitiesFor(server.server_type, server.is_admin, server.software),
       )
-      return {
-        ...own,
-        songRadio: own.songRadio || linked.some((c) => c.songRadio),
-        playHistoryStats: own.playHistoryStats || linked.some((c) => c.playHistoryStats),
-      }
+      return { ...own, songRadio: own.songRadio || linked.some((c) => c.songRadio) }
     },
     /** Signed in to Beacon's own library (library/), whose accounts and
      * passwords are managed in Beacon's settings. */

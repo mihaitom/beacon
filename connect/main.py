@@ -70,6 +70,7 @@ from routes.fanart import router as fanart_router
 from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
 from routes.lastfm import router as lastfm_router
+from routes.library_plays import router as library_plays_router
 from routes.lights import router as lights_router
 from routes.linked_servers import router as linked_servers_router
 from routes.listenbrainz import router as listenbrainz_router
@@ -575,6 +576,7 @@ app.include_router(fanart_router)
 app.include_router(lastfm_router)
 app.include_router(navidrome_router)
 app.include_router(own_library_router)
+app.include_router(library_plays_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)
 app.include_router(device_keys_router)

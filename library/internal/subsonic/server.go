@@ -29,11 +29,13 @@ type Server struct {
 	covers  *artwork.Service
 	version string
 	log     *slog.Logger
+	plays   *nowPlaying
+	onPlays func()
 }
 
 // New builds the API.
 func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
-	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log}
+	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying()}
 }
 
 type request struct {

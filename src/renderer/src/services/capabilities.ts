@@ -225,11 +225,10 @@ const PLEX_CAPABILITIES: ServerCapabilities = {
 
 // Beacon's own library (library/, docs/plans/own-library.md) speaks
 // Subsonic and reports itself as "beacon". It keeps favourites, ratings,
-// playlists, the queue and radio stations like Navidrome, but no plays yet
-// and no similar songs: those controls go instead of coming up empty.
+// plays, playlists, the queue and radio stations like Navidrome, but no
+// similar songs yet: song radio goes instead of coming up empty.
 const BEACON_LIBRARY_LIMITS: Partial<ServerCapabilities> = {
   songRadio: false,
-  playHistoryStats: false,
 }
 
 /**

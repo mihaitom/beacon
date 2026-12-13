@@ -50,6 +50,7 @@ scan.
 | `library/internal/api`       | The service's own API (`/library/v1/`), admins only; connect forwards it as `/own-library/*`   |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
 | `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
+| `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes

@@ -20,6 +20,10 @@ type Annotation struct {
 	StarredAt int64
 	// Rating is 1 to 5; 0 for none.
 	Rating int
+	// PlayCount is how often it was played, PlayedAt the latest play in
+	// Unix milliseconds; 0 for never.
+	PlayCount int64
+	PlayedAt  int64
 }
 
 // ItemType says what an id is: a song, album or artist the user may see.
@@ -87,21 +91,21 @@ func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []
 		for _, id := range ids[start:end] {
 			args = append(args, id)
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT item_id, starred_at, rating FROM annotation
+		rows, err := s.db.QueryContext(ctx, `SELECT item_id, starred_at, rating, play_count, played_at FROM annotation
 			WHERE user_id = ? AND item_type = ? AND item_id IN (`+placeholders(end-start)+`)`, args...)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var id string
-			var starred sql.NullInt64
+			var starred, played sql.NullInt64
 			var a Annotation
-			if err := rows.Scan(&id, &starred, &a.Rating); err != nil {
+			if err := rows.Scan(&id, &starred, &a.Rating, &a.PlayCount, &played); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			a.StarredAt = starred.Int64
-			if a.StarredAt != 0 || a.Rating != 0 {
+			a.StarredAt, a.PlayedAt = starred.Int64, played.Int64
+			if a != (Annotation{}) {
 				out[id] = a
 			}
 		}

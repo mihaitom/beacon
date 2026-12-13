@@ -233,17 +233,6 @@ func (s *Server) getSongsByGenre(ctx context.Context, r *request) (*Response, er
 	return resp, nil
 }
 
-// getNowPlaying is empty until the library keeps plays (phase 5).
-func (s *Server) getNowPlaying(context.Context, *request) (*Response, error) {
-	resp := s.envelope()
-	resp.NowPlaying = &NowPlaying{}
-	return resp, nil
-}
-
-// scrobble is accepted and not kept yet: refusing it would show an error
-// for every song played.
-func (s *Server) scrobble(context.Context, *request) (*Response, error) { return s.envelope(), nil }
-
 func (s *Server) search3(ctx context.Context, r *request) (*Response, error) {
 	// No upper limit, as in Navidrome: clients page through the whole
 	// catalogue with an empty query and take a short page for its end.

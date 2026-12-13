@@ -12,6 +12,7 @@ import (
 // What an account keeps: favourites and ratings, playlists, the play queue,
 // and the radio stations every account shares.
 
+// starredTime is a mark's time, nil for none; played times too.
 func starredTime(ms int64) *time.Time {
 	if ms == 0 {
 		return nil
@@ -21,7 +22,7 @@ func starredTime(ms int64) *time.Time {
 }
 
 // annotateSongs, annotateAlbums and annotateArtists put the account's
-// favourites and ratings on what an answer lists.
+// favourites, ratings and plays on what an answer lists.
 func (s *Server) annotateSongs(ctx context.Context, r *request, songs []Child) error {
 	ids := make([]string, len(songs))
 	for i, c := range songs {
@@ -34,6 +35,7 @@ func (s *Server) annotateSongs(ctx context.Context, r *request, songs []Child) e
 	for i := range songs {
 		a := marks[songs[i].ID]
 		songs[i].Starred, songs[i].UserRating = starredTime(a.StarredAt), a.Rating
+		songs[i].PlayCount, songs[i].Played = a.PlayCount, starredTime(a.PlayedAt)
 	}
 	return nil
 }
@@ -50,6 +52,7 @@ func (s *Server) annotateAlbums(ctx context.Context, r *request, albums []AlbumI
 	for i := range albums {
 		a := marks[albums[i].ID]
 		albums[i].Starred, albums[i].UserRating = starredTime(a.StarredAt), a.Rating
+		albums[i].PlayCount, albums[i].Played = a.PlayCount, starredTime(a.PlayedAt)
 	}
 	return nil
 }
@@ -121,6 +124,17 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	}
 	if resp.PlayQueueByIndex != nil {
 		songs(resp.PlayQueueByIndex.Entry)
+	}
+	if resp.NowPlaying != nil {
+		entries := resp.NowPlaying.Entry
+		one := make([]Child, len(entries))
+		for i := range entries {
+			one[i] = entries[i].Child
+		}
+		songs(one)
+		for i := range entries {
+			entries[i].Child = one[i]
+		}
 	}
 	return errors.Join(errs...)
 }
