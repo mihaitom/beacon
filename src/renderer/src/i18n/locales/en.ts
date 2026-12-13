@@ -2244,7 +2244,7 @@ export default {
     title: 'Tools',
     notAllowed: "For administrators of Beacon's own library",
     notAllowedText:
-      'Measuring changes the music files themselves, so only an administrator can start it.',
+      'Measuring and resolving duplicates change the music files themselves, so only an administrator can start them.',
     measure: {
       title: 'ReplayGain and BPM',
       intro:
@@ -2295,6 +2295,48 @@ export default {
         unreadable: 'Could not be decoded',
         failed: 'Failed',
       },
+    },
+    duplicates: {
+      title: 'Duplicates',
+      intro:
+        "Finds the same song more than once: the same file, the same recording, or the same artist, title and length. Other versions - live, remix, remaster - stay apart. Keeping a copy moves the others into a .beacon-duplicates folder in their library, never deletes them, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
+      searching: 'Searching',
+      listing: 'Listing the songs...',
+      phaseRead: 'Reading files {done} of {total}',
+      phaseCompare: 'Comparing {done} of {total}',
+      stop: 'Stop',
+      search: 'Find duplicates',
+      searchAgain: 'Search again',
+      lastSearch: 'Last search {when}',
+      neverSearched: 'Not searched yet.',
+      searchError: 'The last search stopped: {error}',
+      kind: 'Kind',
+      all: 'All',
+      kindShort: {
+        exact: 'Same file',
+        audio: 'Same recording',
+        tags: 'Same tags',
+      },
+      kinds: {
+        exact: 'The same file',
+        audio: 'The same recording',
+        tags: 'The same artist, title and length',
+      },
+      filter: 'Filter by title, artist, album or path',
+      groups: '{n} group | {n} groups',
+      keepWhich: 'Which copy of {title} to keep',
+      suggested: 'Suggested',
+      keep: 'Keep this one, move the other | Keep this one, move the {n} others',
+      favourites: '{n} favourite | {n} favourites',
+      ratings: '{n} rating | {n} ratings',
+      playlists: 'in {n} playlist | in {n} playlists',
+      refused: {
+        changed: 'A copy changed since the last scan. Try again after the next one.',
+        busy: 'A scan or measuring is running. Try again in a moment.',
+        running: 'The search is running. Try again when it is done.',
+        move_failed: 'A file could not be moved; nothing changed. The log says why.',
+      },
+      failed: 'The library did not answer.',
     },
   },
   mobile: {

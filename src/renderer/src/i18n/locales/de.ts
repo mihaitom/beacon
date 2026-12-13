@@ -2268,7 +2268,7 @@ export default {
     title: 'Werkzeuge',
     notAllowed: 'Für Administratoren von Beacons eigener Bibliothek',
     notAllowedText:
-      'Messen verändert die Musikdateien selbst, deshalb kann es nur ein Administrator starten.',
+      'Messen und Duplikate auflösen verändern die Musikdateien selbst, deshalb kann nur ein Administrator sie starten.',
     measure: {
       title: 'ReplayGain und BPM',
       intro:
@@ -2319,6 +2319,50 @@ export default {
         unreadable: 'Konnte nicht dekodiert werden',
         failed: 'Fehlgeschlagen',
       },
+    },
+    duplicates: {
+      title: 'Duplikate',
+      intro:
+        'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler, Titel und dieselbe Länge. Andere Versionen - Live, Remix, Remaster - bleiben getrennt. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, gelöscht wird nichts, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
+      searching: 'Suche läuft',
+      listing: 'Songs werden aufgelistet...',
+      phaseRead: 'Dateien lesen: {done} von {total}',
+      phaseCompare: 'Vergleichen: {done} von {total}',
+      stop: 'Stopp',
+      search: 'Duplikate suchen',
+      searchAgain: 'Erneut suchen',
+      lastSearch: 'Letzte Suche {when}',
+      neverSearched: 'Noch nicht gesucht.',
+      searchError: 'Die letzte Suche wurde abgebrochen: {error}',
+      kind: 'Art',
+      all: 'Alle',
+      kindShort: {
+        exact: 'Gleiche Datei',
+        audio: 'Gleiche Aufnahme',
+        tags: 'Gleiche Tags',
+      },
+      kinds: {
+        exact: 'Dieselbe Datei',
+        audio: 'Dieselbe Aufnahme',
+        tags: 'Gleicher Künstler, Titel und Länge',
+      },
+      filter: 'Nach Titel, Künstler, Album oder Pfad filtern',
+      groups: '{n} Gruppe | {n} Gruppen',
+      keepWhich: 'Welche Kopie von {title} behalten',
+      suggested: 'Vorschlag',
+      keep: 'Diese behalten, die andere verschieben | Diese behalten, die {n} anderen verschieben',
+      favourites: '{n} Favorit | {n} Favoriten',
+      ratings: '{n} Bewertung | {n} Bewertungen',
+      playlists: 'in {n} Playlist | in {n} Playlists',
+      refused: {
+        changed:
+          'Eine Kopie hat sich seit dem letzten Scan geändert. Nach dem nächsten Scan erneut versuchen.',
+        busy: 'Ein Scan oder eine Messung läuft. Gleich noch einmal versuchen.',
+        running: 'Die Suche läuft. Nach ihrem Ende erneut versuchen.',
+        move_failed:
+          'Eine Datei ließ sich nicht verschieben, es wurde nichts geändert. Der Grund steht im Log.',
+      },
+      failed: 'Die Bibliothek hat nicht geantwortet.',
     },
   },
   mobile: {

@@ -1,0 +1,482 @@
+<template>
+  <section class="dupes">
+    <h2 class="section-title">{{ $t('tools.duplicates.title') }}</h2>
+    <p class="text-body-medium text-medium-emphasis dupes__intro">
+      {{ $t('tools.duplicates.intro') }}
+    </p>
+
+    <div v-if="search?.running" class="beacon-panel dupes__search">
+      <h3 class="eyebrow-label panel-title">{{ $t('tools.duplicates.searching') }}</h3>
+      <v-progress-linear
+        :model-value="searchProgress"
+        :indeterminate="!search.total"
+        color="primary"
+        height="6"
+        rounded
+      />
+      <p class="text-body-medium dupes__progress">{{ phaseText }}</p>
+      <div class="dupes__actions">
+        <v-btn
+          variant="text"
+          rounded="pill"
+          prepend-icon="mdi-stop"
+          :disabled="busy"
+          @click="stopSearch"
+        >
+          {{ $t('tools.duplicates.stop') }}
+        </v-btn>
+      </div>
+    </div>
+
+    <div v-else class="beacon-panel dupes__search">
+      <p class="text-body-small text-medium-emphasis">{{ lastSearch }}</p>
+      <p v-if="search?.error" class="text-body-small text-error">
+        {{ $t('tools.duplicates.searchError', { error: search.error }) }}
+      </p>
+      <div class="dupes__actions">
+        <v-btn
+          color="primary"
+          variant="flat"
+          rounded="pill"
+          prepend-icon="mdi-content-duplicate"
+          :disabled="!search"
+          :loading="busy"
+          @click="startSearch"
+        >
+          {{ $t(list?.searchedAt ? 'tools.duplicates.searchAgain' : 'tools.duplicates.search') }}
+        </v-btn>
+      </div>
+    </div>
+
+    <template v-if="list?.searchedAt && !search?.running">
+      <div class="dupes__filters">
+        <segmented-control
+          v-model="kind"
+          :options="kinds"
+          :label="$t('tools.duplicates.kind')"
+          dense
+        />
+        <v-text-field
+          v-model="words"
+          :label="$t('tools.duplicates.filter')"
+          prepend-inner-icon="mdi-magnify"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          class="dupes__words"
+        />
+      </div>
+
+      <p class="text-body-small text-medium-emphasis dupes__total">
+        {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
+      </p>
+
+      <div v-for="group in list.groups" :key="group.id" class="beacon-panel dupes__group">
+        <div class="dupes__group-head">
+          <span class="dupes__group-title">{{ titleOf(group) }}</span>
+          <span class="text-body-small text-medium-emphasis">
+            {{ $t(`tools.duplicates.kinds.${group.kind}`) }}
+          </span>
+        </div>
+        <v-radio-group
+          v-model="keep[group.id]"
+          hide-details
+          density="compact"
+          :aria-label="$t('tools.duplicates.keepWhich', { title: titleOf(group) })"
+        >
+          <v-radio v-for="copy in group.songs" :key="copy.id" :value="copy.id" class="dupes__copy">
+            <template #label>
+              <span class="dupes__copy-text">
+                <span class="dupes__copy-path">
+                  {{ copy.path }}
+                  <span v-if="copy.id === group.suggested" class="dupes__suggested">
+                    {{ $t('tools.duplicates.suggested') }}
+                  </span>
+                </span>
+                <span class="text-body-small text-medium-emphasis">{{ detailsOf(copy) }}</span>
+                <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
+                  {{ marksOf(copy) }}
+                </span>
+              </span>
+            </template>
+          </v-radio>
+        </v-radio-group>
+        <div class="dupes__actions">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-check"
+            :loading="resolving === group.id"
+            :disabled="resolving !== null && resolving !== group.id"
+            @click="resolve(group)"
+          >
+            {{ $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1) }}
+          </v-btn>
+        </div>
+      </div>
+
+      <v-pagination
+        v-if="pages > 1"
+        v-model="page"
+        :length="pages"
+        density="comfortable"
+        rounded="circle"
+        class="dupes__pages"
+      />
+    </template>
+  </section>
+</template>
+
+<script lang="ts">
+import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import {
+  getDuplicateSearch,
+  listDuplicates,
+  ownLibraryErrorKey,
+  resolveDuplicates,
+  startDuplicateSearch,
+  stopDuplicateSearch,
+  type DuplicateCopy,
+  type DuplicateGroup,
+  type DuplicateKind,
+  type DuplicateList,
+  type DuplicateSearch,
+} from '@/services/connect/ownLibrary'
+import {
+  formatDuration,
+  formatSampleRate,
+  formatSize,
+  formatTimestamp,
+} from '@/services/library/songFormat'
+import { formatNumber } from '@/services/library/statsFormat'
+
+const SEARCH_POLL_MS = 2000
+// What the library answers per page (library/internal/api, duplicatesPage).
+const PAGE_SIZE = 20
+const FILTER_DELAY_MS = 300
+
+/**
+ * Finding duplicates in Beacon's own library and keeping one copy of each
+ * (library/internal/duplicates): a search started by hand, then its groups
+ * a page at a time. Keeping a copy moves the others into their library's
+ * duplicates folder, never deletes them, and every account's history goes
+ * to the one kept.
+ */
+export default {
+  name: 'DuplicatesSection',
+  components: { SegmentedControl },
+  data() {
+    return {
+      search: null as DuplicateSearch | null,
+      list: null as DuplicateList | null,
+      kind: '' as DuplicateKind | '',
+      words: '' as string | null,
+      page: 1,
+      /** The copy chosen per group, the suggested one until changed. */
+      keep: {} as Record<string, string>,
+      busy: false,
+      resolving: null as string | null,
+      timer: null as ReturnType<typeof setInterval> | null,
+      filterTimer: null as ReturnType<typeof setTimeout> | null,
+    }
+  },
+  computed: {
+    kinds(): SegmentedOption[] {
+      return [
+        { value: '', title: this.$t('tools.duplicates.all') },
+        { value: 'exact', title: this.$t('tools.duplicates.kindShort.exact') },
+        { value: 'audio', title: this.$t('tools.duplicates.kindShort.audio') },
+        { value: 'tags', title: this.$t('tools.duplicates.kindShort.tags') },
+      ]
+    },
+    pages(): number {
+      return this.list ? Math.ceil(this.list.total / PAGE_SIZE) : 0
+    },
+    searchProgress(): number {
+      const s = this.search
+      return s && s.total ? (s.done / s.total) * 100 : 0
+    },
+    phaseText(): string {
+      const s = this.search
+      if (!s || !s.total) return this.$t('tools.duplicates.listing')
+      const counts = { done: this.number(s.done), total: this.number(s.total) }
+      return this.$t(
+        s.phase === 'read' ? 'tools.duplicates.phaseRead' : 'tools.duplicates.phaseCompare',
+        counts,
+      )
+    },
+    lastSearch(): string {
+      const when = formatTimestamp(this.list?.searchedAt, this.$i18n.locale)
+      return when
+        ? this.$t('tools.duplicates.lastSearch', { when })
+        : this.$t('tools.duplicates.neverSearched')
+    },
+  },
+  watch: {
+    kind() {
+      this.page = 1
+      void this.loadList()
+    },
+    words() {
+      if (this.filterTimer !== null) clearTimeout(this.filterTimer)
+      this.filterTimer = setTimeout(() => {
+        this.page = 1
+        void this.loadList()
+      }, FILTER_DELAY_MS)
+    },
+    page() {
+      void this.loadList()
+    },
+  },
+  created() {
+    void this.load()
+  },
+  beforeUnmount() {
+    this.stopPolling()
+    if (this.filterTimer !== null) clearTimeout(this.filterTimer)
+  },
+  methods: {
+    number(value: number): string {
+      return formatNumber(value, this.$i18n.locale)
+    },
+    async load() {
+      try {
+        this.search = await getDuplicateSearch()
+        await this.loadList()
+      } catch (error) {
+        this.failed(error)
+      }
+      this.followSearch()
+    },
+    async loadList() {
+      try {
+        const list = await listDuplicates({
+          kind: this.kind,
+          words: this.words ?? '',
+          offset: (this.page - 1) * PAGE_SIZE,
+        })
+        // Resolving the last group of the last page leaves it empty.
+        if (!list.groups.length && this.page > 1) {
+          this.page -= 1
+          return
+        }
+        this.list = list
+        for (const group of list.groups) {
+          if (!group.songs.some((s) => s.id === this.keep[group.id])) {
+            this.keep[group.id] = group.suggested
+          }
+        }
+      } catch (error) {
+        this.failed(error)
+      }
+    },
+    followSearch() {
+      if (!this.search?.running) {
+        this.stopPolling()
+        return
+      }
+      this.timer ??= setInterval(() => void this.poll(), SEARCH_POLL_MS)
+    },
+    async poll() {
+      try {
+        const wasRunning = this.search?.running
+        this.search = await getDuplicateSearch()
+        if (wasRunning && !this.search.running) {
+          this.page = 1
+          await this.loadList()
+        }
+      } catch (error) {
+        console.error('[tools] Asking for the duplicate search failed:', error)
+      }
+      this.followSearch()
+    },
+    stopPolling() {
+      if (this.timer !== null) clearInterval(this.timer)
+      this.timer = null
+    },
+    async startSearch() {
+      this.busy = true
+      try {
+        this.search = await startDuplicateSearch()
+      } catch (error) {
+        if (ownLibraryErrorKey(error) === 'running') {
+          this.search = await getDuplicateSearch().catch(() => this.search)
+        } else {
+          this.failed(error)
+        }
+      } finally {
+        this.busy = false
+      }
+      this.followSearch()
+    },
+    async stopSearch() {
+      this.busy = true
+      try {
+        this.search = await stopDuplicateSearch()
+      } catch (error) {
+        this.failed(error)
+      } finally {
+        this.busy = false
+      }
+      this.followSearch()
+    },
+    async resolve(group: DuplicateGroup) {
+      this.resolving = group.id
+      try {
+        await resolveDuplicates(group.id, this.keep[group.id] ?? group.suggested)
+        delete this.keep[group.id]
+      } catch (error) {
+        const key = ownLibraryErrorKey(error)
+        // Gone: resolved elsewhere, or its copies went with another group.
+        if (key !== 'gone') this.refused(key, error)
+      } finally {
+        this.resolving = null
+      }
+      await this.loadList()
+    },
+    refused(key: string | null, error: unknown) {
+      const known = ['changed', 'busy', 'running', 'move_failed']
+      if (!key || !known.includes(key)) {
+        this.failed(error)
+        return
+      }
+      this.$emitter.emit('toast', {
+        level: 'information',
+        title: this.$t('tools.duplicates.title'),
+        message: this.$t(`tools.duplicates.refused.${key}`),
+      })
+    },
+    failed(error: unknown) {
+      console.error('[tools] Duplicates:', error)
+      this.$emitter.emit('toast', {
+        level: 'error',
+        title: this.$t('tools.duplicates.title'),
+        message: this.$t('tools.duplicates.failed'),
+      })
+    },
+    titleOf(group: DuplicateGroup): string {
+      const first = group.songs.find((s) => s.id === group.suggested) ?? group.songs[0]
+      if (!first) return ''
+      return first.artist ? `${first.artist} – ${first.title}` : first.title
+    },
+    detailsOf(copy: DuplicateCopy): string {
+      const quality = [
+        copy.suffix.toUpperCase(),
+        copy.bitrate ? `${copy.bitrate} kbps` : null,
+        formatSampleRate(copy.sampleRate),
+        copy.bitDepth ? `${copy.bitDepth} bit` : null,
+      ]
+      return [
+        ...quality,
+        formatDuration(copy.duration),
+        formatSize(copy.size),
+        copy.album || null,
+        copy.library,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    },
+    marksOf(copy: DuplicateCopy): string {
+      return [
+        copy.favourites &&
+          this.$t('tools.duplicates.favourites', { n: copy.favourites }, copy.favourites),
+        copy.ratings && this.$t('tools.duplicates.ratings', { n: copy.ratings }, copy.ratings),
+        copy.playlists &&
+          this.$t('tools.duplicates.playlists', { n: copy.playlists }, copy.playlists),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    },
+  },
+}
+</script>
+
+<style scoped>
+.dupes {
+  margin-top: 40px;
+}
+
+.dupes__intro {
+  max-width: 70ch;
+  margin-bottom: 16px;
+}
+
+.dupes__search {
+  margin-bottom: 16px;
+}
+
+.dupes__progress {
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dupes__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.dupes__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 8px;
+}
+
+.dupes__words {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+.dupes__total {
+  margin-bottom: 12px;
+}
+
+.dupes__group {
+  margin-bottom: 12px;
+}
+
+.dupes__group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.dupes__group-title {
+  font-weight: 600;
+}
+
+.dupes__copy {
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+.dupes__copy-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.dupes__copy-path {
+  overflow-wrap: anywhere;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.dupes__suggested {
+  margin-left: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgb(var(--v-theme-primary));
+}
+
+.dupes__pages {
+  margin-top: 8px;
+}
+</style>

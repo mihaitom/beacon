@@ -1082,8 +1082,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   1.6.2 is built from source with its own KissFFT in all three ffmpeg
   builds (`build/ffmpeg/`), statically; checked in a throwaway Alpine
   container with the Dockerfile's steps, macOS and Windows not built yet.
-- **Still to come:** the tools page, and "not duplicates" for a group the
-  admin wants kept apart.
+- **Tools page** (`components/tools/DuplicatesSection.vue`, below the
+  measuring): a search started and stopped by hand, followed with its
+  phase; the last search's groups twenty at a time, by kind and words;
+  per group its copies with format, length, size, album and library and
+  how many favourites, ratings and playlists each has, the suggested one
+  chosen until another is. Keeping one lists the page again; a group gone
+  meanwhile drops out without a word, a refusal (changed, busy, running,
+  move failed) says why. Functional only: the phone and the polish come
+  once the feature stands.
+- **Still to come:** "not duplicates" for a group the admin wants kept
+  apart.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

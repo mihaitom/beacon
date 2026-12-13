@@ -2280,7 +2280,7 @@ export default {
     title: 'Outils',
     notAllowed: 'Pour les administrateurs de la bibliothèque de Beacon',
     notAllowedText:
-      'La mesure modifie les fichiers musicaux eux-mêmes, seul un administrateur peut donc la lancer.',
+      'Mesurer et résoudre les doublons modifient les fichiers musicaux eux-mêmes : seul un administrateur peut les lancer.',
     measure: {
       title: 'ReplayGain et BPM',
       intro:
@@ -2331,6 +2331,49 @@ export default {
         unreadable: 'Impossible à décoder',
         failed: 'Échec',
       },
+    },
+    duplicates: {
+      title: 'Doublons',
+      intro:
+        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste, titre et durée. Les autres versions - live, remix, remaster - restent à part. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, sans jamais les supprimer, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
+      searching: 'Recherche en cours',
+      listing: 'Liste des morceaux...',
+      phaseRead: 'Lecture des fichiers : {done} sur {total}',
+      phaseCompare: 'Comparaison : {done} sur {total}',
+      stop: 'Arrêter',
+      search: 'Chercher les doublons',
+      searchAgain: 'Chercher à nouveau',
+      lastSearch: 'Dernière recherche {when}',
+      neverSearched: 'Pas encore cherché.',
+      searchError: "La dernière recherche s'est arrêtée : {error}",
+      kind: 'Type',
+      all: 'Tous',
+      kindShort: {
+        exact: 'Même fichier',
+        audio: 'Même enregistrement',
+        tags: 'Mêmes tags',
+      },
+      kinds: {
+        exact: 'Le même fichier',
+        audio: 'Le même enregistrement',
+        tags: 'Même artiste, titre et durée',
+      },
+      filter: 'Filtrer par titre, artiste, album ou chemin',
+      groups: '{n} groupe | {n} groupes',
+      keepWhich: 'Quelle copie de {title} garder',
+      suggested: 'Suggérée',
+      keep: "Garder celle-ci, déplacer l'autre | Garder celle-ci, déplacer les {n} autres",
+      favourites: '{n} favori | {n} favoris',
+      ratings: '{n} note | {n} notes',
+      playlists: 'dans {n} playlist | dans {n} playlists',
+      refused: {
+        changed: 'Une copie a changé depuis le dernier scan. Réessayez après le prochain.',
+        busy: 'Un scan ou une mesure est en cours. Réessayez dans un instant.',
+        running: 'La recherche est en cours. Réessayez quand elle sera terminée.',
+        move_failed:
+          "Un fichier n'a pas pu être déplacé ; rien n'a changé. Le journal indique pourquoi.",
+      },
+      failed: "La bibliothèque n'a pas répondu.",
     },
   },
   mobile: {

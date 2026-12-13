@@ -2269,7 +2269,7 @@ export default {
     title: 'Strumenti',
     notAllowed: 'Per gli amministratori della libreria di Beacon',
     notAllowedText:
-      'La misurazione modifica i file musicali stessi, quindi solo un amministratore può avviarla.',
+      'Misurare e risolvere i duplicati modificano i file musicali stessi, quindi solo un amministratore può avviarli.',
     measure: {
       title: 'ReplayGain e BPM',
       intro:
@@ -2320,6 +2320,48 @@ export default {
         unreadable: 'Impossibile decodificare',
         failed: 'Non riuscito',
       },
+    },
+    duplicates: {
+      title: 'Duplicati',
+      intro:
+        'Trova lo stesso brano più di una volta: lo stesso file, la stessa registrazione o lo stesso artista, titolo e durata. Le altre versioni - live, remix, remaster - restano separate. Tenendo una copia, le altre vengono spostate in una cartella .beacon-duplicates della loro libreria, mai eliminate, e preferiti, valutazioni, playlist e ascolti di tutti passano alla copia tenuta.',
+      searching: 'Ricerca in corso',
+      listing: 'Elenco dei brani...',
+      phaseRead: 'Lettura dei file: {done} di {total}',
+      phaseCompare: 'Confronto: {done} di {total}',
+      stop: 'Ferma',
+      search: 'Cerca duplicati',
+      searchAgain: 'Cerca di nuovo',
+      lastSearch: 'Ultima ricerca {when}',
+      neverSearched: 'Nessuna ricerca ancora.',
+      searchError: "L'ultima ricerca si è interrotta: {error}",
+      kind: 'Tipo',
+      all: 'Tutti',
+      kindShort: {
+        exact: 'Stesso file',
+        audio: 'Stessa registrazione',
+        tags: 'Stessi tag',
+      },
+      kinds: {
+        exact: 'Lo stesso file',
+        audio: 'La stessa registrazione',
+        tags: 'Stesso artista, titolo e durata',
+      },
+      filter: 'Filtra per titolo, artista, album o percorso',
+      groups: '{n} gruppo | {n} gruppi',
+      keepWhich: 'Quale copia di {title} tenere',
+      suggested: 'Suggerita',
+      keep: "Tieni questa, sposta l'altra | Tieni questa, sposta le altre {n}",
+      favourites: '{n} preferito | {n} preferiti',
+      ratings: '{n} valutazione | {n} valutazioni',
+      playlists: 'in {n} playlist | in {n} playlist',
+      refused: {
+        changed: "Una copia è cambiata dall'ultima scansione. Riprova dopo la prossima.",
+        busy: 'È in corso una scansione o una misurazione. Riprova tra poco.',
+        running: 'La ricerca è in corso. Riprova quando è finita.',
+        move_failed: 'Un file non è stato spostato; non è cambiato nulla. Il log spiega perché.',
+      },
+      failed: 'La libreria non ha risposto.',
     },
   },
   mobile: {

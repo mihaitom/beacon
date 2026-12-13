@@ -317,6 +317,97 @@ export function controlMeasuring(action: 'pause' | 'resume' | 'stop'): Promise<M
   return fetchConnect<MeasureStatus>(`/own-library/measure/${action}`, { method: 'POST' })
 }
 
+/** The duplicate search running, or the last one (library/internal/
+ * duplicates). phase is `read` while files are hashed, `compare` while
+ * songs are compared. */
+export interface DuplicateSearch {
+  running: boolean
+  phase: string
+  done: number
+  total: number
+  error?: string
+  started: string | null
+  finished: string | null
+}
+
+export type DuplicateKind = 'exact' | 'audio' | 'tags'
+
+/** A copy with what the accounts keep about it. */
+export interface DuplicateCopy {
+  id: string
+  library: string
+  path: string
+  suffix: string
+  bitrate: number
+  sampleRate: number
+  bitDepth: number
+  size: number
+  duration: number
+  title: string
+  artist: string
+  album: string
+  albumId: string
+  favourites: number
+  ratings: number
+  playlists: number
+}
+
+export interface DuplicateGroup {
+  id: string
+  kind: DuplicateKind
+  /** The copy the library suggests keeping; songs come best first. */
+  suggested: string
+  songs: DuplicateCopy[]
+}
+
+export interface DuplicateList {
+  /** When the last search ended; null before the first. */
+  searchedAt: string | null
+  total: number
+  groups: DuplicateGroup[]
+}
+
+export function getDuplicateSearch(): Promise<DuplicateSearch> {
+  return fetchConnect<DuplicateSearch>('/own-library/duplicates/search')
+}
+
+/** Refused with `running` while a search or a decision runs. */
+export function startDuplicateSearch(): Promise<DuplicateSearch> {
+  return fetchConnect<DuplicateSearch>('/own-library/duplicates/search', { method: 'POST' })
+}
+
+export function stopDuplicateSearch(): Promise<DuplicateSearch> {
+  return fetchConnect<DuplicateSearch>('/own-library/duplicates/search/stop', { method: 'POST' })
+}
+
+/** A page of the last search's groups, of one kind or all, with every
+ * word in a title, artist, album or path. */
+export function listDuplicates(filter: {
+  kind?: DuplicateKind | ''
+  words?: string
+  offset?: number
+}): Promise<DuplicateList> {
+  const query = new URLSearchParams()
+  if (filter.kind) query.set('kind', filter.kind)
+  if (filter.words?.trim()) query.set('q', filter.words.trim())
+  if (filter.offset) query.set('offset', String(filter.offset))
+  const qs = query.toString()
+  return fetchConnect<DuplicateList>(`/own-library/duplicates${qs ? `?${qs}` : ''}`)
+}
+
+/** Keeps one copy and moves the others into their library's duplicates
+ * folder, every account's history going to the kept one. Refused with
+ * `gone`, `changed`, `move_failed`, `busy` or `running`. */
+export function resolveDuplicates(
+  groupId: string,
+  keep: string,
+): Promise<{ kept: DuplicateCopy; moved: string[] }> {
+  return fetchConnect(`/own-library/duplicates/${encodeURIComponent(groupId)}/resolve`, {
+    method: 'POST',
+    body: { keep },
+  })
+}
+
 /** The library's or connect's key for a refusal (`wrong_password`,
  * `user_exists`, `last_admin`, ...), or null for anything else. */
 export function ownLibraryErrorKey(error: unknown): string | null {

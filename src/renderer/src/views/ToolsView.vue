@@ -1,7 +1,10 @@
 <template>
   <v-container fluid class="tools-view">
     <h1 class="page-title tools-view__title">{{ $t('tools.title') }}</h1>
-    <measure-section v-if="allowed" />
+    <template v-if="allowed">
+      <measure-section />
+      <duplicates-section />
+    </template>
     <empty-state
       v-else
       icon="mdi-tools"
@@ -13,14 +16,15 @@
 
 <script lang="ts">
 import EmptyState from '@/components/EmptyState.vue'
+import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /** What an administrator of Beacon's own library does to the music itself:
- * measuring now, finding duplicates later (docs/plans/own-library.md). */
+ * measuring, and finding duplicates (docs/plans/own-library.md). */
 export default {
   name: 'ToolsView',
-  components: { EmptyState, MeasureSection },
+  components: { DuplicatesSection, EmptyState, MeasureSection },
   computed: {
     allowed(): boolean {
       const auth = useAuthStore()

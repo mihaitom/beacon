@@ -1,0 +1,234 @@
+// The tools page's duplicates: a search followed until it ends, its groups a
+// page at a time, and keeping the copy chosen.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import DuplicatesSection from '../DuplicatesSection.vue'
+import { ConnectApiError } from '@/services/connect/http'
+import {
+  getDuplicateSearch,
+  listDuplicates,
+  resolveDuplicates,
+  startDuplicateSearch,
+  stopDuplicateSearch,
+  type DuplicateCopy,
+  type DuplicateGroup,
+  type DuplicateList,
+  type DuplicateSearch,
+} from '@/services/connect/ownLibrary'
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
+    .ownLibraryErrorKey,
+  getDuplicateSearch: vi.fn(),
+  startDuplicateSearch: vi.fn(),
+  stopDuplicateSearch: vi.fn(),
+  listDuplicates: vi.fn(),
+  resolveDuplicates: vi.fn(),
+}))
+
+const vuetify = createVuetify({ components, directives })
+
+const IDLE: DuplicateSearch = {
+  running: false,
+  phase: '',
+  done: 0,
+  total: 0,
+  started: null,
+  finished: null,
+}
+const RUNNING: DuplicateSearch = { ...IDLE, running: true, phase: 'compare', done: 3, total: 10 }
+const NEVER: DuplicateList = { searchedAt: null, total: 0, groups: [] }
+
+function copy(id: string, path: string): DuplicateCopy {
+  return {
+    id,
+    library: 'Music',
+    path,
+    suffix: 'flac',
+    bitrate: 900,
+    sampleRate: 44100,
+    bitDepth: 16,
+    size: 30_000_000,
+    duration: 200,
+    title: 'Song',
+    artist: 'Artist',
+    album: 'Album',
+    albumId: 'al',
+    favourites: 0,
+    ratings: 0,
+    playlists: 0,
+  }
+}
+
+function group(id: string): DuplicateGroup {
+  return {
+    id,
+    kind: 'tags',
+    // Not the first: the API does not promise it is.
+    suggested: `${id}-a`,
+    songs: [copy(`${id}-b`, `B/${id}.flac`), copy(`${id}-a`, `A/${id}.mp3`)],
+  }
+}
+
+function listing(groups: DuplicateGroup[], total = groups.length): DuplicateList {
+  return { searchedAt: '2026-12-13T10:00:00Z', total, groups }
+}
+
+const mounted: { unmount(): void }[] = []
+
+function mountIt() {
+  const emit = vi.fn()
+  const wrapper = mount(DuplicatesSection, {
+    global: {
+      plugins: [vuetify, i18n],
+      mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
+    },
+  })
+  mounted.push(wrapper)
+  return { wrapper, emit }
+}
+
+type Wrapper = ReturnType<typeof mountIt>['wrapper']
+
+function button(wrapper: Wrapper, text: string) {
+  const found = wrapper.findAll('button').find((b) => b.text() === text)
+  if (!found) throw new Error(`no button "${text}"`)
+  return found
+}
+
+function keepButtons(wrapper: Wrapper) {
+  return wrapper.findAll('button').filter((b) => b.text().startsWith('Keep this one'))
+}
+
+describe('DuplicatesSection', () => {
+  beforeEach(() => {
+    vi.mocked(getDuplicateSearch).mockReset().mockResolvedValue(IDLE)
+    vi.mocked(startDuplicateSearch).mockReset().mockResolvedValue(RUNNING)
+    vi.mocked(stopDuplicateSearch).mockReset().mockResolvedValue(IDLE)
+    vi.mocked(listDuplicates)
+      .mockReset()
+      .mockResolvedValue(listing([group('g1'), group('g2')]))
+    vi.mocked(resolveDuplicates)
+      .mockReset()
+      .mockResolvedValue({ kept: copy('x', 'x'), moved: [] })
+  })
+
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+    vi.useRealTimers()
+  })
+
+  it('follows a search until it ends, then lists what it found', async () => {
+    vi.useFakeTimers()
+    vi.mocked(listDuplicates).mockResolvedValue(NEVER)
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(keepButtons(wrapper)).toHaveLength(0)
+
+    await button(wrapper, 'Find duplicates').trigger('click')
+    await flushPromises()
+    expect(startDuplicateSearch).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Comparing 3 of 10')
+
+    vi.mocked(getDuplicateSearch).mockResolvedValue(IDLE)
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')]))
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(keepButtons(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Comparing')
+  })
+
+  it('stops a search', async () => {
+    vi.mocked(getDuplicateSearch).mockResolvedValue(RUNNING)
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await button(wrapper, 'Stop').trigger('click')
+    expect(stopDuplicateSearch).toHaveBeenCalled()
+  })
+
+  it('keeps the suggested copy unless another is chosen, then lists again', async () => {
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(resolveDuplicates).toHaveBeenLastCalledWith('g1', 'g1-a')
+    expect(listDuplicates).toHaveBeenCalledTimes(2)
+
+    const radios = wrapper.findAll('input[type="radio"]')
+    // The second group's other copy.
+    const other = radios.find((r) => (r.element as HTMLInputElement).value === 'g2-b')!
+    await other.setValue(true)
+    await keepButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(resolveDuplicates).toHaveBeenLastCalledWith('g2', 'g2-b')
+  })
+
+  it('marks the suggested copy', async () => {
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const suggested = wrapper.findAll('.dupes__copy').filter((c) => c.text().includes('Suggested'))
+    expect(suggested.map((c) => c.text().split(' ')[0])).toEqual(['A/g1.mp3', 'A/g2.mp3'])
+  })
+
+  it('asks for one kind, or for words after a pause, from the first page', async () => {
+    vi.useFakeTimers()
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await button(wrapper, 'Same recording').trigger('click')
+    await flushPromises()
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: 'audio', words: '', offset: 0 })
+
+    await wrapper.find('.dupes__words input').setValue('blue')
+    await flushPromises()
+    const calls = vi.mocked(listDuplicates).mock.calls.length
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(vi.mocked(listDuplicates).mock.calls.length).toBe(calls + 1)
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: 'audio', words: 'blue', offset: 0 })
+  })
+
+  it('pages by twenty, and steps back when the last page empties', async () => {
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g21')], 21))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const vm = wrapper.vm as unknown as { page: number }
+    vm.page = 2
+    await flushPromises()
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 20 })
+
+    vi.mocked(listDuplicates).mockImplementation(async (f) =>
+      f.offset ? listing([], 20) : listing([group('g1')], 20),
+    )
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(vm.page).toBe(1)
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 0 })
+  })
+
+  it('says why a decision was refused, and nothing for a group already gone', async () => {
+    vi.mocked(resolveDuplicates).mockRejectedValueOnce(
+      new ConnectApiError('changed', { detail: 'changed' }),
+    )
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(emit).toHaveBeenLastCalledWith(
+      'toast',
+      expect.objectContaining({ message: expect.stringContaining('changed since the last scan') }),
+    )
+
+    emit.mockClear()
+    vi.mocked(resolveDuplicates).mockRejectedValueOnce(
+      new ConnectApiError('gone', { detail: 'gone' }),
+    )
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(emit).not.toHaveBeenCalled()
+    expect(listDuplicates).toHaveBeenCalledTimes(3)
+  })
+})

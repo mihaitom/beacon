@@ -2275,7 +2275,7 @@ export default {
     title: 'Herramientas',
     notAllowed: 'Para administradores de la biblioteca propia de Beacon',
     notAllowedText:
-      'Medir cambia los propios archivos de música, por eso solo un administrador puede iniciarlo.',
+      'Medir y resolver duplicados cambian los propios archivos de música, así que solo un administrador puede iniciarlos.',
     measure: {
       title: 'ReplayGain y BPM',
       intro:
@@ -2327,6 +2327,49 @@ export default {
         unreadable: 'No se pudo decodificar',
         failed: 'Falló',
       },
+    },
+    duplicates: {
+      title: 'Duplicados',
+      intro:
+        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista, título y duración. Las demás versiones - en directo, remix, remaster - quedan aparte. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
+      searching: 'Buscando',
+      listing: 'Listando las canciones...',
+      phaseRead: 'Leyendo archivos: {done} de {total}',
+      phaseCompare: 'Comparando: {done} de {total}',
+      stop: 'Detener',
+      search: 'Buscar duplicados',
+      searchAgain: 'Buscar de nuevo',
+      lastSearch: 'Última búsqueda {when}',
+      neverSearched: 'Aún no se ha buscado.',
+      searchError: 'La última búsqueda se detuvo: {error}',
+      kind: 'Tipo',
+      all: 'Todos',
+      kindShort: {
+        exact: 'Mismo archivo',
+        audio: 'Misma grabación',
+        tags: 'Mismas etiquetas',
+      },
+      kinds: {
+        exact: 'El mismo archivo',
+        audio: 'La misma grabación',
+        tags: 'Mismo artista, título y duración',
+      },
+      filter: 'Filtrar por título, artista, álbum o ruta',
+      groups: '{n} grupo | {n} grupos',
+      keepWhich: 'Qué copia de {title} conservar',
+      suggested: 'Sugerida',
+      keep: 'Conservar esta y mover la otra | Conservar esta y mover las otras {n}',
+      favourites: '{n} favorito | {n} favoritos',
+      ratings: '{n} valoración | {n} valoraciones',
+      playlists: 'en {n} lista | en {n} listas',
+      refused: {
+        changed:
+          'Una copia cambió desde el último escaneo. Inténtalo de nuevo después del próximo.',
+        busy: 'Hay un escaneo o una medición en curso. Inténtalo de nuevo en un momento.',
+        running: 'La búsqueda está en curso. Inténtalo de nuevo cuando termine.',
+        move_failed: 'No se pudo mover un archivo; no ha cambiado nada. El registro dice por qué.',
+      },
+      failed: 'La biblioteca no respondió.',
     },
   },
   mobile: {

@@ -17,7 +17,7 @@ function mountAs(software: string, admin: boolean) {
   auth.isAdmin = admin
   auth.health = { session_server_software: software } as typeof auth.health
   return mount(ToolsView, {
-    global: { plugins: [vuetify, i18n], stubs: { MeasureSection: true } },
+    global: { plugins: [vuetify, i18n], stubs: { MeasureSection: true, DuplicatesSection: true } },
   })
 }
 
@@ -26,8 +26,10 @@ describe('ToolsView', () => {
     setActivePinia(createPinia())
   })
 
-  it("offers measuring to the own library's administrators", () => {
-    expect(mountAs('beacon', true).findComponent({ name: 'MeasureSection' }).exists()).toBe(true)
+  it("offers measuring and duplicates to the own library's administrators", () => {
+    const wrapper = mountAs('beacon', true)
+    expect(wrapper.findComponent({ name: 'MeasureSection' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'DuplicatesSection' }).exists()).toBe(true)
   })
 
   it.each([
@@ -36,6 +38,7 @@ describe('ToolsView', () => {
   ])('offers nothing on %s with admin %s', (software, admin) => {
     const wrapper = mountAs(software, admin)
     expect(wrapper.findComponent({ name: 'MeasureSection' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'DuplicatesSection' }).exists()).toBe(false)
     expect(wrapper.text()).toContain(i18n.global.t('tools.notAllowed'))
   })
 })
