@@ -1303,6 +1303,11 @@ export default {
       userExists: 'Diesen Benutzernamen gibt es schon',
       usernameInvalid: 'Dieser Benutzername geht nicht',
       lastAdmin: 'Die Bibliothek braucht mindestens einen Administrator',
+      externalInfo: {
+        title: 'Ähnliche Songs und Künstlerbilder',
+        label: 'Deezer und ListenBrainz fragen',
+        hint: 'Für Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder schickt die Bibliothek Künstlernamen und MusicBrainz-IDs an Deezer und ListenBrainz. Ausgeschaltet antwortet sie nur aus deiner Musik.',
+      },
       scrobbling: {
         title: 'Scrobbeln',
         what: 'Schickt, was du hörst, in Beacon und in jeder anderen App, an ListenBrainz oder einen Dienst mit dessen Schnittstelle, etwa Maloja. Gesendet wird nur, was nach dem Hinzufügen gespielt wird.',

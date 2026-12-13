@@ -190,6 +190,23 @@ export function removeScrobbleTarget(id: string): Promise<unknown> {
   })
 }
 
+/** What an administrator sets for the whole own library. */
+export interface OwnLibrarySettings {
+  /** Asks Deezer and ListenBrainz for similar songs and artists, top songs
+   * and artist pictures, sending them artist names. */
+  externalInfo: boolean
+}
+
+export function getOwnLibrarySettings(): Promise<OwnLibrarySettings> {
+  return fetchConnect<OwnLibrarySettings>('/own-library/settings')
+}
+
+export function changeOwnLibrarySettings(
+  change: Partial<OwnLibrarySettings>,
+): Promise<OwnLibrarySettings> {
+  return fetchConnect('/own-library/settings', { method: 'PATCH', body: change })
+}
+
 export function changeOwnPassword(currentPassword: string, password: string): Promise<unknown> {
   return fetchConnect('/own-library/account', {
     method: 'PATCH',

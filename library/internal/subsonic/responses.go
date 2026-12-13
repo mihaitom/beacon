@@ -39,8 +39,10 @@ type Response struct {
 	SearchResult3          *SearchResult3         `xml:"searchResult3,omitempty" json:"searchResult3,omitempty"`
 	Starred2               *SearchResult3         `xml:"starred2,omitempty" json:"starred2,omitempty"`
 	NowPlaying             *NowPlaying            `xml:"nowPlaying,omitempty" json:"nowPlaying,omitempty"`
+	ArtistInfo             *ArtistInfo            `xml:"artistInfo,omitempty" json:"artistInfo,omitempty"`
 	ArtistInfo2            *ArtistInfo            `xml:"artistInfo2,omitempty" json:"artistInfo2,omitempty"`
 	AlbumInfo              *AlbumInfo             `xml:"albumInfo,omitempty" json:"albumInfo,omitempty"`
+	SimilarSongs           *Songs                 `xml:"similarSongs,omitempty" json:"similarSongs,omitempty"`
 	SimilarSongs2          *Songs                 `xml:"similarSongs2,omitempty" json:"similarSongs2,omitempty"`
 	TopSongs               *Songs                 `xml:"topSongs,omitempty" json:"topSongs,omitempty"`
 	Playlists              *Playlists             `xml:"playlists,omitempty" json:"playlists,omitempty"`
@@ -273,6 +275,9 @@ type NowPlayingEntry struct {
 type ArtistInfo struct {
 	Biography      string      `xml:"biography,omitempty" json:"biography,omitempty"`
 	MusicBrainzID  string      `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
+	SmallImageURL  string      `xml:"smallImageUrl,omitempty" json:"smallImageUrl,omitempty"`
+	MediumImageURL string      `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
+	LargeImageURL  string      `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
 	SimilarArtists []ArtistID3 `xml:"similarArtist" json:"similarArtist,omitempty"`
 }
 

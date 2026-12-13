@@ -135,44 +135,6 @@ func (s *Server) getGenres(ctx context.Context, r *request) (*Response, error) {
 	return resp, nil
 }
 
-// getArtistInfo2 and getAlbumInfo2 answer what the files know, the
-// MusicBrainz id; biographies and similar artists are phase 5's.
-func (s *Server) getArtistInfo2(ctx context.Context, r *request) (*Response, error) {
-	id, err := r.required("id")
-	if err != nil {
-		return nil, err
-	}
-	artist, _, err := s.store.Artist(ctx, id, r.libs)
-	if err != nil {
-		return nil, err
-	}
-	resp := s.envelope()
-	resp.ArtistInfo2 = &ArtistInfo{MusicBrainzID: artist.MBID}
-	return resp, nil
-}
-
-func (s *Server) getAlbumInfo2(ctx context.Context, r *request) (*Response, error) {
-	id, err := r.required("id")
-	if err != nil {
-		return nil, err
-	}
-	album, _, err := s.store.Album(ctx, id, r.libs)
-	if err != nil {
-		return nil, err
-	}
-	resp := s.envelope()
-	resp.AlbumInfo = &AlbumInfo{MusicBrainzID: album.MBAlbumID}
-	return resp, nil
-}
-
-func (s *Server) emptySongs(set func(*Response, *Songs)) handler {
-	return func(context.Context, *request) (*Response, error) {
-		resp := s.envelope()
-		set(resp, &Songs{})
-		return resp, nil
-	}
-}
-
 func (s *Server) getAlbumList2(ctx context.Context, r *request) (*Response, error) {
 	listType, err := r.required("type")
 	if err != nil {

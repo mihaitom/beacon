@@ -162,12 +162,10 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('plex').playlistDetails).toBe(false)
   })
 
-  it("hides on Beacon's own library what it does not keep yet, and only there", () => {
+  it("gives Beacon's own library what it keeps and answers, as a Navidrome", () => {
     const library = capabilitiesFor('subsonic', true, 'beacon')
-    expect(library.songRadio).toBe(false)
-    expect(capabilitiesFor('subsonic', true, 'navidrome').songRadio).toBe(true)
-    // What it keeps per account and answers stays.
     for (const kept of [
+      'songRadio',
       'favorites',
       'personalRating',
       'emptyPlaylistCreation',

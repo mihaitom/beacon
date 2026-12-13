@@ -1,5 +1,6 @@
 // Package artwork serves covers: the album's image file or the picture
-// embedded in a song, scaled to the size asked and kept on disk scaled.
+// embedded in a song, or an artist's picture looked up on Deezer, scaled
+// to the size asked and kept on disk scaled.
 // Apps fetch thousands at once when they sync, so the scaled copies are
 // kept; this is the cache Navidrome has behind Beacon's own three, not a
 // fourth one in front of them.
@@ -45,6 +46,9 @@ type Image struct {
 type Service struct {
 	store    *store.Store
 	cacheDir string
+	// Fetch gets an artist's looked-up picture; nil leaves artists with an
+	// album's cover.
+	Fetch func(ctx context.Context, url string) ([]byte, error)
 
 	scaling chan struct{} // bounds decoding to the cores there are
 	mu      sync.Mutex
@@ -69,7 +73,17 @@ func New(s *store.Store, cacheDir string) *Service {
 
 // Get answers getCoverArt for an id the API handed out ("al-", "mf-",
 // "ar-") or a bare album, song or artist id, at a size (0 = as stored).
+// An artist with a looked-up picture gets it; one that cannot be fetched
+// falls back to an album's cover.
 func (s *Service) Get(ctx context.Context, id string, size int, libs store.Libraries) (Image, error) {
+	if url, err := s.artistPicture(ctx, id, libs); err == nil && url != "" {
+		img, err := s.cached(ctx, pictureKey(url, size), size, func() ([]byte, error) {
+			return s.fetchPicture(ctx, url)
+		})
+		if err == nil {
+			return img, nil
+		}
+	}
 	albumID, err := s.albumFor(ctx, id, libs)
 	if err != nil {
 		return Image{}, err
@@ -81,9 +95,12 @@ func (s *Service) Get(ctx context.Context, id string, size int, libs store.Libra
 	if src.ImagePath == "" && src.SongPath == "" {
 		return Image{}, ErrNoCover
 	}
-	key := cacheKey(src, size)
+	return s.cached(ctx, cacheKey(src, size), size, func() ([]byte, error) { return readSource(src) })
+}
 
-	// One scaling per cover and size at a time; the others wait for it.
+// cached answers a cover from the disk, or reads and scales it once: one
+// scaling per cover and size at a time, the others wait for it.
+func (s *Service) cached(ctx context.Context, key string, size int, read func() ([]byte, error)) (Image, error) {
 	s.mu.Lock()
 	if c, ok := s.pending[key]; ok {
 		s.mu.Unlock()
@@ -98,12 +115,52 @@ func (s *Service) Get(ctx context.Context, id string, size int, libs store.Libra
 	s.pending[key] = c
 	s.mu.Unlock()
 
-	c.img, c.err = s.load(ctx, key, src, size)
+	c.img, c.err = s.load(ctx, key, size, read)
 	close(c.done)
 	s.mu.Lock()
 	delete(s.pending, key)
 	s.mu.Unlock()
 	return c.img, c.err
+}
+
+// artistPicture is the looked-up picture of an artist id ("ar-..."), ""
+// for any other id or an artist without one.
+func (s *Service) artistPicture(ctx context.Context, id string, libs store.Libraries) (string, error) {
+	rest, ok := strings.CutPrefix(id, "ar-")
+	if !ok || s.Fetch == nil {
+		return "", nil
+	}
+	bare, _, _ := strings.Cut(rest, "_")
+	return s.store.ArtistPicture(ctx, bare, libs)
+}
+
+// fetchPicture is a picture as fetched, kept on disk so every size scales
+// from the one download.
+func (s *Service) fetchPicture(ctx context.Context, url string) ([]byte, error) {
+	original := s.cachePath(pictureKey(url, 0))
+	if data, err := os.ReadFile(original); err == nil {
+		return data, nil
+	}
+	data, err := s.Fetch(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return nil, fmt.Errorf("picture not readable: %w", err)
+	}
+	if err := writeAtomic(original, data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func pictureKey(url string, size int) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "picture|%s|%d", url, size))
+	return hex.EncodeToString(h[:])
+}
+
+func (s *Service) cachePath(key string) string {
+	return filepath.Join(s.cacheDir, key[:2], key)
 }
 
 func (s *Service) albumFor(ctx context.Context, id string, libs store.Libraries) (string, error) {
@@ -128,8 +185,8 @@ func (s *Service) albumFor(ctx context.Context, id string, libs store.Libraries)
 	return s.store.ArtistCoverAlbum(ctx, id, libs)
 }
 
-func (s *Service) load(ctx context.Context, key string, src store.CoverSource, size int) (Image, error) {
-	cached := filepath.Join(s.cacheDir, key[:2], key)
+func (s *Service) load(ctx context.Context, key string, size int, read func() ([]byte, error)) (Image, error) {
+	cached := s.cachePath(key)
 	if data, err := os.ReadFile(cached); err == nil {
 		return Image{Data: data, ContentType: http.DetectContentType(data)}, nil
 	}
@@ -141,7 +198,7 @@ func (s *Service) load(ctx context.Context, key string, src store.CoverSource, s
 		return Image{}, ctx.Err()
 	}
 
-	original, err := readSource(src)
+	original, err := read()
 	if err != nil {
 		return Image{}, err
 	}

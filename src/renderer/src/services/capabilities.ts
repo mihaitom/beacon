@@ -223,14 +223,6 @@ const PLEX_CAPABILITIES: ServerCapabilities = {
   serverQueue: false,
 }
 
-// Beacon's own library (library/, docs/plans/own-library.md) speaks
-// Subsonic and reports itself as "beacon". It keeps favourites, ratings,
-// plays, playlists, the queue and radio stations like Navidrome, but no
-// similar songs yet: song radio goes instead of coming up empty.
-const BEACON_LIBRARY_LIMITS: Partial<ServerCapabilities> = {
-  songRadio: false,
-}
-
 /**
  * `isAdmin` is what the signed-in account may do, as the server itself
  * reports it (see SubsonicClient.isAdmin()) — null means it didn't say, or
@@ -263,7 +255,6 @@ export function capabilitiesFor(
         : SUBSONIC_CAPABILITIES
   const capabilities: ServerCapabilities = {
     ...base,
-    ...(base === SUBSONIC_CAPABILITIES && serverSoftware === 'beacon' ? BEACON_LIBRARY_LIMITS : {}),
     castPermissions: base.castPermissions && isAdmin === true,
     smartPlaylistEditor: base === SUBSONIC_CAPABILITIES && serverSoftware === 'navidrome',
     playlistAdmin:

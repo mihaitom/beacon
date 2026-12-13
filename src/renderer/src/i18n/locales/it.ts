@@ -1300,6 +1300,11 @@ export default {
       userExists: 'Questo nome utente esiste già',
       usernameInvalid: 'Questo nome utente non è possibile',
       lastAdmin: 'La libreria ha bisogno di almeno un amministratore',
+      externalInfo: {
+        title: 'Brani simili e immagini degli artisti',
+        label: 'Chiedi a Deezer e ListenBrainz',
+        hint: 'Per la radio dei brani, i brani più ascoltati, gli artisti simili e le immagini degli artisti, la libreria invia nomi di artisti e ID MusicBrainz a Deezer e ListenBrainz. Disattivata, risponde solo con la tua musica.',
+      },
       scrobbling: {
         title: 'Scrobbling',
         what: "Invia ciò che ascolti, in Beacon e in ogni altra app, a ListenBrainz o a un servizio con la sua API, come Maloja. Viene inviato solo ciò che si ascolta dopo l'aggiunta del servizio.",

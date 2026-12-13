@@ -429,7 +429,7 @@ func (s *Store) artistCovers(ctx context.Context, artists []*Artist, libs Librar
 	for _, a := range artists {
 		a.CoverArt = cover[a.ID]
 	}
-	return nil
+	return s.withPictures(ctx, artists)
 }
 
 // Artist is one artist with their albums.
@@ -465,7 +465,7 @@ func (s *Store) Artist(ctx context.Context, id string, libs Libraries) (*Artist,
 	if len(albums) > 0 {
 		a.CoverArt = albums[len(albums)-1].CoverArt
 	}
-	return a, albums, nil
+	return a, albums, s.withPictures(ctx, artists)
 }
 
 func (s *Store) artists(ctx context.Context, query string, args ...any) ([]*Artist, error) {

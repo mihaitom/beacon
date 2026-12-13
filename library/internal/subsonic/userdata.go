@@ -101,10 +101,15 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 		songs(one)
 		*resp.Song = one[0]
 	}
+	for _, info := range []*ArtistInfo{resp.ArtistInfo, resp.ArtistInfo2} {
+		if info != nil {
+			artists(info.SimilarArtists)
+		}
+	}
 	if resp.AlbumList2 != nil {
 		albums(resp.AlbumList2.Album)
 	}
-	for _, list := range []*Songs{resp.RandomSongs, resp.SongsByGenre, resp.SimilarSongs2, resp.TopSongs} {
+	for _, list := range []*Songs{resp.RandomSongs, resp.SongsByGenre, resp.SimilarSongs, resp.SimilarSongs2, resp.TopSongs} {
 		if list != nil {
 			songs(list.Songs)
 		}

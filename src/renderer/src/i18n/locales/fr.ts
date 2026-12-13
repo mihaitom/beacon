@@ -1307,6 +1307,11 @@ export default {
       userExists: 'Ce nom d’utilisateur est déjà pris',
       usernameInvalid: 'Ce nom d’utilisateur n’est pas possible',
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
+      externalInfo: {
+        title: "Titres similaires et photos d'artistes",
+        label: 'Interroger Deezer et ListenBrainz',
+        hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz à Deezer et ListenBrainz. Désactivé, elle répond uniquement à partir de votre musique.",
+      },
       scrobbling: {
         title: 'Scrobbling',
         what: "Envoie ce que vous écoutez, dans Beacon et dans toute autre app, à ListenBrainz ou à un service doté de son API, comme Maloja. Seul ce qui est écouté après l'ajout du service est envoyé.",

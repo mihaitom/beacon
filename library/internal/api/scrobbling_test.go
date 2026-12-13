@@ -126,3 +126,26 @@ func TestATokenThatNoLongerOpensShowsAsATokenProblem(t *testing.T) {
 		t.Errorf("listed as %+v", got)
 	}
 }
+
+func TestAnAdministratorSwitchesAskingOtherServicesOffAndOn(t *testing.T) {
+	e := newEnv(t)
+	if _, got := as[Settings](e, http.MethodGet, "/settings", admin, adminPw, ""); !got.ExternalInfo {
+		t.Error("off by default")
+	}
+	if _, got := as[Settings](e, http.MethodPatch, "/settings", admin, adminPw, `{"externalInfo": false}`); got.ExternalInfo {
+		t.Error("not switched off")
+	}
+	if e.store.ExternalInfoOn(context.Background()) {
+		t.Error("not kept")
+	}
+	// Leaving it out leaves it as it is.
+	if _, got := as[Settings](e, http.MethodPatch, "/settings", admin, adminPw, `{}`); got.ExternalInfo {
+		t.Error("changed by an empty change")
+	}
+	if _, got := as[Settings](e, http.MethodPatch, "/settings", admin, adminPw, `{"externalInfo": true}`); !got.ExternalInfo {
+		t.Error("not switched on again")
+	}
+	if status, _ := as[Error](e, http.MethodPatch, "/settings", member, memberPw, `{"externalInfo": true}`); status != http.StatusForbidden {
+		t.Errorf("a member changed it: %d", status)
+	}
+}

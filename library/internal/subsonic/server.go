@@ -19,6 +19,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -27,6 +28,7 @@ type Server struct {
 	store   *store.Store
 	scanner *scanner.Scanner
 	covers  *artwork.Service
+	similar *similar.Service
 	version string
 	log     *slog.Logger
 	plays   *nowPlaying
@@ -76,10 +78,13 @@ func (s *Server) routes() map[string]handler {
 		"getAlbum":                  s.getAlbum,
 		"getSong":                   s.getSong,
 		"getGenres":                 s.getGenres,
-		"getArtistInfo2":            s.getArtistInfo2,
-		"getAlbumInfo2":             s.getAlbumInfo2,
-		"getSimilarSongs2":          s.emptySongs(func(r *Response, v *Songs) { r.SimilarSongs2 = v }),
-		"getTopSongs":               s.emptySongs(func(r *Response, v *Songs) { r.TopSongs = v }),
+		"getArtistInfo":             s.getArtistInfo(func(r *Response, v *ArtistInfo) { r.ArtistInfo = v }),
+		"getArtistInfo2":            s.getArtistInfo(func(r *Response, v *ArtistInfo) { r.ArtistInfo2 = v }),
+		"getAlbumInfo":              s.getAlbumInfo,
+		"getAlbumInfo2":             s.getAlbumInfo,
+		"getSimilarSongs":           s.getSimilarSongs(func(r *Response, v *Songs) { r.SimilarSongs = v }),
+		"getSimilarSongs2":          s.getSimilarSongs(func(r *Response, v *Songs) { r.SimilarSongs2 = v }),
+		"getTopSongs":               s.getTopSongs,
 		"getAlbumList2":             s.getAlbumList2,
 		"getRandomSongs":            s.getRandomSongs,
 		"getSongsByGenre":           s.getSongsByGenre,
@@ -347,6 +352,15 @@ func (r *request) folders() store.Libraries {
 		}
 	}
 	return r.libs.Narrow(asked)
+}
+
+// boolOr reads a true/false parameter, def when absent or unreadable.
+func (r *request) boolOr(name string, def bool) bool {
+	v, err := strconv.ParseBool(r.Form.Get(name))
+	if err != nil {
+		return def
+	}
+	return v
 }
 
 func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }

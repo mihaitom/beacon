@@ -1284,6 +1284,11 @@ export default {
       userExists: 'This user name is taken',
       usernameInvalid: 'This user name cannot be used',
       lastAdmin: 'The library needs at least one administrator',
+      externalInfo: {
+        title: 'Similar songs and artist pictures',
+        label: 'Ask Deezer and ListenBrainz',
+        hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids to Deezer and ListenBrainz. Off, it answers from your music alone.',
+      },
       scrobbling: {
         title: 'Scrobbling',
         what: 'Sends what you play, in Beacon and in every other app, to ListenBrainz or to a service with its API, such as Maloja. Only what is played after adding a service is sent.',

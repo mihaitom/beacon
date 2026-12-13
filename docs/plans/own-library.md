@@ -1188,6 +1188,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Navidrome sends (the MusicBrainz ids among it). What is playing goes
   once, without a second try. A service that is away or busy is tried
   again at a growing interval, or when it says (`X-RateLimit-Reset-In`).
+  The token is checked with `validate-token`; where that answers a page
+  instead of JSON, as ListenBrainz now does for GETs, by submitting an
+  empty import, which the service refuses only after the token passed.
   Unlike Navidrome, a token that stopped working keeps the plays: the
   settings say so, and the same address with a new token sends them. Only
   a play the service refuses to read (400, 413, 422) is dropped, found by
@@ -1200,6 +1203,56 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   (a database moved without `library-secret.key`) shows as a token problem
   instead of a silent wait. What is playing goes one request at a time per
   account; a player reporting faster only moves the latest song up.
+- **Similar songs, top songs, similar artists, artist pictures**
+  (`internal/similar`, migration `0014`), as Navidrome with its default
+  sources (Deezer, ListenBrainz, then the library itself), no key needed:
+  - *Sources.* ListenBrainz by MusicBrainz id: similar recordings and
+    similar artists (its labs API, Navidrome's algorithm). Deezer by name:
+    the artist (an exact name match, most fans first), related artists,
+    top tracks, the picture. Last.fm is left out (it needs a key), and so
+    are biographies: Deezer has them only behind an undocumented anonymous
+    login (decided 2026-12-14). Beacon shows biographies through connect
+    anyway. ListenBrainz's main API answers anonymous GETs with a page
+    that verifies a browser (measured 2026-12-14; its labs API and POSTs
+    are not affected), so an artist's top recordings come from Deezer
+    alone, where Navidrome asks ListenBrainz too.
+  - *Matching* what they name onto the library: the recording id first,
+    then title and artist folded, with bracketed and dashed additions
+    ("(Remastered 2011)", "- Live") left out; among several copies the one
+    on the named album, then one not on a compilation. Only songs the
+    account's libraries hold.
+  - *Similar to a song:* ListenBrainz's similar recordings, topped up from
+    the similar artists' top songs (weighted as Navidrome: the artist
+    itself first, each list falling off by rank), then from songs sharing
+    a genre. Navidrome goes to the genre before the similar artists; the
+    artists sound closer. *To an album:* five of its songs as seeds,
+    merged and shuffled. *To an artist:* the weighted top songs of it and
+    its similar artists, then its own songs as seeds.
+  - *Kept:* per artist, Deezer's id, the picture's address, similar
+    artists (name and id), refreshed after a week in the background; a
+    request never waits for one that is stale, only for one never asked.
+    Similar recordings and top songs are kept in memory for an hour, since
+    Beacon asks again whenever its queue runs low.
+  - *Pictures:* an artist Deezer has a picture of gets it as its cover
+    (`ar-<id>_<hash of the address>`, so a new picture is a new id),
+    fetched once into the cover cache on disk (no new cache), only from
+    Deezer's image host; else an album's cover as before, also when the
+    picture cannot be fetched. Deezer's placeholder for an artist without
+    a picture is recognised and not used. `artist.jpg` in the folders is
+    not read yet.
+  - *Switch:* on unless an administrator turns it off (Settings >
+    Library, `PATCH /library/v1/settings`); off, everything above comes
+    from the library alone (genre, plays, favourites), no name leaves the
+    server, and artists have their album covers again.
+  - *Waiting:* the services' share of one answer is held to 20 seconds;
+    what came by then is used, the library tops up the rest. Requests are
+    spaced (Deezer allows 50 in 5 seconds), and a background pass looks
+    up every artist a few at a time, so the first radio rarely waits.
+  - Song radio is on for the own library in Beacon again.
+  - Answered: `getSimilarSongs`, `getSimilarSongs2`, `getTopSongs`,
+    `getArtistInfo`, `getArtistInfo2` (similar artists in the library,
+    with `includeNotPresent` the others by name, picture addresses, the
+    MusicBrainz id), `getAlbumInfo(2)` as before.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library; song radio stays off until similar
   songs come.

@@ -29,6 +29,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
+	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -197,7 +198,10 @@ func run() error {
 
 	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "lib.scan"))
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
-	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest"))
+	lookups := similar.New(st, version, logfmt.Named(log, "lib.similar"))
+	covers.Fetch = lookups.FetchPicture
+	go lookups.Run(ctx)
+	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest")).WithSimilar(lookups)
 	scrobbler := scrobbling.New(ctx, st, version, logfmt.Named(log, "lib.scrobble"))
 	go scrobbler.Run(ctx)
 	api.OnNowPlaying(scrobbler.NowPlaying)
@@ -241,7 +245,7 @@ func run() error {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithScrobbling(scrobbler.Client).WithSetup(ownapi.Setup{
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

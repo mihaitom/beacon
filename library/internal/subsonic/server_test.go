@@ -20,10 +20,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
@@ -49,6 +51,38 @@ type env struct {
 	ids     map[string]string // title -> song id
 	otherPw string            // asOther's, once made
 	albums  map[string]string // name -> album id
+	// services fakes Deezer and ListenBrainz: path -> JSON answer.
+	services *fakeServices
+}
+
+// fakeServices answers what it was given, 404 to anything else.
+type fakeServices struct {
+	mu      sync.Mutex
+	url     string
+	answers map[string]string
+}
+
+func (f *fakeServices) answer(path, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers[path] = body
+}
+
+func (f *fakeServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	body, ok := f.answers[r.URL.Path]
+	f.mu.Unlock()
+	if strings.HasPrefix(r.URL.Path, "/pic/") {
+		img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+		img.Set(0, 0, color.RGBA{R: 200, A: 255})
+		jpeg.Encode(w, img, nil)
+		return
+	}
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	io.WriteString(w, body)
 }
 
 func newEnv(t *testing.T) *env {
@@ -103,13 +137,23 @@ func newEnv(t *testing.T) *env {
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	api := New(st, sc, artwork.New(st, t.TempDir()), "test", log)
+	services := &fakeServices{answers: map[string]string{}}
+	fakeSrv := httptest.NewServer(services)
+	t.Cleanup(fakeSrv.Close)
+	services.url = fakeSrv.URL
+	lookups := similar.NewAt(st, "test", log, similar.Addresses{
+		Labs: fakeSrv.URL + "/labs", Deezer: fakeSrv.URL + "/dz", PictureHost: "127.0.0.1",
+	})
+	covers := artwork.New(st, t.TempDir())
+	covers.Fetch = lookups.FetchPicture
+	api := New(st, sc, covers, "test", log).WithSimilar(lookups)
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	e := &env{t: t, srv: srv, api: api, store: st, root: root, ids: map[string]string{}, albums: map[string]string{}}
+	e := &env{t: t, srv: srv, api: api, store: st, root: root, ids: map[string]string{}, albums: map[string]string{},
+		services: services}
 	rows, _ := st.DB().Query(`SELECT id, title FROM song`)
 	for rows.Next() {
 		var id, title string
@@ -308,6 +352,7 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
+		"getArtistInfo": {"id", artist}, "getAlbumInfo": {"id", album}, "getSimilarSongs": {"id", song},
 		"getAlbumList2": {"type", "alphabeticalByName", "size", "50"}, "getRandomSongs": {"size", "50"},
 		"getSongsByGenre": {"genre", "Rock"}, "getStarred2": nil, "getNowPlaying": nil,
 		"search3": {"query", ""}, "stream": {"id", song}, "download": {"id", song},

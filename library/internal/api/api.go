@@ -44,6 +44,8 @@ type Server struct {
 	gate       setupGate
 	// scrobbleTokens is nil until WithScrobbling.
 	scrobbleTokens TokenValidator
+
+	settingsChanged func()
 }
 
 // New builds the API. ctx is the service's: a measuring started through
@@ -110,6 +112,8 @@ func (s *Server) routes() map[string]route {
 		"PATCH /libraries/{id}":  {adminOnly, s.changeLibrary},
 		"DELETE /libraries/{id}": {adminOnly, s.deleteLibrary},
 		"GET /{$}":               {adminOnly, s.info},
+		"GET /settings":          {adminOnly, s.settings},
+		"PATCH /settings":        {adminOnly, s.changeSettings},
 		"GET /measure":           {adminOnly, s.measureStatus},
 		"POST /measure":          {adminOnly, s.measureStart},
 		"POST /measure/pause":    {adminOnly, s.measurePause},

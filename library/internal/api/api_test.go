@@ -237,6 +237,8 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		}},
 
 		"GET /{$}":             {adminOnly, fixed("", "")},
+		"GET /settings":        {adminOnly, fixed("/settings", "")},
+		"PATCH /settings":      {adminOnly, fixed("/settings", `{"externalInfo": true}`)},
 		"GET /measure":         {adminOnly, fixed("/measure", "")},
 		"POST /measure":        {adminOnly, fixed("/measure", `{"loudness": true}`)},
 		"POST /measure/pause":  {adminOnly, fixed("/measure/pause", "")},
