@@ -109,6 +109,10 @@ server {
     proxy_read_timeout 300s;
   }
 
+  # /rest/ for other apps, while Beacon's own library runs (start.sh,
+  # ng.library.conf.template). The folder is empty otherwise.
+  include /etc/nginx/library.d/*.conf;
+
   # Party mode's guest page and API (connect/routes/party.py). Its own
   # prefix so a reverse proxy can let exactly this past its login, and the
   # one location here that never injects X-Connect-Token: everything under

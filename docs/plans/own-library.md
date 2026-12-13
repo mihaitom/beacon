@@ -931,6 +931,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   at the very first start only, with the whole folder as its library, the
   same transaction as the setup form. Every start after leaves accounts
   and libraries to the settings, a deleted account included.
+- **Switched on by the mount** (`start.sh`): a mount at `/music` or below
+  it in `/proc/self/mountinfo` starts the library (`LIBRARY_MUSIC_FOLDER`
+  still does, until point 6), unless `NAVIDROME_INTERNAL_URL` is set by
+  hand, which the log then says. With the library on, `start.sh` sets
+  `NAVIDROME_INTERNAL_URL` to it and `SERVER_LOCK` and `SERVER_TYPE`
+  outright, whatever the compose file says, and includes
+  `ng.library.conf.template`: `/rest/` to the library, without connect's
+  token, with the client's address as `X-Real-IP`, taken from
+  `X-Forwarded-For` only behind the proxies in `TRUSTED_PROXIES`. Without
+  the library the include folder is empty. Checked with `nginx -t` both
+  ways and a request through it; not yet in the image.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

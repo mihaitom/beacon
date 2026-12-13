@@ -14,18 +14,34 @@ export PORT="${PORT:-7071}"
 CONNECT_INTERNAL_TOKEN="$(/app/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
 export CONNECT_INTERNAL_TOKEN
 
-# Beacon's own library (docs/plans/own-library.md), only with a music
-# folder. Beacon signs in to it like to a Navidrome on this machine, so the
-# login is fixed to it unless set otherwise.
-if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
-    export LIBRARY_PORT="${LIBRARY_PORT:-7072}"
-    export NAVIDROME_INTERNAL_URL="${NAVIDROME_INTERNAL_URL:-http://127.0.0.1:${LIBRARY_PORT}}"
-    export SERVER_LOCK="${SERVER_LOCK:-true}"
+# Beacon's own library (docs/plans/own-library.md, "Switched on by its
+# mount"): on when music is mounted at /music or below it. A folder that is
+# merely there does not count, so an image built on this one with a /music
+# of its own does not switch it on. Field 5 of mountinfo is the mount point.
+music_mounted() {
+    awk '$5 == "/music" || index($5, "/music/") == 1 { found = 1 } END { exit !found }' \
+        /proc/self/mountinfo 2>/dev/null
+}
+
+LIBRARY_ON=""
+if [ -n "$LIBRARY_MUSIC_FOLDER" ] || music_mounted; then
+    if [ -n "$NAVIDROME_INTERNAL_URL" ]; then
+        # Set by hand: an instance that mounts /music for something else
+        # keeps signing in where it always did.
+        echo "Music is mounted at /music, but NAVIDROME_INTERNAL_URL is set:" \
+            "Beacon's own library does not start, the login stays with ${NAVIDROME_INTERNAL_URL}." >&2
+    else
+        LIBRARY_ON=1
+    fi
 fi
 
-if [ -z "$SERVER_INTERNAL_URL" ] && [ -z "$NAVIDROME_INTERNAL_URL" ]; then
-    echo "WARNING: SERVER_INTERNAL_URL is not set — the proxy (connect/routes/proxy.py)" >&2
-    echo "has no Navidrome address to forward /rest, /auth and library requests to." >&2
+if [ -n "$LIBRARY_ON" ]; then
+    export LIBRARY_PORT="${LIBRARY_PORT:-7072}"
+    # Beacon signs in to it like to a Navidrome on this machine, and only to
+    # it: an instance is a library or a client of another server, not both.
+    export NAVIDROME_INTERNAL_URL="http://127.0.0.1:${LIBRARY_PORT}"
+    export SERVER_LOCK=true
+    export SERVER_TYPE=subsonic
 fi
 
 # Persistent backend files (currently just paired AirPlay 2 credentials) land
@@ -50,6 +66,21 @@ envsubst '${CONNECT_INTERNAL_TOKEN} ${NGINX_ACCESS_LOG} ${WEB_PORT} ${PORT}' \
     < /etc/nginx/templates/default.conf.template \
     > /etc/nginx/http.d/default.conf
 
+# /rest/ goes to the library only while it runs. TRUSTED_PROXIES is
+# connect's list (connect/core/trusted_proxies.py), loopback by default;
+# only addresses and networks get into the config.
+mkdir -p /etc/nginx/library.d
+rm -f /etc/nginx/library.d/rest.conf
+if [ -n "$LIBRARY_ON" ]; then
+    LIBRARY_REAL_IP_FROM=$(printf '%s' "${TRUSTED_PROXIES:-127.0.0.1/32,::1/128}" |
+        tr ',' '\n' | tr -d ' ' | grep -E '^[0-9A-Fa-f.:]+(/[0-9]+)?$' |
+        sed 's/^/  set_real_ip_from /; s/$/;/')
+    export LIBRARY_REAL_IP_FROM
+    envsubst '${LIBRARY_PORT} ${LIBRARY_REAL_IP_FROM}' \
+        < /etc/nginx/templates/library.conf.template \
+        > /etc/nginx/library.d/rest.conf
+fi
+
 # settings.js is served via alias /etc/nginx/conf.d/settings.js (see ng.conf.template).
 mkdir -p /etc/nginx/conf.d
 envsubst \
@@ -70,7 +101,7 @@ API_PID=$!
 # code (0 too), at growing intervals: it shows as restarting, with the
 # library's error in the log each time, which is the point.
 LIBRARY_PID=""
-if [ -n "$LIBRARY_MUSIC_FOLDER" ]; then
+if [ -n "$LIBRARY_ON" ]; then
     (
         child=""
         trap '[ -n "$child" ] && kill "$child" 2>/dev/null; wait "$child"; exit 0' TERM INT

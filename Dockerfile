@@ -214,6 +214,7 @@ COPY --from=library-builder /out/beacon-library /usr/local/bin/beacon-library
 COPY --chown=nginx:nginx --from=frontend-builder /app/out/web /usr/share/nginx/html
 COPY --chown=nginx:nginx ./settings.js.template /etc/nginx/templates/settings.js.template
 COPY --chown=nginx:nginx ng.conf.template /etc/nginx/templates/default.conf.template
+COPY --chown=nginx:nginx ng.library.conf.template /etc/nginx/templates/library.conf.template
 
 COPY connect/pyproject.toml ./
 COPY connect/uv.lock ./
