@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page
 - Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
 - An internal address for Navidrome and Jellyfin can be entered there too, so that music comes straight from the server instead of through a reverse proxy
-- All three are kept for your account, so your other devices only need your normal login. The Docker variables and `SERVER_LOCK` still take precedence
+- All three are kept for your account, so your other devices only need your normal login. `SERVER_LOCK` still takes precedence
 - ReplayGain has a preamp under Settings > Playback that raises every song alike. ReplayGain levels to a quieter reference than the streaming services; about +4 to +6 dB comes close to their level
 - The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
 - Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
+
+### Removed
+
+- `NAVIDROME_INTERNAL_URL` and `JELLYFIN_INTERNAL_URL` are no longer read: enter the internal address under Advanced on the login page instead. Beacon names them in its log at start while they are still set
 
 ### Fixed
 

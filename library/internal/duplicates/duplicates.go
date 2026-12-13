@@ -37,6 +37,12 @@ type Fingerprints interface {
 	Match(ctx context.Context, a, b store.DuplicateCandidate) bool
 }
 
+// cacheKeeper is Fingerprints that remember: told each search's songs, it
+// forgets the rest.
+type cacheKeeper interface {
+	Keep(songs []store.DuplicateCandidate)
+}
+
 type candidate struct {
 	store.DuplicateCandidate
 	base     string // the title without its qualifiers, normalized
@@ -399,6 +405,9 @@ func (j *Job) find(ctx context.Context) (int, error) {
 	songs, err := j.store.DuplicateCandidates(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if keeper, ok := j.fp.(cacheKeeper); ok {
+		keeper.Keep(songs)
 	}
 	j.log.Info("searching duplicates", "songs", len(songs))
 	groups, err := search(ctx, songs, j.fp, func(phase string, done, total int) {

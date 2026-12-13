@@ -24,7 +24,6 @@ def server_lock_env(monkeypatch):
     yield
     monkeypatch.delenv("SERVER_LOCK", raising=False)
     monkeypatch.delenv("SERVER_URL", raising=False)
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     monkeypatch.delenv("SERVER_TYPE", raising=False)
     monkeypatch.delenv("BEACON_OWN_LIBRARY", raising=False)
     monkeypatch.delenv("BEACON_LIBRARY_URL", raising=False)
@@ -87,9 +86,8 @@ def test_health_names_beacons_own_library_beside_the_rest(client, monkeypatch, s
     body = client.get("/health").json()
 
     assert body["own_library_url"] == "http://127.0.0.1:7072"
-    # Not a lock: the other servers stay open, internal addresses too.
+    # Not a lock: the other servers stay open.
     assert body["server_lock"] is None
-    assert body["own_internal_url"] == ["subsonic", "jellyfin"]
 
 
 def test_health_names_no_own_library_where_none_runs(client, monkeypatch):
@@ -98,34 +96,24 @@ def test_health_names_no_own_library_where_none_runs(client, monkeypatch):
     assert client.get("/health").json()["own_library_url"] is None
 
 
-def test_health_server_lock_falls_back_to_internal_url(client, monkeypatch, server_lock_env):
+def test_health_server_lock_names_server_url_only(client, monkeypatch, server_lock_env):
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
     _reload_devices()
+    assert client.get("/health").json()["server_lock"] is None
 
-    r = client.get("/health")
-    assert r.json()["server_lock"]["url"] == "http://navidrome:4533"
-
-
-def test_health_prefers_server_url_over_internal_url(client, monkeypatch, server_lock_env):
-    monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("SERVER_URL", "https://navidrome.example.com")
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
     _reload_devices()
-
     r = client.get("/health")
     assert r.json()["server_lock"]["url"] == "https://navidrome.example.com"
 
 
 def test_health_no_server_lock_without_any_url(client, monkeypatch, server_lock_env):
-    # SERVER_LOCK=true alone, no SERVER_URL/NAVIDROME_INTERNAL_URL to lock to —
-    # nothing meaningful to report, same as not being locked at all. Both
-    # explicitly unset (not just "not set by this test") since a real dev
-    # .env can already have NAVIDROME_INTERNAL_URL set for the actual backend
-    # to run against.
+    # SERVER_LOCK=true alone, no SERVER_URL to lock to: nothing meaningful to
+    # report, same as not being locked at all. Unset explicitly, since a dev
+    # .env may set it.
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.delenv("SERVER_URL", raising=False)
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     _reload_devices()
 
     r = client.get("/health")

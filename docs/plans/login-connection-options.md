@@ -29,6 +29,12 @@ Then only the operator's variables count. Without the lock a variable that is
 set still wins, and the field says so. Nothing changes for existing
 installations.
 
+Since 2026-12-13 `NAVIDROME_INTERNAL_URL` and `JELLYFIN_INTERNAL_URL` are
+gone (connect names them in its log at start): the internal address is the
+account's own. An installation that signed in at the internal address
+because of a login page at the normal one now gets past it with an access,
+or signs in at the internal address directly.
+
 ## The internal address
 
 ### Who you are and where the music comes from

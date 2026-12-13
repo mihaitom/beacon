@@ -30,12 +30,8 @@ _NONCE_BYTES = 12
 _INFO = b"beacon device key media login"
 
 
-# Separate on purpose: one shared variable once sent a Jellyfin session's
-# ping to Navidrome's address.
-_INTERNAL_URL_ENV = {
-    "subsonic": "NAVIDROME_INTERNAL_URL",
-    "jellyfin": "JELLYFIN_INTERNAL_URL",
-}
+# Plex's address comes from Plex's own discovery instead.
+_TAKES_INTERNAL_URL = ("subsonic", "jellyfin")
 
 
 def own_library_url() -> str:
@@ -52,17 +48,6 @@ def is_own_library_url(url: str) -> bool:
     return bool(own) and url.rstrip("/") == own
 
 
-def configured_internal_url(server_type: str, url: str = "") -> str:
-    """The operator's internal address for the server people sign in to. Not
-    for any other server of the same type: it would be talked to at this
-    address, and handed its login there. Never for the own library, which
-    is reached where it is."""
-    if url and is_own_library_url(url):
-        return ""
-    variable = _INTERNAL_URL_ENV.get(server_type.lower())
-    return os.getenv(variable, "") if variable else ""
-
-
 def server_locked() -> bool:
     """SERVER_LOCK: the operator alone decides how the server is reached."""
     return os.getenv("SERVER_LOCK", "").strip().lower() in ("1", "true", "yes", "on")
@@ -71,32 +56,23 @@ def server_locked() -> bool:
 def locked_urls() -> set[str]:
     """The addresses SERVER_LOCK allows a login to. Empty when SERVER_URL is
     not set, so a deployment that has not been given one is not locked out."""
-    return {
-        u.rstrip("/")
-        for u in (os.getenv("SERVER_URL", ""), os.getenv("NAVIDROME_INTERNAL_URL", ""))
-        if u
-    }
+    url = os.getenv("SERVER_URL", "").rstrip("/")
+    return {url} if url else set()
 
 
 def takes_own_internal_url(server_type: str) -> bool:
     """Whether an account may choose an internal address itself, or bring an
-    access for a login page in front of the server."""
-    server_type = server_type.lower()
-    return (
-        server_type in _INTERNAL_URL_ENV
-        and not server_locked()
-        and not configured_internal_url(server_type)
-    )
+    access for a login page in front of the server. Not where SERVER_LOCK
+    leaves the operator to decide how the server is reached."""
+    return server_type.lower() in _TAKES_INTERNAL_URL and not server_locked()
 
 
 def internal_url_for(server_type: str, url: str, username: str) -> str:
-    """Where connect reaches the server this account signs in to: the
-    operator's address, or else the one the account chose."""
-    if is_own_library_url(url):
+    """Where connect reaches the server this account signs in to, when not
+    at its login address: the one the account chose."""
+    if is_own_library_url(url) or not takes_own_internal_url(server_type):
         return ""
-    if takes_own_internal_url(server_type):
-        return login_addresses.chosen(server_type.lower(), url, username)
-    return configured_internal_url(server_type)
+    return login_addresses.chosen(server_type.lower(), url, username)
 
 
 def may_carry_access(url: str) -> bool:
@@ -214,10 +190,7 @@ def at_login_address(media: MediaClient) -> MediaClient:
     """The client to ask who somebody is. An internal address the account
     chose may be any server, and that one could call them an admin."""
     login = capture(media)
-    if media_gate.is_gate_address(media.internal_url) or media.internal_url in (
-        media.base_url,
-        configured_internal_url(login["server_type"]).rstrip("/"),
-    ):
+    if media_gate.is_gate_address(media.internal_url) or media.internal_url == media.base_url:
         return media
     return client_for(login)
 

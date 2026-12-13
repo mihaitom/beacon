@@ -209,9 +209,8 @@ export const useAuthStore = defineStore('auth', {
       // (see services/connect/errorMessage.ts's loginErrorMessage()). A
       // client-side pre-flight through routes/proxy.py's /rest/ping.view
       // used to run before any session existed, which meant it could only
-      // ever reach a fixed NAVIDROME_INTERNAL_URL — not necessarily the
-      // server the user just typed in — same reasoning as why Jellyfin
-      // never had one of these either.
+      // ever reach a fixed address — not necessarily the server the user
+      // just typed in.
       const configured = await this._configure({
         credential: this.credential,
         url: this.serverUrl,

@@ -242,6 +242,8 @@ Two paths stay on the seed's server on purpose:
    0 `build_client()` only uses an internal address it is given; a linked server
    gets none. `MEDIA_SERVER_CLIENT_CERT` still goes to every server.
    `login-connection-options.md` replaces it with one per login.
+   Both variables are gone since 2026-12-13; the internal address is the
+   account's own, entered on the login page.
 3. **Party guests see more than intended.** For guests an empty choice means
    "all libraries". Linking a private server would open it to everyone with the
    invite. For guests, linked servers are off until the host ticks them.

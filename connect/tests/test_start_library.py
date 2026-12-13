@@ -54,8 +54,6 @@ def test_only_a_mount_at_or_below_music_counts(tmp_path, mount_point, mounted):
         ({}, ""),
         # Another server named runs beside the library, on the login page.
         ({"SERVER_URL": "https://navidrome.example"}, ""),
-        ({"NAVIDROME_INTERNAL_URL": "http://navidrome:4533"}, ""),
-        ({"JELLYFIN_INTERNAL_URL": "http://jellyfin:8096"}, ""),
         ({"SERVER_LOCK": "False"}, ""),
         # Locked to another server: that one only.
         ({"SERVER_LOCK": "true"}, "SERVER_LOCK=true"),

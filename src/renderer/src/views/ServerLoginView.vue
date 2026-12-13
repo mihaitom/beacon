@@ -409,8 +409,6 @@ export default {
       internalUrl: '' as string | null,
       advancedOpen: false,
       openOption: undefined as ConnectionOptionName | undefined,
-      // From /health: the types whose internal address is the user's to set.
-      ownInternalUrl: [] as string[],
       // For a login page in front of the server. Never filled in again:
       // connect keeps what was entered, sealed (see services/loginAccess.ts).
       accessKind: 'none' as AccessKind,
@@ -524,7 +522,8 @@ export default {
       return !this.locked && !this.plexMode && !this.ownLibraryMode
     },
     takesInternalUrl(): boolean {
-      return this.ownInternalUrl.includes(this.selectedServerType)
+      const type = this.selectedServerType
+      return !this.locked && (type === 'subsonic' || type === 'jellyfin')
     },
     ownLibraryMode(): boolean {
       return this.selectedServerType === 'beacon' && !!this.ownLibraryUrl
@@ -538,13 +537,10 @@ export default {
         name: 'internal',
         icon: 'mdi-lan',
         title: this.$t('auth.internalUrl'),
-        purpose: this.$t(this.takesInternalUrl ? 'auth.internalUrlFor' : 'auth.internalUrlSet'),
-        value: (this.takesInternalUrl && this.internalUrl) || '',
-        unavailable: !this.takesInternalUrl,
+        purpose: this.$t('auth.internalUrlFor'),
+        value: this.internalUrl || '',
+        unavailable: false,
       }
-      // With an internal address of the operator's, connect meets neither a
-      // login page nor a proxy that asks for a certificate.
-      if (!this.takesInternalUrl) return [internal]
       const access = accessOption(this.accessKind, this.accessPossible)
       if (!this.ownCertificate) return [internal, access]
       return [internal, access, certificateOption(this.certificateFiles, this.accessPossible)]
@@ -641,7 +637,6 @@ export default {
         // whether to show a URL field at all) is shown.
         await this.authStore.loadConnectDefaults()
         const health = await getHealth()
-        this.ownInternalUrl = health.own_internal_url ?? []
         this.ownCertificate = health.own_certificate ?? false
         if (health.server_lock) {
           this.serverLock = health.server_lock

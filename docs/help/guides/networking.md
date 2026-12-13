@@ -117,26 +117,23 @@ covers the fixed port for that in [Finding Beacon: mDNS](home-automation.md#find
 
 If you log in to Navidrome or Jellyfin through a public address behind
 Traefik, nginx, Cloudflare or an SSO layer, give Beacon a second address it
-reaches the server at directly, such as `http://192.168.0.10:4533`. There are
-two places for it:
+reaches the server at directly, such as `http://192.168.0.10:4533`, on the
+login page under Advanced → Internal address. It belongs to your account and
+applies on all your devices. You still sign in at the normal address, so
+Beacon has to be able to reach that one too. A device that is already signed
+in keeps working while the normal address is down. To remove it, sign out,
+clear the field and sign in again.
 
-- **On the login page**, under Advanced → Internal address. It belongs to your
-  account and applies on all your devices. You still sign in at the normal
-  address, so Beacon has to be able to reach that one too. A device that is
-  already signed in keeps working while the normal address is down. To remove
-  it, sign out, clear the field and sign in again.
-- **As `NAVIDROME_INTERNAL_URL` or `JELLYFIN_INTERNAL_URL`** in Docker, for
-  everyone on this Beacon. Signing in then goes there as well, which also gets
-  around an SSO login page at the normal address. It takes precedence over the
-  login page, and with `SERVER_LOCK` it is the only way.
+If an SSO login page stands in front of the normal address, Beacon cannot sign
+in there: give it a way past that page (see below), or enter the direct
+address as the server address itself.
 
 The desktop app on a laptop checks the internal address when it starts. After
 changing networks with the app open, restart it.
 
 The audio then no longer takes the detour through the proxy, whose timeouts,
 buffering or rate limits can interrupt a song. Speakers also load cover art
-from that address, so it has to be reachable from their network too. See the
-environment variables in the README.
+from that address, so it has to be reachable from their network too.
 
 ## A media server behind a login page
 
@@ -171,8 +168,7 @@ server password. Another device only needs the normal login; after a password
 change, and with Jellyfin's Quick Connect, it has to be entered again. It is only
 sent to the server's own `https://` address, and can only be entered when Beacon
 itself is opened over HTTPS or in the desktop app. Covers reach your speakers
-through Beacon then. With `SERVER_LOCK` or an internal address set in Docker
-there is no such choice.
+through Beacon then. With `SERVER_LOCK` there is no such choice.
 
 If Navidrome trusts the login page to name the user, its API does not check your
 password. Beacon then checks it with the login of Navidrome's web page, so it has to

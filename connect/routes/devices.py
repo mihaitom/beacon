@@ -75,14 +75,8 @@ router = APIRouter(dependencies=[Depends(require_token)])
 _SERVER_LOCK = media_login.server_locked()
 _LOCKED_URLS = media_login.locked_urls()
 # What /health hands the login screen to skip asking for a server URL at all
-# once SERVER_LOCK is on (see ServerLoginView.vue) — SERVER_URL is the
-# deployment's own public identity for the server, preferred when set;
-# NAVIDROME_INTERNAL_URL (the LAN-only address the proxy/backend actually talk
-# to Navidrome through, not reachable from the browser directly in most
-# deployments) is a reasonable fallback over showing the user nothing at
-# all. For a locked Jellyfin deployment, set SERVER_URL: JELLYFIN_INTERNAL_URL
-# is not a fallback here.
-_LOCKED_LOGIN_URL = os.getenv("SERVER_URL") or os.getenv("NAVIDROME_INTERNAL_URL", "")
+# once SERVER_LOCK is on (see ServerLoginView.vue).
+_LOCKED_LOGIN_URL = os.getenv("SERVER_URL", "")
 # What kind of server SERVER_LOCK points at — only meaningful together with
 # _LOCKED_LOGIN_URL above. Defaults to "subsonic" for backwards compatibility
 # with deployments that lock a server without setting this (all of them,
@@ -331,15 +325,14 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         _login_password(req),
     )
 
-    # With an internal address of the operator's this one asks there, who it
-    # is included. One the account chose only comes in below, after that.
+    # Asked at the login address, who it is included. An internal address
+    # the account chose only comes in below, after that.
     media = media_login.build_client(
         server_type,
         req.url,
         req.credential,
         req.user_id,
         req.machine_identifier,
-        internal_url=media_login.configured_internal_url(server_type, req.url),
         access=access,
     )
 
@@ -470,10 +463,6 @@ async def health(session: SessionState = Depends(get_session)):
         # Beacon's own library, when it runs beside connect: a fourth kind of
         # server on the login page, at this address (127.0.0.1, not shown).
         "own_library_url": media_login.own_library_url() or None,
-        # The server types whose internal address the login page may ask for.
-        "own_internal_url": [
-            t for t in ("subsonic", "jellyfin") if media_login.takes_own_internal_url(t)
-        ],
         # Whether it may ask for a client certificate.
         "own_certificate": not media_login.server_locked() and not client_cert.configured(),
         # The account's role as the login address reports it. Asking through

@@ -30,9 +30,10 @@ const (
 	fingerprintRunUp       = 3.0
 )
 
-// Chromaprint fingerprints songs with ffmpeg's chromaprint muxer, the same
-// fingerprint AcoustID and fpcalc give, and compares them bit by bit. A
-// song that cannot be fingerprinted matches nothing.
+// Chromaprint fingerprints songs with ffmpeg's chromaprint muxer, AcoustID's
+// fingerprint (of a stereo downmix, which fpcalc may make differently from
+// more channels; both sides go the same way here), and compares them bit
+// by bit. A song that cannot be fingerprinted matches nothing.
 type Chromaprint struct {
 	FFmpeg string
 	Log    *slog.Logger
@@ -46,6 +47,26 @@ type Chromaprint struct {
 type fingerprintKey struct {
 	id          string
 	mtime, size int64
+}
+
+// Keep forgets the fingerprints of every song not among songs, the
+// candidates of a new search: an edited file is a new key, and the old one
+// would otherwise stay as long as the process.
+func (c *Chromaprint) Keep(songs []store.DuplicateCandidate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.cache) == 0 {
+		return
+	}
+	current := make(map[fingerprintKey]bool, len(songs))
+	for _, s := range songs {
+		current[fingerprintKey{s.ID, s.Mtime, s.Size}] = true
+	}
+	for key := range c.cache {
+		if !current[key] {
+			delete(c.cache, key)
+		}
+	}
 }
 
 // Match tells whether a and b are one recording: the lowest bit error over
@@ -117,7 +138,8 @@ func (c *Chromaprint) compute(ctx context.Context, path string) ([]uint32, error
 		return nil, err
 	}
 	raw := stdout.Bytes()
-	// Written in the machine's own byte order by the muxer.
+	// The muxer writes the machine's byte order. Read in the other one, the
+	// bit errors between two fingerprints would still be the same.
 	fp := make([]uint32, len(raw)/4)
 	for i := range fp {
 		fp[i] = binary.NativeEndian.Uint32(raw[i*4:])

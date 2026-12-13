@@ -621,3 +621,28 @@ func TestAGroupWhoseSuggestionWentElsewhereSuggestsTheNextBest(t *testing.T) {
 		t.Errorf("listed %+v", list.Groups)
 	}
 }
+
+type keepingFingerprints struct{ kept []string }
+
+func (k *keepingFingerprints) Match(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) bool {
+	return false
+}
+
+func (k *keepingFingerprints) Keep(songs []store.DuplicateCandidate) {
+	for _, s := range songs {
+		k.kept = append(k.kept, s.ID)
+	}
+}
+
+func TestEachSearchTellsTheFingerprintsWhichSongsAreLeft(t *testing.T) {
+	e := newResolveEnv(t)
+	id := e.add("A/one.mp3", "")
+	fp := &keepingFingerprints{}
+	e.job.fp = fp
+	if _, err := e.job.find(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.kept) != 1 || fp.kept[0] != id {
+		t.Fatalf("kept %v, want %s", fp.kept, id)
+	}
+}

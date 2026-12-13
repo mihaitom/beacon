@@ -11,8 +11,7 @@ confirmed, as hashes. They keep the music going on the internal address while
 the login address cannot be reached, without taking the internal server's
 word for who is asking.
 
-The operator's NAVIDROME_INTERNAL_URL/JELLYFIN_INTERNAL_URL and SERVER_LOCK
-come first, see core/media_login.py's internal_url_for().
+None where SERVER_LOCK is set, see core/media_login.py's internal_url_for().
 """
 
 import hashlib

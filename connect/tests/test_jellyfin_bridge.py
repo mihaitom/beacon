@@ -326,26 +326,13 @@ def test_proxy_dispatches_jellyfin_session_to_bridge(client, jellyfin_session, m
 
 
 def test_proxy_dispatches_subsonic_session_to_passthrough(client, default_session, monkeypatch):
-    # default_session (conftest.py) is a SubsonicClient. Force
-    # NAVIDROME_INTERNAL_URL empty and reload routes/proxy.py (same pattern as
-    # test_proxy.py's _reload_proxy) so the passthrough branch's behavior is
-    # deterministic regardless of the ambient dev .env — this only needs to
-    # prove the *other* branch ran (the passthrough's own "not configured"
-    # 503), not exercise a real Navidrome round-trip.
-    import importlib
-
-    import routes.proxy as proxy_mod
-
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "")
-    importlib.reload(proxy_mod)
-
+    # default_session (conftest.py) is an unconfigured SubsonicClient: this
+    # only needs to prove the passthrough ran (its own "not configured" 503),
+    # not a real Navidrome round-trip.
     assert isinstance(default_session.media, SubsonicClient)
     r = client.get("/rest/getSong.view?id=1")
     assert r.status_code == 503
     assert "subsonic-response" not in r.json()
-
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
-    importlib.reload(proxy_mod)
 
 
 # ── Unmatched / unbridged endpoints ──────────────────────────────────────────

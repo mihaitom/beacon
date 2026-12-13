@@ -231,4 +231,62 @@ describe('DuplicatesSection', () => {
     expect(emit).not.toHaveBeenCalled()
     expect(listDuplicates).toHaveBeenCalledTimes(3)
   })
+
+  it.each([
+    ['busy', 'scan or measuring is running'],
+    ['running', 'search is running'],
+    ['move_failed', 'could not be moved'],
+  ])('says why when refused with %s', async (key, text) => {
+    vi.mocked(resolveDuplicates).mockRejectedValueOnce(new ConnectApiError(key, { detail: key }))
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(emit).toHaveBeenLastCalledWith(
+      'toast',
+      expect.objectContaining({ level: 'information', message: expect.stringContaining(text) }),
+    )
+  })
+
+  it('lists again without a word when the copy chosen went elsewhere', async () => {
+    vi.mocked(resolveDuplicates).mockRejectedValueOnce(
+      new ConnectApiError('not_in_group', { detail: 'not_in_group' }),
+    )
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    await keepButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(emit).not.toHaveBeenCalled()
+    expect(listDuplicates).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once for a new filter, from any page', async () => {
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g21')], 41))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    ;(wrapper.vm as unknown as { page: number }).page = 2
+    await flushPromises()
+    vi.mocked(listDuplicates).mockClear()
+
+    await button(wrapper, 'Same file').trigger('click')
+    await flushPromises()
+    expect(listDuplicates).toHaveBeenCalledTimes(1)
+    expect(listDuplicates).toHaveBeenCalledWith({ kind: 'exact', words: '', offset: 0 })
+  })
+
+  it('shows the list asked for last, not an older answer that came late', async () => {
+    const { wrapper } = mountIt()
+    await flushPromises()
+    let answerOld: (list: DuplicateList) => void = () => {}
+    vi.mocked(listDuplicates)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(listing([group('new')]))
+    await button(wrapper, 'Same file').trigger('click')
+    await button(wrapper, 'Same recording').trigger('click')
+    await flushPromises()
+    answerOld(listing([group('old')]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('B/new.flac')
+    expect(wrapper.text()).not.toContain('B/old.flac')
+  })
 })

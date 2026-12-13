@@ -1,24 +1,17 @@
 """routes/proxy.py — transparent proxy for Navidrome/Jellyfin/Plex API calls
 
-Proxied paths:
+Proxied path:
   /rest/{path}   → Subsonic API (session.media.internal_url/rest/{path}) for a
                    Subsonic session, or media/jellyfin_bridge.py /
                    media/plex_bridge.py for a Jellyfin/Plex one — see
-                   proxy_subsonic. session.media.internal_url is whatever
-                   URL was submitted at login, optionally overridden by
-                   NAVIDROME_INTERNAL_URL (Subsonic only — see
-                   routes/devices.py's configure()).
-  /auth/{path}   → Navidrome Auth (NAVIDROME_INTERNAL_URL/auth/{path}) — dead
-                   code path, nothing in this frontend calls it, kept for
-                   completeness/third-party API consumers.
-  /{path}        → Navidrome REST API (NAVIDROME_INTERNAL_URL/api/{path}) —
-                   same, unused by this frontend
+                   proxy_subsonic. session.media.internal_url is the URL
+                   submitted at login, or the internal address the account
+                   chose (see routes/devices.py's configure()).
 
-The Docker image's nginx serves all three under /api/ only and strips the
-prefix before forwarding here; the bare /rest/ is kept for the own library.
+The Docker image's nginx serves it under /api/ and strips the prefix before
+forwarding here; the bare /rest/ is kept for the own library.
 """
 
-import os
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.parse import parse_qsl
 
@@ -35,8 +28,6 @@ from media.base import subsonic_error
 from media.dispatch import bridge_for
 
 router = APIRouter(dependencies=[Depends(require_token)])
-
-_NAVIDROME_INTERNAL_URL = os.getenv("NAVIDROME_INTERNAL_URL", "").rstrip("/")
 
 # What the media server gets of the browser's headers. A list of what may
 # pass, because everything else is Beacon's business or the listener's:
@@ -146,11 +137,7 @@ def _forwarded_headers(request: Request) -> dict[str, str]:
 
 
 async def _proxy(request: Request, target: str) -> StreamingResponse | JSONResponse:
-    """Forwards `request` to `target` — callers are responsible for deciding
-    what `target` is and rejecting an unconfigured/empty one themselves (see
-    proxy_subsonic's session-derived internal_url vs proxy_auth/
-    proxy_navidrome_api's fixed NAVIDROME_INTERNAL_URL), since "configured"
-    means something different for each."""
+    """Forwards `request` to `target`, which the caller has checked."""
     client = get_client()
     try:
         req = client.build_request(
@@ -306,16 +293,8 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     bridge = bridge_for(session.media)
     if bridge is not None:
         return await bridge.handle(path, request, session.media)
-    # Session-derived, not the fixed NAVIDROME_INTERNAL_URL env var: this is
-    # whatever URL was actually submitted at login (session.media.base_url),
-    # with NAVIDROME_INTERNAL_URL only ever applying as an *optional* override
-    # on top of it (see routes/devices.py's configure() — SubsonicClient
-    # itself falls back to base_url when no override was given). Using the
-    # env var directly here, independently of the session, used to mean
-    # browsing/streaming/cover-art traffic silently went wherever
-    # NAVIDROME_INTERNAL_URL pointed regardless of which server the user
-    # actually authenticated against — correct only by coincidence when the
-    # two happened to be the same value.
+    # The session's, never a fixed address: traffic going to one regardless
+    # of which server the user signed in to was right only by coincidence.
     internal_url = session.media.internal_url
     if not internal_url:
         return JSONResponse(
@@ -325,18 +304,9 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     return await _proxy(request, f"{internal_url}/rest/{path}")
 
 
-@router.api_route("/auth/{path:path}", methods=_ALL_METHODS)
-async def proxy_auth(path: str, request: Request):
-    if not _NAVIDROME_INTERNAL_URL:
-        return JSONResponse({"error": "NAVIDROME_INTERNAL_URL not configured"}, status_code=503)
-    return await _proxy(request, f"{_NAVIDROME_INTERNAL_URL}/auth/{path}")
-
-
-# Catch-all: nginx strips "/api/" before forwarding, so, for example,
-# "/api/album" is sent to the backend as "/album" → forward it here to navidrome/api/album.
-# Register LAST so that specific Connect routes take precedence.
+# Last of all routes, behind the token: an unknown path answers 401 to
+# somebody without one, as every real route does, so what exists (the debug
+# routes at a lower log level, say) cannot be told by probing.
 @router.api_route("/{path:path}", methods=_ALL_METHODS)
-async def proxy_navidrome_api(path: str, request: Request):
-    if not _NAVIDROME_INTERNAL_URL:
-        return JSONResponse({"error": "NAVIDROME_INTERNAL_URL not configured"}, status_code=503)
-    return await _proxy(request, f"{_NAVIDROME_INTERNAL_URL}/api/{path}")
+async def unknown_path(path: str):
+    return JSONResponse({"error": "Not found"}, status_code=404)

@@ -39,8 +39,7 @@ class Servers:
 
 @pytest.fixture
 def servers(monkeypatch):
-    for name in ("SERVER_LOCK", "NAVIDROME_INTERNAL_URL", "JELLYFIN_INTERNAL_URL"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("SERVER_LOCK", raising=False)
     fake = Servers()
     monkeypatch.setattr(SubsonicClient, "ping", lambda self: fake.ping(self))
     monkeypatch.setattr(JellyfinClient, "ping", lambda self: fake.ping(self))
@@ -286,15 +285,10 @@ def test_plex_does_not(client, default_session, monkeypatch):
 # ── the operator decides first ───────────────────────────────────────────────
 
 
-def test_the_operators_address_wins(sign_in, servers, client, default_session, monkeypatch):
-    sign_in(internal_url=INSIDE)
+def test_an_operators_address_of_old_is_not_read(sign_in, client, default_session, monkeypatch):
     monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://operator:4533")
-    servers.accounts["http://operator:4533"] = ResolvedAccount("alice", True, True)
     sign_in(internal_url=INSIDE)
-    assert default_session.media.internal_url == "http://operator:4533"
-    # Asked there as well, as before: the login address may have a login page.
-    assert default_session.account_is_admin is True
-    assert client.get("/health").json()["own_internal_url"] == ["jellyfin"]
+    assert default_session.media.internal_url == INSIDE
 
 
 def test_server_lock_refuses_one(sign_in, client, default_session, monkeypatch):
@@ -305,7 +299,6 @@ def test_server_lock_refuses_one(sign_in, client, default_session, monkeypatch):
     # Nor does one chosen before the lock count.
     assert sign_in().status_code == 200
     assert default_session.media.internal_url == LOGIN
-    assert client.get("/health").json()["own_internal_url"] == []
     assert media_login.internal_url_for("subsonic", LOGIN, "alice") == ""
 
 
@@ -313,13 +306,12 @@ def test_server_lock_refuses_one(sign_in, client, default_session, monkeypatch):
 
 
 def test_an_admin_role_is_asked_for_at_the_login_address(monkeypatch):
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     own = SubsonicClient(LOGIN, credential=CREDENTIAL, internal_url=INSIDE)
     asked = media_login.at_login_address(own)
     assert asked.internal_url == LOGIN
     assert media_login.capture(asked) == media_login.capture(own)
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", f"{INSIDE}/")
-    assert media_login.at_login_address(own) is own
+    direct = SubsonicClient(LOGIN, credential=CREDENTIAL)
+    assert media_login.at_login_address(direct) is direct
 
 
 async def test_an_app_key_does_not_become_admin_through_it(monkeypatch):
@@ -330,7 +322,6 @@ async def test_an_app_key_does_not_become_admin_through_it(monkeypatch):
     async def resolve(media, hint=""):
         return ResolvedAccount("alice", media.internal_url == INSIDE, True)
 
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     monkeypatch.setattr(player_server, "resolve_account", resolve)
     monkeypatch.setattr(player_server, "_admin_checked", {})
     owner = SimpleNamespace(key_id="k", account=("subsonic", LOGIN, "alice"))
@@ -343,8 +334,7 @@ async def test_an_app_key_follows_the_accounts_address(monkeypatch):
 
     from routes import device_link
 
-    for name in ("SERVER_LOCK", "NAVIDROME_INTERNAL_URL"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("SERVER_LOCK", raising=False)
     login = {"server_type": "subsonic", "url": LOGIN, "credential": CREDENTIAL}
     monkeypatch.setattr(device_link.device_keys, "media_login_of", lambda presented: login)
     monkeypatch.setattr(device_link, "_library_clients", {})

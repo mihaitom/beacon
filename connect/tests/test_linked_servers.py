@@ -800,13 +800,6 @@ def test_a_damaged_file_is_not_started_over(browser, key, other_server):
     assert Path(linked_servers._PATH).read_text(encoding="utf-8") == "{broken"
 
 
-async def test_the_operators_internal_address_is_not_for_linked_servers(monkeypatch):
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside")
-    server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
-    client = linked_servers.build(server)
-    assert media_gate.source_address(client) == "https://b.example"
-
-
 async def test_a_dead_linked_server_does_not_hold_up_a_login(client, monkeypatch):
     server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
     account = ("subsonic", "http://nd", "alice")

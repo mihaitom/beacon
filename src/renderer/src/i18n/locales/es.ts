@@ -96,7 +96,6 @@ export default {
     internalUrlFor: 'Sin pasar por el proxy inverso',
     internalUrlHint:
       'La música llega entonces desde esta dirección del mismo servidor, y el inicio de sesión sigue usando la de arriba. Beacon y tus altavoces deben poder acceder a ella.',
-    internalUrlSet: 'La dirección interna la define quien administra este Beacon.',
     internalUrlFailed: 'Dirección interna: {message}',
     access: 'Página de acceso delante del servidor',
     accessFor: 'Authentik, Cloudflare y otros',
@@ -2331,7 +2330,7 @@ export default {
     duplicates: {
       title: 'Duplicados',
       intro:
-        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista, título y duración. Las demás versiones - en directo, remix, remaster - quedan aparte. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
+        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista, título y duración. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
       searching: 'Buscando',
       listing: 'Listando las canciones...',
       phaseRead: 'Leyendo archivos: {done} de {total}',

@@ -115,3 +115,15 @@ func TestAShortSongIsFingerprintedToo(t *testing.T) {
 		t.Error("a 20 s song does not match itself 4 s later")
 	}
 }
+
+func TestChromaprintKeepsOnlyTheCurrentSongs(t *testing.T) {
+	c := &Chromaprint{cache: map[fingerprintKey][]uint32{
+		{"a", 1, 10}: {1},
+		{"a", 2, 10}: {2},
+		{"b", 1, 10}: {3},
+	}}
+	c.Keep([]store.DuplicateCandidate{{ID: "a", Mtime: 2, Size: 10}})
+	if len(c.cache) != 1 || c.cache[fingerprintKey{"a", 2, 10}] == nil {
+		t.Fatalf("cache = %v, want only a's current fingerprint", c.cache)
+	}
+}

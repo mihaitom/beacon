@@ -530,7 +530,7 @@ def test_batch_allows_an_image_url_on_the_internal_media_server_address(
     client, default_session, monkeypatch
 ):
     # The shape a reverse-proxied install actually has: logged in against the
-    # public URL, reached over the LAN one (NAVIDROME_INTERNAL_URL). A server
+    # public URL, reached over the LAN one (the account's internal address). A server
     # builds its image links from whichever of its own addresses the request
     # arrived on, so the internal host has to count as the media server too -
     # checking only the login URL refused exactly those pictures.

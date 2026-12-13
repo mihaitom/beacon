@@ -147,8 +147,7 @@ class _Unread(httpx.AsyncByteStream):
 
 @pytest.fixture
 def world(monkeypatch):
-    for name in ("SERVER_LOCK", "NAVIDROME_INTERNAL_URL", "JELLYFIN_INTERNAL_URL"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("SERVER_LOCK", raising=False)
     fake = World()
 
     async def unread(request):

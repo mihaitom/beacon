@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 # Must run before any core.*/routes.* import below — several of them read
-# their config (NAVIDROME_INTERNAL_URL, ...) from os.environ at
+# their config (SERVER_LOCK, ...) from os.environ at
 # *module import time*, not lazily. Loading .env after those imports meant
 # it was silently ignored — only working when the same variables happened
 # to already be set as real shell/process env vars (e.g. via docker-compose,
@@ -333,6 +333,19 @@ async def _periodic_discovery() -> None:
             logger.exception("[discover] Periodic scan failed")
 
 
+# Read no more: each account enters its internal address on the login page.
+_RETIRED_SETTINGS = ("NAVIDROME_INTERNAL_URL", "JELLYFIN_INTERNAL_URL")
+
+
+def _warn_about_retired_settings() -> None:
+    for name in _RETIRED_SETTINGS:
+        if os.getenv(name):
+            logger.warning(
+                f"⚠️  {name} is no longer read: enter the internal address "
+                "on the login page, under Advanced"
+            )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     asyncio.get_event_loop().set_exception_handler(_asyncio_exception_handler)
@@ -349,6 +362,7 @@ async def lifespan(_: FastAPI):
     else:
         logger.error(f"❌ ffmpeg NOT FOUND at '{FFMPEG_BIN}' — streaming will fail!")
     client_cert.check_at_startup()
+    _warn_about_retired_settings()
 
     logger.info("⏳ Waiting for /config (media server credentials)")
 

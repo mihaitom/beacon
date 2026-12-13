@@ -107,10 +107,7 @@ func Song(title, artist, album string, track int) map[string][]string {
 func RequireChromaprint(t testing.TB) string {
 	t.Helper()
 	Require(t)
-	ff := os.Getenv("FFMPEG_PATH")
-	if ff == "" {
-		ff = "ffmpeg"
-	}
+	ff := fingerprintingFFmpeg()
 	out, _ := exec.Command(ff, "-hide_banner", "-muxers").Output()
 	if !strings.Contains(string(out), " chromaprint ") {
 		if os.Getenv("LIBRARY_TESTS_NEED_FFMPEG") != "" {
@@ -119,6 +116,13 @@ func RequireChromaprint(t testing.TB) string {
 		t.Skipf("%s has no chromaprint muxer (FFMPEG_PATH names another)", ff)
 	}
 	return ff
+}
+
+func fingerprintingFFmpeg() string {
+	if ff := os.Getenv("FFMPEG_PATH"); ff != "" {
+		return ff
+	}
+	return "ffmpeg"
 }
 
 // Tune writes seconds of a stepped two-voice melody, a different one for
@@ -139,6 +143,8 @@ func Tune(t testing.TB, path string, voice int, seconds, silence float64) {
 		args = []string{"-hide_banner", "-loglevel", "error", "-y",
 			"-f", "lavfi", "-i", fmt.Sprintf("aevalsrc='%s':s=44100:d=%g", expr, seconds), path}
 	}
+	// The ffmpeg from PATH, as Require checks: Beacon's bundled one, which
+	// FFMPEG_PATH may name for the fingerprints, has no lavfi to make it.
 	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg: %v: %s", err, out)
 	}

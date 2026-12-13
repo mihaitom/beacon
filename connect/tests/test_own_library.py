@@ -246,12 +246,10 @@ def test_the_internal_address_is_asked_instead(client, sign_in_server):
 
 
 def test_the_own_library_is_signed_in_to_where_it_runs(client, sign_in_server, monkeypatch):
-    """Beside a Navidrome with its internal address, which must not see the
-    password, and whatever internal address the browser names."""
+    """Whatever internal address the browser names."""
     seen, _ = sign_in_server
     monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
     monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
 
     r = client.post(
         "/own-library/sign-in",
@@ -269,7 +267,6 @@ def test_a_locked_deployment_signs_in_to_its_own_server_only(client, sign_in_ser
     seen, _ = sign_in_server
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("SERVER_URL", "https://music.example")
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://127.0.0.1:7072")
 
     elsewhere = client.post(
         "/own-library/sign-in", json={**_SIGN_IN, "url": "https://evil.example"}
@@ -279,8 +276,8 @@ def test_a_locked_deployment_signs_in_to_its_own_server_only(client, sign_in_ser
     assert elsewhere.status_code == 403
     assert own.status_code == 200
     assert [url for url, _ in seen] == [
-        "http://127.0.0.1:7072/rest/ping.view",
-        "http://127.0.0.1:7072/library/v1/sign-in",
+        "https://music.example/rest/ping.view",
+        "https://music.example/library/v1/sign-in",
     ]
 
 
@@ -377,10 +374,9 @@ def setup_server(monkeypatch):
 
     monkeypatch.setattr(http_client, "get", get)
     monkeypatch.setattr(http_client, "post", post)
-    # As start.sh sets it, with another server named beside it.
+    # As start.sh sets it.
     monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072/")
     monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
     own_library_route.limiter.clear()
     return seen, state
 

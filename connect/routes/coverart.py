@@ -464,8 +464,8 @@ def _server_linking_to(url: str, media: MediaClient) -> MediaClient:
 def _media_hosts(media: MediaClient) -> set[str]:
     """Every host this backend already talks to for the media server — the
     URL the session logged in with, and the internal one it is actually
-    reached on when those differ (NAVIDROME_INTERNAL_URL and friends, see
-    media/subsonic.py). Both count: a server handing out an image URL builds
+    reached on when those differ (the internal address the account chose,
+    see media/subsonic.py). Both count: a server handing out an image URL builds
     it from whichever of its own addresses the request came in on, and
     checking only the login URL refused the picture whenever that was the
     other one."""

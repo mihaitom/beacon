@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from core import media_login
+from core import login_addresses, media_login
 from media import JellyfinClient, PlexClient, SubsonicClient, dispatch, jellyfin_bridge, plex_bridge
 
 
@@ -45,8 +45,8 @@ def test_a_call_to_a_subsonic_server_goes_straight_to_it(monkeypatch):
 
 @pytest.mark.parametrize("server_type", ["subsonic", "jellyfin"])
 def test_the_internal_address_is_only_for_the_server_signed_in_to(monkeypatch, server_type):
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside")
-    monkeypatch.setenv("JELLYFIN_INTERNAL_URL", "http://inside")
+    login_addresses.choose(server_type, "https://main.example", "alice", "http://inside")
+    assert media_login.internal_url_for(server_type, "https://other.example", "alice") == ""
     other = media_login.build_client(server_type, "https://other.example", "login")
     assert other.internal_url == "https://other.example"
 

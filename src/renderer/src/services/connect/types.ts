@@ -201,9 +201,6 @@ export interface HealthResponse {
   // Which Subsonic server it is, as it says itself ("navidrome"); empty
   // where it does not say, null pre-login. Absent from an older connect.
   session_server_software?: string | null
-  // The server types whose internal address may be entered on the login
-  // page. Not among them: one the operator has set, or a locked deployment.
-  own_internal_url?: ('subsonic' | 'jellyfin')[]
   // Whether a client certificate may be entered there. Absent from an older
   // connect, which takes none.
   own_certificate?: boolean

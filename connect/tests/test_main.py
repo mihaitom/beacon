@@ -266,3 +266,12 @@ def test_error_response_has_no_cors_headers_without_an_origin():
     response to one has no business carrying an allowance."""
     request = Request({"type": "http", "headers": []})
     assert main._cors_headers(request) == {}
+
+
+def test_retired_settings_are_named_in_the_log(monkeypatch, caplog):
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside:4533")
+    monkeypatch.delenv("JELLYFIN_INTERNAL_URL", raising=False)
+    with caplog.at_level("WARNING"):
+        main._warn_about_retired_settings()
+    warned = [r.getMessage() for r in caplog.records]
+    assert len(warned) == 1 and "NAVIDROME_INTERNAL_URL" in warned[0]

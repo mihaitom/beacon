@@ -179,6 +179,9 @@ export default {
       resolving: null as string | null,
       timer: null as ReturnType<typeof setInterval> | null,
       filterTimer: null as ReturnType<typeof setTimeout> | null,
+      /** Counts the lists asked for: only the last one asked is shown. */
+      listSeq: 0,
+      closed: false,
     }
   },
   computed: {
@@ -215,15 +218,11 @@ export default {
   },
   watch: {
     kind() {
-      this.page = 1
-      void this.loadList()
+      this.firstPage()
     },
     words() {
       if (this.filterTimer !== null) clearTimeout(this.filterTimer)
-      this.filterTimer = setTimeout(() => {
-        this.page = 1
-        void this.loadList()
-      }, FILTER_DELAY_MS)
+      this.filterTimer = setTimeout(() => this.firstPage(), FILTER_DELAY_MS)
     },
     page() {
       void this.loadList()
@@ -233,6 +232,7 @@ export default {
     void this.load()
   },
   beforeUnmount() {
+    this.closed = true
     this.stopPolling()
     if (this.filterTimer !== null) clearTimeout(this.filterTimer)
   },
@@ -249,13 +249,23 @@ export default {
       }
       this.followSearch()
     },
+    /** Back to the first page, which the page watcher lists; or lists it
+     * again if already there. */
+    firstPage() {
+      if (this.page !== 1) this.page = 1
+      else void this.loadList()
+    },
     async loadList() {
+      if (this.closed) return
+      const seq = ++this.listSeq
       try {
         const list = await listDuplicates({
           kind: this.kind,
           words: this.words ?? '',
           offset: (this.page - 1) * PAGE_SIZE,
         })
+        // An older answer, overtaken by a newer filter or page.
+        if (seq !== this.listSeq || this.closed) return
         // Resolving the last group of the last page leaves it empty.
         if (!list.groups.length && this.page > 1) {
           this.page -= 1
@@ -268,7 +278,7 @@ export default {
           }
         }
       } catch (error) {
-        this.failed(error)
+        if (seq === this.listSeq) this.failed(error)
       }
     },
     followSearch() {
@@ -282,10 +292,7 @@ export default {
       try {
         const wasRunning = this.search?.running
         this.search = await getDuplicateSearch()
-        if (wasRunning && !this.search.running) {
-          this.page = 1
-          await this.loadList()
-        }
+        if (wasRunning && !this.search.running) this.firstPage()
       } catch (error) {
         console.error('[tools] Asking for the duplicate search failed:', error)
       }
@@ -328,14 +335,16 @@ export default {
         delete this.keep[group.id]
       } catch (error) {
         const key = ownLibraryErrorKey(error)
-        // Gone: resolved elsewhere, or its copies went with another group.
-        if (key !== 'gone') this.refused(key, error)
+        // Resolved elsewhere, or the copy chosen went with another group:
+        // the list as it is now says so.
+        if (key !== 'gone' && key !== 'not_in_group') this.refused(key, error)
       } finally {
         this.resolving = null
       }
       await this.loadList()
     },
     refused(key: string | null, error: unknown) {
+      if (this.closed) return
       const known = ['changed', 'busy', 'running', 'move_failed']
       if (!key || !known.includes(key)) {
         this.failed(error)
@@ -349,6 +358,7 @@ export default {
     },
     failed(error: unknown) {
       console.error('[tools] Duplicates:', error)
+      if (this.closed) return
       this.$emitter.emit('toast', {
         level: 'error',
         title: this.$t('tools.duplicates.title'),

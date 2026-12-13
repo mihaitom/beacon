@@ -152,7 +152,7 @@ describe('ServerLoginView server-lock check', () => {
 })
 
 describe('ServerLoginView access through a login page', () => {
-  const health: Partial<Health> = { own_internal_url: ['subsonic', 'jellyfin'] }
+  const health: Partial<Health> = {}
   const failing = (reason: string) =>
     vi
       .fn()
@@ -280,7 +280,7 @@ describe('ServerLoginView submit button', () => {
 
 describe('ServerLoginView internal address', () => {
   const URL = 'https://music.example.com'
-  const health: Partial<Health> = { own_internal_url: ['subsonic', 'jellyfin'] }
+  const health: Partial<Health> = {}
 
   function sent(auth: ReturnType<typeof useAuthStore>): string | undefined {
     return vi.mocked(auth.login).mock.lastCall![0].internalUrl
@@ -327,8 +327,10 @@ describe('ServerLoginView internal address', () => {
     expect(vm.internalUrl).toBe('')
   })
 
-  it('sends none where the operator has set it', async () => {
-    const { vm, auth } = await mountLogin({ health: { own_internal_url: ['jellyfin'] } })
+  it('sends none to a locked server', async () => {
+    const { vm, auth } = await mountLogin({
+      health: { server_lock: { url: 'https://nd.example', server_type: 'subsonic' } },
+    })
     await submitWith(vm, 'http://nd:4533')
     expect(sent(auth)).toBeUndefined()
   })
@@ -698,10 +700,7 @@ describe('ServerLoginView teardown', () => {
 
 describe('ServerLoginView and the own library', () => {
   const OWN = 'http://127.0.0.1:7072'
-  const BESIDE: Partial<Health> = {
-    own_library_url: OWN,
-    own_internal_url: ['subsonic', 'jellyfin'],
-  }
+  const BESIDE: Partial<Health> = { own_library_url: OWN }
   const OTHER_LOCK = { server_lock: { url: 'https://music.example', server_type: 'subsonic' } }
   const SIGN_IN = { username: 'Owner', password: 'gen', admin: true }
 
