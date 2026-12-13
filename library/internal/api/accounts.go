@@ -53,7 +53,12 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 		s.auth.LoginFailed(r, req.Username)
 		return nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
 	}
-	name := cleanName(req.Name, defaultSignInName)
+	return s.newSignIn(r, user, req.Name)
+}
+
+// newSignIn makes the password of one sign-in to Beacon.
+func (s *Server) newSignIn(r *http.Request, user *store.User, name string) (any, error) {
+	name = cleanName(name, defaultSignInName)
 	_, secret, err := s.store.CreateAppPassword(r.Context(), user.ID, store.KindSignIn, name)
 	if err != nil {
 		return nil, err

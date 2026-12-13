@@ -168,8 +168,12 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		access access
 		call   call
 	}{
-		"POST /sign-in":  {anyone, fixed("/sign-in", `{"username": "admin", "password": "s3cret"}`)},
-		"POST /sign-out": {anyAccount, fixed("/sign-out", "")},
+		"POST /sign-in":       {anyone, fixed("/sign-in", `{"username": "admin", "password": "s3cret"}`)},
+		"GET /setup":          {anyone, fixed("/setup", "")},
+		"POST /setup":         {anyone, fixed("/setup", `{"code": "x", "username": "a", "password": "b"}`)},
+		"POST /setup/folders": {anyone, fixed("/setup/folders", `{"code": "x"}`)},
+		"POST /setup/reset":   {anyone, fixed("/setup/reset", `{"code": "x", "username": "a", "password": "b"}`)},
+		"POST /sign-out":      {anyAccount, fixed("/sign-out", "")},
 
 		"GET /account":                   {anyAccount, fixed("/account", "")},
 		"PATCH /account":                 {anyAccount, nil}, // the current password differs, see below
@@ -223,7 +227,9 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 				return e.do(method, path, creds, body)
 			}
 			if want.access == anyone {
-				if code, out := try(admin, "", nil); code != http.StatusOK {
+				// Answered on its own terms (a setup's wrong code), never
+				// refused for want of a login.
+				if code, out := try(admin, "", nil); code == http.StatusUnauthorized || code >= 500 {
 					t.Errorf("no credentials: %d %v", code, out)
 				}
 				return

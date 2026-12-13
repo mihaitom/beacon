@@ -897,6 +897,21 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   10 wrong passwords in 5 minutes per address and per account, and passes
   the client's address on, so the library's log line works for CrowdSec or
   fail2ban. `/rest/`'s refusal tells another app to use an app password.
+- **Setup code** (migration `0006_setup_code.sql`): while there is no
+  account, every start writes a new code to the log; only its hash is
+  kept. On an instance locked to the library, the login page asks connect
+  (`/own-library/setup`, without a session, sent only to the locked
+  address) and shows the first-start form instead of the login: the code
+  first, which unlocks the folders below the music root, then
+  administrator, password, library name and folder. Administrator and
+  library are made in one transaction, and the answer is a sign-in, so
+  the form logs straight in. `beacon-library reset-admin` writes a code
+  that lasts an hour; while it waits, the login page offers "Reset
+  administrator password". A wrong code costs a second in the library and
+  counts against the address in connect (10 in 5 minutes). Until start.sh
+  locks the instance to the library (point 4), the prototype's
+  `LIBRARY_USER` still makes the account at the first start, and with it
+  set no code is written.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

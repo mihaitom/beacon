@@ -40,6 +40,60 @@ export async function signInToOwnLibrary(req: {
   }
 }
 
+/** What the login page offers instead of the login: setting up the first
+ * account, or a new administrator password with a code from reset-admin.
+ * '' when neither, and for every server but a library this instance is
+ * locked to. */
+export type OwnLibrarySetupState = 'first' | 'reset' | ''
+
+export async function getOwnLibrarySetup(): Promise<OwnLibrarySetupState> {
+  const answer = await fetchConnect<{ state: OwnLibrarySetupState }>('/own-library/setup', {
+    withSession: false,
+  })
+  return answer.state
+}
+
+/** The folders below the music the first library can be; '' is all of it.
+ * Refused with wrong_code, which is how the form checks the code first. */
+export async function getSetupFolders(code: string): Promise<string[]> {
+  const answer = await fetchConnect<{ folders: string[] }>('/own-library/setup/folders', {
+    method: 'POST',
+    withSession: false,
+    body: { code },
+  })
+  return answer.folders
+}
+
+/** The first administrator and library; answered with a sign-in. */
+export function setUpOwnLibrary(req: {
+  code: string
+  username: string
+  password: string
+  libraryName: string
+  folder: string
+  name: string
+}): Promise<OwnLibrarySignIn> {
+  return fetchConnect<OwnLibrarySignIn>('/own-library/setup', {
+    method: 'POST',
+    withSession: false,
+    body: req,
+  })
+}
+
+/** A new password for an administrator; answered with a sign-in. */
+export function resetOwnLibraryAdmin(req: {
+  code: string
+  username: string
+  password: string
+  name: string
+}): Promise<OwnLibrarySignIn> {
+  return fetchConnect<OwnLibrarySignIn>('/own-library/setup/reset', {
+    method: 'POST',
+    withSession: false,
+    body: req,
+  })
+}
+
 /** What a sign-in is listed as in the account's passwords, so the listener
  * can tell which one to revoke: "Beacon, Firefox on Linux". */
 export function signInName(userAgent: string, touch: boolean): string {

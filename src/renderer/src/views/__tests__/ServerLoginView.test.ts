@@ -13,10 +13,16 @@ import { ConnectApiError } from '@/services/connect/http'
 import { emptyAccessFields, type AccessFields, type AccessKind } from '@/services/loginAccess'
 import type { PlexServer } from '@/services/connect/types'
 import ServerLoginView from '../ServerLoginView.vue'
+import OwnLibrarySetup from '@/components/auth/OwnLibrarySetup.vue'
+import { getOwnLibrarySetup } from '@/services/connect/ownLibrary'
 
 // created() calls this before the form is ever shown; a real one would try
 // to reach the connect backend from jsdom.
 vi.mock('@/services/connect/config', () => ({ getHealth: vi.fn() }))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  getOwnLibrarySetup: vi.fn(),
+}))
 
 const vuetify = createVuetify({ components, directives })
 const RECENT_KEY = 'beacon.recent-server-urls'
@@ -116,6 +122,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
   vi.clearAllMocks()
+  vi.mocked(getOwnLibrarySetup).mockResolvedValue('')
 })
 
 afterEach(() => {
@@ -686,5 +693,44 @@ describe('ServerLoginView teardown', () => {
     expect(vm.quickConnectTimer).toBeNull()
     expect(vm.plexTimer).toBeNull()
     expect(vi.getTimerCount()).toBeLessThanOrEqual(before)
+  })
+})
+
+describe("ServerLoginView and the own library's setup", () => {
+  const LOCKED = { server_lock: { url: 'https://music.example', server_type: 'subsonic' } }
+  const SIGN_IN = { username: 'Owner', password: 'gen', admin: true }
+
+  it('shows the setup instead of the login before the first account', async () => {
+    vi.mocked(getOwnLibrarySetup).mockResolvedValue('first')
+    const { wrapper, auth, navigate } = await mountLogin({ health: LOCKED })
+
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(true)
+    expect(wrapper.find('input[name="password"]').exists()).toBe(false)
+
+    wrapper.findComponent(OwnLibrarySetup).vm.$emit('done', SIGN_IN)
+    await flushPromises()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: 'https://music.example', signedIn: SIGN_IN }),
+    )
+    expect(navigate).toHaveBeenCalled()
+  })
+
+  it('offers the reset beside the login only while a reset code waits', async () => {
+    vi.mocked(getOwnLibrarySetup).mockResolvedValue('reset')
+    const { wrapper } = await mountLogin({ health: LOCKED })
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
+
+    await wrapper.find('.login-reset').trigger('click')
+    expect(wrapper.findComponent(OwnLibrarySetup).props('mode')).toBe('reset')
+
+    wrapper.findComponent(OwnLibrarySetup).vm.$emit('cancel')
+    await flushPromises()
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
+  })
+
+  it('asks nothing of an instance that is not locked', async () => {
+    const { wrapper } = await mountLogin()
+    expect(getOwnLibrarySetup).not.toHaveBeenCalled()
+    expect(wrapper.find('.login-reset').exists()).toBe(false)
   })
 })

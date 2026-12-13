@@ -347,6 +347,21 @@ describe('auth session handling', () => {
       expect(localStorage.getItem(STORAGE_KEY)).not.toContain('account-pw')
     })
 
+    it('takes the sign-in a setup already made, without signing in again', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+
+      await auth.login({
+        serverUrl: 'https://music.example',
+        username: 'Thomas',
+        password: '',
+        signedIn: { username: 'Thomas', password: 'from-setup', admin: true },
+      })
+
+      expect(signInToOwnLibrary).not.toHaveBeenCalled()
+      expect(builtFrom(auth.credential, 'from-setup')).toBe(true)
+    })
+
     it('signs in to any other server as before', async () => {
       const auth = useAuthStore()
       stubAdminLookup()

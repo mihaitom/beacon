@@ -1,6 +1,9 @@
 """routes/own_library.py - Beacon's own library's API, passed through.
 
   POST /own-library/sign-in       the account password for a generated one
+  GET  /own-library/setup         whether a setup code waits (first start, reset)
+  POST /own-library/setup[/folders|/reset]
+                                  the setup itself, with the code from the log
   GET, POST, PATCH, DELETE
        /own-library/{path}        the library's /library/v1/{path}
 
@@ -15,6 +18,7 @@ request itself. What the API answers is in library/internal/api.
 
 import asyncio
 import logging
+import os
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -152,6 +156,85 @@ async def sign_in(req: SignInRequest, request: Request):
     client = client_ip(peer, request.headers.get("x-forwarded-for"))
     answer = await asyncio.to_thread(_sign_in, address, req, client)
     logger.info(f"[own-library] {answer.get('username')} signed in")
+    return answer
+
+
+# The setup is asked before anyone is signed in, so it goes only to the
+# server this instance is locked to: the library start.sh started next to
+# connect, never an address a browser names.
+_SETUP_PATHS = {"": "setup", "folders": "setup/folders", "reset": "setup/reset"}
+_WRONG_CODES = (10, 300.0)
+
+
+def _setup_address() -> str:
+    if not media_login.server_locked():
+        return ""
+    return (media_login.configured_internal_url("subsonic") or os.getenv("SERVER_URL", "")).rstrip(
+        "/"
+    )
+
+
+def _setup_state() -> str:
+    address = _setup_address()
+    if not address:
+        return ""
+    try:
+        response = http_client.get(f"{address}/library/v1/setup", timeout=10)
+        state = response.json().get("state", "") if response.status_code == 200 else ""
+    except Exception as e:
+        logger.debug(f"[own-library] no setup state from {address}: {e}")
+        return ""
+    return state if state in ("first", "reset") else ""
+
+
+@router.get("/setup")
+async def setup_state():
+    """{"state": "first" | "reset" | ""}: what the login page offers."""
+    return {"state": await asyncio.to_thread(_setup_state)}
+
+
+def _setup(path: str, body: bytes, client: str):
+    address = _setup_address()
+    if not address:
+        raise HTTPException(status_code=404, detail=NOT_OWN_LIBRARY)
+    key = f"setup:{client}"
+    if limiter.exceeded(key, *_WRONG_CODES):
+        logger.warning(f"[own-library] setup refused, too many wrong codes from {client}")
+        raise HTTPException(status_code=429, detail="rate_limited")
+    try:
+        response = http_client.post(
+            f"{address}/library/v1/{path}",
+            content=body,
+            headers={"Content-Type": "application/json", "X-Real-IP": client},
+            timeout=15,
+        )
+    except Exception as e:
+        logger.warning(f"[own-library] setup at {address} failed: {e}")
+        raise HTTPException(status_code=502, detail=UNREACHABLE) from e
+    if response.status_code == 403:
+        limiter.hit(key, *_WRONG_CODES)
+        limiter.prune(_WRONG_CODES[1])
+    if response.status_code >= 500 or response.status_code == 404:
+        raise HTTPException(status_code=502, detail=UNREACHABLE)
+    if response.status_code >= 400:
+        raise HTTPException(status_code=response.status_code, detail=_error_key(response))
+    return response.json()
+
+
+@router.post("/setup")
+@router.post("/setup/{step}")
+async def setup(request: Request, step: str = ""):
+    path = _SETUP_PATHS.get(step)
+    if path is None:
+        raise HTTPException(status_code=404, detail="not_found")
+    body = await request.body()
+    if len(body) > _MAX_BODY:
+        raise HTTPException(status_code=413, detail="too_large")
+    peer = request.client.host if request.client else ""
+    client = client_ip(peer, request.headers.get("x-forwarded-for"))
+    answer = await asyncio.to_thread(_setup, path, body, client)
+    if step != "folders":
+        logger.info(f"[own-library] {answer.get('username')} set up ({step or 'first'})")
     return answer
 
 

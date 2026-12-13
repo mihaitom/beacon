@@ -328,3 +328,92 @@ def test_the_account_limit_holds_whatever_the_address(client, sign_in_server, mo
 
     assert other_case.json()["reason"] == "rate_limited"
     assert someone_else.json()["reason"] == "rejected"
+
+
+@pytest.fixture
+def setup_server(monkeypatch):
+    """The library this instance is locked to, and what its setup answers."""
+    seen: list[tuple[str, object]] = []
+    state = {
+        "state": "first",
+        "answer": httpx.Response(200, json={"username": "owner", "password": "gen"}),
+    }
+
+    def get(url, params=None, timeout=None):
+        seen.append((url, None))
+        if isinstance(state["state"], Exception):
+            raise state["state"]
+        return httpx.Response(200, json={"state": state["state"]})
+
+    def post(url, content=None, headers=None, timeout=None):
+        seen.append((url, content))
+        state["headers"] = headers
+        return state["answer"]
+
+    monkeypatch.setattr(http_client, "get", get)
+    monkeypatch.setattr(http_client, "post", post)
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    monkeypatch.setenv("SERVER_URL", "https://music.example")
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://127.0.0.1:7072/")
+    own_library_route.limiter.clear()
+    return seen, state
+
+
+def test_the_setup_goes_to_the_locked_library_only(client, setup_server, monkeypatch):
+    seen, _ = setup_server
+    assert client.get("/own-library/setup").json() == {"state": "first"}
+
+    r = client.post("/own-library/setup", json={"code": "c", "username": "owner"})
+
+    assert r.status_code == 200 and r.json()["password"] == "gen"
+    assert seen[-1][0] == "http://127.0.0.1:7072/library/v1/setup"
+    assert b'"username"' in seen[-1][1]
+
+    client.post("/own-library/setup/folders", json={"code": "c"})
+    client.post("/own-library/setup/reset", json={"code": "c"})
+    assert [u for u, _ in seen[-2:]] == [
+        "http://127.0.0.1:7072/library/v1/setup/folders",
+        "http://127.0.0.1:7072/library/v1/setup/reset",
+    ]
+    assert client.post("/own-library/setup/other", json={}).status_code == 404
+
+    # Without a lock nothing is asked, whatever the browser names.
+    monkeypatch.delenv("SERVER_LOCK")
+    asked = len(seen)
+    assert client.get("/own-library/setup").json() == {"state": ""}
+    assert client.post("/own-library/setup", json={"code": "c"}).json()["detail"] == (
+        NOT_OWN_LIBRARY
+    )
+    assert len(seen) == asked
+
+
+def test_no_setup_state_from_another_server(client, setup_server):
+    _, state = setup_server
+    state["state"] = "anything"
+    assert client.get("/own-library/setup").json() == {"state": ""}
+    state["state"] = OSError("down")
+    assert client.get("/own-library/setup").json() == {"state": ""}
+
+
+def test_wrong_codes_are_limited(client, setup_server):
+    seen, state = setup_server
+    state["answer"] = httpx.Response(403, json={"error": "wrong_code"})
+    for _ in range(10):
+        r = client.post("/own-library/setup", json={"code": "x"})
+        assert r.status_code == 403 and r.json()["detail"] == "wrong_code"
+    asked = len(seen)
+
+    r = client.post("/own-library/setup/reset", json={"code": "x"})
+
+    assert r.status_code == 429
+    assert len(seen) == asked
+    assert state["headers"]["X-Real-IP"] == "testclient"
+
+
+def test_a_refused_setup_says_why(client, setup_server):
+    _, state = setup_server
+    state["answer"] = httpx.Response(400, json={"error": "bad_folder"})
+    r = client.post("/own-library/setup", json={"code": "c"})
+    assert r.status_code == 400 and r.json()["detail"] == "bad_folder"
+    state["answer"] = httpx.Response(500, text="boom")
+    assert client.post("/own-library/setup", json={"code": "c"}).json()["detail"] == UNREACHABLE

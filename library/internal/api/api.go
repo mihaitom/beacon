@@ -37,6 +37,8 @@ type Server struct {
 	measure *measure.Job
 	version string
 	log     *slog.Logger
+	setup   Setup
+	gate    setupGate
 }
 
 // New builds the API. ctx is the service's: a measuring started through
@@ -45,11 +47,17 @@ func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job
 	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log}
 }
 
+// WithSetup gives the API what the first start and a reset need.
+func (s *Server) WithSetup(setup Setup) *Server {
+	s.setup = setup
+	return s
+}
+
 // access is who may call a route.
 type access int
 
 const (
-	anyone     access = iota // the sign-in itself
+	anyone     access = iota // the sign-in and the setup
 	anyAccount               // any account, about itself
 	adminOnly
 )
@@ -71,8 +79,12 @@ type route struct {
 // routes are every route, by ServeMux pattern below Prefix.
 func (s *Server) routes() map[string]route {
 	return map[string]route{
-		"POST /sign-in":  {anyone, s.signIn},
-		"POST /sign-out": {anyAccount, s.signOut},
+		"POST /sign-in":       {anyone, s.signIn},
+		"GET /setup":          {anyone, s.setupState},
+		"POST /setup":         {anyone, s.setUpFirst},
+		"POST /setup/folders": {anyone, s.setupFolders},
+		"POST /setup/reset":   {anyone, s.resetAdmin},
+		"POST /sign-out":      {anyAccount, s.signOut},
 
 		"GET /account":                   {anyAccount, s.account},
 		"PATCH /account":                 {anyAccount, s.changeAccount},

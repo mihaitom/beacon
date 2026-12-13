@@ -48,7 +48,8 @@ type config struct {
 
 func loadConfig() (config, error) {
 	c := config{
-		musicFolder: os.Getenv("LIBRARY_MUSIC_FOLDER"),
+		// The prototype's variable until start.sh finds the mount itself.
+		musicFolder: envOr("LIBRARY_MUSIC_FOLDER", "/music"),
 		libraryName: envOr("LIBRARY_NAME", "Music"),
 		dataDir:     envOr("LIBRARY_DATA_DIR", envOr("CONNECT_DATA_DIR", "./data")),
 		// 127.0.0.1 only: Beacon runs on the host network for casting, and
@@ -73,11 +74,8 @@ func loadConfig() (config, error) {
 		}
 		c.workers = n
 	}
-	if c.musicFolder == "" {
-		return c, errors.New("LIBRARY_MUSIC_FOLDER is not set")
-	}
-	if c.username == "" || c.password == "" {
-		return c, errors.New("LIBRARY_USER and LIBRARY_PASSWORD are needed for the first account")
+	if (c.username == "") != (c.password == "") {
+		return c, errors.New("LIBRARY_USER and LIBRARY_PASSWORD go together")
 	}
 	abs, err := filepath.Abs(c.musicFolder)
 	if err != nil {
@@ -101,6 +99,13 @@ const exitConfig = 78
 type configError struct{ error }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "reset-admin" {
+		if err := resetAdmin(); err != nil {
+			fmt.Fprintln(os.Stderr, "reset-admin:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("library stopped", "err", err)
 		var ce configError
@@ -154,10 +159,18 @@ func run() error {
 		log.Warn("finishing interrupted tag writes", "err", err)
 	}
 
-	if _, err := st.EnsureLibrary(ctx, cfg.libraryName, cfg.musicFolder); err != nil {
-		return err
+	// The prototype's account from the environment, until the setup code
+	// has replaced it everywhere: it comes with the whole folder as its
+	// library.
+	if cfg.username != "" {
+		if _, err := st.EnsureLibrary(ctx, cfg.libraryName, cfg.musicFolder); err != nil {
+			return err
+		}
+		if _, err := st.EnsureUser(ctx, cfg.username, cfg.password, true); err != nil {
+			return err
+		}
 	}
-	if _, err := st.EnsureUser(ctx, cfg.username, cfg.password, true); err != nil {
+	if err := announceSetup(ctx, st, log); err != nil {
 		return err
 	}
 
@@ -168,7 +181,10 @@ func run() error {
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, log)
-	own := ownapi.New(ctx, api, st, measuring, version, log)
+	own := ownapi.New(ctx, api, st, measuring, version, log).WithSetup(ownapi.Setup{
+		MusicRoot: cfg.musicFolder,
+		StartScan: func() { sc.Start(ctx) },
+	})
 
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())
@@ -197,4 +213,58 @@ func run() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// announceSetup writes a new setup code to the log while there is no
+// account, at every start: whoever reads the container's log owns it, and
+// whoever merely reaches the page first does not (docs/plans/own-library.md,
+// "The first account").
+func announceSetup(ctx context.Context, st *store.Store, log *slog.Logger) error {
+	has, err := st.HasUsers(ctx)
+	if err != nil {
+		return err
+	}
+	state, err := st.SetupState(ctx)
+	if err != nil {
+		return err
+	}
+	if has {
+		if state == store.SetupFirst {
+			return st.ClearSetupCode(ctx)
+		}
+		return nil
+	}
+	code, err := st.NewSetupCode(ctx, store.SetupFirst)
+	if err != nil {
+		return err
+	}
+	log.Warn("no account yet: open Beacon and set it up with this code", "setup_code", code)
+	return nil
+}
+
+// resetAdmin is `beacon-library reset-admin`, run in the container: a code
+// that gives an administrator a new password on Beacon's login page,
+// written to this terminal rather than the network.
+func resetAdmin() error {
+	dataDir := envOr("LIBRARY_DATA_DIR", envOr("CONNECT_DATA_DIR", "./data"))
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(dataDir, "library.db"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	has, err := st.HasUsers(ctx)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return errors.New("there is no account yet: the setup code is in the library's log")
+	}
+	code, err := st.NewSetupCode(ctx, store.SetupReset)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
+		"and enter it within %s.\n", code, store.ResetCodeLifetime)
+	return nil
 }

@@ -42,6 +42,28 @@ export default {
     expandSidebar: 'Développer la barre latérale',
   },
   auth: {
+    setup: {
+      firstNote:
+        "Cette bibliothèque n'a pas encore de compte. Son code de configuration se trouve dans le journal du conteneur ; il change à chaque démarrage.",
+      resetNote:
+        "Saisis le code écrit par reset-admin, le nom d'un administrateur et un nouveau mot de passe.",
+      code: 'Code de configuration',
+      adminName: "Nom d'utilisateur de l'administrateur",
+      newPassword: 'Nouveau mot de passe',
+      library: 'Bibliothèque',
+      libraryName: 'Nom',
+      folder: 'Dossier',
+      allMusic: 'Toute la musique',
+      continue: 'Continuer',
+      create: 'Configurer',
+      reset: 'Définir le mot de passe',
+      resetLink: 'Réinitialiser le mot de passe administrateur',
+      wrongCode: "Ce code n'est pas bon, ou il a expiré",
+      tooManyTries: "Trop d'essais. Attends quelques minutes.",
+      alreadySetUp: 'Cette bibliothèque est déjà configurée. Connecte-toi plutôt.',
+      badFolder: 'Ce dossier ne peut pas être utilisé',
+      noSuchAdmin: 'Aucun administrateur ne porte ce nom',
+    },
     welcomeBack: 'Content de vous revoir',
     chooseServer: 'Choisissez votre serveur',
     serverTypeSubsonic: 'Navidrome',

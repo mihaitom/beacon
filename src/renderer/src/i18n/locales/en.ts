@@ -42,6 +42,28 @@ export default {
     expandSidebar: 'Expand sidebar',
   },
   auth: {
+    setup: {
+      firstNote:
+        "This library has no account yet. Its setup code is in the container's log; it is new at every start.",
+      resetNote:
+        "Enter the code reset-admin wrote, and an administrator's name with a new password.",
+      code: 'Setup code',
+      adminName: "Administrator's user name",
+      newPassword: 'New password',
+      library: 'Library',
+      libraryName: 'Name',
+      folder: 'Folder',
+      allMusic: 'All music',
+      continue: 'Continue',
+      create: 'Set up',
+      reset: 'Set password',
+      resetLink: 'Reset administrator password',
+      wrongCode: 'This code is not right, or it has run out',
+      tooManyTries: 'Too many tries. Wait a few minutes.',
+      alreadySetUp: 'This library is already set up. Sign in instead.',
+      badFolder: 'This folder cannot be used',
+      noSuchAdmin: 'There is no administrator with this name',
+    },
     welcomeBack: 'Welcome back',
     chooseServer: 'Choose your server',
     serverTypeSubsonic: 'Navidrome',

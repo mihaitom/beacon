@@ -40,6 +40,28 @@ export default {
     expandSidebar: 'Seitenleiste ausklappen',
   },
   auth: {
+    setup: {
+      firstNote:
+        'Diese Bibliothek hat noch kein Konto. Ihr Setup-Code steht im Log des Containers und ist bei jedem Start neu.',
+      resetNote:
+        'Gib den Code von reset-admin ein, dazu den Namen eines Administrators und ein neues Passwort.',
+      code: 'Setup-Code',
+      adminName: 'Benutzername des Administrators',
+      newPassword: 'Neues Passwort',
+      library: 'Bibliothek',
+      libraryName: 'Name',
+      folder: 'Ordner',
+      allMusic: 'Die ganze Musik',
+      continue: 'Weiter',
+      create: 'Einrichten',
+      reset: 'Passwort setzen',
+      resetLink: 'Administrator-Passwort zurücksetzen',
+      wrongCode: 'Dieser Code stimmt nicht oder ist abgelaufen',
+      tooManyTries: 'Zu viele Versuche. Warte ein paar Minuten.',
+      alreadySetUp: 'Diese Bibliothek ist schon eingerichtet. Melde dich stattdessen an.',
+      badFolder: 'Dieser Ordner geht nicht',
+      noSuchAdmin: 'Es gibt keinen Administrator mit diesem Namen',
+    },
     welcomeBack: 'Willkommen zurück',
     chooseServer: 'Wähle deinen Server',
     serverTypeSubsonic: 'Navidrome',

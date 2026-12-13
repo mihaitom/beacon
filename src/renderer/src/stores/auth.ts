@@ -2,7 +2,12 @@ import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
-import { signInName, signInToOwnLibrary, signOutOfOwnLibrary } from '@/services/connect/ownLibrary'
+import {
+  signInName,
+  signInToOwnLibrary,
+  signOutOfOwnLibrary,
+  type OwnLibrarySignIn,
+} from '@/services/connect/ownLibrary'
 import { useAudioMuseStore } from './audiomuse'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import { rememberInternalAddress } from '@/services/internalAddresses'
@@ -299,6 +304,8 @@ export const useAuthStore = defineStore('auth', {
       serverType?: 'subsonic' | 'jellyfin'
       internalUrl?: string
       access?: LoginAccess
+      /** A sign-in the own library already handed out, at its setup. */
+      signedIn?: OwnLibrarySignIn
     }): Promise<void> {
       this.loginError = null
       await this.loadConnectDefaults()
@@ -326,13 +333,15 @@ export const useAuthStore = defineStore('auth', {
         } else {
           // Beacon's own library takes the account password only once, for
           // a password of this sign-in's own.
-          const own = await signInToOwnLibrary({
-            url: this.serverUrl,
-            username: this.username,
-            password: this.password,
-            name: signInName(navigator.userAgent, navigator.maxTouchPoints > 1),
-            internalUrl: params.internalUrl,
-          })
+          const own =
+            params.signedIn ??
+            (await signInToOwnLibrary({
+              url: this.serverUrl,
+              username: this.username,
+              password: this.password,
+              name: signInName(navigator.userAgent, navigator.maxTouchPoints > 1),
+              internalUrl: params.internalUrl,
+            }))
           if (own) {
             this.username = own.username
             this.password = own.password

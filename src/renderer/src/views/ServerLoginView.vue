@@ -20,6 +20,12 @@
       <v-progress-circular indeterminate color="primary" />
     </div>
 
+    <!-- Beacon's own library before its first account, or with a code
+     - from reset-admin: the code from the log instead of a login. -->
+    <v-card-text v-else-if="setupMode" class="login-body">
+      <own-library-setup :mode="setupMode" @done="finishSetup" @cancel="resetting = false" />
+    </v-card-text>
+
     <template v-else>
       <!-- Nothing to choose once this deployment is locked to one server. -->
       <server-type-tiles
@@ -289,6 +295,15 @@
                 <v-btn v-else variant="text" block @click="cancelQuickConnect">
                   {{ $t('common.cancel') }}
                 </v-btn>
+                <v-btn
+                  v-if="setupState === 'reset' && showSubmitButton"
+                  variant="text"
+                  block
+                  class="login-reset"
+                  @click="resetting = true"
+                >
+                  {{ $t('auth.setup.resetLink') }}
+                </v-btn>
               </div>
             </transition>
           </div>
@@ -304,6 +319,12 @@ import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
+import OwnLibrarySetup from '@/components/auth/OwnLibrarySetup.vue'
+import {
+  getOwnLibrarySetup,
+  type OwnLibrarySetupState,
+  type OwnLibrarySignIn,
+} from '@/services/connect/ownLibrary'
 import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
 import ServerTypeTiles from '@/components/auth/ServerTypeTiles.vue'
 import {
@@ -369,7 +390,13 @@ function saveRecentServerUrls(urls: string[]): void {
 
 export default {
   name: 'ServerLoginView',
-  components: { ConnectionOptions, QuickConnectCode, SegmentedControl, ServerTypeTiles },
+  components: {
+    ConnectionOptions,
+    OwnLibrarySetup,
+    QuickConnectCode,
+    SegmentedControl,
+    ServerTypeTiles,
+  },
   data() {
     return {
       serverUrl: '',
@@ -409,6 +436,10 @@ export default {
       // Set once checkServerLock() gets a server_lock back from GET
       // /health — see the `locked` computed below.
       serverLock: null as { url: string; server_type: string } | null,
+      // What Beacon's own library offers instead of the login, when this
+      // instance is locked to it.
+      setupState: '' as OwnLibrarySetupState,
+      resetting: false,
       // Jellyfin only — 'password' is the default/fallback for every other
       // server type, so switching selectedServerType away from 'jellyfin'
       // resets this too (see selectServerType()).
@@ -435,6 +466,10 @@ export default {
     }
   },
   computed: {
+    setupMode(): 'first' | 'reset' | null {
+      if (this.setupState === 'first') return 'first'
+      return this.setupState === 'reset' && this.resetting ? 'reset' : null
+    },
     // Quick Connect is Jellyfin's own product name and stays untranslated,
     // same as it reads in the markup this replaced.
     authModeOptions() {
@@ -602,6 +637,7 @@ export default {
           this.serverUrl = health.server_lock.url
           this.selectedServerType = health.server_lock.server_type as
             'subsonic' | 'jellyfin' | 'plex'
+          this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
         }
       } catch (error) {
         // Connect backend not reachable yet, or some other transient
@@ -647,6 +683,24 @@ export default {
       if (this.accessPossible) this.openOption = aboutCertificate ? 'certificate' : 'access'
       if (aboutCertificate) return
       if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
+    },
+    async finishSetup(signIn: OwnLibrarySignIn) {
+      try {
+        await this.authStore.login({
+          serverUrl: this.serverUrl,
+          username: signIn.username,
+          password: '',
+          serverType: 'subsonic',
+          signedIn: signIn,
+        })
+        this.rememberServerUrl(this.authStore.serverUrl)
+        this.goToRedirect()
+      } catch {
+        // The account is set up; the login form says why signing in failed.
+        this.setupState = ''
+        this.resetting = false
+        this.username = signIn.username
+      }
     },
     async submit() {
       if (this.plexMode) {
@@ -1143,6 +1197,10 @@ export default {
 }
 
 .login-options {
+  margin-top: 8px;
+}
+
+.login-reset {
   margin-top: 8px;
 }
 
