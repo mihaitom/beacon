@@ -66,6 +66,13 @@ func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group`); err != nil {
 		return err
 	}
+	// Marks of songs gone with their library would keep "kept apart" true
+	// with nothing left to show again. A missing song keeps its marks: it
+	// may come back.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_apart
+		WHERE song_a NOT IN (SELECT id FROM song) OR song_b NOT IN (SELECT id FROM song)`); err != nil {
+		return err
+	}
 	// Read in this transaction, so a group kept apart while the search ran
 	// does not come back with it.
 	apart, err := apartPairs(ctx, tx)
@@ -135,7 +142,8 @@ func allApart(apart map[songPair]bool, ids []string) bool {
 
 // KeepApart says a group's copies that are there are not duplicates of each
 // other: the group leaves the listing, and no search finds them together
-// again. ErrNotFound when the group is gone.
+// again. A copy missing now was not seen, so it is not marked: back, it
+// shows the group again. ErrNotFound when the group is gone.
 func (s *Store) KeepApart(ctx context.Context, groupID string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

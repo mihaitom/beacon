@@ -222,6 +222,21 @@ func TestSongsKeptApartStayApartUntilAnotherCopyJoins(t *testing.T) {
 		t.Fatalf("with a third copy: %v", got)
 	}
 
+	// A mark of a song gone with its library goes with the next search.
+	search(DuplicateGroup{ID: "o", SongIDs: []string{other1, other2}})
+	if err := st.KeepApart(ctx, "o"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`DELETE FROM song WHERE id IN (?, ?)`, other1, other2); err != nil {
+		t.Fatal(err)
+	}
+	search(DuplicateGroup{ID: "ab", SongIDs: []string{a, b}})
+	var marks int
+	st.DB().QueryRow(`SELECT count(*) FROM duplicate_apart`).Scan(&marks)
+	if marks != 1 {
+		t.Fatalf("%d marks after the songs went, want a and b's", marks)
+	}
+
 	if err := st.ForgetApart(ctx); err != nil {
 		t.Fatal(err)
 	}

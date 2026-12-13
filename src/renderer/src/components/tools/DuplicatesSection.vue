@@ -77,6 +77,7 @@
           variant="text"
           size="small"
           :loading="forgetting"
+          :disabled="acting || !!search?.running"
           class="dupes__forget-apart"
           @click="forgetApart"
         >
@@ -215,7 +216,7 @@ export default {
   computed: {
     /** One decision at a time: both change the list. */
     acting(): boolean {
-      return this.resolving !== null || this.parting !== null
+      return this.resolving !== null || this.parting !== null || this.forgetting
     },
     kinds(): SegmentedOption[] {
       return [
@@ -377,18 +378,14 @@ export default {
       this.forgetting = true
       try {
         await forgetDuplicatesApart()
-        await this.loadList()
-        if (this.closed) return
-        this.$emitter.emit('toast', {
-          level: 'success',
-          title: this.$t('tools.duplicates.title'),
-          message: this.$t('tools.duplicates.forgotApart'),
-        })
       } catch (error) {
         this.failed(error)
+        return
       } finally {
         this.forgetting = false
       }
+      // They were never in the list: only a search finds them again.
+      if (!this.closed) await this.startSearch()
     },
     async resolve(group: DuplicateGroup) {
       this.resolving = group.id

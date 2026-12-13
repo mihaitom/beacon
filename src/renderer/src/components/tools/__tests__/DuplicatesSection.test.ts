@@ -324,18 +324,19 @@ describe('DuplicatesSection', () => {
     expect(listDuplicates).toHaveBeenCalledTimes(2)
   })
 
-  it('offers the groups kept apart back only while there are any', async () => {
+  it('offers the groups kept apart back only while there are any, with a search', async () => {
+    const again = 'Search again with the groups kept apart'
     const { wrapper } = mountIt()
     await flushPromises()
-    expect(() => button(wrapper, 'Show the groups kept apart again')).toThrow()
+    expect(() => button(wrapper, again)).toThrow()
 
     vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')], 1, true))
     await apartButtons(wrapper)[1]!.trigger('click')
     await flushPromises()
-    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')]))
-    await button(wrapper, 'Show the groups kept apart again').trigger('click')
+    await button(wrapper, again).trigger('click')
     await flushPromises()
     expect(forgetDuplicatesApart).toHaveBeenCalled()
-    expect(() => button(wrapper, 'Show the groups kept apart again')).toThrow()
+    // They were never listed: only a search brings them back.
+    expect(startDuplicateSearch).toHaveBeenCalled()
   })
 })

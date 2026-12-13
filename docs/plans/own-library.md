@@ -579,7 +579,10 @@ Each one ends in something usable and a decision whether to go on.
    similar songs, artist info.
 6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
    account and per address, app passwords, `apiKey`, XML, transcoding per
-   app. AudioMuse first: its calls are known and few, and it is the
+   app. The desktop app too: it signs in to a Docker Beacon's library like
+   to a Navidrome, but its connect would trade the account password at
+   `/library/v1/sign-in`, which nginx does not let out; it needs the
+   server's `/api/own-library/sign-in`, or an app password. AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
    leans on different corners of the API.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
@@ -1100,8 +1103,14 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   copies are all apart, read in the same transaction that stores the
   search, so one kept apart while it ran does not come back with it. A copy
   that is not joins, or a missing one returns, and the group shows again.
-  "Show the groups kept apart again" (`DELETE /duplicates/apart`) forgets
-  every mark; the listing says whether there are any.
+  "Search again with the groups kept apart" (`DELETE /duplicates/apart`)
+  forgets every mark and starts a search, since the groups were never in
+  the list; the listing says whether there are any. Marks of songs gone
+  with their library go with the next search. Left as they are: a copy
+  missing when the group was kept apart is not marked (nobody saw it), a
+  mark outlives resolving an overlapping group (the button clears it),
+  and the marks are pairs, n(n-1)/2 for a group of n, all read by each
+  search, which is nothing at a few copies a group.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
