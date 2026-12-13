@@ -111,6 +111,22 @@ describe('the library menu', () => {
       expect(folders.sources.map((source) => source.server)).toEqual(['k'])
     })
 
+    it("names Beacon's own library instead of its loopback address", async () => {
+      const auth = useAuthStore()
+      auth.serverUrl = 'http://127.0.0.1:7072'
+      await openMenu()
+      const headings = document.querySelector('.v-overlay-container')!.textContent!
+      expect(headings).toContain('127.0.0.1')
+
+      document.body.innerHTML = ''
+      auth.health = { session_server_software: 'beacon' } as typeof auth.health
+      await openMenu()
+      const named = document.querySelector('.v-overlay-container')!.textContent!
+      expect(named).toContain(i18n.global.t('settings.ownLibrary.serverName'))
+      expect(named).not.toContain('127.0.0.1')
+      expect(document.querySelector('.v-overlay-container .beacon-library-icon')).not.toBeNull()
+    })
+
     it('says what is wrong with a server that is off', async () => {
       useLinkedServersStore().servers[0]!.state = 'unreachable'
       await openMenu()

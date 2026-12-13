@@ -85,7 +85,9 @@
  */
 import type { Component, PropType } from 'vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { useAuthStore } from '@/stores/auth'
 import { serverIcon } from '@/components/auth/serverIcon'
+import BeaconLibraryIcon from '@/components/auth/BeaconLibraryIcon.vue'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryFoldersStore, type FolderGroup } from '@/stores/libraryFolders'
 
@@ -114,6 +116,7 @@ export default {
   },
   methods: {
     logoOf(server: string): Component {
+      if (!server && useAuthStore().isOwnLibrary) return BeaconLibraryIcon
       return serverIcon(useLinkedServersStore().typeOf(server))
     },
     /** A server among several that has libraries to list under its name. */

@@ -1233,7 +1233,8 @@ export default {
       accountServer: 'Beacons eigene Bibliothek',
       libraryUnavailable: 'Ordner nicht gefunden',
       libraryReading: 'wird eingelesen',
-      librariesTitle: 'Bibliotheken',
+      serverName: 'Eigene Bibliothek',
+      librariesTitle: 'Eigene Bibliotheken',
       librariesWhat:
         'Jede Bibliothek ist ein Ordner deiner Musik. Ein Konto sieht nur die Bibliotheken, die ihm zugeteilt sind.',
       librariesAdd: 'Neue Bibliothek',

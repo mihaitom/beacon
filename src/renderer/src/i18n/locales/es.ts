@@ -1234,7 +1234,8 @@ export default {
       accountServer: 'Biblioteca propia de Beacon',
       libraryUnavailable: 'carpeta no encontrada',
       libraryReading: 'leyéndose',
-      librariesTitle: 'Bibliotecas',
+      serverName: 'Biblioteca propia',
+      librariesTitle: 'Bibliotecas propias',
       librariesWhat:
         'Cada biblioteca es una carpeta de tu música. Una cuenta solo ve las bibliotecas que se le asignan.',
       librariesAdd: 'Nueva biblioteca',

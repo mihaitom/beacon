@@ -1238,7 +1238,8 @@ export default {
       accountServer: 'Bibliothèque de Beacon',
       libraryUnavailable: 'dossier introuvable',
       libraryReading: 'lecture en cours',
-      librariesTitle: 'Bibliothèques',
+      serverName: 'Bibliothèque propre',
+      librariesTitle: 'Bibliothèques propres',
       librariesWhat:
         'Chaque bibliothèque est un dossier de ta musique. Un compte ne voit que les bibliothèques qui lui sont attribuées.',
       librariesAdd: 'Nouvelle bibliothèque',

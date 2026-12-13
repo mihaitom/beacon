@@ -1217,7 +1217,8 @@ export default {
       accountServer: "Beacon's own library",
       libraryUnavailable: 'folder not found',
       libraryReading: 'being read',
-      librariesTitle: 'Libraries',
+      serverName: 'Own library',
+      librariesTitle: 'Own libraries',
       librariesWhat:
         'Each library is a folder of your music. An account sees only the libraries it is given.',
       librariesAdd: 'New library',

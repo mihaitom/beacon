@@ -100,7 +100,9 @@ export const useLinkedServersStore = defineStore('linkedServers', {
     nameOf(): (server: string) => string {
       return (server) => {
         if (server) return this.byKey.get(server)?.name ?? ''
-        const { serverUrl } = useAuthStore()
+        const { serverUrl, isOwnLibrary } = useAuthStore()
+        // Its address is 127.0.0.1, beside connect: no name at all.
+        if (isOwnLibrary) return i18n.global.t('settings.ownLibrary.serverName')
         try {
           return new URL(serverUrl).hostname
         } catch {

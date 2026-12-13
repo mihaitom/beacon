@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
+import { useLinkedServersStore } from '../linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { getHealth, postConfig } from '@/services/connect/config'
@@ -405,5 +407,28 @@ describe('auth session handling', () => {
     }
 
     expect(auth.capabilities.smartPlaylistEditor).toBe(true)
+  })
+
+  it('gives song radio and stats to the own library once a server with them is linked', () => {
+    const auth = useAuthStore()
+    auth.serverType = 'subsonic'
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    expect(auth.capabilities.songRadio).toBe(false)
+    expect(auth.capabilities.playHistoryStats).toBe(false)
+
+    useLinkedServersStore().servers = [
+      {
+        key: 'n',
+        name: 'Navidrome',
+        state: 'ok',
+        server_type: 'subsonic',
+        software: 'navidrome',
+      } as LinkedServer,
+    ]
+
+    expect(auth.capabilities.songRadio).toBe(true)
+    expect(auth.capabilities.playHistoryStats).toBe(true)
+    // Only those: being admin there gives nothing here.
+    expect(auth.capabilities.smartPlaylistEditor).toBe(false)
   })
 })

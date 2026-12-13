@@ -1231,7 +1231,8 @@ export default {
       accountServer: 'Libreria di Beacon',
       libraryUnavailable: 'cartella non trovata',
       libraryReading: 'in lettura',
-      librariesTitle: 'Librerie',
+      serverName: 'Libreria propria',
+      librariesTitle: 'Librerie proprie',
       librariesWhat:
         'Ogni libreria è una cartella della tua musica. Un account vede solo le librerie che gli sono assegnate.',
       librariesAdd: 'Nuova libreria',

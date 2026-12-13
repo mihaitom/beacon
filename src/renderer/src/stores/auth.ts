@@ -21,6 +21,7 @@ import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/serv
 import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { capabilitiesFor, type ServerCapabilities } from '@/services/capabilities'
 import type {
   ConfigRequest,
@@ -130,11 +131,23 @@ export const useAuthStore = defineStore('auth', {
      * services/capabilities.ts. Views should check this instead of
      * comparing serverType directly. */
     capabilities(state): ServerCapabilities {
-      return capabilitiesFor(
+      const own = capabilitiesFor(
         state.serverType,
         state.isAdmin,
         state.health?.session_server_software ?? null,
       )
+      // Song radio and the play-count stats work across servers
+      // (stores/playback/similar.ts asks the others by artist), so a linked
+      // server that has them gives them to the whole app: Beacon's own
+      // library has neither yet, a Navidrome linked to it has both.
+      const linked = useLinkedServersStore().servers.map((server) =>
+        capabilitiesFor(server.server_type, server.is_admin, server.software),
+      )
+      return {
+        ...own,
+        songRadio: own.songRadio || linked.some((c) => c.songRadio),
+        playHistoryStats: own.playHistoryStats || linked.some((c) => c.playHistoryStats),
+      }
     },
     /** Signed in to Beacon's own library (library/), whose accounts and
      * passwords are managed in Beacon's settings. */
