@@ -942,6 +942,24 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `X-Forwarded-For` only behind the proxies in `TRUSTED_PROXIES`. Without
   the library the include folder is empty. Checked with `nginx -t` both
   ways and a request through it; not yet in the image.
+- **Watcher and schedule:** every library is scanned hourly, the base,
+  since NFS, SMB and FUSE send no file events; a scan with nothing changed
+  only lists the folders. Local folders are also watched (fsnotify, every
+  folder below the library, new ones as they appear): a scan follows five
+  seconds after the changes stop, at the latest a minute into a long copy.
+  Network folders are not watched at all, which spares walking them;
+  mode changes and hidden files count for nothing; at the kernel's watch
+  limit the rest is left to the schedule, with a warning. While measuring
+  runs, the watcher starts nothing: its own writes would start scan after
+  scan, each of which measuring waits for.
+- **Backup:** `library-backups/` next to `library.db`, daily, made at the
+  start when the newest is a day old, the last 7 kept, by `VACUUM INTO`
+  (consistent while in use), with `library-secret.key` beside them.
+  Before a newer version changes the schema it copies the database as
+  `library-schema-N.db`, never pruned, so the older image can be gone back
+  to. They help against a mistake or a broken update, not against losing
+  the data folder. Restoring: stop the container, put the copy in place of
+  `library.db` (and the key in place of `library-secret.key`), start it.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

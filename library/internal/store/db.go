@@ -52,7 +52,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db}
-	if err := s.migrate(ctx); err != nil {
+	if err := s.migrate(ctx, path); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (s *Store) Close() error { return s.db.Close() }
 // DB is the handle, for tests.
 func (s *Store) DB() *sql.DB { return s.db }
 
-func (s *Store) migrate(ctx context.Context) error {
+func (s *Store) migrate(ctx context.Context, path string) error {
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		return err
@@ -78,6 +78,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if current > len(files) {
 		return fmt.Errorf("%w (schema %d, this version knows %d)", ErrNewerSchema, current, len(files))
+	}
+	if current > 0 && current < len(files) {
+		if err := s.backupBeforeMigrating(ctx, path, current); err != nil {
+			return fmt.Errorf("backing up before the schema changes: %w", err)
+		}
 	}
 	for i, name := range files {
 		version := i + 1

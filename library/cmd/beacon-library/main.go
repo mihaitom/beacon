@@ -19,16 +19,23 @@ import (
 
 	ownapi "github.com/mihaitom/beacon/library/internal/api"
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/backup"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/watch"
 )
 
 // version is set at build time to Beacon's version.
 var version = "dev"
+
+// scanEvery is how often every library is scanned, whatever the watcher
+// saw: NFS and SMB send it nothing. A scan with nothing changed only lists
+// the folders.
+const scanEvery = time.Hour
 
 // measureWorkers is how many songs are measured at once: measuring runs
 // beside browsing and casts on the same machine, so it leaves most of a
@@ -139,7 +146,8 @@ func run() error {
 		return err
 	}
 	defer st.Close()
-	key, err := store.LoadKey(filepath.Join(cfg.dataDir, "library-secret.key"))
+	keyFile := filepath.Join(cfg.dataDir, "library-secret.key")
+	key, err := store.LoadKey(keyFile)
 	if err != nil {
 		return err
 	}
@@ -179,10 +187,26 @@ func run() error {
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, log)
+	// Changes in local folders are scanned seconds after they settle; the
+	// hourly scan finds the rest, network shares above all. Not while
+	// measuring: its own writes would start scan after scan, each of which
+	// it waits for.
+	watcher := startWatcher(ctx, log, func() {
+		if !measuring.Status().Running {
+			sc.StartAgain(ctx)
+		}
+	})
+	rewatch := func() { go watcher.watchLibraries(ctx, st) }
 	own := ownapi.New(ctx, api, st, measuring, version, log).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
-		StartScan: func() { sc.StartAgain(ctx) },
-		WhileIdle: func(f func() error) error { return sc.WhileIdle(ctx, f) },
+		StartScan: func() {
+			sc.StartAgain(ctx)
+			rewatch()
+		},
+		WhileIdle: func(f func() error) error {
+			defer rewatch()
+			return sc.WhileIdle(ctx, f)
+		},
 	})
 
 	mux := http.NewServeMux()
@@ -199,6 +223,10 @@ func run() error {
 	}
 
 	sc.Start(ctx)
+	rewatch()
+	go every(ctx, scanEvery, func() { sc.Start(ctx) })
+	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: log}
+	go backups.Run(ctx)
 	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder,
 		"workers", cfg.workers)
 
@@ -278,4 +306,52 @@ func setUpFromEnvironment(ctx context.Context, st *store.Store, cfg config) erro
 		return nil
 	}
 	return err
+}
+
+// every runs f every d until ctx ends.
+func every(ctx context.Context, d time.Duration, f func()) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			f()
+		}
+	}
+}
+
+// libraryWatcher is a watcher, or none where the system refuses one: the
+// hourly scan then does all of it.
+type libraryWatcher struct{ w *watch.Watcher }
+
+func startWatcher(ctx context.Context, log *slog.Logger, trigger func()) *libraryWatcher {
+	w, err := watch.New(trigger, log)
+	if err != nil {
+		log.Warn("not watching the music folders; changes are found by the hourly scan", "err", err)
+		return &libraryWatcher{}
+	}
+	go func() {
+		<-ctx.Done()
+		w.Close()
+	}()
+	go w.Run(ctx)
+	return &libraryWatcher{w: w}
+}
+
+// watchLibraries watches the folders of the libraries there are now.
+func (l *libraryWatcher) watchLibraries(ctx context.Context, st *store.Store) {
+	if l.w == nil {
+		return
+	}
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		return
+	}
+	roots := make([]string, len(libs))
+	for i, lib := range libs {
+		roots[i] = lib.Path
+	}
+	l.w.Watch(roots)
 }

@@ -3,6 +3,7 @@ module github.com/mihaitom/beacon/library
 go 1.26.0
 
 require (
+	github.com/fsnotify/fsnotify v1.10.1
 	go.senan.xyz/taglib v0.15.1
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.49.0
