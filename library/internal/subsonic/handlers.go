@@ -245,13 +245,16 @@ func (s *Server) getNowPlaying(context.Context, *request) (*Response, error) {
 func (s *Server) scrobble(context.Context, *request) (*Response, error) { return s.envelope(), nil }
 
 func (s *Server) search3(ctx context.Context, r *request) (*Response, error) {
+	// No upper limit, as in Navidrome: clients page through the whole
+	// catalogue with an empty query and take a short page for its end.
+	// Beacon asks 3000 at a time; capped at 500, it stopped at 500 songs.
 	q := store.Search{
 		Query:        r.str("query"),
-		ArtistCount:  clamp(r.intOr("artistCount", 20), 0, 500),
+		ArtistCount:  max(r.intOr("artistCount", 20), 0),
 		ArtistOffset: max(r.intOr("artistOffset", 0), 0),
-		AlbumCount:   clamp(r.intOr("albumCount", 20), 0, 500),
+		AlbumCount:   max(r.intOr("albumCount", 20), 0),
 		AlbumOffset:  max(r.intOr("albumOffset", 0), 0),
-		SongCount:    clamp(r.intOr("songCount", 20), 0, 500),
+		SongCount:    max(r.intOr("songCount", 20), 0),
 		SongOffset:   max(r.intOr("songOffset", 0), 0),
 	}
 	artists, albums, songs, err := s.store.SearchAll(ctx, q, r.folders())

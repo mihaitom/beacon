@@ -610,3 +610,34 @@ func TestAnyoneMayAskAboutTheirOwnAccount(t *testing.T) {
 		t.Fatalf("owner %v", u)
 	}
 }
+
+// Beacon pages through the catalogue 3000 songs at a time and takes a short
+// page for its end: a cap below that stopped it at the cap.
+func TestAnEmptySearchGivesAsManySongsAsAsked(t *testing.T) {
+	e := newEnv(t)
+	db := e.store.DB()
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('song') WHERE name NOT IN ('id', 'path')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cols []string
+	for rows.Next() {
+		var c string
+		rows.Scan(&c)
+		cols = append(cols, c)
+	}
+	rows.Close()
+	list := strings.Join(cols, ", ")
+	const copies = 600
+	for i := 0; i < copies; i++ {
+		if _, err := db.Exec(`INSERT INTO song (id, path, `+list+`) SELECT ?, ?, `+list+` FROM song LIMIT 1`,
+			"copy"+itoa(i), "copies/"+itoa(i)+".mp3"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := e.ok("search3", "query", `""`, "songCount", "3000", "artistCount", "0", "albumCount", "0")
+	songs, _ := r["searchResult3"].(map[string]any)["song"].([]any)
+	if len(songs) != copies+4 {
+		t.Errorf("%d songs of %d", len(songs), copies+4)
+	}
+}
