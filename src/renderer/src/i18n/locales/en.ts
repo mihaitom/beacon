@@ -2298,7 +2298,7 @@ export default {
     duplicates: {
       title: 'Duplicates',
       intro:
-        "Finds the same song more than once: the same file, the same recording, or the same artist, title and length. Other versions - live, remix, extended, instrumental - stay apart; a remaster counts as the same song. Keeping a copy moves the others into a .beacon-duplicates folder in their library, never deletes them, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
+        "Finds the same song more than once: the same file, the same recording, or the same artist and title with the same audio, a radio edit or a longer intro included. Other versions - live, remix, extended, instrumental - stay apart; a remaster counts as the same song. Keeping a copy moves the others into a .beacon-duplicates folder in their library, never deletes them, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
       searching: 'Searching',
       listing: 'Listing the songs...',
       phaseRead: 'Reading files {done} of {total}',
@@ -2319,7 +2319,7 @@ export default {
       kinds: {
         exact: 'The same file',
         audio: 'The same recording',
-        tags: 'The same artist, title and length',
+        tags: 'The same artist and title',
       },
       filter: 'Filter by title, artist, album or path',
       groups: '{n} group | {n} groups',

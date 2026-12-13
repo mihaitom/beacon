@@ -28,6 +28,18 @@ const (
 	// (30 s of audio give 221 values, 27.4 s).
 	fingerprintItemSeconds = 0.1238
 	fingerprintRunUp       = 3.0
+
+	// An edit of a recording (the radio edit against the album version, a
+	// longer intro, a cut verse) fits no single alignment as a whole, but
+	// piece by piece the shorter is found in the longer. A piece is
+	// editWindow values (about 4 s), found under maxEditWindowError at any
+	// offset; the shorter has to be found to minEditShare. Measured on
+	// 1,110 pairs of a 19,700-song library ("Fingerprints" in
+	// docs/plans/own-library.md): from 0.25 per piece, different songs
+	// start to pass.
+	editWindow         = 32
+	maxEditWindowError = 0.2
+	minEditShare       = 0.8
 )
 
 // Chromaprint fingerprints songs with ffmpeg's chromaprint muxer, AcoustID's
@@ -69,9 +81,10 @@ func (c *Chromaprint) Keep(songs []store.DuplicateCandidate) {
 	}
 }
 
-// Match tells whether a and b are one recording: the lowest bit error over
-// every alignment their difference in length allows, since extra silence
-// at the start shifts one fingerprint against the other.
+// Match tells whether a and b are one recording, or one an edit of the
+// other: the lowest bit error over every alignment their difference in
+// length allows (extra silence at the start shifts one fingerprint against
+// the other), or else how much of the shorter is found in the longer.
 func (c *Chromaprint) Match(ctx context.Context, a, b store.DuplicateCandidate) bool {
 	fa, fb := c.fingerprint(ctx, a), c.fingerprint(ctx, b)
 	if len(fa) == 0 || len(fb) == 0 {
@@ -82,7 +95,10 @@ func (c *Chromaprint) Match(ctx context.Context, a, b store.DuplicateCandidate) 
 		diff = -diff
 	}
 	maxShift := int((diff + durationTolerance) / fingerprintItemSeconds)
-	return fingerprintError(fa, fb, maxShift) <= maxFingerprintError
+	if fingerprintError(fa, fb, maxShift) <= maxFingerprintError {
+		return true
+	}
+	return editShare(fa, fb) >= minEditShare
 }
 
 func (c *Chromaprint) fingerprint(ctx context.Context, s store.DuplicateCandidate) []uint32 {
@@ -160,8 +176,12 @@ func (c *Chromaprint) hasChromaprint() bool {
 }
 
 // fingerprintError is the lowest share of differing bits over every shift
-// of one fingerprint against the other up to maxShift values.
+// of one fingerprint against the other up to maxShift values. A shift
+// that leaves less than minEditShare of the shorter overlapping does not
+// count: with lengths far apart, a few values at the very end would
+// otherwise match by chance.
 func fingerprintError(a, b []uint32, maxShift int) float64 {
+	minOverlap := max(1, int(float64(min(len(a), len(b)))*minEditShare))
 	best := 1.0
 	for shift := -maxShift; shift <= maxShift; shift++ {
 		x, y := a, b
@@ -177,6 +197,9 @@ func fingerprintError(a, b []uint32, maxShift int) float64 {
 			y = b[-shift:]
 		}
 		n := min(len(x), len(y))
+		if n < minOverlap {
+			continue
+		}
 		differing := 0
 		for i := range n {
 			differing += bits.OnesCount32(x[i] ^ y[i])
@@ -186,4 +209,47 @@ func fingerprintError(a, b []uint32, maxShift int) float64 {
 		}
 	}
 	return best
+}
+
+// editShare is the share of the shorter fingerprint found in the longer one
+// in pieces of editWindow values, each at whatever offset fits it. A song
+// shorter than one piece is never an edit; only fingerprintError decides it.
+func editShare(a, b []uint32) float64 {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	if len(a) < editWindow {
+		return 0
+	}
+	windowBits := float64(32 * editWindow)
+	maxBits := int(windowBits * maxEditWindowError)
+	// +1 where a found piece starts, -1 where it ends: one pass over all
+	// shifts, then the running sum says which values are covered.
+	marks := make([]int, len(a)+1)
+	for shift := editWindow - len(a); shift <= len(b)-editWindow; shift++ {
+		lo, hi := max(0, -shift), min(len(a), len(b)-shift)
+		if hi-lo < editWindow {
+			continue
+		}
+		sum := 0
+		for i := lo; i < hi; i++ {
+			sum += bits.OnesCount32(a[i] ^ b[i+shift])
+			if i-lo >= editWindow {
+				j := i - editWindow
+				sum -= bits.OnesCount32(a[j] ^ b[j+shift])
+			}
+			if i-lo >= editWindow-1 && sum <= maxBits {
+				marks[i-editWindow+1]++
+				marks[i+1]--
+			}
+		}
+	}
+	covered, open := 0, 0
+	for _, m := range marks[:len(a)] {
+		open += m
+		if open > 0 {
+			covered++
+		}
+	}
+	return float64(covered) / float64(len(a))
 }

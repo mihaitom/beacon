@@ -122,10 +122,14 @@ func TestFingerprintsDecideLengthsSecondsApart(t *testing.T) {
 	if groups := found(t, songs, matchAll(true)); len(groups) != 1 {
 		t.Errorf("a match: %v", groups)
 	}
-	// Beyond 5 % no fingerprint is asked.
+	// An edit (the radio edit, half a minute shorter) is theirs to decide
+	// too, at any length.
 	songs[1].Duration = 230
-	if groups := found(t, songs, matchAll(true)); len(groups) != 0 {
-		t.Errorf("30 s apart: %v", groups)
+	if groups := found(t, songs, matchAll(true)); len(groups) != 1 {
+		t.Errorf("30 s apart, matching: %v", groups)
+	}
+	if groups := found(t, songs, matchAll(false)); len(groups) != 0 {
+		t.Errorf("30 s apart, not matching: %v", groups)
 	}
 }
 

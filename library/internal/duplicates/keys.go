@@ -9,18 +9,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Lengths closer than this are the same outright.
+// Lengths closer than this are the same outright; further apart, the
+// fingerprints decide.
 const durationTolerance = 2.0
-
-// Copies of one recording from different sources often differ by a few
-// seconds of silence or fade-out: up to this share of the length, and at
-// most maxFingerprintDiff seconds, they are the same only if their
-// fingerprints match, since the length alone cannot tell them from a
-// different song with the same tags.
-const (
-	fingerprintLengthShare = 0.05
-	maxFingerprintDiff     = 15.0
-)
 
 // "Song (1).mp3", "Song (2).mp3": copies a browser or download tool made.
 var copySuffix = regexp.MustCompile(`\s\(\d+\)$`)

@@ -2330,7 +2330,7 @@ export default {
     duplicates: {
       title: 'Duplicados',
       intro:
-        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista, título y duración. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
+        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista y título con el mismo audio, también un radio edit o una intro más larga. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
       searching: 'Buscando',
       listing: 'Listando las canciones...',
       phaseRead: 'Leyendo archivos: {done} de {total}',
@@ -2351,7 +2351,7 @@ export default {
       kinds: {
         exact: 'El mismo archivo',
         audio: 'La misma grabación',
-        tags: 'Mismo artista, título y duración',
+        tags: 'Mismo artista y título',
       },
       filter: 'Filtrar por título, artista, álbum o ruta',
       groups: '{n} grupo | {n} grupos',

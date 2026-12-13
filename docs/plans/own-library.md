@@ -490,7 +490,8 @@ listening itself, so nothing has to be looked up through the Subsonic API
 or guessed from a path.
 
 - **Three kinds**: the same file (hash), the same recording (audio
-  fingerprint), the same song by its tags (artist, title, length).
+  fingerprint), the same song by its tags (artist and title, with the
+  same length or audio, an edit included).
   Fingerprints come from chromaprint: the bundled ffmpeg's `chromaprint`
   muxer. An AcoustID key is optional and only adds the
   AcoustID ids.
@@ -1085,23 +1086,51 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   connect. connect's pass-through hands a call's query on without
   Subsonic's own parameters, so a query can neither replace the
   credential nor bring a password beside the token.
-- **Fingerprints** (`duplicates/fingerprint.go`) decide lengths 2 to 15 s
-  apart, as in beacon-tools: chromaprint's raw fingerprint from the
-  bundled ffmpeg's `chromaprint` muxer, compared bit by bit at every
-  alignment the difference in length allows, a match under 15 % of bits
-  differing (one recording 5 s later and re-encoded: about 5 %, another
-  tune: about 46 %). A fingerprint has to cover 90 % of the song,
-  allowing for the first 2.6 s, which chromaprint spends as a run-up.
-  Kept per song for as long as the service runs. An ffmpeg without the
-  muxer is said once in the log, and such lengths stay apart. chromaprint
-  1.6.2 is built from source with its own KissFFT in all three ffmpeg
-  builds (`build/ffmpeg/`), statically; checked in a throwaway Alpine
-  container with the Dockerfile's steps, macOS and Windows not built yet.
-- **Tools page** (`components/tools/DuplicatesSection.vue`, below the
-  measuring): a search started and stopped by hand, followed with its
-  phase; the last search's groups twenty at a time, by kind and words;
-  per group its copies with format, length, size, album and library and
-  how many favourites, ratings and playlists each has, the suggested one
+- **Fingerprints** (`duplicates/fingerprint.go`) decide every two copies
+  more than 2 s apart: chromaprint's raw fingerprint from the bundled
+  ffmpeg's `chromaprint` muxer. Two ways to match:
+  - **The same audio**, compared bit by bit at every alignment the
+    difference in length allows, under 15 % of bits differing (one
+    recording 5 s later and re-encoded: about 5 %, another tune: about
+    46 %). An alignment has to overlap 80 % of the shorter copy: with
+    lengths far apart, a shift leaving a value or two would match by
+    chance (one random pair in about 200,000).
+  - **An edit** (a radio edit against the album version, a longer intro,
+    a cut verse), which no single alignment fits: the shorter copy is
+    found in the longer in pieces of 32 values (about 4 s), each at
+    whatever offset fits it under 20 % of bits differing, and has to be
+    found to 80 %.
+
+  beacon-tools asked fingerprints only up to 15 s (5 %) apart, which
+  missed every radio edit. Lengths alone cannot decide either: files
+  tagged with one recording id are often different songs, up to ten at
+  a time ("Song (1)" ... "Song (10)" from a tagger's name clash).
+  Measured 2026-12-13 on the test library (19,700 songs), over the
+  1,110 pairs of the same tags or recording id more than 2 s apart:
+  685 found to 0 %, 26 to under 20 % (different songs, the mistagged
+  sets among them), 78 between 20 and 80 %, 321 above (the radio edits
+  of the three examples reported: 92-100 %). The old rule matched 12 of
+  them. With 25 % per piece, songs that matched nothing before start to
+  reach 80 %; 20 % keeps them under 20 %. The pairs between stay apart:
+  other masterings or recordings that cannot be told from different
+  songs without listening. All 1,110 pairs take 13 s; fingerprinting
+  the 1,760 files over SMB takes far longer.
+
+  A fingerprint has to cover 90 % of the song, allowing for the first
+  2.6 s, which chromaprint spends as a run-up. Kept per song for as long
+  as the service runs. An ffmpeg without the muxer is said once in the
+  log, and lengths more than 2 s apart stay apart. chromaprint 1.6.2 is
+  built from source with its own KissFFT in all three ffmpeg builds
+  (`build/ffmpeg/`), statically; checked in a throwaway Alpine container
+  with the Dockerfile's steps, macOS and Windows not built yet.
+- **Tools page** (`components/tools/DuplicatesSection.vue`, its controls
+  on the left under the measuring, its groups on the right): a search
+  started and stopped by hand, followed with its phase; the last search's
+  groups twenty at a time, by kind and words; per group artist and title,
+  then each copy by format, bitrate and length, plus whatever else sets
+  the copies apart (sample rate, bit depth, album, library), what differs
+  marked; path and size below, and how many favourites, ratings and
+  playlists each has; the suggested one
   chosen until another is. Keeping one lists the page again; a group gone
   meanwhile drops out without a word, a refusal (changed, busy, running,
   move failed) says why. Functional only: the phone and the polish come

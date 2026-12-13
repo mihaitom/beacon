@@ -2322,7 +2322,7 @@ export default {
     duplicates: {
       title: 'Duplikate',
       intro:
-        'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler, Titel und dieselbe Länge. Andere Versionen - Live, Remix, Extended, Instrumental - bleiben getrennt; ein Remaster gilt als derselbe Song. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, gelöscht wird nichts, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
+        'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler und Titel mit demselben Audio, auch als Radio-Edit oder mit längerem Intro. Andere Versionen - Live, Remix, Extended, Instrumental - bleiben getrennt; ein Remaster gilt als derselbe Song. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, gelöscht wird nichts, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
       searching: 'Suche läuft',
       listing: 'Songs werden aufgelistet...',
       phaseRead: 'Dateien lesen: {done} von {total}',
@@ -2343,7 +2343,7 @@ export default {
       kinds: {
         exact: 'Dieselbe Datei',
         audio: 'Dieselbe Aufnahme',
-        tags: 'Gleicher Künstler, Titel und Länge',
+        tags: 'Gleicher Künstler und Titel',
       },
       filter: 'Nach Titel, Künstler, Album oder Pfad filtern',
       groups: '{n} Gruppe | {n} Gruppen',

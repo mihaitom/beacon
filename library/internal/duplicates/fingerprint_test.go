@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +103,53 @@ func TestTheFingerprintErrorIsTheBestAlignment(t *testing.T) {
 	if e := fingerprintError(a, shifted, 20); e != 0 {
 		t.Errorf("a shift past the end: %v", e)
 	}
+}
+
+// Lengths far apart allow shifts that leave a value or two overlapping,
+// which match by chance: a 30 s clip against a song of a minute and more,
+// two different songs mistagged with one recording id.
+func TestAFewValuesOverlappingAreNoMatch(t *testing.T) {
+	short := noise(4, 220)
+	long := slices.Concat(noise(5, 499), short[:1])
+	if e := fingerprintError(short, long, len(long)); e <= maxFingerprintError {
+		t.Errorf("matched on the last value: %v", e)
+	}
+}
+
+// A radio edit: the album version with a verse cut out and the outro
+// shortened, so no one alignment fits; and another song entirely.
+func TestAnEditIsFoundPieceByPiece(t *testing.T) {
+	album := noise(1, 2000)
+	edit := slices.Concat(album[:600], album[900:1700])
+	for i := range edit {
+		edit[i] ^= 1 << (i % 32) // a re-encode's few differing bits
+	}
+	if e := fingerprintError(album, edit, 400); e <= maxFingerprintError {
+		t.Fatalf("one alignment fits the edit (%v): not the case to test", e)
+	}
+	if s := editShare(album, edit); s < minEditShare {
+		t.Errorf("edit found to %v", s)
+	}
+	if s := editShare(edit, album); s < minEditShare {
+		t.Errorf("the other way round: %v", s)
+	}
+	if s := editShare(album, noise(2, 1800)); s >= minEditShare {
+		t.Errorf("another song found to %v", s)
+	}
+	// One that only shares the intro, a sample or a medley's opening.
+	if s := editShare(album, slices.Concat(album[:200], noise(3, 1600))); s >= minEditShare {
+		t.Errorf("a shared intro found to %v", s)
+	}
+}
+
+// noise is a fingerprint of n random values, the same for the same seed.
+func noise(seed uint64, n int) []uint32 {
+	r := rand.New(rand.NewPCG(seed, seed))
+	fp := make([]uint32, n)
+	for i := range fp {
+		fp[i] = r.Uint32()
+	}
+	return fp
 }
 
 // chromaprint gives no value for its first seconds: a short song is still

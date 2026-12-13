@@ -90,10 +90,11 @@ type progress func(phase string, done, total int)
 //     as the copy kept.
 //  3. tags: the same primary artist and title, of the same length.
 //
-// "The same length" is within 2 s, or within 5 % (15 s at most) when the
-// fingerprints match. Another version (remix, live, extended, ...) is
-// never a duplicate; a remaster is, and is suggested when nothing else
-// tells the copies apart.
+// "The same length" is within 2 s, or any length when the fingerprints
+// show the same recording, or an edit of it (a radio edit, a longer
+// intro). Another version (remix, live, extended, ...) is never a
+// duplicate; a remaster is, and is suggested when nothing else tells the
+// copies apart.
 func search(ctx context.Context, songs []store.DuplicateCandidate, fp Fingerprints, report progress) ([]Group, error) {
 	all := make([]*candidate, len(songs))
 	for i, s := range songs {
@@ -297,6 +298,12 @@ func splitByLength(ctx context.Context, songs []*candidate, allowMissing bool, f
 	return out
 }
 
+// sameLength: lengths further apart than durationTolerance cannot tell
+// the same song cut differently from another song under the same tags
+// (files mistagged with one recording id, ten different songs at a time,
+// are real), so the fingerprints decide those. A song of no known length
+// has nothing to compare: allowMissing decides, true where a recording id
+// already says which song it is.
 func sameLength(ctx context.Context, a, b *candidate, allowMissing bool, fp Fingerprints) bool {
 	if a.Duration <= 0 || b.Duration <= 0 {
 		return allowMissing
@@ -308,8 +315,7 @@ func sameLength(ctx context.Context, a, b *candidate, allowMissing bool, fp Fing
 	if diff <= durationTolerance {
 		return true
 	}
-	limit := min(max(a.Duration, b.Duration)*fingerprintLengthShare, maxFingerprintDiff)
-	return diff <= limit && fp != nil && fp.Match(ctx, a.DuplicateCandidate, b.DuplicateCandidate)
+	return fp != nil && fp.Match(ctx, a.DuplicateCandidate, b.DuplicateCandidate)
 }
 
 // Status is a search's progress, or the last one's outcome.

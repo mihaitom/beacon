@@ -2334,7 +2334,7 @@ export default {
     duplicates: {
       title: 'Doublons',
       intro:
-        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste, titre et durée. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, sans jamais les supprimer, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
+        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste et titre avec le même son, y compris une radio edit ou une intro plus longue. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, sans jamais les supprimer, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
       searching: 'Recherche en cours',
       listing: 'Liste des morceaux...',
       phaseRead: 'Lecture des fichiers : {done} sur {total}',
@@ -2355,7 +2355,7 @@ export default {
       kinds: {
         exact: 'Le même fichier',
         audio: 'Le même enregistrement',
-        tags: 'Même artiste, titre et durée',
+        tags: 'Même artiste et titre',
       },
       filter: 'Filtrer par titre, artiste, album ou chemin',
       groups: '{n} groupe | {n} groupes',
