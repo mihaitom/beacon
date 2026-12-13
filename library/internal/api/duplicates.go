@@ -204,6 +204,9 @@ type Resolution struct {
 	Artist      string   `json:"artist"`
 	Album       string   `json:"album"`
 	Duration    float64  `json:"duration"`
+	CoverArtID  string   `json:"coverArtId"`
+	ArtistID    string   `json:"artistId"`
+	Genre       string   `json:"genre"`
 	Moved       []string `json:"moved"`
 }
 
@@ -215,7 +218,8 @@ func (s *Server) duplicateResolutions(r *http.Request, _ *caller) (any, error) {
 	out := []Resolution{}
 	for _, x := range rs {
 		out = append(out, Resolution{ID: x.ID, KeptID: x.KeptID, KeptAlbumID: x.KeptAlbumID, Title: x.Title,
-			Artist: x.Artist, Album: x.Album, Duration: x.Duration, Moved: x.Moved})
+			Artist: x.Artist, Album: x.Album, Duration: x.Duration, CoverArtID: x.CoverArtID, ArtistID: x.ArtistID,
+			Genre: x.Genre, Moved: x.Moved})
 	}
 	return out, nil
 }

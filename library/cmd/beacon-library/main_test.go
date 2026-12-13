@@ -169,3 +169,36 @@ func TestTheSetupCodeIsFramedAndColoured(t *testing.T) {
 		t.Errorf("%q", out.String())
 	}
 }
+
+func TestTheScanAfterDecisionsWaitsForQuietAndForMeasuringToEnd(t *testing.T) {
+	var mu sync.Mutex
+	measuring, runs := false, 0
+	ready := func() bool { mu.Lock(); defer mu.Unlock(); return !measuring }
+	soon := debounce(20*time.Millisecond, ready, func() { mu.Lock(); runs++; mu.Unlock() })
+	count := func() int { mu.Lock(); defer mu.Unlock(); return runs }
+
+	for range 5 {
+		soon()
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if n := count(); n != 1 {
+		t.Fatalf("%d scans after five quick decisions", n)
+	}
+
+	mu.Lock()
+	measuring = true
+	mu.Unlock()
+	soon()
+	time.Sleep(80 * time.Millisecond)
+	if n := count(); n != 1 {
+		t.Fatalf("scanned while measuring")
+	}
+	mu.Lock()
+	measuring = false
+	mu.Unlock()
+	time.Sleep(60 * time.Millisecond)
+	if n := count(); n != 2 {
+		t.Fatalf("%d scans once measuring ended", n)
+	}
+}

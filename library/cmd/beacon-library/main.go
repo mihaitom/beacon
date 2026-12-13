@@ -209,8 +209,9 @@ func run() error {
 		log.Error("unfinished duplicate decisions not undone", "err", err)
 	}
 	// After resolving duplicates: once the admin has stopped for a minute,
-	// as a scan refuses the next decision while it runs.
-	scanSoon := debounce(time.Minute, func() {
+	// as a scan refuses the next decision while it runs; and like the
+	// watcher's, not while measuring, which would wait for it album by album.
+	scanSoon := debounce(time.Minute, func() bool { return !measuring.Status().Running }, func() {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
@@ -421,16 +422,26 @@ func (l *libraryWatcher) watchLibraries(ctx context.Context, st *store.Store) {
 }
 
 // debounce answers a function that runs f once d has passed since it was
-// last called.
-func debounce(d time.Duration, f func()) func() {
+// last called and ready says so; until then it looks again every d.
+func debounce(d time.Duration, ready func() bool, f func()) func() {
 	var mu sync.Mutex
 	var t *time.Timer
+	var fire func()
+	fire = func() {
+		if !ready() {
+			mu.Lock()
+			t = time.AfterFunc(d, fire)
+			mu.Unlock()
+			return
+		}
+		f()
+	}
 	return func() {
 		mu.Lock()
 		defer mu.Unlock()
 		if t != nil {
 			t.Stop()
 		}
-		t = time.AfterFunc(d, f)
+		t = time.AfterFunc(d, fire)
 	}
 }

@@ -274,14 +274,20 @@ async def list_duplicates(
 async def _carry_plays(session: SessionState) -> None:
     """Carries the plays of every decision the library still holds, and
     acknowledges each once done, so none is lost and none is left half-way.
+    One that fails waits for the next pass without holding up the rest.
     Plays are kept per account by the server's address: the own library is
     always the locked server, the same address for every session."""
-    media = _library(session)
     try:
+        media = _library(session)
         answer = await asyncio.to_thread(media.own_library_request, "GET", "duplicates/resolutions")
         if answer.status_code != 200:
             raise RuntimeError(f"the library answered {answer.status_code}")
-        for decision in answer.json():
+        decisions = answer.json()
+    except Exception as e:
+        logger.warning(f"[own-library] resolved duplicates not looked up: {e}")
+        return
+    for decision in decisions:
+        try:
             await asyncio.to_thread(
                 play_history.carry_songs,
                 session.account_server_type,
@@ -292,11 +298,14 @@ async def _carry_plays(session: SessionState) -> None:
             done = await asyncio.to_thread(
                 media.own_library_request, "DELETE", f"duplicates/resolutions/{decision['id']}"
             )
-            if done.status_code != 200:
+            # 404: another session acknowledged it first.
+            if done.status_code not in (200, 404):
                 raise RuntimeError(f"the library answered {done.status_code}")
-    except Exception as e:
-        # Tried again at the next decision or listing.
-        logger.warning(f"[own-library] plays of resolved duplicates not carried yet: {e}")
+        except Exception as e:
+            # Tried again at the next decision or listing.
+            logger.warning(
+                f"[own-library] plays of a resolved duplicate not carried yet: {decision.get('id')}: {e}"
+            )
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])

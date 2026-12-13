@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -474,6 +475,9 @@ func TestADecisionWaitsForConnectToCarryItsPlays(t *testing.T) {
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "album-keep")
 	other := e.add("B/Song.mp3", "b")
+	e.exec(`INSERT INTO artist (id, key, name, order_name, created_at, updated_at) VALUES ('ar1', 'k', 'A', 'a', 0, 0)`)
+	e.exec(`INSERT INTO song_artist (song_id, artist_id, position) VALUES (?, 'ar1', 0)`, keep)
+	e.exec(`UPDATE song SET genres = '["Rock","Pop"]' WHERE id = ?`, keep)
 	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +485,8 @@ func TestADecisionWaitsForConnectToCarryItsPlays(t *testing.T) {
 	if err != nil || len(rs) != 1 {
 		t.Fatalf("%v %v", rs, err)
 	}
-	if r := rs[0]; r.KeptID != keep || r.KeptAlbumID != "album-keep" || r.Title != "Song" || !slices.Equal(r.Moved, []string{other}) {
+	if r := rs[0]; r.KeptID != keep || r.KeptAlbumID != "album-keep" || r.Title != "Song" || !slices.Equal(r.Moved, []string{other}) ||
+		!strings.HasPrefix(r.CoverArtID, "al-album-keep") || r.ArtistID != "ar1" || r.Genre != "Rock" {
 		t.Errorf("resolution %+v", r)
 	}
 	if err := e.st.AcknowledgeDuplicateResolution(e.ctx, rs[0].ID); err != nil {
@@ -589,4 +594,30 @@ func blockMoveInto(t *testing.T, dir string) {
 	}
 	os.Chmod(dir, 0o555)
 	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+}
+
+// A song can be in two groups; once one is resolved, the other suggests
+// the best copy still there.
+func TestAGroupWhoseSuggestionWentElsewhereSuggestsTheNextBest(t *testing.T) {
+	e := newResolveEnv(t)
+	a := e.add("A/Song.flac", "a")
+	b := e.add("B/Song.mp3", "b")
+	c := e.add("C/Song.ogg", "c")
+	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
+		{ID: "one", Kind: KindTags, Suggested: a, SongIDs: []string{a, b}},
+		{ID: "two", Kind: KindAudio, Suggested: b, SongIDs: []string{b, c, a}},
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.job.Resolve(e.ctx, "one", a, direct); err != nil {
+		t.Fatal(err)
+	}
+	g, err := e.st.DuplicateGroupByID(e.ctx, "two")
+	if err != nil || g.Suggested != c {
+		t.Errorf("suggests %q (%v), want the next best present", g.Suggested, err)
+	}
+	list, _ := e.st.Duplicates(e.ctx, store.DuplicateFilter{Limit: 10})
+	if len(list.Groups) != 1 || list.Groups[0].Suggested != c {
+		t.Errorf("listed %+v", list.Groups)
+	}
 }

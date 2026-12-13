@@ -13,6 +13,11 @@ from .login_errors import SubsonicError, json_answer, login_failed
 logger = logging.getLogger("connect.subsonic")
 
 
+# What the Subsonic API reads as who is calling and how (u, p, t, s, apiKey)
+# and in what form (v, c, f).
+_SUBSONIC_PARAMS = frozenset({"u", "p", "t", "s", "apiKey", "v", "c", "f"})
+
+
 class SubsonicClient:
     def __init__(
         self,
@@ -223,12 +228,17 @@ class SubsonicClient:
     ):
         """One call to Beacon's own library's API (/library/v1/), signed in
         as this session's account, the Subsonic way; query is passed on
-        beside the credential, which it cannot replace. Returns the raw
-        response: the caller decides what the library's answers mean."""
+        without Subsonic's own parameters, so it can neither replace the
+        credential nor bring another kind (a password over the token).
+        Returns the raw response: the caller decides what the library's
+        answers mean."""
         return http_client.client().request(
             method,
             f"{self.internal_url}/library/v1/{path}",
-            params={**(query or {}), **self._auth_params()},
+            params={
+                **{k: v for k, v in (query or {}).items() if k not in _SUBSONIC_PARAMS},
+                **self._auth_params(),
+            },
             headers={"content-type": "application/json"} if body else None,
             content=body or None,
             timeout=15,

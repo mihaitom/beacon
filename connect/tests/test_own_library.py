@@ -471,6 +471,9 @@ DECISION = {
     "artist": "Artist",
     "album": "Album",
     "duration": 201.0,
+    "coverArtId": "al-al-new_3",
+    "artistId": "ar-new",
+    "genre": "Rock",
     "moved": ["moved"],
 }
 
@@ -506,7 +509,8 @@ def plays(own_library, tmp_path, monkeypatch):
             return [
                 tuple(row)
                 for row in conn.execute(
-                    "SELECT username, song_id, album_id, cover_art_id, title FROM listens"
+                    "SELECT username, song_id, album_id, cover_art_id, title, artist_id, genre"
+                    " FROM listens"
                     " JOIN accounts ON accounts.id = account_id"
                     " ORDER BY server_url, username, song_id"
                 ).fetchall()
@@ -532,10 +536,10 @@ def test_resolving_duplicates_carries_the_plays_on_this_server(client, library_a
         ("DELETE", "duplicates/resolutions/r1"),
     ]
     assert plays() == [
-        ("anna", "kept", "al-new", "al-new", "Song (Remaster)"),
-        ("thomas", "kept", "al-new", "al-new", "Song (Remaster)"),
-        ("thomas", "untouched", "", "", "Other"),
-        ("thomas", "moved", "al-old", "al-old", "Song"),
+        ("anna", "kept", "al-new", "al-al-new_3", "Song (Remaster)", "ar-new", "Rock"),
+        ("thomas", "kept", "al-new", "al-al-new_3", "Song (Remaster)", "ar-new", "Rock"),
+        ("thomas", "untouched", "", "", "Other", "", ""),
+        ("thomas", "moved", "al-old", "al-old", "Song", "", ""),
     ]
 
 
@@ -551,7 +555,15 @@ def test_a_refused_decision_still_catches_up(client, library_api, plays):
 
     assert (r.status_code, r.json()["detail"]) == (409, "changed")
     assert calls[-1]["method"] == "DELETE"
-    assert ("thomas", "kept", "al-new", "al-new", "Song (Remaster)") in plays()
+    assert (
+        "thomas",
+        "kept",
+        "al-new",
+        "al-al-new_3",
+        "Song (Remaster)",
+        "ar-new",
+        "Rock",
+    ) in plays()
 
 
 def test_plays_not_carried_are_not_acknowledged(client, library_api, plays, monkeypatch):
@@ -591,12 +603,54 @@ def test_the_list_catches_up_first_and_keeps_its_query(client, library_api, play
         "offset": "20",
     }
     assert calls[-1]["params"]["u"] == "thomas"
-    assert ("anna", "kept", "al-new", "al-new", "Song (Remaster)") in plays()
+    assert ("anna", "kept", "al-new", "al-al-new_3", "Song (Remaster)", "ar-new", "Rock") in plays()
 
 
-def test_a_query_cannot_replace_the_credential(client, own_library, library_api):
+def test_a_query_cannot_replace_or_add_to_the_credential(client, own_library, library_api):
     calls, _ = library_api
 
-    client.get("/own-library/measure", params={"u": "admin", "t": "x"})
+    client.get(
+        "/own-library/measure",
+        params={"u": "admin", "t": "x", "p": "enc:00", "apiKey": "k", "kind": "tags"},
+    )
 
-    assert calls[0]["params"]["u"] == "thomas" and calls[0]["params"]["t"] == "abc"
+    params = calls[0]["params"]
+    assert params["u"] == "thomas" and params["t"] == "abc"
+    assert "p" not in params and "apiKey" not in params
+    assert params["kind"] == "tags"
+
+
+def test_one_decision_that_fails_does_not_hold_up_the_rest(
+    client, library_api, plays, monkeypatch, caplog
+):
+    from core import play_history
+
+    real = play_history.carry_songs
+
+    def first_fails(server_type, server_url, moved, kept):
+        if kept["id"] == "r0":
+            raise OSError("disk full")
+        return real(server_type, server_url, moved, kept)
+
+    monkeypatch.setattr(play_history, "carry_songs", first_fails)
+    calls, answers = library_api
+    answers += [
+        httpx.Response(200, json=[{**DECISION, "id": "r0"}, DECISION]),
+        # Another session acknowledged it first: done all the same.
+        httpx.Response(404, json={"error": "not_found"}),
+        httpx.Response(200, json={"total": 0, "groups": []}),
+    ]
+
+    r = client.get("/own-library/duplicates")
+
+    assert r.status_code == 200
+    assert [(c["method"], c["url"].split("/library/v1/")[1]) for c in calls] == [
+        ("GET", "duplicates/resolutions"),
+        ("DELETE", "duplicates/resolutions/r1"),
+        ("GET", "duplicates"),
+    ]
+    assert ("anna", "kept", "al-new", "al-al-new_3", "Song (Remaster)", "ar-new", "Rock") in plays()
+    warned = [r.getMessage() for r in caplog.records if "not carried" in r.getMessage()]
+    assert len(warned) == 1 and "r0" in warned[0]
+    warned = [r.getMessage() for r in caplog.records if "not carried" in r.getMessage()]
+    assert len(warned) == 1 and "r0" in warned[0]

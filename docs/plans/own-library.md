@@ -1039,20 +1039,28 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Refused while a search, another decision, a scan or a measuring runs,
   and when a copy changed since the scan; a search is refused while a
   decision is made. A scan follows once no decision came for a minute,
-  which regroups the albums: one right away would refuse the next.
+  and not while measuring, which regroups the albums: one right away
+  would refuse the next. A group whose suggested copy went with another
+  group suggests the best copy still there.
 - **Safe to cut short** (migration `0008_duplicate_journal.sql`): each
   move is written down with its exact target before any is made, and the
   transaction that carries the history removes that record. A move that
   fails puts back those done; a crash between the moves and the commit
   leaves the record, and the next start puts the files back, since the
   history never moved. A file that cannot go back keeps its record and
-  is tried again at the next start.
+  is tried again at the next start; one whose old place holds a new file
+  stays in the duplicates folder. "Cut short" means the process stopping:
+  neither the record nor the renames are flushed to disk on their own,
+  so a power cut can still reorder them (the files stay in the duplicates
+  folder either way, nothing is lost).
 - **connect** carries its own plays of the moved copies to the kept one,
-  with its title, artist, album and length, since the charts count by
-  name (`play_history.carry_songs`). The library keeps every decision
+  with all it shows of it: title, artist, album, length, cover, artist
+  link and genre, since the charts count by name
+  (`play_history.carry_songs`, migration `0009`). The library keeps every decision
   until connect acknowledges it, and connect catches up after every
   decision and every listing, so a lost answer costs a later pass, never
-  the plays. Plays are found by the account's server address, which for
+  the plays; a decision that fails does not hold up the others. Plays
+  are found by the account's server address, which for
   the own library is the locked one of every session. Lyrics offsets
   stay with their copy: they correct one file's timing, and another
   file's silence differs.
@@ -1060,8 +1068,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   /duplicates/search`, `POST /duplicates/search/stop`, `POST
   /duplicates/{id}/resolve` with the copy to keep, `GET
   /duplicates/resolutions` and `DELETE /duplicates/resolutions/{id}` for
-  connect. connect's pass-through now hands a call's query on, beside the
-  credential, which a query cannot replace.
+  connect. connect's pass-through hands a call's query on without
+  Subsonic's own parameters, so a query can neither replace the
+  credential nor bring a password beside the token.
 - **Still to come:** fingerprints for lengths 2 to 15 s apart (chromaprint
   in the bundled ffmpeg), the tools page, and "not duplicates" for a group
   the admin wants kept apart.

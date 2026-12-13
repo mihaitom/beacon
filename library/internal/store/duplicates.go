@@ -196,6 +196,7 @@ func (s *Store) Duplicates(ctx context.Context, f DuplicateFilter) (DuplicateLis
 			return out, err
 		}
 		out.Groups[i].Songs = songs
+		out.Groups[i].suggestPresent()
 	}
 	return out, nil
 }
@@ -212,7 +213,22 @@ func (s *Store) DuplicateGroupByID(ctx context.Context, id string) (DuplicateGro
 		return g, err
 	}
 	g.Songs, err = s.duplicateSongs(ctx, s.db, id)
+	g.suggestPresent()
 	return g, err
+}
+
+// suggestPresent falls back to the best copy still there when the one
+// suggested went with another group (a song can be in more than one): the
+// copies are kept best first.
+func (g *DuplicateGroupSongs) suggestPresent() {
+	for _, s := range g.Songs {
+		if s.ID == g.Suggested {
+			return
+		}
+	}
+	if len(g.Songs) > 0 {
+		g.Suggested = g.Songs[0].ID
+	}
 }
 
 type querier interface {
@@ -307,6 +323,9 @@ type DuplicateResolution struct {
 	Artist      string
 	Album       string
 	Duration    float64
+	CoverArtID  string
+	ArtistID    string
+	Genre       string
 	Moved       []string
 }
 
@@ -318,6 +337,22 @@ type DuplicateResolution struct {
 // others are marked missing, the group, and the moves' journal rows, are
 // removed, and the decision is kept for connect to carry its plays.
 func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep DuplicateSong, others []string) error {
+	// The kept copy as the API shows it, for connect's plays; read before
+	// the transaction, which holds the writer.
+	kept, err := s.songs(ctx, `s.id = ?`, keep.ID)
+	if err != nil {
+		return err
+	}
+	var cover, artistID, genre string
+	if len(kept) == 1 {
+		cover = kept[0].CoverArt
+		if len(kept[0].Artists) > 0 {
+			artistID = kept[0].Artists[0].ID
+		}
+		if len(kept[0].Genres) > 0 {
+			genre = kept[0].Genres[0]
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -374,9 +409,10 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,
-		artist, album, duration, moved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		artist, album, duration, cover_art_id, artist_id, genre, moved, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		NewID(), keep.ID, keep.AlbumID, keep.Title, keep.Artist, keep.Album, keep.Duration,
-		mustJSON(others), time.Now().Unix()); err != nil {
+		cover, artistID, genre, mustJSON(others), time.Now().Unix()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -401,8 +437,8 @@ func carryPlaylistEntries(ctx context.Context, tx *sql.Tx, other, keep string) e
 
 // DuplicateResolutions are the decisions connect has not acknowledged.
 func (s *Store) DuplicateResolutions(ctx context.Context) ([]DuplicateResolution, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kept_id, kept_album_id, title, artist, album, duration, moved
-		FROM duplicate_resolution ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kept_id, kept_album_id, title, artist, album, duration,
+		cover_art_id, artist_id, genre, moved FROM duplicate_resolution ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +447,8 @@ func (s *Store) DuplicateResolutions(ctx context.Context) ([]DuplicateResolution
 	for rows.Next() {
 		var r DuplicateResolution
 		var moved string
-		if err := rows.Scan(&r.ID, &r.KeptID, &r.KeptAlbumID, &r.Title, &r.Artist, &r.Album, &r.Duration, &moved); err != nil {
+		if err := rows.Scan(&r.ID, &r.KeptID, &r.KeptAlbumID, &r.Title, &r.Artist, &r.Album, &r.Duration,
+			&r.CoverArtID, &r.ArtistID, &r.Genre, &moved); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(moved), &r.Moved); err != nil {

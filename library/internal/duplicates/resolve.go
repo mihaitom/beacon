@@ -207,6 +207,12 @@ func (j *Job) Recover(ctx context.Context) error {
 	var errs []error
 	for _, m := range moves {
 		if _, err := os.Lstat(m.From); err == nil {
+			// Never moved, unless something new took its place since: then
+			// the moved file stays where it is, overwriting nothing.
+			if _, err := os.Lstat(m.To); err == nil {
+				j.log.Warn("a duplicate to put back has a new file in its place; left in the duplicates folder",
+					"path", m.From, "moved to", m.To)
+			}
 			done = append(done, m.SongID)
 			continue
 		}
