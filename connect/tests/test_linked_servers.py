@@ -778,11 +778,11 @@ def test_a_locked_installation_links_only_what_the_operator_names(
 def test_beacons_own_library_links_any_server_unless_the_operator_names_some(
     browser, other_server, monkeypatch
 ):
-    """start.sh locks the login to the library, not what is linked to it."""
-    monkeypatch.setenv("SERVER_LOCK", "true")
+    """The library locks nothing: linking is as free as without it."""
     monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
     assert browser.get("/linked-servers").json()["allowed"] is True
     assert _link(browser, other_server.url).status_code == 200
+    monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("LINKED_SERVER_URLS", "https://x.example")
     assert _link(browser, other_server.url).json()["reason"] == "not_allowed"
 

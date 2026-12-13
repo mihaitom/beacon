@@ -52,14 +52,17 @@ def test_only_a_mount_at_or_below_music_counts(tmp_path, mount_point, mounted):
     ("env", "reason"),
     [
         ({}, ""),
-        ({"SERVER_URL": "https://navidrome.example"}, "SERVER_URL"),
-        ({"NAVIDROME_INTERNAL_URL": "http://navidrome:4533"}, "NAVIDROME_INTERNAL_URL"),
-        ({"JELLYFIN_INTERNAL_URL": "http://jellyfin:8096"}, "JELLYFIN_INTERNAL_URL"),
-        ({"SERVER_LOCK": "False"}, "SERVER_LOCK=False"),
-        ({"SERVER_LOCK": "true"}, ""),
+        # Another server named runs beside the library, on the login page.
+        ({"SERVER_URL": "https://navidrome.example"}, ""),
+        ({"NAVIDROME_INTERNAL_URL": "http://navidrome:4533"}, ""),
+        ({"JELLYFIN_INTERNAL_URL": "http://jellyfin:8096"}, ""),
+        ({"SERVER_LOCK": "False"}, ""),
+        # Locked to another server: that one only.
+        ({"SERVER_LOCK": "true"}, "SERVER_LOCK=true"),
+        ({"SERVER_LOCK": "On"}, "SERVER_LOCK=On"),
     ],
 )
-def test_a_server_named_in_the_compose_file_keeps_the_library_off(env, reason):
+def test_only_a_login_locked_to_another_server_keeps_the_library_off(env, reason):
     assert _run("library_held_back_by", env).stdout.strip() == reason
 
 

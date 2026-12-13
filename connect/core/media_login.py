@@ -38,10 +38,27 @@ _INTERNAL_URL_ENV = {
 }
 
 
-def configured_internal_url(server_type: str) -> str:
+def own_library_url() -> str:
+    """Beacon's own library, which start.sh runs beside connect when music is
+    mounted; "" where it does not run. Signed in to at this address by
+    everyone, so it is every account's server address too."""
+    if not os.getenv("BEACON_OWN_LIBRARY"):
+        return ""
+    return os.getenv("BEACON_LIBRARY_URL", "").rstrip("/")
+
+
+def is_own_library_url(url: str) -> bool:
+    own = own_library_url()
+    return bool(own) and url.rstrip("/") == own
+
+
+def configured_internal_url(server_type: str, url: str = "") -> str:
     """The operator's internal address for the server people sign in to. Not
     for any other server of the same type: it would be talked to at this
-    address, and handed its login there."""
+    address, and handed its login there. Never for the own library, which
+    is reached where it is."""
+    if url and is_own_library_url(url):
+        return ""
     variable = _INTERNAL_URL_ENV.get(server_type.lower())
     return os.getenv(variable, "") if variable else ""
 
@@ -75,6 +92,8 @@ def takes_own_internal_url(server_type: str) -> bool:
 def internal_url_for(server_type: str, url: str, username: str) -> str:
     """Where connect reaches the server this account signs in to: the
     operator's address, or else the one the account chose."""
+    if is_own_library_url(url):
+        return ""
     if takes_own_internal_url(server_type):
         return login_addresses.chosen(server_type.lower(), url, username)
     return configured_internal_url(server_type)
@@ -95,8 +114,9 @@ def access_for(
 ) -> tuple[dict | None, str]:
     """What gets this login past a login page in front of the server, and the
     key a device opens it with: just entered (which has no key yet), or
-    stored for the account (core/login_access.py)."""
-    if not takes_own_internal_url(server_type):
+    stored for the account (core/login_access.py). Never for the own
+    library, which nothing stands in front of."""
+    if not takes_own_internal_url(server_type) or is_own_library_url(url):
         return None, ""
     if entered is None:
         # A stored one is found by host alone, whatever the scheme. Left out

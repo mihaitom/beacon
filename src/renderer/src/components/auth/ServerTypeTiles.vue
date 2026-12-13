@@ -1,5 +1,10 @@
 <template>
-  <div class="server-type-grid" role="group" :aria-label="$t('settings.linkType')">
+  <div
+    class="server-type-grid"
+    :class="{ 'server-type-grid--four': withOwnLibrary }"
+    role="group"
+    :aria-label="$t('settings.linkType')"
+  >
     <button
       v-for="option in options"
       :key="option.type"
@@ -20,18 +25,29 @@
 <script lang="ts">
 import type { Component, PropType } from 'vue'
 import type { ServerType } from '@/services/capabilities'
+import BeaconLibraryIcon from './BeaconLibraryIcon.vue'
 import { serverIcon } from './serverIcon'
+
+/** A kind of server to sign in to: the three Beacon talks to, and Beacon's
+ * own library where it runs beside this Beacon. */
+export type LoginServerType = ServerType | 'beacon'
 
 /** Which kind of media server to sign in to, by its logo. */
 export default {
   name: 'ServerTypeTiles',
   props: {
-    modelValue: { type: String as PropType<ServerType>, required: true },
+    modelValue: { type: String as PropType<LoginServerType>, required: true },
+    /** Offers Beacon's own library first. */
+    withOwnLibrary: { type: Boolean, default: false },
   },
-  emits: { 'update:modelValue': (type: ServerType) => !!type },
+  emits: { 'update:modelValue': (type: LoginServerType) => !!type },
   computed: {
-    options(): { type: ServerType; name: string; icon: Component }[] {
+    options(): { type: LoginServerType; name: string; icon: Component }[] {
+      const own = this.withOwnLibrary
+        ? [{ type: 'beacon' as const, name: 'Beacon', icon: BeaconLibraryIcon }]
+        : []
       return [
+        ...own,
         {
           type: 'subsonic',
           name: this.$t('auth.serverTypeSubsonic'),
@@ -54,6 +70,10 @@ export default {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+}
+
+.server-type-grid--four {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .server-type-tile {

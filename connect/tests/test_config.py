@@ -210,6 +210,33 @@ def test_config_subsonic_uses_navidrome_internal_url(
     assert default_session.media.internal_url == "http://nav-internal:4533"
 
 
+def test_config_own_library_is_reached_where_it_runs(
+    client, default_session, monkeypatch, server_lock_env
+):
+    """Beside a Navidrome with its internal address, or one where each
+    account picks its own: the own library is reached at its own address,
+    and one entered for it is not taken."""
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
+    for navidrome_internal in ("http://nav-internal:4533", ""):
+        monkeypatch.setenv("NAVIDROME_INTERNAL_URL", navidrome_internal)
+        _reload_devices()
+
+        r = client.post(
+            "/config",
+            json={
+                "url": "http://127.0.0.1:7072",
+                "credential": "x",
+                "server_type": "subsonic",
+                "internal_url": "http://elsewhere:1",
+            },
+        )
+
+        assert r.status_code == 200
+        assert default_session.media.internal_url == "http://127.0.0.1:7072"
+        assert default_session.account_server_url == "http://127.0.0.1:7072"
+
+
 def test_config_jellyfin_ignores_navidrome_internal_url(
     client, default_session, monkeypatch, server_lock_env
 ):

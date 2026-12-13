@@ -164,6 +164,7 @@
 </template>
 
 <script lang="ts">
+import type { LoginServerType } from '@/components/auth/ServerTypeTiles.vue'
 import type { Component } from 'vue'
 import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
 import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
@@ -309,7 +310,9 @@ export default {
       this.error = ''
       this.visible = true
     },
-    setType(type: ServerType): void {
+    setType(type: LoginServerType): void {
+      // Offered on the login page only.
+      if (type === 'beacon') return
       this.stopWaiting()
       this.serverType = type
       this.quickConnect = false

@@ -21,7 +21,6 @@ request itself. What the API answers is in library/internal/api.
 
 import asyncio
 import logging
-import os
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -78,6 +77,8 @@ class SignInRequest(BaseModel):
 
 
 def _sign_in_address(req: SignInRequest) -> str:
+    if media_login.is_own_library_url(req.url):
+        return media_login.own_library_url()
     if media_login.server_locked():
         locked = media_login.locked_urls()
         if locked and req.url.rstrip("/") not in locked:
@@ -163,22 +164,17 @@ async def sign_in(req: SignInRequest, request: Request):
 
 
 # The setup is asked before anyone is signed in, so it goes only to the
-# server this instance is locked to: the library start.sh started next to
-# connect, never an address a browser names.
+# library start.sh started next to connect, never an address a browser names.
 _SETUP_PATHS = {"": "setup", "folders": "setup/folders", "reset": "setup/reset"}
 _WRONG_CODES = (10, 300.0)
 
 
 def _setup_address() -> str:
-    """The locked server, if it is Beacon's own library. The setup carries a
+    """Beacon's own library beside connect, if it runs. The setup carries a
     new password, which goes nowhere else. BEACON_OWN_LIBRARY (start.sh)
-    comes first: without it nothing is asked, so a locked server that is
-    slow or down cannot hold up the login page."""
-    if not os.getenv("BEACON_OWN_LIBRARY") or not media_login.server_locked():
-        return ""
-    address = (
-        media_login.configured_internal_url("subsonic") or os.getenv("SERVER_URL", "")
-    ).rstrip("/")
+    comes first: without it nothing is asked, so no other server can hold
+    up the login page."""
+    address = media_login.own_library_url()
     return address if address and _is_own_library(address) else ""
 
 
@@ -276,7 +272,8 @@ async def _carry_plays(session: SessionState) -> None:
     acknowledges each once done, so none is lost and none is left half-way.
     One that fails waits for the next pass without holding up the rest.
     Plays are kept per account by the server's address: the own library is
-    always the locked server, the same address for every session."""
+    signed in to at one address only (media_login.own_library_url()), the
+    same for every session."""
     try:
         media = _library(session)
         answer = await asyncio.to_thread(media.own_library_request, "GET", "duplicates/resolutions")

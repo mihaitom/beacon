@@ -188,11 +188,7 @@ def _allowed_addresses() -> set[str]:
 
 
 def _only_named_servers() -> bool:
-    """SERVER_LOCK promises one server only, unless the operator names more.
-    Beacon's own library locks the login to itself (start.sh), not the
-    servers linked to it: those are free unless the operator names them."""
-    if os.getenv("BEACON_OWN_LIBRARY"):
-        return bool(_allowed_addresses())
+    """SERVER_LOCK promises one server only, unless the operator names more."""
     return media_login.server_locked()
 
 

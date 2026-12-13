@@ -11,21 +11,13 @@ music_mounted() {
 }
 
 # Why the library stays off although music is mounted: the compose file
-# names a server to sign in to, or says the login is free. Printed, empty
-# when nothing does.
+# locks the login to another server, which promises that one only. Printed,
+# empty when nothing does.
 library_held_back_by() {
-    for name in SERVER_URL NAVIDROME_INTERNAL_URL JELLYFIN_INTERNAL_URL; do
-        eval "value=\${$name}"
-        if [ -n "$value" ]; then
-            echo "$name"
-            return
-        fi
-    done
     case "$(printf '%s' "$SERVER_LOCK" | tr '[:upper:]' '[:lower:]')" in
-        0 | false | no | off) echo "SERVER_LOCK=$SERVER_LOCK" ;;
+        1 | true | yes | on) echo "SERVER_LOCK=$SERVER_LOCK" ;;
     esac
 }
-
 # nginx's set_real_ip_from lines for TRUSTED_PROXIES, connect's list
 # (connect/core/trusted_proxies.py), loopback by default. Only addresses and
 # networks get into the config; a host name or anything else is left out.

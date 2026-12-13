@@ -42,7 +42,7 @@ interface LoginVm {
   accessFields: AccessFields
   certificateFiles: File[]
   recentServerUrls: string[]
-  selectedServerType: 'subsonic' | 'jellyfin' | 'plex'
+  selectedServerType: 'subsonic' | 'jellyfin' | 'plex' | 'beacon'
   checkingLock: boolean
   serverLock: { url: string; server_type: string } | null
   authMode: 'password' | 'quickconnect'
@@ -696,16 +696,63 @@ describe('ServerLoginView teardown', () => {
   })
 })
 
-describe("ServerLoginView and the own library's setup", () => {
-  const LOCKED = {
-    server_lock: { url: 'https://music.example', server_type: 'subsonic', own_library: true },
+describe('ServerLoginView and the own library', () => {
+  const OWN = 'http://127.0.0.1:7072'
+  const BESIDE: Partial<Health> = {
+    own_library_url: OWN,
+    own_internal_url: ['subsonic', 'jellyfin'],
   }
   const OTHER_LOCK = { server_lock: { url: 'https://music.example', server_type: 'subsonic' } }
   const SIGN_IN = { username: 'Owner', password: 'gen', admin: true }
 
+  function tiles(wrapper: Awaited<ReturnType<typeof mountLogin>>['wrapper']) {
+    return wrapper.findAll('.server-type-tile')
+  }
+
+  it('is a fourth server, first, signed in to at its own address', async () => {
+    const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })
+    auth.login = vi.fn(async (params: { serverUrl: string }) => {
+      auth.serverUrl = params.serverUrl
+    }) as typeof auth.login
+    expect(tiles(wrapper)).toHaveLength(4)
+    expect(vm.selectedServerType).toBe('beacon')
+    // Nothing to type: no address, nothing advanced.
+    expect(wrapper.find('.login-server-url').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(OWN)
+
+    Object.assign(vm, { username: 'thomas', password: 'pw' })
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: OWN, serverType: 'subsonic', internalUrl: undefined }),
+    )
+    // Nobody types it, so it is no suggestion either.
+    expect(vm.recentServerUrls).toEqual([])
+  })
+
+  it('leaves the other servers open beside it', async () => {
+    const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })
+    await tiles(wrapper)[1]!.trigger('click')
+    expect(vm.selectedServerType).toBe('subsonic')
+    expect(wrapper.find('.login-server-url').exists()).toBe(true)
+
+    Object.assign(vm, { serverUrl: 'https://nav.example', username: 'thomas', password: 'pw' })
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: 'https://nav.example', serverType: 'subsonic' }),
+    )
+  })
+
+  it('starts on the server signed in to last when that was another', async () => {
+    useAuthStore().serverUrl = 'https://nav.example'
+    const { vm } = await mountLogin({ health: BESIDE })
+    expect(vm.selectedServerType).toBe('subsonic')
+    expect(vm.serverUrl).toBe('https://nav.example')
+  })
+
   it('shows the setup instead of the login before the first account', async () => {
+    useAuthStore().serverUrl = 'https://nav.example'
     vi.mocked(getOwnLibrarySetup).mockResolvedValue('first')
-    const { wrapper, auth, navigate } = await mountLogin({ health: LOCKED })
+    const { wrapper, auth, navigate } = await mountLogin({ health: BESIDE })
 
     expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(true)
     expect(wrapper.find('input[name="password"]').exists()).toBe(false)
@@ -713,14 +760,22 @@ describe("ServerLoginView and the own library's setup", () => {
     wrapper.findComponent(OwnLibrarySetup).vm.$emit('done', SIGN_IN)
     await flushPromises()
     expect(auth.login).toHaveBeenCalledWith(
-      expect.objectContaining({ serverUrl: 'https://music.example', signedIn: SIGN_IN }),
+      expect.objectContaining({ serverUrl: OWN, signedIn: SIGN_IN }),
     )
     expect(navigate).toHaveBeenCalled()
   })
 
-  it('offers the reset beside the login only while a reset code waits', async () => {
+  it('leaves the setup for another server', async () => {
+    vi.mocked(getOwnLibrarySetup).mockResolvedValue('first')
+    const { wrapper } = await mountLogin({ health: BESIDE })
+    await tiles(wrapper)[2]!.trigger('click')
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
+    expect(wrapper.find('input[name="password"]').exists()).toBe(true)
+  })
+
+  it('offers the reset beside its login only while a reset code waits', async () => {
     vi.mocked(getOwnLibrarySetup).mockResolvedValue('reset')
-    const { wrapper } = await mountLogin({ health: LOCKED })
+    const { wrapper } = await mountLogin({ health: BESIDE })
     expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
 
     await wrapper.find('.login-reset').trigger('click')
@@ -729,23 +784,21 @@ describe("ServerLoginView and the own library's setup", () => {
     wrapper.findComponent(OwnLibrarySetup).vm.$emit('cancel')
     await flushPromises()
     expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
+
+    await tiles(wrapper)[1]!.trigger('click')
+    expect(wrapper.find('.login-reset').exists()).toBe(false)
   })
 
-  it("names no address for Beacon's own library", async () => {
-    const own = await mountLogin({ health: LOCKED })
-    expect(own.wrapper.text()).not.toContain('https://music.example')
-    const other = await mountLogin({ health: OTHER_LOCK })
-    expect(other.wrapper.text()).toContain('https://music.example')
-  })
-
-  it('asks another locked server for no setup, which would hold the form up', async () => {
-    await mountLogin({ health: OTHER_LOCK })
+  it('asks a locked server for no setup, which would hold the form up', async () => {
+    const { wrapper } = await mountLogin({ health: OTHER_LOCK })
     expect(getOwnLibrarySetup).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('https://music.example')
   })
 
-  it('asks nothing of an instance that is not locked', async () => {
+  it('is not offered where it does not run', async () => {
     const { wrapper } = await mountLogin()
     expect(getOwnLibrarySetup).not.toHaveBeenCalled()
+    expect(tiles(wrapper)).toHaveLength(3)
     expect(wrapper.find('.login-reset').exists()).toBe(false)
   })
 })

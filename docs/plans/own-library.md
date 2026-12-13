@@ -91,22 +91,23 @@ written anew, since what exists is Python (see "Measuring").
 
 ### Switched on by its mount
 
-An instance is either a library or a client of another server, never both
-at once: replacing a Navidrome is the point, and a library next to one is
-what the several-servers feature is for, not this. Nothing in the
-environment says which:
+The library is a fourth kind of server on the login page, beside
+Navidrome, Jellyfin and Plex, which stay open (decided 2026-12-13; it
+used to lock the login to itself). Nothing in the environment switches it
+on:
 
 - **Music lives under `/music`.** One folder mounted there, or several at
   `/music/<name>`. The image has no `/music` of its own.
 - **`start.sh` looks at the container's mounts** (`/proc/self/mountinfo`):
-  a mount at `/music` or below it starts the library, points connect at it
-  and fixes Beacon's login to it, as `SERVER_LOCK` does. A folder that
+  a mount at `/music` or below it starts the library and tells connect
+  where it is (`BEACON_OWN_LIBRARY`, `BEACON_LIBRARY_URL`). A folder that
   merely exists does not count, so an image built on Beacon's with a
   `/music` in it does not switch on by accident.
-- **A server named in the compose file wins** (`SERVER_URL`,
-  `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL`, or `SERVER_LOCK`
-  false): the library does not start, and the log says why. An instance
-  that mounts `/music` for some other reason keeps working as it did.
+- **Only a login locked to another server holds it back** (`SERVER_LOCK`
+  true): that promises one server only, and the log says why the library
+  does not start. A server merely named in the compose file
+  (`SERVER_URL`, `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL`) runs
+  beside it; its internal address is never used for the library.
 - **Libraries are made in Beacon's settings**, by the admin: a name and a
   folder, picked from the folders under `/music`, never above it. Two
   libraries may not overlap (one inside the other), since a song would then
@@ -211,9 +212,11 @@ password itself, so a server that supports it cannot store only a hash.
 The cost: the account password does not work in another app, unlike in
 Navidrome. The login error and the help page have to say so.
 
-While the library runs, Beacon's login is fixed to it, as with
-`SERVER_LOCK`: only user name and password. Both can be changed in Beacon's
-settings, the user name too.
+On the login page the library is the "Beacon" tile, first where it runs
+and chosen unless the last sign-in on that device was elsewhere: only user
+name and password, no address (it is 127.0.0.1) and nothing under
+Advanced. Its setup and a reset come up in that tile only. Both can be
+changed in Beacon's settings, the user name too.
 
 ### The public API's address
 
@@ -936,10 +939,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   the folder, and that is the default from two of them on; a collection
   mounted at `/music` itself is one library, with no folder asked, as its
   folders are artists. Anything else offers the folders as before.
-- **Other servers beside it:** start.sh locks the login to the library,
-  not the servers linked to it (`docs/plans/multi-server.md`): with
-  `BEACON_OWN_LIBRARY` any Navidrome, Jellyfin or Plex may be linked,
-  unless `LINKED_SERVER_URLS` names the ones allowed.
+- **Other servers beside it:** signed in to directly from the login page,
+  or linked (`docs/plans/multi-server.md`), as on any Beacon without a
+  lock.
 - **The last administrator stays one:** the library refuses it, and the
   settings do not offer it.
 - **No settings in the environment** (point 6): `LIBRARY_MUSIC_FOLDER`,
@@ -956,16 +958,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   deleted and made again from `/music` in the settings. With the library,
   `start.sh` sets `BEACON_OWN_LIBRARY`, and the login page and the
   settings name it instead of showing 127.0.0.1. connect asks for the
-  setup only then, so a locked server that is slow or down never holds up
-  the login page. A library whose folder the last scan could not read
+  setup only then, so no other server that is slow or down holds up the
+  login page. A library whose folder the last scan could not read
   says "folder not found" in the settings instead of "being read".
 - **Switched on by the mount** (`start.sh`): a mount at `/music` or below
-  it in `/proc/self/mountinfo` starts the library, unless the compose file names another
-  server (`SERVER_URL`, `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL`)
-  or sets `SERVER_LOCK` false, which the log then says. The decisions sit
-  in `start-library.sh`, tested by `connect/tests/test_start_library.py`. With the library on, `start.sh` sets
-  `NAVIDROME_INTERNAL_URL` to it and `SERVER_LOCK` and `SERVER_TYPE`
-  outright, whatever the compose file says, and includes
+  it in `/proc/self/mountinfo` starts the library, unless the compose file locks the
+  login to another server (`SERVER_LOCK` true), which the log then says.
+  The decisions sit in `start-library.sh`, tested by
+  `connect/tests/test_start_library.py`. With the library on, `start.sh`
+  sets `BEACON_OWN_LIBRARY` and `BEACON_LIBRARY_URL` (until 2026-12-13
+  it pointed `NAVIDROME_INTERNAL_URL` at it and set `SERVER_LOCK`), and
+  includes
   `ng.library.conf.template`: `/rest/` to the library, without connect's
   token, with the client's address as `X-Real-IP`, taken from
   `X-Forwarded-For` only behind the proxies in `TRUSTED_PROXIES`. Without
@@ -1244,3 +1247,8 @@ quality, judged once on a real library in phase 1, not an API question.
   (its `chromaprint` muxer), not from `fpcalc` or a port of our own: one
   decode, and exactly the fingerprints AcoustID takes, which the
   MusicBrainz tagging needs later.
+- **The library is a fourth server on the login page**, not a lock: with
+  music mounted, Navidrome, Jellyfin and Plex can still be signed in to
+  directly. Only `SERVER_LOCK` true holds the library back now. Accounts
+  keep their server address (`http://127.0.0.1:<LIBRARY_PORT>`), so their
+  history and settings stay theirs.

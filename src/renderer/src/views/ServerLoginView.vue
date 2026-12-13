@@ -20,22 +20,23 @@
       <v-progress-circular indeterminate color="primary" />
     </div>
 
-    <!-- Beacon's own library before its first account, or with a code
-     - from setup-code: the code from the log instead of a login. -->
-    <v-card-text v-else-if="setupMode" class="login-body">
-      <own-library-setup :mode="setupMode" @done="finishSetup" @cancel="resetting = false" />
-    </v-card-text>
-
     <template v-else>
       <!-- Nothing to choose once this deployment is locked to one server. -->
       <server-type-tiles
         v-if="!locked"
         :model-value="selectedServerType"
+        :with-own-library="!!ownLibraryUrl"
         class="login-server-types"
         @update:model-value="selectServerType"
       />
 
-      <v-card-text class="login-body">
+      <!-- Beacon's own library before its first account, or with a code
+       - from setup-code: the code from the log instead of a login. -->
+      <v-card-text v-if="setupMode" class="login-body">
+        <own-library-setup :mode="setupMode" @done="finishSetup" @cancel="resetting = false" />
+      </v-card-text>
+
+      <v-card-text v-else class="login-body">
         <v-form @submit.prevent="submit">
           <!-- Keyed by selectedServerType alone (not the finer-grained
            - sub-states within one server's own flow — auth-mode tab,
@@ -87,7 +88,7 @@
                  - reasoning as MobileQueueRow.vue's identical remove button)
                  - is what makes forgetting one possible. -->
                 <v-combobox
-                  v-if="!locked && selectedServerType !== 'plex'"
+                  v-if="!locked && !plexMode && !ownLibraryMode"
                   v-model="serverUrl"
                   :items="recentServerUrls"
                   :label="serverUrlLabel"
@@ -120,10 +121,7 @@
                 <!-- Read-only, not just hidden — still worth showing which server
                  - this actually is, same reasoning as SettingsView.vue's own
                  - read-only server display post-login. -->
-                <p
-                  v-else-if="locked && !serverLock?.own_library"
-                  class="text-body-small text-medium-emphasis login-note"
-                >
+                <p v-else-if="locked" class="text-body-small text-medium-emphasis login-note">
                   {{ $t('auth.serverLocked', { url: serverUrl }) }}
                 </p>
 
@@ -299,7 +297,7 @@
                   {{ $t('common.cancel') }}
                 </v-btn>
                 <v-btn
-                  v-if="setupState === 'reset' && showSubmitButton"
+                  v-if="ownLibraryMode && setupState === 'reset' && showSubmitButton"
                   variant="text"
                   block
                   class="login-reset"
@@ -337,7 +335,7 @@ import {
   type ConnectionOptionName,
 } from '@/components/auth/connectionOptions'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import type { ServerType } from '@/services/capabilities'
+import type { LoginServerType } from '@/components/auth/ServerTypeTiles.vue'
 import type { LoginAccess, PlexServer } from '@/services/connect/types'
 import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
 import {
@@ -430,7 +428,7 @@ export default {
       // Passed to authStore.login() on submit() (subsonic/jellyfin) — Plex
       // goes through its own startPlexAuth()/selectPlexServer() flow
       // instead (see the plex* fields/methods below).
-      selectedServerType: 'subsonic' as ServerType,
+      selectedServerType: 'subsonic' as LoginServerType,
       // Whether checkServerLock() below has resolved yet — the server-type
       // grid/URL field stay hidden (a spinner shows instead) until we
       // actually know whether there's a choice to make at all, rather than
@@ -438,9 +436,11 @@ export default {
       checkingLock: true,
       // Set once checkServerLock() gets a server_lock back from GET
       // /health — see the `locked` computed below.
-      serverLock: null as { url: string; server_type: string; own_library?: boolean } | null,
-      // What Beacon's own library offers instead of the login, when this
-      // instance is locked to it.
+      serverLock: null as { url: string; server_type: string } | null,
+      // Beacon's own library when it runs beside this Beacon: the fourth
+      // tile, signed in to at this address, which is not shown.
+      ownLibraryUrl: null as string | null,
+      // What it offers instead of the login: its first account, or a reset.
       setupState: '' as OwnLibrarySetupState,
       resetting: false,
       // Jellyfin only — 'password' is the default/fallback for every other
@@ -470,6 +470,7 @@ export default {
   },
   computed: {
     setupMode(): 'first' | 'reset' | null {
+      if (!this.ownLibraryMode) return null
       if (this.setupState === 'first') return 'first'
       return this.setupState === 'reset' && this.resetting ? 'reset' : null
     },
@@ -520,10 +521,17 @@ export default {
         : 'http://192.168.0.10:4533'
     },
     showAdvancedToggle(): boolean {
-      return !this.locked && !this.plexMode
+      return !this.locked && !this.plexMode && !this.ownLibraryMode
     },
     takesInternalUrl(): boolean {
       return this.ownInternalUrl.includes(this.selectedServerType)
+    },
+    ownLibraryMode(): boolean {
+      return this.selectedServerType === 'beacon' && !!this.ownLibraryUrl
+    },
+    /** The address signed in to: the own library's, or the one entered. */
+    loginUrl(): string {
+      return this.ownLibraryMode ? (this.ownLibraryUrl ?? '') : (this.serverUrl ?? '')
     },
     connectionOptions(): ConnectionOption[] {
       const internal: ConnectionOption = {
@@ -558,7 +566,7 @@ export default {
     /** Whether everything the chosen way of signing in needs is there. */
     canSubmit(): boolean {
       if (this.plexMode) return true
-      if (!this.serverUrl?.trim() || !this.accessComplete) return false
+      if (!this.loginUrl.trim() || !this.accessComplete) return false
       if (this.quickConnectMode || this.autofilled) return true
       // Jellyfin has accounts without a password.
       return !!this.username?.trim() && (!!this.password || this.selectedServerType === 'jellyfin')
@@ -609,7 +617,7 @@ export default {
     this.stopPlexPolling()
   },
   methods: {
-    selectServerType(type: ServerType) {
+    selectServerType(type: LoginServerType) {
       this.selectedServerType = type
       // Quick Connect only exists for Jellyfin — switching away leaves no
       // valid mode for it to keep running in.
@@ -640,11 +648,18 @@ export default {
           this.serverUrl = health.server_lock.url
           this.selectedServerType = health.server_lock.server_type as
             'subsonic' | 'jellyfin' | 'plex'
-          // Only Beacon's own library has a setup; asking another locked
-          // server would hold the form up while it is slow to answer.
-          if (health.server_lock.own_library) {
-            this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
+        } else if (health.own_library_url) {
+          this.ownLibraryUrl = health.own_library_url
+          // First on this Beacon unless the last sign-in was elsewhere.
+          const last = this.authStore.serverUrl
+          if (!last || last === health.own_library_url) {
+            this.selectedServerType = 'beacon'
+            this.serverUrl = ''
           }
+          // Only the own library has a setup; no other server is asked, which
+          // would hold the form up while it is slow to answer.
+          this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
+          if (this.setupState === 'first') this.selectedServerType = 'beacon'
         }
       } catch (error) {
         // Connect backend not reachable yet, or some other transient
@@ -694,13 +709,12 @@ export default {
     async finishSetup(signIn: OwnLibrarySignIn) {
       try {
         await this.authStore.login({
-          serverUrl: this.serverUrl,
+          serverUrl: this.loginUrl,
           username: signIn.username,
           password: '',
           serverType: 'subsonic',
           signedIn: signIn,
         })
-        this.rememberServerUrl(this.authStore.serverUrl)
         this.goToRedirect()
       } catch {
         // The account is set up; the login form says why signing in failed.
@@ -723,19 +737,23 @@ export default {
         // login() resolves connectToken itself (see stores/auth.ts's
         // loadConnectDefaults) — the user never enters it. Plex already
         // returned above, so this is always 'subsonic'/'jellyfin' here.
+        // The own library is a Subsonic server to the rest of the app.
         await this.authStore.login({
-          serverUrl: this.serverUrl,
+          serverUrl: this.loginUrl,
           username: this.username,
           password: this.password,
-          serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
+          serverType: this.ownLibraryMode
+            ? 'subsonic'
+            : (this.selectedServerType as 'subsonic' | 'jellyfin'),
           internalUrl: this.internalUrlToSend(),
           access: await this.accessToSend(),
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should
         // match whatever actually gets reused/compared elsewhere instead of
-        // accumulating both forms of the same URL as separate entries.
-        this.rememberServerUrl(this.authStore.serverUrl)
+        // accumulating both forms of the same URL as separate entries. Not
+        // the own library's, which nobody types.
+        if (!this.ownLibraryMode) this.rememberServerUrl(this.authStore.serverUrl)
         this.goToRedirect()
       } catch (error) {
         this.showWhatIsMissing(error)

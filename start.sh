@@ -15,14 +15,14 @@ CONNECT_INTERNAL_TOKEN="$(/app/.venv/bin/python -c 'import secrets; print(secret
 export CONNECT_INTERNAL_TOKEN
 
 # Beacon's own library: on when music is mounted at /music, unless the
-# compose file names another server (start-library.sh).
+# compose file locks the login to another server (start-library.sh).
 . /start-library.sh
 LIBRARY_ON=""
 if music_mounted; then
     held_back_by=$(library_held_back_by)
     if [ -n "$held_back_by" ]; then
         echo "Music is mounted at /music, but ${held_back_by} is set:" \
-            "Beacon's own library does not start, the login stays as it was." >&2
+            "the login is locked to another server, Beacon's own library does not start." >&2
     else
         LIBRARY_ON=1
     fi
@@ -33,13 +33,10 @@ fi
 LIBRARY_PORT="${LIBRARY_PORT:-7072}"
 
 if [ -n "$LIBRARY_ON" ]; then
-    # Beacon signs in to it like to a Navidrome on this machine, and only to
-    # it: an instance is a library or a client of another server, not both.
-    export NAVIDROME_INTERNAL_URL="http://127.0.0.1:${LIBRARY_PORT}"
-    export SERVER_LOCK=true
-    export SERVER_TYPE=subsonic
-    # Tells the login page there is no other server to name.
+    # Beacon signs in to it like to a Navidrome on this machine, as a fourth
+    # kind of server on the login page: the other three stay open beside it.
     export BEACON_OWN_LIBRARY=1
+    export BEACON_LIBRARY_URL="http://127.0.0.1:${LIBRARY_PORT}"
 fi
 
 # Persistent backend files (currently just paired AirPlay 2 credentials) land

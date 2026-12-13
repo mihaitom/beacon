@@ -88,10 +88,6 @@ _LOCKED_LOGIN_URL = os.getenv("SERVER_URL") or os.getenv("NAVIDROME_INTERNAL_URL
 # with deployments that lock a server without setting this (all of them,
 # before Jellyfin support existed).
 _LOCKED_SERVER_TYPE = os.getenv("SERVER_TYPE", "subsonic").strip().lower()
-# Set by start.sh when the locked server is Beacon's own library, which runs
-# beside connect: the login page then names no server address, which would
-# only be 127.0.0.1.
-_OWN_LIBRARY = bool(os.getenv("BEACON_OWN_LIBRARY"))
 
 
 class ConfigRequest(BaseModel):
@@ -309,7 +305,10 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         raise HTTPException(
             status_code=403, detail="This deployment does not allow an access of one's own"
         )
-    own_internal_url = media_login.takes_own_internal_url(server_type)
+    # The own library is reached where it runs, by everyone.
+    own_internal_url = media_login.takes_own_internal_url(
+        server_type
+    ) and not media_login.is_own_library_url(req.url)
     # None: keep what the account has chosen before.
     entered = None
     if own_internal_url and req.internal_url is not None:
@@ -340,7 +339,7 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         req.credential,
         req.user_id,
         req.machine_identifier,
-        internal_url=media_login.configured_internal_url(server_type),
+        internal_url=media_login.configured_internal_url(server_type, req.url),
         access=access,
     )
 
@@ -464,14 +463,13 @@ async def health(session: SessionState = Depends(get_session)):
         # SERVER_LOCK=true deployment never shows a URL field/server-type
         # picker for a server the user isn't actually free to change anyway.
         "server_lock": (
-            {
-                "url": _LOCKED_LOGIN_URL,
-                "server_type": _LOCKED_SERVER_TYPE,
-                "own_library": _OWN_LIBRARY,
-            }
+            {"url": _LOCKED_LOGIN_URL, "server_type": _LOCKED_SERVER_TYPE}
             if _SERVER_LOCK and _LOCKED_LOGIN_URL
             else None
         ),
+        # Beacon's own library, when it runs beside connect: a fourth kind of
+        # server on the login page, at this address (127.0.0.1, not shown).
+        "own_library_url": media_login.own_library_url() or None,
         # The server types whose internal address the login page may ask for.
         "own_internal_url": [
             t for t in ("subsonic", "jellyfin") if media_login.takes_own_internal_url(t)
