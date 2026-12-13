@@ -41,10 +41,15 @@ type Resolved struct {
 
 // Resolve keeps one copy of a group and moves the others' files into their
 // library's duplicates folder. whileIdle runs it with no scan going.
+//
+// The moves are written down first (store.PlanDuplicateMoves), and the
+// transaction that carries the history removes that record: a crash in
+// between leaves it, and Recover puts the files back at the next start.
 func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(func() error) error) (Resolved, error) {
-	if j.Status().Running {
+	if !j.beginResolving() {
 		return Resolved{}, ErrRunning
 	}
+	defer j.endResolving()
 	var out Resolved
 	err := whileIdle(func() error {
 		g, err := j.store.DuplicateGroupByID(ctx, groupID)
@@ -72,86 +77,183 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 				return fmt.Errorf("%w: %s", ErrChanged, s.Path)
 			}
 		}
+		moves, err := planMoves(others)
+		if err != nil {
+			return err
+		}
+		if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
+			return err
+		}
+		if err := j.moveAll(ctx, moves); err != nil {
+			return err
+		}
 		ids := make([]string, len(others))
 		for i, s := range others {
 			ids[i] = s.ID
 		}
-		err = j.store.ResolveDuplicates(ctx, g.ID, keep, ids, func() (func(), error) {
-			return moveAway(others)
-		})
-		if err != nil {
+		if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, ids); err != nil {
+			j.undo(ctx, moves)
 			return err
 		}
 		out = Resolved{Kept: *kept, Moved: ids}
-		for _, s := range others {
-			j.log.Info("duplicate moved", "path", s.Path, "kept", kept.Path)
+		for _, m := range moves {
+			j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
 		}
 		return nil
 	})
 	return out, err
 }
 
-// moveAway moves every copy's file into its library's duplicates folder,
-// at the same path below it. If one fails, those moved already go back.
-func moveAway(songs []store.DuplicateSong) (undo func(), err error) {
-	type move struct{ from, to string }
-	var done []move
-	undo = func() {
-		for i := len(done) - 1; i >= 0; i-- {
-			os.Rename(done[i].to, done[i].from)
-		}
+func (j *Job) beginResolving() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.status.Running || j.resolving {
+		return false
 	}
+	j.resolving = true
+	return true
+}
+
+func (j *Job) endResolving() {
+	j.mu.Lock()
+	j.resolving = false
+	j.mu.Unlock()
+}
+
+// planMoves picks each copy's place in its library's duplicates folder, at
+// the same path below it, "name_1.ext" and on where a name is taken.
+func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
+	var out []store.DuplicateMove
+	taken := map[string]bool{}
 	for _, s := range songs {
 		from := ondisk.Path(s.LibraryPath, s.Path)
 		rel, err := filepath.Rel(s.LibraryPath, from)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			undo()
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil, fmt.Errorf("%w: %s is not inside its library", ErrMove, s.Path)
 		}
-		to, err := moveNoReplace(from, filepath.Join(s.LibraryPath, Folder, rel))
+		to, err := freeName(filepath.Join(s.LibraryPath, Folder, rel), taken)
 		if err != nil {
-			undo()
 			return nil, fmt.Errorf("%w: %s: %w", ErrMove, s.Path, err)
 		}
-		done = append(done, move{from, to})
+		taken[to] = true
+		out = append(out, store.DuplicateMove{SongID: s.ID, From: from, To: to})
 	}
-	return undo, nil
+	return out, nil
 }
 
-// moveNoReplace renames from to to, or to "name_1.ext", "name_2.ext", ...
-// where a name is taken: nothing in the duplicates folder is overwritten.
-// Answers where it went.
-func moveNoReplace(from, to string) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return "", err
-	}
+func freeName(to string, taken map[string]bool) (string, error) {
 	ext := filepath.Ext(to)
 	base := strings.TrimSuffix(to, ext)
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		dst := to
 		if i > 0 {
 			dst = fmt.Sprintf("%s_%d%s", base, i, ext)
 		}
-		err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, dst, unix.RENAME_NOREPLACE)
-		switch {
-		case err == nil:
-			return dst, nil
-		case errors.Is(err, unix.EEXIST):
+		if taken[dst] {
 			continue
-		case errors.Is(err, unix.EINVAL), errors.Is(err, unix.ENOSYS), errors.Is(err, unix.EOPNOTSUPP):
-			// A file system without RENAME_NOREPLACE (some network ones):
-			// look first. Only Beacon writes into this folder, and
-			// whileIdle lets one decision through at a time.
-			if _, err := os.Lstat(dst); err == nil {
-				continue
-			}
-			if err := os.Rename(from, dst); err != nil {
-				return "", err
-			}
+		}
+		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
 			return dst, nil
-		default:
+		} else if err != nil {
 			return "", err
 		}
 	}
 	return "", fmt.Errorf("no free name for %s", to)
+}
+
+// moveAll makes the planned moves; if one fails, those made go back.
+func (j *Job) moveAll(ctx context.Context, moves []store.DuplicateMove) error {
+	for i, m := range moves {
+		if err := moveNoReplace(m.From, m.To); err != nil {
+			j.undo(ctx, moves[:i])
+			if forgetErr := j.store.ForgetDuplicateMoves(ctx, songIDs(moves[i:])); forgetErr != nil {
+				j.log.Error("journal not cleared", "err", forgetErr)
+			}
+			return fmt.Errorf("%w: %s: %w", ErrMove, m.From, err)
+		}
+		if j.afterMove != nil {
+			j.afterMove()
+		}
+	}
+	return nil
+}
+
+// undo puts moved files back and clears their journal rows. A file that
+// cannot go back keeps its row, so the next start tries again.
+func (j *Job) undo(ctx context.Context, moves []store.DuplicateMove) {
+	var back []string
+	for i := len(moves) - 1; i >= 0; i-- {
+		m := moves[i]
+		if err := os.Rename(m.To, m.From); err != nil {
+			j.log.Error("a moved duplicate did not go back", "from", m.To, "to", m.From, "err", err)
+			continue
+		}
+		back = append(back, m.SongID)
+	}
+	if err := j.store.ForgetDuplicateMoves(ctx, back); err != nil {
+		j.log.Error("journal not cleared", "err", err)
+	}
+}
+
+// Recover puts back the files of decisions that never committed, at the
+// start: their history stayed where it was, so must they. A file still at
+// its old place was never moved.
+func (j *Job) Recover(ctx context.Context) error {
+	moves, err := j.store.PendingDuplicateMoves(ctx)
+	if err != nil {
+		return err
+	}
+	var done []string
+	var errs []error
+	for _, m := range moves {
+		if _, err := os.Lstat(m.From); err == nil {
+			done = append(done, m.SongID)
+			continue
+		}
+		if _, err := os.Lstat(m.To); errors.Is(err, os.ErrNotExist) {
+			j.log.Warn("a duplicate to put back is in neither place", "path", m.From, "moved to", m.To)
+			done = append(done, m.SongID)
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(m.From), 0o755); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := moveNoReplace(m.To, m.From); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", m.To, err))
+			continue
+		}
+		j.log.Warn("an unfinished duplicate decision undone", "path", m.From)
+		done = append(done, m.SongID)
+	}
+	if err := j.store.ForgetDuplicateMoves(ctx, done); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func songIDs(moves []store.DuplicateMove) []string {
+	out := make([]string, len(moves))
+	for i, m := range moves {
+		out[i] = m.SongID
+	}
+	return out
+}
+
+// moveNoReplace renames from to to, refusing to overwrite: the name was
+// free when planned, and only Beacon writes there.
+func moveNoReplace(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
+	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
+		// A file system without RENAME_NOREPLACE (some network ones): look
+		// first. whileIdle lets one decision through at a time.
+		if _, err := os.Lstat(to); err == nil {
+			return os.ErrExist
+		}
+		return os.Rename(from, to)
+	}
+	return err
 }

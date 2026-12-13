@@ -218,14 +218,17 @@ class SubsonicClient:
         response.raise_for_status()
         return response.json()["token"]
 
-    def own_library_request(self, method: str, path: str, body: bytes = b""):
+    def own_library_request(
+        self, method: str, path: str, body: bytes = b"", query: dict | None = None
+    ):
         """One call to Beacon's own library's API (/library/v1/), signed in
-        as this session's account, the Subsonic way. Returns the raw
+        as this session's account, the Subsonic way; query is passed on
+        beside the credential, which it cannot replace. Returns the raw
         response: the caller decides what the library's answers mean."""
         return http_client.client().request(
             method,
             f"{self.internal_url}/library/v1/{path}",
-            params=self._auth_params(),
+            params={**(query or {}), **self._auth_params()},
             headers={"content-type": "application/json"} if body else None,
             content=body or None,
             timeout=15,

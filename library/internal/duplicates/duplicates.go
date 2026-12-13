@@ -320,7 +320,8 @@ type Status struct {
 	Finished time.Time
 }
 
-// ErrRunning refuses a second search, or a decision while one runs.
+// ErrRunning refuses a second search, a search while a decision is made,
+// or a decision while a search runs.
 var ErrRunning = errors.New("a duplicate search is running")
 
 // Job runs one search at a time and resolves groups.
@@ -329,9 +330,12 @@ type Job struct {
 	fp    Fingerprints
 	log   *slog.Logger
 
-	mu     sync.Mutex
-	status Status
-	cancel context.CancelFunc
+	mu        sync.Mutex
+	status    Status
+	cancel    context.CancelFunc
+	resolving bool
+	// afterMove runs after each file moved; tests only.
+	afterMove func()
 }
 
 func New(s *store.Store, fp Fingerprints, log *slog.Logger) *Job {
@@ -347,7 +351,9 @@ func (j *Job) Status() Status {
 // Start begins a search in the background, which ends with ctx.
 func (j *Job) Start(ctx context.Context) error {
 	j.mu.Lock()
-	if j.status.Running {
+	// A search hashing files while a decision moves them would find some
+	// gone and store a list without them.
+	if j.status.Running || j.resolving {
 		j.mu.Unlock()
 		return ErrRunning
 	}

@@ -393,26 +393,36 @@ def transaction() -> Iterator[sqlite3.Connection]:
         yield conn
 
 
-def carry_songs(
-    server_type: str, server_url: str, moved: list[str], kept_id: str, kept_album_id: str
-) -> int:
+def carry_songs(server_type: str, server_url: str, moved: list[str], kept: dict) -> int:
     """Beacon's own library kept one copy of a duplicate and moved the
     others away (library/internal/duplicates): every account's plays of
-    the others on that server become plays of the kept one, the album
-    with it, and the cover where it was the album's. Answers how many."""
+    the others on that server become plays of the kept one, with its tags,
+    so the charts, which count by name, see one song. The cover follows
+    where it was the album's. Again for the same decision changes nothing.
+    Answers how many."""
     if not moved:
         return 0
     marks = ",".join("?" * len(moved))
     with _lock, _database() as conn:
-        changed = conn.execute(
+        return conn.execute(
             f"""UPDATE listens SET song_id = ?,
                 cover_art_id = CASE WHEN cover_art_id = album_id THEN ? ELSE cover_art_id END,
-                album_id = ?
+                album_id = ?, title = ?, artist = ?, album = ?, duration = ?
             WHERE song_id IN ({marks}) AND account_id IN
                 (SELECT id FROM accounts WHERE server_type = ? AND server_url = ?)""",
-            (kept_id, kept_album_id, kept_album_id, *moved, server_type, server_url),
+            (
+                kept["keptId"],
+                kept["keptAlbumId"],
+                kept["keptAlbumId"],
+                kept["title"],
+                kept["artist"],
+                kept["album"],
+                kept["duration"],
+                *moved,
+                server_type,
+                server_url,
+            ),
         ).rowcount
-    return changed
 
 
 def account_row(conn: sqlite3.Connection, account: Account) -> int:

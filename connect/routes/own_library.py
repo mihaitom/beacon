@@ -4,9 +4,9 @@
   GET  /own-library/setup         whether a setup code waits (first start, reset)
   POST /own-library/setup[/folders|/reset]
                                   the setup itself, with the code from the log
-  POST /own-library/duplicates/{id}/resolve
-                                  passed on, then the plays of the moved copies
-                                  carried to the kept one
+  POST /own-library/duplicates/{id}/resolve, GET /own-library/duplicates
+                                  passed on, and the plays of resolved
+                                  duplicates carried to the kept copy
   GET, POST, PATCH, DELETE
        /own-library/{path}        the library's /library/v1/{path}
 
@@ -20,7 +20,6 @@ request itself. What the API answers is in library/internal/api.
 """
 
 import asyncio
-import json
 import logging
 import os
 import re
@@ -254,24 +253,50 @@ async def setup(request: Request, step: str = ""):
 async def resolve_duplicates(
     group_id: str, request: Request, session: SessionState = Depends(require_authenticated_session)
 ):
-    """Passed on like the rest; once the library has moved the copies, the
-    plays connect keeps of them become plays of the kept one."""
-    response = await own_library_api(f"duplicates/{group_id}/resolve", request, session)
-    answer = json.loads(response.body)
+    """Passed on like the rest; then the plays connect keeps of the moved
+    copies become plays of the kept one."""
     try:
-        await asyncio.to_thread(
-            play_history.carry_songs,
-            session.account_server_type,
-            session.account_server_url,
-            answer["moved"],
-            answer["kept"]["id"],
-            answer["kept"]["albumId"],
-        )
+        return await own_library_api(f"duplicates/{group_id}/resolve", request, session)
+    finally:
+        await _carry_plays(session)
+
+
+@router.get("/duplicates")
+async def list_duplicates(
+    request: Request, session: SessionState = Depends(require_authenticated_session)
+):
+    """Passed on; first catches up on decisions whose plays were not carried
+    (connect stopped, or the library's answer was lost)."""
+    await _carry_plays(session)
+    return await own_library_api("duplicates", request, session)
+
+
+async def _carry_plays(session: SessionState) -> None:
+    """Carries the plays of every decision the library still holds, and
+    acknowledges each once done, so none is lost and none is left half-way.
+    Plays are kept per account by the server's address: the own library is
+    always the locked server, the same address for every session."""
+    media = _library(session)
+    try:
+        answer = await asyncio.to_thread(media.own_library_request, "GET", "duplicates/resolutions")
+        if answer.status_code != 200:
+            raise RuntimeError(f"the library answered {answer.status_code}")
+        for decision in answer.json():
+            await asyncio.to_thread(
+                play_history.carry_songs,
+                session.account_server_type,
+                session.account_server_url,
+                decision["moved"],
+                decision,
+            )
+            done = await asyncio.to_thread(
+                media.own_library_request, "DELETE", f"duplicates/resolutions/{decision['id']}"
+            )
+            if done.status_code != 200:
+                raise RuntimeError(f"the library answered {done.status_code}")
     except Exception as e:
-        # The files are moved and the library's history carried: say so,
-        # and leave the plays where they are rather than failing a done thing.
-        logger.error(f"[own-library] plays not carried after resolving {group_id}: {e}")
-    return response
+        # Tried again at the next decision or listing.
+        logger.warning(f"[own-library] plays of resolved duplicates not carried yet: {e}")
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
@@ -285,7 +310,9 @@ async def own_library_api(
     if len(body) > _MAX_BODY:
         raise HTTPException(status_code=413, detail="too_large")
     try:
-        response = await asyncio.to_thread(media.own_library_request, request.method, path, body)
+        response = await asyncio.to_thread(
+            media.own_library_request, request.method, path, body, dict(request.query_params)
+        )
     except Exception as e:
         logger.warning(f"[own-library] {request.method} /{path} failed: {e}")
         raise HTTPException(status_code=502, detail=UNREACHABLE) from e

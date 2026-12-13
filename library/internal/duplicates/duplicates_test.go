@@ -356,14 +356,17 @@ func TestATakenNameInTheDuplicatesFolderIsKept(t *testing.T) {
 }
 
 func TestAFailedMoveCarriesNothingAndMovesNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "a")
 	first := e.add("B/Song.mp3", "b")
 	second := e.add("C/Song.mp3", "c")
 	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at) VALUES (?, 'song', ?, 1)`, e.users[0], first)
-	// The second copy's folder in the duplicates folder cannot be made.
-	os.MkdirAll(filepath.Join(e.root, Folder), 0o755)
-	os.WriteFile(filepath.Join(e.root, Folder, "C"), []byte("a file in the way"), 0o644)
+	// The second copy cannot go into its folder: planned, but refused at
+	// the move, after the first one moved.
+	blockMoveInto(t, filepath.Join(e.root, Folder, "C"))
 
 	_, err := e.job.Resolve(e.ctx, e.group(keep, first, second), keep, direct)
 	if !errors.Is(err, ErrMove) {
@@ -397,4 +400,193 @@ func TestAChangedCopyIsNotDecidedOn(t *testing.T) {
 	if _, err := e.job.Resolve(e.ctx, "nothing", keep, direct); !errors.Is(err, ErrGone) {
 		t.Errorf("no group: %v", err)
 	}
+}
+
+func TestAKeptCopyWithoutAnAlbumLeavesAlbumMarksWhereTheyAre(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "")
+	other := e.add("B/Song.mp3", "album-other")
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating) VALUES (?, 'album', 'album-other', 1, 3)`, e.users[0])
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.one(`SELECT item_id FROM annotation WHERE item_type = 'album'`); v != "album-other" {
+		t.Errorf("album mark on %q", v)
+	}
+}
+
+func TestAPlaylistWithBothCopiesKeepsOneAndCountsAsChanged(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	other := e.add("B/Song.mp3", "b")
+	third := e.add("C/Song.mp3", "c")
+	bob := e.users[1]
+	e.exec(`INSERT INTO playlist (id, owner_id, name, created_at, updated_at) VALUES
+		('both', ?, 'both', 0, 0), ('one', ?, 'one', 0, 0), ('neither', ?, 'neither', 0, 0), ('others', ?, 'others', 0, 0)`,
+		bob, bob, bob, bob)
+	e.exec(`INSERT INTO playlist_song (playlist_id, position, song_id) VALUES
+		('both', 0, ?), ('both', 1, 'x'), ('both', 2, ?),
+		('one', 0, ?),
+		('neither', 0, 'x'),
+		('others', 0, ?), ('others', 1, ?)`, keep, other, other, other, third)
+	e.exec(`INSERT INTO play_queue (user_id, current, position, changed_at) VALUES (?, 1, 0, 0)`, bob)
+	e.exec(`INSERT INTO play_queue_song (user_id, position, song_id) VALUES (?, 0, ?), (?, 1, ?)`, bob, keep, bob, other)
+
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other, third), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	songs := func(playlist string) []string {
+		rows, err := e.st.DB().Query(`SELECT song_id FROM playlist_song WHERE playlist_id = ? ORDER BY position`, playlist)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			out = append(out, id)
+		}
+		return out
+	}
+	for playlist, want := range map[string][]string{
+		"both": {keep, "x"}, "one": {keep}, "neither": {"x"}, "others": {keep},
+	} {
+		if got := songs(playlist); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", playlist, got, want)
+		}
+	}
+	for playlist, changed := range map[string]bool{"both": true, "one": true, "neither": false, "others": true} {
+		if v := e.one(`SELECT updated_at FROM playlist WHERE id = ?`, playlist); (v != int64(0)) != changed {
+			t.Errorf("%s: updated_at %v", playlist, v)
+		}
+	}
+	// The queue is an order of play: the song twice, as it was queued.
+	if v := e.one(`SELECT count(*) FROM play_queue_song WHERE song_id = ?`, keep); v != int64(2) {
+		t.Errorf("queue holds the kept copy %v times", v)
+	}
+	if v := e.one(`SELECT changed_at FROM play_queue WHERE user_id = ?`, bob); v == int64(0) {
+		t.Error("queue not marked changed")
+	}
+}
+
+func TestADecisionWaitsForConnectToCarryItsPlays(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "album-keep")
+	other := e.add("B/Song.mp3", "b")
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := e.st.DuplicateResolutions(e.ctx)
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("%v %v", rs, err)
+	}
+	if r := rs[0]; r.KeptID != keep || r.KeptAlbumID != "album-keep" || r.Title != "Song" || !slices.Equal(r.Moved, []string{other}) {
+		t.Errorf("resolution %+v", r)
+	}
+	if err := e.st.AcknowledgeDuplicateResolution(e.ctx, rs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if rs, _ := e.st.DuplicateResolutions(e.ctx); len(rs) != 0 {
+		t.Errorf("still there: %v", rs)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_move`); v != int64(0) {
+		t.Errorf("%v journal rows left", v)
+	}
+}
+
+// A crash after the move, before the commit: the history never moved, so
+// the next start puts the file back.
+func TestAnUnfinishedDecisionIsUndoneAtTheStart(t *testing.T) {
+	e := newResolveEnv(t)
+	other := e.add("B/Song.mp3", "b")
+	from := filepath.Join(e.root, "B/Song.mp3")
+	to := filepath.Join(e.root, Folder, "B/Song.mp3")
+	if err := e.st.PlanDuplicateMoves(e.ctx, []store.DuplicateMove{{SongID: other, From: from, To: to}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveNoReplace(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(from); err != nil {
+		t.Errorf("not back: %v", err)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_move`); v != int64(0) {
+		t.Errorf("%v journal rows left", v)
+	}
+	// Planned and never moved: nothing to do, and forgotten.
+	e.st.PlanDuplicateMoves(e.ctx, []store.DuplicateMove{{SongID: other, From: from, To: to}})
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_move`); v != int64(0) {
+		t.Errorf("%v journal rows left", v)
+	}
+}
+
+// A file that cannot go back keeps its journal row for the next start.
+func TestAFileThatCannotGoBackIsTriedAgainAtTheStart(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root renames into a read-only folder")
+	}
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	first := e.add("B/Song.mp3", "b")
+	second := e.add("C/Song.mp3", "c")
+	blockMoveInto(t, filepath.Join(e.root, Folder, "C"))
+	// B cannot take its file back.
+	e.job.afterMove = func() { os.Chmod(filepath.Join(e.root, "B"), 0o555) }
+	defer os.Chmod(filepath.Join(e.root, "B"), 0o755)
+
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, first, second), keep, direct); !errors.Is(err, ErrMove) {
+		t.Fatalf("err %v", err)
+	}
+	if v := e.one(`SELECT song_id FROM duplicate_move`); v != first {
+		t.Errorf("journal %v", v)
+	}
+	os.Chmod(filepath.Join(e.root, "B"), 0o755)
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "B/Song.mp3")); err != nil {
+		t.Errorf("not back: %v", err)
+	}
+}
+
+func TestNoSearchStartsWhileADecisionIsMade(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	other := e.add("B/Song.mp3", "b")
+	group := e.group(keep, other)
+	_, err := e.job.Resolve(e.ctx, group, keep, func(f func() error) error {
+		if err := e.job.Start(e.ctx); !errors.Is(err, ErrRunning) {
+			t.Errorf("a search started: %v", err)
+		}
+		if _, err := e.job.Resolve(e.ctx, group, keep, direct); !errors.Is(err, ErrRunning) {
+			t.Errorf("a second decision went through: %v", err)
+		}
+		return f()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Start(e.ctx); err != nil {
+		t.Errorf("after it: %v", err)
+	}
+	for e.job.Status().Running {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// blockMoveInto makes dir a folder nothing can be renamed into.
+func blockMoveInto(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(dir, 0o555)
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
 }

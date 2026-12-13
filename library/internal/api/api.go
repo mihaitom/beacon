@@ -111,11 +111,13 @@ func (s *Server) routes() map[string]route {
 		"POST /measure/resume":   {adminOnly, s.measureResume},
 		"POST /measure/stop":     {adminOnly, s.measureStop},
 
-		"GET /duplicates":               {adminOnly, s.duplicateList},
-		"GET /duplicates/search":        {adminOnly, s.duplicateSearch},
-		"POST /duplicates/search":       {adminOnly, s.duplicateSearchStart},
-		"POST /duplicates/search/stop":  {adminOnly, s.duplicateSearchStop},
-		"POST /duplicates/{id}/resolve": {adminOnly, s.duplicateResolve},
+		"GET /duplicates":                     {adminOnly, s.duplicateList},
+		"GET /duplicates/search":              {adminOnly, s.duplicateSearch},
+		"POST /duplicates/search":             {adminOnly, s.duplicateSearchStart},
+		"POST /duplicates/search/stop":        {adminOnly, s.duplicateSearchStop},
+		"POST /duplicates/{id}/resolve":       {adminOnly, s.duplicateResolve},
+		"GET /duplicates/resolutions":         {adminOnly, s.duplicateResolutions},
+		"DELETE /duplicates/resolutions/{id}": {adminOnly, s.duplicateResolutionDone},
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -204,12 +205,22 @@ func run() error {
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
 	// Started by the admin only; fingerprints come with chromaprint.
 	dupes := duplicates.New(st, nil, logfmt.Named(log, "lib.dupes"))
+	if err := dupes.Recover(ctx); err != nil {
+		log.Error("unfinished duplicate decisions not undone", "err", err)
+	}
+	// After resolving duplicates: once the admin has stopped for a minute,
+	// as a scan refuses the next decision while it runs.
+	scanSoon := debounce(time.Minute, func() {
+		sc.StartAgain(ctx)
+		rewatch()
+	})
 	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
 			rewatch()
 		},
+		ScanSoon:    scanSoon,
 		Unavailable: sc.Unavailable,
 		WhileIdle: func(f func() error) error {
 			defer rewatch()
@@ -407,4 +418,19 @@ func (l *libraryWatcher) watchLibraries(ctx context.Context, st *store.Store) {
 		roots[i] = lib.Path
 	}
 	l.w.Watch(roots)
+}
+
+// debounce answers a function that runs f once d has passed since it was
+// last called.
+func debounce(d time.Duration, f func()) func() {
+	var mu sync.Mutex
+	var t *time.Timer
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if t != nil {
+			t.Stop()
+		}
+		t = time.AfterFunc(d, f)
+	}
 }

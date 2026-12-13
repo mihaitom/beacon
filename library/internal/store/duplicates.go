@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -243,70 +244,192 @@ func (s *Store) duplicateSongs(ctx context.Context, q querier, groupID string) (
 	return out, rows.Err()
 }
 
-// ResolveDuplicates keeps one copy of a group: every account's favourites,
-// ratings, playlist and queue entries of the others go to it, and so do
-// the marks of an album that loses its last song to this. The others are
-// marked missing, as their files are about to be gone from where the scan
-// looks, and the group is removed.
-//
-// move takes the files away once all of that is written, before it is
-// committed: if it fails, nothing is committed; if the commit fails, undo
-// puts them back. One transaction, so a failure carries nothing and moves
-// nothing.
-func (s *Store) ResolveDuplicates(ctx context.Context, groupID, keep string, others []string,
-	move func() (undo func(), err error)) error {
+// DuplicateMove is a copy's file about to be moved, as the journal keeps
+// it: both paths on disk, in full.
+type DuplicateMove struct {
+	SongID string
+	From   string
+	To     string
+}
+
+// PlanDuplicateMoves writes the moves down before any is made, so a crash
+// between a move and the commit of ResolveDuplicates can be undone at the
+// next start (PendingDuplicateMoves).
+func (s *Store) PlanDuplicateMoves(ctx context.Context, moves []DuplicateMove) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, m := range moves {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO duplicate_move (song_id, from_path, to_path)
+			VALUES (?, ?, ?)`, m.SongID, m.From, m.To); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// PendingDuplicateMoves are the moves of decisions that never committed.
+func (s *Store) PendingDuplicateMoves(ctx context.Context) ([]DuplicateMove, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT song_id, from_path, to_path FROM duplicate_move`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DuplicateMove
+	for rows.Next() {
+		var m DuplicateMove
+		if err := rows.Scan(&m.SongID, &m.From, &m.To); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ForgetDuplicateMoves removes moves undone, or never made.
+func (s *Store) ForgetDuplicateMoves(ctx context.Context, songIDs []string) error {
+	for _, id := range songIDs {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM duplicate_move WHERE song_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DuplicateResolution is a decision whose plays connect has not carried.
+type DuplicateResolution struct {
+	ID          string
+	KeptID      string
+	KeptAlbumID string
+	Title       string
+	Artist      string
+	Album       string
+	Duration    float64
+	Moved       []string
+}
+
+// ResolveDuplicates keeps one copy of a group, once the others' files are
+// moved (their journal rows written by PlanDuplicateMoves). In one
+// transaction: every account's favourites, ratings, playlist and queue
+// entries of the others go to it, and the marks of an album that loses its
+// last song to this go to the kept copy's album, where it has one. The
+// others are marked missing, the group, and the moves' journal rows, are
+// removed, and the decision is kept for connect to carry its plays.
+func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep DuplicateSong, others []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	var keepAlbum string
-	if err := tx.QueryRowContext(ctx, `SELECT album_id FROM song WHERE id = ? AND missing = 0`, keep).
-		Scan(&keepAlbum); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	var missing bool
+	if err := tx.QueryRowContext(ctx, `SELECT missing FROM song WHERE id = ?`, keep.ID).Scan(&missing); err != nil || missing {
+		if errors.Is(err, sql.ErrNoRows) || missing {
 			return ErrNotFound
 		}
 		return err
 	}
 	// Albums the others leave empty, read before they are marked missing.
-	emptied, err := albumsLeftEmpty(ctx, tx, others, keepAlbum)
-	if err != nil {
-		return err
-	}
-	for _, id := range others {
-		if err := carryAnnotations(ctx, tx, "song", id, keep); err != nil {
+	// Without an album to go to, their marks stay with them, as with any
+	// song gone missing.
+	var emptied []string
+	if keep.AlbumID != "" {
+		if emptied, err = albumsLeftEmpty(ctx, tx, others, keep.AlbumID); err != nil {
 			return err
 		}
-		for _, q := range []string{
-			`UPDATE playlist_song SET song_id = ?1 WHERE song_id = ?2`,
-			`UPDATE play_queue_song SET song_id = ?1 WHERE song_id = ?2`,
-		} {
-			if _, err := tx.ExecContext(ctx, q, keep, id); err != nil {
-				return err
-			}
+	}
+	nowMs := time.Now().UnixMilli()
+	for _, id := range others {
+		if err := carryAnnotations(ctx, tx, "song", id, keep.ID); err != nil {
+			return err
+		}
+		if err := carryPlaylistEntries(ctx, tx, id, keep.ID); err != nil {
+			return err
+		}
+		// A queue is an order of play, not a set: both copies queued are
+		// the song twice, as it was.
+		if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET changed_at = ? WHERE user_id IN
+			(SELECT user_id FROM play_queue_song WHERE song_id = ?)`, nowMs, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE play_queue_song SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE song SET missing = 1, missing_since = ? WHERE id = ?`,
 			time.Now().Unix(), id); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_move WHERE song_id = ?`, id); err != nil {
+			return err
+		}
 	}
 	for _, album := range emptied {
-		if err := carryAnnotations(ctx, tx, "album", album, keepAlbum); err != nil {
+		if err := carryAnnotations(ctx, tx, "album", album, keep.AlbumID); err != nil {
 			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group WHERE id = ?`, groupID); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,
+		artist, album, duration, moved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		NewID(), keep.ID, keep.AlbumID, keep.Title, keep.Artist, keep.Album, keep.Duration,
+		mustJSON(others), time.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-	undo, err := move()
+// carryPlaylistEntries puts the kept copy in the other's place in every
+// playlist. A playlist that holds both already loses the other's entries
+// instead: it held the song twice only because it held two files. Each
+// playlist changed is marked changed, which clients cache by.
+func carryPlaylistEntries(ctx context.Context, tx *sql.Tx, other, keep string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE playlist SET updated_at = ? WHERE id IN
+		(SELECT playlist_id FROM playlist_song WHERE song_id = ?)`, time.Now().Unix(), other); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_song WHERE song_id = ?1 AND playlist_id IN
+		(SELECT playlist_id FROM playlist_song WHERE song_id = ?2)`, other, keep); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE playlist_song SET song_id = ? WHERE song_id = ?`, keep, other)
+	return err
+}
+
+// DuplicateResolutions are the decisions connect has not acknowledged.
+func (s *Store) DuplicateResolutions(ctx context.Context) ([]DuplicateResolution, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kept_id, kept_album_id, title, artist, album, duration, moved
+		FROM duplicate_resolution ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DuplicateResolution
+	for rows.Next() {
+		var r DuplicateResolution
+		var moved string
+		if err := rows.Scan(&r.ID, &r.KeptID, &r.KeptAlbumID, &r.Title, &r.Artist, &r.Album, &r.Duration, &moved); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(moved), &r.Moved); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// AcknowledgeDuplicateResolution forgets a decision connect has carried.
+func (s *Store) AcknowledgeDuplicateResolution(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM duplicate_resolution WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		undo()
-		return err
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

@@ -176,7 +176,7 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	case errors.Is(err, duplicates.ErrGone):
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyGone}
 	case errors.Is(err, duplicates.ErrNotInGroup):
-		return nil, badBody(KeyNotInGroup)
+		return nil, &Error{Status: http.StatusBadRequest, Key: KeyNotInGroup}
 	case errors.Is(err, duplicates.ErrChanged):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyChanged, Detail: err.Error()}
 	case errors.Is(err, duplicates.ErrMove):
@@ -184,9 +184,49 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	case err != nil:
 		return nil, err
 	}
-	// The albums the moved songs leave are regrouped by the next scan.
-	if s.setup.StartScan != nil {
+	// The albums the moved songs leave are regrouped by a scan, once the
+	// decisions stop: a scan right away would refuse the next one.
+	if s.setup.ScanSoon != nil {
+		s.setup.ScanSoon()
+	} else if s.setup.StartScan != nil {
 		s.setup.StartScan()
 	}
 	return ResolveAnswer{Kept: copyOf(res.Kept), Moved: res.Moved}, nil
+}
+
+// Resolution is a decision whose plays connect has yet to carry: the
+// moved songs' plays become the kept one's, its tags with them.
+type Resolution struct {
+	ID          string   `json:"id"`
+	KeptID      string   `json:"keptId"`
+	KeptAlbumID string   `json:"keptAlbumId"`
+	Title       string   `json:"title"`
+	Artist      string   `json:"artist"`
+	Album       string   `json:"album"`
+	Duration    float64  `json:"duration"`
+	Moved       []string `json:"moved"`
+}
+
+func (s *Server) duplicateResolutions(r *http.Request, _ *caller) (any, error) {
+	rs, err := s.store.DuplicateResolutions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := []Resolution{}
+	for _, x := range rs {
+		out = append(out, Resolution{ID: x.ID, KeptID: x.KeptID, KeptAlbumID: x.KeptAlbumID, Title: x.Title,
+			Artist: x.Artist, Album: x.Album, Duration: x.Duration, Moved: x.Moved})
+	}
+	return out, nil
+}
+
+func (s *Server) duplicateResolutionDone(r *http.Request, _ *caller) (any, error) {
+	err := s.store.AcknowledgeDuplicateResolution(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"done": true}, nil
 }

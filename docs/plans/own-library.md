@@ -1026,22 +1026,42 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   replace the last search's in the database; a group with fewer than two
   copies left since is not listed.
 - **Resolving a group** keeps one copy: every account's favourites (the
-  earlier one where both were), ratings (the kept copy's where both
-  were), playlist and queue entries go to it, and an album's marks when
-  it loses its last song to this. The others are marked missing, their
-  files moved into `.beacon-duplicates/` of their library at the same
-  path, a taken name getting `_1`, never overwritten (`RENAME_NOREPLACE`,
-  looked at first where the file system lacks it). One transaction around
-  the moves: a move that fails puts back those done and carries nothing.
-  Refused while a search, a scan or a measuring runs, and when a copy
-  changed since the scan. A scan follows, which regroups the albums.
-- **connect** passes the decision on and then carries its own plays of
-  the moved copies to the kept one, for every account on that server
-  (`play_history.carry_songs`). Lyrics offsets stay with their copy: they
-  correct one file's timing, and another file's silence differs.
+  earlier one where both were) and ratings (the kept copy's where both
+  were) go to it, and an album's marks when it loses its last song to
+  this and the kept copy has an album (otherwise they stay, as with any
+  song gone missing). In a playlist the kept copy takes the other's
+  place, and a playlist holding both keeps one entry; each one changed
+  counts as changed, which clients cache by. A queue keeps both entries,
+  as the song twice: it is an order of play, not a set. The others are
+  marked missing, their files moved into `.beacon-duplicates/` of their
+  library at the same path, a taken name getting `_1`, never overwritten
+  (`RENAME_NOREPLACE`, looked at first where the file system lacks it).
+  Refused while a search, another decision, a scan or a measuring runs,
+  and when a copy changed since the scan; a search is refused while a
+  decision is made. A scan follows once no decision came for a minute,
+  which regroups the albums: one right away would refuse the next.
+- **Safe to cut short** (migration `0008_duplicate_journal.sql`): each
+  move is written down with its exact target before any is made, and the
+  transaction that carries the history removes that record. A move that
+  fails puts back those done; a crash between the moves and the commit
+  leaves the record, and the next start puts the files back, since the
+  history never moved. A file that cannot go back keeps its record and
+  is tried again at the next start.
+- **connect** carries its own plays of the moved copies to the kept one,
+  with its title, artist, album and length, since the charts count by
+  name (`play_history.carry_songs`). The library keeps every decision
+  until connect acknowledges it, and connect catches up after every
+  decision and every listing, so a lost answer costs a later pass, never
+  the plays. Plays are found by the account's server address, which for
+  the own library is the locked one of every session. Lyrics offsets
+  stay with their copy: they correct one file's timing, and another
+  file's silence differs.
 - **API:** `GET /duplicates` (kind, words, a page of 20), `GET`/`POST
   /duplicates/search`, `POST /duplicates/search/stop`, `POST
-  /duplicates/{id}/resolve` with the copy to keep.
+  /duplicates/{id}/resolve` with the copy to keep, `GET
+  /duplicates/resolutions` and `DELETE /duplicates/resolutions/{id}` for
+  connect. connect's pass-through now hands a call's query on, beside the
+  credential, which a query cannot replace.
 - **Still to come:** fingerprints for lengths 2 to 15 s apart (chromaprint
   in the bundled ffmpeg), the tools page, and "not duplicates" for a group
   the admin wants kept apart.

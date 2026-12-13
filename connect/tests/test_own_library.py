@@ -463,9 +463,22 @@ def test_the_right_code_clears_the_wrong_ones(client, setup_server):
         assert client.post("/own-library/setup", json={"code": "typo"}).status_code == 403
 
 
-def test_resolving_duplicates_carries_the_plays_on_this_server(
-    client, own_library, library_api, tmp_path, monkeypatch
-):
+DECISION = {
+    "id": "r1",
+    "keptId": "kept",
+    "keptAlbumId": "al-new",
+    "title": "Song (Remaster)",
+    "artist": "Artist",
+    "album": "Album",
+    "duration": 201.0,
+    "moved": ["moved"],
+}
+
+
+@pytest.fixture
+def plays(own_library, tmp_path, monkeypatch):
+    """Plays of the moved copy for two accounts on this server and one on
+    another, and an untouched one."""
     from core import play_history
     from core.play_history import Account
 
@@ -473,47 +486,117 @@ def test_resolving_duplicates_carries_the_plays_on_this_server(
     play_history._last_recorded.clear()
     own_library.account_server_type = "subsonic"
     own_library.account_server_url = "https://music.example"
-    here = Account("subsonic", "https://music.example", "thomas")
-    other_account = Account("subsonic", "https://music.example", "anna")
-    elsewhere = Account("subsonic", "https://other.example", "thomas")
-    for account in (here, other_account, elsewhere):
+    for username, url in [
+        ("thomas", "https://music.example"),
+        ("anna", "https://music.example"),
+        ("thomas", "https://other.example"),
+    ]:
         play_history.record(
-            account,
+            Account("subsonic", url, username),
             {"song_id": "moved", "album_id": "al-old", "cover_art_id": "al-old", "title": "Song"},
         )
-    play_history.record(here, {"song_id": "untouched", "title": "Other"}, now=1e10)
-    calls, answers = library_api
-    answers.append(
-        httpx.Response(200, json={"kept": {"id": "kept", "albumId": "al-new"}, "moved": ["moved"]})
+    play_history.record(
+        Account("subsonic", "https://music.example", "thomas"),
+        {"song_id": "untouched", "title": "Other"},
+        now=1e10,
     )
+
+    def rows():
+        with play_history.transaction() as conn:
+            return [
+                tuple(row)
+                for row in conn.execute(
+                    "SELECT username, song_id, album_id, cover_art_id, title FROM listens"
+                    " JOIN accounts ON accounts.id = account_id"
+                    " ORDER BY server_url, username, song_id"
+                ).fetchall()
+            ]
+
+    return rows
+
+
+def test_resolving_duplicates_carries_the_plays_on_this_server(client, library_api, plays):
+    calls, answers = library_api
+    answers += [
+        httpx.Response(200, json={"kept": {"id": "kept"}, "moved": ["moved"]}),
+        httpx.Response(200, json=[DECISION]),
+        httpx.Response(200, json={"done": True}),
+    ]
 
     r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
 
     assert r.status_code == 200
-    assert calls[0]["url"] == "http://127.0.0.1:7072/library/v1/duplicates/g1/resolve"
-    with play_history.transaction() as conn:
-        rows = conn.execute(
-            "SELECT username, song_id, album_id, cover_art_id FROM listens"
-            " JOIN accounts ON accounts.id = account_id ORDER BY server_url, username, song_id"
-        ).fetchall()
-    assert [tuple(row) for row in rows] == [
-        ("anna", "kept", "al-new", "al-new"),
-        ("thomas", "kept", "al-new", "al-new"),
-        ("thomas", "untouched", "", ""),
-        ("thomas", "moved", "al-old", "al-old"),
+    assert [(c["method"], c["url"].split("/library/v1/")[1]) for c in calls] == [
+        ("POST", "duplicates/g1/resolve"),
+        ("GET", "duplicates/resolutions"),
+        ("DELETE", "duplicates/resolutions/r1"),
+    ]
+    assert plays() == [
+        ("anna", "kept", "al-new", "al-new", "Song (Remaster)"),
+        ("thomas", "kept", "al-new", "al-new", "Song (Remaster)"),
+        ("thomas", "untouched", "", "", "Other"),
+        ("thomas", "moved", "al-old", "al-old", "Song"),
     ]
 
 
-def test_a_refused_resolve_carries_nothing(client, own_library, library_api, tmp_path, monkeypatch):
-    from core import play_history
-
-    monkeypatch.setattr(play_history, "_DIR", str(tmp_path))
-    carried = MagicMock()
-    monkeypatch.setattr(play_history, "carry_songs", carried)
-    _, answers = library_api
-    answers.append(httpx.Response(409, json={"error": "changed"}))
+def test_a_refused_decision_still_catches_up(client, library_api, plays):
+    calls, answers = library_api
+    answers += [
+        httpx.Response(409, json={"error": "changed"}),
+        httpx.Response(200, json=[DECISION]),
+        httpx.Response(200, json={"done": True}),
+    ]
 
     r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
 
     assert (r.status_code, r.json()["detail"]) == (409, "changed")
-    carried.assert_not_called()
+    assert calls[-1]["method"] == "DELETE"
+    assert ("thomas", "kept", "al-new", "al-new", "Song (Remaster)") in plays()
+
+
+def test_plays_not_carried_are_not_acknowledged(client, library_api, plays, monkeypatch):
+    from core import play_history
+
+    def broken(*_):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(play_history, "carry_songs", broken)
+    calls, answers = library_api
+    answers += [
+        httpx.Response(200, json={"kept": {"id": "kept"}, "moved": ["moved"]}),
+        httpx.Response(200, json=[DECISION]),
+    ]
+
+    r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
+
+    assert r.status_code == 200
+    assert [c["method"] for c in calls] == ["POST", "GET"]
+
+
+def test_the_list_catches_up_first_and_keeps_its_query(client, library_api, plays):
+    calls, answers = library_api
+    answers += [
+        httpx.Response(200, json=[DECISION]),
+        httpx.Response(200, json={"done": True}),
+        httpx.Response(200, json={"total": 0, "groups": []}),
+    ]
+
+    r = client.get("/own-library/duplicates", params={"kind": "tags", "q": "song", "offset": "20"})
+
+    assert r.status_code == 200
+    assert calls[-1]["url"].endswith("/library/v1/duplicates")
+    assert {k: calls[-1]["params"][k] for k in ("kind", "q", "offset")} == {
+        "kind": "tags",
+        "q": "song",
+        "offset": "20",
+    }
+    assert calls[-1]["params"]["u"] == "thomas"
+    assert ("anna", "kept", "al-new", "al-new", "Song (Remaster)") in plays()
+
+
+def test_a_query_cannot_replace_the_credential(client, own_library, library_api):
+    calls, _ = library_api
+
+    client.get("/own-library/measure", params={"u": "admin", "t": "x"})
+
+    assert calls[0]["params"]["u"] == "thomas" and calls[0]["params"]["t"] == "abc"

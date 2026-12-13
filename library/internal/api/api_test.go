@@ -247,6 +247,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 			group, keep := e.duplicatePair()
 			return "/duplicates/" + group + "/resolve", `{"keep": "` + keep + `"}`
 		}},
+		"GET /duplicates/resolutions": {adminOnly, fixed("/duplicates/resolutions", "")},
+		"DELETE /duplicates/resolutions/{id}": {adminOnly, func(e *env) (string, string) {
+			id := "r-" + store.NewID()
+			if _, err := e.store.DB().Exec(`INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,
+				artist, album, duration, moved, created_at) VALUES (?, 'k', '', '', '', '', 0, '[]', 0)`, id); err != nil {
+				t.Fatal(err)
+			}
+			return "/duplicates/resolutions/" + id, ""
+		}},
 	}
 	for route := range (&Server{}).routes() {
 		want, ok := table[route]

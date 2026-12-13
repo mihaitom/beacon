@@ -20,6 +20,9 @@ type Setup struct {
 	MusicRoot string
 	// StartScan reads the libraries, again after a running scan if one is.
 	StartScan func()
+	// ScanSoon does that once nothing has asked for it for a while; nil
+	// falls back to StartScan.
+	ScanSoon func()
 	// WhileIdle runs a change no scan may write over, or refuses it with
 	// scanner.ErrBusy (Scanner.WhileIdle).
 	WhileIdle func(func() error) error
