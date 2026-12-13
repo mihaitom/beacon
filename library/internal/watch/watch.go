@@ -37,7 +37,6 @@ type Watcher struct {
 	remote func(path string) bool
 
 	mu      sync.Mutex
-	roots   []string
 	full    bool // the kernel's watch limit was reached
 	changed chan struct{}
 }
@@ -64,13 +63,12 @@ func (w *Watcher) Watch(roots []string) {
 	for _, p := range w.fs.WatchList() {
 		w.fs.Remove(p)
 	}
-	w.roots, w.full = nil, false
+	w.full = false
 	for _, root := range roots {
 		if w.remote(root) {
 			w.log.Info("not watching a network folder; changes there are found by the scheduled scan", "folder", root)
 			continue
 		}
-		w.roots = append(w.roots, root)
 		w.addTree(root)
 	}
 }

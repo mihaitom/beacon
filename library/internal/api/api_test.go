@@ -91,8 +91,9 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	own := New(ctx, sub, st, job, "test", log).WithSetup(Setup{
-		MusicRoot: music,
-		StartScan: func() { scans.Add(1) },
+		MusicRoot:   music,
+		StartScan:   func() { scans.Add(1) },
+		Unavailable: sc.Unavailable,
 		WhileIdle: func(f func() error) error {
 			if busy.Load() {
 				return scanner.ErrBusy

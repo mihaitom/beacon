@@ -24,8 +24,10 @@ type LibraryEntry struct {
 	Folder string `json:"folder"`
 	Songs  int    `json:"songs"`
 	// False until a scan has read it once: till then Songs says nothing.
-	Read  bool     `json:"read"`
-	Users []string `json:"users"`
+	Read bool `json:"read"`
+	// Its folder was missing or unreadable at the last scan.
+	Unavailable bool     `json:"unavailable"`
+	Users       []string `json:"users"`
 }
 
 func (s *Server) folderOf(path string) string {
@@ -38,7 +40,8 @@ func (s *Server) folderOf(path string) string {
 
 func (s *Server) entryOf(l store.LibraryInfo) LibraryEntry {
 	return LibraryEntry{ID: l.ID, Name: l.Name, Folder: s.folderOf(l.Path), Songs: l.Songs,
-		Read: l.LastScanAt > 0, Users: l.Users}
+		Read: l.LastScanAt > 0, Unavailable: s.setup.Unavailable != nil && s.setup.Unavailable(l.ID),
+		Users: l.Users}
 }
 
 func (s *Server) libraries(r *http.Request, _ *caller) (any, error) {

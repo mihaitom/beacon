@@ -1235,6 +1235,7 @@ export default {
     serverLinkFailed: "La connexion n'a pas pu être modifiée",
     ownLibrary: {
       accountServer: 'Bibliothèque de Beacon',
+      libraryUnavailable: 'dossier introuvable',
       libraryReading: 'lecture en cours',
       librariesTitle: 'Bibliothèques',
       librariesWhat:

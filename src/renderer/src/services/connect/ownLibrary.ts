@@ -185,6 +185,8 @@ export interface OwnLibrary {
   songs: number
   /** False until a scan has read it once; songs means nothing till then. */
   read: boolean
+  /** Its folder was missing or unreadable at the last scan. */
+  unavailable: boolean
   /** The ids of the accounts that see it. */
   users: string[]
 }

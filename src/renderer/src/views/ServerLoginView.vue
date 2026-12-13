@@ -640,7 +640,11 @@ export default {
           this.serverUrl = health.server_lock.url
           this.selectedServerType = health.server_lock.server_type as
             'subsonic' | 'jellyfin' | 'plex'
-          this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
+          // Only Beacon's own library has a setup; asking another locked
+          // server would hold the form up while it is slow to answer.
+          if (health.server_lock.own_library) {
+            this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
+          }
         }
       } catch (error) {
         // Connect backend not reachable yet, or some other transient

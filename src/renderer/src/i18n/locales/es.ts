@@ -1231,6 +1231,7 @@ export default {
     serverLinkFailed: 'No se ha podido cambiar la conexión',
     ownLibrary: {
       accountServer: 'Biblioteca propia de Beacon',
+      libraryUnavailable: 'carpeta no encontrada',
       libraryReading: 'leyéndose',
       librariesTitle: 'Bibliotecas',
       librariesWhat:

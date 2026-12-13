@@ -1214,6 +1214,7 @@ export default {
     serverLinkFailed: 'The connection could not be changed',
     ownLibrary: {
       accountServer: "Beacon's own library",
+      libraryUnavailable: 'folder not found',
       libraryReading: 'being read',
       librariesTitle: 'Libraries',
       librariesWhat:

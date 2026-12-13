@@ -103,9 +103,10 @@ environment says which:
   and fixes Beacon's login to it, as `SERVER_LOCK` does. A folder that
   merely exists does not count, so an image built on Beacon's with a
   `/music` in it does not switch on by accident.
-- **An explicitly set `NAVIDROME_INTERNAL_URL` wins**: the library does not
-  start, and the log says why. An instance that mounts `/music` for some
-  other reason keeps working as it did.
+- **A server named in the compose file wins** (`SERVER_URL`,
+  `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL`, or `SERVER_LOCK`
+  false): the library does not start, and the log says why. An instance
+  that mounts `/music` for some other reason keeps working as it did.
 - **Libraries are made in Beacon's settings**, by the admin: a name and a
   folder, picked from the folders under `/music`, never above it. Two
   libraries may not overlap (one inside the other), since a song would then
@@ -929,16 +930,23 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `LIBRARY_DATA_DIR`, `LIBRARY_ADDRESS` and `LIBRARY_SCAN_WORKERS` are
   gone. The music is `/music`, the data `CONNECT_DATA_DIR` (else `/data`,
   which `docker exec ... reset-admin` needs, as it does not see what
-  start.sh exported), the port 7072 on 127.0.0.1, 16 readers. Flags
+  start.sh exported), 16 readers. `LIBRARY_PORT` stays (7072, on
+  127.0.0.1): Beacon runs on the host network, so another service on the
+  host may hold the port, and Docker cannot move it. Flags
   (`-music`, `-data`, `-listen`) are for running it outside the image.
   An installation of the prototype keeps its account and its library;
   a library whose folder was not `/music` points at nothing until it is
   deleted and made again from `/music` in the settings. With the library,
   `start.sh` sets `BEACON_OWN_LIBRARY`, and the login page and the
-  settings name it instead of showing 127.0.0.1.
+  settings name it instead of showing 127.0.0.1. connect asks for the
+  setup only then, so a locked server that is slow or down never holds up
+  the login page. A library whose folder the last scan could not read
+  says "folder not found" in the settings instead of "being read".
 - **Switched on by the mount** (`start.sh`): a mount at `/music` or below
-  it in `/proc/self/mountinfo` starts the library, unless `NAVIDROME_INTERNAL_URL` is set by
-  hand, which the log then says. With the library on, `start.sh` sets
+  it in `/proc/self/mountinfo` starts the library, unless the compose file names another
+  server (`SERVER_URL`, `NAVIDROME_INTERNAL_URL`, `JELLYFIN_INTERNAL_URL`)
+  or sets `SERVER_LOCK` false, which the log then says. The decisions sit
+  in `start-library.sh`, tested by `connect/tests/test_start_library.py`. With the library on, `start.sh` sets
   `NAVIDROME_INTERNAL_URL` to it and `SERVER_LOCK` and `SERVER_TYPE`
   outright, whatever the compose file says, and includes
   `ng.library.conf.template`: `/rest/` to the library, without connect's

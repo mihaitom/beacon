@@ -14,31 +14,23 @@ export PORT="${PORT:-7071}"
 CONNECT_INTERNAL_TOKEN="$(/app/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
 export CONNECT_INTERNAL_TOKEN
 
-# Beacon's own library (docs/plans/own-library.md, "Switched on by its
-# mount"): on when music is mounted at /music or below it. A folder that is
-# merely there does not count, so an image built on this one with a /music
-# of its own does not switch it on. Field 5 of mountinfo is the mount point.
-music_mounted() {
-    awk '$5 == "/music" || index($5, "/music/") == 1 { found = 1 } END { exit !found }' \
-        /proc/self/mountinfo 2>/dev/null
-}
-
+# Beacon's own library: on when music is mounted at /music, unless the
+# compose file names another server (start-library.sh).
+. /start-library.sh
 LIBRARY_ON=""
 if music_mounted; then
-    if [ -n "$NAVIDROME_INTERNAL_URL" ]; then
-        # Set by hand: an instance that mounts /music for something else
-        # keeps signing in where it always did.
-        echo "Music is mounted at /music, but NAVIDROME_INTERNAL_URL is set:" \
-            "Beacon's own library does not start, the login stays with ${NAVIDROME_INTERNAL_URL}." >&2
+    held_back_by=$(library_held_back_by)
+    if [ -n "$held_back_by" ]; then
+        echo "Music is mounted at /music, but ${held_back_by} is set:" \
+            "Beacon's own library does not start, the login stays as it was." >&2
     else
         LIBRARY_ON=1
     fi
 fi
 
-# Fixed, as nothing about the library is set in the environment; it listens
-# on 127.0.0.1 only, so it clashes only with a second instance on this host
-# that has a library of its own.
-LIBRARY_PORT=7072
+# 127.0.0.1 only, but Beacon runs on the host network, so another service on
+# the host may hold 7072 already.
+LIBRARY_PORT="${LIBRARY_PORT:-7072}"
 
 if [ -n "$LIBRARY_ON" ]; then
     # Beacon signs in to it like to a Navidrome on this machine, and only to
@@ -72,15 +64,12 @@ envsubst '${CONNECT_INTERNAL_TOKEN} ${NGINX_ACCESS_LOG} ${WEB_PORT} ${PORT}' \
     < /etc/nginx/templates/default.conf.template \
     > /etc/nginx/http.d/default.conf
 
-# /rest/ goes to the library only while it runs. TRUSTED_PROXIES is
-# connect's list (connect/core/trusted_proxies.py), loopback by default;
-# only addresses and networks get into the config.
+# /rest/ goes to the library only while it runs, with the real client
+# address from the proxies connect trusts.
 mkdir -p /etc/nginx/library.d
 rm -f /etc/nginx/library.d/rest.conf
 if [ -n "$LIBRARY_ON" ]; then
-    LIBRARY_REAL_IP_FROM=$(printf '%s' "${TRUSTED_PROXIES:-127.0.0.1/32,::1/128}" |
-        tr ',' '\n' | tr -d ' ' | grep -E '^[0-9A-Fa-f.:]+(/[0-9]+)?$' |
-        sed 's/^/  set_real_ip_from /; s/$/;/')
+    LIBRARY_REAL_IP_FROM=$(library_real_ip_from)
     export LIBRARY_PORT LIBRARY_REAL_IP_FROM
     envsubst '${LIBRARY_PORT} ${LIBRARY_REAL_IP_FROM}' \
         < /etc/nginx/templates/library.conf.template \

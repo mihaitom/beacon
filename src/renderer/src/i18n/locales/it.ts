@@ -1228,6 +1228,7 @@ export default {
     serverLinkFailed: 'Non è stato possibile modificare il collegamento',
     ownLibrary: {
       accountServer: 'Libreria di Beacon',
+      libraryUnavailable: 'cartella non trovata',
       libraryReading: 'in lettura',
       librariesTitle: 'Librerie',
       librariesWhat:

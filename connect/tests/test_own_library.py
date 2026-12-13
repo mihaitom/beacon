@@ -360,6 +360,7 @@ def setup_server(monkeypatch):
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("SERVER_URL", "https://music.example")
     monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://127.0.0.1:7072/")
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
     own_library_route.limiter.clear()
     return seen, state
 
@@ -385,6 +386,20 @@ def test_the_setup_goes_to_the_locked_library_only(client, setup_server, monkeyp
     # Without a lock nothing is asked, whatever the browser names.
     monkeypatch.delenv("SERVER_LOCK")
     asked = len(seen)
+    assert client.get("/own-library/setup").json() == {"state": ""}
+    assert client.post("/own-library/setup", json={"code": "c"}).json()["detail"] == (
+        NOT_OWN_LIBRARY
+    )
+    assert len(seen) == asked
+
+
+def test_a_lock_on_another_server_asks_it_nothing(client, setup_server, monkeypatch):
+    """The login page asks for the setup before showing the form: a locked
+    Navidrome that is slow to answer would hold it up."""
+    seen, _ = setup_server
+    monkeypatch.delenv("BEACON_OWN_LIBRARY")
+    asked = len(seen)
+
     assert client.get("/own-library/setup").json() == {"state": ""}
     assert client.post("/own-library/setup", json={"code": "c"}).json()["detail"] == (
         NOT_OWN_LIBRARY

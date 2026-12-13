@@ -58,11 +58,21 @@ type Scanner struct {
 	runs     atomic.Int64
 	count    atomic.Int64
 	lastScan atomic.Int64
+	// unavailable holds the libraries whose folder the last scan could not
+	// read, so the settings can say so instead of "being read" forever.
+	unavailable sync.Map // library id -> struct{}
 }
 
 // New makes a scanner that reads with this many files at once.
 func New(s *store.Store, workers int, log *slog.Logger) *Scanner {
 	return &Scanner{store: s, workers: max(workers, 1), log: log}
+}
+
+// Unavailable reports whether the last scan of a library found its folder
+// missing, empty where songs were known, or unreadable.
+func (s *Scanner) Unavailable(libraryID int64) bool {
+	_, ok := s.unavailable.Load(libraryID)
+	return ok
 }
 
 // Status reports whether a scan runs and how far it got.
@@ -120,18 +130,21 @@ func (s *Scanner) WhileIdle(ctx context.Context, f func() error) error {
 	}
 	s.running = true
 	s.mu.Unlock()
-	err := f()
-	s.mu.Lock()
-	again := s.again && ctx.Err() == nil
-	s.again = false
-	if !again {
-		s.running = false
-	}
-	s.mu.Unlock()
-	if again {
-		go s.loop(ctx)
-	}
-	return err
+	// Deferred, so a panic in f (which net/http survives) does not leave the
+	// scanner marked running and scan nothing until a restart.
+	defer func() {
+		s.mu.Lock()
+		again := s.again && ctx.Err() == nil
+		s.again = false
+		if !again {
+			s.running = false
+		}
+		s.mu.Unlock()
+		if again {
+			go s.loop(ctx)
+		}
+	}()
+	return f()
 }
 
 func (s *Scanner) loop(ctx context.Context) {
@@ -182,7 +195,13 @@ func (s *Scanner) scanAll(ctx context.Context) error {
 	}
 	var errs []error
 	for _, lib := range libs {
-		if err := s.scanLibrary(ctx, lib); err != nil {
+		err := s.scanLibrary(ctx, lib)
+		if errors.Is(err, ErrRootUnavailable) {
+			s.unavailable.Store(lib.ID, struct{}{})
+		} else if err == nil {
+			s.unavailable.Delete(lib.ID)
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", lib.Name, err))
 		}
 	}

@@ -697,7 +697,10 @@ describe('ServerLoginView teardown', () => {
 })
 
 describe("ServerLoginView and the own library's setup", () => {
-  const LOCKED = { server_lock: { url: 'https://music.example', server_type: 'subsonic' } }
+  const LOCKED = {
+    server_lock: { url: 'https://music.example', server_type: 'subsonic', own_library: true },
+  }
+  const OTHER_LOCK = { server_lock: { url: 'https://music.example', server_type: 'subsonic' } }
   const SIGN_IN = { username: 'Owner', password: 'gen', admin: true }
 
   it('shows the setup instead of the login before the first account', async () => {
@@ -729,12 +732,15 @@ describe("ServerLoginView and the own library's setup", () => {
   })
 
   it("names no address for Beacon's own library", async () => {
-    const own = await mountLogin({
-      health: { server_lock: { ...LOCKED.server_lock, own_library: true } },
-    })
+    const own = await mountLogin({ health: LOCKED })
     expect(own.wrapper.text()).not.toContain('https://music.example')
-    const other = await mountLogin({ health: LOCKED })
+    const other = await mountLogin({ health: OTHER_LOCK })
     expect(other.wrapper.text()).toContain('https://music.example')
+  })
+
+  it('asks another locked server for no setup, which would hold the form up', async () => {
+    await mountLogin({ health: OTHER_LOCK })
+    expect(getOwnLibrarySetup).not.toHaveBeenCalled()
   })
 
   it('asks nothing of an instance that is not locked', async () => {

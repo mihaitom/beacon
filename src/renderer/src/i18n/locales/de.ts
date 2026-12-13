@@ -1230,6 +1230,7 @@ export default {
     serverLinkFailed: 'Die Verbindung konnte nicht geändert werden',
     ownLibrary: {
       accountServer: 'Beacons eigene Bibliothek',
+      libraryUnavailable: 'Ordner nicht gefunden',
       libraryReading: 'wird eingelesen',
       librariesTitle: 'Bibliotheken',
       librariesWhat:

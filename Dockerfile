@@ -224,6 +224,7 @@ COPY connect/. .
 COPY --from=frontend-builder /app/connect/static/party ./static/party
 
 COPY start.sh /start.sh
+COPY start-library.sh /start-library.sh
 RUN chmod +x /start.sh
 
 ENV SERVER_INTERNAL_URL="" CONNECT_URL=/api

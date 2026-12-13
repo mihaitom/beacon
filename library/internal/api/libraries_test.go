@@ -166,3 +166,28 @@ func TestADeletedLibraryTakesItsSongsAndTheirMarks(t *testing.T) {
 		t.Errorf("added again: %d", c)
 	}
 }
+
+// A library whose folder is gone says so, instead of "being read" forever.
+func TestALibraryWithoutItsFolderIsUnavailable(t *testing.T) {
+	e := newEnv(t)
+	creds := credentials(admin, adminPw)
+	os.MkdirAll(filepath.Join(e.music, "Gone"), 0o755)
+	e.do("POST", "/libraries", creds, `{"folder": "Gone"}`)
+	os.RemoveAll(filepath.Join(e.music, "Gone"))
+	_ = e.scan()
+	_, list := e.doList("GET", "/libraries", creds)
+	seen := false
+	for _, l := range list {
+		if l["folder"] == "Gone" {
+			seen = true
+			if l["unavailable"] != true || l["read"] != false {
+				t.Errorf("%v", l)
+			}
+		} else if l["unavailable"] != false {
+			t.Errorf("a readable library is unavailable: %v", l)
+		}
+	}
+	if !seen {
+		t.Fatal("not listed")
+	}
+}

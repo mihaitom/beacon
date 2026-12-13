@@ -251,6 +251,15 @@ func TestAnUnmountedRootChangesNothing(t *testing.T) {
 	if n := f.int(`SELECT count(*) FROM song WHERE missing = 0`); n != 1 {
 		t.Fatalf("songs marked missing: %d present", n)
 	}
+	lib := int64(f.int(`SELECT id FROM library`))
+	if !f.scan.Unavailable(lib) {
+		t.Error("not reported unavailable")
+	}
+	f.write("A/01.mp3", testmusic.Song("Song", "Alpha", "One", 1))
+	f.mustRun()
+	if f.scan.Unavailable(lib) {
+		t.Error("still unavailable once it is back")
+	}
 }
 
 func TestACorrectedAlbumNameKeepsTheAlbumID(t *testing.T) {
@@ -560,5 +569,22 @@ func TestWhileIdleHoldsScansOff(t *testing.T) {
 	f.scan.mu.Unlock()
 	if err := f.scan.WhileIdle(ctx, func() error { t.Error("ran beside a scan"); return nil }); !errors.Is(err, ErrBusy) {
 		t.Errorf("%v", err)
+	}
+}
+
+// A panic in what WhileIdle runs, which net/http recovers from, leaves the
+// scanner free for the next scan.
+func TestWhileIdleIsFreeAgainAfterAPanic(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	func() {
+		defer func() { _ = recover() }()
+		_ = f.scan.WhileIdle(ctx, func() error { panic("in f") })
+	}()
+	if f.scan.Status().Scanning {
+		t.Fatal("still marked running")
+	}
+	if !f.scan.Start(ctx) {
+		t.Error("no scan could start")
 	}
 }

@@ -188,6 +188,7 @@ func run() error {
 			sc.StartAgain(ctx)
 			rewatch()
 		},
+		Unavailable: sc.Unavailable,
 		WhileIdle: func(f func() error) error {
 			defer rewatch()
 			return sc.WhileIdle(ctx, f)

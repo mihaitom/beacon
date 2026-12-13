@@ -44,6 +44,7 @@ const ROCK: OwnLibrary = {
   folder: 'Rock',
   songs: 12,
   read: true,
+  unavailable: false,
   users: ['u1'],
 }
 
@@ -176,6 +177,28 @@ describe('LibrariesSection', () => {
       await vi.advanceTimersByTimeAsync(5000)
       expect(vm.libraries[1]?.songs).toBe(40)
 
+      const calls = vi.mocked(listLibraries).mock.calls.length
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(vi.mocked(listLibraries).mock.calls.length).toBe(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says when a library has no folder to read, and stops looking', async () => {
+    vi.useFakeTimers()
+    try {
+      const gone = { ...ROCK, id: 2, name: 'Old', folder: 'old', songs: 0, read: false }
+      const { wrapper } = mountIt(LibrariesSection)
+      await flushPromises()
+      const vm = wrapper.vm as unknown as SectionVm
+      await vm.onSaved(gone)
+
+      vi.mocked(listLibraries).mockResolvedValue([ROCK, { ...gone, unavailable: true }])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(vm.detailsOf(vm.libraries[1]!)).toContain(
+        i18n.global.t('settings.ownLibrary.libraryUnavailable'),
+      )
       const calls = vi.mocked(listLibraries).mock.calls.length
       await vi.advanceTimersByTimeAsync(20000)
       expect(vi.mocked(listLibraries).mock.calls.length).toBe(calls)

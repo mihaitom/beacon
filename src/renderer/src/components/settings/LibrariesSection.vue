@@ -144,9 +144,10 @@ export default {
       }
       this.watchReading()
     },
-    /** A library not read yet shows its songs once the scan got to it. */
+    /** A library not read yet shows its songs once the scan got to it; one
+     * whose folder the scan could not read waits for nothing. */
     watchReading() {
-      if (!this.libraries.some((l) => !l.read)) {
+      if (!this.libraries.some((l) => !l.read && !l.unavailable)) {
         this.stopWatching()
         return
       }
@@ -166,9 +167,11 @@ export default {
     },
     detailsOf(library: OwnLibrary): string {
       const folder = library.folder || this.$t('settings.ownLibrary.allMusic')
-      const songs = library.read
-        ? this.$t('settings.ownLibrary.librarySongs', library.songs)
-        : this.$t('settings.ownLibrary.libraryReading')
+      const songs = library.unavailable
+        ? this.$t('settings.ownLibrary.libraryUnavailable')
+        : library.read
+          ? this.$t('settings.ownLibrary.librarySongs', library.songs)
+          : this.$t('settings.ownLibrary.libraryReading')
       const seen = library.users.length
         ? this.users
             .filter((u) => library.users.includes(u.id))

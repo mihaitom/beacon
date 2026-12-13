@@ -23,6 +23,9 @@ type Setup struct {
 	// WhileIdle runs a change no scan may write over, or refuses it with
 	// scanner.ErrBusy (Scanner.WhileIdle).
 	WhileIdle func(func() error) error
+	// Unavailable says whether the last scan could not read a library's
+	// folder (Scanner.Unavailable).
+	Unavailable func(libraryID int64) bool
 }
 
 // setupGate lets one setup request through at a time, and holds a wrong

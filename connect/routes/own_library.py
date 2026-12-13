@@ -168,8 +168,10 @@ _WRONG_CODES = (10, 300.0)
 
 def _setup_address() -> str:
     """The locked server, if it is Beacon's own library. The setup carries a
-    new password, which goes nowhere else."""
-    if not media_login.server_locked():
+    new password, which goes nowhere else. BEACON_OWN_LIBRARY (start.sh)
+    comes first: without it nothing is asked, so a locked server that is
+    slow or down cannot hold up the login page."""
+    if not os.getenv("BEACON_OWN_LIBRARY") or not media_login.server_locked():
         return ""
     address = (
         media_login.configured_internal_url("subsonic") or os.getenv("SERVER_URL", "")
