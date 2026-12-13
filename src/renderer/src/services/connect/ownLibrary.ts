@@ -41,7 +41,7 @@ export async function signInToOwnLibrary(req: {
 }
 
 /** What the login page offers instead of the login: setting up the first
- * account, or a new administrator password with a code from reset-admin.
+ * account, or a new administrator password with a code from setup-code.
  * '' when neither, and for every server but a library this instance is
  * locked to. */
 export type OwnLibrarySetupState = 'first' | 'reset' | ''

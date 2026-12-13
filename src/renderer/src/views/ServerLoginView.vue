@@ -21,7 +21,7 @@
     </div>
 
     <!-- Beacon's own library before its first account, or with a code
-     - from reset-admin: the code from the log instead of a login. -->
+     - from setup-code: the code from the log instead of a login. -->
     <v-card-text v-else-if="setupMode" class="login-body">
       <own-library-setup :mode="setupMode" @done="finishSetup" @cancel="resetting = false" />
     </v-card-text>

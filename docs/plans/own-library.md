@@ -326,8 +326,9 @@ whoever is first takes the instance before its owner can change anything.
   and password of the admin, then the first library (the whole of `/music`
   by default, or a folder below it). The scan starts right after.
 - **Lost the admin password:** the same way back. A command in the
-  container (`docker exec ... beacon-library reset-admin`) writes a new
-  setup code to the log, and the form sets a new password for the admin.
+  container (`docker exec ... beacon-library setup-code`) writes a new
+  setup code to that terminal, and the form sets a new password for the
+  admin.
   Nothing in the environment, nothing over the network.
 
 ### Database
@@ -906,8 +907,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   first, which unlocks the folders below the music root, then
   administrator, password, library name and folder. Administrator and
   library are made in one transaction, and the answer is a sign-in, so
-  the form logs straight in. `beacon-library reset-admin` writes a code
-  that lasts an hour; while it waits, the login page offers "Reset
+  the form logs straight in. While no account exists the log repeats
+  the code every two minutes, framed and in colour below the log line
+  (`NO_COLOR` turns the colour off), as a first scan pushes it out of sight, and
+  `beacon-library setup-code` gives a new one in its place. With an
+  account, `setup-code` writes a reset code that lasts an hour; while it waits, the login page offers "Reset
   administrator password". A wrong code costs a second in the library and
   counts against the address in connect (10 in 5 minutes). connect sends the setup only to a locked server
   that answers as Beacon's library, at `NAVIDROME_INTERNAL_URL` if set:
@@ -929,7 +933,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`, `LIBRARY_PORT`,
   `LIBRARY_DATA_DIR`, `LIBRARY_ADDRESS` and `LIBRARY_SCAN_WORKERS` are
   gone. The music is `/music`, the data `CONNECT_DATA_DIR` (else `/data`,
-  which `docker exec ... reset-admin` needs, as it does not see what
+  which `docker exec ... beacon-library setup-code` needs, as it does not see what
   start.sh exported), 16 readers. `LIBRARY_PORT` stays (7072, on
   127.0.0.1): Beacon runs on the host network, so another service on the
   host may hold the port, and Docker cannot move it. Flags

@@ -21,7 +21,7 @@ const (
 	SetupReset SetupKind = "reset"
 )
 
-// ResetCodeLifetime is how long a code from reset-admin works: long enough
+// ResetCodeLifetime is how long a code from setup-code works: long enough
 // to get from the terminal to the login page, short enough not to lie
 // around.
 const ResetCodeLifetime = time.Hour

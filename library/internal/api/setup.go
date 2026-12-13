@@ -43,7 +43,7 @@ const (
 )
 
 // SetupState is GET /library/v1/setup: "first" while there is no account,
-// "reset" while a code from reset-admin waits, "" otherwise. Open to
+// "reset" while a code from setup-code waits, "" otherwise. Open to
 // anyone: the login page asks before anyone has signed in.
 type SetupState struct {
 	State string `json:"state"`
@@ -181,7 +181,7 @@ func (s *Server) libraryFolder(folder string) (string, error) {
 }
 
 // AdminReset is POST /library/v1/setup/reset: a new password for an
-// administrator, with the code reset-admin wrote. The answer is a sign-in.
+// administrator, with the code setup-code wrote. The answer is a sign-in.
 type AdminReset struct {
 	Code     string `json:"code"`
 	Username string `json:"username"`

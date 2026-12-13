@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -100,9 +101,9 @@ const exitConfig = 78
 type configError struct{ error }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "reset-admin" {
-		if err := resetAdmin(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "reset-admin:", err)
+	if len(os.Args) > 1 && os.Args[1] == "setup-code" {
+		if err := setupCode(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "setup-code:", err)
 			os.Exit(1)
 		}
 		return
@@ -250,15 +251,18 @@ func announceSetup(ctx context.Context, st *store.Store, log *slog.Logger) error
 	if err != nil {
 		return err
 	}
-	log.Warn("no account yet: open Beacon and set it up with this code", "setup_code", code)
+	showSetupCode(log, code)
+	go remindOfSetup(ctx, st, log, code)
 	return nil
 }
 
-// resetAdmin is `beacon-library reset-admin`, run in the container: a code
-// that gives an administrator a new password on Beacon's login page,
-// written to this terminal rather than the network.
-func resetAdmin(args []string) error {
-	flags := flag.NewFlagSet("reset-admin", flag.ContinueOnError)
+// setupCode is `beacon-library setup-code`, run in the container: a new
+// code for the login page, written to this terminal rather than the
+// network. Before the first account it replaces the one in the log, which
+// a long scan may have pushed out of reach; after, it gives an
+// administrator a new password.
+func setupCode(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("setup-code", flag.ContinueOnError)
 	dataDir := flags.String("data", dataDirDefault(), "where library.db is kept")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -274,16 +278,67 @@ func resetAdmin(args []string) error {
 		return err
 	}
 	if !has {
-		return errors.New("there is no account yet: the setup code is in the library's log")
+		code, err := st.NewSetupCode(ctx, store.SetupFirst)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Setup code: %s\nOpen Beacon's login page and set up the first account with it. "+
+			"The code in the log no longer works.\n", code)
+		return nil
 	}
 	code, err := st.NewSetupCode(ctx, store.SetupReset)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
+	fmt.Fprintf(out, "Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
 		"and enter it within %s.\n", code, store.ResetCodeLifetime)
 	return nil
 }
+
+// setupReminder is how often the log repeats the setup code while it waits:
+// a first scan writes enough to push it out of sight.
+var setupReminder = 2 * time.Minute
+
+// remindOfSetup repeats the code in the log until it is used or replaced.
+func remindOfSetup(ctx context.Context, st *store.Store, log *slog.Logger, code string) {
+	t := time.NewTicker(setupReminder)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if ok, err := st.CheckSetupCode(ctx, store.SetupFirst, code); err != nil || !ok {
+			return
+		}
+		showSetupCode(log, code)
+	}
+}
+
+// showSetupCode logs the code, and below it the code alone, framed and in
+// colour, so it stands out among the scan's lines in `docker logs`. The
+// log line stays for anyone searching for setup_code.
+func showSetupCode(log *slog.Logger, code string) {
+	log.Warn(setupMessage, "setup_code", code)
+	fmt.Fprint(setupOut, setupBanner(code, os.Getenv("NO_COLOR") == ""))
+}
+
+// setupOut is where the framed code goes: the log's stream.
+var setupOut io.Writer = os.Stderr
+
+func setupBanner(code string, colour bool) string {
+	line := "  Beacon setup code:  " + code + "  "
+	rule := strings.Repeat("─", len([]rune(line)))
+	start, end := "", ""
+	if colour {
+		start, end = "\033[1;30;43m", "\033[0m" // bold black on yellow
+	}
+	return "\n  ┌" + rule + "┐\n  │" + start + line + end + "│\n  └" + rule + "┘\n\n"
+}
+
+const setupMessage = "no account yet: open Beacon and set it up with this code " +
+	"(a new one: docker exec <container> beacon-library setup-code)"
 
 // every runs f every d until ctx ends.
 func every(ctx context.Context, d time.Duration, f func()) {

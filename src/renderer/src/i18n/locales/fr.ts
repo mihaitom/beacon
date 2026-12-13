@@ -44,9 +44,9 @@ export default {
   auth: {
     setup: {
       firstNote:
-        "Cette bibliothèque n'a pas encore de compte. Son code de configuration se trouve dans le journal du conteneur ; il change à chaque démarrage.",
+        "Cette bibliothèque n'a pas encore de compte. Son code de configuration se trouve dans le journal du conteneur ; docker exec <container> beacon-library setup-code en donne un nouveau.",
       resetNote:
-        "Saisis le code écrit par reset-admin, le nom d'un administrateur et un nouveau mot de passe.",
+        "Saisis le code donné par beacon-library setup-code, le nom d'un administrateur et un nouveau mot de passe.",
       code: 'Code de configuration',
       adminName: "Nom d'utilisateur de l'administrateur",
       newPassword: 'Nouveau mot de passe',

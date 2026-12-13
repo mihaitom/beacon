@@ -44,9 +44,9 @@ export default {
   auth: {
     setup: {
       firstNote:
-        'Esta biblioteca aún no tiene cuenta. Su código de configuración está en el registro del contenedor; cambia en cada inicio.',
+        'Esta biblioteca aún no tiene cuenta. Su código de configuración está en el registro del contenedor; docker exec <container> beacon-library setup-code da uno nuevo.',
       resetNote:
-        'Introduce el código que escribió reset-admin, el nombre de un administrador y una contraseña nueva.',
+        'Introduce el código de beacon-library setup-code, el nombre de un administrador y una contraseña nueva.',
       code: 'Código de configuración',
       adminName: 'Nombre de usuario del administrador',
       newPassword: 'Contraseña nueva',
