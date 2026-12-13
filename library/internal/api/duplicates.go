@@ -61,9 +61,11 @@ func (s *Server) duplicateSearchStop(r *http.Request, c *caller) (any, error) {
 // DuplicateList is GET /duplicates: a page of the last search's groups.
 type DuplicateList struct {
 	// When the last search ended; null before the first.
-	SearchedAt *time.Time       `json:"searchedAt"`
-	Total      int              `json:"total"`
-	Groups     []DuplicateGroup `json:"groups"`
+	SearchedAt *time.Time `json:"searchedAt"`
+	Total      int        `json:"total"`
+	// Whether songs were kept apart, which DELETE /duplicates/apart undoes.
+	Apart  bool             `json:"apart"`
+	Groups []DuplicateGroup `json:"groups"`
 }
 
 // DuplicateGroup is one group; songs[0] is not necessarily the one
@@ -128,7 +130,12 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := DuplicateList{SearchedAt: timeOrNil(at), Total: listing.Total, Groups: []DuplicateGroup{}}
+	apart, err := s.store.AnyApart(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := DuplicateList{SearchedAt: timeOrNil(at), Total: listing.Total, Apart: apart,
+		Groups: []DuplicateGroup{}}
 	for _, g := range listing.Groups {
 		group := DuplicateGroup{ID: g.ID, Kind: g.Kind, Suggested: g.Suggested, Songs: []DuplicateCopy{}}
 		for _, d := range g.Songs {
@@ -230,6 +237,28 @@ func (s *Server) duplicateResolutionDone(r *http.Request, _ *caller) (any, error
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	}
 	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"done": true}, nil
+}
+
+// duplicateApart is POST /duplicates/{id}/apart: the group's copies are not
+// duplicates. Nothing moves, so it needs no quiet library.
+func (s *Server) duplicateApart(r *http.Request, _ *caller) (any, error) {
+	err := s.store.KeepApart(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyGone}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"done": true}, nil
+}
+
+// duplicateApartForget is DELETE /duplicates/apart: the next search finds
+// every group again.
+func (s *Server) duplicateApartForget(r *http.Request, _ *caller) (any, error) {
+	if err := s.store.ForgetApart(r.Context()); err != nil {
 		return nil, err
 	}
 	return map[string]bool{"done": true}, nil

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -141,5 +142,90 @@ func TestDuplicatesAreListedByKindWordsAndPage(t *testing.T) {
 	}
 	if at, _ := st.DuplicateSearchedAt(ctx); at.Unix() != 5 {
 		t.Errorf("searched at %v", at)
+	}
+}
+
+func TestSongsKeptApartStayApartUntilAnotherCopyJoins(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	lib, _ := st.EnsureLibrary(ctx, "A", "/music/a")
+	add := func(path string, missing bool) string {
+		id := NewID()
+		if _, err := st.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+			created_at, updated_at, missing) VALUES (?, ?, ?, 1, 1, 'Song', 'song', 0, 0, ?)`,
+			id, lib.ID, path, missing); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b, c, gone := add("a", false), add("b", false), add("c", false), add("gone", true)
+	other1, other2 := add("o1", false), add("o2", false)
+	search := func(groups ...DuplicateGroup) []string {
+		t.Helper()
+		for i := range groups {
+			groups[i].Kind, groups[i].Suggested = "tags", groups[i].SongIDs[0]
+		}
+		if err := st.ReplaceDuplicates(ctx, groups, time.Unix(5, 0)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.Duplicates(ctx, DuplicateFilter{Limit: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, g := range got.Groups {
+			ids = append(ids, g.ID)
+		}
+		return ids
+	}
+	apart := func() bool {
+		any, err := st.AnyApart(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return any
+	}
+
+	search(DuplicateGroup{ID: "ab", SongIDs: []string{a, b, gone}},
+		DuplicateGroup{ID: "o", SongIDs: []string{other1, other2}})
+	if apart() {
+		t.Fatal("apart before anything was kept apart")
+	}
+	if err := st.KeepApart(ctx, "ab"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Duplicates(ctx, DuplicateFilter{Limit: 20}); got.Total != 1 {
+		t.Fatalf("%d groups listed right after, want o only", got.Total)
+	}
+	if !apart() {
+		t.Fatal("not apart")
+	}
+	if err := st.KeepApart(ctx, "ab"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("again: %v, want ErrNotFound", err)
+	}
+
+	// Found again together: left out; with the copy that was missing, or a
+	// third one, shown again. Other groups are not touched.
+	for _, found := range [][]string{{a, b}, {b, a}} {
+		if got := search(DuplicateGroup{ID: "ab", SongIDs: found},
+			DuplicateGroup{ID: "o", SongIDs: []string{other1, other2}}); !slices.Equal(got, []string{"o"}) {
+			t.Fatalf("listed %v, want o only", got)
+		}
+	}
+	if _, err := st.DB().Exec(`UPDATE song SET missing = 0 WHERE id = ?`, gone); err != nil {
+		t.Fatal(err)
+	}
+	if got := search(DuplicateGroup{ID: "abg", SongIDs: []string{a, b, gone}}); !slices.Equal(got, []string{"abg"}) {
+		t.Fatalf("with the missing copy back: %v", got)
+	}
+	if got := search(DuplicateGroup{ID: "abc", SongIDs: []string{a, b, c}}); !slices.Equal(got, []string{"abc"}) {
+		t.Fatalf("with a third copy: %v", got)
+	}
+
+	if err := st.ForgetApart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := search(DuplicateGroup{ID: "ab", SongIDs: []string{a, b}}); !slices.Equal(got, []string{"ab"}) || apart() {
+		t.Fatalf("after forgetting: %v", got)
 	}
 }

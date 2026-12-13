@@ -364,6 +364,8 @@ export interface DuplicateList {
   /** When the last search ended; null before the first. */
   searchedAt: string | null
   total: number
+  /** Whether groups were kept apart, which forgetDuplicatesApart() undoes. */
+  apart: boolean
   groups: DuplicateGroup[]
 }
 
@@ -406,6 +408,20 @@ export function resolveDuplicates(
     method: 'POST',
     body: { keep },
   })
+}
+
+/** Says a group's copies are not duplicates: it leaves the list, and no
+ * search finds them together again unless another copy joins. Refused
+ * with `gone`. */
+export function keepDuplicatesApart(groupId: string): Promise<{ done: boolean }> {
+  return fetchConnect(`/own-library/duplicates/${encodeURIComponent(groupId)}/apart`, {
+    method: 'POST',
+  })
+}
+
+/** Lets the next search find the groups kept apart again. */
+export function forgetDuplicatesApart(): Promise<{ done: boolean }> {
+  return fetchConnect('/own-library/duplicates/apart', { method: 'DELETE' })
 }
 
 /** The library's or connect's key for a refusal (`wrong_password`,

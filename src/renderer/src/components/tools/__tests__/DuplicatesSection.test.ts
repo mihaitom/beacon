@@ -9,7 +9,9 @@ import { i18n } from '@/i18n'
 import DuplicatesSection from '../DuplicatesSection.vue'
 import { ConnectApiError } from '@/services/connect/http'
 import {
+  forgetDuplicatesApart,
   getDuplicateSearch,
+  keepDuplicatesApart,
   listDuplicates,
   resolveDuplicates,
   startDuplicateSearch,
@@ -28,6 +30,8 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   stopDuplicateSearch: vi.fn(),
   listDuplicates: vi.fn(),
   resolveDuplicates: vi.fn(),
+  keepDuplicatesApart: vi.fn(),
+  forgetDuplicatesApart: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -41,7 +45,7 @@ const IDLE: DuplicateSearch = {
   finished: null,
 }
 const RUNNING: DuplicateSearch = { ...IDLE, running: true, phase: 'compare', done: 3, total: 10 }
-const NEVER: DuplicateList = { searchedAt: null, total: 0, groups: [] }
+const NEVER: DuplicateList = { searchedAt: null, total: 0, apart: false, groups: [] }
 
 function copy(id: string, path: string): DuplicateCopy {
   return {
@@ -74,8 +78,8 @@ function group(id: string): DuplicateGroup {
   }
 }
 
-function listing(groups: DuplicateGroup[], total = groups.length): DuplicateList {
-  return { searchedAt: '2026-12-13T10:00:00Z', total, groups }
+function listing(groups: DuplicateGroup[], total = groups.length, apart = false): DuplicateList {
+  return { searchedAt: '2026-12-13T10:00:00Z', total, apart, groups }
 }
 
 const mounted: { unmount(): void }[] = []
@@ -115,6 +119,8 @@ describe('DuplicatesSection', () => {
     vi.mocked(resolveDuplicates)
       .mockReset()
       .mockResolvedValue({ kept: copy('x', 'x'), moved: [] })
+    vi.mocked(keepDuplicatesApart).mockReset().mockResolvedValue({ done: true })
+    vi.mocked(forgetDuplicatesApart).mockReset().mockResolvedValue({ done: true })
   })
 
   afterEach(() => {
@@ -288,5 +294,48 @@ describe('DuplicatesSection', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('B/new.flac')
     expect(wrapper.text()).not.toContain('B/old.flac')
+  })
+
+  function apartButtons(wrapper: Wrapper) {
+    return wrapper.findAll('button').filter((b) => b.text() === 'Not duplicates')
+  }
+
+  it('keeps a group apart and lists again, nothing moved', async () => {
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g2')], 1, true))
+    await apartButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(keepDuplicatesApart).toHaveBeenCalledWith('g1')
+    expect(resolveDuplicates).not.toHaveBeenCalled()
+    expect(apartButtons(wrapper)).toHaveLength(1)
+    expect(emit).not.toHaveBeenCalled()
+  })
+
+  it('lists again without a word when the group was gone already', async () => {
+    vi.mocked(keepDuplicatesApart).mockRejectedValueOnce(
+      new ConnectApiError('gone', { detail: 'gone' }),
+    )
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    await apartButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(emit).not.toHaveBeenCalled()
+    expect(listDuplicates).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers the groups kept apart back only while there are any', async () => {
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(() => button(wrapper, 'Show the groups kept apart again')).toThrow()
+
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')], 1, true))
+    await apartButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')]))
+    await button(wrapper, 'Show the groups kept apart again').trigger('click')
+    await flushPromises()
+    expect(forgetDuplicatesApart).toHaveBeenCalled()
+    expect(() => button(wrapper, 'Show the groups kept apart again')).toThrow()
   })
 })

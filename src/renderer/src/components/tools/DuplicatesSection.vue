@@ -68,9 +68,21 @@
         />
       </div>
 
-      <p class="text-body-small text-medium-emphasis dupes__total">
-        {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
-      </p>
+      <div class="dupes__total">
+        <span class="text-body-small text-medium-emphasis">
+          {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
+        </span>
+        <v-btn
+          v-if="list.apart"
+          variant="text"
+          size="small"
+          :loading="forgetting"
+          class="dupes__forget-apart"
+          @click="forgetApart"
+        >
+          {{ $t('tools.duplicates.forgetApart') }}
+        </v-btn>
+      </div>
 
       <div v-for="group in list.groups" :key="group.id" class="beacon-panel dupes__group">
         <div class="dupes__group-head">
@@ -108,10 +120,22 @@
             rounded="pill"
             prepend-icon="mdi-check"
             :loading="resolving === group.id"
-            :disabled="resolving !== null && resolving !== group.id"
+            :disabled="acting && resolving !== group.id"
+            class="dupes__resolve"
             @click="resolve(group)"
           >
             {{ $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1) }}
+          </v-btn>
+          <v-btn
+            variant="text"
+            rounded="pill"
+            prepend-icon="mdi-call-split"
+            :loading="parting === group.id"
+            :disabled="acting && parting !== group.id"
+            class="dupes__apart"
+            @click="keepApart(group)"
+          >
+            {{ $t('tools.duplicates.apart') }}
           </v-btn>
         </div>
       </div>
@@ -131,7 +155,9 @@
 <script lang="ts">
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
+  forgetDuplicatesApart,
   getDuplicateSearch,
+  keepDuplicatesApart,
   listDuplicates,
   ownLibraryErrorKey,
   resolveDuplicates,
@@ -177,6 +203,8 @@ export default {
       keep: {} as Record<string, string>,
       busy: false,
       resolving: null as string | null,
+      parting: null as string | null,
+      forgetting: false,
       timer: null as ReturnType<typeof setInterval> | null,
       filterTimer: null as ReturnType<typeof setTimeout> | null,
       /** Counts the lists asked for: only the last one asked is shown. */
@@ -185,6 +213,10 @@ export default {
     }
   },
   computed: {
+    /** One decision at a time: both change the list. */
+    acting(): boolean {
+      return this.resolving !== null || this.parting !== null
+    },
     kinds(): SegmentedOption[] {
       return [
         { value: '', title: this.$t('tools.duplicates.all') },
@@ -328,6 +360,36 @@ export default {
       }
       this.followSearch()
     },
+    async keepApart(group: DuplicateGroup) {
+      this.parting = group.id
+      try {
+        await keepDuplicatesApart(group.id)
+        delete this.keep[group.id]
+      } catch (error) {
+        // Gone: resolved or kept apart elsewhere; the list says so.
+        if (ownLibraryErrorKey(error) !== 'gone') this.failed(error)
+      } finally {
+        this.parting = null
+      }
+      await this.loadList()
+    },
+    async forgetApart() {
+      this.forgetting = true
+      try {
+        await forgetDuplicatesApart()
+        await this.loadList()
+        if (this.closed) return
+        this.$emitter.emit('toast', {
+          level: 'success',
+          title: this.$t('tools.duplicates.title'),
+          message: this.$t('tools.duplicates.forgotApart'),
+        })
+      } catch (error) {
+        this.failed(error)
+      } finally {
+        this.forgetting = false
+      }
+    },
     async resolve(group: DuplicateGroup) {
       this.resolving = group.id
       try {
@@ -443,6 +505,11 @@ export default {
 }
 
 .dupes__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
   margin-bottom: 12px;
 }
 

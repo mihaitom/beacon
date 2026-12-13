@@ -66,11 +66,22 @@ func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group`); err != nil {
 		return err
 	}
-	for i, g := range groups {
+	// Read in this transaction, so a group kept apart while the search ran
+	// does not come back with it.
+	apart, err := apartPairs(ctx, tx)
+	if err != nil {
+		return err
+	}
+	i := 0
+	for _, g := range groups {
+		if allApart(apart, g.SongIDs) {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_group (id, position, kind, suggested)
 			VALUES (?, ?, ?, ?)`, g.ID, i, g.Kind, g.Suggested); err != nil {
 			return err
 		}
+		i++
 		for j, id := range g.SongIDs {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_song (group_id, song_id, position)
 				VALUES (?, ?, ?)`, g.ID, id, j); err != nil {
@@ -83,6 +94,110 @@ func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, 
 		return err
 	}
 	return tx.Commit()
+}
+
+type songPair struct{ a, b string }
+
+func pairOf(x, y string) songPair {
+	if x > y {
+		x, y = y, x
+	}
+	return songPair{x, y}
+}
+
+func apartPairs(ctx context.Context, q querier) (map[songPair]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT song_a, song_b FROM duplicate_apart`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	pairs := map[songPair]bool{}
+	for rows.Next() {
+		var p songPair
+		if err := rows.Scan(&p.a, &p.b); err != nil {
+			return nil, err
+		}
+		pairs[p] = true
+	}
+	return pairs, rows.Err()
+}
+
+func allApart(apart map[songPair]bool, ids []string) bool {
+	for i, x := range ids {
+		for _, y := range ids[i+1:] {
+			if !apart[pairOf(x, y)] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// KeepApart says a group's copies that are there are not duplicates of each
+// other: the group leaves the listing, and no search finds them together
+// again. ErrNotFound when the group is gone.
+func (s *Store) KeepApart(ctx context.Context, groupID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ids, err := presentCopies(ctx, tx, groupID)
+	if err != nil {
+		return err
+	}
+	for i, x := range ids {
+		for _, y := range ids[i+1:] {
+			p := pairOf(x, y)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_apart (song_a, song_b) VALUES (?, ?)
+				ON CONFLICT DO NOTHING`, p.a, p.b); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group WHERE id = ?`, groupID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func presentCopies(ctx context.Context, tx *sql.Tx, groupID string) ([]string, error) {
+	var one int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM duplicate_group WHERE id = ?`, groupID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT ds.song_id FROM duplicate_song ds
+		JOIN song s ON s.id = ds.song_id WHERE ds.group_id = ? AND s.missing = 0`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// AnyApart tells whether songs were kept apart, which ForgetApart undoes.
+func (s *Store) AnyApart(ctx context.Context) (bool, error) {
+	var any bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM duplicate_apart)`).Scan(&any)
+	return any, err
+}
+
+// ForgetApart lets the next search find every group again.
+func (s *Store) ForgetApart(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM duplicate_apart`)
+	return err
 }
 
 // DuplicateSearchedAt is when the last search ended; zero before the first.

@@ -247,6 +247,11 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 			group, keep := e.duplicatePair()
 			return "/duplicates/" + group + "/resolve", `{"keep": "` + keep + `"}`
 		}},
+		"POST /duplicates/{id}/apart": {adminOnly, func(e *env) (string, string) {
+			group, _ := e.duplicatePair()
+			return "/duplicates/" + group + "/apart", ""
+		}},
+		"DELETE /duplicates/apart":    {adminOnly, fixed("/duplicates/apart", "")},
 		"GET /duplicates/resolutions": {adminOnly, fixed("/duplicates/resolutions", "")},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, func(e *env) (string, string) {
 			id := "r-" + store.NewID()
@@ -496,4 +501,29 @@ func (e *env) throwawayLibrary() string {
 		e.t.Fatal(err)
 	}
 	return strconv.FormatInt(lib.ID, 10)
+}
+
+func TestAGroupKeptApartLeavesTheListAndCanComeBack(t *testing.T) {
+	e := newEnv(t)
+	group, _ := e.duplicatePair()
+	as := credentials(admin, adminPw)
+	if _, list := e.do("GET", "/duplicates", as, ""); list["apart"] != false {
+		t.Fatalf("apart before = %v", list["apart"])
+	}
+	if code, _ := e.do("POST", "/duplicates/"+group+"/apart", as, ""); code != http.StatusOK {
+		t.Fatalf("apart: %d", code)
+	}
+	if code, out := e.do("POST", "/duplicates/"+group+"/apart", as, ""); code != http.StatusNotFound || out["error"] != KeyGone {
+		t.Fatalf("again: %d %v", code, out)
+	}
+	_, list := e.do("GET", "/duplicates", as, "")
+	if list["apart"] != true || list["total"] != float64(0) {
+		t.Fatalf("after: %v", list)
+	}
+	if code, _ := e.do("DELETE", "/duplicates/apart", as, ""); code != http.StatusOK {
+		t.Fatalf("forget: %d", code)
+	}
+	if _, list := e.do("GET", "/duplicates", as, ""); list["apart"] != false {
+		t.Fatalf("apart after forgetting = %v", list["apart"])
+	}
 }

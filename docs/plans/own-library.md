@@ -1094,8 +1094,14 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   meanwhile drops out without a word, a refusal (changed, busy, running,
   move failed) says why. Functional only: the phone and the polish come
   once the feature stands.
-- **Still to come:** "not duplicates" for a group the admin wants kept
-  apart.
+- **Not duplicates:** a group can be kept apart instead (`POST
+  /duplicates/{id}/apart`). Its copies that are there are stored as pairs
+  (`duplicate_apart`, migration 0010), and a search leaves out a group whose
+  copies are all apart, read in the same transaction that stores the
+  search, so one kept apart while it ran does not come back with it. A copy
+  that is not joins, or a missing one returns, and the group shows again.
+  "Show the groups kept apart again" (`DELETE /duplicates/apart`) forgets
+  every mark; the listing says whether there are any.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
