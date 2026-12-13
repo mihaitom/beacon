@@ -99,8 +99,10 @@ func (s *Store) ArtistsToLookUp(ctx context.Context, staleBefore time.Time, limi
 	return s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, 0, ''
 		FROM artist ar LEFT JOIN artist_info i ON i.artist_id = ar.id
 		WHERE (i.artist_id IS NULL OR i.fetched_at < ?) AND ar.name != ?
-		AND EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
-			WHERE sa.artist_id = ar.id AND s.missing = 0)
+		AND (EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+				WHERE sa.artist_id = ar.id AND s.missing = 0)
+			OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0))
 		ORDER BY i.fetched_at IS NOT NULL, i.fetched_at, ar.id LIMIT ?`,
 		staleBefore.Unix(), tags.VariousArtists, limit)
 }
@@ -114,7 +116,8 @@ func artistPictureID(artistID, imageURL string) string {
 }
 
 // withPictures gives artists with a looked-up picture that picture as
-// their cover, while asking the services is on.
+// their cover, while asking the services is on. The artists must be ones
+// the user may see: it does not check (ArtistPicture does, on fetching).
 func (s *Store) withPictures(ctx context.Context, artists []*Artist) error {
 	if len(artists) == 0 || !s.ExternalInfoOn(ctx) {
 		return nil
@@ -154,14 +157,20 @@ func (s *Store) withPictures(ctx context.Context, artists []*Artist) error {
 
 // ArtistPicture is the address of an artist's looked-up picture, ""
 // without one or while asking the services is off. ErrNotFound when the
-// user may not see the artist.
+// user may not see the artist, by the rule Artist goes by: an album
+// artist of a present album, or credited on a present song.
 func (s *Store) ArtistPicture(ctx context.Context, artistID string, libs Libraries) (string, error) {
 	in, args := libs.clause("s.library_id")
+	inAl, argsAl := libs.clause("al.library_id")
 	var url sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT (SELECT image_url FROM artist_info WHERE artist_id = ?)
+	q := `SELECT (SELECT image_url FROM artist_info WHERE artist_id = ?)
 		WHERE EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
-			WHERE sa.artist_id = ? AND s.missing = 0 AND `+in+`)`,
-		append([]any{artistID, artistID}, args...)...).Scan(&url)
+			WHERE sa.artist_id = ? AND s.missing = 0 AND ` + in + `)
+		OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+			WHERE aa.artist_id = ? AND al.missing = 0 AND ` + inAl + `)`
+	params := append([]any{artistID, artistID}, args...)
+	params = append(append(params, artistID), argsAl...)
+	err := s.db.QueryRowContext(ctx, q, params...).Scan(&url)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}

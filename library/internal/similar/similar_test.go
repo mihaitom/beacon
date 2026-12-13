@@ -161,6 +161,10 @@ func (s *services) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/images/artist/d41d8cd98f00b204e9800998ecf8427e/x.jpg", http.StatusFound)
 			return
 		}
+		if r.URL.Path == "/pic/moved.jpg" {
+			http.Redirect(w, r, "/pic/there.jpg", http.StatusFound)
+			return
+		}
 		io.WriteString(w, "picture")
 		return
 	}
@@ -218,13 +222,13 @@ func TestMatchingFindsWhatTheServicesNameInTheLibrary(t *testing.T) {
 	f.add(the, "The Beta", song{title: "Café"})
 
 	got, err := f.svc.match(f.ctx, []Wanted{
-		{Title: "Something else", RecordingMBID: "rec-opening"},    // the id decides
-		{Title: "Closing (Remastered 2011)", Artist: "Alpha"},      // additions left out
-		{Title: "Interlude - Live", Artist: "Alpha feat. Gamma"},   // first of a credit
-		{Title: "cafe", Artist: "Beta"},                            // folded, without article
-		{Title: "Opening", Artist: "Alpha"},                        // the same song again
-		{Title: "Not here", Artist: "Alpha"},                       // left out
-		{Title: "Closing", Artist: "Alpha", Album: "Closing Time"}, // the album named
+		{Title: "Something else", RecordingMBID: "rec-opening"},        // the id decides
+		{Title: "Closing (Remastered 2011)", Artist: "Alpha"},          // additions left out
+		{Title: "Interlude - Remastered", Artist: "Alpha feat. Gamma"}, // first of a credit
+		{Title: "cafe", Artist: "Beta"},                                // folded, without article
+		{Title: "Opening", Artist: "Alpha"},                            // the same song again
+		{Title: "Not here", Artist: "Alpha"},                           // left out
+		{Title: "Closing", Artist: "Alpha", Album: "Closing Time"},     // the album named
 	}, f.libs)
 	if err != nil {
 		t.Fatal(err)
@@ -471,6 +475,10 @@ func TestAPictureIsFetchedOnlyFromDeezer(t *testing.T) {
 	if data, err := f.svc.FetchPicture(f.ctx, f.fake.root+"/pic/alpha.jpg"); err != nil || string(data) != "picture" {
 		t.Errorf("%q %v", data, err)
 	}
+	// Not where Deezer's host would send it either.
+	if _, err := f.svc.FetchPicture(f.ctx, f.fake.root+"/pic/moved.jpg"); err == nil {
+		t.Error("followed a redirect")
+	}
 	for _, elsewhere := range []string{"http://169.254.169.254/latest", "http://127.0.0.1.evil.example/x.jpg", "file:///etc/passwd"} {
 		if _, err := f.svc.FetchPicture(f.ctx, elsewhere); err == nil {
 			t.Errorf("fetched %s", elsewhere)
@@ -510,10 +518,17 @@ func TestAnArtistsMixWeighsTheArtistItselfFirst(t *testing.T) {
 
 func TestCoreTitle(t *testing.T) {
 	for in, want := range map[string]string{
-		"Closing (Remastered 2011)": "closing",
-		"Café [Live] - Radio Edit":  "cafe",
-		"Song feat. Someone":        "song",
-		"Don't Stop":                "don t stop",
+		"Closing (Remastered 2011)":    "closing",
+		"Café [Explicit] - Radio Edit": "cafe",
+		"Song feat. Someone":           "song",
+		"Song (feat. Someone)":         "song",
+		"Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)": "get lucky",
+		"Don't Stop": "don t stop",
+		// Other recordings keep what tells them apart.
+		"Song (Part 2)":    "song part 2",
+		"Song (Live)":      "song live",
+		"Song - Remix":     "song remix",
+		"Song - Live at X": "song live at x",
 	} {
 		if got := coreTitle(in); got != want {
 			t.Errorf("%q: %q", in, got)
@@ -531,5 +546,93 @@ func TestANamesakeOnDeezerIsNotTheArtist(t *testing.T) {
 	a, _, _ := f.st.Artist(f.ctx, gamma, f.libs)
 	if info := f.svc.Info(f.ctx, a); info == nil || info.DeezerID != 0 || info.ImageURL != "" {
 		t.Errorf("took the namesake: %+v", info)
+	}
+}
+
+func TestAPictureThatCannotBeCheckedLeavesTheRestKept(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "Seed"})
+	f.deezerArtist("Alpha", 1, f.fake.root+"/pic/alpha.jpg", "Beta")
+	f.fake.mu.Lock()
+	f.fake.status = map[string]int{"/pic/alpha.jpg": http.StatusForbidden}
+	f.fake.mu.Unlock()
+	a, _, _ := f.st.Artist(f.ctx, alpha, f.libs)
+	info := f.svc.Info(f.ctx, a)
+	if info == nil || info.DeezerID != 1 || len(info.Similar) != 1 || info.ImageURL != "" {
+		t.Errorf("%+v", info)
+	}
+	// A CDN that will not answer HEAD: the picture is kept, fetching tells.
+	f.fake.mu.Lock()
+	f.fake.status = map[string]int{"/pic/alpha.jpg": http.StatusMethodNotAllowed}
+	f.fake.mu.Unlock()
+	f.exec(`DELETE FROM artist_info`)
+	if info := f.svc.Info(f.ctx, a); info == nil || info.ImageURL == "" {
+		t.Errorf("405: %+v", info)
+	}
+}
+
+func TestOneArtistAServiceFailsOnDoesNotHoldUpTheRest(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "One"})
+	beta := f.artist("Beta", "")
+	f.add(beta, "Beta", song{title: "Two"})
+	gamma := f.artist("Gamma", "")
+	f.add(gamma, "Gamma", song{title: "Three"})
+	f.deezerArtist("Beta", 2, "")
+	f.deezerArtist("Gamma", 3, "")
+	f.fake.answer("/dz/artist/3/related", "not json")
+	f.fake.mu.Lock()
+	f.fake.status = map[string]int{"/dz/search/artist?q=Alpha": http.StatusInternalServerError}
+	f.fake.mu.Unlock()
+	f.svc.refresh(f.ctx)
+	if _, err := f.st.ArtistInfo(f.ctx, alpha); err == nil {
+		t.Error("a failure on the service's side was kept")
+	}
+	if _, err := f.st.ArtistInfo(f.ctx, beta); err != nil {
+		t.Errorf("the next artist waits: %v", err)
+	}
+	// An answer not understood would be the same next time: kept, without it.
+	if info, err := f.st.ArtistInfo(f.ctx, gamma); err != nil || info.DeezerID != 3 {
+		t.Errorf("gamma: %+v %v", info, err)
+	}
+}
+
+func TestOneAnswerReadsTheArtistsOnce(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "One"})
+	ctx := f.svc.answering(f.ctx)
+	first, _ := f.svc.artistIndex(ctx)
+	second, _ := f.svc.artistIndex(ctx)
+	other, _ := f.svc.artistIndex(f.svc.answering(f.ctx))
+	if first != second || first == other {
+		t.Error("not one index per answer")
+	}
+	if f.svc.answering(ctx) != ctx {
+		t.Error("a call inside an answer starts another")
+	}
+}
+
+func TestTopSongsAskDeezerOnceTheArtistIsKnown(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "One"}, song{title: "Two"})
+	a, _, _ := f.st.Artist(f.ctx, alpha, f.libs)
+	f.fake.mu.Lock()
+	f.fake.status = map[string]int{"/dz/search/artist?q=Alpha": http.StatusTooManyRequests}
+	f.fake.mu.Unlock()
+	if _, err := f.svc.TopSongs(f.ctx, a, 1, f.userID, f.libs); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.mu.Lock()
+	f.fake.status = nil
+	f.fake.mu.Unlock()
+	f.deezerArtist("Alpha", 1, "")
+	f.deezerTop(1, "Two")
+	got, err := f.svc.TopSongs(f.ctx, a, 1, f.userID, f.libs)
+	if err != nil || !slices.Equal(f.titles(got), []string{"Alpha/Two"}) {
+		t.Errorf("%v %v", f.titles(got), err)
 	}
 }

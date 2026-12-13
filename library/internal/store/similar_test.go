@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestARenamedArtistIsLookedUpAgain(t *testing.T) {
@@ -76,5 +78,41 @@ func TestExternalInfoIsOnUntilSwitchedOff(t *testing.T) {
 	st.SetSetting(ctx, SettingExternalInfo, "on")
 	if !st.ExternalInfoOn(ctx) {
 		t.Error("not on again")
+	}
+}
+
+func TestAnArtistOnlyOnAlbumsHasItsPicture(t *testing.T) {
+	st := openTestStore(t, make([]byte, 32))
+	ctx := context.Background()
+	lib, err := st.EnsureLibrary(ctx, "Music", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO artist (id, key, name, order_name, mbz_artist_id, created_at, updated_at)
+			VALUES ('c1', 'name:composer', 'Composer', 'composer', '', 0, 0)`,
+		`INSERT INTO album (id, library_id, key, name, order_name, created_at, updated_at)
+			VALUES ('al1', ?, 'k', 'Works', 'works', 0, 0)`,
+		`INSERT INTO album_artist (album_id, artist_id, position) VALUES ('al1', 'c1', 0)`,
+	} {
+		var args []any
+		if strings.Contains(q, "?") {
+			args = []any{lib.ID}
+		}
+		if _, err := st.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if todo, err := st.ArtistsToLookUp(ctx, time.Now(), 10); err != nil || len(todo) != 1 {
+		t.Fatalf("not looked up: %v %v", todo, err)
+	}
+	if err := st.SaveArtistInfo(ctx, ArtistInfo{ArtistID: "c1", ImageURL: "https://x.dzcdn.net/c.jpg", FetchedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if url, err := st.ArtistPicture(ctx, "c1", Libraries{lib.ID}); err != nil || url == "" {
+		t.Errorf("album artist: %q %v", url, err)
+	}
+	if _, err := st.ArtistPicture(ctx, "c1", Libraries{lib.ID + 1}); err != ErrNotFound {
+		t.Errorf("a stranger: %v", err)
 	}
 }

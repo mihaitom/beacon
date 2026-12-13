@@ -412,6 +412,9 @@ func TestLinkLocalAddressesAreNeverAsked(t *testing.T) {
 	for address, refused := range map[string]bool{
 		"169.254.169.254:80": true,
 		"[fe80::1]:80":       true,
+		"[fd00:ec2::254]:80": true,
+		"100.100.100.200:80": true,
+		"100.100.100.201:80": false,
 		"127.0.0.1:80":       false,
 		"192.168.1.20:42010": false,
 		"[::1]:80":           false,
@@ -531,6 +534,7 @@ func TestATokenIsCheckedBySubmittingWhereValidatingAnswersAPage(t *testing.T) {
 				t.Errorf("submitted %+v", sub)
 			}
 			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"code": 400, "error": "No listens in payload."}`)
 		}
 	}))
 	defer srv.Close()
@@ -552,5 +556,29 @@ func TestATokenIsCheckedBySubmittingWhereValidatingAnswersAPage(t *testing.T) {
 	defer site.Close()
 	if _, err := c.Validate(context.Background(), site.URL, "good"); !errors.Is(err, ErrNotListenBrainz) {
 		t.Errorf("website: %v", err)
+	}
+	// Pages that answer every POST, and a service that says 400 about the token.
+	for name, answer := range map[string]struct {
+		status int
+		body   string
+		want   error
+	}{
+		"page on POST":      {http.StatusOK, "<html>signed in?</html>", ErrNotListenBrainz},
+		"bare 400":          {http.StatusBadRequest, "", ErrNotListenBrainz},
+		"json, not ok":      {http.StatusOK, `{"status": "maybe"}`, ErrNotListenBrainz},
+		"400 for the token": {http.StatusBadRequest, `{"code": 400, "error": "Invalid token"}`, ErrToken},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				io.WriteString(w, "<html>checking your browser</html>")
+				return
+			}
+			w.WriteHeader(answer.status)
+			io.WriteString(w, answer.body)
+		}))
+		if _, err := c.Validate(context.Background(), srv.URL, "good"); !errors.Is(err, answer.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		srv.Close()
 	}
 }

@@ -1191,6 +1191,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   The token is checked with `validate-token`; where that answers a page
   instead of JSON, as ListenBrainz now does for GETs, by submitting an
   empty import, which the service refuses only after the token passed.
+  Only ListenBrainz's own JSON answer counts ("ok", or a 400 complaint not
+  about the token), so a page that takes every POST is not taken for it.
+  The cloud metadata addresses are never dialled, link-local or not.
   Unlike Navidrome, a token that stopped working keeps the plays: the
   settings say so, and the same address with a new token sends them. Only
   a play the service refuses to read (400, 413, 422) is dropped, found by
@@ -1217,13 +1220,16 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     are not affected), so an artist's top recordings come from Deezer
     alone, where Navidrome asks ListenBrainz too.
   - *Matching* what they name onto the library: the recording id first,
-    then title and artist folded, with bracketed and dashed additions
-    ("(Remastered 2011)", "- Live") left out; among several copies the one
+    then title and artist folded, with additions that name no other
+    recording left out ("(Remastered 2011)", "- Radio Edit", "feat. ...";
+    "(Live)", "(Part 2)" or "- Remix" stay); among several copies the one
     on the named album, then one not on a compilation. Only songs the
     account's libraries hold.
   - *Similar to a song:* ListenBrainz's similar recordings, topped up from
-    the similar artists' top songs (weighted as Navidrome: the artist
-    itself first, each list falling off by rank), then from songs sharing
+    the similar artists' top songs (weighted exactly as Navidrome: weight
+    `perArtist*(4+bonus)` less 4 per rank, bonus 10 for the artist
+    itself, so its list barely falls off and outweighs the others), then
+    from songs sharing
     a genre. Navidrome goes to the genre before the similar artists; the
     artists sound closer. *To an album:* five of its songs as seeds,
     merged and shuffled. *To an artist:* the weighted top songs of it and
@@ -1231,6 +1237,12 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   - *Kept:* per artist, Deezer's id, the picture's address, similar
     artists (name and id), refreshed after a week in the background; a
     request never waits for one that is stale, only for one never asked.
+    A service busy, failing on its side or too slow: nothing kept, asked
+    again soon; the background pass goes on with the next artist and
+    pauses only when told to come back later. An answer not understood
+    leaves its part empty until the refresh a week later, so one artist
+    never holds up the rest. The picture's check failing only leaves the
+    album's cover.
     Similar recordings and top songs are kept in memory for an hour, since
     Beacon asks again whenever its queue runs low.
   - *Pictures:* an artist Deezer has a picture of gets it as its cover
@@ -1239,11 +1251,20 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     Deezer's image host; else an album's cover as before, also when the
     picture cannot be fetched. Deezer's placeholder for an artist without
     a picture is recognised and not used. `artist.jpg` in the folders is
-    not read yet.
+    not read yet. Visible by the rule the artist is: album artist of a
+    present album or credited on a present song. `getArtistInfo`'s image
+    addresses point at Deezer's host directly (Navidrome serves its own;
+    left for later): a client gets them only while
+    the switch is on, and the cover id is there for one that would rather
+    ask the library.
   - *Switch:* on unless an administrator turns it off (Settings >
     Library, `PATCH /library/v1/settings`); off, everything above comes
     from the library alone (genre, plays, favourites), no name leaves the
-    server, and artists have their album covers again.
+    server, and artists have their album covers again. On by default was
+    the user's call (2026-12-14): radio and pictures are what most expect.
+  - *Covers in general:* nothing over 40 megapixels is decoded to be
+    scaled; one load serves everyone waiting for the same cover and is
+    not given up when the first of them leaves.
   - *Waiting:* the services' share of one answer is held to 20 seconds;
     what came by then is used, the library tops up the rest. Requests are
     spaced (Deezer allows 50 in 5 seconds), and a background pass looks

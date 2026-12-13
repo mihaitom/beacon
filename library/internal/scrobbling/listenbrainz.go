@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -53,11 +54,16 @@ func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return err
 	}
-	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+	ip := net.ParseIP(host)
+	if ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || slices.ContainsFunc(metadata, ip.Equal) {
 		return errLinkLocal
 	}
 	return nil
 }
+
+// metadata are the clouds' instance metadata services outside link-local
+// (AWS over IPv6, Alibaba): no scrobbling service lives there.
+var metadata = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("100.100.100.200")}
 
 // Client speaks ListenBrainz's API to any root.
 type Client struct {
@@ -146,8 +152,10 @@ func (c *Client) Validate(ctx context.Context, root, token string) (string, erro
 }
 
 // validateBySubmitting submits nothing: the service checks the token
-// before it reads what came, so a refusal of the empty submission means
-// the token passed. Whose it is stays unknown.
+// before it reads what came, so ListenBrainz's own answer to the empty
+// submission, "ok" or a complaint about it that is not about the token,
+// means the token passed. A bare status is not enough: a page that
+// answers every POST is no ListenBrainz. Whose token it is stays unknown.
 func (c *Client) validateBySubmitting(ctx context.Context, root, token string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, root+"/1/submit-listens",
 		strings.NewReader(`{"listen_type": "import", "payload": []}`))
@@ -160,14 +168,27 @@ func (c *Client) validateBySubmitting(ctx context.Context, root, token string) e
 	if err != nil {
 		return ErrUnreachable
 	}
-	resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK, http.StatusBadRequest:
-		return nil
-	case http.StatusUnauthorized, http.StatusForbidden:
+	defer resp.Body.Close()
+	var answer struct {
+		Status string `json:"status"`
+		Code   int    `json:"code"`
+		Error  string `json:"error"`
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&answer)
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return ErrToken
-	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
 		return ErrBusy
+	case decodeErr != nil:
+		return ErrNotListenBrainz
+	case resp.StatusCode == http.StatusOK && answer.Status == "ok":
+		return nil
+	case resp.StatusCode == http.StatusBadRequest && answer.Code == http.StatusBadRequest && answer.Error != "":
+		if about := strings.ToLower(answer.Error); strings.Contains(about, "token") || strings.Contains(about, "auth") {
+			return ErrToken
+		}
+		return nil
 	}
 	return ErrNotListenBrainz
 }

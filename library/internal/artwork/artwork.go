@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	_ "image/gif"
 	_ "image/png"
@@ -41,6 +42,14 @@ type Image struct {
 	Data        []byte
 	ContentType string
 }
+
+const (
+	// maxPixels bounds what is decoded to scale: 40 megapixels, 160 MB
+	// decoded, is beyond any scan of a cover and short of a crafted file.
+	maxPixels = 40_000_000
+	// loadFor bounds one load, which no request's end cancels.
+	loadFor = time.Minute
+)
 
 // Service finds and scales covers.
 type Service struct {
@@ -111,15 +120,20 @@ func (s *Service) cached(ctx context.Context, key string, size int, read func() 
 			return Image{}, ctx.Err()
 		}
 	}
-	c := &call{done: make(chan struct{})}
+	c := &call{done: make(chan struct{}), err: errors.New("cover not loaded")}
 	s.pending[key] = c
 	s.mu.Unlock()
+	defer func() {
+		close(c.done)
+		s.mu.Lock()
+		delete(s.pending, key)
+		s.mu.Unlock()
+	}()
 
-	c.img, c.err = s.load(ctx, key, size, read)
-	close(c.done)
-	s.mu.Lock()
-	delete(s.pending, key)
-	s.mu.Unlock()
+	// Loaded for everyone waiting, so not given up when this one is.
+	loading, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadFor)
+	defer cancel()
+	c.img, c.err = s.load(loading, key, size, read)
 	return c.img, c.err
 }
 
@@ -245,6 +259,10 @@ func scale(original []byte, size int) ([]byte, error) {
 	orientation := exifOrientation(original)
 	if orientation == 1 && cfg.Width <= size && cfg.Height <= size {
 		return original, nil
+	}
+	// Decoding takes four bytes a pixel whatever the file's size.
+	if cfg.Width*cfg.Height > maxPixels {
+		return nil, fmt.Errorf("cover too large to scale: %dx%d", cfg.Width, cfg.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(original))
 	if err != nil {

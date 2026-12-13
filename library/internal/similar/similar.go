@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -103,22 +104,43 @@ func NewAt(st *store.Store, version string, log *slog.Logger, at Addresses) *Ser
 
 func (s *Service) on(ctx context.Context) bool { return s.Store.ExternalInfoOn(ctx) }
 
-type budgetKey struct{}
+type answerKey struct{}
 
-// withBudget bounds the services' part of everything asked under ctx.
-func (s *Service) withBudget(ctx context.Context) context.Context {
-	return context.WithValue(ctx, budgetKey{}, time.Now().Add(s.Budget))
+// answer is what one answer shares across everything it asks: the
+// services' budget, and the artist index, built once.
+type answer struct {
+	deadline time.Time
+	mu       sync.Mutex
+	idx      *artistIndex
+}
+
+// answering marks ctx as one answer, unless it is one already: every
+// public call starts here, so the calls an answer makes share it.
+func (s *Service) answering(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(answerKey{}).(*answer); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, answerKey{}, &answer{deadline: time.Now().Add(s.Budget)})
 }
 
 // asking is the context to ask a service in: ctx's, bounded by askFor and
-// by what is left of its budget. The library's own queries keep ctx, so a
-// spent budget never fails them.
+// by what is left of the answer's budget. The library's own queries keep
+// ctx, so a spent budget never fails them.
 func asking(ctx context.Context) (context.Context, context.CancelFunc) {
 	deadline := time.Now().Add(askFor)
-	if b, ok := ctx.Value(budgetKey{}).(time.Time); ok && b.Before(deadline) {
-		deadline = b
+	if a, ok := ctx.Value(answerKey{}).(*answer); ok && a.deadline.Before(deadline) {
+		deadline = a.deadline
 	}
 	return context.WithDeadline(ctx, deadline)
+}
+
+// transient is a failure worth asking again soon: the service busy or
+// away, or the time up. Anything else (an answer not understood, a status
+// not expected) would fail the same way next time.
+func transient(err error) bool {
+	var urlErr *url.Error
+	return errors.Is(err, ErrBusy) || errors.Is(err, ErrAway) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, context.Canceled) || errors.As(err, &urlErr)
 }
 
 // FetchPicture downloads an artist's picture, for the cover cache.
@@ -133,6 +155,7 @@ func (s *Service) FetchPicture(ctx context.Context, url string) ([]byte, error) 
 // up now; a stale one is answered as it is and asked again in the
 // background. Nil while asking is off, or when it could not be asked.
 func (s *Service) Info(ctx context.Context, a *store.Artist) *store.ArtistInfo {
+	ctx = s.answering(ctx)
 	if !s.on(ctx) {
 		return nil
 	}
@@ -181,32 +204,51 @@ func (s *Service) lookUp(ctx context.Context, a *store.Artist) (*store.ArtistInf
 	return l.info, l.err
 }
 
+// ask keeps what the services said. Only a transient failure keeps it
+// from being kept, so it is asked again soon; any other leaves its part
+// empty until the next refresh, so one artist a service cannot answer
+// about does not hold up the rest. The picture is the least of it: a
+// failure to check it only leaves the album's cover.
 func (s *Service) ask(ctx context.Context, a *store.Artist) (*store.ArtistInfo, error) {
 	info := store.ArtistInfo{ArtistID: a.ID}
-	var errs []error
 	net, cancel := asking(ctx)
 	defer cancel()
-	if dz, err := s.Deezer.FindArtist(net, a.Name); err == nil {
+	failed := func(part string, err error) bool {
+		if err == nil || errors.Is(err, ErrNotFound) {
+			return false
+		}
+		if transient(err) {
+			return true
+		}
+		s.Log.Debug("artist only partly looked up", "artist", a.Name, "part", part, "err", err)
+		return false
+	}
+	dz, err := s.Deezer.FindArtist(net, a.Name)
+	if failed("deezer", err) {
+		return nil, err
+	}
+	if err == nil {
 		info.DeezerID = dz.ID
 		related, err := s.Deezer.Related(net, dz.ID, similarArtists)
-		errs = append(errs, err)
+		if failed("related", err) {
+			return nil, err
+		}
 		info.Similar = related
 		picture, err := s.Deezer.Picture(net, dz)
-		errs = append(errs, err)
+		if err != nil && net.Err() == nil {
+			s.Log.Debug("artist picture not checked", "artist", a.Name, "err", err)
+		}
 		info.ImageURL = picture
-	} else {
-		errs = append(errs, err)
 	}
 	if a.MBID != "" {
 		lb, err := s.LB.SimilarArtists(net, a.MBID, similarArtists)
-		errs = append(errs, err)
-		info.Similar = mergeArtists(info.Similar, lb)
-	}
-	// Kept unless a service could not answer: then it is asked again.
-	for _, err := range errs {
-		if err != nil && !errors.Is(err, ErrNotFound) {
+		if failed("listenbrainz", err) {
 			return nil, err
 		}
+		info.Similar = mergeArtists(info.Similar, lb)
+	}
+	if err := net.Err(); err != nil {
+		return nil, err
 	}
 	info.FetchedAt = time.Now().Unix()
 	if err := s.Store.SaveArtistInfo(ctx, info); err != nil {
@@ -266,16 +308,27 @@ func (s *Service) refresh(ctx context.Context) time.Duration {
 		s.Log.Error("artists to look up not read", "err", err)
 		return time.Hour
 	}
+	looked := 0
 	for _, a := range artists {
-		if _, err := s.lookUp(ctx, a); err != nil {
-			if ctx.Err() == nil {
-				s.Log.Debug("artist not looked up", "artist", a.Name, "err", err)
-			}
+		_, err := s.lookUp(ctx, a)
+		switch {
+		case err == nil:
+			looked++
+		case ctx.Err() != nil:
+			return time.Hour
+		case errors.Is(err, ErrBusy):
+			// The service said to come back later: the rest wait too.
 			return 10 * time.Minute
+		default:
+			// One artist away or too slow is no reason to leave the others.
+			s.Log.Debug("artist not looked up", "artist", a.Name, "err", err)
 		}
 	}
-	if len(artists) == 0 {
+	switch {
+	case len(artists) == 0:
 		return time.Hour
+	case looked == 0:
+		return 10 * time.Minute
 	}
 	return time.Second
 }
@@ -286,7 +339,7 @@ func (s *Service) SimilarSongs(ctx context.Context, id string, count int, userID
 		return nil, nil
 	}
 	count = min(count, 500)
-	ctx = s.withBudget(ctx)
+	ctx = s.answering(ctx)
 	kind, err := s.Store.ItemType(ctx, id, libs)
 	if err != nil {
 		return nil, err
@@ -388,8 +441,9 @@ func (s *Service) seedMix(ctx context.Context, kind, id string, count int, libs 
 }
 
 // artistMix picks from the top songs of the artist and of its similar
-// artists the library holds, weighted as Navidrome: the artist itself
-// counts most, and each list falls off by rank.
+// artists the library holds, weighted exactly as Navidrome: a song's
+// weight is perArtist*4 less 4 per rank, the artist's own songs perArtist*10
+// more, so its whole list outweighs the others' first songs.
 func (s *Service) artistMix(ctx context.Context, artist *store.Artist, count int, userID string, libs store.Libraries) ([]*store.Song, error) {
 	artists := []*store.Artist{artist}
 	if info := s.Info(ctx, artist); info != nil {
@@ -441,6 +495,7 @@ func (s *Service) artistMix(ctx context.Context, artist *store.Artist, count int
 // TopSongs are an artist's most played songs the library holds, Deezer's,
 // topped up with the user's own most played and favourites.
 func (s *Service) TopSongs(ctx context.Context, artist *store.Artist, count int, userID string, libs store.Libraries) ([]*store.Song, error) {
+	ctx = s.answering(ctx)
 	var top []*store.Song
 	if s.on(ctx) {
 		wanted, err := s.topWanted(ctx, artist, count)
@@ -465,14 +520,15 @@ func (s *Service) topWanted(ctx context.Context, artist *store.Artist, count int
 	if info := s.Info(ctx, artist); info != nil {
 		deezerID = info.DeezerID
 	}
+	// Not remembered: the artist may be looked up a moment later.
+	if deezerID == 0 {
+		return nil, ErrNotFound
+	}
 	ctx, cancel := asking(ctx)
 	defer cancel()
 	// Asked for generously: what the library lacks falls out in matching.
 	limit := max(count*2, 50)
 	return remember(&s.memo, "top:"+artist.ID, func() ([]Wanted, error) {
-		if deezerID == 0 {
-			return nil, ErrNotFound
-		}
 		return s.Deezer.Top(ctx, deezerID, artist.Name, limit)
 	})
 }
@@ -495,6 +551,7 @@ func (s *Service) ArtistByName(ctx context.Context, name string, libs store.Libr
 // SimilarArtists are the artists similar to one: those the library holds,
 // and with notPresent the others by name.
 func (s *Service) SimilarArtists(ctx context.Context, artist *store.Artist, count int, notPresent bool, libs store.Libraries) (present []*store.Artist, others []string, err error) {
+	ctx = s.answering(ctx)
 	info := s.Info(ctx, artist)
 	if info == nil {
 		return nil, nil, nil

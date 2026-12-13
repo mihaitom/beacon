@@ -34,6 +34,8 @@ var (
 	ErrNotFound = errors.New("not known there")
 	// ErrBusy: the service asked to come back later.
 	ErrBusy = errors.New("service busy")
+	// ErrAway: the service failed on its side, for now.
+	ErrAway = errors.New("service failed")
 )
 
 // Wanted is a song another service named, to be found in the library.
@@ -99,6 +101,8 @@ func (c *client) getJSON(ctx context.Context, address string, into any) (*http.R
 		return resp, ErrBusy
 	case resp.StatusCode == http.StatusNotFound:
 		return resp, ErrNotFound
+	case resp.StatusCode >= 500:
+		return resp, fmt.Errorf("%w: HTTP %d", ErrAway, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return resp, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -310,7 +314,9 @@ func (d *Deezer) Picture(ctx context.Context, a *deezerArtist) (string, error) {
 	}
 	resp.Body.Close()
 	switch {
-	case resp.StatusCode == http.StatusOK:
+	// A CDN that will not answer HEAD still has the picture; fetching it
+	// tells, and falls back to the album's cover when it is not there.
+	case resp.StatusCode == http.StatusOK, resp.StatusCode == http.StatusMethodNotAllowed:
 		return picture, nil
 	case resp.StatusCode >= 300 && resp.StatusCode < 400 && strings.Contains(resp.Header.Get("Location"), emptyPictureHash):
 		return "", nil
@@ -331,7 +337,9 @@ func (d *Deezer) FetchPicture(ctx context.Context, address string) ([]byte, erro
 		return nil, err
 	}
 	req.Header.Set("User-Agent", d.agent)
-	resp, err := d.http.Do(req)
+	// Without following a redirect: the host was checked, not where it
+	// would send.
+	resp, err := d.probe.Do(req)
 	if err != nil {
 		return nil, err
 	}

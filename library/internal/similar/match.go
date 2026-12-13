@@ -10,16 +10,19 @@ import (
 )
 
 // Additions a service may or may not have on a title the files spell
-// without them: "(Remastered 2011)", "[Live]", "- Radio Edit".
+// without them: "(Remastered 2011)", "- Radio Edit", "(feat. Someone)".
+// Only these: "(Part 2)", "(Live)" or "- Remix" name another recording.
 var (
-	bracketed = regexp.MustCompile(`\s*[(\[{][^)\]}]*[)\]}]`)
-	dashed    = regexp.MustCompile(`\s+[-–—]\s+.*$`)
+	qualifier = `(?i)(re-?master(ed)?|radio edit|single edit|edit|single version|album version|` +
+		`mono|stereo|explicit|clean|bonus track|feat\.?|ft\.?|featuring|with)\b`
+	bracketed = regexp.MustCompile(`\s*[(\[{][^)\]}]*\b` + qualifier + `[^)\]}]*[)\]}]`)
+	dashed    = regexp.MustCompile(`\s+[-–—]\s+[^-–—]*\b` + qualifier + `.*$`)
 	featuring = regexp.MustCompile(`(?i)\s+(feat\.?|ft\.?|featuring)\s+.*$`)
 	notWord   = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 )
 
-// coreTitle is a title without its additions, folded: what two spellings
-// of one song share.
+// coreTitle is a title without those additions, folded: what two
+// spellings of one recording share.
 func coreTitle(title string) string {
 	t := bracketed.ReplaceAllString(title, "")
 	t = dashed.ReplaceAllString(t, "")
@@ -47,7 +50,24 @@ type artistIndex struct {
 	byName map[string][]string
 }
 
+// artistIndex is built once per answer: it reads every artist.
 func (s *Service) artistIndex(ctx context.Context) (*artistIndex, error) {
+	if a, ok := ctx.Value(answerKey{}).(*answer); ok {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.idx == nil {
+			idx, err := s.buildArtistIndex(ctx)
+			if err != nil {
+				return nil, err
+			}
+			a.idx = idx
+		}
+		return a.idx, nil
+	}
+	return s.buildArtistIndex(ctx)
+}
+
+func (s *Service) buildArtistIndex(ctx context.Context) (*artistIndex, error) {
 	keys, err := s.Store.ArtistKeys(ctx)
 	if err != nil {
 		return nil, err
