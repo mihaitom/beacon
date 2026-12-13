@@ -305,6 +305,22 @@ func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expec
 	return j.Done(ctx, id)
 }
 
+// rename is os.Rename, or a test's stand-in for a file system that
+// behaves differently.
+var rename = os.Rename
+
+// backupOf is where the original waits while its copy takes its name:
+// beside the copy, so the journal's entry names both.
+func backupOf(temp string) string {
+	return strings.TrimSuffix(temp, ".tmp") + ".old"
+}
+
+// writeByRename writes the new file as a copy and swaps it in. Never by
+// renaming onto the original: over SMB a name in use cannot be replaced,
+// and the Linux client then deletes the target before trying again, so a
+// failed second try lost both files. The original steps aside to a backup
+// name first, the copy takes the free name, and the backup goes last; the
+// journal puts the original back if anything stops in between.
 func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi os.FileInfo, expect Expect, p plan) (err error) {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".beacon-write-*.tmp")
@@ -314,19 +330,24 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 		}
 		return err
 	}
+	backup := backupOf(tmp.Name())
 	id, err := j.Begin(ctx, JournalEntry{Path: path, Temp: tmp.Name()})
 	if err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
 		return err
 	}
+	// Until the original has stepped aside, a failure only leaves the copy
+	// to clear away.
+	asideYet := false
 	defer func() {
-		if err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
-			if doneErr := j.Done(ctx, id); doneErr != nil {
-				err = errors.Join(err, doneErr)
-			}
+		if err == nil || asideYet {
+			return
+		}
+		tmp.Close()
+		os.Remove(tmp.Name())
+		if doneErr := j.Done(ctx, id); doneErr != nil {
+			err = errors.Join(err, doneErr)
 		}
 	}()
 
@@ -352,6 +373,8 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 	if err = tmp.Close(); err != nil {
 		return err
 	}
+	// Ours closed too: a file open here is one a server may refuse to move.
+	f.Close()
 	now, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -359,10 +382,23 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 	if err = checkSame(now, expect); err != nil {
 		return err
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
-		return err
+	if err = rename(path, backup); err != nil {
+		return err // refused, nothing moved: in use elsewhere, say
+	}
+	asideYet = true
+	if err = rename(tmp.Name(), path); err != nil {
+		if backErr := rename(backup, path); backErr != nil {
+			// Both stay, and the entry: the next start puts the original back.
+			return errors.Join(err, fmt.Errorf("the original waits at %s: %w", backup, backErr))
+		}
+		os.Remove(tmp.Name())
+		return errors.Join(err, j.Done(ctx, id))
 	}
 	syncDir(dir)
+	if rmErr := os.Remove(backup); rmErr != nil {
+		// Written; the entry stays so the next start clears the backup.
+		return nil
+	}
 	return j.Done(ctx, id)
 }
 
@@ -472,10 +508,7 @@ func Recover(ctx context.Context, j Journal) error {
 
 func recoverOne(e JournalEntry) error {
 	if e.Temp != "" {
-		if err := os.Remove(e.Temp); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
+		return recoverCopy(e.Path, e.Temp)
 	}
 	f, err := os.OpenFile(e.Path, os.O_RDWR, 0)
 	if errors.Is(err, os.ErrNotExist) {
@@ -509,6 +542,37 @@ func recoverOne(e JournalEntry) error {
 		}
 	}
 	return f.Sync()
+}
+
+// recoverCopy finishes or undoes a write by rename that stopped. With
+// the name taken, whichever file holds it is whole, the original or the
+// copy, and the other goes. With the name free the original waits as the
+// backup, or, from a version of Beacon that renamed onto the name, only
+// the copy is left: either takes the name back.
+func recoverCopy(path, temp string) error {
+	backup := backupOf(temp)
+	if _, err := os.Lstat(path); err == nil {
+		for _, leftover := range []string{backup, temp} {
+			if err := os.Remove(leftover); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, whole := range []string{backup, temp} {
+		err := rename(whole, path)
+		if err == nil {
+			os.Remove(temp)
+			syncDir(filepath.Dir(path))
+			return nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil // neither is there: the file went some other way
 }
 
 // runGap is how many equal bytes end a run; fewer are written along.

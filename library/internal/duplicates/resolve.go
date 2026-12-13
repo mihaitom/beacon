@@ -184,7 +184,8 @@ func (j *Job) undo(ctx context.Context, moves []store.DuplicateMove) {
 	var back []string
 	for i := len(moves) - 1; i >= 0; i-- {
 		m := moves[i]
-		if err := os.Rename(m.To, m.From); err != nil {
+		// Not onto a name: over SMB a refused replace deletes the target.
+		if err := moveNoReplace(m.To, m.From); err != nil {
 			j.log.Error("a moved duplicate did not go back", "from", m.To, "to", m.From, "err", err)
 			continue
 		}

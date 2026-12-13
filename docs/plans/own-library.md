@@ -439,6 +439,15 @@ its own:
 - **It does not fit:** the copy replaces the original by rename. Safe, but
   a new file: a snapshot keeps the old one in full, and
   a backup that compares by inode or blocks sends all of it again.
+- **Never renamed onto a file** (since 2026-12-13): the original first
+  steps aside to `.beacon-write-*.old`, the copy takes the free name, and
+  the backup goes last; the journal entry names the copy, the backup is
+  beside it, and the next start keeps whichever file holds the name or
+  puts the original back. Over SMB the server refuses to replace a name in
+  use, and the Linux client then deletes the target before trying again:
+  when that second try failed, the old code cleared the copy away too, and
+  a measuring run on a CIFS share lost ten Opus files that way. Moving
+  duplicates back uses the no-replace rename as well.
 
 Copying every time would be simpler, and measuring a whole library would
 then cost as much space in every snapshot as the library itself.
