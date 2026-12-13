@@ -323,8 +323,8 @@ whoever is first takes the instance before its owner can change anything.
   Long and random, and guessing is slowed down like a login.
 - **Beacon's login page sets it up.** As long as there is no account, it
   shows a first-start form instead of the login: the code, then user name
-  and password of the admin, then the first library (the whole of `/music`
-  by default, or a folder below it). The scan starts right after.
+  and password of the admin, then the first libraries (one per folder
+  mounted below `/music`, the whole of it, or a folder below it). The scan starts right after.
 - **Lost the admin password:** the same way back. A command in the
   container (`docker exec ... beacon-library setup-code`) writes a new
   setup code to that terminal, and the form sets a new password for the
@@ -917,7 +917,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   that answers as Beacon's library, at `NAVIDROME_INTERNAL_URL` if set:
   start.sh has to point that at the library, since nginx passes only
   `/rest/` on.
-- **Libraries** (Settings, General, for administrators): a name, a folder
+- **Libraries** (Settings, Library, for administrators): a name, a folder
   right below the music root (or all of it), and the accounts that see
   it, all of them ticked for a new one. Overlapping folders are refused,
   and the folder is chosen once: another folder is another library. A new
@@ -929,6 +929,18 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   a measuring run is going. The files are never touched. Folders are the
   music root or a folder right below it, no deeper, and no symlink, which
   the scanner would not follow.
+- **The first libraries follow the mounts** (`/proc/self/mountinfo`):
+  folders below `/music` mounted on their own (`/nas/music:/music/music`,
+  `/nas/import:/music/import`) are offered as a library each, named after
+  the folder, and that is the default from two of them on; a collection
+  mounted at `/music` itself is one library, with no folder asked, as its
+  folders are artists. Anything else offers the folders as before.
+- **Other servers beside it:** start.sh locks the login to the library,
+  not the servers linked to it (`docs/plans/multi-server.md`): with
+  `BEACON_OWN_LIBRARY` any Navidrome, Jellyfin or Plex may be linked,
+  unless `LINKED_SERVER_URLS` names the ones allowed.
+- **The last administrator stays one:** the library refuses it, and the
+  settings do not offer it.
 - **No settings in the environment** (point 6): `LIBRARY_MUSIC_FOLDER`,
   `LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`, `LIBRARY_PORT`,
   `LIBRARY_DATA_DIR`, `LIBRARY_ADDRESS` and `LIBRARY_SCAN_WORKERS` are

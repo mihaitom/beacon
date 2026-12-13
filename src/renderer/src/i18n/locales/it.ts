@@ -44,7 +44,7 @@ export default {
   auth: {
     setup: {
       firstNote:
-        'Questa libreria non ha ancora un account. Il codice di configurazione è nel log del container; docker exec <container> beacon-library setup-code ne dà uno nuovo.',
+        'Questa libreria non ha ancora un account. Il codice di configurazione è nel log del container; beacon-library setup-code nel container ne dà uno nuovo.',
       resetNote:
         'Inserisci il codice di beacon-library setup-code, il nome di un amministratore e una nuova password.',
       code: 'Codice di configurazione',
@@ -53,6 +53,7 @@ export default {
       library: 'Libreria',
       libraryName: 'Nome',
       folder: 'Cartella',
+      eachMounted: 'Una libreria per cartella: {folders}',
       allMusic: 'Tutta la musica',
       continue: 'Continua',
       create: 'Configura',

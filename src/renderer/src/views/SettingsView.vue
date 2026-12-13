@@ -83,7 +83,6 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
-          <libraries-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <library-users-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <linked-servers-section />
           <language-section />
@@ -100,6 +99,7 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="library" eager>
+          <libraries-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
           <library-section />
           <external-source-section />
         </v-tabs-window-item>
@@ -257,8 +257,9 @@ export default {
         ? (requested as SettingsTab)
         : null
     },
-    /** The scan is the server admin's, external sources whoever may set
-     * them up; a non-admin Navidrome account may have neither. */
+    /** The scan is the server admin's (the own library's libraries go with
+     * it), external sources whoever may set them up; a non-admin Navidrome
+     * account may have neither. */
     libraryVisible(): boolean {
       return (
         libraryHasSettings(this.authStore) ||

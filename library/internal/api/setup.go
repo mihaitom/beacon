@@ -72,8 +72,14 @@ func (s *Server) checkCode(r *http.Request, kind store.SetupKind, code string, t
 
 // SetupFolders is POST /library/v1/setup/folders: the folders the first
 // library can be, once the code is known. "" is the whole of the root.
+// Mounted are those mounted on their own, as in
+// `- /nas/music:/music/music` and `- /nas/import:/music/import`: each is
+// likely a library of its own. RootMounted is the whole collection mounted
+// at the root, whose folders are then most likely artists.
 type SetupFolders struct {
-	Folders []string `json:"folders"`
+	Folders     []string `json:"folders"`
+	Mounted     []string `json:"mounted"`
+	RootMounted bool     `json:"rootMounted"`
 }
 
 type codeOnly struct {
@@ -90,9 +96,14 @@ func (s *Server) setupFolders(r *http.Request, _ *caller) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		out := SetupFolders{Folders: []string{""}}
+		root := filepath.Clean(s.setup.MusicRoot)
+		mounts := mountPoints()
+		out := SetupFolders{Folders: []string{""}, Mounted: []string{}, RootMounted: mounts[root]}
 		for _, f := range folders {
 			out.Folders = append(out.Folders, f)
+			if mounts[filepath.Join(root, f)] {
+				out.Mounted = append(out.Mounted, f)
+			}
 		}
 		return out, nil
 	})
@@ -123,6 +134,9 @@ type FirstSetup struct {
 	LibraryName string `json:"libraryName"`
 	// Below the music root; "" for all of it.
 	Folder string `json:"folder"`
+	// Folders below the root, a library each, named after its folder; in
+	// place of Folder and LibraryName when given.
+	Libraries []string `json:"libraries"`
 	// What the sign-in is listed as.
 	Name string `json:"name"`
 }
@@ -140,24 +154,49 @@ func (s *Server) setUpFirst(r *http.Request, _ *caller) (any, error) {
 		return nil, badBody("the password is empty")
 	}
 	return s.checkCode(r, store.SetupFirst, req.Code, func() (any, error) {
-		path, err := s.libraryFolder(req.Folder)
+		libs, err := s.firstLibraries(req)
 		if err != nil {
 			return nil, err
 		}
-		libraryName := cleanName(req.LibraryName, "Music")
-		user, err := s.store.SetUpFirst(r.Context(), name, req.Password, libraryName, path)
+		user, err := s.store.SetUpFirst(r.Context(), name, req.Password, libs)
 		if errors.Is(err, store.ErrUserExists) {
 			return nil, &Error{Status: http.StatusConflict, Key: KeySetUp}
 		}
 		if err != nil {
 			return nil, err
 		}
-		s.log.Info("set up", "admin", user.Username, "library", path)
+		s.log.Info("set up", "admin", user.Username, "libraries", len(libs))
 		if s.setup.StartScan != nil {
 			s.setup.StartScan()
 		}
 		return s.newSignIn(r, user, req.Name)
 	})
+}
+
+// firstLibraries are the libraries the setup makes: one of Folder, or one
+// per folder in Libraries. Folders right below the root never overlap.
+func (s *Server) firstLibraries(req FirstSetup) ([]store.NewLibrary, error) {
+	if len(req.Libraries) == 0 {
+		path, err := s.libraryFolder(req.Folder)
+		if err != nil {
+			return nil, err
+		}
+		return []store.NewLibrary{{Name: cleanName(req.LibraryName, "Music"), Path: path}}, nil
+	}
+	seen := map[string]bool{}
+	var out []store.NewLibrary
+	for _, folder := range req.Libraries {
+		if folder == "" || seen[folder] {
+			return nil, &Error{Status: http.StatusBadRequest, Key: KeyBadFolder}
+		}
+		seen[folder] = true
+		path, err := s.libraryFolder(folder)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, store.NewLibrary{Name: cleanName(folder, "Music"), Path: path})
+	}
+	return out, nil
 }
 
 // libraryFolder is the folder a library is made of: the music root

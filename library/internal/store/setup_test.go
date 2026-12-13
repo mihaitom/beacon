@@ -13,10 +13,10 @@ import (
 func TestTheFirstSetupHappensOnce(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t, nil)
-	if _, err := st.SetUpFirst(ctx, "a", "pw", "Music", "/music"); err != nil {
+	if _, err := st.SetUpFirst(ctx, "a", "pw", []NewLibrary{{Name: "Music", Path: "/music"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SetUpFirst(ctx, "b", "pw", "Other", "/music/other"); !errors.Is(err, ErrUserExists) {
+	if _, err := st.SetUpFirst(ctx, "b", "pw", []NewLibrary{{Name: "Other", Path: "/music/other"}}); !errors.Is(err, ErrUserExists) {
 		t.Fatalf("a second setup: %v", err)
 	}
 	if libs, _ := st.Libraries(ctx); len(libs) != 1 {

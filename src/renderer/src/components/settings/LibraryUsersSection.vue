@@ -55,6 +55,7 @@
                       : 'settings.ownLibrary.makeAdmin',
                   )
                 "
+                :disabled="user.admin && onlyAdmin"
                 @click="toggleAdmin(user)"
               />
               <!-- One's own account is not deleted from inside its own
@@ -130,6 +131,13 @@ export default {
   },
   created() {
     void this.load()
+  },
+  computed: {
+    /** The library keeps at least one administrator; it refuses the
+     * change too (last_admin). */
+    onlyAdmin(): boolean {
+      return this.users.filter((u) => u.admin).length < 2
+    },
   },
   methods: {
     async load() {

@@ -172,3 +172,72 @@ func TestAnAdministratorGetsBackInWithAResetCode(t *testing.T) {
 		t.Errorf("the code worked twice: %d", c)
 	}
 }
+
+// Folders mounted on their own, as compose files mount a collection and an
+// import folder, are offered as a library each, and made so in one go.
+func TestFoldersMountedOnTheirOwnAreALibraryEach(t *testing.T) {
+	e := newSetupEnv(t)
+	info := filepath.Join(t.TempDir(), "mountinfo")
+	os.WriteFile(info, []byte(strings.Join([]string{
+		"20 1 0:20 / / rw - overlay overlay rw",
+		"21 20 0:21 / " + filepath.Join(e.music, "Jazz") + " rw - nfs nas:/jazz rw",
+		"22 20 0:22 / " + strings.ReplaceAll(filepath.Join(e.music, "Rock"), " ", `\040`) + " rw - ext4 /dev/sdb1 rw",
+	}, "\n")+"\n"), 0o644)
+	old := mountInfo
+	mountInfo = info
+	t.Cleanup(func() { mountInfo = old })
+
+	code := e.code(store.SetupFirst)
+	_, folders := e.do("POST", "/setup/folders", nil, `{"code": "`+code+`"}`)
+	if m := folders["mounted"].([]any); len(m) != 2 || m[0] != "Jazz" || m[1] != "Rock" || folders["rootMounted"] != false {
+		t.Fatalf("%v", folders)
+	}
+
+	c, out := e.do("POST", "/setup", nil, `{"code": "`+code+`", "username": "owner", "password": "pw",
+		"libraries": ["Jazz", "Rock"]}`)
+	if c != http.StatusOK {
+		t.Fatalf("%d %v", c, out)
+	}
+	libs, _ := e.store.Libraries(context.Background())
+	if len(libs) != 2 || libs[0].Name != "Jazz" || libs[1].Path != filepath.Join(e.music, "Rock") {
+		t.Errorf("libraries %+v", libs)
+	}
+	u, _ := e.store.UserByName(context.Background(), "owner")
+	if seen, _ := e.store.UserLibraries(context.Background(), u.ID); len(seen) != 2 {
+		t.Errorf("the administrator sees %v", seen)
+	}
+}
+
+// The whole collection mounted at the root: its folders are artists.
+func TestACollectionMountedAtTheRootIsSaidSo(t *testing.T) {
+	e := newSetupEnv(t)
+	info := filepath.Join(t.TempDir(), "mountinfo")
+	os.WriteFile(info, []byte("21 20 0:21 / "+e.music+" rw - nfs nas:/music rw\n"), 0o644)
+	old := mountInfo
+	mountInfo = info
+	t.Cleanup(func() { mountInfo = old })
+
+	_, folders := e.do("POST", "/setup/folders", nil, `{"code": "`+e.code(store.SetupFirst)+`"}`)
+	if folders["rootMounted"] != true || len(folders["mounted"].([]any)) != 0 {
+		t.Errorf("%v", folders)
+	}
+}
+
+func TestSeveralLibrariesAreFoldersBelowTheRootOnce(t *testing.T) {
+	e := newSetupEnv(t)
+	for _, libs := range []string{`[""]`, `["Jazz", "Jazz"]`, `["../x"]`, `["Jazz", "Nope/x"]`} {
+		c, out := e.do("POST", "/setup", nil, `{"code": "`+e.code(store.SetupFirst)+`", "username": "a", "password": "pw", "libraries": `+libs+`}`)
+		if c != http.StatusBadRequest || out["error"] != KeyBadFolder {
+			t.Errorf("%s: %d %v", libs, c, out)
+		}
+	}
+	if has, _ := e.store.HasUsers(context.Background()); has {
+		t.Error("an account was made")
+	}
+}
+
+func TestMountinfoEscapesAreUndone(t *testing.T) {
+	if got := unescapeMount(`/music/a\040b\134c`); got != `/music/a b\c` {
+		t.Errorf("%q", got)
+	}
+}

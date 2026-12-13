@@ -57,6 +57,7 @@
       <template v-if="mode === 'first'">
         <div class="eyebrow-label own-setup__section">{{ $t('auth.setup.library') }}</div>
         <v-text-field
+          v-if="folder !== EACH_MOUNTED"
           v-model="libraryName"
           :label="$t('auth.setup.libraryName')"
           variant="solo-filled"
@@ -65,7 +66,10 @@
           name="library-name"
           autocomplete="off"
         />
+        <!-- The whole collection mounted at /music: its folders are artists,
+           - not libraries. -->
         <v-select
+          v-if="!rootMounted"
           v-model="folder"
           :items="folderItems"
           :label="$t('auth.setup.folder')"
@@ -106,6 +110,9 @@ import {
   type OwnLibrarySignIn,
 } from '@/services/connect/ownLibrary'
 
+/** The folder choice that makes a library of every mounted folder. */
+const EACH_MOUNTED = '\u0000each'
+
 /** The first start of Beacon's own library, and the way back for an
  * administrator who lost the password: both with the code the library
  * writes to the container's log (docs/plans/own-library.md, "The first
@@ -121,6 +128,7 @@ export default defineComponent({
   },
   data() {
     return {
+      EACH_MOUNTED,
       code: '',
       username: '',
       password: '',
@@ -130,16 +138,34 @@ export default defineComponent({
       folder: '',
       // Null until the code has been checked, which is when they come.
       folders: null as string[] | null,
+      mounted: [] as string[],
+      rootMounted: false,
       busy: false,
       error: '',
     }
   },
   computed: {
+    /** Two folders mounted on their own (a collection and an import, say)
+     * are most likely meant as two libraries. */
+    offersEachMounted(): boolean {
+      return this.mounted.length > 1 && !this.rootMounted
+    },
     folderItems(): { title: string; value: string }[] {
-      return (this.folders ?? []).map((f) => ({
-        title: f === '' ? this.$t('auth.setup.allMusic') : f,
-        value: f,
-      }))
+      const each = this.offersEachMounted
+        ? [
+            {
+              title: this.$t('auth.setup.eachMounted', { folders: this.mounted.join(', ') }),
+              value: EACH_MOUNTED,
+            },
+          ]
+        : []
+      return [
+        ...each,
+        ...(this.folders ?? []).map((f) => ({
+          title: f === '' ? this.$t('auth.setup.allMusic') : f,
+          value: f,
+        })),
+      ]
     },
     checkingCode(): boolean {
       return this.mode === 'first' && this.folders === null
@@ -162,7 +188,11 @@ export default defineComponent({
       try {
         const name = signInName(navigator.userAgent, navigator.maxTouchPoints > 1)
         if (this.checkingCode) {
-          this.folders = await getSetupFolders(this.code)
+          const offered = await getSetupFolders(this.code)
+          this.mounted = offered.mounted ?? []
+          this.rootMounted = offered.rootMounted ?? false
+          this.folders = offered.folders
+          if (this.offersEachMounted) this.folder = EACH_MOUNTED
         } else if (this.mode === 'first') {
           this.$emit(
             'done',
@@ -171,7 +201,9 @@ export default defineComponent({
               username: this.username.trim(),
               password: this.password,
               libraryName: this.libraryName.trim(),
-              folder: this.folder,
+              ...(this.folder === EACH_MOUNTED
+                ? { folder: '', libraries: this.mounted }
+                : { folder: this.rootMounted ? '' : this.folder }),
               name,
             }),
           )

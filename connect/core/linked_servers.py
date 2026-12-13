@@ -187,13 +187,21 @@ def _allowed_addresses() -> set[str]:
     return {normalize_server_url(url) for url in raw.split(",") if url.strip()}
 
 
+def _only_named_servers() -> bool:
+    """SERVER_LOCK promises one server only, unless the operator names more.
+    Beacon's own library locks the login to itself (start.sh), not the
+    servers linked to it: those are free unless the operator names them."""
+    if os.getenv("BEACON_OWN_LIBRARY"):
+        return bool(_allowed_addresses())
+    return media_login.server_locked()
+
+
 def linking_allowed() -> bool:
-    """SERVER_LOCK promises one server only, unless the operator names more."""
-    return not media_login.server_locked() or bool(_allowed_addresses())
+    return not _only_named_servers() or bool(_allowed_addresses())
 
 
 def _address_allowed(url: str) -> bool:
-    return not media_login.server_locked() or normalize_server_url(url) in _allowed_addresses()
+    return not _only_named_servers() or normalize_server_url(url) in _allowed_addresses()
 
 
 # ── the paired server's list ─────────────────────────────────────────────────

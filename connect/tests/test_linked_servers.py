@@ -183,7 +183,7 @@ def beacon(monkeypatch):
     from routes import linked_servers as linked_routes
     from routes import media_gate as gate_routes
 
-    for name in ("SERVER_LOCK", "LINKED_SERVER_URLS"):
+    for name in ("SERVER_LOCK", "LINKED_SERVER_URLS", "BEACON_OWN_LIBRARY"):
         monkeypatch.delenv(name, raising=False)
     for kind, ping in _PINGS.items():
         monkeypatch.setattr(kind, "ping", ping)
@@ -773,6 +773,18 @@ def test_a_locked_installation_links_only_what_the_operator_names(
     monkeypatch.setenv("LINKED_SERVER_URLS", f"https://x.example, {other_server.url}/")
     assert _link(browser, other_server.url).status_code == 200
     assert _link(browser, "http://127.0.0.1:1").json()["reason"] == "not_allowed"
+
+
+def test_beacons_own_library_links_any_server_unless_the_operator_names_some(
+    browser, other_server, monkeypatch
+):
+    """start.sh locks the login to the library, not what is linked to it."""
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    assert browser.get("/linked-servers").json()["allowed"] is True
+    assert _link(browser, other_server.url).status_code == 200
+    monkeypatch.setenv("LINKED_SERVER_URLS", "https://x.example")
+    assert _link(browser, other_server.url).json()["reason"] == "not_allowed"
 
 
 def test_what_the_operator_no_longer_allows_is_not_attached(key, session, monkeypatch):

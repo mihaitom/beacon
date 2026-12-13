@@ -55,7 +55,11 @@ describe('OwnLibrarySetup', () => {
   })
 
   it('checks the code first, then sets up with the chosen folder', async () => {
-    vi.mocked(getSetupFolders).mockResolvedValue(['', 'Jazz', 'Rock'])
+    vi.mocked(getSetupFolders).mockResolvedValue({
+      folders: ['', 'Jazz', 'Rock'],
+      mounted: [],
+      rootMounted: false,
+    })
     vi.mocked(setUpOwnLibrary).mockResolvedValue(SIGN_IN)
     const { wrapper, vm } = mountIt('first')
     expect(wrapper.find('input[name="username"]').exists()).toBe(false)
@@ -81,6 +85,53 @@ describe('OwnLibrarySetup', () => {
       }),
     )
     expect(wrapper.emitted('done')).toEqual([[SIGN_IN]])
+  })
+
+  it('makes a library of each folder mounted on its own, unless told otherwise', async () => {
+    vi.mocked(getSetupFolders).mockResolvedValue({
+      folders: ['', 'import', 'music'],
+      mounted: ['import', 'music'],
+      rootMounted: false,
+    })
+    vi.mocked(setUpOwnLibrary).mockResolvedValue(SIGN_IN)
+    const { wrapper, vm } = mountIt('first')
+    vm.code = 'c'
+    await vm.submit()
+    await flushPromises()
+    expect(wrapper.find('input[name="library-name"]').exists()).toBe(false)
+
+    Object.assign(vm, { username: 'Owner', password: 'pw', repeat: 'pw' })
+    await vm.submit()
+    expect(setUpOwnLibrary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ libraries: ['import', 'music'] }),
+    )
+
+    vm.folder = 'music'
+    await vm.submit()
+    const last = vi.mocked(setUpOwnLibrary).mock.lastCall![0]
+    expect(last.folder).toBe('music')
+    expect(last.libraries).toBeUndefined()
+  })
+
+  it('asks no folder of a collection mounted at the music folder itself', async () => {
+    vi.mocked(getSetupFolders).mockResolvedValue({
+      // An import folder mounted inside it is still no reason to split.
+      folders: ['', 'ABBA', 'Air', 'import'],
+      mounted: ['ABBA', 'import'],
+      rootMounted: true,
+    })
+    vi.mocked(setUpOwnLibrary).mockResolvedValue(SIGN_IN)
+    const { wrapper, vm } = mountIt('first')
+    vm.code = 'c'
+    await vm.submit()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'VSelect' }).exists()).toBe(false)
+
+    Object.assign(vm, { username: 'Owner', password: 'pw', repeat: 'pw', folder: 'ABBA' })
+    await vm.submit()
+    const sent = vi.mocked(setUpOwnLibrary).mock.lastCall![0]
+    expect(sent.folder).toBe('')
+    expect(sent.libraries).toBeUndefined()
   })
 
   it('says a wrong code in words and asks nothing further', async () => {

@@ -92,6 +92,26 @@ describe('LibraryUsersSection', () => {
     expect((wrapper.vm as unknown as SectionVm).users[0]!.admin).toBe(true)
   })
 
+  it('offers taking the rights away only while another administrator is left', async () => {
+    const removeAdmin = i18n.global.t('settings.ownLibrary.removeAdmin')
+    async function removeAdminItemFor(users: LibraryUser[]) {
+      vi.mocked(listUsers).mockResolvedValue(users)
+      const { wrapper } = mountIt(LibraryUsersSection)
+      await flushPromises()
+      await wrapper.find('.library-users__row button').trigger('click')
+      await flushPromises()
+      const items = [...document.querySelectorAll('.v-list-item')]
+      const item = items.find((el) => el.textContent?.includes(removeAdmin))
+      wrapper.unmount()
+      return item
+    }
+
+    expect((await removeAdminItemFor([ME, GUEST]))?.classList).toContain('v-list-item--disabled')
+    expect((await removeAdminItemFor([ME, { ...GUEST, admin: true }]))?.classList).not.toContain(
+      'v-list-item--disabled',
+    )
+  })
+
   it('takes a deleted account off the list', async () => {
     const { wrapper } = mountIt(LibraryUsersSection)
     await flushPromises()

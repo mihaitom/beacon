@@ -55,13 +55,22 @@ export async function getOwnLibrarySetup(): Promise<OwnLibrarySetupState> {
 
 /** The folders below the music the first library can be; '' is all of it.
  * Refused with wrong_code, which is how the form checks the code first. */
-export async function getSetupFolders(code: string): Promise<string[]> {
-  const answer = await fetchConnect<{ folders: string[] }>('/own-library/setup/folders', {
+export interface SetupFolders {
+  /** '' for the whole music folder, then the folders right below it. */
+  folders: string[]
+  /** The folders mounted on their own: likely a library each. */
+  mounted: string[]
+  /** The whole collection is mounted at the music folder itself, so the
+   * folders below it are most likely artists. */
+  rootMounted: boolean
+}
+
+export function getSetupFolders(code: string): Promise<SetupFolders> {
+  return fetchConnect<SetupFolders>('/own-library/setup/folders', {
     method: 'POST',
     withSession: false,
     body: { code },
   })
-  return answer.folders
 }
 
 /** The first administrator and library; answered with a sign-in. */
@@ -71,6 +80,8 @@ export function setUpOwnLibrary(req: {
   password: string
   libraryName: string
   folder: string
+  /** A library per folder, named after it, in place of folder. */
+  libraries?: string[]
   name: string
 }): Promise<OwnLibrarySignIn> {
   return fetchConnect<OwnLibrarySignIn>('/own-library/setup', {

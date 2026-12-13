@@ -105,10 +105,13 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 	return has, err
 }
 
-// SetUpFirst makes the first administrator and the first library, all at
+// NewLibrary is a library the setup makes.
+type NewLibrary struct{ Name, Path string }
+
+// SetUpFirst makes the first administrator and the first libraries, all at
 // once and only while there is no account: two forms sent at the same
-// moment make one administrator, not two.
-func (s *Store) SetUpFirst(ctx context.Context, username, password, libraryName, libraryPath string) (*User, error) {
+// moment make one administrator, not two. The administrator sees them all.
+func (s *Store) SetUpFirst(ctx context.Context, username, password string, libs []NewLibrary) (*User, error) {
 	hash, err := HashPassword(password)
 	if err != nil {
 		return nil, err
@@ -130,13 +133,15 @@ func (s *Store) SetUpFirst(ctx context.Context, username, password, libraryName,
 		VALUES (?, ?, ?, 1, ?)`, id, username, hash, now); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO library (name, path, created_at) VALUES (?, ?, ?)
-		ON CONFLICT (path) DO UPDATE SET name = excluded.name`, libraryName, libraryPath, now); err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO user_library (user_id, library_id)
-		SELECT ?, id FROM library WHERE path = ?`, id, libraryPath); err != nil {
-		return nil, err
+	for _, lib := range libs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO library (name, path, created_at) VALUES (?, ?, ?)
+			ON CONFLICT (path) DO UPDATE SET name = excluded.name`, lib.Name, lib.Path, now); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_library (user_id, library_id)
+			SELECT ?, id FROM library WHERE path = ?`, id, lib.Path); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM setup_code`); err != nil {
 		return nil, err
