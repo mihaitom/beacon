@@ -95,8 +95,11 @@ describe('DiagnosticsLogDialog layout', () => {
     const body = await open(1280, 900, false)
 
     expect(body.scrollHeight - body.scrollTop - body.clientHeight).toBeLessThan(2)
-    const last = [...body.querySelectorAll('.log-entry__message')].at(-1)
-    expect(last?.textContent).toBe('the last entry')
+    // The virtual list redraws its window a frame or more after the scroll,
+    // later still while every test file runs at once (the pre-push hook).
+    const lastDrawn = () => [...body.querySelectorAll('.log-entry__message')].at(-1)
+    await expect.poll(() => lastDrawn()?.textContent).toBe('the last entry')
+    const last = lastDrawn()
     const shown = last!.getBoundingClientRect()
     const box = body.getBoundingClientRect()
     expect(shown.bottom).toBeLessThanOrEqual(box.bottom)
