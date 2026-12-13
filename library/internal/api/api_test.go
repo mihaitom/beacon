@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -50,6 +51,7 @@ type env struct {
 	busy  *atomic.Bool
 	// scans counts the scans the API asked for.
 	scans *atomic.Int32
+	dupes *duplicates.Job
 }
 
 func newEnv(t *testing.T) *env {
@@ -90,7 +92,8 @@ func newEnv(t *testing.T) *env {
 		measure.Config{FFmpeg: "ffmpeg", Workers: 1}, log)
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
-	own := New(ctx, sub, st, job, "test", log).WithSetup(Setup{
+	dupes := duplicates.New(st, nil, log)
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -108,7 +111,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 
 	e := &env{t: t, srv: srv, store: st, root: root, music: music,
-		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans}
+		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans, dupes: dupes}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -235,6 +238,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /measure/pause":  {adminOnly, fixed("/measure/pause", "")},
 		"POST /measure/resume": {adminOnly, fixed("/measure/resume", "")},
 		"POST /measure/stop":   {adminOnly, fixed("/measure/stop", "")},
+
+		"GET /duplicates":              {adminOnly, fixed("/duplicates", "")},
+		"GET /duplicates/search":       {adminOnly, fixed("/duplicates/search", "")},
+		"POST /duplicates/search":      {adminOnly, fixed("/duplicates/search", "")},
+		"POST /duplicates/search/stop": {adminOnly, fixed("/duplicates/search/stop", "")},
+		"POST /duplicates/{id}/resolve": {adminOnly, func(e *env) (string, string) {
+			group, keep := e.duplicatePair()
+			return "/duplicates/" + group + "/resolve", `{"keep": "` + keep + `"}`
+		}},
 	}
 	for route := range (&Server{}).routes() {
 		want, ok := table[route]
@@ -307,7 +319,7 @@ func (e *env) waitIdle() map[string]any {
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		_, st := e.do("GET", "/measure", credentials(admin, adminPw), "")
-		if st["running"] == false || time.Now().After(deadline) {
+		if (st["running"] == false && !e.dupes.Status().Running) || time.Now().After(deadline) {
 			return st
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -425,6 +437,47 @@ func (e *env) folder() string {
 		e.t.Fatal(err)
 	}
 	return name
+}
+
+// duplicatePair copies the env's song twice and stores the two copies as
+// a group, as a search would; answers the group and the copy to keep.
+func (e *env) duplicatePair() (group, keep string) {
+	e.t.Helper()
+	ctx := context.Background()
+	src, err := os.ReadFile(filepath.Join(e.root, "A/1.mp3"))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	dir := "D-" + store.NewID()
+	for _, name := range []string{"a.mp3", "b.mp3"} {
+		os.MkdirAll(filepath.Join(e.root, dir), 0o755)
+		if err := os.WriteFile(filepath.Join(e.root, dir, name), src, 0o644); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	if err := e.scan(); err != nil {
+		e.t.Fatal(err)
+	}
+	var ids []string
+	rows, err := e.store.DB().Query(`SELECT id FROM song WHERE path LIKE ? ORDER BY path`, dir+"/%")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if len(ids) != 2 {
+		e.t.Fatalf("copies %v", ids)
+	}
+	group = "g-" + store.NewID()
+	err = e.store.ReplaceDuplicates(ctx, []store.DuplicateGroup{{ID: group, Kind: "exact", Suggested: ids[0], SongIDs: ids}}, time.Now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return group, ids[0]
 }
 
 func (e *env) throwawayLibrary() string {

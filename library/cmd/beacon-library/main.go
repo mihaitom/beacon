@@ -21,6 +21,7 @@ import (
 	ownapi "github.com/mihaitom/beacon/library/internal/api"
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/backup"
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/logfmt"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
@@ -201,7 +202,9 @@ func run() error {
 		}
 	})
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithSetup(ownapi.Setup{
+	// Started by the admin only; fingerprints come with chromaprint.
+	dupes := duplicates.New(st, nil, logfmt.Named(log, "lib.dupes"))
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

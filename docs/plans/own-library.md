@@ -487,8 +487,10 @@ or guessed from a path.
   admin resolves a group, on the library's suggestion or another copy.
   Twenty groups at a time, filtered by kind and by words, since a first
   search over a large library finds thousands.
-- **The copy with history is suggested** over the "better" file, unless
-  the admin picks otherwise.
+- **The better file is suggested** (format, bitrate, a remaster, not a
+  "(1)" copy, size), as the history goes with whichever copy is kept. The
+  copy with history was to be suggested while only part of it could be
+  carried over the Subsonic API.
 - **History goes with the kept song, for every account**: favourites,
   ratings, play counts and dates, playlist entries in their place, the
   play history in connect. One transaction in the database, so a failure
@@ -1010,6 +1012,40 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   What it left alone is listed, the first 500 there and every one in the
   log. Albums are not picked one by one yet; the API can.
 
+### Phase 4 so far
+
+- **The search** (`library/internal/duplicates`, migration
+  `0007_duplicates.sql`), started by the admin, in the background, one
+  at a time: the three passes of "Duplicates" above, taken over from
+  beacon-tools with its thresholds. The same file is the same bytes:
+  only files of a size another one has too are read and hashed, so a
+  library without such copies is barely touched, and a hardlink of a file
+  already read is the same file, not a copy. The tags pass compares whole
+  titles, so a remaster or a radio mix joins the original only by its
+  recording id, and "Song (Part 2)" never joins "Song". Its groups
+  replace the last search's in the database; a group with fewer than two
+  copies left since is not listed.
+- **Resolving a group** keeps one copy: every account's favourites (the
+  earlier one where both were), ratings (the kept copy's where both
+  were), playlist and queue entries go to it, and an album's marks when
+  it loses its last song to this. The others are marked missing, their
+  files moved into `.beacon-duplicates/` of their library at the same
+  path, a taken name getting `_1`, never overwritten (`RENAME_NOREPLACE`,
+  looked at first where the file system lacks it). One transaction around
+  the moves: a move that fails puts back those done and carries nothing.
+  Refused while a search, a scan or a measuring runs, and when a copy
+  changed since the scan. A scan follows, which regroups the albums.
+- **connect** passes the decision on and then carries its own plays of
+  the moved copies to the kept one, for every account on that server
+  (`play_history.carry_songs`). Lyrics offsets stay with their copy: they
+  correct one file's timing, and another file's silence differs.
+- **API:** `GET /duplicates` (kind, words, a page of 20), `GET`/`POST
+  /duplicates/search`, `POST /duplicates/search/stop`, `POST
+  /duplicates/{id}/resolve` with the copy to keep.
+- **Still to come:** fingerprints for lengths 2 to 15 s apart (chromaprint
+  in the bundled ffmpeg), the tools page, and "not duplicates" for a group
+  the admin wants kept apart.
+
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
 extra. The bigger cost
@@ -1148,3 +1184,15 @@ quality, judged once on a real library in phase 1, not an API question.
   compose file. User name and password are changed in Beacon's settings.
 - **Libraries are made in Beacon's settings** from folders under `/music`,
   not set in the compose file.
+
+2026-12-13:
+
+- **Duplicates are moved into `.beacon-duplicates/` at the top of their
+  own library's folder**, at the same path below it. Each library is
+  usually a mount of its own, so a folder beside it would be another
+  file system, and every move over SMB a copy and a delete; inside, it is
+  a rename. The scanner skips folders starting with a dot already.
+- **Fingerprints come from chromaprint built into the bundled ffmpeg**
+  (its `chromaprint` muxer), not from `fpcalc` or a port of our own: one
+  decode, and exactly the fingerprints AcoustID takes, which the
+  MusicBrainz tagging needs later.

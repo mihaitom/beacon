@@ -1,0 +1,400 @@
+package duplicates
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+func song(id, path, suffix, artist, title string, duration float64) store.DuplicateCandidate {
+	return store.DuplicateCandidate{ID: id, Path: path, Suffix: suffix, Artist: artist, Title: title,
+		Duration: duration, Size: int64(len(id)) * 1000003}
+}
+
+func ids(g Group) []string {
+	out := make([]string, len(g.Songs))
+	for i, s := range g.Songs {
+		out[i] = s.ID
+	}
+	return out
+}
+
+func found(t *testing.T, songs []store.DuplicateCandidate, fp Fingerprints) []Group {
+	t.Helper()
+	groups, err := search(context.Background(), songs, fp, func(string, int, int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return groups
+}
+
+type matchAll bool
+
+func (m matchAll) Match(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) bool {
+	return bool(m)
+}
+
+func TestTheSameSongByItsTagsIsFoundAndTheBestCopySuggested(t *testing.T) {
+	groups := found(t, []store.DuplicateCandidate{
+		song("mp3", "a/Song.mp3", "mp3", "Artist feat. Someone", "Song", 200),
+		song("flac", "b/Song.flac", "flac", "ARTIST", "Söng", 201),
+		song("other", "c/Other.mp3", "mp3", "Artist", "Other", 200),
+	}, nil)
+	if len(groups) != 1 || groups[0].Kind != KindTags {
+		t.Fatalf("groups %v", groups)
+	}
+	if got := ids(groups[0]); !slices.Equal(got, []string{"flac", "mp3"}) {
+		t.Errorf("copies %v, want the FLAC first", got)
+	}
+}
+
+// Versions by the same recording id, so only the version can keep them
+// apart: the tags pass compares whole titles anyway.
+func TestOtherVersionsAreNeverDuplicates(t *testing.T) {
+	for name, other := range map[string]store.DuplicateCandidate{
+		"live":                   song("b", "b.mp3", "mp3", "Artist", "Song (Live)", 200),
+		"unplugged":              song("b", "b.mp3", "mp3", "Artist", "Song [Unplugged]", 200),
+		"remix in the file name": song("b", "Song (Club Remix).mp3", "mp3", "Artist", "Song", 200),
+		"a mix":                  song("b", "b.mp3", "mp3", "Artist", "Song (Club Mix)", 200),
+		"extended":               song("b", "b.mp3", "mp3", "Artist", "Song - Extended", 200),
+		"instrumental":           song("b", "b.mp3", "mp3", "Artist", "Song (Instrumental)", 200),
+		"sped up":                song("b", "b.mp3", "mp3", "Artist", "Song (Sped Up)", 200),
+	} {
+		a := song("a", "a.mp3", "mp3", "Artist", "Song", 200)
+		a.Recording, other.Recording = "rec", "rec"
+		if groups := found(t, []store.DuplicateCandidate{a, other}, nil); len(groups) != 0 {
+			t.Errorf("%s: %v", name, groups)
+		}
+	}
+}
+
+func TestPlaceholdersAndOtherLengthsAreNeverDuplicates(t *testing.T) {
+	for name, songs := range map[string][]store.DuplicateCandidate{
+		"unknown artist": {song("a", "a.mp3", "mp3", "Unknown", "Song", 200), song("b", "b.mp3", "mp3", "unknown", "Song", 200)},
+		"track titles":   {song("a", "a.mp3", "mp3", "Artist", "Track 01", 200), song("b", "b.mp3", "mp3", "Artist", "Track 01", 200)},
+		"lengths apart":  {song("a", "a.mp3", "mp3", "Artist", "Song", 200), song("b", "b.mp3", "mp3", "Artist", "Song", 205)},
+	} {
+		if groups := found(t, songs, nil); len(groups) != 0 {
+			t.Errorf("%s: %v", name, groups)
+		}
+	}
+}
+
+// By its recording: the tags pass compares whole titles, so "Song (Part
+// 2)" never joins "Song".
+func TestARemasterOrARadioMixOfTheRecordingIsTheSameSong(t *testing.T) {
+	songs := []store.DuplicateCandidate{
+		song("old", "a.mp3", "mp3", "Artist", "Song", 200),
+		song("new", "b.mp3", "mp3", "Artist", "Song (2012 Remaster)", 200),
+		song("radio", "c.mp3", "mp3", "Artist", "Song (Radio Mix)", 200),
+	}
+	for i := range songs {
+		songs[i].Recording = "rec"
+	}
+	groups := found(t, songs, nil)
+	if len(groups) != 1 || groups[0].Songs[0].ID != "new" || len(groups[0].Songs) != 3 {
+		t.Fatalf("groups %v", groups)
+	}
+	songs[1].Recording, songs[2].Recording = "", ""
+	songs[0].Recording = ""
+	if groups := found(t, songs, nil); len(groups) != 0 {
+		t.Errorf("by tags alone: %v", groups)
+	}
+}
+
+func TestFingerprintsDecideLengthsSecondsApart(t *testing.T) {
+	songs := []store.DuplicateCandidate{
+		song("a", "a.mp3", "mp3", "Artist", "Song", 200),
+		song("b", "b.mp3", "mp3", "Artist", "Song", 208),
+	}
+	if groups := found(t, songs, matchAll(false)); len(groups) != 0 {
+		t.Errorf("no match: %v", groups)
+	}
+	if groups := found(t, songs, matchAll(true)); len(groups) != 1 {
+		t.Errorf("a match: %v", groups)
+	}
+	// Beyond 5 % no fingerprint is asked.
+	songs[1].Duration = 230
+	if groups := found(t, songs, matchAll(true)); len(groups) != 0 {
+		t.Errorf("30 s apart: %v", groups)
+	}
+}
+
+func TestTheSameRecordingIsFoundUnderOtherTags(t *testing.T) {
+	a := song("a", "a.mp3", "mp3", "Artist", "Song", 200)
+	b := song("b", "b.flac", "flac", "Someone Else", "Song", 200.5)
+	a.Recording, b.Recording = "rec", "rec"
+	groups := found(t, []store.DuplicateCandidate{a, b}, nil)
+	if len(groups) != 1 || groups[0].Kind != KindAudio || groups[0].Songs[0].ID != "b" {
+		t.Fatalf("groups %v", groups)
+	}
+	// A mistagged file with another song's id stays apart.
+	b.Title = "Another Song"
+	if groups := found(t, []store.DuplicateCandidate{a, b}, nil); len(groups) != 0 {
+		t.Errorf("another title: %v", groups)
+	}
+}
+
+// Real files: the same bytes are one group, a hardlink is no copy at all.
+func TestTheSameFileIsFoundAndAHardlinkIsNot(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.mp3", "same bytes")
+	write("b.mp3", "same bytes")
+	write("c.mp3", "diff bytes") // same size, other content
+	if err := os.Link(filepath.Join(dir, "a.mp3"), filepath.Join(dir, "link.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	var songs []store.DuplicateCandidate
+	for _, name := range []string{"a.mp3", "b.mp3", "c.mp3", "link.mp3"} {
+		// Tags that never match, so only the content can group them.
+		songs = append(songs, store.DuplicateCandidate{ID: name, LibraryPath: dir, Path: name,
+			Suffix: "mp3", Size: 10, Artist: name, Title: name})
+	}
+	groups := found(t, songs, nil)
+	if len(groups) != 1 || groups[0].Kind != KindExact {
+		t.Fatalf("groups %v", groups)
+	}
+	got := ids(groups[0])
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"a.mp3", "b.mp3"}) {
+		t.Errorf("copies %v", got)
+	}
+}
+
+func TestAStoppedSearchKeepsTheLastGroups(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := search(ctx, []store.DuplicateCandidate{
+		song("a", "a.mp3", "mp3", "Artist", "Song", 200), song("b", "b.mp3", "mp3", "Artist", "Song", 200),
+	}, nil, func(string, int, int) {})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v", err)
+	}
+}
+
+// --- resolving, against a store and files ---
+
+type resolveEnv struct {
+	t     *testing.T
+	ctx   context.Context
+	st    *store.Store
+	job   *Job
+	root  string
+	lib   int64
+	users []string
+}
+
+func newResolveEnv(t *testing.T) *resolveEnv {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	root := t.TempDir()
+	lib, err := st.EnsureLibrary(ctx, "Music", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &resolveEnv{t: t, ctx: ctx, st: st, root: root, lib: lib.ID,
+		job: New(st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	for _, name := range []string{"ann", "bob"} {
+		u, err := st.CreateUser(ctx, name, "pw", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.users = append(e.users, u.ID)
+	}
+	return e
+}
+
+// add writes a file and its song row; answers the song's id.
+func (e *resolveEnv) add(rel, album string) string {
+	e.t.Helper()
+	p := filepath.Join(e.root, rel)
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, []byte(rel), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	fi, _ := os.Stat(p)
+	id := store.NewID()
+	_, err := e.st.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+		created_at, updated_at, suffix, album_id) VALUES (?, ?, ?, ?, ?, 'Song', 'song', 0, 0, 'mp3', ?)`,
+		id, e.lib, rel, fi.ModTime().Unix(), fi.Size(), album)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+func (e *resolveEnv) group(songIDs ...string) string {
+	e.t.Helper()
+	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
+		{ID: "g", Kind: KindTags, Suggested: songIDs[0], SongIDs: songIDs}}, time.Now()); err != nil {
+		e.t.Fatal(err)
+	}
+	return "g"
+}
+
+func (e *resolveEnv) exec(q string, args ...any) {
+	e.t.Helper()
+	if _, err := e.st.DB().Exec(q, args...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *resolveEnv) one(q string, args ...any) any {
+	e.t.Helper()
+	var v any
+	if err := e.st.DB().QueryRow(q, args...).Scan(&v); err != nil {
+		e.t.Fatal(err)
+	}
+	return v
+}
+
+func direct(f func() error) error { return f() }
+
+func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "album-keep")
+	other := e.add("B/Song.mp3", "album-other")
+	ann, bob := e.users[0], e.users[1]
+	// Ann starred both, the other copy earlier, and rated only the other.
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating) VALUES
+		(?, 'song', ?, 2000, 0), (?, 'song', ?, 1000, 4), (?, 'song', ?, NULL, 2),
+		(?, 'album', 'album-other', 500, 5)`, ann, keep, ann, other, bob, other, bob)
+	e.exec(`INSERT INTO playlist (id, owner_id, name, created_at, updated_at) VALUES ('p', ?, 'p', 0, 0)`, bob)
+	e.exec(`INSERT INTO playlist_song (playlist_id, position, song_id) VALUES ('p', 0, ?), ('p', 1, 'x')`, other)
+	e.exec(`INSERT INTO play_queue (user_id, current, position, changed_at) VALUES (?, 0, 0, 0)`, ann)
+	e.exec(`INSERT INTO play_queue_song (user_id, position, song_id) VALUES (?, 0, ?)`, ann, other)
+
+	res, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kept.ID != keep || !slices.Equal(res.Moved, []string{other}) {
+		t.Errorf("answer %+v", res)
+	}
+	if v := e.one(`SELECT starred_at FROM annotation WHERE user_id = ? AND item_id = ?`, ann, keep); v != int64(1000) {
+		t.Errorf("ann's favourite since %v, want the earlier", v)
+	}
+	if v := e.one(`SELECT rating FROM annotation WHERE user_id = ? AND item_id = ?`, ann, keep); v != int64(4) {
+		t.Errorf("ann's rating %v", v)
+	}
+	if v := e.one(`SELECT rating FROM annotation WHERE user_id = ? AND item_id = ?`, bob, keep); v != int64(2) {
+		t.Errorf("bob's rating %v", v)
+	}
+	if v := e.one(`SELECT starred_at FROM annotation WHERE user_id = ? AND item_type = 'album' AND item_id = 'album-keep'`, bob); v != int64(500) {
+		t.Errorf("bob's album favourite %v", v)
+	}
+	if v := e.one(`SELECT count(*) FROM annotation WHERE item_id IN (?, 'album-other')`, other); v != int64(0) {
+		t.Errorf("%v marks left on the moved copy", v)
+	}
+	if v := e.one(`SELECT song_id FROM playlist_song WHERE playlist_id = 'p' AND position = 0`); v != keep {
+		t.Errorf("playlist entry %v", v)
+	}
+	if v := e.one(`SELECT song_id FROM play_queue_song WHERE user_id = ?`, ann); v != keep {
+		t.Errorf("queue entry %v", v)
+	}
+	if v := e.one(`SELECT missing FROM song WHERE id = ?`, other); v != int64(1) {
+		t.Errorf("moved song missing %v", v)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, Folder, "B/Song.mp3")); err != nil {
+		t.Errorf("not in the duplicates folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "B/Song.mp3")); !os.IsNotExist(err) {
+		t.Errorf("still in place: %v", err)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_group`); v != int64(0) {
+		t.Errorf("group left: %v", v)
+	}
+}
+
+func TestAnAlbumWithOtherSongsKeepsItsMarks(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "album-keep")
+	other := e.add("B/Song.mp3", "album-other")
+	e.add("B/Another.mp3", "album-other")
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at) VALUES (?, 'album', 'album-other', 1)`, e.users[0])
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.one(`SELECT item_id FROM annotation WHERE item_type = 'album'`); v != "album-other" {
+		t.Errorf("album mark went to %v", v)
+	}
+}
+
+func TestATakenNameInTheDuplicatesFolderIsKept(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	other := e.add("B/Song.mp3", "b")
+	earlier := filepath.Join(e.root, Folder, "B/Song.mp3")
+	os.MkdirAll(filepath.Dir(earlier), 0o755)
+	os.WriteFile(earlier, []byte("earlier"), 0o644)
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(earlier); string(b) != "earlier" {
+		t.Errorf("overwritten: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.root, Folder, "B/Song_1.mp3")); string(b) != "B/Song.mp3" {
+		t.Errorf("moved copy: %q", b)
+	}
+}
+
+func TestAFailedMoveCarriesNothingAndMovesNothing(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	first := e.add("B/Song.mp3", "b")
+	second := e.add("C/Song.mp3", "c")
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at) VALUES (?, 'song', ?, 1)`, e.users[0], first)
+	// The second copy's folder in the duplicates folder cannot be made.
+	os.MkdirAll(filepath.Join(e.root, Folder), 0o755)
+	os.WriteFile(filepath.Join(e.root, Folder, "C"), []byte("a file in the way"), 0o644)
+
+	_, err := e.job.Resolve(e.ctx, e.group(keep, first, second), keep, direct)
+	if !errors.Is(err, ErrMove) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "B/Song.mp3")); err != nil {
+		t.Errorf("the first copy did not come back: %v", err)
+	}
+	if v := e.one(`SELECT item_id FROM annotation`); v != first {
+		t.Errorf("favourite carried to %v", v)
+	}
+	if v := e.one(`SELECT count(*) FROM song WHERE missing = 1`); v != int64(0) {
+		t.Errorf("%v songs marked missing", v)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_group`); v != int64(1) {
+		t.Errorf("group gone: %v", v)
+	}
+}
+
+func TestAChangedCopyIsNotDecidedOn(t *testing.T) {
+	e := newResolveEnv(t)
+	keep := e.add("A/Song.flac", "a")
+	other := e.add("B/Song.mp3", "b")
+	os.WriteFile(filepath.Join(e.root, "B/Song.mp3"), []byte("re-tagged, longer"), 0o644)
+	if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); !errors.Is(err, ErrChanged) {
+		t.Errorf("err %v", err)
+	}
+	if _, err := e.job.Resolve(e.ctx, "g", "not-in-it", direct); !errors.Is(err, ErrNotInGroup) {
+		t.Errorf("a stranger: %v", err)
+	}
+	if _, err := e.job.Resolve(e.ctx, "nothing", keep, direct); !errors.Is(err, ErrGone) {
+		t.Errorf("no group: %v", err)
+	}
+}

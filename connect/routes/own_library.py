@@ -4,6 +4,9 @@
   GET  /own-library/setup         whether a setup code waits (first start, reset)
   POST /own-library/setup[/folders|/reset]
                                   the setup itself, with the code from the log
+  POST /own-library/duplicates/{id}/resolve
+                                  passed on, then the plays of the moved copies
+                                  carried to the kept one
   GET, POST, PATCH, DELETE
        /own-library/{path}        the library's /library/v1/{path}
 
@@ -17,6 +20,7 @@ request itself. What the API answers is in library/internal/api.
 """
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -24,7 +28,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from core import media_login
+from core import media_login, play_history
 from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
@@ -244,6 +248,30 @@ async def setup(request: Request, step: str = ""):
     if step != "folders":
         logger.info(f"[own-library] {answer.get('username')} set up ({step or 'first'})")
     return answer
+
+
+@router.post("/duplicates/{group_id}/resolve")
+async def resolve_duplicates(
+    group_id: str, request: Request, session: SessionState = Depends(require_authenticated_session)
+):
+    """Passed on like the rest; once the library has moved the copies, the
+    plays connect keeps of them become plays of the kept one."""
+    response = await own_library_api(f"duplicates/{group_id}/resolve", request, session)
+    answer = json.loads(response.body)
+    try:
+        await asyncio.to_thread(
+            play_history.carry_songs,
+            session.account_server_type,
+            session.account_server_url,
+            answer["moved"],
+            answer["kept"]["id"],
+            answer["kept"]["albumId"],
+        )
+    except Exception as e:
+        # The files are moved and the library's history carried: say so,
+        # and leave the plays where they are rather than failing a done thing.
+        logger.error(f"[own-library] plays not carried after resolving {group_id}: {e}")
+    return response
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])

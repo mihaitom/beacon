@@ -1,0 +1,192 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+// The keys of a refused decision.
+const (
+	KeyGone        = "gone"
+	KeyNotInGroup  = "not_in_group"
+	KeyChanged     = "changed"
+	KeyMoveFailed  = "move_failed"
+	duplicatesPage = 20
+	maxPage        = 100
+)
+
+// WithDuplicates gives the API the duplicate search.
+func (s *Server) WithDuplicates(j *duplicates.Job) *Server {
+	s.duplicates = j
+	return s
+}
+
+// DuplicateSearch is GET /duplicates/search: the running search, or the
+// last one.
+type DuplicateSearch struct {
+	Running  bool       `json:"running"`
+	Phase    string     `json:"phase"`
+	Done     int        `json:"done"`
+	Total    int        `json:"total"`
+	Error    string     `json:"error,omitempty"`
+	Started  *time.Time `json:"started"`
+	Finished *time.Time `json:"finished"`
+}
+
+func (s *Server) duplicateSearch(*http.Request, *caller) (any, error) {
+	st := s.duplicates.Status()
+	return DuplicateSearch{Running: st.Running, Phase: st.Phase, Done: st.Done, Total: st.Total,
+		Error: st.Err, Started: timeOrNil(st.Started), Finished: timeOrNil(st.Finished)}, nil
+}
+
+func (s *Server) duplicateSearchStart(r *http.Request, c *caller) (any, error) {
+	if err := s.duplicates.Start(s.ctx); errors.Is(err, duplicates.ErrRunning) {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
+	}
+	return s.duplicateSearch(r, c)
+}
+
+func (s *Server) duplicateSearchStop(r *http.Request, c *caller) (any, error) {
+	s.duplicates.Stop()
+	return s.duplicateSearch(r, c)
+}
+
+// DuplicateList is GET /duplicates: a page of the last search's groups.
+type DuplicateList struct {
+	// When the last search ended; null before the first.
+	SearchedAt *time.Time       `json:"searchedAt"`
+	Total      int              `json:"total"`
+	Groups     []DuplicateGroup `json:"groups"`
+}
+
+// DuplicateGroup is one group; songs[0] is not necessarily the one
+// suggested, which suggested names.
+type DuplicateGroup struct {
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`
+	Suggested string          `json:"suggested"`
+	Songs     []DuplicateCopy `json:"songs"`
+}
+
+// DuplicateCopy is a copy with what the accounts keep about it.
+type DuplicateCopy struct {
+	ID         string  `json:"id"`
+	Library    string  `json:"library"`
+	Path       string  `json:"path"`
+	Suffix     string  `json:"suffix"`
+	Bitrate    int     `json:"bitrate"`
+	SampleRate int     `json:"sampleRate"`
+	BitDepth   int     `json:"bitDepth"`
+	Size       int64   `json:"size"`
+	Duration   float64 `json:"duration"`
+	Title      string  `json:"title"`
+	Artist     string  `json:"artist"`
+	Album      string  `json:"album"`
+	AlbumID    string  `json:"albumId"`
+	Favourites int     `json:"favourites"`
+	Ratings    int     `json:"ratings"`
+	Playlists  int     `json:"playlists"`
+}
+
+func copyOf(d store.DuplicateSong) DuplicateCopy {
+	return DuplicateCopy{ID: d.ID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
+		Bitrate: d.Bitrate, SampleRate: d.SampleRate, BitDepth: d.BitDepth, Size: d.Size,
+		Duration: d.Duration, Title: d.Title, Artist: d.Artist, Album: d.Album, AlbumID: d.AlbumID,
+		Favourites: d.Favourites, Ratings: d.Ratings, Playlists: d.Playlists}
+}
+
+func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
+	q := r.URL.Query()
+	f := store.DuplicateFilter{Kind: q.Get("kind"), Words: strings.Fields(q.Get("q")), Limit: duplicatesPage}
+	switch f.Kind {
+	case "", duplicates.KindExact, duplicates.KindAudio, duplicates.KindTags:
+	default:
+		return nil, badBody("unknown kind")
+	}
+	for name, dst := range map[string]*int{"offset": &f.Offset, "limit": &f.Limit} {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return nil, badBody("bad " + name)
+			}
+			*dst = n
+		}
+	}
+	f.Limit = min(max(f.Limit, 1), maxPage)
+	listing, err := s.store.Duplicates(r.Context(), f)
+	if err != nil {
+		return nil, err
+	}
+	at, err := s.store.DuplicateSearchedAt(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := DuplicateList{SearchedAt: timeOrNil(at), Total: listing.Total, Groups: []DuplicateGroup{}}
+	for _, g := range listing.Groups {
+		group := DuplicateGroup{ID: g.ID, Kind: g.Kind, Suggested: g.Suggested, Songs: []DuplicateCopy{}}
+		for _, d := range g.Songs {
+			group.Songs = append(group.Songs, copyOf(d))
+		}
+		out.Groups = append(out.Groups, group)
+	}
+	return out, nil
+}
+
+// ResolveRequest is POST /duplicates/{id}/resolve.
+type ResolveRequest struct {
+	Keep string `json:"keep"`
+}
+
+// ResolveAnswer says what went where: connect carries its own play history
+// from moved to kept.
+type ResolveAnswer struct {
+	Kept  DuplicateCopy `json:"kept"`
+	Moved []string      `json:"moved"`
+}
+
+func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
+	var req ResolveRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if req.Keep == "" {
+		return nil, badBody("keep is missing")
+	}
+	// Measuring writes into files that are about to move.
+	if s.measure.Status().Running {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	}
+	whileIdle := s.setup.WhileIdle
+	if whileIdle == nil {
+		whileIdle = func(f func() error) error { return f() }
+	}
+	res, err := s.duplicates.Resolve(r.Context(), r.PathValue("id"), req.Keep, whileIdle)
+	switch {
+	case errors.Is(err, scanner.ErrBusy):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	case errors.Is(err, duplicates.ErrRunning):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
+	case errors.Is(err, duplicates.ErrGone):
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyGone}
+	case errors.Is(err, duplicates.ErrNotInGroup):
+		return nil, badBody(KeyNotInGroup)
+	case errors.Is(err, duplicates.ErrChanged):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyChanged, Detail: err.Error()}
+	case errors.Is(err, duplicates.ErrMove):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyMoveFailed, Detail: err.Error()}
+	case err != nil:
+		return nil, err
+	}
+	// The albums the moved songs leave are regrouped by the next scan.
+	if s.setup.StartScan != nil {
+		s.setup.StartScan()
+	}
+	return ResolveAnswer{Kept: copyOf(res.Kept), Moved: res.Moved}, nil
+}

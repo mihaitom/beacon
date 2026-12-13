@@ -393,6 +393,28 @@ def transaction() -> Iterator[sqlite3.Connection]:
         yield conn
 
 
+def carry_songs(
+    server_type: str, server_url: str, moved: list[str], kept_id: str, kept_album_id: str
+) -> int:
+    """Beacon's own library kept one copy of a duplicate and moved the
+    others away (library/internal/duplicates): every account's plays of
+    the others on that server become plays of the kept one, the album
+    with it, and the cover where it was the album's. Answers how many."""
+    if not moved:
+        return 0
+    marks = ",".join("?" * len(moved))
+    with _lock, _database() as conn:
+        changed = conn.execute(
+            f"""UPDATE listens SET song_id = ?,
+                cover_art_id = CASE WHEN cover_art_id = album_id THEN ? ELSE cover_art_id END,
+                album_id = ?
+            WHERE song_id IN ({marks}) AND account_id IN
+                (SELECT id FROM accounts WHERE server_type = ? AND server_url = ?)""",
+            (kept_id, kept_album_id, kept_album_id, *moved, server_type, server_url),
+        ).rowcount
+    return changed
+
+
 def account_row(conn: sqlite3.Connection, account: Account) -> int:
     """The account's id in this database, created if it is new."""
     return _account_id(conn, account)

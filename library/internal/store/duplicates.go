@@ -1,0 +1,366 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+)
+
+// DuplicateCandidate is a present song as the duplicate search sees it.
+type DuplicateCandidate struct {
+	ID          string
+	LibraryID   int64
+	LibraryPath string
+	Path        string
+	Suffix      string
+	Bitrate     int
+	Size        int64
+	Mtime       int64
+	Duration    float64
+	Artist      string
+	Title       string
+	// MusicBrainz recording id, "" when the tags have none.
+	Recording string
+}
+
+// DuplicateCandidates lists every present song.
+func (s *Store) DuplicateCandidates(ctx context.Context) ([]DuplicateCandidate, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
+		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id
+		FROM song s JOIN library l ON l.id = s.library_id WHERE s.missing = 0 ORDER BY s.library_id, s.path`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DuplicateCandidate
+	for rows.Next() {
+		var c DuplicateCandidate
+		if err := rows.Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate,
+			&c.Size, &c.Mtime, &c.Duration, &c.Artist, &c.Title, &c.Recording); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// DuplicateGroup is a group as a search stores it: the copy it would keep
+// first among SongIDs.
+type DuplicateGroup struct {
+	ID        string
+	Kind      string
+	Suggested string
+	SongIDs   []string
+}
+
+// ReplaceDuplicates stores what a search found in place of the last one's.
+func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group`); err != nil {
+		return err
+	}
+	for i, g := range groups {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_group (id, position, kind, suggested)
+			VALUES (?, ?, ?, ?)`, g.ID, i, g.Kind, g.Suggested); err != nil {
+			return err
+		}
+		for j, id := range g.SongIDs {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_song (group_id, song_id, position)
+				VALUES (?, ?, ?)`, g.ID, id, j); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_search (id, finished_at) VALUES (1, ?)
+		ON CONFLICT (id) DO UPDATE SET finished_at = excluded.finished_at`, at.Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DuplicateSearchedAt is when the last search ended; zero before the first.
+func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, error) {
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT finished_at FROM duplicate_search WHERE id = 1`).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(at, 0), nil
+}
+
+// DuplicateSong is a copy in a group as the tools page shows it, with
+// what every account keeps about it.
+type DuplicateSong struct {
+	ID          string
+	LibraryID   int64
+	LibraryName string
+	LibraryPath string
+	Path        string
+	Suffix      string
+	Bitrate     int
+	SampleRate  int
+	BitDepth    int
+	Size        int64
+	Mtime       int64
+	Duration    float64
+	Title       string
+	Artist      string
+	Album       string
+	AlbumID     string
+	// Over every account.
+	Favourites int
+	Ratings    int
+	Playlists  int
+}
+
+// DuplicateListing is a page of groups.
+type DuplicateListing struct {
+	Groups []DuplicateGroupSongs
+	// Every group that matches, not only this page's.
+	Total int
+}
+
+// DuplicateGroupSongs is a group with its present copies.
+type DuplicateGroupSongs struct {
+	ID        string
+	Kind      string
+	Suggested string
+	Songs     []DuplicateSong
+}
+
+// DuplicateFilter narrows the listing: by kind ("" for any) and by words,
+// each found in a copy's title, artist, album or path.
+type DuplicateFilter struct {
+	Kind   string
+	Words  []string
+	Offset int
+	Limit  int
+}
+
+// A group counts while two of its copies are still there: a scan may have
+// lost one since the search.
+const liveGroup = `(SELECT count(*) FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
+	WHERE ds.group_id = g.id AND s.missing = 0) >= 2`
+
+// Duplicates lists a page of the last search's groups.
+func (s *Store) Duplicates(ctx context.Context, f DuplicateFilter) (DuplicateListing, error) {
+	where := []string{liveGroup}
+	var args []any
+	if f.Kind != "" {
+		where = append(where, `g.kind = ?`)
+		args = append(args, f.Kind)
+	}
+	for _, w := range f.Words {
+		where = append(where, `EXISTS (SELECT 1 FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
+			WHERE ds.group_id = g.id AND (s.title LIKE ? ESCAPE '\' OR s.artist LIKE ? ESCAPE '\'
+				OR s.album LIKE ? ESCAPE '\' OR s.path LIKE ? ESCAPE '\'))`)
+		like := "%" + likeEscape(w) + "%"
+		args = append(args, like, like, like, like)
+	}
+	cond := strings.Join(where, " AND ")
+
+	var out DuplicateListing
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM duplicate_group g WHERE `+cond, args...).Scan(&out.Total); err != nil {
+		return out, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.kind, g.suggested FROM duplicate_group g
+		WHERE `+cond+` ORDER BY g.position LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var g DuplicateGroupSongs
+		if err := rows.Scan(&g.ID, &g.Kind, &g.Suggested); err != nil {
+			rows.Close()
+			return out, err
+		}
+		out.Groups = append(out.Groups, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	for i := range out.Groups {
+		songs, err := s.duplicateSongs(ctx, s.db, out.Groups[i].ID)
+		if err != nil {
+			return out, err
+		}
+		out.Groups[i].Songs = songs
+	}
+	return out, nil
+}
+
+// DuplicateGroupByID is one group with its present copies, or ErrNotFound.
+func (s *Store) DuplicateGroupByID(ctx context.Context, id string) (DuplicateGroupSongs, error) {
+	g := DuplicateGroupSongs{ID: id}
+	err := s.db.QueryRowContext(ctx, `SELECT kind, suggested FROM duplicate_group WHERE id = ?`, id).
+		Scan(&g.Kind, &g.Suggested)
+	if errors.Is(err, sql.ErrNoRows) {
+		return g, ErrNotFound
+	}
+	if err != nil {
+		return g, err
+	}
+	g.Songs, err = s.duplicateSongs(ctx, s.db, id)
+	return g, err
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func (s *Store) duplicateSongs(ctx context.Context, q querier, groupID string) ([]DuplicateSong, error) {
+	rows, err := q.QueryContext(ctx, `SELECT s.id, s.library_id, l.name, l.path, s.path, s.suffix,
+		s.bitrate, s.sample_rate, s.bit_depth, s.size, s.mtime, s.duration, s.title, s.artist, s.album, s.album_id,
+		(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.starred_at IS NOT NULL),
+		(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.rating > 0),
+		(SELECT count(DISTINCT ps.playlist_id) FROM playlist_song ps WHERE ps.song_id = s.id)
+		FROM duplicate_song ds JOIN song s ON s.id = ds.song_id JOIN library l ON l.id = s.library_id
+		WHERE ds.group_id = ? AND s.missing = 0 ORDER BY ds.position`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DuplicateSong
+	for rows.Next() {
+		var d DuplicateSong
+		if err := rows.Scan(&d.ID, &d.LibraryID, &d.LibraryName, &d.LibraryPath, &d.Path, &d.Suffix,
+			&d.Bitrate, &d.SampleRate, &d.BitDepth, &d.Size, &d.Mtime, &d.Duration, &d.Title, &d.Artist, &d.Album, &d.AlbumID,
+			&d.Favourites, &d.Ratings, &d.Playlists); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// ResolveDuplicates keeps one copy of a group: every account's favourites,
+// ratings, playlist and queue entries of the others go to it, and so do
+// the marks of an album that loses its last song to this. The others are
+// marked missing, as their files are about to be gone from where the scan
+// looks, and the group is removed.
+//
+// move takes the files away once all of that is written, before it is
+// committed: if it fails, nothing is committed; if the commit fails, undo
+// puts them back. One transaction, so a failure carries nothing and moves
+// nothing.
+func (s *Store) ResolveDuplicates(ctx context.Context, groupID, keep string, others []string,
+	move func() (undo func(), err error)) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var keepAlbum string
+	if err := tx.QueryRowContext(ctx, `SELECT album_id FROM song WHERE id = ? AND missing = 0`, keep).
+		Scan(&keepAlbum); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	// Albums the others leave empty, read before they are marked missing.
+	emptied, err := albumsLeftEmpty(ctx, tx, others, keepAlbum)
+	if err != nil {
+		return err
+	}
+	for _, id := range others {
+		if err := carryAnnotations(ctx, tx, "song", id, keep); err != nil {
+			return err
+		}
+		for _, q := range []string{
+			`UPDATE playlist_song SET song_id = ?1 WHERE song_id = ?2`,
+			`UPDATE play_queue_song SET song_id = ?1 WHERE song_id = ?2`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, keep, id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE song SET missing = 1, missing_since = ? WHERE id = ?`,
+			time.Now().Unix(), id); err != nil {
+			return err
+		}
+	}
+	for _, album := range emptied {
+		if err := carryAnnotations(ctx, tx, "album", album, keepAlbum); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group WHERE id = ?`, groupID); err != nil {
+		return err
+	}
+
+	undo, err := move()
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		undo()
+		return err
+	}
+	return nil
+}
+
+// albumsLeftEmpty are the others' albums, apart from keepAlbum, with no
+// present song outside others.
+func albumsLeftEmpty(ctx context.Context, tx *sql.Tx, others []string, keepAlbum string) ([]string, error) {
+	args := make([]any, 0, 2*len(others)+1)
+	for _, id := range others {
+		args = append(args, id)
+	}
+	args = append(args, keepAlbum)
+	for _, id := range others {
+		args = append(args, id)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT a.album_id FROM song a
+		WHERE a.id IN (`+placeholders(len(others))+`) AND a.album_id != '' AND a.album_id != ?
+		AND NOT EXISTS (SELECT 1 FROM song b WHERE b.album_id = a.album_id AND b.missing = 0
+			AND b.id NOT IN (`+placeholders(len(others))+`))`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// carryAnnotations moves every account's mark on one item to another. Where
+// the account marked both, the earlier favourite and the target's rating
+// (the source's where the target has none) are kept.
+func carryAnnotations(ctx context.Context, tx *sql.Tx, itemType, from, to string) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating)
+		SELECT user_id, item_type, ?3, starred_at, rating FROM annotation WHERE item_type = ?1 AND item_id = ?2
+		ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
+			starred_at = CASE
+				WHEN annotation.starred_at IS NULL THEN excluded.starred_at
+				WHEN excluded.starred_at IS NULL THEN annotation.starred_at
+				ELSE min(annotation.starred_at, excluded.starred_at) END,
+			rating = CASE WHEN annotation.rating > 0 THEN annotation.rating ELSE excluded.rating END`,
+		itemType, from, to); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM annotation WHERE item_type = ? AND item_id = ?`, itemType, from)
+	return err
+}
+
+// likeEscape keeps a word's % and _ literal under ESCAPE '\'.
+func likeEscape(w string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(w)
+}

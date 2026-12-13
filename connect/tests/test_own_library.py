@@ -461,3 +461,59 @@ def test_the_right_code_clears_the_wrong_ones(client, setup_server):
     # Without the reset the second typo would be the tenth wrong code.
     for _ in range(2):
         assert client.post("/own-library/setup", json={"code": "typo"}).status_code == 403
+
+
+def test_resolving_duplicates_carries_the_plays_on_this_server(
+    client, own_library, library_api, tmp_path, monkeypatch
+):
+    from core import play_history
+    from core.play_history import Account
+
+    monkeypatch.setattr(play_history, "_DIR", str(tmp_path))
+    play_history._last_recorded.clear()
+    own_library.account_server_type = "subsonic"
+    own_library.account_server_url = "https://music.example"
+    here = Account("subsonic", "https://music.example", "thomas")
+    other_account = Account("subsonic", "https://music.example", "anna")
+    elsewhere = Account("subsonic", "https://other.example", "thomas")
+    for account in (here, other_account, elsewhere):
+        play_history.record(
+            account,
+            {"song_id": "moved", "album_id": "al-old", "cover_art_id": "al-old", "title": "Song"},
+        )
+    play_history.record(here, {"song_id": "untouched", "title": "Other"}, now=1e10)
+    calls, answers = library_api
+    answers.append(
+        httpx.Response(200, json={"kept": {"id": "kept", "albumId": "al-new"}, "moved": ["moved"]})
+    )
+
+    r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
+
+    assert r.status_code == 200
+    assert calls[0]["url"] == "http://127.0.0.1:7072/library/v1/duplicates/g1/resolve"
+    with play_history.transaction() as conn:
+        rows = conn.execute(
+            "SELECT username, song_id, album_id, cover_art_id FROM listens"
+            " JOIN accounts ON accounts.id = account_id ORDER BY server_url, username, song_id"
+        ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        ("anna", "kept", "al-new", "al-new"),
+        ("thomas", "kept", "al-new", "al-new"),
+        ("thomas", "untouched", "", ""),
+        ("thomas", "moved", "al-old", "al-old"),
+    ]
+
+
+def test_a_refused_resolve_carries_nothing(client, own_library, library_api, tmp_path, monkeypatch):
+    from core import play_history
+
+    monkeypatch.setattr(play_history, "_DIR", str(tmp_path))
+    carried = MagicMock()
+    monkeypatch.setattr(play_history, "carry_songs", carried)
+    _, answers = library_api
+    answers.append(httpx.Response(409, json={"error": "changed"}))
+
+    r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
+
+    assert (r.status_code, r.json()["detail"]) == (409, "changed")
+    carried.assert_not_called()

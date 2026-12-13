@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -35,10 +36,12 @@ type Server struct {
 	auth    Authenticator
 	store   *store.Store
 	measure *measure.Job
-	version string
-	log     *slog.Logger
-	setup   Setup
-	gate    setupGate
+	// duplicates is nil until WithDuplicates.
+	duplicates *duplicates.Job
+	version    string
+	log        *slog.Logger
+	setup      Setup
+	gate       setupGate
 }
 
 // New builds the API. ctx is the service's: a measuring started through
@@ -107,6 +110,12 @@ func (s *Server) routes() map[string]route {
 		"POST /measure/pause":    {adminOnly, s.measurePause},
 		"POST /measure/resume":   {adminOnly, s.measureResume},
 		"POST /measure/stop":     {adminOnly, s.measureStop},
+
+		"GET /duplicates":               {adminOnly, s.duplicateList},
+		"GET /duplicates/search":        {adminOnly, s.duplicateSearch},
+		"POST /duplicates/search":       {adminOnly, s.duplicateSearchStart},
+		"POST /duplicates/search/stop":  {adminOnly, s.duplicateSearchStop},
+		"POST /duplicates/{id}/resolve": {adminOnly, s.duplicateResolve},
 	}
 }
 

@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
+	"time"
 )
 
 // Every song is in one of the counts or in none, per library: what the
@@ -78,5 +81,65 @@ func TestCoverageCountsEachSongOnce(t *testing.T) {
 		if got[id] != w {
 			t.Errorf("library %d: got %+v, want %+v", id, got[id], w)
 		}
+	}
+}
+
+func TestDuplicatesAreListedByKindWordsAndPage(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	lib, _ := st.EnsureLibrary(ctx, "A", "/music/a")
+	add := func(path, title string, missing bool) string {
+		id := NewID()
+		if _, err := st.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+			created_at, updated_at, missing) VALUES (?, ?, ?, 1, 1, ?, ?, 0, 0, ?)`,
+			id, lib.ID, path, title, title, missing); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	groups := []DuplicateGroup{
+		{ID: "g1", Kind: "exact", SongIDs: []string{add("1a", "Hello", false), add("1b", "Hello", false)}},
+		{ID: "g2", Kind: "tags", SongIDs: []string{add("2a", "100% Pure", false), add("2b", "100% Pure", false)}},
+		{ID: "g3", Kind: "tags", SongIDs: []string{add("3a", "1000 Pure", false), add("3b", "Other", false)}},
+		// One copy left since the search: not a group any more.
+		{ID: "g4", Kind: "tags", SongIDs: []string{add("4a", "Gone", false), add("4b", "Gone", true)}},
+	}
+	for i := range groups {
+		groups[i].Suggested = groups[i].SongIDs[0]
+	}
+	if err := st.ReplaceDuplicates(ctx, groups, time.Unix(5, 0)); err != nil {
+		t.Fatal(err)
+	}
+	list := func(f DuplicateFilter) []string {
+		t.Helper()
+		if f.Limit == 0 {
+			f.Limit = 20
+		}
+		got, err := st.Duplicates(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, g := range got.Groups {
+			out = append(out, g.ID)
+		}
+		return append(out, fmt.Sprint(got.Total))
+	}
+	for name, c := range map[string]struct {
+		f    DuplicateFilter
+		want []string
+	}{
+		"all":            {DuplicateFilter{}, []string{"g1", "g2", "g3", "3"}},
+		"kind":           {DuplicateFilter{Kind: "tags"}, []string{"g2", "g3", "2"}},
+		"a % is literal": {DuplicateFilter{Words: []string{"100%"}}, []string{"g2", "1"}},
+		"every word":     {DuplicateFilter{Words: []string{"pure", "other"}}, []string{"g3", "1"}},
+		"a page":         {DuplicateFilter{Offset: 1, Limit: 1}, []string{"g2", "3"}},
+	} {
+		if got := list(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	if at, _ := st.DuplicateSearchedAt(ctx); at.Unix() != 5 {
+		t.Errorf("searched at %v", at)
 	}
 }
