@@ -138,30 +138,6 @@ func TestAnAccountChangesAllAtOnceOrNotAtAll(t *testing.T) {
 	}
 }
 
-// The environment's account is made once; what Beacon's settings change
-// about it stays over a restart.
-func TestARestartLeavesTheAccountAsItWasChanged(t *testing.T) {
-	ctx := context.Background()
-	st := openTestStore(t, nil)
-	u, err := st.EnsureUser(ctx, "owner", "from-env", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.CreateUser(ctx, "other", "pw", true)
-	changed, no := "changed", false
-	if err := st.ChangeUser(ctx, u.ID, UserChange{Password: &changed, Admin: &no}); err != nil {
-		t.Fatal(err)
-	}
-
-	again, err := st.EnsureUser(ctx, "owner", "from-env", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again.ID != u.ID || again.IsAdmin || !again.CheckPassword("changed") {
-		t.Errorf("the restart reset it: %+v, changed password %v", again, again.CheckPassword("changed"))
-	}
-}
-
 func TestAnAccountKeepsItsLatestSignInsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t, bytes.Repeat([]byte{1}, 32))

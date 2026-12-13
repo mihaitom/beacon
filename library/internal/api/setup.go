@@ -20,8 +20,9 @@ type Setup struct {
 	MusicRoot string
 	// StartScan reads the libraries, again after a running scan if one is.
 	StartScan func()
-	// Scanning says whether a scan runs: a library is not deleted under it.
-	Scanning func() bool
+	// WhileIdle runs a change no scan may write over, or refuses it with
+	// scanner.ErrBusy (Scanner.WhileIdle).
+	WhileIdle func(func() error) error
 }
 
 // setupGate lets one setup request through at a time, and holds a wrong
@@ -156,16 +157,22 @@ func (s *Server) setUpFirst(r *http.Request, _ *caller) (any, error) {
 	})
 }
 
-// libraryFolder is the folder below the music root, refused if it leads
-// out of it or is not a folder.
+// libraryFolder is the folder a library is made of: the music root
+// itself ("") or a folder right below it, as musicFolders offers them.
+// Not deeper, and not a symlink, which the scanner would not follow, so
+// the library would stay empty; and never outside the root.
 func (s *Server) libraryFolder(folder string) (string, error) {
 	root := filepath.Clean(s.setup.MusicRoot)
-	path := filepath.Join(root, filepath.FromSlash(folder))
-	if rel, err := filepath.Rel(root, path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", &Error{Status: http.StatusBadRequest, Key: KeyBadFolder}
+	if folder == "" {
+		return root, nil
 	}
-	if info, err := os.Stat(path); err != nil || !info.IsDir() {
-		return "", &Error{Status: http.StatusBadRequest, Key: KeyBadFolder}
+	bad := &Error{Status: http.StatusBadRequest, Key: KeyBadFolder}
+	if folder == "." || folder == ".." || strings.ContainsAny(folder, `/\`) || strings.HasPrefix(folder, ".") {
+		return "", bad
+	}
+	path := filepath.Join(root, folder)
+	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+		return "", bad
 	}
 	return path, nil
 }

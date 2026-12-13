@@ -138,6 +138,9 @@ class RateLimiter:
         hits.append(time.monotonic())
         return True
 
+    def forget(self, key: str) -> None:
+        self._hits.pop(key, None)
+
     def clear(self) -> None:
         self._hits.clear()
 

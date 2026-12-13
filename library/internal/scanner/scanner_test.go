@@ -524,3 +524,41 @@ func TestStartAgainFollowsARunningScan(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// A library is deleted with no scan running and none starting under it:
+// one would write rows for the library as it goes.
+func TestWhileIdleHoldsScansOff(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	err := f.scan.WhileIdle(ctx, func() error {
+		if !f.scan.Status().Scanning {
+			t.Error("a measuring run waiting for scans would not wait")
+		}
+		if f.scan.Start(ctx) {
+			t.Error("a scan started under it")
+		}
+		f.scan.StartAgain(ctx)
+		if f.scan.runs.Load() != 0 {
+			t.Error("the scan asked for again did not wait")
+		}
+		return errors.New("from f")
+	})
+	if err == nil || err.Error() != "from f" {
+		t.Errorf("f's error came back as %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for f.scan.Status().Scanning || f.scan.runs.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the scan asked for again never ran")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	f.scan.mu.Lock()
+	f.scan.running = true
+	f.scan.mu.Unlock()
+	if err := f.scan.WhileIdle(ctx, func() error { t.Error("ran beside a scan"); return nil }); !errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
+	}
+}

@@ -1234,6 +1234,7 @@ export default {
     serverLinkSharedSpeakers: 'Enceintes occupées',
     serverLinkFailed: "La connexion n'a pas pu être modifiée",
     ownLibrary: {
+      libraryReading: 'lecture en cours',
       librariesTitle: 'Bibliothèques',
       librariesWhat:
         'Chaque bibliothèque est un dossier de ta musique. Un compte ne voit que les bibliothèques qui lui sont attribuées.',

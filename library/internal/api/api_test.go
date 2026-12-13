@@ -93,7 +93,12 @@ func newEnv(t *testing.T) *env {
 	own := New(ctx, sub, st, job, "test", log).WithSetup(Setup{
 		MusicRoot: music,
 		StartScan: func() { scans.Add(1) },
-		Scanning:  func() bool { return busy.Load() || sc.Status().Scanning },
+		WhileIdle: func(f func() error) error {
+			if busy.Load() {
+				return scanner.ErrBusy
+			}
+			return sc.WhileIdle(ctx, f)
+		},
 	})
 	mux := http.NewServeMux()
 	mux.Handle(Prefix, own.Handler())

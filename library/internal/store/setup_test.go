@@ -7,7 +7,9 @@ import (
 )
 
 // Two setups sent at the same moment make one administrator: the second
-// finds the first's account in its own transaction.
+// finds the first's account in its own transaction. The same holds for the
+// environment's account at every start after the first: what the settings
+// changed or deleted since stays so.
 func TestTheFirstSetupHappensOnce(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t, nil)

@@ -1227,6 +1227,7 @@ export default {
     serverLinkSharedSpeakers: 'Altoparlanti in uso',
     serverLinkFailed: 'Non è stato possibile modificare il collegamento',
     ownLibrary: {
+      libraryReading: 'in lettura',
       librariesTitle: 'Librerie',
       librariesWhat:
         'Ogni libreria è una cartella della tua musica. Un account vede solo le librerie che gli sono assegnate.',

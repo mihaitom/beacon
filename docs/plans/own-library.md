@@ -911,7 +911,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   counts against the address in connect (10 in 5 minutes). Until start.sh
   locks the instance to the library (point 4), the prototype's
   `LIBRARY_USER` still makes the account at the first start, and with it
-  set no code is written.
+  set no code is written. connect sends the setup only to a locked server
+  that answers as Beacon's library, at `NAVIDROME_INTERNAL_URL` if set:
+  start.sh has to point that at the library, since nginx passes only
+  `/rest/` on.
 - **Libraries** (Settings, General, for administrators): a name, a folder
   right below the music root (or all of it), and the accounts that see
   it, all of them ticked for a new one. Overlapping folders are refused,
@@ -919,8 +922,15 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   library is read right away, after the running scan if there is one.
   Deleting one takes its songs and what accounts kept about them
   (favourites, ratings, playlist and queue entries), since a song's id is
-  new when its folder comes back; it is refused while a scan or a
-  measuring run is going. The files are never touched.
+  new when its folder comes back; it waits for no scan but holds them
+  off while it runs (`Scanner.WhileIdle`), and is refused while a scan or
+  a measuring run is going. The files are never touched. Folders are the
+  music root or a folder right below it, no deeper, and no symlink, which
+  the scanner would not follow.
+- **The environment's account** (`LIBRARY_USER`, until point 6) is made
+  at the very first start only, with the whole folder as its library, the
+  same transaction as the setup form. Every start after leaves accounts
+  and libraries to the settings, a deleted account included.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

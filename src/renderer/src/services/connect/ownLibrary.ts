@@ -183,6 +183,8 @@ export interface OwnLibrary {
   /** Below the music folder, '' for all of it. */
   folder: string
   songs: number
+  /** False until a scan has read it once; songs means nothing till then. */
+  read: boolean
   /** The ids of the accounts that see it. */
   users: string[]
 }

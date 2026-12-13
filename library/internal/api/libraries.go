@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -20,9 +21,11 @@ type LibraryEntry struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	// Below the music root, with slashes; "" for all of it.
-	Folder string   `json:"folder"`
-	Songs  int      `json:"songs"`
-	Users  []string `json:"users"`
+	Folder string `json:"folder"`
+	Songs  int    `json:"songs"`
+	// False until a scan has read it once: till then Songs says nothing.
+	Read  bool     `json:"read"`
+	Users []string `json:"users"`
 }
 
 func (s *Server) folderOf(path string) string {
@@ -33,6 +36,11 @@ func (s *Server) folderOf(path string) string {
 	return filepath.ToSlash(rel)
 }
 
+func (s *Server) entryOf(l store.LibraryInfo) LibraryEntry {
+	return LibraryEntry{ID: l.ID, Name: l.Name, Folder: s.folderOf(l.Path), Songs: l.Songs,
+		Read: l.LastScanAt > 0, Users: l.Users}
+}
+
 func (s *Server) libraries(r *http.Request, _ *caller) (any, error) {
 	infos, err := s.store.LibraryInfos(r.Context())
 	if err != nil {
@@ -40,7 +48,7 @@ func (s *Server) libraries(r *http.Request, _ *caller) (any, error) {
 	}
 	out := make([]LibraryEntry, len(infos))
 	for i, l := range infos {
-		out[i] = LibraryEntry{ID: l.ID, Name: l.Name, Folder: s.folderOf(l.Path), Songs: l.Songs, Users: l.Users}
+		out[i] = s.entryOf(l)
 	}
 	return out, nil
 }
@@ -152,7 +160,7 @@ func (s *Server) libraryEntry(r *http.Request, id int64) (any, error) {
 	}
 	for _, l := range infos {
 		if l.ID == id {
-			return LibraryEntry{ID: l.ID, Name: l.Name, Folder: s.folderOf(l.Path), Songs: l.Songs, Users: l.Users}, nil
+			return s.entryOf(l), nil
 		}
 	}
 	return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
@@ -163,11 +171,21 @@ func (s *Server) deleteLibrary(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Under a scan or a measuring run, rows of it would be written again.
-	if (s.setup.Scanning != nil && s.setup.Scanning()) || s.measure.Status().Running {
+	// A measuring run writes into its files; one that starts meanwhile
+	// waits for the scanner, which WhileIdle holds.
+	if s.measure.Status().Running {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
 	}
-	if err := s.store.DeleteLibrary(r.Context(), id); err != nil {
+	del := func() error { return s.store.DeleteLibrary(r.Context(), id) }
+	if s.setup.WhileIdle != nil {
+		err = s.setup.WhileIdle(del)
+	} else {
+		err = del()
+	}
+	if errors.Is(err, scanner.ErrBusy) {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	}
+	if err != nil {
 		return nil, libraryError(err)
 	}
 	s.log.Info("library removed", "id", id)

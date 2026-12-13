@@ -38,7 +38,14 @@ const USERS: LibraryUser[] = [
   { id: 'u1', username: 'Thomas', admin: true },
   { id: 'u2', username: 'kids', admin: false },
 ]
-const ROCK: OwnLibrary = { id: 1, name: 'Rock', folder: 'Rock', songs: 12, users: ['u1'] }
+const ROCK: OwnLibrary = {
+  id: 1,
+  name: 'Rock',
+  folder: 'Rock',
+  songs: 12,
+  read: true,
+  users: ['u1'],
+}
 
 function refusal(key: string) {
   return new ConnectApiError(key, { detail: key })
@@ -153,6 +160,28 @@ describe('LibrariesSection', () => {
     expect(wrapper.findComponent(LibraryDialog).props('folders')).toEqual([
       { folder: 'Jazz', free: false },
     ])
+  })
+
+  it('says a new library is being read, and looks again until it is', async () => {
+    vi.useFakeTimers()
+    try {
+      const fresh = { ...ROCK, id: 2, name: 'Jazz', songs: 0, read: false }
+      const { wrapper } = mountIt(LibrariesSection)
+      await flushPromises()
+      const vm = wrapper.vm as unknown as SectionVm
+      expect(vm.detailsOf(fresh)).toContain(i18n.global.t('settings.ownLibrary.libraryReading'))
+      await vm.onSaved(fresh)
+
+      vi.mocked(listLibraries).mockResolvedValue([ROCK, { ...fresh, songs: 40, read: true }])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(vm.libraries[1]?.songs).toBe(40)
+
+      const calls = vi.mocked(listLibraries).mock.calls.length
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(vi.mocked(listLibraries).mock.calls.length).toBe(calls)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('deletes after the question, and says when the library is busy', async () => {

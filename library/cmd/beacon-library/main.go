@@ -160,13 +160,11 @@ func run() error {
 	}
 
 	// The prototype's account from the environment, until the setup code
-	// has replaced it everywhere: it comes with the whole folder as its
-	// library.
+	// has replaced it everywhere: on the first start only, as the setup
+	// form would make it, with the whole folder as its library. After
+	// that the settings own both, also when they delete them.
 	if cfg.username != "" {
-		if _, err := st.EnsureLibrary(ctx, cfg.libraryName, cfg.musicFolder); err != nil {
-			return err
-		}
-		if _, err := st.EnsureUser(ctx, cfg.username, cfg.password, true); err != nil {
+		if err := setUpFromEnvironment(ctx, st, cfg); err != nil {
 			return err
 		}
 	}
@@ -184,7 +182,7 @@ func run() error {
 	own := ownapi.New(ctx, api, st, measuring, version, log).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() { sc.StartAgain(ctx) },
-		Scanning:  func() bool { return sc.Status().Scanning },
+		WhileIdle: func(f func() error) error { return sc.WhileIdle(ctx, f) },
 	})
 
 	mux := http.NewServeMux()
@@ -268,4 +266,16 @@ func resetAdmin() error {
 	fmt.Printf("Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
 		"and enter it within %s.\n", code, store.ResetCodeLifetime)
 	return nil
+}
+
+func setUpFromEnvironment(ctx context.Context, st *store.Store, cfg config) error {
+	has, err := st.HasUsers(ctx)
+	if err != nil || has {
+		return err
+	}
+	_, err = st.SetUpFirst(ctx, cfg.username, cfg.password, cfg.libraryName, cfg.musicFolder)
+	if errors.Is(err, store.ErrUserExists) {
+		return nil
+	}
+	return err
 }

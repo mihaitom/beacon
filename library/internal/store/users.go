@@ -66,10 +66,9 @@ func (u *User) CheckPassword(password string) bool {
 	return err == nil && subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// EnsureUser creates the account from the environment if it is not there
-// yet, and gives it every library. One that is there is left as it is:
-// its password and role are changed in Beacon's settings and have to
-// survive a restart.
+// EnsureUser makes an account with every library unless it is there, for
+// tests. A start never uses it: the settings own the accounts, and an
+// account deleted there must stay deleted.
 func (s *Store) EnsureUser(ctx context.Context, username, password string, admin bool) (*User, error) {
 	if _, err := s.UserByName(ctx, username); errors.Is(err, ErrNotFound) {
 		if _, err := s.CreateUser(ctx, username, password, admin); err != nil && !errors.Is(err, ErrUserExists) {

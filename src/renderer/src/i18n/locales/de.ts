@@ -1229,6 +1229,7 @@ export default {
     serverLinkSharedSpeakers: 'Belegte Lautsprecher',
     serverLinkFailed: 'Die Verbindung konnte nicht geändert werden',
     ownLibrary: {
+      libraryReading: 'wird eingelesen',
       librariesTitle: 'Bibliotheken',
       librariesWhat:
         'Jede Bibliothek ist ein Ordner deiner Musik. Ein Konto sieht nur die Bibliotheken, die ihm zugeteilt sind.',

@@ -132,7 +132,7 @@ func TestASetupNeedsTheCodeAndAFolderBelowTheMusic(t *testing.T) {
 	if has, _ := e.store.HasUsers(context.Background()); has {
 		t.Fatal("a refused setup made an account")
 	}
-	// A reset code does not set up, and the whole root is a library too.
+	// The whole root is a library too.
 	if c, _ := e.do("POST", "/setup", nil, `{"code": "`+code+`", "username": "a", "password": "pw"}`); c != http.StatusOK {
 		t.Fatalf("all of the music: %d", c)
 	}

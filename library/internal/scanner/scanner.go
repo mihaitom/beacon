@@ -50,9 +50,11 @@ type Scanner struct {
 	workers int
 	log     *slog.Logger
 
-	mu       sync.Mutex
-	running  bool
-	again    bool // one more scan once this one ends
+	mu      sync.Mutex
+	running bool
+	again   bool // one more scan once this one ends
+	// runs counts the scans loop started; only the tests read it, to tell
+	// one scan from two that left the same result.
 	runs     atomic.Int64
 	count    atomic.Int64
 	lastScan atomic.Int64
@@ -101,6 +103,35 @@ func (s *Scanner) StartAgain(ctx context.Context) {
 	s.running = true
 	s.mu.Unlock()
 	go s.loop(ctx)
+}
+
+// ErrBusy: a scan runs, so the change has to wait.
+var ErrBusy = errors.New("a scan is running")
+
+// WhileIdle runs f with no scan running and none starting until it is
+// done, or answers ErrBusy at once. For changes a scan would write over,
+// such as deleting a library it is reading. A scan asked for meanwhile
+// with StartAgain runs after f; one asked for with Start does not.
+func (s *Scanner) WhileIdle(ctx context.Context, f func() error) error {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return ErrBusy
+	}
+	s.running = true
+	s.mu.Unlock()
+	err := f()
+	s.mu.Lock()
+	again := s.again && ctx.Err() == nil
+	s.again = false
+	if !again {
+		s.running = false
+	}
+	s.mu.Unlock()
+	if again {
+		go s.loop(ctx)
+	}
+	return err
 }
 
 func (s *Scanner) loop(ctx context.Context) {

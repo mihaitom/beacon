@@ -339,7 +339,12 @@ def setup_server(monkeypatch):
         "answer": httpx.Response(200, json={"username": "owner", "password": "gen"}),
     }
 
+    state["type"] = "beacon"
+
     def get(url, params=None, timeout=None):
+        if url.endswith("/rest/ping.view"):
+            body = {"subsonic-response": {"status": "failed", "type": state["type"]}}
+            return httpx.Response(200, json=body, request=httpx.Request("GET", url))
         seen.append((url, None))
         if isinstance(state["state"], Exception):
             raise state["state"]
@@ -417,3 +422,27 @@ def test_a_refused_setup_says_why(client, setup_server):
     assert r.status_code == 400 and r.json()["detail"] == "bad_folder"
     state["answer"] = httpx.Response(500, text="boom")
     assert client.post("/own-library/setup", json={"code": "c"}).json()["detail"] == UNREACHABLE
+
+
+def test_the_setup_goes_to_beacons_library_only(client, setup_server):
+    """A deployment locked to a Navidrome never gets the new password."""
+    seen, state = setup_server
+    state["type"] = "navidrome"
+    assert client.get("/own-library/setup").json() == {"state": ""}
+    r = client.post("/own-library/setup", json={"code": "c", "password": "new"})
+    assert r.json()["detail"] == NOT_OWN_LIBRARY
+    assert seen == []
+
+
+def test_the_right_code_clears_the_wrong_ones(client, setup_server):
+    _, state = setup_server
+    state["answer"] = httpx.Response(403, json={"error": "wrong_code"})
+    for _ in range(9):
+        client.post("/own-library/setup/folders", json={"code": "x"})
+    state["answer"] = httpx.Response(200, json={"folders": [""]})
+    client.post("/own-library/setup/folders", json={"code": "right"})
+    state["answer"] = httpx.Response(403, json={"error": "wrong_code"})
+
+    # Without the reset the second typo would be the tenth wrong code.
+    for _ in range(2):
+        assert client.post("/own-library/setup", json={"code": "typo"}).status_code == 403

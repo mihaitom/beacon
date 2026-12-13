@@ -1213,6 +1213,7 @@ export default {
     serverLinkSharedSpeakers: 'Speakers in use',
     serverLinkFailed: 'The connection could not be changed',
     ownLibrary: {
+      libraryReading: 'being read',
       librariesTitle: 'Libraries',
       librariesWhat:
         'Each library is a folder of your music. An account sees only the libraries it is given.',

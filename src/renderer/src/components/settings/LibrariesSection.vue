@@ -97,6 +97,9 @@ import {
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 
+// How often the list looks again while a new library is being read.
+const READ_POLL_MS = 5000
+
 /**
  * The libraries of Beacon's own library, for its administrators: each a
  * folder below the music, shown to the accounts it names. Its folder is
@@ -114,6 +117,7 @@ export default {
       editing: null as OwnLibrary | null,
       deleting: null as OwnLibrary | null,
       busy: false,
+      watchTimer: null as ReturnType<typeof setInterval> | null,
     }
   },
   computed: {
@@ -123,6 +127,9 @@ export default {
   },
   created() {
     void this.load()
+  },
+  beforeUnmount() {
+    this.stopWatching()
   },
   methods: {
     async load() {
@@ -135,10 +142,33 @@ export default {
       } catch (error) {
         console.error('[settings] Failed to list the libraries:', error)
       }
+      this.watchReading()
+    },
+    /** A library not read yet shows its songs once the scan got to it. */
+    watchReading() {
+      if (!this.libraries.some((l) => !l.read)) {
+        this.stopWatching()
+        return
+      }
+      this.watchTimer ??= setInterval(() => void this.refresh(), READ_POLL_MS)
+    },
+    async refresh() {
+      try {
+        this.libraries = await listLibraries()
+      } catch (error) {
+        console.error('[settings] Failed to list the libraries:', error)
+      }
+      this.watchReading()
+    },
+    stopWatching() {
+      if (this.watchTimer !== null) clearInterval(this.watchTimer)
+      this.watchTimer = null
     },
     detailsOf(library: OwnLibrary): string {
       const folder = library.folder || this.$t('settings.ownLibrary.allMusic')
-      const songs = this.$t('settings.ownLibrary.librarySongs', library.songs)
+      const songs = library.read
+        ? this.$t('settings.ownLibrary.librarySongs', library.songs)
+        : this.$t('settings.ownLibrary.libraryReading')
       const seen = library.users.length
         ? this.users
             .filter((u) => library.users.includes(u.id))
@@ -162,6 +192,7 @@ export default {
         : [...this.libraries, saved]
       // A new library takes its folder, and those around it, off the list.
       if (!known) this.folders = await listLibraryFolders().catch(() => this.folders)
+      this.watchReading()
     },
     async confirmDelete() {
       const library = this.deleting

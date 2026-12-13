@@ -167,11 +167,14 @@ _WRONG_CODES = (10, 300.0)
 
 
 def _setup_address() -> str:
+    """The locked server, if it is Beacon's own library. The setup carries a
+    new password, which goes nowhere else."""
     if not media_login.server_locked():
         return ""
-    return (media_login.configured_internal_url("subsonic") or os.getenv("SERVER_URL", "")).rstrip(
-        "/"
-    )
+    address = (
+        media_login.configured_internal_url("subsonic") or os.getenv("SERVER_URL", "")
+    ).rstrip("/")
+    return address if address and _is_own_library(address) else ""
 
 
 def _setup_state() -> str:
@@ -214,6 +217,9 @@ def _setup(path: str, body: bytes, client: str):
     if response.status_code == 403:
         limiter.hit(key, *_WRONG_CODES)
         limiter.prune(_WRONG_CODES[1])
+    elif response.status_code == 200:
+        # Whoever has the right code is not guessing it.
+        limiter.forget(key)
     if response.status_code >= 500 or response.status_code == 404:
         raise HTTPException(status_code=502, detail=UNREACHABLE)
     if response.status_code >= 400:

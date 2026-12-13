@@ -1230,6 +1230,7 @@ export default {
     serverLinkSharedSpeakers: 'Altavoces en uso',
     serverLinkFailed: 'No se ha podido cambiar la conexión',
     ownLibrary: {
+      libraryReading: 'leyéndose',
       librariesTitle: 'Bibliotecas',
       librariesWhat:
         'Cada biblioteca es una carpeta de tu música. Una cuenta solo ve las bibliotecas que se le asignan.',

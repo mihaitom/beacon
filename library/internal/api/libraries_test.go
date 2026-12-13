@@ -42,7 +42,14 @@ func TestALibraryIsMadeFromAFolderAndShownToWhoItNames(t *testing.T) {
 	}
 
 	// Inside it, around it, or outside the music: refused.
-	for folder, want := range map[string]string{"Rock/Live": KeyOverlap, "": KeyOverlap, "../x": KeyBadFolder, "Missing": KeyBadFolder} {
+	os.Symlink(filepath.Join(e.music, "Jazz"), filepath.Join(e.music, "Link"))
+	os.MkdirAll(filepath.Join(e.music, ".hidden"), 0o755)
+	for folder, want := range map[string]string{
+		"": KeyOverlap,
+		// Only what the list offers: no deeper folder, no link, nothing outside.
+		"Rock/Live": KeyBadFolder, "../x": KeyBadFolder, "..": KeyBadFolder, "Missing": KeyBadFolder,
+		"Link": KeyBadFolder, ".hidden": KeyBadFolder,
+	} {
 		if c, out := e.do("POST", "/libraries", creds, `{"folder": "`+folder+`"}`); out["error"] != want {
 			t.Errorf("%q: %d %v", folder, c, out)
 		}
@@ -105,10 +112,24 @@ func TestADeletedLibraryTakesItsSongsAndTheirMarks(t *testing.T) {
 	e.songAt(filepath.Join(e.music, "Pop", "1.mp3"), "1")
 	_, out := e.do("POST", "/libraries", creds, `{"folder": "Pop", "users": ["`+e.userID(member)+`"]}`)
 	id := strconv.FormatInt(int64(out["id"].(float64)), 10)
+	if out["read"] != false {
+		t.Errorf("a new library counts as read: %v", out)
+	}
+	_, unread := e.doList("GET", "/libraries", creds)
+	for _, l := range unread {
+		if l["folder"] == "Pop" && l["read"] != false {
+			t.Errorf("listed as read before any scan: %v", l)
+		}
+	}
 	if err := e.scan(); err != nil {
 		t.Fatal(err)
 	}
 	_, list := e.doList("GET", "/libraries", creds)
+	for _, l := range list {
+		if l["read"] != true {
+			t.Errorf("not read after the scan: %v", l)
+		}
+	}
 	songs := map[string]float64{}
 	for _, l := range list {
 		entry := l
