@@ -228,9 +228,10 @@ type LibraryInfo struct {
 
 // CoverageCount is store.CoverageCount.
 type CoverageCount struct {
-	Done   int `json:"done"`
-	Open   int `json:"open"`
-	Unsure int `json:"unsure"`
+	Done    int `json:"done"`
+	Open    int `json:"open"`
+	Partial int `json:"partial"`
+	Unsure  int `json:"unsure"`
 }
 
 func (s *Server) info(r *http.Request, _ *caller) (any, error) {

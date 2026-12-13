@@ -17,7 +17,10 @@
           <v-icon icon="mdi-lock-outline" size="16" />
           {{ $t('tools.measure.readOnly') }}
         </p>
-        <div class="measure__meters">
+        <p v-if="!library.songs" class="text-body-small text-medium-emphasis">
+          {{ $t('tools.measure.noSongs') }}
+        </p>
+        <div v-else class="measure__meters">
           <div v-for="meter in metersOf(library)" :key="meter.kind" class="measure__meter">
             <div class="measure__meter-label">
               <span class="measure__meter-name">{{ meter.name }}</span>
@@ -131,8 +134,8 @@
         >
           {{ $t('tools.measure.start') }}
         </v-btn>
-        <span v-if="nothingWritable" class="text-body-small text-medium-emphasis">
-          {{ $t('tools.measure.nothingWritable') }}
+        <span v-if="nothingToWrite" class="text-body-small text-medium-emphasis">
+          {{ nothingToWrite }}
         </span>
       </div>
     </div>
@@ -177,9 +180,10 @@ import { formatTimestamp } from '@/services/library/songFormat'
 import { formatNumber, formatShare } from '@/services/library/statsFormat'
 
 // While a run goes: how often its progress is asked for, and every how
-// many of those the libraries' counts too (each is a count over every song).
+// many of those the libraries' counts too. Those go over every song, about
+// 0.2 s at 100,000 (measured 2026-12-13), so every 30 s rather than each time.
 const RUN_POLL_MS = 2000
-const COVERAGE_EVERY = 5
+const COVERAGE_EVERY = 15
 
 interface Meter {
   kind: 'loudness' | 'tempo'
@@ -225,15 +229,23 @@ export default {
         },
       ]
     },
-    nothingWritable(): boolean {
-      return this.libraries.length > 0 && !this.libraries.some((l) => l.writable)
+    /** Why no run can be started, or '' when one can. A read-write
+     * library of only formats Beacon does not write would find no album. */
+    nothingToWrite(): string {
+      if (!this.libraries.length) return ''
+      const writable = this.libraries.filter((l) => l.writable)
+      if (!writable.length) return this.$t('tools.measure.allReadOnly')
+      if (!writable.some((l) => l.writableSongs > 0))
+        return this.$t('tools.measure.noWritableSongs')
+      return ''
     },
     canStart(): boolean {
       return (
         !!this.status &&
         !this.status.running &&
         (this.request.loudness || this.request.tempo) &&
-        !this.nothingWritable
+        this.libraries.length > 0 &&
+        !this.nothingToWrite
       )
     },
     progress(): number {
@@ -348,9 +360,10 @@ export default {
       ]
     },
     meter(library: MeasureLibrary, kind: Meter['kind'], count: MeasureCount): Meter {
-      const notWritten = library.songs - count.done - count.open - count.unsure
+      const notWritten = library.songs - count.done - count.open - count.partial - count.unsure
       const parts = [
         count.open && this.$t('tools.measure.open', { n: this.number(count.open) }),
+        count.partial && this.$t('tools.measure.partial', { n: this.number(count.partial) }),
         count.unsure &&
           this.$t(kind === 'tempo' ? 'tools.measure.tempoUnsure' : 'tools.measure.loudnessUnsure', {
             n: this.number(count.unsure),
@@ -360,7 +373,9 @@ export default {
       return {
         kind,
         name: this.$t(kind === 'tempo' ? 'tools.measure.tempo' : 'tools.measure.loudness'),
-        percent: library.songs ? (count.done / library.songs) * 100 : 0,
+        // Over every song, those in formats not written too: the bar says
+        // how much of the library has the value, and the line why not all.
+        percent: (count.done / library.songs) * 100,
         share: formatShare(count.done, library.songs, this.$i18n.locale),
         detail: parts.length ? parts.join(' · ') : this.$t('tools.measure.complete'),
       }

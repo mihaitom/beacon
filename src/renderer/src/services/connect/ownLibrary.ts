@@ -238,12 +238,15 @@ export function deleteLibrary(id: number): Promise<unknown> {
   return fetchConnect(`/own-library/libraries/${id}`, { method: 'DELETE' })
 }
 
-/** One kind of measured value in a library, in present songs: done have
- * it, open lack it and a run without overwriting takes them on, unsure were
- * measured and got none. The rest are in a format that is not written. */
+/** One kind of measured value in a library, in present songs, each in one
+ * count or none (store.CoverageCount): done have it, open lack it and a run
+ * without overwriting takes them on, partial were measured and got a track
+ * gain but no album gain (never for tempo), unsure were measured and got no
+ * value. The rest are in a format that is not written. */
 export interface MeasureCount {
   done: number
   open: number
+  partial: number
   unsure: number
 }
 

@@ -116,19 +116,24 @@ type Coverage struct {
 	Tempo    CoverageCount
 }
 
-// CoverageCount is one kind of value. Done have it, in any format; Open
-// lack it in a format that is written and were not measured at the
-// file's state, which is what a run without overwriting takes on; Unsure
-// were measured there and got none (no tempo to be sure of, too short).
+// CoverageCount is one kind of value, each song in one of them or in
+// none. Done have it, in any format. Open lack it in a format that is
+// written and were not measured at the file's state: what a run without
+// overwriting takes on. Partial were measured and got a track gain but
+// no album gain (their album was mixed, or a song of it could not be
+// measured); never for tempo. Unsure were measured and got no value:
+// too short for a loudness, no tempo to be sure of, a tag not written.
 // The rest lack it in a format that is not written.
 type CoverageCount struct {
-	Done   int
-	Open   int
-	Unsure int
+	Done    int
+	Open    int
+	Partial int
+	Unsure  int
 }
 
-// Coverage counts per library id. A song counts as having a loudness
-// with both gains, as a run without overwriting measures it otherwise.
+// Coverage counts per library id; a library without songs is not in it.
+// A song has a loudness with both gains, as a run without overwriting
+// measures it otherwise. A song measured is always in a written format.
 func (s *Store) Coverage(ctx context.Context, suffixes []string) (map[int64]Coverage, error) {
 	// The suffix list goes in three times, once per `in` below.
 	args := make([]any, 0, 3*len(suffixes))
@@ -145,7 +150,8 @@ func (s *Store) Coverage(ctx context.Context, suffixes []string) (map[int64]Cove
 	rows, err := s.db.QueryContext(ctx, `SELECT library_id, count(*), sum(`+in+`),
 		sum(`+loud+`),
 		sum(NOT `+loud+` AND loudness_checked_mtime != mtime AND `+in+`),
-		sum(NOT `+loud+` AND loudness_checked_mtime = mtime),
+		sum(NOT `+loud+` AND loudness_checked_mtime = mtime AND rg_track_gain IS NOT NULL),
+		sum(NOT `+loud+` AND loudness_checked_mtime = mtime AND rg_track_gain IS NULL),
 		sum(bpm > 0),
 		sum(bpm = 0 AND tempo_checked_mtime != mtime AND `+in+`),
 		sum(bpm = 0 AND tempo_checked_mtime = mtime)
@@ -159,7 +165,7 @@ func (s *Store) Coverage(ctx context.Context, suffixes []string) (map[int64]Cove
 		var id int64
 		var c Coverage
 		if err := rows.Scan(&id, &c.Songs, &c.Writable,
-			&c.Loudness.Done, &c.Loudness.Open, &c.Loudness.Unsure,
+			&c.Loudness.Done, &c.Loudness.Open, &c.Loudness.Partial, &c.Loudness.Unsure,
 			&c.Tempo.Done, &c.Tempo.Open, &c.Tempo.Unsure); err != nil {
 			return nil, err
 		}

@@ -817,7 +817,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   overwriting for every album, from the tools page (phase 3).
   - **Album by album**, so the album gain is over all of its songs, a song
     in a format not written included. It gets one only when every song
-    could be measured, and only where none of its songs has one yet (or
+    could be decoded (a song too short for a gain of its own still
+    counts, its blocks and peak are part of the album), and only where none of its songs has one yet (or
     when overwriting): a new value next to old ones would make the
     album's songs disagree, and the run lists the album instead.
   - **What is measured:** a song is skipped when it changed since the
@@ -997,9 +998,13 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   library's administrators, beside Settings in the rail, as it is work on
   the files rather than a place to listen; the duplicates join it in
   phase 4. Measuring there: per library how many songs have ReplayGain
-  (both gains) and BPM, how many a run would take on, how many got no
-  value to be sure of, and how many are in formats not written
-  (`GET /library/v1`, `store.Coverage`); a read-only mount is said so.
+  (both gains) and BPM, how many a run would take on, how many got a
+  track gain but no album gain, how many got no value, and how many are
+  in formats not written (`GET /library/v1`, `store.Coverage`, each song
+  in one of them); a read-only mount is said so, and nothing can be
+  started where no song is in a format written. The bars are over every
+  song, those not written too. The counts are a pass over every song
+  (0.2 s at 100,000), so a run refreshes them every 30 s.
   A run is started for what is missing or everything again, hardlinks
   only when ticked, then followed every two seconds with pause and stop.
   What it left alone is listed, the first 500 there and every one in the

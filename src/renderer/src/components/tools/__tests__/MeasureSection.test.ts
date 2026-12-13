@@ -51,11 +51,14 @@ function library(change: Partial<MeasureLibrary> = {}): MeasureLibrary {
     writable: true,
     songs: 100,
     writableSongs: 90,
-    loudness: { done: 60, open: 25, unsure: 5 },
-    tempo: { done: 90, open: 0, unsure: 0 },
+    loudness: { done: 55, open: 25, partial: 5, unsure: 5 },
+    tempo: { done: 90, open: 0, partial: 0, unsure: 0 },
     ...change,
   }
 }
+
+// Unmounted after each test, so no run's polling outlives it.
+const mounted: { unmount(): void }[] = []
 
 function mountIt() {
   const emit = vi.fn()
@@ -65,6 +68,7 @@ function mountIt() {
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
     },
   })
+  mounted.push(wrapper)
   return { wrapper, emit }
 }
 
@@ -83,6 +87,7 @@ describe('MeasureSection', () => {
   })
 
   afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount())
     vi.useRealTimers()
   })
 
@@ -154,7 +159,6 @@ describe('MeasureSection', () => {
 
     await button(wrapper, 'Stop').trigger('click')
     expect(controlMeasuring).toHaveBeenLastCalledWith('stop')
-    wrapper.unmount()
   })
 
   it("shows someone else's run when one is going already", async () => {
@@ -168,7 +172,6 @@ describe('MeasureSection', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Album 3 of 10')
     expect(emit).not.toHaveBeenCalled()
-    wrapper.unmount()
   })
 
   it('says when the library does not answer', async () => {
@@ -182,12 +185,37 @@ describe('MeasureSection', () => {
   it('says what each library still lacks', async () => {
     const { wrapper } = mountIt()
     await flushPromises()
-    // Loudness: 25 open, 5 too short, 10 in a format not written.
+    // Loudness: 25 open, 5 with a track gain only, 5 without a value, 10 in
+    // a format not written.
     expect(wrapper.text()).toContain(
-      '25 to measure · 5 too short · 10 in formats Beacon does not write',
+      '25 to measure · 5 without an album gain · 5 without a value (too short, or a tag Beacon cannot write) · 10 in formats Beacon does not write',
     )
-    // Tempo: everything that is written has one; the rest is not written.
-    expect(wrapper.text()).toContain('10 in formats Beacon does not write')
+  })
+
+  it('says a library has no songs instead of calling it complete', async () => {
+    vi.mocked(listMeasureLibraries).mockResolvedValue([
+      library({
+        songs: 0,
+        writableSongs: 0,
+        loudness: { done: 0, open: 0, partial: 0, unsure: 0 },
+        tempo: { done: 0, open: 0, partial: 0, unsure: 0 },
+      }),
+    ])
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(wrapper.text()).toContain('No songs yet.')
+    expect(wrapper.text()).not.toContain('Complete')
+  })
+
+  it('cannot start where no song is in a format Beacon writes', async () => {
+    vi.mocked(listMeasureLibraries).mockResolvedValue([
+      library({ writableSongs: 0 }),
+      library({ id: 2, writable: false }),
+    ])
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(button(wrapper, 'Start measuring').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('No library has songs in a format Beacon writes.')
   })
 
   it('lists what a run left alone, and how many more the log has', async () => {
