@@ -30,9 +30,11 @@ conventions are, and which mistakes have already been made once.
 **`library/` - Beacon's own library** (Go, `docs/plans/own-library.md`)
 
 A Subsonic server over a mounted music folder, in the Docker image only,
-started by `start.sh` when `LIBRARY_MUSIC_FOLDER` is set and listening on
+started by `start.sh` when music is mounted at `/music` and listening on
 127.0.0.1. connect signs in to it like to a Navidrome on the same machine;
-it reports `type: "beacon"`. It only ever reads the music.
+it reports `type: "beacon"`. It writes into the music only when an
+administrator measures it (ReplayGain and BPM into the tags), never on a
+scan.
 
 | Path                         | What it is                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |

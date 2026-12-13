@@ -88,6 +88,10 @@ _LOCKED_LOGIN_URL = os.getenv("SERVER_URL") or os.getenv("NAVIDROME_INTERNAL_URL
 # with deployments that lock a server without setting this (all of them,
 # before Jellyfin support existed).
 _LOCKED_SERVER_TYPE = os.getenv("SERVER_TYPE", "subsonic").strip().lower()
+# Set by start.sh when the locked server is Beacon's own library, which runs
+# beside connect: the login page then names no server address, which would
+# only be 127.0.0.1.
+_OWN_LIBRARY = bool(os.getenv("BEACON_OWN_LIBRARY"))
 
 
 class ConfigRequest(BaseModel):
@@ -460,7 +464,11 @@ async def health(session: SessionState = Depends(get_session)):
         # SERVER_LOCK=true deployment never shows a URL field/server-type
         # picker for a server the user isn't actually free to change anyway.
         "server_lock": (
-            {"url": _LOCKED_LOGIN_URL, "server_type": _LOCKED_SERVER_TYPE}
+            {
+                "url": _LOCKED_LOGIN_URL,
+                "server_type": _LOCKED_SERVER_TYPE,
+                "own_library": _OWN_LIBRARY,
+            }
             if _SERVER_LOCK and _LOCKED_LOGIN_URL
             else None
         ),

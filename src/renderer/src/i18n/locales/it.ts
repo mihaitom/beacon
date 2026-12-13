@@ -1227,6 +1227,7 @@ export default {
     serverLinkSharedSpeakers: 'Altoparlanti in uso',
     serverLinkFailed: 'Non è stato possibile modificare il collegamento',
     ownLibrary: {
+      accountServer: 'Libreria di Beacon',
       libraryReading: 'in lettura',
       librariesTitle: 'Librerie',
       librariesWhat:

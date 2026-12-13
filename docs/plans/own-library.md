@@ -114,7 +114,7 @@ environment says which:
   "Writing files safely".
 
 The environment variables of the prototype (`LIBRARY_MUSIC_FOLDER`,
-`LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`) go with phase 3. An
+`LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`) went with phase 3. An
 account fixed in the compose file could only be changed through Docker, and
 one folder there could only ever be one library.
 
@@ -908,10 +908,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   the form logs straight in. `beacon-library reset-admin` writes a code
   that lasts an hour; while it waits, the login page offers "Reset
   administrator password". A wrong code costs a second in the library and
-  counts against the address in connect (10 in 5 minutes). Until start.sh
-  locks the instance to the library (point 4), the prototype's
-  `LIBRARY_USER` still makes the account at the first start, and with it
-  set no code is written. connect sends the setup only to a locked server
+  counts against the address in connect (10 in 5 minutes). connect sends the setup only to a locked server
   that answers as Beacon's library, at `NAVIDROME_INTERNAL_URL` if set:
   start.sh has to point that at the library, since nginx passes only
   `/rest/` on.
@@ -927,13 +924,20 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   a measuring run is going. The files are never touched. Folders are the
   music root or a folder right below it, no deeper, and no symlink, which
   the scanner would not follow.
-- **The environment's account** (`LIBRARY_USER`, until point 6) is made
-  at the very first start only, with the whole folder as its library, the
-  same transaction as the setup form. Every start after leaves accounts
-  and libraries to the settings, a deleted account included.
+- **No settings in the environment** (point 6): `LIBRARY_MUSIC_FOLDER`,
+  `LIBRARY_USER`, `LIBRARY_PASSWORD`, `LIBRARY_NAME`, `LIBRARY_PORT`,
+  `LIBRARY_DATA_DIR`, `LIBRARY_ADDRESS` and `LIBRARY_SCAN_WORKERS` are
+  gone. The music is `/music`, the data `CONNECT_DATA_DIR` (else `/data`,
+  which `docker exec ... reset-admin` needs, as it does not see what
+  start.sh exported), the port 7072 on 127.0.0.1, 16 readers. Flags
+  (`-music`, `-data`, `-listen`) are for running it outside the image.
+  An installation of the prototype keeps its account and its library;
+  a library whose folder was not `/music` points at nothing until it is
+  deleted and made again from `/music` in the settings. With the library,
+  `start.sh` sets `BEACON_OWN_LIBRARY`, and the login page and the
+  settings name it instead of showing 127.0.0.1.
 - **Switched on by the mount** (`start.sh`): a mount at `/music` or below
-  it in `/proc/self/mountinfo` starts the library (`LIBRARY_MUSIC_FOLDER`
-  still does, until point 6), unless `NAVIDROME_INTERNAL_URL` is set by
+  it in `/proc/self/mountinfo` starts the library, unless `NAVIDROME_INTERNAL_URL` is set by
   hand, which the log then says. With the library on, `start.sh` sets
   `NAVIDROME_INTERNAL_URL` to it and `SERVER_LOCK` and `SERVER_TYPE`
   outright, whatever the compose file says, and includes

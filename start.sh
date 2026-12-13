@@ -24,7 +24,7 @@ music_mounted() {
 }
 
 LIBRARY_ON=""
-if [ -n "$LIBRARY_MUSIC_FOLDER" ] || music_mounted; then
+if music_mounted; then
     if [ -n "$NAVIDROME_INTERNAL_URL" ]; then
         # Set by hand: an instance that mounts /music for something else
         # keeps signing in where it always did.
@@ -35,13 +35,19 @@ if [ -n "$LIBRARY_MUSIC_FOLDER" ] || music_mounted; then
     fi
 fi
 
+# Fixed, as nothing about the library is set in the environment; it listens
+# on 127.0.0.1 only, so it clashes only with a second instance on this host
+# that has a library of its own.
+LIBRARY_PORT=7072
+
 if [ -n "$LIBRARY_ON" ]; then
-    export LIBRARY_PORT="${LIBRARY_PORT:-7072}"
     # Beacon signs in to it like to a Navidrome on this machine, and only to
     # it: an instance is a library or a client of another server, not both.
     export NAVIDROME_INTERNAL_URL="http://127.0.0.1:${LIBRARY_PORT}"
     export SERVER_LOCK=true
     export SERVER_TYPE=subsonic
+    # Tells the login page there is no other server to name.
+    export BEACON_OWN_LIBRARY=1
 fi
 
 # Persistent backend files (currently just paired AirPlay 2 credentials) land
@@ -75,7 +81,7 @@ if [ -n "$LIBRARY_ON" ]; then
     LIBRARY_REAL_IP_FROM=$(printf '%s' "${TRUSTED_PROXIES:-127.0.0.1/32,::1/128}" |
         tr ',' '\n' | tr -d ' ' | grep -E '^[0-9A-Fa-f.:]+(/[0-9]+)?$' |
         sed 's/^/  set_real_ip_from /; s/$/;/')
-    export LIBRARY_REAL_IP_FROM
+    export LIBRARY_PORT LIBRARY_REAL_IP_FROM
     envsubst '${LIBRARY_PORT} ${LIBRARY_REAL_IP_FROM}' \
         < /etc/nginx/templates/library.conf.template \
         > /etc/nginx/library.d/rest.conf
@@ -108,7 +114,7 @@ if [ -n "$LIBRARY_ON" ]; then
         pause=1
         while true; do
             started=$(date +%s)
-            /usr/local/bin/beacon-library &
+            /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" &
             child=$!
             wait "$child"
             code=$?

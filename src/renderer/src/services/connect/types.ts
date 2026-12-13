@@ -187,7 +187,9 @@ export interface HealthResponse {
   // connect/routes/devices.py's SERVER_LOCK/SERVER_URL) — ServerLoginView.vue
   // uses this to skip asking for a server URL/type at all, since there's
   // only ever one possible answer.
-  server_lock: { url: string; server_type: string } | null
+  // own_library: the lock is Beacon's own library, beside connect, whose
+  // address (127.0.0.1) is not worth showing.
+  server_lock: { url: string; server_type: string; own_library?: boolean } | null
   // What the *currently authenticated* session is actually talking to —
   // 'subsonic' | 'jellyfin', or null pre-login. Distinct from server_lock
   // above (only set for a locked deployment, even pre-auth) — this is what

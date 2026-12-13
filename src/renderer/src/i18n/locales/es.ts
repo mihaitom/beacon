@@ -1230,6 +1230,7 @@ export default {
     serverLinkSharedSpeakers: 'Altavoces en uso',
     serverLinkFailed: 'No se ha podido cambiar la conexión',
     ownLibrary: {
+      accountServer: 'Biblioteca propia de Beacon',
       libraryReading: 'leyéndose',
       librariesTitle: 'Bibliotecas',
       librariesWhat:

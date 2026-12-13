@@ -21,7 +21,8 @@ type Library struct {
 	ReadVersion int
 }
 
-// EnsureLibrary returns the library for a path, creating it on first use.
+// EnsureLibrary returns the library for a path, creating it on first use,
+// for tests: a running library has its libraries made in the settings.
 func (s *Store) EnsureLibrary(ctx context.Context, name, path string) (Library, error) {
 	now := time.Now().Unix()
 	_, err := s.db.ExecContext(ctx,

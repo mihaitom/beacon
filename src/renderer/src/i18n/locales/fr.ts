@@ -1234,6 +1234,7 @@ export default {
     serverLinkSharedSpeakers: 'Enceintes occupées',
     serverLinkFailed: "La connexion n'a pas pu être modifiée",
     ownLibrary: {
+      accountServer: 'Bibliothèque de Beacon',
       libraryReading: 'lecture en cours',
       librariesTitle: 'Bibliothèques',
       librariesWhat:

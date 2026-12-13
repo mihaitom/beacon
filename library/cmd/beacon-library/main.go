@@ -6,13 +6,13 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -44,45 +44,46 @@ const measureWorkers = 2
 
 type config struct {
 	musicFolder string
-	libraryName string
 	dataDir     string
 	address     string
-	username    string
-	password    string
-	workers     int
 	debug       bool
 }
 
-func loadConfig() (config, error) {
-	c := config{
-		// The prototype's variable until start.sh finds the mount itself.
-		musicFolder: envOr("LIBRARY_MUSIC_FOLDER", "/music"),
-		libraryName: envOr("LIBRARY_NAME", "Music"),
-		dataDir:     envOr("LIBRARY_DATA_DIR", envOr("CONNECT_DATA_DIR", "./data")),
-		// 127.0.0.1 only: Beacon runs on the host network for casting, and
-		// the library is reached through nginx and connect, never directly.
-		address:  envOr("LIBRARY_ADDRESS", "127.0.0.1:"+envOr("LIBRARY_PORT", "7072")),
-		username: os.Getenv("LIBRARY_USER"),
-		password: os.Getenv("LIBRARY_PASSWORD"),
-		// Reading tags costs half a millisecond of CPU a file and is
-		// otherwise waiting on the disk, or on the network for a share,
-		// where a file takes a quarter of a second (measured over SMB): so
-		// many readers, far more than cores.
-		workers: 16,
+// scanWorkers is how many files are read at once. Reading tags costs half
+// a millisecond of CPU a file and is otherwise waiting on the disk, or on
+// the network for a share, where a file takes a quarter of a second
+// (measured over SMB): so many readers, far more than cores.
+const scanWorkers = 16
+
+// dataDirDefault is the image's data folder. CONNECT_DATA_DIR moves it for
+// connect and the library together; `docker exec` does not see what
+// start.sh exported, so the default has to be right on its own.
+func dataDirDefault() string {
+	if d := os.Getenv("CONNECT_DATA_DIR"); d != "" {
+		return d
+	}
+	return "/data"
+}
+
+// loadConfig reads the command line. Nothing about the library is set in
+// the environment (docs/plans/own-library.md, "Switched on by its mount"):
+// the music is what is mounted at /music, and accounts and libraries are
+// made in Beacon. The flags are for running it outside the image.
+func loadConfig(args []string) (config, error) {
+	flags := flag.NewFlagSet("beacon-library", flag.ContinueOnError)
+	c := config{}
+	flags.StringVar(&c.musicFolder, "music", "/music", "the folder libraries are made from")
+	flags.StringVar(&c.dataDir, "data", dataDirDefault(), "where library.db and its backups are kept")
+	// 127.0.0.1 only by default: Beacon runs on the host network for
+	// casting, and the library is reached through nginx and connect, never
+	// directly from the network.
+	flags.StringVar(&c.address, "listen", "127.0.0.1:7072", "the address to answer at")
+	if err := flags.Parse(args); err != nil {
+		return c, err
 	}
 	switch strings.ToLower(os.Getenv("DEBUG")) {
 	case "1", "true", "yes", "on":
 		c.debug = true
-	}
-	if v := os.Getenv("LIBRARY_SCAN_WORKERS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return c, fmt.Errorf("LIBRARY_SCAN_WORKERS must be a positive number, not %q", v)
-		}
-		c.workers = n
-	}
-	if (c.username == "") != (c.password == "") {
-		return c, errors.New("LIBRARY_USER and LIBRARY_PASSWORD go together")
 	}
 	abs, err := filepath.Abs(c.musicFolder)
 	if err != nil {
@@ -90,13 +91,6 @@ func loadConfig() (config, error) {
 	}
 	c.musicFolder = abs
 	return c, nil
-}
-
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }
 
 // exitConfig is EX_CONFIG: start.sh does not restart the library after it,
@@ -107,7 +101,7 @@ type configError struct{ error }
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "reset-admin" {
-		if err := resetAdmin(); err != nil {
+		if err := resetAdmin(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "reset-admin:", err)
 			os.Exit(1)
 		}
@@ -124,7 +118,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := loadConfig()
+	cfg, err := loadConfig(os.Args[1:])
 	level := slog.LevelInfo
 	if cfg.debug {
 		level = slog.LevelDebug
@@ -167,20 +161,11 @@ func run() error {
 		log.Warn("finishing interrupted tag writes", "err", err)
 	}
 
-	// The prototype's account from the environment, until the setup code
-	// has replaced it everywhere: on the first start only, as the setup
-	// form would make it, with the whole folder as its library. After
-	// that the settings own both, also when they delete them.
-	if cfg.username != "" {
-		if err := setUpFromEnvironment(ctx, st, cfg); err != nil {
-			return err
-		}
-	}
 	if err := announceSetup(ctx, st, log); err != nil {
 		return err
 	}
 
-	sc := scanner.New(st, cfg.workers, log)
+	sc := scanner.New(st, scanWorkers, log)
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
 	api := subsonic.New(st, sc, covers, version, log)
 
@@ -227,8 +212,7 @@ func run() error {
 	go every(ctx, scanEvery, func() { sc.Start(ctx) })
 	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: log}
 	go backups.Run(ctx)
-	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder,
-		"workers", cfg.workers)
+	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -272,10 +256,14 @@ func announceSetup(ctx context.Context, st *store.Store, log *slog.Logger) error
 // resetAdmin is `beacon-library reset-admin`, run in the container: a code
 // that gives an administrator a new password on Beacon's login page,
 // written to this terminal rather than the network.
-func resetAdmin() error {
-	dataDir := envOr("LIBRARY_DATA_DIR", envOr("CONNECT_DATA_DIR", "./data"))
+func resetAdmin(args []string) error {
+	flags := flag.NewFlagSet("reset-admin", flag.ContinueOnError)
+	dataDir := flags.String("data", dataDirDefault(), "where library.db is kept")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(dataDir, "library.db"))
+	st, err := store.Open(ctx, filepath.Join(*dataDir, "library.db"))
 	if err != nil {
 		return err
 	}
@@ -294,18 +282,6 @@ func resetAdmin() error {
 	fmt.Printf("Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
 		"and enter it within %s.\n", code, store.ResetCodeLifetime)
 	return nil
-}
-
-func setUpFromEnvironment(ctx context.Context, st *store.Store, cfg config) error {
-	has, err := st.HasUsers(ctx)
-	if err != nil || has {
-		return err
-	}
-	_, err = st.SetUpFirst(ctx, cfg.username, cfg.password, cfg.libraryName, cfg.musicFolder)
-	if errors.Is(err, store.ErrUserExists) {
-		return nil
-	}
-	return err
 }
 
 // every runs f every d until ctx ends.

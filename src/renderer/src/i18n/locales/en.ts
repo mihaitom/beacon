@@ -1213,6 +1213,7 @@ export default {
     serverLinkSharedSpeakers: 'Speakers in use',
     serverLinkFailed: 'The connection could not be changed',
     ownLibrary: {
+      accountServer: "Beacon's own library",
       libraryReading: 'being read',
       librariesTitle: 'Libraries',
       librariesWhat:

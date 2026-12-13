@@ -120,7 +120,10 @@
                 <!-- Read-only, not just hidden — still worth showing which server
                  - this actually is, same reasoning as SettingsView.vue's own
                  - read-only server display post-login. -->
-                <p v-else-if="locked" class="text-body-small text-medium-emphasis login-note">
+                <p
+                  v-else-if="locked && !serverLock?.own_library"
+                  class="text-body-small text-medium-emphasis login-note"
+                >
                   {{ $t('auth.serverLocked', { url: serverUrl }) }}
                 </p>
 
@@ -435,7 +438,7 @@ export default {
       checkingLock: true,
       // Set once checkServerLock() gets a server_lock back from GET
       // /health — see the `locked` computed below.
-      serverLock: null as { url: string; server_type: string } | null,
+      serverLock: null as { url: string; server_type: string; own_library?: boolean } | null,
       // What Beacon's own library offers instead of the login, when this
       // instance is locked to it.
       setupState: '' as OwnLibrarySetupState,

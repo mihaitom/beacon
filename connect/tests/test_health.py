@@ -26,6 +26,7 @@ def server_lock_env(monkeypatch):
     monkeypatch.delenv("SERVER_URL", raising=False)
     monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     monkeypatch.delenv("SERVER_TYPE", raising=False)
+    monkeypatch.delenv("BEACON_OWN_LIBRARY", raising=False)
     _reload_devices()
 
 
@@ -74,7 +75,19 @@ def test_health_reports_server_lock_with_server_url(client, monkeypatch, server_
     assert r.json()["server_lock"] == {
         "url": "https://navidrome.example.com",
         "server_type": "subsonic",
+        "own_library": False,
     }
+
+
+def test_health_says_when_the_lock_is_beacons_own_library(client, monkeypatch, server_lock_env):
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://127.0.0.1:7072")
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    _reload_devices()
+
+    r = client.get("/health")
+
+    assert r.json()["server_lock"]["own_library"] is True
 
 
 def test_health_server_lock_falls_back_to_internal_url(client, monkeypatch, server_lock_env):
@@ -133,6 +146,7 @@ def test_health_server_lock_reports_jellyfin_server_type(client, monkeypatch, se
     assert r.json()["server_lock"] == {
         "url": "https://jellyfin.example.com",
         "server_type": "jellyfin",
+        "own_library": False,
     }
 
 

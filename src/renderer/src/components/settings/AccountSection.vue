@@ -4,12 +4,16 @@
     <div class="beacon-panel">
       <div class="account-strip">
         <div class="account-badge">
-          <NavidromeIcon v-if="authStore.serverType === 'subsonic'" />
+          <v-icon v-if="authStore.isOwnLibrary" icon="mdi-lighthouse-on" color="primary" />
+          <NavidromeIcon v-else-if="authStore.serverType === 'subsonic'" />
           <PlexIcon v-else-if="authStore.serverType === 'plex'" />
           <JellyfinIcon v-else />
         </div>
         <div class="account-info">
-          <p class="account-info__url">{{ serverUrl }}</p>
+          <!-- The own library's address is 127.0.0.1 beside connect. -->
+          <p class="account-info__url">
+            {{ authStore.isOwnLibrary ? $t('settings.ownLibrary.accountServer') : serverUrl }}
+          </p>
           <p class="account-info__user text-medium-emphasis">{{ username }}</p>
         </div>
         <v-btn

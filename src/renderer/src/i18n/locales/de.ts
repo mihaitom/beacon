@@ -1229,6 +1229,7 @@ export default {
     serverLinkSharedSpeakers: 'Belegte Lautsprecher',
     serverLinkFailed: 'Die Verbindung konnte nicht geändert werden',
     ownLibrary: {
+      accountServer: 'Beacons eigene Bibliothek',
       libraryReading: 'wird eingelesen',
       librariesTitle: 'Bibliotheken',
       librariesWhat:

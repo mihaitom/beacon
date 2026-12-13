@@ -728,6 +728,15 @@ describe("ServerLoginView and the own library's setup", () => {
     expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
   })
 
+  it("names no address for Beacon's own library", async () => {
+    const own = await mountLogin({
+      health: { server_lock: { ...LOCKED.server_lock, own_library: true } },
+    })
+    expect(own.wrapper.text()).not.toContain('https://music.example')
+    const other = await mountLogin({ health: LOCKED })
+    expect(other.wrapper.text()).toContain('https://music.example')
+  })
+
   it('asks nothing of an instance that is not locked', async () => {
     const { wrapper } = await mountLogin()
     expect(getOwnLibrarySetup).not.toHaveBeenCalled()
