@@ -37,11 +37,11 @@ func TestTheLibraryTakesNothingFromTheEnvironment(t *testing.T) {
 		t.Errorf("data %s", cfg.dataDir)
 	}
 
-	cfg, err = loadConfig([]string{"-music", "music", "-data", "/tmp/d", "-listen", "127.0.0.1:9"})
+	cfg, err = loadConfig([]string{"-music", "music", "-data", "/tmp/d", "-listen", "127.0.0.1:9", "-log-file", "/tmp/l"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if abs, _ := filepath.Abs("music"); cfg.musicFolder != abs || cfg.dataDir != "/tmp/d" || cfg.address != "127.0.0.1:9" {
+	if abs, _ := filepath.Abs("music"); cfg.musicFolder != abs || cfg.dataDir != "/tmp/d" || cfg.address != "127.0.0.1:9" || cfg.logFile != "/tmp/l" {
 		t.Errorf("%+v", cfg)
 	}
 	if _, err := loadConfig([]string{"-user", "x"}); err == nil {

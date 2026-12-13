@@ -103,7 +103,8 @@ if [ -n "$LIBRARY_ON" ]; then
         pause=1
         while true; do
             started=$(date +%s)
-            /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" &
+            /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" \
+                -log-file "${CONNECT_DATA_DIR}/logs/connect.log" &
             child=$!
             wait "$child"
             code=$?

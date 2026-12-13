@@ -37,25 +37,33 @@ var levelColours = map[slog.Level]string{
 
 const colourReset = "\033[0m"
 
+// Sink is one place the lines go: the terminal shows the time of day in
+// colour, connect's log file the date as well and no colour, as connect
+// writes them there.
+type Sink struct {
+	W      io.Writer
+	Dated  bool
+	Colour bool
+}
+
 // Handler is a slog.Handler for that format.
 type Handler struct {
-	out    *output
-	level  slog.Leveler
-	colour bool
-	name   string
-	attrs  string // the values of With, already formatted
-	group  string
+	out   *output
+	level slog.Leveler
+	name  string
+	attrs string // the values of With, already formatted
+	group string
 }
 
 type output struct {
-	mu sync.Mutex
-	w  io.Writer
+	mu    sync.Mutex
+	sinks []Sink
 }
 
-// New writes to w from level up, in colour if asked (unless NO_COLOR, the
-// caller's to check), under name until Named gives another.
-func New(w io.Writer, level slog.Leveler, colour bool, name string) *Handler {
-	return &Handler{out: &output{w: w}, level: level, colour: colour, name: name}
+// New writes to every sink from level up, under name until Named gives
+// another.
+func New(level slog.Leveler, name string, sinks ...Sink) *Handler {
+	return &Handler{out: &output{sinks: sinks}, level: level, name: name}
 }
 
 func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
@@ -63,29 +71,38 @@ func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
 }
 
 func (h *Handler) Handle(_ context.Context, r slog.Record) error {
-	var b strings.Builder
 	t := r.Time
 	if t.IsZero() {
 		t = time.Now()
 	}
-	b.WriteString(t.Format("15:04:05"))
-	b.WriteByte(' ')
-	level := fmt.Sprintf("%-7s", levelName(r.Level))
-	if c, ok := levelColours[r.Level]; ok && h.colour {
-		level = c + level + colourReset
-	}
-	b.WriteString(level)
-	fmt.Fprintf(&b, " %-9s %s", h.name, r.Message)
-	b.WriteString(h.attrs)
+	var rest strings.Builder
+	fmt.Fprintf(&rest, " %-9s %s", h.name, r.Message)
+	rest.WriteString(h.attrs)
 	r.Attrs(func(a slog.Attr) bool {
-		writeAttr(&b, h.group, a)
+		writeAttr(&rest, h.group, a)
 		return true
 	})
-	b.WriteByte('\n')
+	rest.WriteByte('\n')
+	level := fmt.Sprintf("%-7s", levelName(r.Level))
+
 	h.out.mu.Lock()
 	defer h.out.mu.Unlock()
-	_, err := io.WriteString(h.out.w, b.String())
-	return err
+	var first error
+	for _, s := range h.out.sinks {
+		stamp := t.Format("15:04:05")
+		if s.Dated {
+			stamp = t.Format("2006-01-02 15:04:05")
+		}
+		lv := level
+		if c, ok := levelColours[r.Level]; ok && s.Colour {
+			lv = c + level + colourReset
+		}
+		// One write a line: the file is shared with connect.
+		if _, err := io.WriteString(s.W, stamp+" "+lv+rest.String()); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {

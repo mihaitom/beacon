@@ -48,6 +48,7 @@ type config struct {
 	musicFolder string
 	dataDir     string
 	address     string
+	logFile     string
 	debug       bool
 }
 
@@ -80,6 +81,7 @@ func loadConfig(args []string) (config, error) {
 	// casting, and the library is reached through nginx and connect, never
 	// directly from the network.
 	flags.StringVar(&c.address, "listen", "127.0.0.1:7072", "the address to answer at")
+	flags.StringVar(&c.logFile, "log-file", "", "connect's log file, to write the lines into as well")
 	if err := flags.Parse(args); err != nil {
 		return c, err
 	}
@@ -125,11 +127,25 @@ func run() error {
 	if cfg.debug {
 		level = slog.LevelDebug
 	}
-	// connect's format and colours, so both read as one in `docker logs`.
-	log := slog.New(logfmt.New(os.Stderr, level, os.Getenv("NO_COLOR") == "", "library"))
+	// connect's format and colours, so both read as one in `docker logs`,
+	// and into connect's log file for the log view in the settings.
+	sinks := []logfmt.Sink{{W: os.Stderr, Colour: os.Getenv("NO_COLOR") == ""}}
+	var fileErr error
+	if cfg.logFile != "" {
+		var file *logfmt.SharedFile
+		if file, fileErr = logfmt.OpenShared(cfg.logFile); fileErr == nil {
+			defer file.Close()
+			sinks = append(sinks, logfmt.Sink{W: file, Dated: true})
+		}
+	}
+	log := slog.New(logfmt.New(level, "library", sinks...))
 	slog.SetDefault(log)
 	if err != nil {
 		return configError{err}
+	}
+	if fileErr != nil {
+		// A read-only data folder is no reason not to start; connect says the same.
+		log.Warn("not writing to the log file; the settings' log view will not show the library", "err", fileErr)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -168,13 +184,13 @@ func run() error {
 		return err
 	}
 
-	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "scanner"))
+	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "lib.scan"))
 	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
-	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "subsonic"))
+	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest"))
 
 	// Started by the admin only, never by a scan; it waits while one runs.
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
-		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, logfmt.Named(log, "measure"))
+		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, logfmt.Named(log, "lib.measure"))
 	// Changes in local folders are scanned seconds after they settle; the
 	// hourly scan finds the rest, network shares above all. Not while
 	// measuring: its own writes would start scan after scan, each of which
@@ -185,7 +201,7 @@ func run() error {
 		}
 	})
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "api")).WithSetup(ownapi.Setup{
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
@@ -214,7 +230,7 @@ func run() error {
 	sc.Start(ctx)
 	rewatch()
 	go every(ctx, scanEvery, func() { sc.Start(ctx) })
-	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "backup")}
+	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "lib.backup")}
 	go backups.Run(ctx)
 	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder)
 
@@ -361,7 +377,7 @@ func every(ctx context.Context, d time.Duration, f func()) {
 type libraryWatcher struct{ w *watch.Watcher }
 
 func startWatcher(ctx context.Context, log *slog.Logger, trigger func()) *libraryWatcher {
-	w, err := watch.New(trigger, logfmt.Named(log, "watch"))
+	w, err := watch.New(trigger, logfmt.Named(log, "lib.watch"))
 	if err != nil {
 		log.Warn("not watching the music folders; changes are found by the hourly scan", "err", err)
 		return &libraryWatcher{}
