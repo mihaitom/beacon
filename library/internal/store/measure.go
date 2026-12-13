@@ -106,3 +106,64 @@ func (s *Store) MarkMeasured(ctx context.Context, songID string, mtime int64, lo
 	}
 	return nil
 }
+
+// Coverage is how far a library is measured, in present songs.
+type Coverage struct {
+	Songs int
+	// In a format the measuring writes (the suffixes asked with).
+	Writable int
+	Loudness CoverageCount
+	Tempo    CoverageCount
+}
+
+// CoverageCount is one kind of value. Done have it, in any format; Open
+// lack it in a format that is written and were not measured at the
+// file's state, which is what a run without overwriting takes on; Unsure
+// were measured there and got none (no tempo to be sure of, too short).
+// The rest lack it in a format that is not written.
+type CoverageCount struct {
+	Done   int
+	Open   int
+	Unsure int
+}
+
+// Coverage counts per library id. A song counts as having a loudness
+// with both gains, as a run without overwriting measures it otherwise.
+func (s *Store) Coverage(ctx context.Context, suffixes []string) (map[int64]Coverage, error) {
+	// The suffix list goes in three times, once per `in` below.
+	args := make([]any, 0, 3*len(suffixes))
+	for range 3 {
+		for _, x := range suffixes {
+			args = append(args, x)
+		}
+	}
+	in := "suffix IN (" + placeholders(len(suffixes)) + ")"
+	if len(suffixes) == 0 {
+		in = "0"
+	}
+	const loud = `(rg_track_gain IS NOT NULL AND rg_album_gain IS NOT NULL)`
+	rows, err := s.db.QueryContext(ctx, `SELECT library_id, count(*), sum(`+in+`),
+		sum(`+loud+`),
+		sum(NOT `+loud+` AND loudness_checked_mtime != mtime AND `+in+`),
+		sum(NOT `+loud+` AND loudness_checked_mtime = mtime),
+		sum(bpm > 0),
+		sum(bpm = 0 AND tempo_checked_mtime != mtime AND `+in+`),
+		sum(bpm = 0 AND tempo_checked_mtime = mtime)
+		FROM song WHERE missing = 0 GROUP BY library_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]Coverage{}
+	for rows.Next() {
+		var id int64
+		var c Coverage
+		if err := rows.Scan(&id, &c.Songs, &c.Writable,
+			&c.Loudness.Done, &c.Loudness.Open, &c.Loudness.Unsure,
+			&c.Tempo.Done, &c.Tempo.Open, &c.Tempo.Unsure); err != nil {
+			return nil, err
+		}
+		out[id] = c
+	}
+	return out, rows.Err()
+}

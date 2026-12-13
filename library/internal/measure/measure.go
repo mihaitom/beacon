@@ -245,6 +245,8 @@ func (j *Job) update(f func(*Status)) {
 }
 
 func (j *Job) problem(song store.MeasureSong, kind, detail string) {
+	// Logged too: the tools page lists only the first maxProblems.
+	j.log.Info("left as it was", "library", song.LibraryName, "path", song.Path, "kind", kind, "detail", detail)
 	j.update(func(s *Status) {
 		s.ProblemCount++
 		if len(s.Problems) < maxProblems {

@@ -238,6 +238,82 @@ export function deleteLibrary(id: number): Promise<unknown> {
   return fetchConnect(`/own-library/libraries/${id}`, { method: 'DELETE' })
 }
 
+/** One kind of measured value in a library, in present songs: done have
+ * it, open lack it and a run without overwriting takes them on, unsure were
+ * measured and got none. The rest are in a format that is not written. */
+export interface MeasureCount {
+  done: number
+  open: number
+  unsure: number
+}
+
+/** A library as the tools page shows it. */
+export interface MeasureLibrary {
+  id: number
+  name: string
+  /** False when its music is mounted read-only: nothing of it is measured. */
+  writable: boolean
+  songs: number
+  /** In a format the measuring writes. */
+  writableSongs: number
+  loudness: MeasureCount
+  tempo: MeasureCount
+}
+
+export function listMeasureLibraries(): Promise<MeasureLibrary[]> {
+  return fetchConnect<{ libraries: MeasureLibrary[] }>('/own-library/').then((a) => a.libraries)
+}
+
+/** Why a run left a song as it was (library/internal/measure, Problem). */
+export type MeasureProblemKind =
+  'changed' | 'hardlinked' | 'unsupported' | 'mixed_album_gain' | 'unreadable' | 'failed'
+
+export interface MeasureProblem {
+  library: string
+  path: string
+  kind: MeasureProblemKind
+  detail?: string
+}
+
+/** The last run, or the one going; nothing ran since the start while
+ * started is null. */
+export interface MeasureStatus {
+  running: boolean
+  paused: boolean
+  albums: number
+  albumsDone: number
+  written: number
+  unchanged: number
+  /** Libraries mounted read-only, by name. */
+  readOnly: string[]
+  /** The first few hundred; problemCount counts on. */
+  problems: MeasureProblem[]
+  problemCount: number
+  error?: string
+  started: string | null
+  finished: string | null
+}
+
+export interface MeasureRequest {
+  loudness: boolean
+  tempo: boolean
+  overwrite: boolean
+  hardlinks: boolean
+}
+
+export function getMeasureStatus(): Promise<MeasureStatus> {
+  return fetchConnect<MeasureStatus>('/own-library/measure')
+}
+
+/** Refused with `running` while one runs. */
+export function startMeasuring(req: MeasureRequest): Promise<MeasureStatus> {
+  return fetchConnect<MeasureStatus>('/own-library/measure', { method: 'POST', body: req })
+}
+
+export function controlMeasuring(action: 'pause' | 'resume' | 'stop'): Promise<MeasureStatus> {
+  return fetchConnect<MeasureStatus>(`/own-library/measure/${action}`, { method: 'POST' })
+}
+
 /** The library's or connect's key for a refusal (`wrong_password`,
  * `user_exists`, `last_admin`, ...), or null for anything else. */
 export function ownLibraryErrorKey(error: unknown): string | null {

@@ -814,8 +814,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 
 - **The measuring job** (`library/internal/measure`). Started by hand
   only, for everything not yet measured, a selection of albums, or with
-  overwriting for every album; the tools page that starts it is still to
-  come.
+  overwriting for every album, from the tools page (phase 3).
   - **Album by album**, so the album gain is over all of its songs, a song
     in a format not written included. It gets one only when every song
     could be measured, and only where none of its songs has one yet (or
@@ -993,6 +992,18 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   sign-in password, revoked when that browser logs out. A key with the
   library right gets an app password of its own instead ("Beacon key:
   ..."), whose id connect keeps beside the key and revokes with it.
+
+- **The tools page** (`/tools`, `views/ToolsView.vue`): for the own
+  library's administrators, beside Settings in the rail, as it is work on
+  the files rather than a place to listen; the duplicates join it in
+  phase 4. Measuring there: per library how many songs have ReplayGain
+  (both gains) and BPM, how many a run would take on, how many got no
+  value to be sure of, and how many are in formats not written
+  (`GET /library/v1`, `store.Coverage`); a read-only mount is said so.
+  A run is started for what is missing or everything again, hardlinks
+  only when ticked, then followed every two seconds with pause and stop.
+  What it left alone is listed, the first 500 there and every one in the
+  log. Albums are not picked one by one yet; the API can.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

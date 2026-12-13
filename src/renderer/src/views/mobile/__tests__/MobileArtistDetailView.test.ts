@@ -8,9 +8,17 @@ import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import MobileArtistDetailView from '../MobileArtistDetailView.vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import type { Album } from '@/types/library'
+
+/** The auth store's capabilities read the linked servers: their store is
+ * made first, or making it recomputes them and drops what a test set. */
+function freshPinia() {
+  setActivePinia(createPinia())
+  useLinkedServersStore()
+}
 
 const vuetify = createVuetify({ components, directives })
 
@@ -56,7 +64,7 @@ function mountView(id = 'ar-1') {
 
 describe('MobileArtistDetailView', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
     localStorage.clear()
   })
 

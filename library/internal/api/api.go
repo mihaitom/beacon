@@ -214,11 +214,23 @@ type Info struct {
 }
 
 // LibraryInfo is one library as the tools page needs it: whether
-// measuring can write into it.
+// measuring can write into it, and how far it is measured
+// (store.Coverage).
 type LibraryInfo struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Writable bool   `json:"writable"`
+	ID            int64         `json:"id"`
+	Name          string        `json:"name"`
+	Writable      bool          `json:"writable"`
+	Songs         int           `json:"songs"`
+	WritableSongs int           `json:"writableSongs"`
+	Loudness      CoverageCount `json:"loudness"`
+	Tempo         CoverageCount `json:"tempo"`
+}
+
+// CoverageCount is store.CoverageCount.
+type CoverageCount struct {
+	Done   int `json:"done"`
+	Open   int `json:"open"`
+	Unsure int `json:"unsure"`
 }
 
 func (s *Server) info(r *http.Request, _ *caller) (any, error) {
@@ -226,10 +238,17 @@ func (s *Server) info(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	coverage, err := s.store.Coverage(r.Context(), tagwrite.Suffixes())
+	if err != nil {
+		return nil, err
+	}
 	out := Info{Name: "beacon-library", Version: s.version, Libraries: []LibraryInfo{}}
 	for _, l := range libs {
 		ro, err := tagwrite.ReadOnly(l.Path)
-		out.Libraries = append(out.Libraries, LibraryInfo{ID: l.ID, Name: l.Name, Writable: err == nil && !ro})
+		c := coverage[l.ID]
+		out.Libraries = append(out.Libraries, LibraryInfo{ID: l.ID, Name: l.Name, Writable: err == nil && !ro,
+			Songs: c.Songs, WritableSongs: c.Writable,
+			Loudness: CoverageCount(c.Loudness), Tempo: CoverageCount(c.Tempo)})
 	}
 	return out, nil
 }

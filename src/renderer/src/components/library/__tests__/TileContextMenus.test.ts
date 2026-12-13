@@ -13,6 +13,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import type { ArtworkView } from '@/types/events'
@@ -27,6 +28,13 @@ import AlbumContextMenu from '../AlbumContextMenu.vue'
 import ArtistCard from '../ArtistCard.vue'
 import ArtistContextMenu from '../ArtistContextMenu.vue'
 import PlaylistCard from '../PlaylistCard.vue'
+
+/** The auth store's capabilities read the linked servers: their store is
+ * made first, or making it recomputes them and drops what a test set. */
+function freshPinia() {
+  setActivePinia(createPinia())
+  useLinkedServersStore()
+}
 
 const vuetify = createVuetify({ components, directives })
 
@@ -116,7 +124,7 @@ const albumSongs = [makeSong('a'), makeSong('b')]
 
 describe('tile context menus', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
     useAuthStore().username = 'thomas'
     // Opening any of these menus loads the playlists for its "Add to
     // playlist" submenu, and the real action goes out over the network:
@@ -399,7 +407,7 @@ describe('tile context menus', () => {
 
 describe('opening the artwork viewer from a detail page header', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
   })
 
   afterEach(() => {

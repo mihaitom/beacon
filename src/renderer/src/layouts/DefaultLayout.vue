@@ -75,6 +75,14 @@
             class="beacon-rail__toggle"
             @click="toggleSidebar"
           />
+          <!-- Beside Settings rather than among the library's places: it is
+           - an administrator's work on the files, not somewhere to listen. -->
+          <v-list-item
+            v-if="authStore.isOwnLibrary && authStore.isAdmin"
+            to="/tools"
+            prepend-icon="mdi-tools"
+            :title="$t('nav.tools')"
+          />
           <v-list-item to="/settings" :title="$t('nav.settings')">
             <!-- A newer Beacon is out and Settings, which says so, hasn't
              - been opened since. Deliberately this quiet: releases come

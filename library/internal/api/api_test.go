@@ -329,6 +329,37 @@ func TestInfoSaysWhetherALibraryIsWritable(t *testing.T) {
 	}
 }
 
+func TestInfoCountsWhatIsMeasured(t *testing.T) {
+	e := newEnv(t)
+	// Raw AAC is not written: it counts only among the songs.
+	e.song("A/2.aac")
+	if err := e.scan(); err != nil {
+		t.Fatal(err)
+	}
+	library := func() map[string]any {
+		_, out := e.do("GET", "", credentials(admin, adminPw), "")
+		return out["libraries"].([]any)[0].(map[string]any)
+	}
+	count := func(lib map[string]any, kind string) map[string]any { return lib[kind].(map[string]any) }
+	lib := library()
+	if lib["songs"] != float64(2) || lib["writableSongs"] != float64(1) {
+		t.Fatalf("before: %v", lib)
+	}
+	if l := count(lib, "loudness"); l["done"] != float64(0) || l["open"] != float64(1) || l["unsure"] != float64(0) {
+		t.Errorf("loudness before: %v", l)
+	}
+	e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "tempo": true}`)
+	e.waitIdle()
+	lib = library()
+	if l := count(lib, "loudness"); l["done"] != float64(1) || l["open"] != float64(0) {
+		t.Errorf("loudness after: %v", l)
+	}
+	// A steady tone has no tempo to be sure of.
+	if tp := count(lib, "tempo"); tp["done"] != float64(0) || tp["open"] != float64(0) || tp["unsure"] != float64(1) {
+		t.Errorf("tempo after: %v", tp)
+	}
+}
+
 func TestAMeasuringIsStartedAndReported(t *testing.T) {
 	e := newEnv(t)
 	code, st := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "tempo": true}`)
