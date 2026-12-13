@@ -126,3 +126,8 @@ decoder   pcm_f32le
 decoder   pcm_f32be
 decoder   pcm_f64le
 decoder   pcm_f64be
+
+# --- Fingerprints ------------------------------------------------------
+# Beacon's library compares copies of one song by their audio when their
+# lengths are a few seconds apart (library/internal/duplicates).
+muxer     chromaprint

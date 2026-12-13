@@ -203,8 +203,11 @@ func run() error {
 		}
 	})
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
-	// Started by the admin only; fingerprints come with chromaprint.
-	dupes := duplicates.New(st, nil, logfmt.Named(log, "lib.dupes"))
+	// Started by the admin only. Fingerprints come from the bundled
+	// ffmpeg's chromaprint muxer; without it, lengths seconds apart stay
+	// apart.
+	dupesLog := logfmt.Named(log, "lib.dupes")
+	dupes := duplicates.New(st, &duplicates.Chromaprint{FFmpeg: loudness.FFmpeg(), Log: dupesLog}, dupesLog)
 	if err := dupes.Recover(ctx); err != nil {
 		log.Error("unfinished duplicate decisions not undone", "err", err)
 	}

@@ -55,6 +55,7 @@ FROM alpine:3.25 AS ffmpeg-builder
 
 RUN apk add --no-cache \
     build-base \
+    cmake \
     coreutils \
     curl \
     lame-dev \
@@ -97,6 +98,19 @@ RUN . /build/ffmpeg/versions \
     && make -j$(nproc) \
     && make install
 
+# chromaprint from source for the same reason as libopus: Alpine ships it
+# shared only. With its bundled KissFFT (its FFmpeg FFT backend would need
+# the ffmpeg being built here), and without tests or tools.
+RUN . /build/ffmpeg/versions \
+    && curl -fsSL -4 --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 10 \
+        -o chromaprint.tar.gz "https://github.com/acoustid/chromaprint/releases/download/v$CHROMAPRINT_VERSION/chromaprint-$CHROMAPRINT_VERSION.tar.gz" \
+    && tar xf chromaprint.tar.gz \
+    && cmake -S "chromaprint-$CHROMAPRINT_VERSION" -B chromaprint-build \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF \
+        -DFFT_LIB=kissfft -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && cmake --build chromaprint-build -j$(nproc) \
+    && cmake --install chromaprint-build
+
 # ffmpeg.org's own server is occasionally flaky under CI load — retry with
 # backoff, and force IPv4 to sidestep the SSL handshake failures observed
 # over broken IPv6 paths on some CI/hosting networks.
@@ -119,11 +133,12 @@ RUN sh /build/check-ffmpeg-recipe.sh /build/ffmpeg-src /build/ffmpeg/configure-f
 # which the desktop app's own build reads too. Only the two flags that
 # depend on *this* build being an Alpine/musl one are here: linking fully
 # static (which is what makes the result a single file with no runtime
-# dependencies to copy into the final stage) and telling pkg-config to
-# report static link lines to match.
+# dependencies to copy into the final stage), telling pkg-config to
+# report static link lines to match, and the C++ runtime chromaprint needs.
 RUN ./configure \
         $(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' /build/ffmpeg/configure-flags) \
         --extra-ldflags="-static" \
+        --extra-libs="-lstdc++" \
         --pkg-config-flags="--static" \
     && make -j$(nproc) \
     && make install

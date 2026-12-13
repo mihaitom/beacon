@@ -3,10 +3,12 @@
 package testmusic
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -97,4 +99,47 @@ func Song(title, artist, album string, track int) map[string][]string {
 		t["TRACKNUMBER"] = []string{strconv.Itoa(track)}
 	}
 	return t
+}
+
+// RequireChromaprint answers the ffmpeg that fingerprints: FFMPEG_PATH, as
+// the library uses, or ffmpeg. It skips the test when that has no
+// chromaprint muxer, or fails where LIBRARY_TESTS_NEED_FFMPEG is set.
+func RequireChromaprint(t testing.TB) string {
+	t.Helper()
+	Require(t)
+	ff := os.Getenv("FFMPEG_PATH")
+	if ff == "" {
+		ff = "ffmpeg"
+	}
+	out, _ := exec.Command(ff, "-hide_banner", "-muxers").Output()
+	if !strings.Contains(string(out), " chromaprint ") {
+		if os.Getenv("LIBRARY_TESTS_NEED_FFMPEG") != "" {
+			t.Fatalf("%s has no chromaprint muxer", ff)
+		}
+		t.Skipf("%s has no chromaprint muxer (FFMPEG_PATH names another)", ff)
+	}
+	return ff
+}
+
+// Tune writes seconds of a stepped two-voice melody, a different one for
+// each voice, to path in the format its extension names: something
+// chromaprint can tell from another tune, which a steady tone is not.
+// silence goes before it.
+func Tune(t testing.TB, path string, voice int, seconds, silence float64) {
+	t.Helper()
+	f1, f2 := 220+37*voice, 330+53*voice
+	steps := 2 + voice
+	expr := fmt.Sprintf("0.4*sin(2*PI*%d*pow(2\\,floor(mod(t*%d\\,8))/4)*t)+0.2*sin(2*PI*%d*pow(2\\,floor(mod(t*3\\,5))/5)*t)",
+		f1, steps, f2)
+	args := []string{"-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", fmt.Sprintf("anullsrc=r=44100:cl=mono:d=%g", silence),
+		"-f", "lavfi", "-i", fmt.Sprintf("aevalsrc='%s':s=44100:d=%g", expr, seconds),
+		"-filter_complex", "concat=n=2:v=0:a=1", path}
+	if silence == 0 {
+		args = []string{"-hide_banner", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", fmt.Sprintf("aevalsrc='%s':s=44100:d=%g", expr, seconds), path}
+	}
+	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
 }

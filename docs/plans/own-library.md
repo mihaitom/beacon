@@ -479,9 +479,8 @@ or guessed from a path.
 
 - **Three kinds**: the same file (hash), the same recording (audio
   fingerprint), the same song by its tags (artist, title, length).
-  Fingerprints come from chromaprint: ffmpeg's `chromaprint` muxer, which
-  the bundled ffmpeg does not contain yet (`build/ffmpeg/README.md` first),
-  or `fpcalc` next to it. An AcoustID key is optional and only adds the
+  Fingerprints come from chromaprint: the bundled ffmpeg's `chromaprint`
+  muxer. An AcoustID key is optional and only adds the
   AcoustID ids.
 - **Find, then decide.** The search only groups; nothing moves until the
   admin resolves a group, on the library's suggestion or another copy.
@@ -1071,9 +1070,20 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   connect. connect's pass-through hands a call's query on without
   Subsonic's own parameters, so a query can neither replace the
   credential nor bring a password beside the token.
-- **Still to come:** fingerprints for lengths 2 to 15 s apart (chromaprint
-  in the bundled ffmpeg), the tools page, and "not duplicates" for a group
-  the admin wants kept apart.
+- **Fingerprints** (`duplicates/fingerprint.go`) decide lengths 2 to 15 s
+  apart, as in beacon-tools: chromaprint's raw fingerprint from the
+  bundled ffmpeg's `chromaprint` muxer, compared bit by bit at every
+  alignment the difference in length allows, a match under 15 % of bits
+  differing (one recording 5 s later and re-encoded: about 5 %, another
+  tune: about 46 %). A fingerprint has to cover 90 % of the song,
+  allowing for the first 2.6 s, which chromaprint spends as a run-up.
+  Kept per song for as long as the service runs. An ffmpeg without the
+  muxer is said once in the log, and such lengths stay apart. chromaprint
+  1.6.2 is built from source with its own KissFFT in all three ffmpeg
+  builds (`build/ffmpeg/`), statically; checked in a throwaway Alpine
+  container with the Dockerfile's steps, macOS and Windows not built yet.
+- **Still to come:** the tools page, and "not duplicates" for a group the
+  admin wants kept apart.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
