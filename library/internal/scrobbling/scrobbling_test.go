@@ -515,3 +515,42 @@ func TestPlayingNowSaysOneAtATimeAndTheLatestLast(t *testing.T) {
 		t.Errorf("said %v", titles)
 	}
 }
+
+func TestATokenIsCheckedBySubmittingWhereValidatingAnswersAPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet:
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, "<!DOCTYPE html><title>Verifying your browser</title>")
+		case r.Header.Get("Authorization") != "Token good":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			var sub submission
+			json.NewDecoder(r.Body).Decode(&sub)
+			if sub.ListenType != importMany || len(sub.Payload) != 0 {
+				t.Errorf("submitted %+v", sub)
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: NewHTTP()}
+	if user, err := c.Validate(context.Background(), srv.URL, "good"); err != nil || user != "" {
+		t.Errorf("good: %q %v", user, err)
+	}
+	if _, err := c.Validate(context.Background(), srv.URL, "bad"); !errors.Is(err, ErrToken) {
+		t.Errorf("bad: %v", err)
+	}
+	// A website: its page on GET, nothing to submit to.
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		io.WriteString(w, "<html>a website</html>")
+	}))
+	defer site.Close()
+	if _, err := c.Validate(context.Background(), site.URL, "good"); !errors.Is(err, ErrNotListenBrainz) {
+		t.Errorf("website: %v", err)
+	}
+}

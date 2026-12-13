@@ -132,12 +132,44 @@ func (c *Client) Validate(ctx context.Context, root, token string) (string, erro
 	case resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout:
 		// A proxy in front of a service that is down.
 		return "", ErrUnreachable
-	case resp.StatusCode != http.StatusOK || decodeErr != nil || answer.Valid == nil:
+	case resp.StatusCode == http.StatusOK && decodeErr != nil:
+		// Not JSON: ListenBrainz now answers anonymous GETs with a page
+		// that verifies a browser (seen 2026-12-14, even for this one).
+		// Its POSTs still answer, so the token is checked by submitting.
+		return "", c.validateBySubmitting(ctx, root, token)
+	case resp.StatusCode != http.StatusOK || answer.Valid == nil:
 		return "", ErrNotListenBrainz
 	case !*answer.Valid:
 		return "", ErrToken
 	}
 	return answer.UserName, nil
+}
+
+// validateBySubmitting submits nothing: the service checks the token
+// before it reads what came, so a refusal of the empty submission means
+// the token passed. Whose it is stays unknown.
+func (c *Client) validateBySubmitting(ctx context.Context, root, token string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, root+"/1/submit-listens",
+		strings.NewReader(`{"listen_type": "import", "payload": []}`))
+	if err != nil {
+		return ErrUnreachable
+	}
+	req.Header.Set("Authorization", "Token "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return ErrUnreachable
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusBadRequest:
+		return nil
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return ErrToken
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return ErrBusy
+	}
+	return ErrNotListenBrainz
 }
 
 type listenType string
