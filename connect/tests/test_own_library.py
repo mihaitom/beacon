@@ -10,6 +10,7 @@ import pytest
 from media import http_client
 from media.jellyfin import JellyfinClient
 from media.subsonic import SubsonicClient
+from routes import own_library as own_library_route
 from routes.own_library import LIBRARY_LOGIN, NOT_OWN_LIBRARY, UNREACHABLE
 
 
@@ -179,8 +180,9 @@ def sign_in_server(monkeypatch):
         body = {"subsonic-response": {"status": "failed", "type": state["type"]}}
         return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
-    def post(url, json=None, timeout=None):
+    def post(url, json=None, headers=None, timeout=None):
         seen.append((url, json))
+        state["headers"] = headers
         answer = state["answer"]
         if isinstance(answer, Exception):
             raise answer
@@ -189,6 +191,7 @@ def sign_in_server(monkeypatch):
     monkeypatch.setattr(http_client, "get", get)
     monkeypatch.setattr(http_client, "post", post)
     monkeypatch.delenv("SERVER_LOCK", raising=False)
+    own_library_route.limiter.clear()
     return seen, state
 
 
@@ -282,3 +285,46 @@ def test_a_server_that_does_not_answer_is_left_to_the_login(client, sign_in_serv
 
     assert (r.status_code, r.json()["detail"]) == (404, NOT_OWN_LIBRARY)
     assert len(seen) == 1
+
+
+def test_wrong_passwords_are_limited_per_address_and_per_account(client, sign_in_server):
+    seen, state = sign_in_server
+    state["answer"] = httpx.Response(401, json={"error": "login"})
+    for _ in range(10):
+        assert client.post("/own-library/sign-in", json=_SIGN_IN).json()["reason"] == "rejected"
+    asked = len(seen)
+
+    again = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "THOMAS"})
+
+    assert again.json()["reason"] == "rate_limited"
+    # Only the ping: the library is not asked for the password any more.
+    assert len(seen) == asked + 1
+    own_library_route.limiter.clear()
+    state["answer"] = httpx.Response(200, json={"password": "gen"})
+    assert client.post("/own-library/sign-in", json=_SIGN_IN).status_code == 200
+
+
+def test_a_right_password_counts_for_nothing(client, sign_in_server):
+    for _ in range(15):
+        assert client.post("/own-library/sign-in", json=_SIGN_IN).status_code == 200
+
+
+def test_the_library_hears_who_tried(client, sign_in_server):
+    _, state = sign_in_server
+    client.post("/own-library/sign-in", json=_SIGN_IN)
+    assert state["headers"]["X-Real-IP"] == "testclient"
+
+
+def test_the_account_limit_holds_whatever_the_address(client, sign_in_server, monkeypatch):
+    """A guesser that changes address still runs into the account's own."""
+    _, state = sign_in_server
+    monkeypatch.setattr(own_library_route, "_FAILURES_PER_ADDRESS", (1000, 300.0))
+    state["answer"] = httpx.Response(401, json={"error": "login"})
+    for _ in range(10):
+        client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    other_case = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "THOMAS"})
+    someone_else = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "anna"})
+
+    assert other_case.json()["reason"] == "rate_limited"
+    assert someone_else.json()["reason"] == "rejected"

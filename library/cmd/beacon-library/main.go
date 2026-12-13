@@ -141,6 +141,13 @@ func run() error {
 	if err := st.UseKey(key); err != nil {
 		return err
 	}
+	if n, err := st.SealedElsewhere(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Error("generated passwords sealed with another key: they no longer sign in; "+
+			"restore library-secret.key with library.db, or make new ones in Beacon's settings",
+			"passwords", n)
+	}
 
 	// Before the scan, so it reads the files as they are meant to be.
 	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {

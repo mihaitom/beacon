@@ -314,6 +314,9 @@ def _own_login_access(monkeypatch, tmp_path):
 
     monkeypatch.setattr(login_access, "_PATH", str(tmp_path / "login_access.json"))
     login_access._limiter.clear()
+    from routes import own_library
+
+    own_library.limiter.clear()
     media_gate._gates.clear()
     media_gate._by_secret.clear()
     media_gate._covers.clear()

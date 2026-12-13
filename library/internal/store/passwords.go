@@ -146,11 +146,56 @@ func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind Passw
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix()); err != nil {
 		return nil, "", err
 	}
+	if kind == KindSignIn {
+		// A browser whose storage was cleared, or a login that failed after
+		// the sign-in, never logs out: its password would stay for good.
+		// The sign-ins used longest ago make way.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_password WHERE id IN (
+			SELECT id FROM app_password WHERE user_id = ? AND kind = ?
+			ORDER BY max(last_used_at, created_at) DESC, id DESC LIMIT -1 OFFSET ?)`,
+			userID, KindSignIn, MaxSignIns); err != nil {
+			return nil, "", err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, "", err
+	}
 	return p, secret, nil
+}
+
+// MaxSignIns is how many sign-ins to Beacon an account keeps: one per
+// browser and device that is used, with plenty to spare.
+const MaxSignIns = 20
+
+// SealedElsewhere counts the generated passwords the key does not open:
+// library.db restored without its library-secret.key, or the key lost.
+// They sign in nowhere any more and have to be made anew.
+func (s *Store) SealedElsewhere(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, sealed FROM app_password`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var id, sealed string
+		if err := rows.Scan(&id, &sealed); err != nil {
+			return 0, err
+		}
+		if _, err := s.openSecret(sealed, id); err != nil {
+			n++
+		}
+	}
+	return n, rows.Err()
 }
 
 // AppPasswords lists the account's passwords, newest first.
@@ -209,8 +254,8 @@ func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches fun
 		}
 		secret, err := s.openSecret(sealed, p.ID)
 		if err != nil {
-			// Sealed with another key (a data folder put together from two
-			// backups): that one password does not work, the others do.
+			// Sealed with another key: that one password does not work, the
+			// others do. The start says so once (SealedElsewhere).
 			continue
 		}
 		if matches(secret) {
@@ -297,57 +342,68 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 	return u, err
 }
 
-// RenameUser changes an account's user name. Its marks, playlists and
-// passwords stay: they belong to the id.
-func (s *Store) RenameUser(ctx context.Context, id, username string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE user SET username = ?
-		WHERE id = ? AND NOT EXISTS (SELECT 1 FROM user WHERE username = ? AND id <> ?)`,
-		username, id, username, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.UserByID(ctx, id); err != nil {
-			return err
-		}
-		return ErrUserExists
-	}
-	return nil
+// UserChange is what ChangeUser changes; nil leaves a field as it is.
+type UserChange struct {
+	// The marks, playlists and passwords stay with a new name: they belong
+	// to the id.
+	Username *string
+	// The generated passwords stay with a new one: they never were the
+	// account password.
+	Password *string
+	// Never taken from the last administrator.
+	Admin *bool
 }
 
-// SetPassword changes an account password. The generated passwords stay:
-// they never were the account password.
-func (s *Store) SetPassword(ctx context.Context, id, password string) error {
-	hash, err := HashPassword(password)
+// ChangeUser changes an account all at once or not at all: a refused field
+// leaves the others as they were.
+func (s *Store) ChangeUser(ctx context.Context, id string, c UserChange) error {
+	var hash string
+	if c.Password != nil {
+		var err error
+		if hash, err = HashPassword(*c.Password); err != nil {
+			return err
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id)
-	if err != nil {
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user WHERE id = ?)`, id).Scan(&exists); err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if !exists {
 		return ErrNotFound
 	}
-	return nil
-}
-
-// SetAdmin makes an account an administrator or takes it back, never from
-// the last one.
-func (s *Store) SetAdmin(ctx context.Context, id string, admin bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE user SET is_admin = ?
-		WHERE id = ? AND (? OR NOT is_admin OR (SELECT count(*) FROM user WHERE is_admin) > 1)`,
-		admin, id, admin)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.UserByID(ctx, id); err != nil {
+	if c.Username != nil {
+		res, err := tx.ExecContext(ctx, `UPDATE user SET username = ?
+			WHERE id = ? AND NOT EXISTS (SELECT 1 FROM user WHERE username = ? AND id <> ?)`,
+			*c.Username, id, *c.Username, id)
+		if err != nil {
 			return err
 		}
-		return ErrLastAdmin
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrUserExists
+		}
 	}
-	return nil
+	if c.Admin != nil {
+		res, err := tx.ExecContext(ctx, `UPDATE user SET is_admin = ?
+			WHERE id = ? AND (? OR NOT is_admin OR (SELECT count(*) FROM user WHERE is_admin) > 1)`,
+			*c.Admin, id, *c.Admin)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrLastAdmin
+		}
+	}
+	if c.Password != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // DeleteUser deletes an account and all it keeps, never the last

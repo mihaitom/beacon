@@ -199,7 +199,8 @@ password itself, so a server that supports it cannot store only a hash.
 - Every other app gets its own generated password, shown once, listed and
   revocable in Beacon's settings. These are stored encrypted. A leaked one is
   not the account password and opens only the Subsonic API.
-- `apiKey` from OpenSubsonic works with the same entries.
+- `apiKey` from OpenSubsonic works with the same entries (phase 6; until
+  then it is refused as not supported).
 - **Beacon itself signs in the same way.** At login connect hands the account
   password once to the service's own API and gets a generated password for
   this sign-in back, listed as such and revoked at logout. With it connect
@@ -221,7 +222,8 @@ the service, past connect. The service answers:
 
 - every method with and without `.view`, by GET and by POST form;
 - XML and JSON;
-- `u` with `p` (plain or `enc:`), `u` with `t` and `s`, and `apiKey`;
+- `u` with `p` (plain or `enc:`), `u` with `t` and `s`, and `apiKey`
+  (from phase 6);
 - the OpenSubsonic extensions Navidrome announces, through
   `getOpenSubsonicExtensions`.
 
@@ -332,7 +334,8 @@ whoever is first takes the instance before its owner can change anything.
 SQLite in the data directory, as `library.db`, next to connect's
 `play-history.db`. It holds what cannot be recomputed (users, favourites,
 playlists, ids), so it gets migrations and backups from the first version
-on. FTS5 for search. A pure-Go driver (`modernc.org/sqlite`, FTS5 included)
+on. A backup takes `library-secret.key` along: without it every generated
+password in a restored `library.db` is dead (the start logs how many). FTS5 for search. A pure-Go driver (`modernc.org/sqlite`, FTS5 included)
 keeps the build free of cgo.
 
 `play-history.db` avoids WAL because data directories may be on a network
@@ -882,11 +885,18 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `api_test.go`, and connect leaves that decision to the library. In
   Settings: the password under General's account, "Sign-ins and app
   passwords" on Connections, "Accounts" on General for administrators.
-- **Not renamed from Beacon (decided 2026-12-13).** The library renames,
-  but connect and the renderer keep settings, play history, paired devices
-  and some forty local settings by user name, and would lose them. The
-  rename comes as a step of its own that moves all of that along; until
-  then the settings offer no field for it.
+- **Not renamed (decided 2026-12-13).** connect and the renderer keep
+  settings, play history, paired devices and some forty local settings by
+  user name, and would lose them. The rename comes as a step of its own
+  that moves all of that along; until then the API refuses a new name too
+  (the store's `ChangeUser` can already do it, in one transaction with the
+  other fields). The environment's account is only made at the first
+  start, so what the settings change about it survives a restart.
+- **Kept in check:** an account keeps its 20 most recently used sign-ins,
+  for browsers that never log out. connect stops asking the library after
+  10 wrong passwords in 5 minutes per address and per account, and passes
+  the client's address on, so the library's log line works for CrowdSec or
+  fail2ban. `/rest/`'s refusal tells another app to use an app password.
 - **Paired devices.** A device key seals the login of the session that
   made it (`core/media_login.py`), which on the own library would be a
   sign-in password, revoked when that browser logs out. A key with the

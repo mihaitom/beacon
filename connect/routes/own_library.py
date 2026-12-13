@@ -22,9 +22,12 @@ from pydantic import BaseModel
 
 from core import media_login
 from core.auth import require_token
+from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
+from core.trusted_proxies import client_ip
 from media import http_client
 from media.login_errors import (
+    REASON_RATE_LIMITED,
     REASON_REJECTED,
     REASON_UNEXPECTED_RESPONSE,
     LoginFailed,
@@ -98,18 +101,41 @@ def _is_own_library(address: str) -> bool:
     return isinstance(answer, dict) and answer.get("type") == "beacon"
 
 
-def _sign_in(address: str, req: SignInRequest) -> dict:
+# Wrong passwords, per address and per account, before connect stops asking
+# the library: a browser gets past CONNECT_TOKEN through nginx, so nothing
+# else stands between it and guessing. The account's own limit is what
+# stops a guesser that changes address.
+_FAILURES_PER_ADDRESS = (10, 300.0)
+_FAILURES_PER_ACCOUNT = (10, 300.0)
+limiter = RateLimiter()
+
+
+def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
     if not _is_own_library(address):
         raise HTTPException(status_code=404, detail=NOT_OWN_LIBRARY)
+    buckets = (
+        (f"sign-in:{client}", _FAILURES_PER_ADDRESS),
+        (f"sign-in-user:{req.username.casefold()}", _FAILURES_PER_ACCOUNT),
+    )
+    if any(limiter.exceeded(key, *budget) for key, budget in buckets):
+        logger.warning(
+            f"[own-library] sign-in refused, too many tries: {req.username} from {client}"
+        )
+        raise LoginFailed(REASON_RATE_LIMITED, "Beacon")
     try:
         response = http_client.post(
             f"{address}/library/v1/sign-in",
             json={"username": req.username, "password": req.password, "name": req.name},
+            # The library logs a refusal with it, for CrowdSec or fail2ban.
+            headers={"X-Real-IP": client},
             timeout=15,
         )
     except Exception as e:
         raise login_failed(e) from e
     if response.status_code == 401:
+        for key, budget in buckets:
+            limiter.hit(key, *budget)
+            limiter.prune(budget[1])
         raise LoginFailed(REASON_REJECTED, "Beacon's library")
     if response.status_code != 200:
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, f"HTTP {response.status_code}")
@@ -117,12 +143,14 @@ def _sign_in(address: str, req: SignInRequest) -> dict:
 
 
 @router.post("/sign-in")
-async def sign_in(req: SignInRequest):
+async def sign_in(req: SignInRequest, request: Request):
     """404 not_own_library for any other server: the login then goes on as
     it always has. Otherwise the library's answer, the generated password
     in it."""
     address = _sign_in_address(req)
-    answer = await asyncio.to_thread(_sign_in, address, req)
+    peer = request.client.host if request.client else ""
+    client = client_ip(peer, request.headers.get("x-forwarded-for"))
+    answer = await asyncio.to_thread(_sign_in, address, req, client)
     logger.info(f"[own-library] {answer.get('username')} signed in")
     return answer
 

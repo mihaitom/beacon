@@ -74,35 +74,28 @@ func TestTheAccountIsChangedWithItsCurrentPasswordOnly(t *testing.T) {
 	if code, out := e.do("PATCH", "/account", creds, `{"currentPassword": "wrong", "password": "new"}`); code != http.StatusForbidden || out["error"] != KeyWrongPassword {
 		t.Fatalf("wrong current password: %d %v", code, out)
 	}
-	if code, _ := e.signIn(member, memberAccountPw); code != http.StatusOK {
-		t.Fatal("the password changed anyway")
-	}
-	// A refused name leaves the password as it was too.
-	if code, _ := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "username": " ", "password": "new"}`); code != http.StatusBadRequest {
-		t.Fatalf("empty name: %d", code)
-	}
 	if code, _ := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "password": ""}`); code != http.StatusBadRequest {
 		t.Fatalf("empty password: %d", code)
 	}
-	if code, out := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "username": "Admin"}`); code != http.StatusConflict || out["error"] != KeyUserExists {
-		t.Fatalf("taken name: %d %v", code, out)
+	// Renaming waits until Beacon can move what it keeps by the name.
+	if code, _ := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "password": "new", "username": "x"}`); code != http.StatusBadRequest {
+		t.Fatalf("a new name: %d", code)
 	}
 	if code, _ := e.signIn(member, memberAccountPw); code != http.StatusOK {
 		t.Fatal("a refused change changed the password")
 	}
 
-	code, out := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "username": " Renamed ", "password": "new"}`)
-	if code != http.StatusOK || out["username"] != "Renamed" {
+	if code, out := e.do("PATCH", "/account", creds, `{"currentPassword": "other", "password": "new"}`); code != http.StatusOK || out["username"] != member {
 		t.Fatalf("%d %v", code, out)
 	}
-	if code, _ := e.signIn("renamed", memberAccountPw); code != http.StatusUnauthorized {
+	if code, _ := e.signIn(member, memberAccountPw); code != http.StatusUnauthorized {
 		t.Error("the old password still signs in")
 	}
-	if code, _ := e.signIn("renamed", "new"); code != http.StatusOK {
+	if code, _ := e.signIn(member, "new"); code != http.StatusOK {
 		t.Error("the new password does not sign in")
 	}
 	// The generated passwords were never the account password and stay.
-	if code, _ := e.do("GET", "/account", credentials("Renamed", memberPw), ""); code != http.StatusOK {
+	if code, _ := e.do("GET", "/account", creds, ""); code != http.StatusOK {
 		t.Errorf("an app password stopped working: %d", code)
 	}
 }
@@ -177,6 +170,9 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 	}
 	if code, _ := e.do("PATCH", "/users/nobody", creds, `{"admin": true}`); code != http.StatusNotFound {
 		t.Errorf("no such account: %d", code)
+	}
+	if code, _ := e.do("PATCH", "/users/"+guest, creds, `{"username": "x"}`); code != http.StatusBadRequest {
+		t.Errorf("renamed: %d", code)
 	}
 
 	if code, _ := e.do("DELETE", "/users/"+guest, creds, ""); code != http.StatusOK {

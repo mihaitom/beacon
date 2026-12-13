@@ -205,7 +205,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 				switch route {
 				case "PATCH /account":
 					current := map[string]string{admin: adminAccountPw, member: memberAccountPw}[user]
-					return fixed("/account", `{"currentPassword": "`+current+`"}`)
+					return fixed("/account", `{"currentPassword": "`+current+`", "password": "`+current+`"}`)
 				case "DELETE /account/passwords/{id}":
 					return func(e *env) (string, string) {
 						u, _ := e.store.UserByName(ctx, user)

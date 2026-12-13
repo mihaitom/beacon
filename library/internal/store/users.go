@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"golang.org/x/crypto/scrypt"
 )
@@ -67,34 +66,17 @@ func (u *User) CheckPassword(password string) bool {
 	return err == nil && subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// EnsureUser creates an account, or updates its password and role, and
-// gives it every library. The account from the environment is kept in step
-// with it this way on each start.
+// EnsureUser creates the account from the environment if it is not there
+// yet, and gives it every library. One that is there is left as it is:
+// its password and role are changed in Beacon's settings and have to
+// survive a restart.
 func (s *Store) EnsureUser(ctx context.Context, username, password string, admin bool) (*User, error) {
-	u, err := s.UserByName(ctx, username)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		hash, err := HashPassword(password)
-		if err != nil {
+	if _, err := s.UserByName(ctx, username); errors.Is(err, ErrNotFound) {
+		if _, err := s.CreateUser(ctx, username, password, admin); err != nil && !errors.Is(err, ErrUserExists) {
 			return nil, err
 		}
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, created_at)
-			VALUES (?, ?, ?, ?, ?)`, NewID(), username, hash, admin, time.Now().Unix()); err != nil {
-			return nil, err
-		}
-	case err != nil:
+	} else if err != nil {
 		return nil, err
-	default:
-		if !u.CheckPassword(password) || u.IsAdmin != admin {
-			hash, err := HashPassword(password)
-			if err != nil {
-				return nil, err
-			}
-			if _, err := s.db.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_admin = ? WHERE id = ?`,
-				hash, admin, u.ID); err != nil {
-				return nil, err
-			}
-		}
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO user_library (user_id, library_id)
 		SELECT u.id, l.id FROM user u, library l WHERE u.username = ?`, username); err != nil {

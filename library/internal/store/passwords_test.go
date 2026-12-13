@@ -91,10 +91,11 @@ func TestTheLastAdministratorStays(t *testing.T) {
 	st := openTestStore(t, nil)
 	a, _ := st.CreateUser(ctx, "a", "pw", true)
 	b, _ := st.CreateUser(ctx, "b", "pw", true)
-	if err := st.SetAdmin(ctx, a.ID, false); err != nil {
+	no, yes := false, true
+	if err := st.ChangeUser(ctx, a.ID, UserChange{Admin: &no}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetAdmin(ctx, b.ID, false); !errors.Is(err, ErrLastAdmin) {
+	if err := st.ChangeUser(ctx, b.ID, UserChange{Admin: &no}); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("stepped down: %v", err)
 	}
 	if err := st.DeleteUser(ctx, b.ID); !errors.Is(err, ErrLastAdmin) {
@@ -103,13 +104,103 @@ func TestTheLastAdministratorStays(t *testing.T) {
 	if err := st.DeleteUser(ctx, a.ID); err != nil {
 		t.Errorf("a member: %v", err)
 	}
-	if err := st.SetAdmin(ctx, b.ID, true); err != nil {
+	if err := st.ChangeUser(ctx, b.ID, UserChange{Admin: &yes}); err != nil {
 		t.Errorf("an administrator made one again: %v", err)
 	}
-	if err := st.RenameUser(ctx, "nobody", "x"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("renamed nobody: %v", err)
+	if err := st.ChangeUser(ctx, "nobody", UserChange{Admin: &yes}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("changed nobody: %v", err)
 	}
-	if err := st.RenameUser(ctx, b.ID, "B"); err != nil {
-		t.Errorf("a different case of its own name: %v", err)
+}
+
+// A refused field leaves the others as they were.
+func TestAnAccountChangesAllAtOnceOrNotAtAll(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	a, _ := st.CreateUser(ctx, "a", "old", true)
+	st.CreateUser(ctx, "b", "pw", false)
+	name, taken, password, no := "renamed", "B", "new", false
+
+	if err := st.ChangeUser(ctx, a.ID, UserChange{Username: &name, Password: &password, Admin: &no}); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("%v", err)
+	}
+	if err := st.ChangeUser(ctx, a.ID, UserChange{Password: &password, Username: &taken}); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("%v", err)
+	}
+	u, _ := st.UserByID(ctx, a.ID)
+	if u.Username != "a" || !u.IsAdmin || !u.CheckPassword("old") {
+		t.Errorf("changed halfway: %+v, old password %v", u, u.CheckPassword("old"))
+	}
+	if err := st.ChangeUser(ctx, a.ID, UserChange{Username: &name, Password: &password}); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := st.UserByID(ctx, a.ID); u.Username != "renamed" || !u.CheckPassword("new") {
+		t.Errorf("%+v", u)
+	}
+}
+
+// The environment's account is made once; what Beacon's settings change
+// about it stays over a restart.
+func TestARestartLeavesTheAccountAsItWasChanged(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	u, err := st.EnsureUser(ctx, "owner", "from-env", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.CreateUser(ctx, "other", "pw", true)
+	changed, no := "changed", false
+	if err := st.ChangeUser(ctx, u.ID, UserChange{Password: &changed, Admin: &no}); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := st.EnsureUser(ctx, "owner", "from-env", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != u.ID || again.IsAdmin || !again.CheckPassword("changed") {
+		t.Errorf("the restart reset it: %+v, changed password %v", again, again.CheckPassword("changed"))
+	}
+}
+
+func TestAnAccountKeepsItsLatestSignInsOnly(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, bytes.Repeat([]byte{1}, 32))
+	u, _ := st.CreateUser(ctx, "someone", "pw", false)
+	app, _, _ := st.CreateAppPassword(ctx, u.ID, KindApp, "phone")
+	first, _, _ := st.CreateAppPassword(ctx, u.ID, KindSignIn, "first")
+	// The first one is still used; the second never was after its sign-in.
+	st.DB().Exec(`UPDATE app_password SET created_at = 1, last_used_at = 9999999999 WHERE id = ?`, first.ID)
+	second, _, _ := st.CreateAppPassword(ctx, u.ID, KindSignIn, "second")
+	st.DB().Exec(`UPDATE app_password SET created_at = 2 WHERE id = ?`, second.ID)
+	for range MaxSignIns - 1 {
+		st.CreateAppPassword(ctx, u.ID, KindSignIn, "more")
+	}
+
+	list, _ := st.AppPasswords(ctx, u.ID)
+	ids := map[string]bool{}
+	signIns := 0
+	for _, p := range list {
+		ids[p.ID] = true
+		if p.Kind == KindSignIn {
+			signIns++
+		}
+	}
+	if signIns != MaxSignIns || !ids[first.ID] || ids[second.ID] || !ids[app.ID] {
+		t.Errorf("%d sign-ins; still used %v, unused %v, app %v", signIns, ids[first.ID], ids[second.ID], ids[app.ID])
+	}
+}
+
+func TestPasswordsSealedWithAnotherKeyAreCounted(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, bytes.Repeat([]byte{1}, 32))
+	u, _ := st.CreateUser(ctx, "someone", "pw", false)
+	st.CreateAppPassword(ctx, u.ID, KindApp, "a")
+	st.CreateAppPassword(ctx, u.ID, KindApp, "b")
+	if n, err := st.SealedElsewhere(ctx); n != 0 || err != nil {
+		t.Fatalf("%d %v", n, err)
+	}
+	st.UseKey(bytes.Repeat([]byte{2}, 32))
+	if n, _ := st.SealedElsewhere(ctx); n != 2 {
+		t.Errorf("%d", n)
 	}
 }

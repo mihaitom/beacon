@@ -179,6 +179,12 @@ func (e *env) ok(method string, extra ...string) map[string]any {
 	return r
 }
 
+// refusalMessage is what a refusal says.
+func refusalMessage(resp map[string]any) string {
+	msg, _ := resp["error"].(map[string]any)["message"].(string)
+	return msg
+}
+
 func errorCode(r map[string]any) int {
 	if errObj, ok := r["error"].(map[string]any); ok {
 		return int(errObj["code"].(float64))
@@ -234,6 +240,10 @@ func TestOnlyGeneratedPasswordsSignIn(t *testing.T) {
 	e := newEnv(t)
 	if r := e.call("ping", auth(owner, ownerAccountPw)); errorCode(r) != ErrWrongLogin {
 		t.Fatalf("the account password got in: %v", r)
+	}
+	// Another app's user is told what to use instead.
+	if msg := refusalMessage(e.call("ping", auth(owner, ownerAccountPw))); !strings.Contains(msg, "app password") {
+		t.Errorf("the refusal says %q", msg)
 	}
 	sum := md5.Sum([]byte(ownerAccountPw + "salty"))
 	v := url.Values{"u": {owner}, "t": {hex.EncodeToString(sum[:])}, "s": {"salty"}, "f": {"json"}}

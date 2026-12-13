@@ -168,6 +168,12 @@ func (s *Server) Authenticate(hr *http.Request) (*store.User, *store.AppPassword
 	return r.user, r.login, nil
 }
 
+// wrongLogin says what another app needs, since the account password that
+// works in Beacon is refused here. The same words for every refusal, so they
+// tell nothing about which names exist.
+const wrongLogin = "wrong username or password - Beacon's library takes an app password " +
+	"made in Beacon's settings (Connections), not the account password"
+
 // authenticate takes generated passwords only, never the account password
 // (docs/plans/own-library.md, "Accounts and passwords"): a token login
 // needs the password itself, and the account password is kept only as a
@@ -191,14 +197,14 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 		b, err := hex.DecodeString(hexed)
 		if err != nil {
 			s.loginFailed(r, username)
-			return fail(ErrWrongLogin, "wrong username or password")
+			return fail(ErrWrongLogin, wrongLogin)
 		}
 		password = string(b)
 	}
 	user, err := s.store.UserByName(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
 		s.loginFailed(r, username)
-		return fail(ErrWrongLogin, "wrong username or password")
+		return fail(ErrWrongLogin, wrongLogin)
 	}
 	if err != nil {
 		return err
@@ -216,7 +222,7 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 	login, err := s.store.MatchAppPassword(ctx, user.ID, matches)
 	if errors.Is(err, store.ErrNotFound) {
 		s.loginFailed(r, username)
-		return fail(ErrWrongLogin, "wrong username or password")
+		return fail(ErrWrongLogin, wrongLogin)
 	}
 	if err != nil {
 		return err

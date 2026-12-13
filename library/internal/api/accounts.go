@@ -86,13 +86,13 @@ func (s *Server) account(_ *http.Request, c *caller) (any, error) {
 	return Account{ID: c.user.ID, Username: c.user.Username, Admin: c.user.IsAdmin}, nil
 }
 
-// AccountChange is PATCH /library/v1/account: either or both, with the
-// current password, since a sign-in left open must not be enough to take
-// the account over.
+// AccountChange is PATCH /library/v1/account: a new password, with the
+// current one, since a sign-in left open must not be enough to take the
+// account over. No new user name: Beacon keeps settings, play history and
+// paired devices by it, and would lose them (docs/plans/own-library.md).
 type AccountChange struct {
-	CurrentPassword string  `json:"currentPassword"`
-	Username        *string `json:"username"`
-	Password        *string `json:"password"`
+	CurrentPassword string `json:"currentPassword"`
+	Password        string `json:"password"`
 }
 
 func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
@@ -104,46 +104,17 @@ func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
 		s.auth.LoginFailed(r, c.user.Username)
 		return nil, &Error{Status: http.StatusForbidden, Key: KeyWrongPassword}
 	}
-	if err := s.applyChange(r, c.user.ID, req.Username, req.Password, nil); err != nil {
+	if err := s.applyChange(r, c.user.ID, &req.Password, nil); err != nil {
 		return nil, err
 	}
-	u, err := s.store.UserByID(r.Context(), c.user.ID)
-	if err != nil {
-		return nil, err
-	}
-	return Account{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+	return Account{ID: c.user.ID, Username: c.user.Username, Admin: c.user.IsAdmin}, nil
 }
 
-// applyChange checks everything before it changes anything, so a refused
-// field leaves the others as they were too.
-func (s *Server) applyChange(r *http.Request, id string, username, password *string, admin *bool) error {
-	ctx := r.Context()
-	if username != nil {
-		name, err := validUsername(*username)
-		if err != nil {
-			return err
-		}
-		username = &name
-	}
+func (s *Server) applyChange(r *http.Request, id string, password *string, admin *bool) error {
 	if password != nil && *password == "" {
 		return badBody("the password is empty")
 	}
-	if username != nil {
-		if err := s.store.RenameUser(ctx, id, *username); err != nil {
-			return storeError(err)
-		}
-	}
-	if admin != nil {
-		if err := s.store.SetAdmin(ctx, id, *admin); err != nil {
-			return storeError(err)
-		}
-	}
-	if password != nil {
-		if err := s.store.SetPassword(ctx, id, *password); err != nil {
-			return storeError(err)
-		}
-	}
-	return nil
+	return storeError(s.store.ChangeUser(r.Context(), id, store.UserChange{Password: password, Admin: admin}))
 }
 
 // Password is one generated password, without the password.
@@ -256,11 +227,10 @@ func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
 	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
 }
 
-// UserChange is PATCH /library/v1/users/{id}: any of the three. An
+// UserChange is PATCH /library/v1/users/{id}: either or both. An
 // administrator sets a password without knowing the old one, for whoever
-// forgot theirs.
+// forgot theirs. No new user name, as for AccountChange.
 type UserChange struct {
-	Username *string `json:"username"`
 	Password *string `json:"password"`
 	Admin    *bool   `json:"admin"`
 }
@@ -271,7 +241,7 @@ func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	id := r.PathValue("id")
-	if err := s.applyChange(r, id, req.Username, req.Password, req.Admin); err != nil {
+	if err := s.applyChange(r, id, req.Password, req.Admin); err != nil {
 		return nil, err
 	}
 	u, err := s.store.UserByID(r.Context(), id)
@@ -296,6 +266,8 @@ func (s *Server) deleteUser(r *http.Request, c *caller) (any, error) {
 
 func storeError(err error) error {
 	switch {
+	case err == nil:
+		return nil
 	case errors.Is(err, store.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	case errors.Is(err, store.ErrUserExists):
