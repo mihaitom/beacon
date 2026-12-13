@@ -36,20 +36,21 @@ it reports `type: "beacon"`. It writes into the music only when an
 administrator measures it (ReplayGain and BPM into the tags), never on a
 scan.
 
-| Path                         | What it is                                                                                   |
-| ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server    |
-| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                    |
-| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                    |
-| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids     |
-| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                         |
-| `library/internal/artwork`   | Covers, scaled and cached on disk                                                            |
-| `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                          |
-| `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy |
-| `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back         |
-| `library/internal/api`       | The service's own API (`/library/v1/`), admins only; connect forwards it as `/own-library/*` |
-| `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                   |
-| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed    |
+| Path                         | What it is                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server      |
+| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                      |
+| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                      |
+| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids       |
+| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                           |
+| `library/internal/artwork`   | Covers, scaled and cached on disk                                                              |
+| `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                            |
+| `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
+| `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
+| `library/internal/api`       | The service's own API (`/library/v1/`), admins only; connect forwards it as `/own-library/*`   |
+| `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
+| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
+| `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`scanner`, `watch`, `backup`, ...) |
 
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like
