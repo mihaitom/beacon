@@ -73,6 +73,12 @@
         />
       </label>
     </div>
+    <!-- Libraries are how songs are given to some accounts and not
+       - others: what they had on a copy kept where they cannot see it is
+       - gone for them. -->
+    <p v-if="losing.length" class="text-body-small text-warning dupes__losing">
+      {{ $t('tools.duplicates.losingReach', { names: losing.join(', ') }) }}
+    </p>
     <div class="dupes__actions">
       <v-btn
         variant="tonal"
@@ -169,6 +175,12 @@ export default {
     acting: { type: Boolean, default: false },
   },
   emits: ['update:kept', 'resolve', 'apart', 'listen', 'menu'],
+  computed: {
+    /** The accounts the copy chosen is out of reach of. */
+    losing(): string[] {
+      return this.group.songs.find((copy) => copy.id === this.kept)?.losingIfKept ?? []
+    },
+  },
 
   methods: {
     titleOf(group: DuplicateGroup): string {
@@ -314,6 +326,10 @@ export default {
   font-size: 0.75rem;
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
+}
+
+.dupes__losing {
+  margin-top: 8px;
 }
 
 .dupes__actions {

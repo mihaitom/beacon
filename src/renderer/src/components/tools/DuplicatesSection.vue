@@ -30,17 +30,42 @@
 
     <div v-else class="beacon-panel dupes__search">
       <p class="text-body-small text-medium-emphasis">{{ lastSearch }}</p>
+      <p v-if="scopeText" class="text-body-small text-medium-emphasis">{{ scopeText }}</p>
       <p v-if="waiting" class="text-body-small text-medium-emphasis">{{ waiting }}</p>
       <p v-if="search?.error" class="text-body-small text-error">
         {{ $t('tools.duplicates.searchError', { error: search.error }) }}
       </p>
+      <!-- A copy in a second library is often there on purpose: libraries
+         - are how songs are given to some accounts and not others. -->
+      <div v-if="libraries.length > 1" class="dupes__scope">
+        <v-select
+          v-model="picked"
+          :items="libraryChoices"
+          :label="$t('tools.duplicates.libraries')"
+          multiple
+          chips
+          closable-chips
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="dupes__libraries"
+        />
+        <v-switch
+          v-if="picked.length > 1"
+          v-model="within"
+          :label="$t('tools.duplicates.within')"
+          color="primary"
+          density="compact"
+          hide-details
+        />
+      </div>
       <div class="dupes__actions">
         <v-btn
           color="primary"
           variant="flat"
           rounded="pill"
           prepend-icon="mdi-content-duplicate"
-          :disabled="!search"
+          :disabled="!search || (libraries.length > 1 && !picked.length)"
           :loading="busy"
           @click="startSearch"
         >
@@ -55,6 +80,16 @@
         :options="kinds"
         :label="$t('tools.duplicates.kind')"
         dense
+      />
+      <v-select
+        v-if="libraries.length > 1"
+        v-model="library"
+        :items="libraryFilter"
+        :label="$t('tools.missing.library')"
+        density="compact"
+        variant="outlined"
+        hide-details
+        class="dupes__words"
       />
       <v-text-field
         v-model="words"
@@ -134,7 +169,12 @@
           <v-card class="beacon-dialog">
             <v-card-title>{{ $t('tools.duplicates.acceptAllTitle') }}</v-card-title>
             <v-card-text>
-              {{ $t('tools.duplicates.acceptAllText', { n: number(list.total) }, list.total) }}
+              <p>
+                {{ $t('tools.duplicates.acceptAllText', { n: number(list.total) }, list.total) }}
+              </p>
+              <p v-if="libraries.length > 1" class="dupes__accept-reach">
+                {{ $t('tools.duplicates.acceptAllReach') }}
+              </p>
             </v-card-text>
             <v-card-actions>
               <v-spacer />
@@ -204,6 +244,7 @@ import {
   getDuplicateSearch,
   keepDuplicatesApart,
   listDuplicates,
+  listLibraries,
   ownLibraryErrorKey,
   resolveDuplicates,
   startDuplicateSearch,
@@ -213,6 +254,7 @@ import {
   type DuplicateKind,
   type DuplicateList,
   type DuplicateSearch,
+  type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { formatTimestamp } from '@/services/library/songFormat'
 import { formatNumber } from '@/services/library/statsFormat'
@@ -237,7 +279,7 @@ interface GroupRow {
  * Finding duplicates in Beacon's own library and keeping one copy of each
  * (library/internal/duplicates): a search started by hand, then its groups
  * a page at a time. Keeping a copy moves the others into their library's
- * duplicates folder, never deletes them, and every account's history goes
+ * duplicates folder, deleted 30 days later, and every account's history goes
  * to the one kept.
  */
 export default {
@@ -253,7 +295,15 @@ export default {
       search: null as DuplicateSearch | null,
       list: null as DuplicateList | null,
       kind: '' as DuplicateKind | '',
+      /** The library the groups are filtered by; 0 for all. */
+      library: 0,
       words: '' as string | null,
+      libraries: [] as OwnLibrary[],
+      /** What the next search takes in: the last one's until changed. */
+      picked: [] as number[],
+      within: false,
+      /** Whether picked was set from the last search yet. */
+      scopeSet: false,
       /** The groups loaded so far, a page at a time as the list scrolls. */
       groups: [] as DuplicateGroup[],
       loadingMore: false,
@@ -324,12 +374,38 @@ export default {
     },
     phaseText(): string {
       const s = this.search
-      if (!s || !s.total) return this.$t('tools.duplicates.listing')
+      const part =
+        s && s.parts > 1
+          ? `${this.$t('tools.duplicates.part', { part: s.part, parts: s.parts })} · `
+          : ''
+      if (!s || !s.total) return part + this.$t('tools.duplicates.listing')
       const counts = { done: this.number(s.done), total: this.number(s.total) }
-      return this.$t(
-        s.phase === 'read' ? 'tools.duplicates.phaseRead' : 'tools.duplicates.phaseCompare',
-        counts,
+      return (
+        part +
+        this.$t(
+          s.phase === 'read' ? 'tools.duplicates.phaseRead' : 'tools.duplicates.phaseCompare',
+          counts,
+        )
       )
+    },
+    libraryChoices(): { title: string; value: number }[] {
+      return this.libraries.map((l) => ({ title: l.name, value: l.id }))
+    },
+    libraryFilter(): { title: string; value: number }[] {
+      return [{ title: this.$t('tools.missing.allLibraries'), value: 0 }, ...this.libraryChoices]
+    },
+    /** What the last search took in, when not every library together. */
+    scopeText(): string {
+      const scope = this.list?.searchedAt ? this.list.scope : null
+      if (!scope || this.libraries.length < 2) return ''
+      const names = scope.libraries
+        .map((id) => this.libraries.find((l) => l.id === id)?.name)
+        .filter(Boolean)
+      const which = names.length
+        ? this.$t('tools.duplicates.searchedIn', { names: names.join(', ') })
+        : ''
+      const how = scope.within ? this.$t('tools.duplicates.searchedWithin') : ''
+      return [which, how].filter(Boolean).join(' · ')
     },
     /** The copies moved aside and still in the duplicates folders. */
     waiting(): string {
@@ -349,9 +425,12 @@ export default {
     // The groups waiting, for the tool's tab: unfiltered only, a filtered
     // count says nothing about what waits.
     'list.total'(total: number | undefined) {
-      if (!this.kind && !this.words) this.$emit('count', total ?? 0)
+      if (!this.kind && !this.words && !this.library) this.$emit('count', total ?? 0)
     },
     kind() {
+      this.firstPage()
+    },
+    library() {
       this.firstPage()
     },
     words() {
@@ -364,6 +443,7 @@ export default {
   },
   created() {
     void this.load()
+    void this.loadLibraries()
   },
   mounted() {
     this.observeWidth()
@@ -403,6 +483,25 @@ export default {
     number(value: number): string {
       return formatNumber(value, this.$i18n.locale)
     },
+    /** Only for choosing what to search and filtering: without it the
+     * search still runs over every library. */
+    async loadLibraries() {
+      try {
+        this.libraries = await listLibraries()
+      } catch {
+        this.libraries = []
+      }
+      this.takeScope()
+    },
+    /** The last search's choice, once both it and the libraries are in. */
+    takeScope() {
+      if (this.scopeSet || !this.list || !this.libraries.length) return
+      const known = this.libraries.map((l) => l.id)
+      const last = this.list.scope.libraries.filter((id) => known.includes(id))
+      this.picked = last.length ? last : known
+      this.within = this.list.scope.within
+      this.scopeSet = true
+    },
     async load() {
       try {
         this.search = await getDuplicateSearch()
@@ -421,10 +520,16 @@ export default {
       const seq = ++this.listSeq
       this.loadingMore = false
       try {
-        const list = await listDuplicates({ kind: this.kind, words: this.words ?? '', offset: 0 })
+        const list = await listDuplicates({
+          kind: this.kind,
+          library: this.library,
+          words: this.words ?? '',
+          offset: 0,
+        })
         // An older answer, overtaken by a newer filter.
         if (seq !== this.listSeq || this.closed) return
         this.list = list
+        this.takeScope()
         this.groups = []
         this.add(list.groups)
       } catch (error) {
@@ -438,6 +543,7 @@ export default {
       try {
         const list = await listDuplicates({
           kind: this.kind,
+          library: this.library,
           words: this.words ?? '',
           offset: this.groups.length,
         })
@@ -528,7 +634,13 @@ export default {
     async startSearch() {
       this.busy = true
       try {
-        this.search = await startDuplicateSearch()
+        // Every library picked is all of them, those added later too.
+        const all = this.libraries.length < 2 || this.picked.length === this.libraries.length
+        const libraries = all ? [] : this.picked
+        this.search = await startDuplicateSearch({
+          libraries,
+          within: this.within && this.picked.length > 1,
+        })
       } catch (error) {
         if (ownLibraryErrorKey(error) === 'running') {
           this.search = await getDuplicateSearch().catch(() => this.search)
@@ -597,23 +709,30 @@ export default {
     /** Every group the filter shows, each with its suggested copy or
      * the one picked instead: first the whole list, so the pages do not
      * shift under the decisions; then one decision after another. A group
-     * changed since the scan, or whose copies cannot be moved, is skipped;
-     * a scan or measuring starting stops it all. */
+     * changed since the scan, or whose copies cannot be moved, is skipped,
+     * and so is one whose kept copy some account cannot see: that one is
+     * the admin's to decide. A scan or measuring starting stops it all. */
     async acceptAll() {
       this.confirmingAll = false
       // Through the component, so the progress shows as it moves.
       this.accepting = { done: 0, total: 0, stopping: false }
       const run = this.accepting
       let skipped = 0
+      let outOfReach = 0
       try {
         const picks: [string, string][] = []
-        const filter = { kind: this.kind, words: this.words ?? '' }
+        const filter = { kind: this.kind, library: this.library, words: this.words ?? '' }
+        let seen = 0
         for (;;) {
-          const page = await listDuplicates({ ...filter, offset: picks.length })
+          const page = await listDuplicates({ ...filter, offset: seen })
+          seen += page.groups.length
           for (const group of page.groups) {
-            picks.push([group.id, this.keep[group.id] ?? group.suggested])
+            const keep = this.keep[group.id] ?? group.suggested
+            const kept = group.songs.find((copy) => copy.id === keep)
+            if (kept?.losingIfKept?.length) outOfReach++
+            else picks.push([group.id, keep])
           }
-          if (!page.groups.length || picks.length >= page.total || this.closed) break
+          if (!page.groups.length || seen >= page.total || this.closed) break
         }
         run.total = picks.length
         for (const [id, keep] of picks) {
@@ -646,6 +765,17 @@ export default {
           skipped ? 2 : 1,
         ),
       })
+      if (outOfReach) {
+        this.$emitter.emit('toast', {
+          level: 'information',
+          title: this.$t('tools.duplicates.title'),
+          message: this.$t(
+            'tools.duplicates.acceptAllLeft',
+            { n: this.number(outOfReach) },
+            outOfReach,
+          ),
+        })
+      }
       await this.loadList()
     },
     refused(key: string | null, error: unknown) {
@@ -707,6 +837,21 @@ export default {
 .dupes__words {
   width: 100%;
   max-width: 420px;
+}
+
+.dupes__scope {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.dupes__libraries {
+  max-width: 420px;
+}
+
+.dupes__accept-reach {
+  margin-top: 8px;
 }
 
 .dupes__total {

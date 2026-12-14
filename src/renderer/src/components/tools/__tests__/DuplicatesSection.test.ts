@@ -13,6 +13,7 @@ import {
   getDuplicateSearch,
   keepDuplicatesApart,
   listDuplicates,
+  listLibraries,
   resolveDuplicates,
   startDuplicateSearch,
   stopDuplicateSearch,
@@ -20,6 +21,7 @@ import {
   type DuplicateGroup,
   type DuplicateList,
   type DuplicateSearch,
+  type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 
 const getSong = vi.fn()
@@ -39,6 +41,7 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   resolveDuplicates: vi.fn(),
   keepDuplicatesApart: vi.fn(),
   forgetDuplicatesApart: vi.fn(),
+  listLibraries: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -50,10 +53,13 @@ const IDLE: DuplicateSearch = {
   total: 0,
   started: null,
   finished: null,
+  part: 0,
+  parts: 0,
 }
 const RUNNING: DuplicateSearch = { ...IDLE, running: true, phase: 'compare', done: 3, total: 10 }
 const NEVER: DuplicateList = {
   searchedAt: null,
+  scope: { libraries: [], within: false },
   total: 0,
   apart: false,
   groups: [],
@@ -96,11 +102,16 @@ function group(id: string): DuplicateGroup {
 function listing(groups: DuplicateGroup[], total = groups.length, apart = false): DuplicateList {
   return {
     searchedAt: '2026-12-13T10:00:00Z',
+    scope: { libraries: [], within: false },
     total,
     apart,
     groups,
     trash: { files: 0, nextAt: 0 },
   }
+}
+
+function ownLibrary(id: number, name: string): OwnLibrary {
+  return { id, name, folder: name, songs: 1, read: true, unavailable: false, users: [] }
 }
 
 const mounted: { unmount(): void }[] = []
@@ -160,6 +171,9 @@ describe('DuplicatesSection', () => {
       .mockResolvedValue({ kept: copy('x', 'x'), moved: [] })
     vi.mocked(keepDuplicatesApart).mockReset().mockResolvedValue({ done: true })
     vi.mocked(forgetDuplicatesApart).mockReset().mockResolvedValue({ done: true })
+    vi.mocked(listLibraries)
+      .mockReset()
+      .mockResolvedValue([ownLibrary(1, 'Music')])
   })
 
   afterEach(() => {
@@ -266,7 +280,12 @@ describe('DuplicatesSection', () => {
     await flushPromises()
     await button(wrapper, 'Same recording').trigger('click')
     await flushPromises()
-    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: 'audio', words: '', offset: 0 })
+    expect(listDuplicates).toHaveBeenLastCalledWith({
+      kind: 'audio',
+      library: 0,
+      words: '',
+      offset: 0,
+    })
 
     await wrapper.find('.dupes__words input').setValue('blue')
     await flushPromises()
@@ -274,7 +293,12 @@ describe('DuplicatesSection', () => {
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
     expect(vi.mocked(listDuplicates).mock.calls.length).toBe(calls + 1)
-    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: 'audio', words: 'blue', offset: 0 })
+    expect(listDuplicates).toHaveBeenLastCalledWith({
+      kind: 'audio',
+      library: 0,
+      words: 'blue',
+      offset: 0,
+    })
   })
 
   function more(wrapper: Wrapper) {
@@ -290,7 +314,7 @@ describe('DuplicatesSection', () => {
     expect(more(wrapper).props('disabled')).toBe(false)
     more(wrapper).vm.$emit('trigger')
     await flushPromises()
-    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 2 })
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', library: 0, words: '', offset: 2 })
     // g2 came again, its page shifted by a decision made elsewhere.
     expect(keepButtons(wrapper)).toHaveLength(3)
     expect(more(wrapper).props('disabled')).toBe(true)
@@ -358,7 +382,7 @@ describe('DuplicatesSection', () => {
     await button(wrapper, 'Same file').trigger('click')
     await flushPromises()
     expect(listDuplicates).toHaveBeenCalledTimes(1)
-    expect(listDuplicates).toHaveBeenCalledWith({ kind: 'exact', words: '', offset: 0 })
+    expect(listDuplicates).toHaveBeenCalledWith({ kind: 'exact', library: 0, words: '', offset: 0 })
   })
 
   it('shows the list asked for last, not an older answer that came late', async () => {
@@ -492,5 +516,67 @@ describe('DuplicatesSection', () => {
       .trigger('click')
     await flushPromises()
     expect(resolveDuplicates).toHaveBeenCalledTimes(1)
+  })
+
+  describe('with more than one library', () => {
+    beforeEach(() => {
+      vi.mocked(listLibraries).mockResolvedValue([ownLibrary(1, 'Music'), ownLibrary(2, 'Kids')])
+    })
+
+    it('searches what the last search took in, unless changed', async () => {
+      vi.mocked(listDuplicates).mockResolvedValue({
+        ...listing([group('g1')]),
+        scope: { libraries: [2], within: false },
+      })
+      const { wrapper } = mountIt()
+      await flushPromises()
+      expect(wrapper.text()).toContain('Searched in Kids')
+      await button(wrapper, 'Search again').trigger('click')
+      await flushPromises()
+      expect(startDuplicateSearch).toHaveBeenLastCalledWith({ libraries: [2], within: false })
+    })
+
+    it('searches every library as all of them, within each when asked', async () => {
+      vi.mocked(listDuplicates).mockResolvedValue({
+        ...listing([group('g1')]),
+        scope: { libraries: [], within: true },
+      })
+      const { wrapper } = mountIt()
+      await flushPromises()
+      expect(wrapper.text()).toContain('each library on its own')
+      await button(wrapper, 'Search again').trigger('click')
+      await flushPromises()
+      expect(startDuplicateSearch).toHaveBeenLastCalledWith({ libraries: [], within: true })
+    })
+
+    it('lists the groups of one library when filtered', async () => {
+      const { wrapper } = mountIt()
+      await flushPromises()
+      ;(wrapper.vm as unknown as { library: number }).library = 2
+      await flushPromises()
+      expect(listDuplicates).toHaveBeenLastCalledWith(expect.objectContaining({ library: 2 }))
+    })
+
+    it('says whose reach the copy kept is out of, and leaves it out of accepting all', async () => {
+      const far = group('g1')
+      far.songs[1]!.losingIfKept = ['ann']
+      vi.mocked(listDuplicates).mockResolvedValue(listing([far, group('g2')]))
+      const { wrapper, emit } = mountIt()
+      await flushPromises()
+      expect(wrapper.text()).toContain('Not visible to ann')
+      await button(wrapper, 'Accept all suggestions').trigger('click')
+      await flushPromises()
+      const confirm = [...document.body.querySelectorAll('.v-overlay button')].find(
+        (b) => b.textContent?.trim() === 'Accept all suggestions',
+      ) as HTMLButtonElement
+      confirm.click()
+      await flushPromises()
+      expect(resolveDuplicates).toHaveBeenCalledTimes(1)
+      expect(resolveDuplicates).toHaveBeenCalledWith('g2', 'g2-a')
+      expect(emit).toHaveBeenCalledWith(
+        'toast',
+        expect.objectContaining({ message: expect.stringContaining('One group left to decide') }),
+      )
+    })
   })
 })

@@ -108,7 +108,7 @@ func TestDuplicatesAreListedByKindWordsAndPage(t *testing.T) {
 	for i := range groups {
 		groups[i].Suggested = groups[i].SongIDs[0]
 	}
-	if err := st.ReplaceDuplicates(ctx, groups, time.Unix(5, 0)); err != nil {
+	if err := st.ReplaceDuplicates(ctx, groups, DuplicateScope{}, time.Unix(5, 0)); err != nil {
 		t.Fatal(err)
 	}
 	list := func(f DuplicateFilter) []string {
@@ -140,7 +140,7 @@ func TestDuplicatesAreListedByKindWordsAndPage(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
-	if at, _ := st.DuplicateSearchedAt(ctx); at.Unix() != 5 {
+	if at, _, _ := st.DuplicateSearchedAt(ctx); at.Unix() != 5 {
 		t.Errorf("searched at %v", at)
 	}
 }
@@ -165,7 +165,7 @@ func TestSongsKeptApartStayApartUntilAnotherCopyJoins(t *testing.T) {
 		for i := range groups {
 			groups[i].Kind, groups[i].Suggested = "tags", groups[i].SongIDs[0]
 		}
-		if err := st.ReplaceDuplicates(ctx, groups, time.Unix(5, 0)); err != nil {
+		if err := st.ReplaceDuplicates(ctx, groups, DuplicateScope{}, time.Unix(5, 0)); err != nil {
 			t.Fatal(err)
 		}
 		got, err := st.Duplicates(ctx, DuplicateFilter{Limit: 20})

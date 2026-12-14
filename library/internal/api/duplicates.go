@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,16 +41,56 @@ type DuplicateSearch struct {
 	Error    string     `json:"error,omitempty"`
 	Started  *time.Time `json:"started"`
 	Finished *time.Time `json:"finished"`
+	// Searched within each library: the one being searched, of how many.
+	Part  int `json:"part"`
+	Parts int `json:"parts"`
 }
 
 func (s *Server) duplicateSearch(*http.Request, *caller) (any, error) {
 	st := s.duplicates.Status()
 	return DuplicateSearch{Running: st.Running, Phase: st.Phase, Done: st.Done, Total: st.Total,
-		Error: st.Err, Started: timeOrNil(st.Started), Finished: timeOrNil(st.Finished)}, nil
+		Error: st.Err, Started: timeOrNil(st.Started), Finished: timeOrNil(st.Finished),
+		Part: st.Part, Parts: st.Parts}, nil
 }
 
+// SearchScope is what a search takes in: the libraries by id, all of them
+// when empty, and whether copies are compared only within each one.
+type SearchScope struct {
+	Libraries []int64 `json:"libraries"`
+	Within    bool    `json:"within"`
+}
+
+// duplicateSearchStart starts a search of what the body asks for; without
+// a body, of every library across all of them.
 func (s *Server) duplicateSearchStart(r *http.Request, c *caller) (any, error) {
-	if err := s.duplicates.Start(s.ctx); errors.Is(err, duplicates.ErrRunning) {
+	var scope SearchScope
+	if r.ContentLength != 0 {
+		if err := decode(r, &scope); err != nil {
+			return nil, err
+		}
+	}
+	known, err := s.store.Libraries(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	ids := map[int64]bool{}
+	for _, l := range known {
+		ids[l.ID] = true
+	}
+	picked := []int64{}
+	for _, id := range scope.Libraries {
+		if !ids[id] {
+			return nil, badBody("unknown library")
+		}
+		if !slices.Contains(picked, id) {
+			picked = append(picked, id)
+		}
+	}
+	// All of them picked is all of them, libraries added later included.
+	if len(picked) == len(known) {
+		picked = []int64{}
+	}
+	if err := s.duplicates.Start(s.ctx, store.DuplicateScope{Libraries: picked, Within: scope.Within}); errors.Is(err, duplicates.ErrRunning) {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
 	}
 	return s.duplicateSearch(r, c)
@@ -63,7 +105,9 @@ func (s *Server) duplicateSearchStop(r *http.Request, c *caller) (any, error) {
 type DuplicateList struct {
 	// When the last search ended; null before the first.
 	SearchedAt *time.Time `json:"searchedAt"`
-	Total      int        `json:"total"`
+	// What the last search took in, which the next one starts from.
+	Scope SearchScope `json:"scope"`
+	Total int         `json:"total"`
 	// Whether songs were kept apart, which DELETE /duplicates/apart undoes.
 	Apart  bool             `json:"apart"`
 	Groups []DuplicateGroup `json:"groups"`
@@ -107,10 +151,14 @@ type DuplicateCopy struct {
 	Ratings    int     `json:"ratings"`
 	Plays      int     `json:"plays"`
 	Playlists  int     `json:"playlists"`
+	// The accounts that see another copy of the group but not this one:
+	// kept, it takes what they had on the others out of their reach. In
+	// a group listing only.
+	LosingIfKept []string `json:"losingIfKept"`
 }
 
 func copyOf(d store.DuplicateSong) DuplicateCopy {
-	return DuplicateCopy{ID: d.ID, LibraryID: d.LibraryID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
+	return DuplicateCopy{LosingIfKept: []string{}, ID: d.ID, LibraryID: d.LibraryID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
 		Bitrate: d.Bitrate, SampleRate: d.SampleRate, BitDepth: d.BitDepth, Size: d.Size,
 		Duration: d.Duration, Title: d.Title, Artist: d.Artist, Album: d.Album, AlbumID: d.AlbumID,
 		Favourites: d.Favourites, Ratings: d.Ratings, Plays: d.Plays, Playlists: d.Playlists}
@@ -119,6 +167,13 @@ func copyOf(d store.DuplicateSong) DuplicateCopy {
 func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	q := r.URL.Query()
 	f := store.DuplicateFilter{Kind: q.Get("kind"), Words: strings.Fields(q.Get("q")), Limit: duplicatesPage}
+	if v := q.Get("library"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id < 0 {
+			return nil, badBody("bad library")
+		}
+		f.Library = id
+	}
 	switch f.Kind {
 	case "", duplicates.KindExact, duplicates.KindAudio, duplicates.KindTags:
 	default:
@@ -138,7 +193,7 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	at, err := s.store.DuplicateSearchedAt(r.Context())
+	at, scope, err := s.store.DuplicateSearchedAt(r.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -150,15 +205,36 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := DuplicateList{SearchedAt: timeOrNil(at), Total: listing.Total, Apart: apart,
+	out := DuplicateList{SearchedAt: timeOrNil(at), Scope: SearchScope{Libraries: scope.Libraries, Within: scope.Within},
+		Total: listing.Total, Apart: apart,
 		Groups: []DuplicateGroup{}, Trash: TrashWaiting{Files: files}}
 	if files > 0 {
 		out.Trash.NextAt = earliest + int64(trash.Kept/time.Second)
 	}
+	if out.Scope.Libraries == nil {
+		out.Scope.Libraries = []int64{}
+	}
+	reach := reachCache{store: s.store, known: map[[2]int64][]string{}}
 	for _, g := range listing.Groups {
 		group := DuplicateGroup{ID: g.ID, Kind: g.Kind, Suggested: g.Suggested, Songs: []DuplicateCopy{}}
 		for _, d := range g.Songs {
 			group.Songs = append(group.Songs, copyOf(d))
+		}
+		for i, kept := range group.Songs {
+			for _, other := range group.Songs {
+				names, err := reach.losing(r.Context(), other.LibraryID, kept.LibraryID)
+				if err != nil {
+					return nil, err
+				}
+				for _, n := range names {
+					if !slices.Contains(group.Songs[i].LosingIfKept, n) {
+						group.Songs[i].LosingIfKept = append(group.Songs[i].LosingIfKept, n)
+					}
+				}
+			}
+			slices.SortFunc(group.Songs[i].LosingIfKept, func(a, b string) int {
+				return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+			})
 		}
 		out.Groups = append(out.Groups, group)
 	}
@@ -277,4 +353,23 @@ func (s *Server) duplicateApartForget(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	return map[string]bool{"done": true}, nil
+}
+
+// reachCache answers LosingReach once per pair of libraries in a listing.
+type reachCache struct {
+	store *store.Store
+	known map[[2]int64][]string
+}
+
+func (c reachCache) losing(ctx context.Context, from, to int64) ([]string, error) {
+	key := [2]int64{from, to}
+	if names, ok := c.known[key]; ok {
+		return names, nil
+	}
+	names, err := c.store.LosingReach(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	c.known[key] = names
+	return names, nil
 }

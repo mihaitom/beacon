@@ -546,8 +546,8 @@ or guessed from a path.
   file back, and a later scan sees the file again. Emptied by the same
   rules as deleted songs (decided and built 2026-12-14: see "Deleting
   songs").
-- **Each library on its own, or all together** (asked for 2026-12-14, not
-  built: the search compares every library with every other today). A
+- **Each library on its own, or all together** (asked for and built
+  2026-12-14). A
   copy in a second library is often there on purpose, as libraries are
   how songs are given to some accounts and not others. When starting a
   search the admin picks which libraries it takes in (all by default) and
@@ -558,7 +558,12 @@ or guessed from a path.
   accounts cannot reach the kept copy: their favourites, ratings and
   playlist entries would move to a song they cannot see, so for them the
   song is gone. Kept apart marks stay as they are, whichever way the
-  next search runs.
+  next search runs. Accepting all suggestions leaves such a group out
+  and says how many are left to decide by hand. Searched within each
+  library, the libraries are searched one after the other, and the
+  progress says which. Picking every library means all of them, those
+  added later included. A search of some libraries keeps the
+  fingerprints of the others, which take long to compute again.
 
 ## Deleting songs
 
@@ -750,8 +755,8 @@ Each one ends in something usable and a decision whether to go on.
    measuring in it, and the first live test in the image.
 4. **Duplicates.** The search, the page, carrying history over for every
    account, the duplicates folder. After daily use, since only then is
-   there history to carry. Still open: searching each library on its own
-   or all together (see "Duplicates", asked for 2026-12-14). Deleting
+   there history to carry. Searching each library on its own or all
+   together built 2026-12-14 (see "Duplicates"). Deleting
    songs into `.beacon-deleted/`, emptied after 30 days like
    `.beacon-duplicates/`, built 2026-12-14 (see "Deleting songs").
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,

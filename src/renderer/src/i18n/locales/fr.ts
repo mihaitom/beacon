@@ -2496,6 +2496,17 @@ export default {
       title: 'Doublons',
       intro:
         'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste et titre avec le même son, y compris une radio edit ou une intro plus longue. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, où elles sont supprimées après 30 jours, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
+      libraries: 'Bibliothèques à parcourir',
+      within: 'Seulement au sein de chaque bibliothèque, pas entre elles',
+      part: 'Bibliothèque {part} sur {parts}',
+      searchedIn: 'Recherché dans {names}',
+      searchedWithin: 'chaque bibliothèque séparément',
+      losingReach:
+        'Invisible pour {names} : ce qu’ils avaient sur les autres copies disparaît pour eux.',
+      acceptAllReach:
+        'Les groupes dont la copie à garder est invisible pour certains comptes vous restent à décider un par un.',
+      acceptAllLeft:
+        'Un groupe reste à décider : sa copie à garder est hors de portée de certains comptes. | {n} groupes restent à décider : leur copie à garder est hors de portée de certains comptes.',
       searching: 'Recherche en cours',
       listing: 'Liste des morceaux...',
       phaseRead: 'Lecture des fichiers : {done} sur {total}',

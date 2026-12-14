@@ -26,9 +26,21 @@ type DuplicateCandidate struct {
 	Recording string
 }
 
-// DuplicateCandidates lists every present song.
-func (s *Store) DuplicateCandidates(ctx context.Context) ([]DuplicateCandidate, error) {
-	return s.candidates(ctx, `s.missing = 0`)
+// DuplicateCandidates lists the present songs of these libraries, of all
+// with none.
+func (s *Store) DuplicateCandidates(ctx context.Context, libraries []int64) ([]DuplicateCandidate, error) {
+	if len(libraries) == 0 {
+		return s.candidates(ctx, `s.missing = 0`)
+	}
+	ids, _ := json.Marshal(libraries)
+	return s.candidates(ctx, `s.missing = 0 AND s.library_id IN (SELECT value FROM json_each(?))`, string(ids))
+}
+
+// DuplicateScope is what a search takes in: these libraries, all with
+// none, and copies compared across them or only within each one.
+type DuplicateScope struct {
+	Libraries []int64
+	Within    bool
 }
 
 // DuplicateGroup is a group as a search stores it: the copy it would keep
@@ -40,8 +52,9 @@ type DuplicateGroup struct {
 	SongIDs   []string
 }
 
-// ReplaceDuplicates stores what a search found in place of the last one's.
-func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, at time.Time) error {
+// ReplaceDuplicates stores what a search found in place of the last one's,
+// and what it took in.
+func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, scope DuplicateScope, at time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -80,8 +93,13 @@ func (s *Store) ReplaceDuplicates(ctx context.Context, groups []DuplicateGroup, 
 			}
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_search (id, finished_at) VALUES (1, ?)
-		ON CONFLICT (id) DO UPDATE SET finished_at = excluded.finished_at`, at.Unix()); err != nil {
+	libraries, _ := json.Marshal(scope.Libraries)
+	if scope.Libraries == nil {
+		libraries = []byte("[]")
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_search (id, finished_at, libraries, within) VALUES (1, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET finished_at = excluded.finished_at, libraries = excluded.libraries,
+			within = excluded.within`, at.Unix(), string(libraries), scope.Within); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -193,16 +211,34 @@ func (s *Store) ForgetApart(ctx context.Context) error {
 }
 
 // DuplicateSearchedAt is when the last search ended; zero before the first.
-func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, error) {
+func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, DuplicateScope, error) {
 	var at int64
-	err := s.db.QueryRowContext(ctx, `SELECT finished_at FROM duplicate_search WHERE id = 1`).Scan(&at)
+	var libraries string
+	var scope DuplicateScope
+	err := s.db.QueryRowContext(ctx, `SELECT finished_at, libraries, within FROM duplicate_search WHERE id = 1`).
+		Scan(&at, &libraries, &scope.Within)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, nil
+		return time.Time{}, scope, nil
 	}
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, scope, err
 	}
-	return time.Unix(at, 0), nil
+	if err := json.Unmarshal([]byte(libraries), &scope.Libraries); err != nil {
+		return time.Time{}, scope, err
+	}
+	// A library deleted since is no longer part of it.
+	kept := scope.Libraries[:0]
+	for _, id := range scope.Libraries {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM library WHERE id = ?`, id).Scan(&n); err != nil {
+			return time.Time{}, scope, err
+		}
+		if n > 0 {
+			kept = append(kept, id)
+		}
+	}
+	scope.Libraries = kept
+	return time.Unix(at, 0), scope, nil
 }
 
 // DuplicateSong is a copy in a group as the tools page shows it, with
@@ -249,10 +285,12 @@ type DuplicateGroupSongs struct {
 // DuplicateFilter narrows the listing: by kind ("" for any) and by words,
 // each found in a copy's title, artist, album or path.
 type DuplicateFilter struct {
-	Kind   string
-	Words  []string
-	Offset int
-	Limit  int
+	Kind  string
+	Words []string
+	// Groups with a copy in this library; 0 for all.
+	Library int64
+	Offset  int
+	Limit   int
 }
 
 // A group counts while two of its copies are still there: a scan may have
@@ -267,6 +305,11 @@ func (s *Store) Duplicates(ctx context.Context, f DuplicateFilter) (DuplicateLis
 	if f.Kind != "" {
 		where = append(where, `g.kind = ?`)
 		args = append(args, f.Kind)
+	}
+	if f.Library != 0 {
+		where = append(where, `EXISTS (SELECT 1 FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
+			WHERE ds.group_id = g.id AND s.missing = 0 AND s.library_id = ?)`)
+		args = append(args, f.Library)
 	}
 	for _, w := range f.Words {
 		where = append(where, `EXISTS (SELECT 1 FROM duplicate_song ds JOIN song s ON s.id = ds.song_id

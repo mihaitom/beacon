@@ -249,7 +249,7 @@ func (e *resolveEnv) add(rel, album string) string {
 func (e *resolveEnv) group(songIDs ...string) string {
 	e.t.Helper()
 	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
-		{ID: "g", Kind: KindTags, Suggested: songIDs[0], SongIDs: songIDs}}, time.Now()); err != nil {
+		{ID: "g", Kind: KindTags, Suggested: songIDs[0], SongIDs: songIDs}}, store.DuplicateScope{}, time.Now()); err != nil {
 		e.t.Fatal(err)
 	}
 	return "g"
@@ -645,7 +645,7 @@ func TestNoSearchStartsWhileADecisionIsMade(t *testing.T) {
 	other := e.add("B/Song.mp3", "b")
 	group := e.group(keep, other)
 	_, err := e.job.Resolve(e.ctx, group, keep, func(f func() error) error {
-		if err := e.job.Start(e.ctx); !errors.Is(err, ErrRunning) {
+		if err := e.job.Start(e.ctx, store.DuplicateScope{}); !errors.Is(err, ErrRunning) {
 			t.Errorf("a search started: %v", err)
 		}
 		if _, err := e.job.Resolve(e.ctx, group, keep, direct); !errors.Is(err, ErrRunning) {
@@ -656,7 +656,7 @@ func TestNoSearchStartsWhileADecisionIsMade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.job.Start(e.ctx); err != nil {
+	if err := e.job.Start(e.ctx, store.DuplicateScope{}); err != nil {
 		t.Errorf("after it: %v", err)
 	}
 	for e.job.Status().Running {
@@ -684,7 +684,7 @@ func TestAGroupWhoseSuggestionWentElsewhereSuggestsTheNextBest(t *testing.T) {
 	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
 		{ID: "one", Kind: KindTags, Suggested: a, SongIDs: []string{a, b}},
 		{ID: "two", Kind: KindAudio, Suggested: b, SongIDs: []string{b, c, a}},
-	}, time.Now()); err != nil {
+	}, store.DuplicateScope{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.job.Resolve(e.ctx, "one", a, direct); err != nil {
@@ -717,10 +717,114 @@ func TestEachSearchTellsTheFingerprintsWhichSongsAreLeft(t *testing.T) {
 	id := e.add("A/one.mp3", "")
 	fp := &keepingFingerprints{}
 	e.job.fp = fp
-	if _, err := e.job.find(e.ctx); err != nil {
+	if _, err := e.job.find(e.ctx, store.DuplicateScope{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(fp.kept) != 1 || fp.kept[0] != id {
 		t.Fatalf("kept %v, want %s", fp.kept, id)
+	}
+}
+
+// A second library beside the env's: its id, and a song added to it.
+func (e *resolveEnv) otherLibrary() (int64, func(rel string) string) {
+	e.t.Helper()
+	root := e.t.TempDir()
+	lib, err := e.st.EnsureLibrary(e.ctx, "Other", root)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return lib.ID, func(rel string) string {
+		e.t.Helper()
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		// The same bytes as the env's own copy of rel: the same file.
+		if err := os.WriteFile(p, []byte(rel), 0o644); err != nil {
+			e.t.Fatal(err)
+		}
+		fi, _ := os.Stat(p)
+		id := store.NewID()
+		e.exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+			created_at, updated_at, suffix) VALUES (?, ?, ?, ?, ?, 'Song', 'song', 0, 0, 'mp3')`,
+			id, lib.ID, rel, fi.ModTime().Unix(), fi.Size())
+		return id
+	}
+}
+
+func (e *resolveEnv) groupsFound(scope store.DuplicateScope) [][]string {
+	e.t.Helper()
+	if _, err := e.job.find(e.ctx, scope); err != nil {
+		e.t.Fatal(err)
+	}
+	list, err := e.st.Duplicates(e.ctx, store.DuplicateFilter{Limit: 100})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var out [][]string
+	for _, g := range list.Groups {
+		var ids []string
+		for _, s := range g.Songs {
+			ids = append(ids, s.ID)
+		}
+		slices.Sort(ids)
+		out = append(out, ids)
+	}
+	return out
+}
+
+func TestASearchWithinEachLibraryLeavesCopiesAcrossThemAlone(t *testing.T) {
+	e := newResolveEnv(t)
+	other, addOther := e.otherLibrary()
+	here := e.add("A/Song.mp3", "")
+	there := addOther("A/Song.mp3")
+
+	across := e.groupsFound(store.DuplicateScope{})
+	if len(across) != 1 || !slices.Contains(across[0], here) || !slices.Contains(across[0], there) {
+		t.Errorf("across: %v", across)
+	}
+	if within := e.groupsFound(store.DuplicateScope{Within: true}); len(within) != 0 {
+		t.Errorf("within: %v", within)
+	}
+	if only := e.groupsFound(store.DuplicateScope{Libraries: []int64{other}}); len(only) != 0 {
+		t.Errorf("only the other library: %v", only)
+	}
+	_, scope, err := e.st.DuplicateSearchedAt(e.ctx)
+	if err != nil || !slices.Equal(scope.Libraries, []int64{other}) || scope.Within {
+		t.Errorf("remembered %+v %v", scope, err)
+	}
+	e.exec(`DELETE FROM library WHERE id = ?`, other)
+	if _, scope, _ = e.st.DuplicateSearchedAt(e.ctx); len(scope.Libraries) != 0 {
+		t.Errorf("a deleted library still remembered: %v", scope.Libraries)
+	}
+}
+
+func TestASearchOfOneLibraryKeepsEveryFingerprint(t *testing.T) {
+	e := newResolveEnv(t)
+	other, addOther := e.otherLibrary()
+	here := e.add("A/one.mp3", "")
+	there := addOther("B/two.mp3")
+	fp := &keepingFingerprints{}
+	e.job.fp = fp
+	if _, err := e.job.find(e.ctx, store.DuplicateScope{Libraries: []int64{other}}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(fp.kept, here) || !slices.Contains(fp.kept, there) {
+		t.Errorf("kept %v", fp.kept)
+	}
+}
+
+func TestGroupsAreFilteredByLibrary(t *testing.T) {
+	e := newResolveEnv(t)
+	other, addOther := e.otherLibrary()
+	a, b := e.add("A/x.mp3", ""), e.add("A/y.mp3", "")
+	c, d := addOther("A/x.mp3"), addOther("A/z.mp3")
+	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
+		{ID: "mine", Kind: KindTags, Suggested: a, SongIDs: []string{a, b}},
+		{ID: "theirs", Kind: KindTags, Suggested: c, SongIDs: []string{c, d}},
+	}, store.DuplicateScope{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.st.Duplicates(e.ctx, store.DuplicateFilter{Library: other, Limit: 10})
+	if err != nil || list.Total != 1 || list.Groups[0].ID != "theirs" {
+		t.Errorf("%+v %v", list, err)
 	}
 }

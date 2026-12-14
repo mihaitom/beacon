@@ -2483,6 +2483,17 @@ export default {
       title: 'Duplikate',
       intro:
         'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler und Titel mit demselben Audio, auch als Radio-Edit oder mit längerem Intro. Andere Versionen - Live, Remix, Extended, Instrumental - bleiben getrennt; ein Remaster gilt als derselbe Song. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, wo sie nach 30 Tagen gelöscht werden, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
+      libraries: 'Zu durchsuchende Bibliotheken',
+      within: 'Nur innerhalb jeder Bibliothek, nicht über sie hinweg',
+      part: 'Bibliothek {part} von {parts}',
+      searchedIn: 'Durchsucht: {names}',
+      searchedWithin: 'jede Bibliothek für sich',
+      losingReach:
+        'Für {names} nicht sichtbar: Was sie an den anderen Kopien hatten, ist für sie weg.',
+      acceptAllReach:
+        'Gruppen, deren zu behaltende Kopie manche Konten nicht sehen, bleiben einzeln für dich zu entscheiden.',
+      acceptAllLeft:
+        'Eine Gruppe bleibt zu entscheiden: Ihre zu behaltende Kopie ist für manche Konten außer Reichweite. | {n} Gruppen bleiben zu entscheiden: Ihre zu behaltende Kopie ist für manche Konten außer Reichweite.',
       searching: 'Suche läuft',
       listing: 'Songs werden aufgelistet...',
       phaseRead: 'Dateien lesen: {done} von {total}',

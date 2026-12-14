@@ -480,7 +480,7 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 	other := e.song("B/Song.mp3")
 	e.song("B/Other.mp3")
 	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
-		{ID: "g", Kind: duplicates.KindTags, Suggested: keep, SongIDs: []string{keep, other}}}, e.now); err != nil {
+		{ID: "g", Kind: duplicates.KindTags, Suggested: keep, SongIDs: []string{keep, other}}}, store.DuplicateScope{}, e.now); err != nil {
 		t.Fatal(err)
 	}
 	dupes := duplicates.New(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))

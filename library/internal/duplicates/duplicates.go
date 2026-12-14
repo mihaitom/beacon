@@ -326,7 +326,12 @@ type Status struct {
 	Done  int
 	Total int
 	// Groups the last search found; while one runs, the one before's.
-	Groups   int
+	Groups int
+	// What the running search takes in, or the last one took. Searched
+	// within each library, Part of Parts is the one being searched.
+	Scope    store.DuplicateScope
+	Part     int
+	Parts    int
 	Err      string
 	Started  time.Time
 	Finished time.Time
@@ -360,8 +365,9 @@ func (j *Job) Status() Status {
 	return j.status
 }
 
-// Start begins a search in the background, which ends with ctx.
-func (j *Job) Start(ctx context.Context) error {
+// Start begins a search of what scope takes in, in the background; it
+// ends with ctx.
+func (j *Job) Start(ctx context.Context, scope store.DuplicateScope) error {
 	j.mu.Lock()
 	// A search hashing files while a decision moves them would find some
 	// gone and store a list without them.
@@ -371,11 +377,11 @@ func (j *Job) Start(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	j.cancel = cancel
-	j.status = Status{Running: true, Groups: j.status.Groups, Started: time.Now()}
+	j.status = Status{Running: true, Groups: j.status.Groups, Scope: scope, Started: time.Now()}
 	j.mu.Unlock()
 	go func() {
 		defer cancel()
-		j.run(ctx)
+		j.run(ctx, scope)
 	}()
 	return nil
 }
@@ -389,8 +395,8 @@ func (j *Job) Stop() {
 	}
 }
 
-func (j *Job) run(ctx context.Context) {
-	groups, err := j.find(ctx)
+func (j *Job) run(ctx context.Context, scope store.DuplicateScope) {
+	groups, err := j.find(ctx, scope)
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.status.Running = false
@@ -407,35 +413,71 @@ func (j *Job) run(ctx context.Context) {
 	}
 }
 
-func (j *Job) find(ctx context.Context) (int, error) {
-	songs, err := j.store.DuplicateCandidates(ctx)
+func (j *Job) find(ctx context.Context, scope store.DuplicateScope) (int, error) {
+	songs, err := j.store.DuplicateCandidates(ctx, scope.Libraries)
 	if err != nil {
 		return 0, err
 	}
 	if keeper, ok := j.fp.(cacheKeeper); ok {
-		// A missing song's fingerprint is kept too: the only way to know
-		// its audio again when a new file may be it (Successors).
+		// Every song's fingerprint is kept, not only those searched: a
+		// search of one library must not lose the others', which take
+		// long to compute again. A missing song's too: the only way to
+		// know its audio again when a new file may be it (Successors).
+		present := songs
+		if len(scope.Libraries) > 0 {
+			if present, err = j.store.DuplicateCandidates(ctx, nil); err != nil {
+				return 0, err
+			}
+		}
 		missing, err := j.store.MissingCandidates(ctx)
 		if err != nil {
 			return 0, err
 		}
-		keeper.Keep(append(slices.Clone(songs), missing...))
+		keeper.Keep(append(slices.Clone(present), missing...))
 	}
-	j.log.Info("searching duplicates", "songs", len(songs))
-	groups, err := search(ctx, songs, j.fp, func(phase string, done, total int) {
+	parts := [][]store.DuplicateCandidate{songs}
+	if scope.Within {
+		parts = byLibrary(songs)
+	}
+	j.log.Info("searching duplicates", "songs", len(songs), "libraries", scope.Libraries, "within", scope.Within)
+	var groups []Group
+	for i, part := range parts {
 		j.mu.Lock()
-		j.status.Phase, j.status.Done, j.status.Total = phase, done, total
+		j.status.Part, j.status.Parts = i+1, len(parts)
 		j.mu.Unlock()
-	})
-	if err != nil {
-		return 0, err
+		found, err := search(ctx, part, j.fp, func(phase string, done, total int) {
+			j.mu.Lock()
+			j.status.Phase, j.status.Done, j.status.Total = phase, done, total
+			j.mu.Unlock()
+		})
+		if err != nil {
+			return 0, err
+		}
+		groups = append(groups, found...)
 	}
 	stored := make([]store.DuplicateGroup, len(groups))
 	for i, g := range groups {
 		stored[i] = g.stored()
 	}
-	if err := j.store.ReplaceDuplicates(ctx, stored, time.Now()); err != nil {
+	if err := j.store.ReplaceDuplicates(ctx, stored, scope, time.Now()); err != nil {
 		return 0, err
 	}
 	return len(groups), nil
+}
+
+// byLibrary splits songs by their library, in the order the libraries
+// first appear.
+func byLibrary(songs []store.DuplicateCandidate) [][]store.DuplicateCandidate {
+	index := map[int64]int{}
+	var parts [][]store.DuplicateCandidate
+	for _, s := range songs {
+		i, ok := index[s.LibraryID]
+		if !ok {
+			i = len(parts)
+			index[s.LibraryID] = i
+			parts = append(parts, nil)
+		}
+		parts[i] = append(parts[i], s)
+	}
+	return parts
 }

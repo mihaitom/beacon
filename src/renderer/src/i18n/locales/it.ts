@@ -2484,6 +2484,17 @@ export default {
       title: 'Duplicati',
       intro:
         "Trova lo stesso brano più di una volta: lo stesso file, la stessa registrazione o lo stesso artista e titolo con lo stesso audio, anche un radio edit o un'intro più lunga. Le altre versioni - live, remix, extended, strumentale - restano separate; un remaster conta come lo stesso brano. Tenendo una copia, le altre vengono spostate in una cartella .beacon-duplicates della loro libreria, dove vengono eliminate dopo 30 giorni, e preferiti, valutazioni, playlist e ascolti di tutti passano alla copia tenuta.",
+      libraries: 'Librerie in cui cercare',
+      within: 'Solo all’interno di ogni libreria, non tra di esse',
+      part: 'Libreria {part} di {parts}',
+      searchedIn: 'Cercato in {names}',
+      searchedWithin: 'ogni libreria per conto suo',
+      losingReach:
+        'Non visibile per {names}: quello che avevano sulle altre copie per loro è perso.',
+      acceptAllReach:
+        'I gruppi la cui copia da tenere alcuni account non vedono restano da decidere a te uno per uno.',
+      acceptAllLeft:
+        'Resta un gruppo da decidere: la sua copia da tenere è fuori dalla portata di alcuni account. | Restano {n} gruppi da decidere: la loro copia da tenere è fuori dalla portata di alcuni account.',
       searching: 'Ricerca in corso',
       listing: 'Elenco dei brani...',
       phaseRead: 'Lettura dei file: {done} di {total}',

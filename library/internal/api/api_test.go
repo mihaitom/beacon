@@ -163,7 +163,11 @@ func (e *env) request(method, path string, creds url.Values, body string, out an
 	e.t.Helper()
 	u := e.srv.URL + Prefix + path
 	if creds != nil {
-		u += "?" + creds.Encode()
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		u += sep + creds.Encode()
 	}
 	req, _ := http.NewRequest(method, u, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -589,7 +593,7 @@ func (e *env) duplicatePair() (group, keep string) {
 		e.t.Fatalf("copies %v", ids)
 	}
 	group = "g-" + store.NewID()
-	err = e.store.ReplaceDuplicates(ctx, []store.DuplicateGroup{{ID: group, Kind: "exact", Suggested: ids[0], SongIDs: ids}}, time.Now())
+	err = e.store.ReplaceDuplicates(ctx, []store.DuplicateGroup{{ID: group, Kind: "exact", Suggested: ids[0], SongIDs: ids}}, store.DuplicateScope{}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}

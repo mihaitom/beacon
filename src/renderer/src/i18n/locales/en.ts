@@ -2455,6 +2455,16 @@ export default {
       title: 'Duplicates',
       intro:
         "Finds the same song more than once: the same file, the same recording, or the same artist and title with the same audio, a radio edit or a longer intro included. Other versions - live, remix, extended, instrumental - stay apart; a remaster counts as the same song. Keeping a copy moves the others into a .beacon-duplicates folder in their library, where they are deleted after 30 days, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
+      libraries: 'Libraries to search',
+      within: 'Only within each library, not across them',
+      part: 'Library {part} of {parts}',
+      searchedIn: 'Searched in {names}',
+      searchedWithin: 'each library on its own',
+      losingReach: 'Not visible to {names}: what they had on the other copies is gone for them.',
+      acceptAllReach:
+        'Groups whose copy to keep some accounts cannot see are left for you to decide one by one.',
+      acceptAllLeft:
+        "One group left to decide: its copy to keep is out of some accounts' reach. | {n} groups left to decide: their copy to keep is out of some accounts' reach.",
       searching: 'Searching',
       listing: 'Listing the songs...',
       phaseRead: 'Reading files {done} of {total}',

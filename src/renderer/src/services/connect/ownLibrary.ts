@@ -407,6 +407,16 @@ export interface DuplicateSearch {
   error?: string
   started: string | null
   finished: string | null
+  /** Searched within each library: the one being searched, of how many. */
+  part: number
+  parts: number
+}
+
+/** What a search takes in: libraries by id, all of them when empty, and
+ * whether copies are compared only within each one. */
+export interface DuplicateScope {
+  libraries: number[]
+  within: boolean
 }
 
 export type DuplicateKind = 'exact' | 'audio' | 'tags'
@@ -431,6 +441,9 @@ export interface DuplicateCopy {
   ratings: number
   plays: number
   playlists: number
+  /** In a group listing: the accounts that see another copy of the group
+   * but not this one, out of whose reach keeping it takes their history. */
+  losingIfKept?: string[]
 }
 
 export interface DuplicateGroup {
@@ -444,6 +457,8 @@ export interface DuplicateGroup {
 export interface DuplicateList {
   /** When the last search ended; null before the first. */
   searchedAt: string | null
+  /** What the last search took in; the next one starts from it. */
+  scope: DuplicateScope
   total: number
   /** Whether groups were kept apart, which forgetDuplicatesApart() undoes. */
   apart: boolean
@@ -458,23 +473,29 @@ export function getDuplicateSearch(): Promise<DuplicateSearch> {
 }
 
 /** Refused with `running` while a search or a decision runs. */
-export function startDuplicateSearch(): Promise<DuplicateSearch> {
-  return fetchConnect<DuplicateSearch>('/own-library/duplicates/search', { method: 'POST' })
+export function startDuplicateSearch(scope: DuplicateScope): Promise<DuplicateSearch> {
+  return fetchConnect<DuplicateSearch>('/own-library/duplicates/search', {
+    method: 'POST',
+    body: scope,
+  })
 }
 
 export function stopDuplicateSearch(): Promise<DuplicateSearch> {
   return fetchConnect<DuplicateSearch>('/own-library/duplicates/search/stop', { method: 'POST' })
 }
 
-/** A page of the last search's groups, of one kind or all, with every
- * word in a title, artist, album or path. */
+/** A page of the last search's groups, of one kind or all, with a copy in
+ * one library or any (0), with every word in a title, artist, album or
+ * path. */
 export function listDuplicates(filter: {
   kind?: DuplicateKind | ''
+  library?: number
   words?: string
   offset?: number
 }): Promise<DuplicateList> {
   const query = new URLSearchParams()
   if (filter.kind) query.set('kind', filter.kind)
+  if (filter.library) query.set('library', String(filter.library))
   if (filter.words?.trim()) query.set('q', filter.words.trim())
   if (filter.offset) query.set('offset', String(filter.offset))
   const qs = query.toString()
