@@ -1,6 +1,7 @@
 package subsonic
 
 import (
+	"image/png"
 	"strconv"
 	"testing"
 	"time"
@@ -230,5 +231,112 @@ func TestStartingASongIsPassedOnForTheScrobbleServices(t *testing.T) {
 	e.ok("scrobble", "id", e.ids["Gain"])
 	if len(started) != 1 || started[0] != e.ids["Opening"] {
 		t.Errorf("started %v", started)
+	}
+}
+
+func TestReportPlaybackFollowsAPlayerThroughASong(t *testing.T) {
+	e := newEnv(t)
+	clock := time.Now()
+	e.api.plays.timeNow = func() time.Time { return clock }
+	var started []string
+	e.api.OnNowPlaying(func(userID, songID string) { started = append(started, songID) })
+	id := e.ids["Opening"]
+	length := song(e.ok("getSong", "id", id))["duration"].(float64) * 1000
+	report := func(state string, positionMs int64, extra ...string) map[string]any {
+		t.Helper()
+		return e.ok("reportPlayback", append([]string{"mediaId", id, "mediaType", "song",
+			"state", state, "positionMs", strconv.FormatInt(positionMs, 10)}, extra...)...)
+	}
+
+	report("starting", 0)
+	report("playing", 100, "playbackRate", "2")
+	clock = clock.Add(100 * time.Millisecond)
+	entries := nowPlayingEntries(e.ok("getNowPlaying"))
+	if len(entries) != 1 || entries[0]["state"] != "playing" || entries[0]["playbackRate"] != float64(2) ||
+		entries[0]["positionMs"] != float64(300) {
+		t.Fatalf("playing twice as fast: %v", entries)
+	}
+	// Told once for the song, not at every report.
+	if len(started) != 1 {
+		t.Errorf("passed on %d times", len(started))
+	}
+
+	report("paused", 200)
+	clock = clock.Add(time.Duration(length)*time.Millisecond + time.Minute)
+	entries = nowPlayingEntries(e.ok("getNowPlaying"))
+	if len(entries) != 1 || entries[0]["state"] != "paused" || entries[0]["positionMs"] != float64(200) {
+		t.Fatalf("paused well past the song's length: %v", entries)
+	}
+
+	// Stopped early: off the list, no play.
+	report("stopped", 10)
+	if len(nowPlayingEntries(e.ok("getNowPlaying"))) != 0 {
+		t.Error("still listed after stopping")
+	}
+	if song(e.ok("getSong", "id", id))["playCount"] != nil {
+		t.Error("an early stop counted")
+	}
+	// To its end (the length rounded to seconds, past half of it either
+	// way): a play, unless the player says not to count it.
+	report("stopped", int64(length), "ignoreScrobble", "true")
+	if song(e.ok("getSong", "id", id))["playCount"] != nil {
+		t.Error("ignoreScrobble counted")
+	}
+	report("stopped", int64(length))
+	if got := song(e.ok("getSong", "id", id))["playCount"]; got != float64(1) {
+		t.Errorf("play count %v", got)
+	}
+}
+
+func TestReportPlaybackRefusesWhatItCannotRead(t *testing.T) {
+	e := newEnv(t)
+	id := e.ids["Opening"]
+	for _, c := range [][]string{
+		{"mediaType", "song", "state", "playing", "positionMs", "0"},
+		{"mediaId", id, "state", "playing", "positionMs", "0"},
+		{"mediaId", id, "mediaType", "song", "positionMs", "0"},
+		{"mediaId", id, "mediaType", "song", "state", "playing"},
+	} {
+		if r := e.call("reportPlayback", auth(owner, ownerPw, c...)); errorCode(r) != ErrMissingParam {
+			t.Errorf("%v: %v", c, r)
+		}
+	}
+	for _, c := range [][]string{
+		{"state", "rewinding", "positionMs", "0"},
+		{"state", "playing", "positionMs", "-1"},
+		{"state", "playing", "positionMs", "0", "playbackRate", "0"},
+		{"state", "playing", "positionMs", "0", "playbackRate", "NaN"},
+	} {
+		if r := e.call("reportPlayback", auth(owner, ownerPw, append([]string{"mediaId", id, "mediaType", "song"}, c...)...)); errorCode(r) != ErrGeneric {
+			t.Errorf("%v: %v", c, r)
+		}
+	}
+	// A song the account may not see is ignored, as by scrobble.
+	if r := e.call("reportPlayback", auth(stranger, strangPw, "mediaId", id, "mediaType", "song", "state", "playing", "positionMs", "0")); r["status"] != "ok" {
+		t.Errorf("a song out of reach: %v", r)
+	}
+	if len(nowPlayingEntries(e.ok("getNowPlaying"))) != 0 {
+		t.Error("listed a song out of reach")
+	}
+}
+
+func TestTheAvatarIsAPicture(t *testing.T) {
+	e := newEnv(t)
+	resp := e.raw("getAvatar", auth(owner, ownerPw, "username", owner))
+	defer resp.Body.Close()
+	img, err := png.Decode(resp.Body)
+	if err != nil || resp.Header.Get("Content-Type") != "image/png" || img.Bounds().Dx() != 256 {
+		t.Errorf("%v %v", resp.Header, err)
+	}
+	if r := e.call("getAvatar", auth(owner, ownerPw)); errorCode(r) != ErrMissingParam {
+		t.Errorf("without a name: %v", r)
+	}
+}
+
+func TestAStopCountsFromHalfTheSongOrFourMinutes(t *testing.T) {
+	for duration, want := range map[float64]int64{100: 50_000, 480: 240_000, 1200: 240_000} {
+		if got := playCountsAt(duration); got != want {
+			t.Errorf("%v s: %d", duration, got)
+		}
 	}
 }

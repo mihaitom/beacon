@@ -112,6 +112,8 @@ func (s *Server) routes() map[string]handler {
 		"getPlayQueueByIndex":       s.getPlayQueueByIndex,
 		"getInternetRadioStations":  s.getInternetRadioStations,
 		"scrobble":                  s.scrobble,
+		"reportPlayback":            s.reportPlayback,
+		"getAvatar":                 s.getAvatar,
 		"getPlaylist":               s.getPlaylist,
 
 		"star":                       s.star(true),

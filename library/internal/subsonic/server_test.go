@@ -437,7 +437,8 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	params := map[string][]string{
 		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil, "tokenInfo": nil,
 		"getIndexes": nil, "getMusicDirectory": {"id", album}, "getAlbumList": {"type", "alphabeticalByName", "size", "50"},
-		"search2": {"query", ""}, "getStarred": nil, "getBookmarks": nil,
+		"search2": {"query", ""}, "getStarred": nil, "getBookmarks": nil, "getAvatar": {"username", owner},
+		"reportPlayback": {"mediaId", song, "mediaType", "song", "positionMs", "0", "state", "playing"},
 		"createBookmark": {"id", song, "position", "1000"}, "deleteBookmark": {"id", song},
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},

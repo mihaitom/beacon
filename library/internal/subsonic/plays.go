@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"sync"
@@ -25,7 +26,10 @@ const nowPlayingUnknown = 30 * time.Minute
 type playing struct {
 	userID, username, songID, player string
 	positionMs                       int64
-	reported, until                  time.Time
+	// "playing" or "paused" (reportPlayback); a paused position stands.
+	state           string
+	rate            float64
+	reported, until time.Time
 }
 
 // nowPlaying is in memory only, as Navidrome's: it lasts a song.
@@ -39,18 +43,31 @@ func newNowPlaying() *nowPlaying {
 	return &nowPlaying{byPlayer: map[string]playing{}, timeNow: time.Now}
 }
 
-func (n *nowPlaying) set(key string, p playing, duration float64) {
+// set lists p for a player and says whether its song is new there.
+func (n *nowPlaying) set(key string, p playing, duration float64) (newSong bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	now := n.timeNow()
+	n.prune(now)
+	if p.state == "" {
+		p.state, p.rate = "playing", 1
+	}
 	p.reported = now
 	p.until = now.Add(nowPlayingUnknown)
-	if duration > 0 {
-		left := time.Duration(max(duration*1000-float64(p.positionMs), 0)) * time.Millisecond
+	// A paused song stays listed as long as one of unknown length.
+	if duration > 0 && p.state == "playing" {
+		left := time.Duration(max((duration*1000-float64(p.positionMs))/p.rate, 0)) * time.Millisecond
 		p.until = now.Add(left + nowPlayingGrace)
 	}
+	before, had := n.byPlayer[key]
 	n.byPlayer[key] = p
-	n.prune(now)
+	return !had || before.songID != p.songID
+}
+
+func (n *nowPlaying) stop(key string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.byPlayer, key)
 }
 
 func (n *nowPlaying) list() ([]playing, time.Time) {
@@ -118,6 +135,10 @@ func (s *Server) scrobble(ctx context.Context, r *request) (*Response, error) {
 			plays[i].At = at
 		}
 	}
+	return s.envelope(), s.recordPlays(ctx, r, plays)
+}
+
+func (s *Server) recordPlays(ctx context.Context, r *request, plays []store.Play) error {
 	// Beacon writes its own plays into its play history itself; those of
 	// any other app, a paired desktop's too, go there from here. Only
 	// Beacon's sign-in makes sign-in passwords: one copied into another app
@@ -126,11 +147,85 @@ func (s *Server) scrobble(ctx context.Context, r *request) (*Response, error) {
 	fromBeacon := r.login != nil && r.login.Kind == store.KindSignIn
 	n, err := s.store.RecordPlays(ctx, r.user.ID, plays, r.str("c"), !fromBeacon, r.libs)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	s.log.Debug("scrobbled", "user", r.user.Username, "client", r.str("c"), "plays", n, "of", len(ids))
+	s.log.Debug("scrobbled", "user", r.user.Username, "client", r.str("c"), "plays", n, "of", len(plays))
 	if n > 0 && s.onPlays != nil {
 		s.onPlays(fromBeacon)
+	}
+	return nil
+}
+
+func playerKey(r *request) string {
+	return r.user.ID + "\x00" + r.str("c") + "\x00" + r.UserAgent()
+}
+
+// playCountsAt is how far into a song a stop counts as a play: half of
+// it, at most four minutes, as Navidrome and Last.fm count.
+func playCountsAt(duration float64) int64 {
+	return int64(min(duration/2, 240) * 1000)
+}
+
+// reportPlayback is OpenSubsonic's playbackReport: a player says where it
+// is in a song. starting and playing list it as playing, paused holds its
+// place, stopped takes it off and counts a play when it got far enough.
+func (s *Server) reportPlayback(ctx context.Context, r *request) (*Response, error) {
+	id, err := r.required("mediaId")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.required("mediaType"); err != nil {
+		return nil, err
+	}
+	state, err := r.required("state")
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains([]string{"starting", "playing", "paused", "stopped"}, state) {
+		return nil, fail(ErrGeneric, "Invalid state: "+state)
+	}
+	raw, err := r.required("positionMs")
+	if err != nil {
+		return nil, err
+	}
+	position, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || position < 0 {
+		return nil, fail(ErrGeneric, "positionMs must be non-negative")
+	}
+	rate := 1.0
+	if v := r.str("playbackRate"); v != "" {
+		rate, err = strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {
+			return nil, fail(ErrGeneric, "playbackRate must be a positive number")
+		}
+	}
+	// A song the account may not see is ignored, as for scrobble.
+	song, err := s.store.Song(ctx, id, r.libs)
+	if errors.Is(err, store.ErrNotFound) {
+		return s.envelope(), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	key := playerKey(r)
+	if state == "stopped" {
+		s.plays.stop(key)
+		if r.boolOr("ignoreScrobble", false) || song.Duration <= 0 || position < playCountsAt(song.Duration) {
+			return s.envelope(), nil
+		}
+		return s.envelope(), s.recordPlays(ctx, r, []store.Play{{SongID: song.ID, At: s.plays.timeNow()}})
+	}
+	listed := "playing"
+	if state == "paused" {
+		listed = "paused"
+	}
+	newSong := s.plays.set(key, playing{
+		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: r.str("c"),
+		positionMs: position, state: listed, rate: rate,
+	}, song.Duration)
+	// Told once a song, not at every report a player makes.
+	if newSong && s.onNowPlaying != nil {
+		s.onNowPlaying(r.user.ID, song.ID)
 	}
 	return s.envelope(), nil
 }
@@ -145,10 +240,8 @@ func (s *Server) nowPlaying(ctx context.Context, r *request, id string) error {
 	if err != nil {
 		return err
 	}
-	player := r.str("c")
-	key := r.user.ID + "\x00" + player + "\x00" + r.UserAgent()
-	s.plays.set(key, playing{
-		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: player,
+	s.plays.set(playerKey(r), playing{
+		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: r.str("c"),
 		positionMs: int64(max(r.intOr("position", 0), 0)) * 1000,
 	}, song.Duration)
 	if s.onNowPlaying != nil {
@@ -171,7 +264,10 @@ func (s *Server) getNowPlaying(ctx context.Context, r *request) (*Response, erro
 		if err != nil {
 			return nil, err
 		}
-		position := p.positionMs + now.Sub(p.reported).Milliseconds()
+		position := p.positionMs
+		if p.state == "playing" {
+			position += int64(float64(now.Sub(p.reported).Milliseconds()) * p.rate)
+		}
 		if song.Duration > 0 {
 			position = min(position, int64(song.Duration*1000))
 		}
@@ -181,9 +277,9 @@ func (s *Server) getNowPlaying(ctx context.Context, r *request) (*Response, erro
 			MinutesAgo:   int(now.Sub(p.reported).Minutes()),
 			PlayerID:     len(resp.NowPlaying.Entry) + 1,
 			PlayerName:   p.player,
-			State:        "playing",
+			State:        p.state,
 			PositionMs:   position,
-			PlaybackRate: 1,
+			PlaybackRate: p.rate,
 		})
 	}
 	return resp, nil

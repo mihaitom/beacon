@@ -657,8 +657,9 @@ Each one ends in something usable and a decision whether to go on.
    leans on different corners of the API.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
    build before the app tests:
-   - **OpenSubsonic:** `getTranscodeDecision` and `getTranscodeStream`, `reportPlayback`,
-     `getAvatar`.
+   - **OpenSubsonic transcoding:** `getTranscodeDecision` (POST, the
+     client's profiles as JSON) and `getTranscodeStream`, with transcoding
+     per app.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
      default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
      default 25), answered as Navidrome does through its AudioMuse plugin:
@@ -1434,6 +1435,16 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `bookmarkPosition`. Per account. Resolving duplicates carries a
   bookmark to the kept copy unless the account has one there; removing a
   missing song or a library takes its bookmarks along.
+- **Playback reports** (OpenSubsonic `playbackReport`): `reportPlayback`
+  lists a song as playing per player with its position and rate,
+  `paused` holds the position (listed as long as a song of unknown
+  length), `stopped` takes it off and counts a play from half the song or
+  four minutes, unless `ignoreScrobble`; Navidrome's rules. The
+  scrobbling services hear of a song once, not at every report.
+  `getNowPlaying` shows the state and moves a playing position at its
+  rate.
+- **`getAvatar`:** the same placeholder for everyone, as Navidrome without
+  Gravatar; Beacon keeps no pictures of people.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

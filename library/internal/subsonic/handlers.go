@@ -30,6 +30,7 @@ func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response
 		{Name: "apiKeyAuthentication", Versions: []int32{1}},
 		{Name: "formPost", Versions: []int32{1}},
 		{Name: "indexBasedQueue", Versions: []int32{1}},
+		{Name: "playbackReport", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
 	}
 	return r, nil
