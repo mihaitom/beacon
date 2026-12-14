@@ -233,6 +233,10 @@ func (j *Job) Restore(ctx context.Context, songID string) error {
 	if err != nil {
 		return err
 	}
+	// Emptied already: the song only waits for its plays to be sent.
+	if len(files) == 0 || !files[0].Main {
+		return fmt.Errorf("%w: %s", ErrTrashGone, songID)
+	}
 	var moves []store.TrashMove
 	var restored []store.TrashFile
 	for _, f := range files {
@@ -307,7 +311,9 @@ func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
 			j.log.Warn("a file in the trash could not be looked at", "path", f.Path, "err", err)
 			continue
 		case fi.IsDir():
+			// Kept on record, so it is not lost track of.
 			j.log.Error("a folder where a file was put aside; left alone", "path", f.Path)
+			continue
 		default:
 			if err := os.Remove(f.Path); err != nil {
 				j.log.Warn("a file in the trash could not be deleted", "path", f.Path, "err", err)

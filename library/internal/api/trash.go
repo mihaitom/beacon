@@ -160,6 +160,8 @@ type DeletedSong struct {
 	// Plays of it are still to be sent on: once its file is gone, the
 	// song itself waits for them.
 	Waiting bool `json:"waiting"`
+	// Its file went for good: it cannot be put back, only waits.
+	FileGone bool `json:"fileGone"`
 	Held
 }
 
@@ -185,7 +187,7 @@ func (s *Server) deletedList(r *http.Request, _ *caller) (any, error) {
 	for i, d := range page.Songs {
 		out.Songs[i] = DeletedSong{ID: d.ID, Path: d.Path, Title: d.Title, Artist: d.Artist, Album: d.Album,
 			LibraryID: d.LibraryID, Library: d.Library, Size: d.Size, DeletedAt: d.DeletedAt,
-			GoesAt: d.DeletedAt + kept, Waiting: d.Waiting, Held: heldOf(d.Held)}
+			GoesAt: d.DeletedAt + kept, Waiting: d.Waiting, FileGone: d.FileGone, Held: heldOf(d.Held)}
 	}
 	return out, nil
 }
@@ -213,7 +215,9 @@ type TrashEmptied struct {
 }
 
 // deletedEmpty deletes every file in the trash now, duplicates included,
-// rather than 30 days after each was put there.
+// rather than 30 days after each was put there. Not refused while
+// measuring, unlike deleting and restoring: it touches only the trash
+// folders, whose files no song measured is in.
 func (s *Server) deletedEmpty(r *http.Request, _ *caller) (any, error) {
 	var done trash.Emptied
 	err := s.decide(func() (err error) {

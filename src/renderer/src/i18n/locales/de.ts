@@ -2451,6 +2451,8 @@ export default {
       count: 'Ein gelöschter Song | {n} gelöschte Songs',
       none: 'Keine gelöschten Songs.',
       dates: 'Gelöscht {deleted} · endgültig weg am {goes}',
+      fileGone:
+        'Seine Datei ist endgültig gelöscht; der Song wartet nur noch auf das Weitergeben seiner Wiedergaben.',
       restore: 'Zurückholen',
       restored: '{title} ist wieder da.',
       empty: 'Papierkorb jetzt leeren',
@@ -2462,6 +2464,7 @@ export default {
         'Eine Datei endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind. | {n} Dateien endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind.',
       failed: 'Das hat nicht geklappt: {error}',
       refused: {
+        not_found: 'Er wurde inzwischen zurückgeholt oder entfernt.',
         busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung läuft. Bitte gleich noch einmal versuchen.',
         occupied: 'An seinem alten Platz liegt eine neue Datei. Die zuerst wegräumen.',
         trash_gone: 'Seine Datei liegt nicht mehr im Papierkorb-Ordner.',

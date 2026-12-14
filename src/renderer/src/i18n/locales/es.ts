@@ -2458,6 +2458,8 @@ export default {
       count: 'Una canción borrada | {n} canciones borradas',
       none: 'No hay canciones borradas.',
       dates: 'Borrada {deleted} · desaparece el {goes}',
+      fileGone:
+        'Su archivo está borrado definitivamente; la canción solo espera a que se envíen sus reproducciones.',
       restore: 'Recuperar',
       restored: '{title} ha vuelto.',
       empty: 'Vaciar la papelera ahora',
@@ -2469,6 +2471,7 @@ export default {
         'Un archivo borrado definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones. | {n} archivos borrados definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones.',
       failed: 'No ha funcionado: {error}',
       refused: {
+        not_found: 'Mientras tanto se recuperó o se eliminó.',
         busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
         occupied: 'Hay un archivo nuevo en su antiguo lugar. Muévelo primero.',
         trash_gone: 'Su archivo ya no está en la carpeta de la papelera.',

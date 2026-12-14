@@ -2452,6 +2452,8 @@ export default {
       count: 'Un brano eliminato | {n} brani eliminati',
       none: 'Nessun brano eliminato.',
       dates: 'Eliminato il {deleted} · sparisce definitivamente il {goes}',
+      fileGone:
+        'Il suo file è eliminato definitivamente; il brano attende solo che i suoi ascolti vengano inoltrati.',
       restore: 'Rimetti a posto',
       restored: '{title} è tornato.',
       empty: 'Svuota il cestino ora',
@@ -2463,6 +2465,7 @@ export default {
         'Un file eliminato definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati. | {n} file eliminati definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati.',
       failed: 'Non ha funzionato: {error}',
       refused: {
+        not_found: 'Nel frattempo è stato rimesso a posto o rimosso.',
         busy: "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
         occupied: "Al suo vecchio posto c'è un file nuovo. Spostalo prima.",
         trash_gone: 'Il suo file non è più nella cartella del cestino.',

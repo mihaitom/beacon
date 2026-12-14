@@ -398,6 +398,8 @@ export default {
       type: Number,
       default: 0,
     },
+    /** Whether the selection this row is in may be deleted as a whole. */
+    selectionDeletable: { type: Boolean, default: false },
   },
   emits: [
     'play',
@@ -432,8 +434,12 @@ export default {
     authStore() {
       return useAuthStore()
     },
+    /** Within a selection the menu acts on all of it, which the table
+     * judges; alone, on this song. */
     deletable(): boolean {
-      return canDeleteFromOwnLibrary([this.song.id])
+      return this.showSelectionSubheader
+        ? this.selectionDeletable
+        : canDeleteFromOwnLibrary([this.song.id])
     },
     audiomuse() {
       return useAudioMuseStore()

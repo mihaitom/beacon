@@ -2425,6 +2425,7 @@ export default {
       count: 'One deleted song | {n} deleted songs',
       none: 'No deleted songs.',
       dates: 'Deleted {deleted} · gone for good on {goes}',
+      fileGone: 'Its file is deleted for good; the song waits only for its plays to be sent on.',
       restore: 'Put back',
       restored: '{title} is back.',
       empty: 'Empty the trash now',
@@ -2436,6 +2437,7 @@ export default {
         'One file deleted for good; {waiting} songs wait for their plays to be sent on. | {n} files deleted for good; {waiting} songs wait for their plays to be sent on.',
       failed: 'That did not work: {error}',
       refused: {
+        not_found: 'It was put back or removed meanwhile.',
         busy: 'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
         occupied: 'A new file is at its old place. Move that away first.',
         trash_gone: 'Its file is no longer in the trash folder.',

@@ -158,6 +158,24 @@ describe('tile context menus', () => {
       expect(globalOptions.mocks.$router.push).not.toHaveBeenCalled()
     })
 
+    it('offers deleting the album to an administrator of the own library only', async () => {
+      const label = i18n.global.t('library.delete.menu')
+      const asked = vi.fn()
+      emitter.on('deleteSongs', asked)
+      const wrapper = mountCard()
+      await rightClick(wrapper)
+      expect(menuLabels()).not.toContain(label)
+
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon' } as never,
+      })
+      await wrapper.vm.$nextTick()
+      expect(menuLabels()).toContain(label)
+      actionsOf<{ askToDelete(): void }>(wrapper, AlbumContextMenu).askToDelete()
+      expect(asked).toHaveBeenCalledWith({ albums: ['al-1'], name: 'Slow Return' })
+    })
+
     it('plays the album track list, which a tile does not carry itself', async () => {
       const library = useLibraryStore()
       const fetchAlbum = vi

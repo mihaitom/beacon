@@ -82,7 +82,7 @@ describe('DeleteSongsDialog', () => {
     await flushPromises()
     expect(deleteSongs).toHaveBeenCalledWith({ songs: ['a', 'b'], albums: undefined })
     expect(reloadAfterScan).toHaveBeenCalledOnce()
-    expect(deleted).toHaveBeenCalledOnce()
+    expect(deleted).toHaveBeenCalledWith({ songs: ['a', 'b'], albums: [] })
     expect(wrapper.findComponent({ name: 'VDialog' }).props('modelValue')).toBe(false)
     emitter.off('songsDeleted', deleted)
   })

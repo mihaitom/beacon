@@ -360,3 +360,151 @@ func TestAnAlbumIsDeletedWithAllItsSongs(t *testing.T) {
 		t.Errorf("%v %v (not %s)", ids, err, c)
 	}
 }
+
+// One deletion of two albums: putting one back brings its own cover only.
+func TestAFolderLeftOverGoesBackOnlyWithASongOfItsFolder(t *testing.T) {
+	e := newEnv(t)
+	a := e.song("A/Album/01.mp3")
+	b := e.song("B/Album/01.mp3")
+	e.file("A/Album/cover.jpg")
+	e.file("B/Album/cover.jpg")
+	if _, err := e.delete(a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Restore(e.ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(e.at("A/Album/cover.jpg")) {
+		t.Error("its own cover did not come back")
+	}
+	if exists(e.at("B/Album")) || !exists(e.at(".beacon-deleted/B/Album/cover.jpg")) {
+		t.Error("the other album's cover came back with it")
+	}
+	if err := e.job.Restore(e.ctx, b); err != nil || !exists(e.at("B/Album/cover.jpg")) {
+		t.Errorf("the other album: %v", err)
+	}
+}
+
+func TestAFileBesideItWhosePlaceIsTakenStaysInTheTrash(t *testing.T) {
+	e := newEnv(t)
+	id := e.song("A/Song.mp3")
+	e.song("A/Keep.mp3")
+	e.file("A/Song.lrc")
+	if _, err := e.delete(id); err != nil {
+		t.Fatal(err)
+	}
+	e.file("A/Song.lrc")
+	if err := e.job.Restore(e.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(e.at("A/Song.mp3")) || !exists(e.at(".beacon-deleted/A/Song.lrc")) {
+		t.Error("the song is not back, or the lyrics moved over the new ones")
+	}
+	if got, _ := os.ReadFile(e.at("A/Song.lrc")); string(got) != "A/Song.lrc" {
+		t.Errorf("new lyrics changed: %q", got)
+	}
+}
+
+func TestASongWaitingAfterItsFileWentCannotBePutBack(t *testing.T) {
+	e := newEnv(t)
+	id := e.song("A/Song.mp3")
+	e.song("A/Keep.mp3")
+	u, err := e.st.CreateUser(e.ctx, "ann", "pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`INSERT INTO play (id, user_id, song_id, played_at, for_connect) VALUES ('p', ?, ?, 1, 1)`, u.ID, id)
+	if _, err := e.delete(id); err != nil {
+		t.Fatal(err)
+	}
+	if page, _ := e.st.DeletedSongs(e.ctx, 0, 10); page.Songs[0].FileGone {
+		t.Error("gone before emptying")
+	}
+	if _, err := e.job.Empty(e.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if page, _ := e.st.DeletedSongs(e.ctx, 0, 10); page.Total != 1 || !page.Songs[0].FileGone {
+		t.Errorf("listed %+v", page)
+	}
+	if err := e.job.Restore(e.ctx, id); !errors.Is(err, ErrTrashGone) {
+		t.Errorf("%v", err)
+	}
+	var deleted int64
+	e.st.DB().QueryRow(`SELECT deleted_at FROM song WHERE id = ?`, id).Scan(&deleted)
+	if deleted == 0 {
+		t.Error("marked put back")
+	}
+}
+
+func TestAFolderWhereAFileWasRecordedIsLeftAndKeptOnRecord(t *testing.T) {
+	e := newEnv(t)
+	dir := e.at(".beacon-deleted/A/Song.mp3")
+	if err := os.MkdirAll(filepath.Join(dir, "inside"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`INSERT INTO trash_file (path, from_path, library_id, kind, batch, song_id, main, moved_at)
+		VALUES (?, ?, ?, 'deleted', 'b', '', 0, 1)`, dir, e.at("A/Song.mp3"), e.lib)
+	if _, err := e.job.Empty(e.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	e.st.DB().QueryRow(`SELECT count(*) FROM trash_file WHERE path = ?`, dir).Scan(&n)
+	if !exists(filepath.Join(dir, "inside")) || n != 1 {
+		t.Errorf("folder there %v, on record %d", exists(dir), n)
+	}
+}
+
+func TestAnAlbumLeftWithoutSongsIsGoneAtOnce(t *testing.T) {
+	e := newEnv(t)
+	a := e.song("A/1.mp3")
+	b := e.song("A/2.mp3")
+	e.exec(`INSERT INTO album (id, library_id, key, name, order_name, created_at, updated_at) VALUES ('al', ?, 'al', 'Al', 'al', 0, 0)`, e.lib)
+	e.exec(`UPDATE song SET album_id = 'al'`)
+	missing := func() (m int) {
+		e.st.DB().QueryRow(`SELECT missing FROM album WHERE id = 'al'`).Scan(&m)
+		return m
+	}
+	if _, err := e.delete(a); err != nil || missing() != 0 {
+		t.Fatalf("one song of two: %v, missing %d", err, missing())
+	}
+	if _, err := e.delete(b); err != nil || missing() != 1 {
+		t.Fatalf("the last: %v, missing %d", err, missing())
+	}
+}
+
+// A copy a duplicate decision moved aside is recorded with where it came
+// from, and goes 30 days later like a deleted song's file.
+func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
+	e := newEnv(t)
+	keep := e.song("A/Song.mp3")
+	other := e.song("B/Song.mp3")
+	e.song("B/Other.mp3")
+	if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{
+		{ID: "g", Kind: duplicates.KindTags, Suggested: keep, SongIDs: []string{keep, other}}}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	dupes := duplicates.New(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := dupes.Resolve(e.ctx, "g", keep, func(f func() error) error { return f() }); err != nil {
+		t.Fatal(err)
+	}
+	var path, from, kind string
+	var lib int64
+	if err := e.st.DB().QueryRow(`SELECT path, from_path, kind, library_id FROM trash_file`).Scan(&path, &from, &kind, &lib); err != nil {
+		t.Fatal(err)
+	}
+	if path != e.at(duplicates.Folder+"/B/Song.mp3") || from != e.at("B/Song.mp3") || kind != store.TrashDuplicate || lib != e.lib {
+		t.Errorf("recorded %s from %s, %s, library %d", path, from, kind, lib)
+	}
+
+	// The decision is dated by the real clock.
+	e.now = time.Now()
+	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 0 {
+		t.Fatalf("before 30 days: %+v %v", done, err)
+	}
+	var moved int64
+	e.st.DB().QueryRow(`SELECT moved_at FROM trash_file`).Scan(&moved)
+	e.now = time.Unix(moved, 0).Add(Kept + time.Hour)
+	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 1 || exists(path) {
+		t.Errorf("after: %+v %v", done, err)
+	}
+}

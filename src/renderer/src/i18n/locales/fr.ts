@@ -2464,6 +2464,8 @@ export default {
       count: 'Un morceau supprimé | {n} morceaux supprimés',
       none: 'Aucun morceau supprimé.',
       dates: 'Supprimé le {deleted} · définitivement parti le {goes}',
+      fileGone:
+        'Son fichier est supprimé définitivement ; le morceau attend seulement que ses écoutes soient transmises.',
       restore: 'Remettre en place',
       restored: '{title} est de retour.',
       empty: 'Vider la corbeille maintenant',
@@ -2475,6 +2477,7 @@ export default {
         'Un fichier supprimé définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises. | {n} fichiers supprimés définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises.',
       failed: 'Cela n’a pas fonctionné : {error}',
       refused: {
+        not_found: 'Il a été remis en place ou retiré entre-temps.',
         busy: 'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
         occupied: 'Un nouveau fichier occupe son ancienne place. Déplacez-le d’abord.',
         trash_gone: 'Son fichier n’est plus dans le dossier de la corbeille.',

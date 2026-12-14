@@ -76,6 +76,7 @@
             :dragging="dragIndex === row.index"
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
+            :selection-deletable="selectionDeletable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -173,6 +174,7 @@
           :dragging="dragIndex === item.index"
           :selected="selectedRowKeys.has(item.index)"
           :selected-count="selectedRowKeys.size"
+          :selection-deletable="selectionDeletable"
           @play="playSong"
           @play-next="playNextSong"
           @song-radio="startSongRadio"
@@ -217,6 +219,7 @@
             :dragging="dragIndex === row.index"
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
+            :selection-deletable="selectionDeletable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -304,6 +307,7 @@ import type { EditionComparison } from '@/services/library/missingTracks'
 import { deezerPreviewSong } from '@/services/playback/preview'
 import type { DeezerAlbumTrack } from '@/services/connect/deezer'
 import type { Song } from '@/types/library'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 
 // Anything with a sortValue in the column registry, which is every column
 // except the cover, and the artist (see songBrowse.ts).
@@ -451,6 +455,8 @@ export default {
   emits: ['reorder', 'remove', 'update:sort'],
   data() {
     return {
+      goneSongs: new Set<string>(),
+      goneAlbums: new Set<string>(),
       gridGap: GRID_GAP,
       gridRowHeight: SONG_GRID_ROW_HEIGHT,
       // The table's own width, for fittedColumns; 0 until mounted.
@@ -528,7 +534,7 @@ export default {
       return fitSongColumns(this.resolvedColumns, this.tableWidth)
     },
     skeletonRowCount(): number {
-      return Math.min(this.songs.length || 8, 8)
+      return Math.min(this.listedSongs.length || 8, 8)
     },
     playbackStore() {
       return usePlaybackStore()
@@ -562,8 +568,22 @@ export default {
       return this.reorderable && !this.sortKey
     },
     sortedSongs(): Song[] {
-      if (!this.sortKey) return this.songs
-      return sortSongs(this.songs, { key: this.sortKey, direction: this.sortDirection })
+      if (!this.sortKey) return this.listedSongs
+      return sortSongs(this.listedSongs, { key: this.sortKey, direction: this.sortDirection })
+    },
+    /** The songs, less those deleted from here: gone at once, rather than
+     * when the page next loads them (DeleteSongsDialog.vue). */
+    listedSongs(): Song[] {
+      if (!this.goneSongs.size && !this.goneAlbums.size) return this.songs
+      return this.songs.filter(
+        (song) =>
+          !this.goneSongs.has(song.id) && !(song.albumId && this.goneAlbums.has(song.albumId)),
+      )
+    },
+    /** Whether the whole selection may be deleted: its menu acts on all of
+     * it, which a song of a linked server among them rules out. */
+    selectionDeletable(): boolean {
+      return canDeleteFromOwnLibrary(this.selectedSongs.map((song) => song.id))
     },
     /** The filter field whose ranges this order's sections are, if any. */
     rangeField(): FilterField | null {
@@ -758,6 +778,7 @@ export default {
   },
   mounted() {
     window.addEventListener('keydown', this.onKeydown)
+    this.$emitter.on('songsDeleted', this.onSongsDeleted)
     // Measured here too, not only by the observer: its first report comes
     // after the first paint, and a page that was too wide for even that one
     // frame gets zoomed out or cut off by a tablet's browser for good.
@@ -780,6 +801,7 @@ export default {
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
+    this.$emitter.off('songsDeleted', this.onSongsDeleted)
     this.resizeObserver?.disconnect()
     this.activeLetterObserver?.stop()
   },
@@ -1070,6 +1092,12 @@ export default {
         indexes: resolved.map((row) => row.position).sort((a, b) => b - a),
         songs: resolved.map((row) => row.track),
       })
+    },
+    onSongsDeleted(gone: { songs: string[]; albums: string[] }) {
+      this.goneSongs = new Set([...this.goneSongs, ...gone.songs])
+      this.goneAlbums = new Set([...this.goneAlbums, ...gone.albums])
+      // Positions shift with the rows taken out.
+      this.clearSelection()
     },
     /** Asks DeleteSongsDialog.vue (in App.vue) to delete the selection, or
      * the one song; a single song is named, a selection counted. */

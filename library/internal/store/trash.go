@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"time"
 )
 
@@ -162,6 +163,15 @@ func (s *Store) RecordDeletion(ctx context.Context, songs []string, files []Tras
 	if err := recordTrashFiles(ctx, tx, files, at); err != nil {
 		return err
 	}
+	// An album left with no song is gone from the listings now rather than
+	// at the regrouping scan a minute later; that scan, or a restore's,
+	// sets it again from the songs there.
+	ids, _ := json.Marshal(songs)
+	if _, err := tx.ExecContext(ctx, `UPDATE album SET missing = 1
+		WHERE id IN (SELECT album_id FROM song WHERE id IN (SELECT value FROM json_each(?)))
+		AND NOT EXISTS (SELECT 1 FROM song s WHERE s.album_id = album.id AND s.missing = 0)`, string(ids)); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -187,7 +197,9 @@ type DeletedSong struct {
 	Size                           int64
 	DeletedAt                      int64 // Unix seconds
 	Waiting                        bool
-	Held                           Held
+	// Its file went for good already: it only waits for its plays.
+	FileGone bool
+	Held     Held
 }
 
 // DeletedPage is a page of deleted songs, latest first.
@@ -204,6 +216,7 @@ func (s *Store) DeletedSongs(ctx context.Context, offset, limit int) (DeletedPag
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.path, s.title, s.artist, COALESCE(al.name, s.album),
 		s.library_id, l.name, s.size, s.deleted_at, `+waitingPlay+`,
+		NOT EXISTS (SELECT 1 FROM trash_file t WHERE t.song_id = s.id AND t.main),
 		`+songFavourites+`, `+songRatings+`, `+songPlays+`, `+songPlaylists+`
 		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE s.deleted_at != 0 ORDER BY s.deleted_at DESC, s.path, s.id LIMIT ? OFFSET ?`, limit, offset)
@@ -214,7 +227,7 @@ func (s *Store) DeletedSongs(ctx context.Context, offset, limit int) (DeletedPag
 	for rows.Next() {
 		var d DeletedSong
 		if err := rows.Scan(&d.ID, &d.Path, &d.Title, &d.Artist, &d.Album, &d.LibraryID, &d.Library, &d.Size,
-			&d.DeletedAt, &d.Waiting, &d.Held.Favourites, &d.Held.Ratings, &d.Held.Plays, &d.Held.Playlists); err != nil {
+			&d.DeletedAt, &d.Waiting, &d.FileGone, &d.Held.Favourites, &d.Held.Ratings, &d.Held.Plays, &d.Held.Playlists); err != nil {
 			return page, err
 		}
 		page.Songs = append(page.Songs, d)
@@ -242,8 +255,9 @@ func scanTrashFiles(rows *sql.Rows, err error) ([]TrashFile, error) {
 }
 
 // DeletedSongFiles are a deleted song's files in the trash, and the ones
-// left in a folder that went whole with it (a cover), which go back with
-// it. ErrNotFound when the song is not deleted.
+// left in its folder when that went whole (a cover), which go back with
+// it: those of the same deletion from the same folder, as one deletion
+// can take several. ErrNotFound when the song is not deleted.
 func (s *Store) DeletedSongFiles(ctx context.Context, id string) ([]TrashFile, error) {
 	var deleted int64
 	err := s.db.QueryRowContext(ctx, `SELECT deleted_at FROM song WHERE id = ?`, id).Scan(&deleted)
@@ -253,10 +267,21 @@ func (s *Store) DeletedSongFiles(ctx context.Context, id string) ([]TrashFile, e
 	if err != nil {
 		return nil, err
 	}
-	return scanTrashFiles(s.db.QueryContext(ctx, `SELECT `+trashFileColumns+`
+	files, err := scanTrashFiles(s.db.QueryContext(ctx, `SELECT `+trashFileColumns+`
 		FROM trash_file t JOIN library l ON l.id = t.library_id
-		WHERE t.song_id = ?1 OR (t.song_id = '' AND t.batch IN (SELECT batch FROM trash_file WHERE song_id = ?1))
+		WHERE t.song_id = ?1 OR (t.song_id = '' AND t.batch IN (SELECT batch FROM trash_file WHERE song_id = ?1 AND main))
 		ORDER BY t.main DESC, t.path`, id))
+	if err != nil || len(files) == 0 || !files[0].Main {
+		return files, err
+	}
+	dir := filepath.Dir(files[0].From)
+	own := files[:0]
+	for _, f := range files {
+		if f.SongID != "" || filepath.Dir(f.From) == dir {
+			own = append(own, f)
+		}
+	}
+	return own, nil
 }
 
 // RecordRestore takes a song's deletion back once the files restored are

@@ -26,7 +26,7 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 
 const vuetify = createVuetify({ components, directives })
 
-function song(id: string): DeletedSong {
+function song(id: string, change: Partial<DeletedSong> = {}): DeletedSong {
   return {
     id,
     path: `A/${id}.flac`,
@@ -39,10 +39,12 @@ function song(id: string): DeletedSong {
     deletedAt: 1_700_000_000,
     goesAt: 1_702_592_000,
     waiting: false,
+    fileGone: false,
     favourites: 0,
     ratings: 0,
     plays: 0,
     playlists: 0,
+    ...change,
   }
 }
 
@@ -119,10 +121,19 @@ describe('DeletedSection', () => {
     expect(wrapper.text()).toContain('3 files deleted for good.')
   })
 
+  it('cannot put back a song whose file went for good', async () => {
+    vi.mocked(listDeleted).mockResolvedValue({ total: 1, songs: [song('a', { fileGone: true })] })
+    mountIt()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Its file is deleted for good')
+    const button = document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!
+    expect(button.disabled).toBe(true)
+  })
+
   it('lists again when songs were deleted elsewhere', async () => {
     mountIt()
     await flushPromises()
-    emitter.emit('songsDeleted')
+    emitter.emit('songsDeleted', { songs: ['x'], albums: [] })
     await flushPromises()
     expect(listDeleted).toHaveBeenCalledTimes(2)
   })

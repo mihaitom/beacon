@@ -78,6 +78,31 @@ describe('deleting songs from a table', () => {
     expect(asked).toHaveBeenCalledWith({ songs: ['b'], name: 'Song b' })
   })
 
+  it('is not offered for a selection with a song of a linked server', async () => {
+    const wrapper = mountTable([makeSong('a'), makeSong('srv:home:b')])
+    await pick(wrapper, 0)
+    await pick(wrapper, 1)
+    await openMenu(wrapper, 0)
+    expect(deleteEntry()).toBeUndefined()
+  })
+
+  it('takes the songs deleted, and those of an album deleted, out at once', async () => {
+    const songs = [makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d')]
+    songs[3]!.albumId = 'gone-album'
+    const wrapper = mountTable(songs)
+    await pick(wrapper, 1)
+    emitter.emit('songsDeleted', { songs: ['a'], albums: [] })
+    await wrapper.vm.$nextTick()
+    // The row picked moved up; the position it had is another song's now.
+    expect(wrapper.find('.song-row--selected').exists()).toBe(false)
+    emitter.emit('songsDeleted', { songs: [], albums: ['gone-album'] })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.song-row').map((row) => row.text())).toEqual([
+      expect.stringContaining('Song b'),
+      expect.stringContaining('Song c'),
+    ])
+  })
+
   it('asks for the whole selection the row is part of', async () => {
     const wrapper = mountTable([makeSong('a'), makeSong('b'), makeSong('c')])
     await pick(wrapper, 0)

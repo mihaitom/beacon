@@ -248,12 +248,6 @@ func run() error {
 	if err := trashJob.Recover(ctx); err != nil {
 		log.Error("unfinished moves into or out of the trash not undone", "err", err)
 	}
-	go trashJob.EmptyDaily(ctx, func(f func() error) error {
-		return dupes.Decide(func() error {
-			defer rewatch()
-			return sc.WhileIdle(ctx, f)
-		})
-	})
 	// After resolving duplicates: once the admin has stopped for a minute,
 	// as a scan refuses the next decision while it runs; and like the
 	// watcher's, not while measuring, which would wait for it album by album.
@@ -290,6 +284,15 @@ func run() error {
 
 	sc.Start(ctx)
 	rewatch()
+	// After the first scan has started: emptying first would have it
+	// refused, and the scan would wait for the next hour. Refused now
+	// by the scan, emptying tries again later.
+	go trashJob.EmptyDaily(ctx, func(f func() error) error {
+		return dupes.Decide(func() error {
+			defer rewatch()
+			return sc.WhileIdle(ctx, f)
+		})
+	})
 	go every(ctx, scanEvery, func() { sc.Start(ctx) })
 	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "lib.backup")}
 	go backups.Run(ctx)

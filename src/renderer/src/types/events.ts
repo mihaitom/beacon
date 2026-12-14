@@ -53,8 +53,9 @@ export type AppEvents = {
   // song's or an album's menu. name says what in the confirmation: a
   // title, or nothing for a selection, which is counted instead.
   deleteSongs: { songs?: string[]; albums?: string[]; name?: string }
-  // Songs went into the trash: the tools page's list of them reloads.
-  songsDeleted: void
+  // Songs went into the trash, these and all of these albums': song
+  // tables take them out at once, the tools page's list reloads.
+  songsDeleted: { songs: string[]; albums: string[] }
   // Puts the cursor in the top bar's search field (TopBarSearch.vue) from
   // the Ctrl+K shortcut, which is handled far away in keyboardShortcuts.ts.
   focusSearch: void

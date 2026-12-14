@@ -562,6 +562,10 @@ or guessed from a path.
 
 ## Deleting songs
 
+Like everything that manages the music (measuring, duplicates, missing
+files, deleting), it is not in the phone shell (decided 2026-12-14):
+maybe once it stands on firm ground, and whether there at all is open.
+
 Asked for and built 2026-12-14 (`internal/trash`, the tools page's
 "Deleted" tab, `DeleteSongsDialog.vue`). Navidrome cannot delete a file;
 the own library can, the way it puts duplicates aside: moved first, gone
@@ -569,8 +573,8 @@ only later.
 
 - **Who and where:** administrators of the own library, for songs and
   whole albums (all their songs), in a library mounted writable; from the
-  song and album menus and on several selected songs. Not over the
-  Subsonic API, which has no call for it. A confirmation names how many
+  song and album menus and on several selected songs, in the desktop
+  shell only. Not over the Subsonic API, which has no call for it. A confirmation names how many
   songs and what hangs on them (favourites, plays, playlists), as the
   missing files list does, and refuses a library mounted read-only before
   anything moves. Songs of a linked server or an external source are
@@ -583,13 +587,19 @@ only later.
   the song with its name (an `.lrc`) go with it; an album folder left
   with nothing but its cover and other non-music files goes whole, never
   the library's own folder. Several songs go as one: if one file cannot
-  be moved, the ones moved already come back and nothing is deleted.
+  be moved, the ones moved already come back and nothing is deleted. An
+  album left without songs drops out of the listings at once; the rest
+  of the regrouping follows at the scan a minute later. Song tables take
+  the deleted rows out straight away. A selection holding a song of a
+  linked server is not offered for deleting.
 - **The song stays, marked deleted**, with all its history, and drops out
   of everything as a missing song does. It is not in the missing files
   list but in a list of its own on the tools page, with the date it goes
   for good, and can be put back from there: the file returns to its old
   place (refused if a new file is there), the mark goes, and everything
-  is as before; the next scan reads it in again. Side files whose place
+  is as before; the next scan reads it in again. A song kept only for
+  its plays after its file was emptied cannot be put back, and the list
+  says so. Side files whose place
   was taken meanwhile stay in the trash. Refused while a scan, a
   measuring, a duplicate search or decision runs, like resolving. A
   deleted song is never taken for a moved file by the scan; its file put
@@ -1312,8 +1322,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   playlists each has; the suggested one
   chosen until another is. Keeping one lists the page again; a group gone
   meanwhile drops out without a word, a refusal (changed, busy, running,
-  move failed) says why. Functional only: the phone and the polish come
-  once the feature stands.
+  move failed) says why. Functional only; the polish comes once the
+  feature stands.
 - **Not duplicates:** a group can be kept apart instead (`POST
   /duplicates/{id}/apart`). Its copies that are there are stored as pairs
   (`duplicate_apart`, migration 0010), and a search leaves out a group whose

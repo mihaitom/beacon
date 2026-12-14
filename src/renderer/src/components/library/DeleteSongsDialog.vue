@@ -120,10 +120,14 @@ export default {
           title: this.$t('library.delete.done', { n: done.songs }, done.songs),
           message: this.$t('library.delete.doneHint'),
         })
-        // The songs are gone from every list at once; their albums are
-        // regrouped by the scan the library starts a minute later.
+        // Out of the tables showing them at once, and out of the store's
+        // lists; an album left empty is gone from the library already,
+        // the rest of its counts follow at the scan a minute later.
+        emitter.emit('songsDeleted', {
+          songs: this.request.songs ?? [],
+          albums: this.request.albums ?? [],
+        })
         void useLibraryStore().reloadAfterScan()
-        emitter.emit('songsDeleted')
       } catch (error) {
         const key = ownLibraryErrorKey(error)
         this.failure = (REFUSALS as readonly (string | null)[]).includes(key)

@@ -48,14 +48,17 @@
                   {{ heldOf(song) }}
                 </span>
                 <span class="text-body-small text-medium-emphasis">{{ datesOf(song) }}</span>
+                <span v-if="song.fileGone" class="text-body-small text-medium-emphasis">
+                  {{ $t('tools.deleted.fileGone') }}
+                </span>
               </div>
               <v-btn
                 icon="mdi-restore"
                 variant="text"
                 size="small"
                 :aria-label="$t('tools.deleted.restore')"
-                :title="$t('tools.deleted.restore')"
-                :disabled="busy !== null"
+                :title="song.fileGone ? $t('tools.deleted.fileGone') : $t('tools.deleted.restore')"
+                :disabled="song.fileGone || busy !== null"
                 :loading="busy === song.id"
                 @click="restore(song)"
               />
@@ -109,7 +112,14 @@ import { describeHeld } from './held'
 const EMPTY = '*'
 
 /** Refusals of a restore the section words itself. */
-const REFUSALS = ['busy', 'occupied', 'trash_gone', 'read_only', 'move_failed'] as const
+const REFUSALS = [
+  'busy',
+  'occupied',
+  'trash_gone',
+  'read_only',
+  'move_failed',
+  'not_found',
+] as const
 
 /**
  * Songs deleted from the library (docs/plans/own-library.md, "Deleting
@@ -205,7 +215,7 @@ export default {
         this.result = (REFUSALS as readonly (string | null)[]).includes(key)
           ? this.$t(`tools.deleted.refused.${key}`)
           : this.$t('tools.deleted.failed', { error: String(error) })
-        if (key === 'not_found') await this.load()
+        if (key === 'not_found' || key === 'trash_gone') await this.load()
       } finally {
         this.busy = null
       }
