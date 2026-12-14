@@ -1828,8 +1828,11 @@ and licence.
 #### Layer 4 so far (2026-12-14)
 
 `internal/compat`: Navidrome 0.65.0 in Docker and the library scan
-`testmusic.NavidromeLibrary` (layer 3's library) and get about ninety
-requests: browsing, lists, search, lyrics, the empty states, errors. Ids
+`testmusic.NavidromeLibrary` (layer 3's library) and `SplitCredits` (an
+album artist who sings on none of the songs, a guest) and get about a
+hundred requests: browsing, lists, search, lyrics, the empty states,
+errors. The comparing itself is unit-tested without Docker
+(`compare_test.go`), since it runs only when asked. Ids
 are replaced by names, lists compared item by item and their order once;
 `ignored` holds what differs between any two servers (picture ids and
 addresses, scan times, paths, error wording), `deliberate` the differences
@@ -1840,7 +1843,12 @@ everyday suite holds it:
 - `sortName` is the order name (lowercase, without a leading article),
   as Navidrome sends it by default, not the sort tag.
 - An artist's `roles` are worked out (`albumartist`, `artist`,
-  `maincredit`) instead of always `albumartist`.
+  `maincredit`) instead of always `albumartist`, from the libraries the
+  account may see, as Navidrome.
+- Search finds every artist with something in the account's libraries, a
+  guest too, not only album artists; the index stays album artists only.
+  An album is found by its sort name, version and every artist its songs
+  credit (migration 0022 keeps that text to tell when to index again).
 - Index headings in Navidrome's default groups: A to W, `X-Z`, and `#`
   first for everything else (Japanese names among it).
 - `getGenres` lists the most used genre first; `alphabeticalByArtist`

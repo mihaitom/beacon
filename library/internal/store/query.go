@@ -532,8 +532,12 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	var songs []*Song
 	var err error
 
+	// Every artist with something in the libraries, not only album artists,
+	// as Navidrome: a guest is found by name too.
 	if q.ArtistCount > 0 {
-		in, args := libs.clause("al.library_id")
+		inAlbums, args := libs.clause("al.library_id")
+		inSongs, songArgs := libs.clause("s.library_id")
+		args = append(append(append([]any{}, args...), args...), songArgs...)
 		filter := ""
 		switch {
 		case mbid != "":
@@ -544,9 +548,14 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 			args = append(args, match)
 		}
 		args = append(args, q.ArtistCount, q.ArtistOffset)
-		artists, err = s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, count(*), ''
-			FROM artist ar JOIN album_artist aa ON aa.artist_id = ar.id JOIN album al ON al.id = aa.album_id
-			WHERE al.missing = 0 AND `+in+filter+` GROUP BY ar.id ORDER BY ar.order_name, ar.id LIMIT ? OFFSET ?`, args...)
+		artists, err = s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id,
+			(SELECT count(*) FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0 AND `+inAlbums+`), ''
+			FROM artist ar WHERE (EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0 AND `+inAlbums+`)
+			OR EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+				WHERE sa.artist_id = ar.id AND s.missing = 0 AND `+inSongs+`))`+filter+`
+			ORDER BY ar.order_name, ar.id LIMIT ? OFFSET ?`, args...)
 		if err == nil {
 			err = s.artistCovers(ctx, artists, libs)
 		}

@@ -641,3 +641,29 @@ func TestWhileIdleIsFreeAgainAfterAPanic(t *testing.T) {
 		t.Error("no scan could start")
 	}
 }
+
+// An album is found by the artists its songs credit, and follows them
+// when a tag changes.
+func TestAnAlbumIsFoundByItsSongsArtists(t *testing.T) {
+	f := newFixture(t)
+	song := func(artist string) map[string][]string {
+		s := testmusic.Song("Duet", artist, "Together", 1)
+		s["ALBUMARTIST"] = []string{"Host"}
+		return s
+	}
+	found := func(word string) int {
+		return f.int(`SELECT count(*) FROM album_fts WHERE album_fts MATCH ?`, `"`+word+`"*`)
+	}
+	f.write("A/01.mp3", song("Host feat. Guest"))
+	f.mustRun()
+	if found("guest") != 1 || found("host") != 1 {
+		t.Fatalf("guest %d, host %d", found("guest"), found("host"))
+	}
+
+	f.write("A/01.mp3", song("Host feat. Visitor"))
+	bumpMtimes(t, f.root)
+	f.mustRun()
+	if found("guest") != 0 || found("visitor") != 1 {
+		t.Errorf("after the retag: guest %d, visitor %d", found("guest"), found("visitor"))
+	}
+}

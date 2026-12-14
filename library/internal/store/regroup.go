@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -73,6 +74,7 @@ type albumRow struct {
 	coverPath, coverSongID, coverVersion        string
 	missing                                     bool
 	artistIDs                                   []string
+	searchText                                  string
 	// Its earliest song's; only used for a new album row, so an album
 	// that gets a new id keeps its place in "newest".
 	created int64
@@ -405,9 +407,12 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	genreCount := map[string]int{}
 	var genreOrder, labels, types, moods []string
 	explicit, clean := false, false
-	var dirs []string
+	var dirs, searchNames []string
 	var withPicture []CoverSong
 	for _, sg := range songs {
+		for _, c := range append(slices.Clip(sg.albumArtists), sg.artists...) {
+			searchNames = appendNew(searchNames, c.Name)
+		}
 		a.songCount++
 		a.duration += sg.duration
 		a.size += sg.size
@@ -449,6 +454,8 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	a.labels, a.releaseTypes, a.moods = list(labels), list(types), list(moods)
 	a.orderName = tags.OrderName(a.name, a.sortName)
 	a.orderAlbumArtist = tags.OrderName(a.albumArtist, "")
+	a.searchText = strings.Join(slices.DeleteFunc(append([]string{a.sortName, a.version}, searchNames...),
+		func(s string) bool { return s == "" }), " ")
 	if findCover != nil {
 		c := findCover(dirs, withPicture)
 		a.coverPath, a.coverSongID, a.coverVersion = c.Path, c.SongID, c.Version
@@ -525,7 +532,7 @@ func (s *Store) loadAlbums(ctx context.Context, libraryID int64) ([]*albumRow, e
 	rows, err := s.db.QueryContext(ctx, `SELECT id, key, name, sort_name, order_name, album_artist,
 		order_album_artist, version, compilation, mbz_album_id, mbz_release_group_id, year, original_year,
 		release_year, original_date, release_date, genre, release_types, labels, moods, explicit_status,
-		song_count, duration, size, cover_path, cover_song_id, cover_version, missing
+		song_count, duration, size, cover_path, cover_song_id, cover_version, missing, search_text
 		FROM album WHERE library_id = ?`, libraryID)
 	if err != nil {
 		return nil, err
@@ -538,7 +545,7 @@ func (s *Store) loadAlbums(ctx context.Context, libraryID int64) ([]*albumRow, e
 			&a.orderAlbumArtist, &a.version, &a.compilation, &a.mbzAlbumID, &a.mbzReleaseGroupID, &a.year,
 			&a.originalYear, &a.releaseYear, &a.originalDate, &a.releaseDate, &a.genre, &a.releaseTypes,
 			&a.labels, &a.moods, &a.explicitStatus, &a.songCount, &a.duration, &a.size, &a.coverPath,
-			&a.coverSongID, &a.coverVersion, &a.missing); err != nil {
+			&a.coverSongID, &a.coverVersion, &a.missing, &a.searchText); err != nil {
 			return nil, err
 		}
 		out = append(out, &a)

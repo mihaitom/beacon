@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"testing"
@@ -835,6 +836,84 @@ func TestWhatARealNavidromeAnswersToo(t *testing.T) {
 	t.Run("scrobbling is on", func(t *testing.T) {
 		if u := e.ok("getUser", "username", owner)["user"].(map[string]any); u["scrobblingEnabled"] != true {
 			t.Errorf("user %v", u)
+		}
+	})
+}
+
+// An artist's roles and where it is found, for credits that are not the
+// same artist throughout (testmusic.SplitCredits), and in a second library
+// where the singer is the album artist and the compilers sing.
+func TestSplitCreditsAsNavidrome(t *testing.T) {
+	e := newEnvWith(t, func(t *testing.T, root string) { testmusic.SplitCredits(t, root) })
+	ctx := t.Context()
+	elsewhere := t.TempDir()
+	tags := testmusic.Song("Own Song", "Solo Singer", "Elsewhere", 1)
+	tags["ALBUMARTIST"] = []string{"Solo Singer"}
+	testmusic.Write(t, elsewhere, "01 - Own Song.mp3", tags)
+	tags = testmusic.Song("Compiled Song", "The Compilers", "Elsewhere", 2)
+	tags["ALBUMARTIST"] = []string{"Solo Singer"}
+	testmusic.Write(t, elsewhere, "02 - Compiled Song.mp3", tags)
+	if _, err := e.store.EnsureLibrary(ctx, "Elsewhere", elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.api.scanner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.asOther("ping")
+	db := e.store.DB()
+	if _, err := db.Exec(`INSERT OR IGNORE INTO user_library (user_id, library_id) SELECT u.id, l.id FROM user u, library l`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM user_library WHERE user_id = (SELECT id FROM user WHERE username = ?)
+		AND library_id = (SELECT id FROM library WHERE name = 'Elsewhere')`, other); err != nil {
+		t.Fatal(err)
+	}
+
+	roles := func(r map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, a := range list(r, "searchResult3", "artist") {
+			a := a.(map[string]any)
+			out[a["name"].(string)] = fmt.Sprint(a["roles"])
+		}
+		return out
+	}
+	everything := []string{"query", "", "artistCount", "50"}
+	want := map[string]string{
+		"The Compilers": "[albumartist artist maincredit]",
+		"Guest Star":    "[artist maincredit]",
+		"Solo Singer":   "[albumartist artist maincredit]",
+	}
+	if got := roles(e.ok("search3", everything...)); !maps.Equal(got, want) {
+		t.Errorf("roles %v, want %v", got, want)
+	}
+	// What the other library credits is not this account's to see.
+	want["The Compilers"], want["Solo Singer"] = "[albumartist maincredit]", "[artist maincredit]"
+	if got := roles(e.asOther("search3", everything...)); !maps.Equal(got, want) {
+		t.Errorf("roles of what the account may see %v, want %v", got, want)
+	}
+
+	t.Run("the index holds album artists only, with the account's marks", func(t *testing.T) {
+		compilers := list(e.asOther("search3", "query", "compilers"), "searchResult3", "artist")[0].(map[string]any)["id"].(string)
+		e.asOther("star", "artistId", compilers)
+		var names []string
+		for _, a := range indexArtists(e.asOther("getArtists"), "artists") {
+			a := a.(map[string]any)
+			names = append(names, a["name"].(string))
+			if a["starred"] == nil || a["roles"] == nil {
+				t.Errorf("%v", a)
+			}
+		}
+		if !slices.Equal(names, []string{"The Compilers"}) {
+			t.Errorf("index %q", names)
+		}
+	})
+	t.Run("a guest finds the album", func(t *testing.T) {
+		r := e.asOther("search3", "query", "guest")
+		if got := field(list(r, "searchResult3", "album"), "name"); !slices.Equal(got, []string{"Split Credits"}) {
+			t.Errorf("albums %q", got)
+		}
+		if got := field(list(r, "searchResult3", "artist"), "name"); !slices.Equal(got, []string{"Guest Star"}) {
+			t.Errorf("artists %q", got)
 		}
 	})
 }

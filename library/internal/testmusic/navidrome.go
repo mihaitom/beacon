@@ -74,3 +74,17 @@ func NavidromeLibrary(t testing.TB, root string) {
 		Write(t, root, path, tags)
 	}
 }
+
+// SplitCredits writes an album whose album artist sings on none of its
+// songs, with a guest on one: an artist that is only an album artist, one
+// that is only a song's, and one credited beside another. 3 artists, 1
+// album, 2 songs.
+func SplitCredits(t testing.TB, root string) {
+	for i, s := range [][2]string{{"Solo Song", "Solo Singer"}, {"Duet Song", "Solo Singer feat. Guest Star"}} {
+		tags := Song(s[0], s[1], "Split Credits", i+1)
+		tags["ALBUMARTIST"] = []string{"The Compilers"}
+		tags["DATE"] = []string{"2001"}
+		tags["GENRE"] = []string{"Pop"}
+		Write(t, root, "Split/0"+strconv.Itoa(i+1)+" - "+s[0]+".mp3", tags)
+	}
+}

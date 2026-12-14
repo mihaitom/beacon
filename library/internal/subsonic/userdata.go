@@ -140,7 +140,7 @@ func (s *Server) annotateArtists(ctx context.Context, r *request, artists []Arti
 	if err != nil {
 		return err
 	}
-	roles, err := s.store.ArtistRoles(ctx, ids)
+	roles, err := s.store.ArtistRoles(ctx, ids, r.libs)
 	if err != nil {
 		return err
 	}
@@ -175,9 +175,15 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	songs := func(c []Child) { errs = append(errs, s.annotateSongs(ctx, r, c)) }
 	albums := func(a []AlbumID3) { errs = append(errs, s.annotateAlbums(ctx, r, a)) }
 	artists := func(a []ArtistID3) { errs = append(errs, s.annotateArtists(ctx, r, a)) }
+	// The whole index at once, not a query per heading.
 	if resp.Artists != nil {
+		var all []ArtistID3
 		for _, idx := range resp.Artists.Index {
-			artists(idx.Artists)
+			all = append(all, idx.Artists...)
+		}
+		artists(all)
+		for _, idx := range resp.Artists.Index {
+			all = all[copy(idx.Artists, all):]
 		}
 	}
 	if a := resp.Artist; a != nil {
@@ -207,8 +213,13 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 		albums(resp.AlbumList2.Album)
 	}
 	if resp.Indexes != nil {
+		var all []ArtistV1
 		for _, idx := range resp.Indexes.Index {
-			errs = append(errs, s.annotateArtistsV1(ctx, r, idx.Artists))
+			all = append(all, idx.Artists...)
+		}
+		errs = append(errs, s.annotateArtistsV1(ctx, r, all))
+		for _, idx := range resp.Indexes.Index {
+			all = all[copy(idx.Artists, all):]
 		}
 	}
 	if resp.Directory != nil {

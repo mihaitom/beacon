@@ -89,9 +89,12 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 				return err
 			}
 		}
-		if !ok || old.name != a.name || old.albumArtist != a.albumArtist {
+		if !ok || old.name != a.name || old.albumArtist != a.albumArtist || old.searchText != a.searchText {
 			if err := writeFTS(ctx, tx, "album", a.id, `INSERT INTO album_fts (rowid, name, artist) VALUES (?, ?, ?)`,
-				a.name, a.albumArtist); err != nil {
+				a.name+" "+a.searchText, a.albumArtist); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE album SET search_text = ? WHERE id = ?`, a.searchText, a.id); err != nil {
 				return err
 			}
 		}

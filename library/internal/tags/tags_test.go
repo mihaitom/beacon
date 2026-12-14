@@ -177,3 +177,24 @@ func TestFeaturingIsSplitWithoutItsDotAndInAnyCase(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Fold drops a mark only after a Latin, Greek or Cyrillic letter, mark by
+// mark: the letter before each one decides.
+func TestFoldStripsMarksOnlyFromLatinGreekAndCyrillic(t *testing.T) {
+	for in, want := range map[string]string{
+		"Crème Brûlée":    "creme brulee",
+		"é":              "e",      // decomposed already
+		"́e":              "́e",     // a mark with no letter before it stays
+		"ガ é パ":          "ガ e パ",  // each mark goes with its own letter
+		"é̂":              "e",      // two marks on one letter
+		"Ā゙":              "a",      // a kana mark after a Latin letter goes too
+		"が́":              "が́",     // a Latin mark after kana stays
+		"ΆΣΜΑ":            "ασμα",   // Greek
+		"Йошкар":          "иошкар", // Cyrillic (Й is И with a breve)
+		"  Two   Spaces ": "two spaces",
+	} {
+		if got := Fold(in); got != want {
+			t.Errorf("Fold(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

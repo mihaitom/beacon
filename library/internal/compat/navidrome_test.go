@@ -6,6 +6,9 @@
 // It needs Docker and runs only when asked:
 //
 //	BEACON_COMPARE_NAVIDROME=1 go test ./internal/compat/
+//
+// The comparing itself (diff, normalise, the deliberate rules) is tested
+// without Docker in compare_test.go, on every run.
 package compat
 
 import (
@@ -24,6 +27,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +59,8 @@ var ignored = map[string]string{
 }
 
 // deliberate are differences kept on purpose: method ("" for any) and
-// path ("*" for one step, a leading "**/" for any number), with why.
+// path ("*" for one step, a leading "**/" for any number), with why. An
+// item in a path is its name ("song:Title"), in a list or on its own.
 var deliberate = []struct{ method, at, why string }{
 	{"getOpenSubsonicExtensions", "openSubsonicExtensions/(order)", "a set, in no order"},
 	{"getOpenSubsonicExtensions", "openSubsonicExtensions/songLyrics/versions", "word-level lyrics (version 2) not yet"},
@@ -67,6 +72,9 @@ var deliberate = []struct{ method, at, why string }{
 	{"getUser", "user/shareRole", "no shares before phase 7"},
 	{"", "**/song:TC AAC Track/bitDepth", "Navidrome's TagLib fork says 16 for AAC, which says nothing of a lossy file; 0 as for MP3 and Opus"},
 }
+
+// What NavidromeLibrary and SplitCredits write.
+const fixtureArtists, fixtureAlbums, fixtureSongs = 7 + 3, 8 + 1, 20 + 2
 
 // request is one call of the corpus; a value "song:Title", "album:Name"
 // or "artist:Name" stands for that item's id on each server.
@@ -81,6 +89,9 @@ func corpus() []request {
 		q("ping"), q("getLicense"), q("getOpenSubsonicExtensions"), q("getMusicFolders"),
 		q("getIndexes"), q("getArtists"), q("getGenres"),
 		q("getArtist", "id", "artist:The Beatles"), q("getArtist", "id", "artist:Various"),
+		q("getArtist", "id", "artist:The Compilers"), q("getArtist", "id", "artist:Solo Singer"),
+		q("getArtist", "id", "artist:Guest Star"), q("getAlbum", "id", "album:Split Credits"),
+		q("search3", "query", "guest"),
 		q("getMusicDirectory", "id", "artist:The Beatles"),
 		q("getArtistInfo", "id", "artist:Miles Davis"), q("getArtistInfo2", "id", "artist:Miles Davis"),
 		q("getTopSongs", "artist", "The Beatles"),
@@ -102,7 +113,7 @@ func corpus() []request {
 		out = append(out, q("getAlbum", "id", "album:"+album), q("getMusicDirectory", "id", "album:"+album),
 			q("getAlbumInfo", "id", "album:"+album))
 	}
-	for _, song := range []string{"Come Together", "So What", "プラチナ・ジェット", "TC FLAC Standard", "TC Opus Track", "Embedded Plain"} {
+	for _, song := range []string{"Come Together", "So What", "プラチナ・ジェット", "TC FLAC Standard", "TC AAC Track", "TC Opus Track", "Embedded Plain"} {
 		out = append(out, q("getSong", "id", "song:"+song), q("getLyricsBySongId", "id", "song:"+song))
 	}
 	// Errors: what is missing, unknown or not allowed.
@@ -112,7 +123,7 @@ func corpus() []request {
 }
 
 func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
-	if os.Getenv("BEACON_COMPARE_NAVIDROME") == "" {
+	if on, _ := strconv.ParseBool(os.Getenv("BEACON_COMPARE_NAVIDROME")); !on {
 		t.Skip("compares with a real Navidrome in Docker: set BEACON_COMPARE_NAVIDROME=1")
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -124,6 +135,7 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 		t.Fatal(err)
 	}
 	testmusic.NavidromeLibrary(t, root)
+	testmusic.SplitCredits(t, root)
 	nd, lib := startNavidrome(t, root), startLibrary(t, root)
 	nd.learnIDs(t)
 	lib.learnIDs(t)
@@ -141,6 +153,9 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 	}
 }
 
+// client gives up on a server that hangs instead of holding the run.
+var client = &http.Client{Timeout: 30 * time.Second}
+
 type server struct {
 	name, base, user, password string
 	ids                        map[string]string // "song:Title" and so on: the id here
@@ -154,12 +169,15 @@ func (s *server) call(t *testing.T, method string, params url.Values) map[string
 	params.Set("v", "1.16.1")
 	params.Set("c", "compat")
 	params.Set("f", "json")
-	resp, err := http.Get(s.base + "/rest/" + method + "?" + params.Encode())
+	resp, err := client.Get(s.base + "/rest/" + method + "?" + params.Encode())
 	if err != nil {
 		t.Fatalf("%s %s: %v", s.name, method, err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("%s %s: %v", s.name, method, err)
+	}
 	var v struct {
 		Response map[string]any `json:"subsonic-response"`
 	}
@@ -188,8 +206,8 @@ func (s *server) learnIDs(t *testing.T) {
 			s.symbols[m["id"].(string)] = sym
 		}
 	}
-	if len(s.ids) != 7+8+20 {
-		t.Fatalf("%s holds %d artists, albums and songs, the fixture 35", s.name, len(s.ids))
+	if len(s.ids) != fixtureArtists+fixtureAlbums+fixtureSongs {
+		t.Fatalf("%s holds %d artists, albums and songs, the fixture %d", s.name, len(s.ids), fixtureArtists+fixtureAlbums+fixtureSongs)
 	}
 }
 
@@ -264,6 +282,9 @@ func diff(at string, want, got any) []difference {
 		var out []difference
 		for _, k := range sorted {
 			sub := strings.TrimPrefix(at+"/"+k, "/")
+			if item := itemOf(w[k]); item != "" {
+				sub += "/" + item
+			}
 			wv, inW := w[k]
 			gv, inG := g[k]
 			switch {
@@ -297,6 +318,19 @@ func diff(at string, want, got any) []difference {
 		return []difference{{at, want, got}}
 	}
 	return nil
+}
+
+// itemOf is the name of a single artist, album or song ("song:Title"), so
+// a rule about one item holds wherever it is answered.
+func itemOf(v any) string {
+	m, _ := v.(map[string]any)
+	id, _ := m["id"].(string)
+	for _, kind := range []string{"artist:", "album:", "song:"} {
+		if strings.HasPrefix(id, kind) {
+			return id
+		}
+	}
+	return ""
 }
 
 // keysOf names a list's items by id, name or value, nil where they are not
@@ -371,10 +405,19 @@ func short(v any) string {
 	return string(b)
 }
 
+// containerLabel marks the containers started here, so one a killed run
+// left behind is removed by the next.
+const containerLabel = "beacon-compat"
+
 func startNavidrome(t *testing.T, music string) *server {
 	t.Helper()
+	if old, err := exec.Command("docker", "ps", "-aq", "--filter", "label="+containerLabel).Output(); err == nil {
+		if ids := strings.Fields(string(old)); len(ids) > 0 {
+			exec.Command("docker", append([]string{"rm", "-f"}, ids...)...).Run()
+		}
+	}
 	data := t.TempDir()
-	out, err := exec.Command("docker", "run", "-d", "--rm",
+	out, err := exec.Command("docker", "run", "-d", "--rm", "--label", containerLabel,
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-p", "127.0.0.1::4533", "-v", music+":/music:ro", "-v", data+":/data",
 		"-e", "ND_DEVAUTOCREATEADMINPASSWORD=admin",
@@ -406,13 +449,13 @@ func startNavidrome(t *testing.T, music string) *server {
 			t.Fatal("Navidrome did not finish its first scan in 90 s")
 		}
 		time.Sleep(500 * time.Millisecond)
-		resp, err := http.Get(s.base + "/ping")
+		resp, err := client.Get(s.base + "/ping")
 		if err != nil {
 			continue
 		}
 		resp.Body.Close()
 		st, _ := s.call(t, "getScanStatus", url.Values{})["scanStatus"].(map[string]any)
-		if st != nil && st["scanning"] == false && st["count"] == float64(20) {
+		if st != nil && st["scanning"] == false && st["count"] == float64(fixtureSongs) {
 			return s
 		}
 	}
