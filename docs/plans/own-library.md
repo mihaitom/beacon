@@ -541,9 +541,66 @@ or guessed from a path.
   carries nothing and moves nothing. Over the Subsonic API only the
   signed-in account's favourites and own playlists could be carried, and no
   plays; here all of it can.
-- **Moved, never deleted**, into a duplicates folder outside the scanned
-  folders, so a wrong call is undone by moving the file back, and a later
-  scan sees the file again.
+- **Moved first, deleted after 30 days**, into a duplicates folder
+  outside the scanned folders, so a wrong call is undone by moving the
+  file back, and a later scan sees the file again. Emptied by the same
+  rules as deleted songs (decided 2026-12-14, not built: see "Deleting
+  songs").
+- **Each library on its own, or all together** (asked for 2026-12-14, not
+  built: the search compares every library with every other today). A
+  copy in a second library is often there on purpose, as libraries are
+  how songs are given to some accounts and not others. When starting a
+  search the admin picks which libraries it takes in (all by default) and
+  whether copies are compared across them or only within each one; the
+  choice is remembered for the next search and stored with its groups,
+  so the listing says what they came from. Groups can be filtered by
+  library. A group across libraries says, before a copy is kept, which
+  accounts cannot reach the kept copy: their favourites, ratings and
+  playlist entries would move to a song they cannot see, so for them the
+  song is gone. Kept apart marks stay as they are, whichever way the
+  next search runs.
+
+## Deleting songs
+
+Asked for 2026-12-14, not built. Navidrome cannot delete a file; the own
+library can, the way it puts duplicates aside: moved first, gone only
+later.
+
+- **Who and where:** administrators of the own library, for songs and
+  whole albums (all their songs), in a library mounted writable; from the
+  song and album menus and on several selected songs. Not over the
+  Subsonic API, which has no call for it. A confirmation names how many
+  songs and what hangs on them (favourites, plays, playlists), as the
+  missing files list does.
+- **Moved into `.beacon-deleted/`** at the top of the song's library, at
+  the same path, with the duplicates' rules: the no-replace rename, a
+  taken name getting `_1`, a journal written before the move so a crash
+  puts the files back. The scan never enters it, as no folder starting
+  with a dot. Files beside the song with its name (an `.lrc`) go with it;
+  an album folder left with nothing but its cover and other non-music
+  files goes whole.
+- **The song stays, marked deleted**, with all its history, and drops out
+  of everything as a missing song does. It is not in the missing files
+  list but in a list of its own on the tools page, with the date it goes
+  for good, and can be put back from there: the file returns to its old
+  place (refused if a new file is there), the mark goes, and everything
+  is as before. Refused while a scan, a measuring or a duplicate decision
+  runs, like resolving.
+- **Emptied after 30 days**, counted from the move as recorded in the
+  database, not from the file's dates: checked at start and once a day.
+  Only files the database recorded as moved there are deleted, never
+  whatever else lies in the folder. The song is then removed for good as
+  a missing one is, and like there a song whose plays still wait for
+  connect or a scrobbling service waits too. "Empty now" on the list,
+  after a confirmation, does it earlier.
+- **`.beacon-duplicates/` is emptied the same way** (decided 2026-12-14;
+  today it never is). A duplicate's history went to the kept copy, so
+  only the file goes. That needs the move recorded with its date, as the
+  journal record is gone once a decision commits; files moved there
+  before stay until removed by hand, since only recorded moves are
+  deleted. Until then a resolved duplicate can be fetched back from the
+  folder by hand, as today. The duplicates page shows how many files wait
+  there and when the next go.
 
 ## Taking music in from other servers
 
@@ -595,6 +652,11 @@ like any other.
   again once, then listed.
 - **The scan follows** for the folders written, as after any change on
   disk; the songs show up with new ids of the own library.
+- **A missing song fetched back** (maybe, asked for 2026-12-14): the
+  missing files list offers to take a song in again from a linked server
+  that has it and allows downloads, found by the same comparison as
+  above. It arrives at its old path where that is free, and the scan
+  finds it there with its history, as a file put back from a backup.
 - **History stays where it is** (decided 2026-12-14). Plays, favourites
   and ratings on the other server are that server's: the file taken in is
   a new song in the own library and starts without any.
@@ -670,13 +732,19 @@ Each one ends in something usable and a decision whether to go on.
    measuring in it, and the first live test in the image.
 4. **Duplicates.** The search, the page, carrying history over for every
    account, the duplicates folder. After daily use, since only then is
-   there history to carry.
+   there history to carry. Still open: searching each library on its own
+   or all together (see "Duplicates", asked for 2026-12-14), and deleting
+   songs into `.beacon-deleted/`, emptied after 30 days like
+   `.beacon-duplicates/` (see "Deleting songs").
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
    similar songs, artist info. And missing files, as Navidrome's admin page
    has them (found missing 2026-12-14, built the same day): a song gone
    from disk is kept and marked, so its marks come back with it; an
    administrator's list on the tools page removes one or all for good,
-   never by itself.
+   never by itself. Still open (asked for 2026-12-14): size and library
+   in the list, what hangs on each song, and handing a missing song's
+   history to a new file, with a suggestion which one (see "Phase 5 so
+   far").
 6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
    account and per address, app passwords, `apiKey`, XML, transcoding per
    app. The desktop app too: it signs in to a Docker Beacon's library like
@@ -1436,6 +1504,31 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   service: removed, they would arrive without a title; the confirmation
   counts them out. A removal that takes in a copy the duplicates resolver
   is in the middle of moving is refused like one during a scan.
+- **Missing files, still to build** (asked for 2026-12-14):
+  - **Size and library** per song, as Navidrome lists them: the size is
+    in `song.size` already, the library is shown on its own rather than
+    inside the "since" line, and with more than one library the list can
+    be filtered by it (`GET /missing?library=` exists, the page does not
+    offer it yet).
+  - **What hangs on it**, as the duplicate card shows it: favourites,
+    ratings, plays and playlists per song, so a removal says what goes
+    with it, and the confirmation for all counts them.
+  - **Taken over by a new file.** The scanner recognises a moved file by
+    itself (`match.go`), not one that was moved and re-encoded or
+    re-tagged as well: that leaves a missing song with history and a new
+    one without. The admin picks the new song as its successor, and
+    everything goes over as when a duplicate is resolved: every
+    account's favourites, ratings, plays, playlist places, queue places
+    and connect's play history, in one transaction, the missing song
+    removed with it. Refused under the same conditions as resolving.
+    A successor out of the reach of an account that could see the missing
+    song is said before, as for duplicates across libraries.
+  - **A suggestion for it**: per missing song, the songs added since it
+    went missing that match by the duplicate search's rules (recording
+    id, artist, title and length, or the fingerprint where the file is
+    still in the library's fingerprint cache), the best one offered as
+    "probably this file", taken over with one click. Only a suggestion,
+    never taken over by itself.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library, and so are song radio and the smart
   playlist editor, whose wording no longer names Navidrome.
@@ -1649,6 +1742,8 @@ quality, judged once on a real library in phase 1, not an API question.
   usually a mount of its own, so a folder beside it would be another
   file system, and every move over SMB a copy and a delete; inside, it is
   a rename. The scanner skips folders starting with a dot already.
+  Deleted songs go into `.beacon-deleted/` for the same reason, and both
+  folders are emptied 30 days after a move (decided 2026-12-14).
 - **Fingerprints come from chromaprint built into the bundled ffmpeg**
   (its `chromaprint` muxer), not from `fpcalc` or a port of our own: one
   decode, and exactly the fingerprints AcoustID takes, which the
