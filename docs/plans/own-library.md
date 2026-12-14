@@ -202,8 +202,8 @@ password itself, so a server that supports it cannot store only a hash.
 - Every other app gets its own generated password, shown once, listed and
   revocable in Beacon's settings. These are stored encrypted. A leaked one is
   not the account password and opens only the Subsonic API.
-- `apiKey` from OpenSubsonic works with the same entries (phase 6; until
-  then it is refused as not supported).
+- `apiKey` from OpenSubsonic works with the same entries: an app password
+  sent on its own is the key (phase 6, built 2026-12-14).
 - **Beacon itself signs in the same way.** At login connect hands the account
   password once to the service's own API and gets a generated password for
   this sign-in back, listed as such and revoked at logout. With it connect
@@ -607,8 +607,7 @@ Each one ends in something usable and a decision whether to go on.
      are answered today; older and simpler apps browse by folder and would
      find nothing.
    - **Bookmarks:** `createBookmark`, `getBookmarks`, `deleteBookmark`.
-   - **OpenSubsonic:** `tokenInfo` (belongs with `apiKey`),
-     `getTranscodeDecision` and `getTranscodeStream`, `reportPlayback`,
+   - **OpenSubsonic:** `getTranscodeDecision` and `getTranscodeStream`, `reportPlayback`,
      `getAvatar`.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
      default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
@@ -1358,6 +1357,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library, and so are song radio and the smart
   playlist editor, whose wording no longer names Navidrome.
+
+### Phase 6 so far
+
+- **API keys** (OpenSubsonic `apiKeyAuthentication`, migration `0016`):
+  any generated password sent alone as `apiKey` signs in as its account,
+  and `tokenInfo` says whose it is. `u`, `p`, `t` or `s` sent with it,
+  in the query or the form, is refused with 43; an unknown key with 44,
+  logged as a failed login. A key carries no user name, so each password
+  has a SHA-256 of itself (`key_hash`) that finds its row; the sealed
+  password still decides. The start fills it in for passwords made
+  before. The settings say an app password works as a key too.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

@@ -27,11 +27,20 @@ func (s *Server) getLicense(context.Context, *request) (*Response, error) {
 func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response, error) {
 	r := s.envelope()
 	r.OpenSubsonicExtensions = &[]Extension{
+		{Name: "apiKeyAuthentication", Versions: []int32{1}},
 		{Name: "formPost", Versions: []int32{1}},
 		{Name: "indexBasedQueue", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
 	}
 	return r, nil
+}
+
+// tokenInfo says whose the apiKey is; asked with another login it says
+// whose that is, as there is no reason to refuse it.
+func (s *Server) tokenInfo(_ context.Context, r *request) (*Response, error) {
+	resp := s.envelope()
+	resp.TokenInfo = &TokenInfo{Username: r.user.Username}
+	return resp, nil
 }
 
 func (s *Server) getMusicFolders(ctx context.Context, r *request) (*Response, error) {

@@ -72,6 +72,7 @@ func (s *Server) routes() map[string]handler {
 		"ping":                      s.ping,
 		"getLicense":                s.getLicense,
 		"getOpenSubsonicExtensions": s.getOpenSubsonicExtensions,
+		"tokenInfo":                 s.tokenInfo,
 		"getMusicFolders":           s.getMusicFolders,
 		"getArtists":                s.getArtists,
 		"getArtist":                 s.getArtist,
@@ -190,8 +191,8 @@ const wrongLogin = "wrong username or password - Beacon's library takes an app p
 // answered as fast as a wrong password.
 func (s *Server) authenticate(ctx context.Context, r *request) error {
 	username := r.Form.Get("u")
-	if r.Form.Get("apiKey") != "" {
-		return fail(ErrNotSupported, "API keys come in a later version of Beacon's library")
+	if r.Form.Has("apiKey") {
+		return s.authenticateKey(ctx, r)
 	}
 	if username == "" {
 		return fail(ErrMissingParam, "required parameter u is missing")
@@ -233,6 +234,35 @@ func (s *Server) authenticate(ctx context.Context, r *request) error {
 		s.loginFailed(r, username)
 		return fail(ErrWrongLogin, wrongLogin)
 	}
+	if err != nil {
+		return err
+	}
+	libs, err := s.store.UserLibraries(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	r.user, r.login, r.libs = user, login, libs
+	return nil
+}
+
+// authenticateKey takes an OpenSubsonic apiKey: a generated password on its
+// own, the account found by it. Anything else sent with it is refused, as
+// the extension asks, rather than one of the two chosen.
+func (s *Server) authenticateKey(ctx context.Context, r *request) error {
+	for _, other := range []string{"u", "p", "t", "s"} {
+		if r.Form.Has(other) {
+			return fail(ErrConflictingAuth, "Multiple conflicting authentication mechanisms provided")
+		}
+	}
+	login, err := s.store.AppPasswordByKey(ctx, r.Form.Get("apiKey"))
+	if errors.Is(err, store.ErrNotFound) {
+		s.loginFailed(r, "")
+		return fail(ErrInvalidAPIKey, "Invalid API key")
+	}
+	if err != nil {
+		return err
+	}
+	user, err := s.store.UserByID(ctx, login.UserID)
 	if err != nil {
 		return err
 	}

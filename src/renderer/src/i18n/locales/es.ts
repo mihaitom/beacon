@@ -1273,7 +1273,7 @@ export default {
       create: 'Crear',
       shownTitle: 'Contraseña para {name}',
       copy: 'Copiar contraseña',
-      once: 'La contraseña solo se muestra esta vez. Introdúcela en la aplicación junto con tu nombre de usuario ({username}).',
+      once: 'La contraseña solo se muestra esta vez. Introdúcela en la aplicación junto con tu nombre de usuario ({username}). Una aplicación que pida una clave API la acepta sola como clave.',
       kindSignIn: 'Sesión en Beacon',
       kindApp: 'Aplicación',
       current: 'esta sesión',

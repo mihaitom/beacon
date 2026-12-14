@@ -1273,7 +1273,7 @@ export default {
       create: 'Anlegen',
       shownTitle: 'Passwort für {name}',
       copy: 'Passwort kopieren',
-      once: 'Das Passwort wird nur dieses eine Mal angezeigt. Trag es zusammen mit deinem Benutzernamen ({username}) in der App ein.',
+      once: 'Das Passwort wird nur dieses eine Mal angezeigt. Trag es zusammen mit deinem Benutzernamen ({username}) in der App ein. Eine App, die nach einem API-Schlüssel fragt, nimmt es allein als Schlüssel.',
       kindSignIn: 'Anmeldung bei Beacon',
       kindApp: 'App',
       current: 'diese Anmeldung',

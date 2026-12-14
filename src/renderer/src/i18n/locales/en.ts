@@ -1256,7 +1256,7 @@ export default {
       create: 'Create',
       shownTitle: 'Password for {name}',
       copy: 'Copy password',
-      once: 'This is the only time the password is shown. Enter it in the app together with your user name ({username}).',
+      once: 'This is the only time the password is shown. Enter it in the app together with your user name ({username}). An app that asks for an API key takes it on its own as the key.',
       kindSignIn: 'Sign-in to Beacon',
       kindApp: 'App',
       current: 'this sign-in',

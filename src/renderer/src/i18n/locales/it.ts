@@ -1270,7 +1270,7 @@ export default {
       create: 'Crea',
       shownTitle: 'Password per {name}',
       copy: 'Copia password',
-      once: 'La password viene mostrata solo questa volta. Inseriscila nell’app insieme al tuo nome utente ({username}).',
+      once: 'La password viene mostrata solo questa volta. Inseriscila nell’app insieme al tuo nome utente ({username}). Un’app che chiede una chiave API la accetta da sola come chiave.',
       kindSignIn: 'Accesso a Beacon',
       kindApp: 'App',
       current: 'questo accesso',

@@ -5,8 +5,11 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -151,8 +154,8 @@ func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind Passw
 		return nil, "", err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), keyHash(secret)); err != nil {
 		return nil, "", err
 	}
 	if kind == KindSignIn {
@@ -170,6 +173,69 @@ func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind Passw
 		return nil, "", err
 	}
 	return p, secret, nil
+}
+
+func keyHash(secret string) string {
+	sum := sha256.Sum256([]byte(secret))
+	return hex.EncodeToString(sum[:])
+}
+
+// HashKeys gives the passwords made before API keys their key_hash, those
+// the key opens.
+func (s *Store) HashKeys(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, sealed FROM app_password WHERE key_hash IS NULL`)
+	if err != nil {
+		return err
+	}
+	hashes := map[string]string{}
+	for rows.Next() {
+		var id, sealed string
+		if err := rows.Scan(&id, &sealed); err != nil {
+			rows.Close()
+			return err
+		}
+		if secret, err := s.openSecret(sealed, id); err == nil {
+			hashes[id] = keyHash(secret)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, hash := range hashes {
+		if _, err := s.db.ExecContext(ctx, `UPDATE app_password SET key_hash = ? WHERE id = ?`, hash, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AppPasswordByKey is the generated password an OpenSubsonic apiKey is,
+// noted as used. ErrNotFound if it is none.
+func (s *Store) AppPasswordByKey(ctx context.Context, key string) (*AppPassword, error) {
+	var p AppPassword
+	var sealed string
+	var created, used int64
+	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, kind, name, sealed, created_at, last_used_at
+		FROM app_password WHERE key_hash = ?`, keyHash(key)).Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &sealed, &created, &used)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The hash only finds the row: the sealed password decides, so a
+	// password whose key is gone opens nothing, as by name.
+	secret, err := s.openSecret(sealed, p.ID)
+	if err != nil || subtle.ConstantTimeCompare([]byte(secret), []byte(key)) != 1 {
+		return nil, ErrNotFound
+	}
+	p.Created = time.Unix(created, 0)
+	if used > 0 {
+		p.LastUsed = time.Unix(used, 0)
+	}
+	s.noteUsed(ctx, p.ID)
+	return &p, nil
 }
 
 // MaxSignIns is how many sign-ins to Beacon an account keeps: one per

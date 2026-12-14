@@ -1277,7 +1277,7 @@ export default {
       create: 'Créer',
       shownTitle: 'Mot de passe pour {name}',
       copy: 'Copier le mot de passe',
-      once: 'Le mot de passe n’est affiché que cette fois-ci. Saisis-le dans l’application avec ton nom d’utilisateur ({username}).',
+      once: 'Le mot de passe n’est affiché que cette fois-ci. Saisis-le dans l’application avec ton nom d’utilisateur ({username}). Une application qui demande une clé API le prend seul comme clé.',
       kindSignIn: 'Connexion à Beacon',
       kindApp: 'Application',
       current: 'cette connexion',

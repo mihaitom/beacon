@@ -186,6 +186,9 @@ func run() error {
 			"restore library-secret.key with library.db, or make new ones in Beacon's settings",
 			"passwords", n)
 	}
+	if err := st.HashKeys(ctx); err != nil {
+		return err
+	}
 
 	// Before the scan, so it reads the files as they are meant to be.
 	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {

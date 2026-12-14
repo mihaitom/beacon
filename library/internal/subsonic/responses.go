@@ -27,6 +27,7 @@ type Response struct {
 	Error                  *Error                 `xml:"error,omitempty" json:"error,omitempty"`
 	License                *License               `xml:"license,omitempty" json:"license,omitempty"`
 	OpenSubsonicExtensions *[]Extension           `xml:"openSubsonicExtensions,omitempty" json:"openSubsonicExtensions,omitempty"`
+	TokenInfo              *TokenInfo             `xml:"tokenInfo,omitempty" json:"tokenInfo,omitempty"`
 	MusicFolders           *MusicFolders          `xml:"musicFolders,omitempty" json:"musicFolders,omitempty"`
 	Artists                *Artists               `xml:"artists,omitempty" json:"artists,omitempty"`
 	Artist                 *ArtistWithAlbums      `xml:"artist,omitempty" json:"artist,omitempty"`
@@ -59,12 +60,15 @@ type Response struct {
 
 // Error codes from the Subsonic API.
 const (
-	ErrGeneric       = 0
-	ErrMissingParam  = 10
-	ErrWrongLogin    = 40
-	ErrNotSupported  = 42
-	ErrNotAuthorized = 50
-	ErrNotFound      = 70
+	ErrGeneric      = 0
+	ErrMissingParam = 10
+	ErrWrongLogin   = 40
+	ErrNotSupported = 42
+	// OpenSubsonic's apiKey: sent with u, p, t or s, or not one.
+	ErrConflictingAuth = 43
+	ErrInvalidAPIKey   = 44
+	ErrNotAuthorized   = 50
+	ErrNotFound        = 70
 )
 
 type Error struct {
@@ -391,4 +395,9 @@ type StructuredLyrics struct {
 
 type LyricsList struct {
 	StructuredLyrics []StructuredLyrics `xml:"structuredLyrics,omitempty" json:"structuredLyrics,omitempty"`
+}
+
+// TokenInfo is whom an apiKey signs in (OpenSubsonic's tokenInfo).
+type TokenInfo struct {
+	Username string `xml:"username,attr" json:"username"`
 }

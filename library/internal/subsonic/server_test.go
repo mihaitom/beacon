@@ -318,6 +318,89 @@ func TestOnlyGeneratedPasswordsSignIn(t *testing.T) {
 	}
 }
 
+func TestAnAPIKeyIsAGeneratedPasswordOnItsOwn(t *testing.T) {
+	e := newEnv(t)
+	key := func(k string, extra ...string) url.Values {
+		v := url.Values{"apiKey": {k}, "v": {APIVersion}, "c": {"test"}, "f": {"json"}}
+		for i := 0; i+1 < len(extra); i += 2 {
+			v.Add(extra[i], extra[i+1])
+		}
+		return v
+	}
+	r := e.call("tokenInfo", key(strangPw))
+	if info, _ := r["tokenInfo"].(map[string]any); info["username"] != stranger {
+		t.Fatalf("whose key: %v", r)
+	}
+	// Signed in as that account, with its libraries: none.
+	if r := e.call("getMusicFolders", key(strangPw)); r["status"] != "ok" || len(r["musicFolders"].(map[string]any)) != 0 {
+		t.Errorf("the key's account's folders: %v", r)
+	}
+	for _, other := range []string{"u", "p", "t", "s"} {
+		if r := e.call("ping", key(ownerPw, other, "x")); errorCode(r) != ErrConflictingAuth {
+			t.Errorf("apiKey with %s: %v", other, r)
+		}
+	}
+	if r := e.call("ping", key("")); errorCode(r) != ErrInvalidAPIKey {
+		t.Errorf("an empty key: %v", r)
+	}
+	if r := e.call("ping", key(strings.ToUpper(ownerPw))); errorCode(r) != ErrInvalidAPIKey {
+		t.Errorf("a key not quite right: %v", r)
+	}
+
+	// Made before keys existed: found once the start gave it its hash.
+	ctx := context.Background()
+	if _, err := e.store.DB().Exec(`UPDATE app_password SET key_hash = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", key(ownerPw)); errorCode(r) != ErrInvalidAPIKey {
+		t.Fatalf("without its hash: %v", r)
+	}
+	if err := e.store.HashKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", key(ownerPw)); r["status"] != "ok" {
+		t.Fatalf("after HashKeys: %v", r)
+	}
+	// The hash finds the row, the sealed password decides.
+	if _, err := e.store.DB().Exec(`UPDATE app_password SET sealed = 'AAAA'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", key(ownerPw)); errorCode(r) != ErrInvalidAPIKey {
+		t.Fatalf("a password the key no longer opens: %v", r)
+	}
+}
+
+func TestAnAPIKeyRevokedOpensNothing(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u, _ := e.store.UserByName(ctx, owner)
+	p, secret, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := url.Values{"apiKey": {secret}, "f": {"json"}}
+	if r := e.call("ping", v); r["status"] != "ok" {
+		t.Fatalf("a new key: %v", r)
+	}
+	if err := e.store.RevokeAppPassword(ctx, u.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("ping", v); errorCode(r) != ErrInvalidAPIKey {
+		t.Fatalf("a revoked key: %v", r)
+	}
+	// A form post: the body's u is a conflict as much as the query's.
+	resp, err := http.PostForm(e.srv.URL+"/rest/ping.view?apiKey="+url.QueryEscape(ownerPw), url.Values{"u": {owner}, "f": {"json"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body map[string]map[string]any
+	json.NewDecoder(resp.Body).Decode(&body)
+	if errorCode(body["subsonic-response"]) != ErrConflictingAuth {
+		t.Errorf("u in the form: %v", body)
+	}
+}
+
 func TestAFormPostIsReadLikeAQuery(t *testing.T) {
 	e := newEnv(t)
 	resp, err := http.PostForm(e.srv.URL+"/rest/getSong.view", auth(owner, ownerPw, "id", e.ids["Opening"]))
@@ -348,7 +431,7 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	e.ok("star", "id", song, "albumId", album, "artistId", artist)
 	e.ok("savePlayQueue", "id", song)
 	params := map[string][]string{
-		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil,
+		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil, "tokenInfo": nil,
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
