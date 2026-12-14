@@ -238,6 +238,8 @@ export interface LibraryUser {
   id: string
   username: string
   admin: boolean
+  /** The ids of the libraries it sees, an administrator's too. */
+  libraries: number[]
 }
 
 export function listUsers(): Promise<LibraryUser[]> {
@@ -248,13 +250,14 @@ export function createUser(user: {
   username: string
   password: string
   admin: boolean
+  libraries: number[]
 }): Promise<LibraryUser> {
   return fetchConnect<LibraryUser>('/own-library/users', { method: 'POST', body: user })
 }
 
 export function updateUser(
   id: string,
-  change: { password?: string; admin?: boolean },
+  change: { password?: string; admin?: boolean; libraries?: number[] },
 ): Promise<LibraryUser> {
   return fetchConnect<LibraryUser>(`/own-library/users/${encodeURIComponent(id)}`, {
     method: 'PATCH',

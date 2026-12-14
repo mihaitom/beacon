@@ -1136,7 +1136,12 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `/rest/` on.
 - **Libraries** (Settings, Library, for administrators): a name, a folder
   right below the music root (or all of it), and the accounts that see
-  it, all of them ticked for a new one. Overlapping folders are refused,
+  it, all of them ticked for a new one. The same choice the other way
+  round is with the account (Settings, General), as Navidrome's account
+  form has it: a new account sees every library unless unticked, and an
+  account's menu changes them later (`libraries` in `POST`/`PATCH
+  /users`, in one transaction with the rest). The two sections tell each
+  other, since both are mounted at once. Overlapping folders are refused,
   and the folder is chosen once: another folder is another library. A new
   library is read right away, after the running scan if there is one.
   Deleting one takes its songs and what accounts kept about them

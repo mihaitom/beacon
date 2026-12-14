@@ -1,6 +1,6 @@
 // The own library's accounts, for an administrator: what the library
-// refuses is said in words, and one's own account cannot be deleted from
-// its own sign-in.
+// refuses is said in words, one's own account cannot be deleted from its
+// own sign-in, and which libraries an account sees is chosen here too.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -15,9 +15,11 @@ import { ConnectApiError } from '@/services/connect/http'
 import {
   createUser,
   deleteUser,
+  listLibraries,
   listUsers,
   updateUser,
   type LibraryUser,
+  type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
 
@@ -25,14 +27,19 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
     .ownLibraryErrorKey,
   listUsers: vi.fn(),
+  listLibraries: vi.fn(),
   createUser: vi.fn(),
   updateUser: vi.fn(),
   deleteUser: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
-const ME: LibraryUser = { id: 'me', username: 'Thomas', admin: true }
-const GUEST: LibraryUser = { id: 'guest', username: 'guest', admin: false }
+const ME: LibraryUser = { id: 'me', username: 'Thomas', admin: true, libraries: [1, 2] }
+const GUEST: LibraryUser = { id: 'guest', username: 'guest', admin: false, libraries: [] }
+function library(id: number, name: string): OwnLibrary {
+  return { id, name, folder: name, songs: 1, read: true, unavailable: false, users: [] }
+}
+const LIBRARIES = [library(1, 'Rock'), library(2, 'Kids')]
 
 function refusal(key: string) {
   return new ConnectApiError(key, { detail: key })
@@ -64,6 +71,7 @@ describe('LibraryUsersSection', () => {
     setActivePinia(createPinia())
     useAuthStore().username = 'thomas'
     vi.mocked(listUsers).mockReset().mockResolvedValue([ME, GUEST])
+    vi.mocked(listLibraries).mockReset().mockResolvedValue(LIBRARIES)
     vi.mocked(updateUser).mockReset()
     vi.mocked(deleteUser).mockReset().mockResolvedValue({})
   })
@@ -138,19 +146,54 @@ describe('LibraryUsersSection', () => {
     expect(updateUser).toHaveBeenCalledWith('me', { admin: false })
     expect(auth.isAdmin).toBe(false)
   })
+
+  it('says which libraries each account sees', async () => {
+    vi.mocked(listUsers).mockResolvedValue([ME, GUEST, { ...GUEST, id: 'k', libraries: [2] }])
+    const { wrapper } = mountIt(LibraryUsersSection)
+    await flushPromises()
+
+    const rows = wrapper.findAll('.library-users__row').map((row) => row.text())
+    expect(rows[0]).toContain(i18n.global.t('settings.ownLibrary.seesAll'))
+    expect(rows[1]).toContain(i18n.global.t('settings.ownLibrary.seesNone'))
+    expect(rows[2]).toContain('Kids')
+    expect(rows[2]).not.toContain('Rock')
+  })
+
+  it('tells the libraries section when an account sees other libraries, and listens to it', async () => {
+    const { wrapper, emit } = mountIt(LibraryUsersSection)
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm & {
+      onChanged(user: LibraryUser): void
+      onAccessChanged(from: 'users' | 'libraries'): void
+    }
+
+    vm.onChanged({ ...GUEST, libraries: [1] })
+    expect(vm.users[1]!.libraries).toEqual([1])
+    expect(emit).toHaveBeenCalledWith('ownLibraryAccessChanged', 'users')
+
+    vi.mocked(listUsers).mockClear()
+    vm.onAccessChanged('users')
+    expect(listUsers).not.toHaveBeenCalled()
+    vm.onAccessChanged('libraries')
+    await flushPromises()
+    expect(listUsers).toHaveBeenCalledOnce()
+  })
 })
 
 describe('LibraryUserDialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
   })
 
   type DialogVm = {
     username: string
     password: string
+    seeing: number[]
     usernameError: string
-    create(): Promise<void>
+    error: string
+    save(): Promise<void>
   }
 
   it('says when the name is taken, and keeps the dialog open', async () => {
@@ -162,7 +205,7 @@ describe('LibraryUserDialog', () => {
     vm.username = 'Guest'
     vm.password = 'pw'
 
-    await vm.create()
+    await vm.save()
 
     expect(vm.usernameError).toBe(i18n.global.t('settings.ownLibrary.userExists'))
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
@@ -175,11 +218,71 @@ describe('LibraryUserDialog', () => {
     vm.username = ' guest '
     vm.password = 'pw'
 
-    await vm.create()
+    await vm.save()
 
-    expect(createUser).toHaveBeenCalledWith({ username: 'guest', password: 'pw', admin: false })
+    expect(createUser).toHaveBeenCalledWith({
+      username: 'guest',
+      password: 'pw',
+      admin: false,
+      libraries: [],
+    })
     expect(wrapper.emitted('created')).toEqual([[GUEST]])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('shows a new account every library unless unticked', async () => {
+    vi.mocked(createUser).mockResolvedValue(GUEST)
+    const { wrapper } = mountIt(LibraryUserDialog, { modelValue: true, libraries: LIBRARIES })
+    const vm = wrapper.vm as unknown as DialogVm
+    expect(vm.seeing).toEqual([1, 2])
+    // Opened again after one was unticked, all are ticked again.
+    vm.seeing = [2]
+    await wrapper.setProps({ modelValue: false } as never)
+    await wrapper.setProps({ modelValue: true } as never)
+    expect(vm.seeing).toEqual([1, 2])
+
+    vm.seeing = [2]
+    vm.username = 'kid'
+    vm.password = 'pw'
+    await vm.save()
+    expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ libraries: [2] }))
+  })
+
+  it("changes only an existing account's libraries", async () => {
+    vi.mocked(updateUser).mockResolvedValue({ ...GUEST, libraries: [1] })
+    const { wrapper } = mountIt(LibraryUserDialog, {
+      modelValue: true,
+      user: { ...GUEST, libraries: [2] },
+      libraries: LIBRARIES,
+    })
+    const vm = wrapper.vm as unknown as DialogVm
+    expect(vm.seeing).toEqual([2])
+    expect(wrapper.find('input[type="password"]').exists()).toBe(false)
+
+    vm.seeing = [1]
+    await vm.save()
+
+    expect(updateUser).toHaveBeenCalledWith('guest', { libraries: [1] })
+    expect(createUser).not.toHaveBeenCalled()
+    expect(wrapper.emitted('saved')).toEqual([[{ ...GUEST, libraries: [1] }]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('says a refused change of libraries in the dialog, not at the user name', async () => {
+    vi.mocked(updateUser).mockRejectedValue(refusal('bad_request'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper } = mountIt(LibraryUserDialog, {
+      modelValue: true,
+      user: GUEST,
+      libraries: LIBRARIES,
+    })
+    const vm = wrapper.vm as unknown as DialogVm
+
+    await vm.save()
+
+    expect(vm.usernameError).toBe('')
+    expect(vm.error).toBe(i18n.global.t('settings.ownLibrary.failed'))
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 })
 

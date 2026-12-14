@@ -1328,6 +1328,11 @@ export default {
       deleteText:
         'Los favoritos, valoraciones, listas y la cola de la cuenta se eliminan con ella.',
       userExists: 'Este nombre de usuario ya existe',
+      userLibraries: 'Bibliotecas',
+      userLibrariesEdit: 'Elegir bibliotecas',
+      userLibrariesOf: 'Bibliotecas de {name}',
+      seesAll: 'todas las bibliotecas',
+      seesNone: 'ninguna biblioteca',
       usernameInvalid: 'Este nombre de usuario no es posible',
       lastAdmin: 'La biblioteca necesita al menos un administrador',
       externalInfo: {

@@ -35,8 +35,8 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 
 const vuetify = createVuetify({ components, directives })
 const USERS: LibraryUser[] = [
-  { id: 'u1', username: 'Thomas', admin: true },
-  { id: 'u2', username: 'kids', admin: false },
+  { id: 'u1', username: 'Thomas', admin: true, libraries: [1] },
+  { id: 'u2', username: 'kids', admin: false, libraries: [] },
 ]
 const ROCK: OwnLibrary = {
   id: 1,
@@ -161,6 +161,26 @@ describe('LibrariesSection', () => {
     expect(wrapper.findComponent(LibraryDialog).props('folders')).toEqual([
       { folder: 'Jazz', free: false },
     ])
+  })
+
+  it('tells the accounts section about a change, and reloads on one from there', async () => {
+    const { wrapper, emit } = mountIt(LibrariesSection)
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm & {
+      onAccessChanged(from: 'users' | 'libraries'): void
+    }
+
+    await vm.onSaved({ ...ROCK, users: [] })
+    expect(emit).toHaveBeenCalledWith('ownLibraryAccessChanged', 'libraries')
+
+    vi.mocked(listUsers).mockClear()
+    vm.onAccessChanged('libraries')
+    expect(listUsers).not.toHaveBeenCalled()
+    // An account made on the General tab is offered here at once.
+    vi.mocked(listUsers).mockResolvedValue([...USERS, { ...USERS[1]!, id: 'u3', username: 'new' }])
+    vm.onAccessChanged('users')
+    await flushPromises()
+    expect(wrapper.findComponent(LibraryDialog).props('users')).toHaveLength(3)
   })
 
   it('says a new library is being read, and looks again until it is', async () => {

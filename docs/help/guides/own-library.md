@@ -86,8 +86,11 @@ Settings > Library:
   overlap, since a song would then be in both. Deleting a library takes its
   songs out of Beacon, with the favourites, ratings and playlist entries kept
   for them; the files stay where they are.
-- **An account** sees the libraries it is given, and an administrator manages
-  the rest. Everyone can change their own password under Settings > General.
+- **An account** sees the libraries it is given, chosen either with the
+  account (all of them ticked for a new one, or "Choose libraries" in its
+  menu) or with the library. An administrator manages the rest, and sees
+  only the libraries ticked for them too. Everyone can change their own
+  password under Settings > General.
 
 Within Beacon, the library picker switches between libraries as it does for
 any other server. New and changed files are noticed by themselves; Settings >

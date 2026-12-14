@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -189,5 +190,67 @@ func TestALibraryWithoutItsFolderIsUnavailable(t *testing.T) {
 	}
 	if !seen {
 		t.Fatal("not listed")
+	}
+}
+
+// The other way round from a library's accounts: an account's libraries,
+// given when it is made and changed later, as Navidrome's account form has
+// them.
+func TestAnAccountIsGivenItsLibraries(t *testing.T) {
+	e := newEnv(t)
+	creds := credentials(admin, adminPw)
+	first := e.sees(admin)[0]
+	other, _ := strconv.ParseInt(e.throwawayLibrary(), 10, 64)
+	ids := func(v any) []int64 {
+		var out []int64
+		for _, x := range v.([]any) {
+			out = append(out, int64(x.(float64)))
+		}
+		return out
+	}
+
+	code, out := e.do("POST", "/users", creds, `{"username": "guest", "password": "pw", "libraries": [`+strconv.FormatInt(other, 10)+`]}`)
+	if code != http.StatusOK || !slices.Equal(ids(out["libraries"]), []int64{other}) {
+		t.Fatalf("%d %v", code, out)
+	}
+	guest := out["id"].(string)
+	if got := e.sees("guest"); !slices.Equal(got, store.Libraries{other}) {
+		t.Errorf("guest sees %v", got)
+	}
+	// Left out, none, as before.
+	if _, out := e.do("POST", "/users", creds, `{"username": "plain", "password": "pw"}`); len(out["libraries"].([]any)) != 0 {
+		t.Errorf("without libraries: %v", out)
+	}
+	// An unknown library makes no account.
+	if code, _ := e.do("POST", "/users", creds, `{"username": "ghost", "password": "pw", "libraries": [999]}`); code != http.StatusBadRequest {
+		t.Errorf("unknown library: %d", code)
+	}
+	if _, list := e.doList("GET", "/users", creds); slices.ContainsFunc(list, func(u map[string]any) bool { return u["username"] == "ghost" }) {
+		t.Error("the refused account was made")
+	}
+
+	code, out = e.do("PATCH", "/users/"+guest, creds, `{"libraries": [`+strconv.FormatInt(first, 10)+`, `+strconv.FormatInt(other, 10)+`]}`)
+	if code != http.StatusOK || len(ids(out["libraries"])) != 2 {
+		t.Fatalf("%d %v", code, out)
+	}
+	_, list := e.doList("GET", "/users", creds)
+	for _, u := range list {
+		if u["username"] == "guest" && len(ids(u["libraries"])) != 2 {
+			t.Errorf("listed %v", u)
+		}
+	}
+	// All at once or not at all: an unknown library keeps the password.
+	if code, _ := e.do("PATCH", "/users/"+guest, creds, `{"password": "new", "libraries": [999]}`); code != http.StatusBadRequest {
+		t.Errorf("unknown library: %d", code)
+	}
+	if u, _ := e.store.UserByName(context.Background(), "guest"); !u.CheckPassword("pw") {
+		t.Error("the password changed with a refused library")
+	}
+	if got := e.sees("guest"); len(got) != 2 {
+		t.Errorf("after the refused change guest sees %v", got)
+	}
+	e.do("PATCH", "/users/"+guest, creds, `{"libraries": []}`)
+	if got := e.sees("guest"); len(got) != 0 {
+		t.Errorf("after taking all away guest sees %v", got)
 	}
 }

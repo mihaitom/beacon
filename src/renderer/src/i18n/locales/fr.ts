@@ -1333,6 +1333,11 @@ export default {
       deleteText:
         'Les favoris, notes, playlists et la file d’attente du compte sont supprimés avec lui.',
       userExists: 'Ce nom d’utilisateur est déjà pris',
+      userLibraries: 'Bibliothèques',
+      userLibrariesEdit: 'Choisir les bibliothèques',
+      userLibrariesOf: 'Bibliothèques de {name}',
+      seesAll: 'toutes les bibliothèques',
+      seesNone: 'aucune bibliothèque',
       usernameInvalid: 'Ce nom d’utilisateur n’est pas possible',
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
       externalInfo: {

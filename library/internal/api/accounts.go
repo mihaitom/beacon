@@ -282,6 +282,8 @@ type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Admin    bool   `json:"admin"`
+	// The libraries it sees, by id; an administrator only those too.
+	Libraries []int64 `json:"libraries"`
 }
 
 func (s *Server) users(r *http.Request, _ *caller) (any, error) {
@@ -289,11 +291,32 @@ func (s *Server) users(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	seen, err := s.store.UsersLibraries(r.Context())
+	if err != nil {
+		return nil, err
+	}
 	out := make([]User, 0, len(list))
 	for _, u := range list {
-		out = append(out, User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin})
+		out = append(out, userOf(u, seen[u.ID]))
 	}
 	return out, nil
+}
+
+func userOf(u *store.User, libs []int64) User {
+	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin, Libraries: append([]int64{}, libs...)}
+}
+
+// userAnswer is one account as the list has it, after a change.
+func (s *Server) userAnswer(r *http.Request, id string) (any, error) {
+	u, err := s.store.UserByID(r.Context(), id)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	libs, err := s.store.UserLibraries(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	return userOf(u, libs), nil
 }
 
 // NewUser is POST /library/v1/users.
@@ -301,6 +324,8 @@ type NewUser struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Admin    bool   `json:"admin"`
+	// The libraries it sees; none if left out.
+	Libraries []int64 `json:"libraries"`
 }
 
 func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
@@ -315,19 +340,20 @@ func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
 	if req.Password == "" {
 		return nil, badBody("the password is empty")
 	}
-	u, err := s.store.CreateUser(r.Context(), name, req.Password, req.Admin)
+	u, err := s.store.CreateUserSeeing(r.Context(), name, req.Password, req.Admin, req.Libraries)
 	if err != nil {
 		return nil, storeError(err)
 	}
-	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+	return s.userAnswer(r, u.ID)
 }
 
-// UserChange is PATCH /library/v1/users/{id}: either or both. An
-// administrator sets a password without knowing the old one, for whoever
-// forgot theirs. No new user name, as for AccountChange.
+// UserChange is PATCH /library/v1/users/{id}: any of them, all at once or
+// none. An administrator sets a password without knowing the old one, for
+// whoever forgot theirs. No new user name, as for AccountChange.
 type UserChange struct {
-	Password *string `json:"password"`
-	Admin    *bool   `json:"admin"`
+	Password  *string  `json:"password"`
+	Admin     *bool    `json:"admin"`
+	Libraries *[]int64 `json:"libraries"`
 }
 
 func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
@@ -336,14 +362,14 @@ func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	id := r.PathValue("id")
-	if err := s.applyChange(r, id, req.Password, req.Admin); err != nil {
+	if req.Password != nil && *req.Password == "" {
+		return nil, badBody("the password is empty")
+	}
+	change := store.UserChange{Password: req.Password, Admin: req.Admin, Libraries: req.Libraries}
+	if err := storeError(s.store.ChangeUser(r.Context(), id, change)); err != nil {
 		return nil, err
 	}
-	u, err := s.store.UserByID(r.Context(), id)
-	if err != nil {
-		return nil, storeError(err)
-	}
-	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin}, nil
+	return s.userAnswer(r, id)
 }
 
 // deleteUser refuses the caller's own account: deleting it would end the
@@ -369,6 +395,8 @@ func storeError(err error) error {
 		return &Error{Status: http.StatusConflict, Key: KeyUserExists}
 	case errors.Is(err, store.ErrLastAdmin):
 		return &Error{Status: http.StatusConflict, Key: KeyLastAdmin}
+	case errors.Is(err, store.ErrUnknownLibrary):
+		return badBody("no such library")
 	}
 	return err
 }

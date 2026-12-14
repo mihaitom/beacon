@@ -1309,6 +1309,11 @@ export default {
       deleteTitle: 'Delete {name}?',
       deleteText: "The account's favourites, ratings, playlists and queue are deleted with it.",
       userExists: 'This user name is taken',
+      userLibraries: 'Libraries',
+      userLibrariesEdit: 'Choose libraries',
+      userLibrariesOf: 'Libraries of {name}',
+      seesAll: 'all libraries',
+      seesNone: 'no library',
       usernameInvalid: 'This user name cannot be used',
       lastAdmin: 'The library needs at least one administrator',
       externalInfo: {

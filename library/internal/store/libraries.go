@@ -24,6 +24,9 @@ type LibraryInfo struct {
 // ErrUnknownUser: a library was to be shown to an account there is not.
 var ErrUnknownUser = errors.New("no such account")
 
+// ErrUnknownLibrary: an account was to see a library there is not.
+var ErrUnknownLibrary = errors.New("no such library")
+
 // Within says whether path is dir or lies below it: two libraries overlap
 // when either is within the other.
 func Within(path, dir string) bool {
@@ -95,6 +98,50 @@ func setLibraryUsers(ctx context.Context, tx *sql.Tx, libraryID int64, users []s
 		}
 	}
 	return nil
+}
+
+// setUserLibraries makes libs exactly the libraries the account sees, the
+// other way round from setLibraryUsers.
+func setUserLibraries(ctx context.Context, tx *sql.Tx, userID string, libs []int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_library WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_library (user_id, library_id)
+			SELECT ?, id FROM library WHERE id = ?`, userID, lib)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library WHERE id = ?)`, lib).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return ErrUnknownLibrary
+			}
+		}
+	}
+	return nil
+}
+
+// UsersLibraries are the libraries each account sees, by account id.
+func (s *Store) UsersLibraries(ctx context.Context) (map[string][]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, library_id FROM user_library ORDER BY user_id, library_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]int64{}
+	for rows.Next() {
+		var user string
+		var lib int64
+		if err := rows.Scan(&user, &lib); err != nil {
+			return nil, err
+		}
+		out[user] = append(out[user], lib)
+	}
+	return out, rows.Err()
 }
 
 // LibraryChange is what ChangeLibrary sets; nil leaves it.

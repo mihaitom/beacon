@@ -28,7 +28,7 @@
           </span>
           <div class="library-users__text">
             <span class="library-users__name">{{ user.username }}</span>
-            <span class="setting__hint setting__hint--inline">{{ roleOf(user) }}</span>
+            <span class="setting__hint setting__hint--inline">{{ detailsOf(user) }}</span>
           </div>
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
@@ -41,6 +41,12 @@
               />
             </template>
             <v-list density="compact">
+              <v-list-item
+                v-if="libraries.length"
+                prepend-icon="mdi-bookshelf"
+                :title="$t('settings.ownLibrary.userLibrariesEdit')"
+                @click="openLibraries(user)"
+              />
               <v-list-item
                 prepend-icon="mdi-form-textbox-password"
                 :title="$t('settings.ownLibrary.setPassword')"
@@ -73,7 +79,15 @@
       </ul>
     </div>
 
-    <library-user-dialog v-model="adding" @created="onCreated" />
+    <library-user-dialog v-model="adding" :libraries="libraries" @created="onCreated" />
+    <!-- Its own instance, and the account kept after closing, so the title
+       - does not turn into the new account's while it fades out. -->
+    <library-user-dialog
+      v-model="choosingLibraries"
+      :user="librariesOf"
+      :libraries="libraries"
+      @saved="onChanged"
+    />
     <library-password-dialog
       :model-value="!!settingPasswordOf"
       :title="$t('settings.ownLibrary.setPasswordFor', { name: settingPasswordOf?.username ?? '' })"
@@ -104,17 +118,19 @@ import LibraryPasswordDialog from '@/components/settings/LibraryPasswordDialog.v
 import LibraryUserDialog from '@/components/settings/LibraryUserDialog.vue'
 import {
   deleteUser,
+  listLibraries,
   listUsers,
   ownLibraryErrorKey,
   updateUser,
   type LibraryUser,
+  type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
 
 /**
  * Who may sign in to Beacon's own library, for its administrators: made,
- * given a new password when someone forgot theirs, made an administrator
- * or not, deleted. Renaming is left out on purpose: Beacon keeps settings,
+ * shown libraries, given a new password when someone forgot theirs, made
+ * an administrator or not, deleted. Renaming is left out on purpose: Beacon keeps settings,
  * history and paired devices by user name, and would lose them.
  */
 export default {
@@ -123,7 +139,10 @@ export default {
   data() {
     return {
       users: [] as LibraryUser[],
+      libraries: [] as OwnLibrary[],
       adding: false,
+      choosingLibraries: false,
+      librariesOf: null as LibraryUser | null,
       busy: false,
       settingPasswordOf: null as LibraryUser | null,
       deleting: null as LibraryUser | null,
@@ -131,6 +150,10 @@ export default {
   },
   created() {
     void this.load()
+    this.$emitter.on('ownLibraryAccessChanged', this.onAccessChanged)
+  },
+  beforeUnmount() {
+    this.$emitter.off('ownLibraryAccessChanged', this.onAccessChanged)
   },
   computed: {
     /** The library keeps at least one administrator; it refuses the
@@ -142,10 +165,14 @@ export default {
   methods: {
     async load() {
       try {
-        this.users = await listUsers()
+        ;[this.users, this.libraries] = await Promise.all([listUsers(), listLibraries()])
       } catch (error) {
         console.error('[settings] Failed to list the accounts:', error)
       }
+    },
+    /** Libraries made, renamed or reassigned under Settings' Library tab. */
+    onAccessChanged(from: 'users' | 'libraries') {
+      if (from !== 'users') void this.load()
     },
     isSelf(user: LibraryUser): boolean {
       return user.username.toLowerCase() === useAuthStore().username.toLowerCase()
@@ -156,8 +183,29 @@ export default {
       )
       return this.isSelf(user) ? `${role} · ${this.$t('settings.ownLibrary.you')}` : role
     },
+    seenOf(user: LibraryUser): string {
+      const seen = this.libraries.filter((l) => user.libraries.includes(l.id))
+      if (!seen.length) return this.$t('settings.ownLibrary.seesNone')
+      if (seen.length === this.libraries.length && seen.length > 1) {
+        return this.$t('settings.ownLibrary.seesAll')
+      }
+      return seen.map((l) => l.name).join(', ')
+    },
+    detailsOf(user: LibraryUser): string {
+      const role = this.roleOf(user)
+      return this.libraries.length ? `${role} · ${this.seenOf(user)}` : role
+    },
+    openLibraries(user: LibraryUser) {
+      this.librariesOf = user
+      this.choosingLibraries = true
+    },
     onCreated(user: LibraryUser) {
       this.users = [...this.users, user].sort((a, b) => a.username.localeCompare(b.username))
+      this.$emitter.emit('ownLibraryAccessChanged', 'users')
+    },
+    onChanged(changed: LibraryUser) {
+      this.users = this.users.map((other) => (other.id === changed.id ? changed : other))
+      this.$emitter.emit('ownLibraryAccessChanged', 'users')
     },
     setPassword(_current: string, password: string): Promise<unknown> {
       return updateUser(this.settingPasswordOf!.id, { password })
@@ -176,6 +224,7 @@ export default {
       await this.run(async () => {
         await deleteUser(user.id)
         this.users = this.users.filter((other) => other.id !== user.id)
+        this.$emitter.emit('ownLibraryAccessChanged', 'users')
       })
       this.deleting = null
     },

@@ -1329,6 +1329,11 @@ export default {
       deleteText:
         'Favoriten, Bewertungen, Playlists und Warteschlange des Kontos werden mit gelöscht.',
       userExists: 'Diesen Benutzernamen gibt es schon',
+      userLibraries: 'Bibliotheken',
+      userLibrariesEdit: 'Bibliotheken wählen',
+      userLibrariesOf: 'Bibliotheken von {name}',
+      seesAll: 'alle Bibliotheken',
+      seesNone: 'keine Bibliothek',
       usernameInvalid: 'Dieser Benutzername geht nicht',
       lastAdmin: 'Die Bibliothek braucht mindestens einen Administrator',
       externalInfo: {

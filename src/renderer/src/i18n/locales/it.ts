@@ -1326,6 +1326,11 @@ export default {
       deleteText:
         'Preferiti, valutazioni, playlist e coda dell’account vengono eliminati con esso.',
       userExists: 'Questo nome utente esiste già',
+      userLibraries: 'Librerie',
+      userLibrariesEdit: 'Scegli le librerie',
+      userLibrariesOf: 'Librerie di {name}',
+      seesAll: 'tutte le librerie',
+      seesNone: 'nessuna libreria',
       usernameInvalid: 'Questo nome utente non è possibile',
       lastAdmin: 'La libreria ha bisogno di almeno un amministratore',
       externalInfo: {

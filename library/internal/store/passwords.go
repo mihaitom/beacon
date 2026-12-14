@@ -449,22 +449,38 @@ func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
 
 // CreateUser makes an account. It sees no library until it is given one.
 func (s *Store) CreateUser(ctx context.Context, username, password string, admin bool) (*User, error) {
+	return s.CreateUserSeeing(ctx, username, password, admin, nil)
+}
+
+// CreateUserSeeing is CreateUser with the libraries the account sees, all
+// or nothing: an unknown library makes no account.
+func (s *Store) CreateUserSeeing(ctx context.Context, username, password string, admin bool, libs []int64) (*User, error) {
 	hash, err := HashPassword(password)
 	if err != nil {
 		return nil, err
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	id := NewID()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, created_at)
+	res, err := tx.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, created_at)
 		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = ?)`,
 		id, username, hash, admin, time.Now().Unix(), username)
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.UserByID(ctx, id)
-	if errors.Is(err, ErrNotFound) {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrUserExists
 	}
-	return u, err
+	if err := setUserLibraries(ctx, tx, id, libs); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.UserByID(ctx, id)
 }
 
 // UserChange is what ChangeUser changes; nil leaves a field as it is.
@@ -477,6 +493,8 @@ type UserChange struct {
 	Password *string
 	// Never taken from the last administrator.
 	Admin *bool
+	// Exactly the libraries the account sees.
+	Libraries *[]int64
 }
 
 // ChangeUser changes an account all at once or not at all: a refused field
@@ -525,6 +543,11 @@ func (s *Store) ChangeUser(ctx context.Context, id string, c UserChange) error {
 	}
 	if c.Password != nil {
 		if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+			return err
+		}
+	}
+	if c.Libraries != nil {
+		if err := setUserLibraries(ctx, tx, id, *c.Libraries); err != nil {
 			return err
 		}
 	}

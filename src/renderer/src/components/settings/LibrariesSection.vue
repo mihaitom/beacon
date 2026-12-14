@@ -127,9 +127,11 @@ export default {
   },
   created() {
     void this.load()
+    this.$emitter.on('ownLibraryAccessChanged', this.onAccessChanged)
   },
   beforeUnmount() {
     this.stopWatching()
+    this.$emitter.off('ownLibraryAccessChanged', this.onAccessChanged)
   },
   methods: {
     async load() {
@@ -143,6 +145,10 @@ export default {
         console.error('[settings] Failed to list the libraries:', error)
       }
       this.watchReading()
+    },
+    /** Accounts made, deleted or shown other libraries on the General tab. */
+    onAccessChanged(from: 'users' | 'libraries') {
+      if (from !== 'libraries') void this.load()
     },
     /** A library not read yet shows its songs once the scan got to it; one
      * whose folder the scan could not read waits for nothing. */
@@ -194,6 +200,7 @@ export default {
         ? this.libraries.map((l) => (l.id === saved.id ? saved : l))
         : [...this.libraries, saved]
       // A new library takes its folder, and those around it, off the list.
+      this.$emitter.emit('ownLibraryAccessChanged', 'libraries')
       if (!known) this.folders = await listLibraryFolders().catch(() => this.folders)
       this.watchReading()
     },
@@ -204,6 +211,7 @@ export default {
       try {
         await deleteLibrary(library.id)
         this.libraries = this.libraries.filter((l) => l.id !== library.id)
+        this.$emitter.emit('ownLibraryAccessChanged', 'libraries')
         this.folders = await listLibraryFolders().catch(() => this.folders)
       } catch (error) {
         const key = ownLibraryErrorKey(error)

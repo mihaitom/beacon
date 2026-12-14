@@ -48,6 +48,10 @@ export type AppEvents = {
   // rather than just its id so the dialog can name what it is loading
   // straight away, before the server has answered.
   showSongInfo: Song
+  // Who sees which library of Beacon's own library changed, from the
+  // accounts' side (General tab) or the libraries' (Library tab): the other
+  // section reloads, since both are mounted at once and each shows it.
+  ownLibraryAccessChanged: 'users' | 'libraries'
   // Asks to delete songs or albums of Beacon's own library
   // (DeleteSongsDialog.vue, mounted once in App.vue), from a song row, a
   // song's or an album's menu. name says what in the confirmation: a
