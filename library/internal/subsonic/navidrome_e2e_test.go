@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -20,82 +21,15 @@ import (
 // suite's own tests), and stream cases that only spy on Navidrome's
 // streamer (the decisions are transcode's TestTheDecisionIsNavidromes).
 
-// The MusicBrainz ids of Navidrome's fixture.
-const (
-	mbidBeatles        = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d"
-	mbidAbbeyRoad      = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
-	mbidAbbeyRoadGroup = "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b"
-	mbidComeTogether   = "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
-	mbidComeTogetherRc = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a"
-	mbidSomething      = "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b"
-	mbidSomethingRc    = "f1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b5c"
-)
-
 const regular = "regular"
 
 var regularPw string
-
-// navidromeMusic is the library of Navidrome's e2e suite: 7 artists,
-// 8 albums, 20 songs, 4 genres.
-func navidromeMusic(t *testing.T, root string) {
-	album := func(artist, name string, year int, genre string, extra ...string) func(int, string, ...string) map[string][]string {
-		return func(track int, title string, more ...string) map[string][]string {
-			tags := testmusic.Song(title, artist, name, track)
-			tags["ALBUMARTIST"] = []string{artist}
-			tags["DATE"] = []string{strconv.Itoa(year)}
-			tags["GENRE"] = []string{genre}
-			for _, kv := range [][]string{extra, more} {
-				for i := 0; i+1 < len(kv); i += 2 {
-					tags[kv[i]] = []string{kv[i+1]}
-				}
-			}
-			return tags
-		}
-	}
-	abbeyRoad := album("The Beatles", "Abbey Road", 1969, "Rock", "MUSICBRAINZ_ARTISTID", mbidBeatles,
-		"MUSICBRAINZ_ALBUMARTISTID", mbidBeatles, "MUSICBRAINZ_ALBUMID", mbidAbbeyRoad,
-		"MUSICBRAINZ_RELEASEGROUPID", mbidAbbeyRoadGroup)
-	help := album("The Beatles", "Help!", 1965, "Rock")
-	ledZep := album("Led Zeppelin", "IV", 1971, "Rock")
-	kindOfBlue := album("Miles Davis", "Kind of Blue", 1959, "Jazz")
-	pop := album("Various", "Pop", 2020, "Pop")
-	bebop := album("シートベルツ", "COWBOY BEBOP", 1998, "Jazz")
-	formats := album("Test Artist", "Transcode Formats", 2024, "Test")
-	lyrics := album("Lyric Tester", "Lyrics", 2024, "Test")
-
-	for path, tags := range map[string]map[string][]string{
-		"Rock/The Beatles/Abbey Road/01 - Come Together.mp3": abbeyRoad(1, "Come Together",
-			"MUSICBRAINZ_RELEASETRACKID", mbidComeTogether, "MUSICBRAINZ_TRACKID", mbidComeTogetherRc, "BPM", "120"),
-		"Rock/The Beatles/Abbey Road/02 - Something.mp3": abbeyRoad(2, "Something",
-			"MUSICBRAINZ_RELEASETRACKID", mbidSomething, "MUSICBRAINZ_TRACKID", mbidSomethingRc),
-		"Rock/The Beatles/Help!/01 - Help.mp3":                  help(1, "Help!"),
-		"Rock/Led Zeppelin/IV/01 - Stairway To Heaven.mp3":      ledZep(1, "Stairway To Heaven"),
-		"Jazz/Miles Davis/Kind of Blue/01 - So What.mp3":        kindOfBlue(1, "So What"),
-		"Pop/01 - Standalone Track.mp3":                         pop(1, "Standalone Track"),
-		"CJK/シートベルツ/COWBOY BEBOP/01 - プラチナ・ジェット.mp3":            bebop(1, "プラチナ・ジェット"),
-		"Test/Transcode Formats/01 - TC FLAC Standard.flac":     formats(1, "TC FLAC Standard"),
-		"Test/Transcode Formats/02 - TC FLAC HiRes.flac":        formats(2, "TC FLAC HiRes"),
-		"Test/Transcode Formats/03 - TC AAC Track.m4a":          formats(3, "TC AAC Track"),
-		"Test/Transcode Formats/04 - TC Vorbis Track.ogg":       formats(4, "TC Vorbis Track"),
-		"Test/Transcode Formats/05 - TC Opus Track.opus":        formats(5, "TC Opus Track"),
-		"Test/Transcode Formats/06 - TC MP3 Track.mp3":          formats(6, "TC MP3 Track"),
-		"Test/Transcode Formats/07 - TC FLAC Multichannel.flac": formats(7, "TC FLAC Multichannel"),
-		"Lyrics/Embedded/01 - Embedded Enhanced LRC.mp3":        lyrics(1, "Embedded Enhanced LRC"),
-		"Lyrics/Embedded/02 - Embedded Plain.mp3":               lyrics(2, "Embedded Plain", "LYRICS", "A plain line"),
-		"Lyrics/Embedded/03 - Embedded TTML.mp3":                lyrics(3, "Embedded TTML"),
-		"Lyrics/Sidecar/01 - Sidecar LRC.mp3":                   lyrics(4, "Sidecar LRC"),
-		"Lyrics/Sidecar/02 - Sidecar SRT.mp3":                   lyrics(5, "Sidecar SRT"),
-		"Lyrics/Sidecar/03 - Sidecar YAML.mp3":                  lyrics(6, "Sidecar YAML"),
-	} {
-		testmusic.Write(t, root, path, tags)
-	}
-}
 
 // newNavidromeEnv is the suite's server over Navidrome's library, with a
 // second account, not an administrator, that sees it too.
 func newNavidromeEnv(t *testing.T) *env {
 	t.Helper()
-	e := newEnvWith(t, navidromeMusic)
+	e := newEnvWith(t, func(t *testing.T, root string) { testmusic.NavidromeLibrary(t, root) })
 	ctx := context.Background()
 	u, err := e.store.EnsureUser(ctx, regular, "regular-pw", false)
 	if err != nil {
@@ -472,11 +406,11 @@ func TestNavidromeSearching(t *testing.T) {
 	})
 	t.Run("MBID search", func(t *testing.T) {
 		for query, want := range map[string][3][]string{
-			mbidComeTogetherRc:                     {nil, nil, {"Come Together"}},
-			mbidSomething:                          {nil, nil, {"Something"}},
-			mbidAbbeyRoad:                          {nil, {"Abbey Road"}, nil},
-			mbidAbbeyRoadGroup:                     {nil, {"Abbey Road"}, nil},
-			mbidBeatles:                            {{"The Beatles"}, nil, nil},
+			testmusic.MBIDComeTogetherRecording:    {nil, nil, {"Come Together"}},
+			testmusic.MBIDSomething:                {nil, nil, {"Something"}},
+			testmusic.MBIDAbbeyRoad:                {nil, {"Abbey Road"}, nil},
+			testmusic.MBIDAbbeyRoadGroup:           {nil, {"Abbey Road"}, nil},
+			testmusic.MBIDBeatles:                  {{"The Beatles"}, nil, nil},
 			"00000000-0000-4000-8000-000000000000": {nil, nil, nil},
 		} {
 			r := search("search3", "query", query)
@@ -845,4 +779,62 @@ func TestNavidromeSonicSimilarityWithoutAProvider(t *testing.T) {
 			t.Errorf("%s: %d", method, resp.StatusCode)
 		}
 	}
+}
+
+// What layer 4 (internal/compat) found Navidrome answering differently,
+// kept here so the everyday suite holds it.
+func TestWhatARealNavidromeAnswersToo(t *testing.T) {
+	e := newNavidromeEnv(t)
+	t.Run("sort names are order names", func(t *testing.T) {
+		a := e.ok("getArtist", "id", e.artistID("The Beatles"))["artist"].(map[string]any)
+		s := e.ok("getSong", "id", e.ids["プラチナ・ジェット"])["song"].(map[string]any)
+		if a["sortName"] != "beatles" || a["album"].([]any)[0].(map[string]any)["sortName"] == "" || s["sortName"] != "プラチナ・ジェット" {
+			t.Errorf("artist %v, song %v", a["sortName"], s["sortName"])
+		}
+	})
+	t.Run("an artist's roles", func(t *testing.T) {
+		for _, a := range indexArtists(e.ok("getArtists"), "artists") {
+			a := a.(map[string]any)
+			if got := fmt.Sprint(a["roles"]); got != "[albumartist artist maincredit]" {
+				t.Errorf("%s: %s", a["name"], got)
+			}
+		}
+	})
+	t.Run("index headings: # first, X-Z together", func(t *testing.T) {
+		idx := list(e.ok("getArtists"), "artists", "index")
+		if got := field(idx, "name"); !slices.Equal(got, []string{"#", "B", "L", "M", "T", "V"}) {
+			t.Errorf("headings %q", got)
+		}
+		if got := field(list(e.ok("getIndexes"), "indexes", "index"), "name"); got[0] != "#" {
+			t.Errorf("headings %q", got)
+		}
+	})
+	t.Run("genres, the most used first", func(t *testing.T) {
+		if got := field(list(e.ok("getGenres"), "genres", "genre"), "value"); !slices.Equal(got, []string{"Test", "Rock", "Jazz", "Pop"}) {
+			t.Errorf("genres %q", got)
+		}
+	})
+	t.Run("alphabeticalByArtist: an artist's albums by name", func(t *testing.T) {
+		got := field(list(e.ok("getAlbumList2", "type", "alphabeticalByArtist"), "albumList2", "album"), "name")
+		if len(got) < 2 || got[0] != "Abbey Road" || got[1] != "Help!" {
+			t.Errorf("order %q", got)
+		}
+	})
+	t.Run("an album as a directory has a name", func(t *testing.T) {
+		d := e.ok("getMusicDirectory", "id", e.artistID("Led Zeppelin"))["directory"].(map[string]any)
+		if c := d["child"].([]any)[0].(map[string]any); c["name"] != "IV" {
+			t.Errorf("child %v", c)
+		}
+	})
+	t.Run("lyrics name the song where they name nothing", func(t *testing.T) {
+		l := list(e.ok("getLyricsBySongId", "id", e.ids["Embedded Plain"]), "lyricsList", "structuredLyrics")
+		if len(l) != 1 || l[0].(map[string]any)["displayArtist"] != "Lyric Tester" || l[0].(map[string]any)["displayTitle"] != "Embedded Plain" {
+			t.Errorf("lyrics %v", l)
+		}
+	})
+	t.Run("scrobbling is on", func(t *testing.T) {
+		if u := e.ok("getUser", "username", owner)["user"].(map[string]any); u["scrobblingEnabled"] != true {
+			t.Errorf("user %v", u)
+		}
+	})
 }

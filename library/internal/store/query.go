@@ -350,7 +350,7 @@ func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Alb
 	case "alphabeticalByName":
 		order = `al.order_name, al.order_album_artist, al.id`
 	case "alphabeticalByArtist":
-		order = `al.order_album_artist, al.year, al.order_name, al.id`
+		order = `al.order_album_artist, al.order_name, al.id`
 	case "newest":
 		order = `al.created_at DESC, al.order_name, al.id`
 	case "random":
@@ -645,12 +645,12 @@ type Genre struct {
 	SongCount, AlbumCount int
 }
 
-// Genres answers getGenres.
+// Genres answers getGenres, the most used first, as Navidrome.
 func (s *Store) Genres(ctx context.Context, libs Libraries) ([]Genre, error) {
 	in, args := libs.clause("s.library_id")
 	rows, err := s.db.QueryContext(ctx, `SELECT g.name, count(DISTINCT s.id), count(DISTINCT s.album_id)
 		FROM genre g JOIN song_genre sg ON sg.genre_id = g.id JOIN song s ON s.id = sg.song_id
-		WHERE s.missing = 0 AND `+in+` GROUP BY g.id ORDER BY g.name`, args...)
+		WHERE s.missing = 0 AND `+in+` GROUP BY g.id ORDER BY 2 DESC, 3 DESC, g.name`, args...)
 	if err != nil {
 		return nil, err
 	}

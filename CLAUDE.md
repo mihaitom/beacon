@@ -55,6 +55,7 @@ scan.
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
 | `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
 | `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
+| `library/internal/compat`    | Layer 4: the library's answers compared with a real Navidrome's in Docker, run only when asked |
 | `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes
@@ -82,6 +83,7 @@ cd connect && uv run --group dev ruff format .     # backend format (line length
 cd library && go test ./...                        # library suite (needs ffmpeg for its test files)
 cd library && go test -coverpkg=./... -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1   # its coverage, as CI reports it
 cd library && go vet ./... && gofmt -l .           # library lint and format check
+cd library && BEACON_COMPARE_NAVIDROME=1 go test ./internal/compat/   # answers compared with a real Navidrome (Docker), not in CI
 ```
 
 `pnpm dev` opens the Electron window with the Chrome DevTools Protocol on

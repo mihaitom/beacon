@@ -1762,10 +1762,14 @@ one that settles it. What was found where (looked at 2026-12-11):
    reason; the list is part of the suite. Raising the pinned version is a
    change of its own, and shows what Navidrome changed.
 
-Layer 4 runs in the library's CI workflow with Navidrome as a service
-container. It is what "100 %" can mean: the same answers to every call
-that is known to be made. Calls nobody records stay untested, so phase 6's
-real apps still get tried by hand.
+Layer 4 runs locally, when asked (`BEACON_COMPARE_NAVIDROME=1 go test
+./internal/compat/`, Docker needed), not in CI: Navidrome's answers change
+only when the pinned version is raised, and the library's own are held by
+layers 1 to 3 on every push. It is run when the version goes up, when the
+answers or the scanner are reworked, and when an app shows a difference. It
+is what "100 %" can mean: the same answers to every call that is known to
+be made. Calls nobody records stay untested, so phase 6's real apps still
+get tried by hand.
 
 Not compared: how albums and artists are grouped. That is the scanner's
 quality, judged once on a real library in phase 1, not an API question.
@@ -1820,6 +1824,42 @@ and licence.
   Subsonic describes it; Navidrome 0.65 lists only the one asking.
 - **Not yet announced**: `songLyrics` version 2 (word-level lyrics);
   Navidrome has it.
+
+#### Layer 4 so far (2026-12-14)
+
+`internal/compat`: Navidrome 0.65.0 in Docker and the library scan
+`testmusic.NavidromeLibrary` (layer 3's library) and get about ninety
+requests: browsing, lists, search, lyrics, the empty states, errors. Ids
+are replaced by names, lists compared item by item and their order once;
+`ignored` holds what differs between any two servers (picture ids and
+addresses, scan times, paths, error wording), `deliberate` the differences
+kept, each with its reason. Every answer is now the same. What it found,
+fixed, each also in layer 3's `TestWhatARealNavidromeAnswersToo` so the
+everyday suite holds it:
+
+- `sortName` is the order name (lowercase, without a leading article),
+  as Navidrome sends it by default, not the sort tag.
+- An artist's `roles` are worked out (`albumartist`, `artist`,
+  `maincredit`) instead of always `albumartist`.
+- Index headings in Navidrome's default groups: A to W, `X-Z`, and `#`
+  first for everything else (Japanese names among it).
+- `getGenres` lists the most used genre first; `alphabeticalByArtist`
+  orders an artist's albums by name, not by year.
+- An album as a directory entry carries `name`; lyrics without their own
+  artist and title carry the song's; `scrobblingEnabled` is true for every
+  account.
+- Folding a name for keys and sorting stripped the marks of Japanese kana
+  (プ became フ), so two Japanese albums differing only there could be
+  grouped as one; marks now go only from Latin, Greek and Cyrillic
+  letters. `tags.ReadVersion` 2 has every file read again once so song
+  order titles follow.
+
+Kept on purpose: search and `getSongsByGenre` are ordered by name
+(Navidrome's order is its internal ids), `getSong` without an id is a
+missing parameter, an administrator may ask `getUser` about any account,
+no `shareRole` before phase 7, `bitDepth` 0 for AAC (Navidrome's TagLib
+fork says 16). Not compared yet: changes (stars, ratings, playlists, the
+queue) and the AudioMuse and recorded-app parts of the corpus.
 
 ## Decided
 

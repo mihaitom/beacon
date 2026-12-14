@@ -83,6 +83,41 @@ func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rati
 
 // Annotations are an account's marks on the items, by id; an item without
 // any is not in the map.
+// ArtistRoles says per artist whether it is an album artist and whether
+// songs credit it, among what is not missing.
+func (s *Store) ArtistRoles(ctx context.Context, ids []string) (map[string][2]bool, error) {
+	out := map[string][2]bool{}
+	for start := 0; start < len(ids); start += 500 {
+		end := min(start+500, len(ids))
+		args := make([]any, 0, end-start)
+		for _, id := range ids[start:end] {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT ar.id,
+			EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0),
+			EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+				WHERE sa.artist_id = ar.id AND s.missing = 0)
+			FROM artist ar WHERE ar.id IN (`+placeholders(end-start)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var roles [2]bool
+			if err := rows.Scan(&id, &roles[0], &roles[1]); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = roles
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []string) (map[string]Annotation, error) {
 	out := map[string]Annotation{}
 	for start := 0; start < len(ids); start += 500 {

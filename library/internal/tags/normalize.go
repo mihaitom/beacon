@@ -4,8 +4,6 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -20,14 +18,22 @@ var IgnoredArticles = []string{"The", "El", "La", "Los", "Las", "Le", "Les", "Os
 func NFC(s string) string { return norm.NFC.String(s) }
 
 // Fold lowercases and strips diacritics: the key two spellings of the same
-// name share.
+// name share. Only from Latin, Greek and Cyrillic letters: elsewhere a mark
+// is part of the word (プ is not フ, Thai vowels are marks).
 func Fold(s string) string {
-	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	out, _, err := transform.String(t, s)
-	if err != nil {
-		out = s
+	var b strings.Builder
+	strip := false
+	for _, r := range norm.NFD.String(s) {
+		if unicode.Is(unicode.Mn, r) {
+			if !strip {
+				b.WriteRune(r)
+			}
+			continue
+		}
+		strip = unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic)
+		b.WriteRune(r)
 	}
-	return strings.ToLower(strings.Join(strings.Fields(out), " "))
+	return strings.ToLower(strings.Join(strings.Fields(norm.NFC.String(b.String())), " "))
 }
 
 // OrderName is what a name sorts by: its sort name if it has one, folded,
@@ -46,12 +52,16 @@ func OrderName(name, sort string) string {
 	return folded
 }
 
-// IndexLetter is the heading an artist is listed under in getArtists: the
-// first letter of its order name, "#" for anything that is not a letter.
+// IndexLetter is the heading an artist is listed under in getArtists, in
+// Navidrome's default groups: A to W each, X to Z together as "X-Z",
+// anything else "#". The order name is folded already, "É" is under E.
 func IndexLetter(orderName string) string {
 	for _, r := range orderName {
-		if unicode.IsLetter(r) {
-			return strings.ToUpper(string(r))
+		switch r = unicode.ToUpper(r); {
+		case r >= 'A' && r <= 'W':
+			return string(r)
+		case r >= 'X' && r <= 'Z':
+			return "X-Z"
 		}
 		return "#"
 	}

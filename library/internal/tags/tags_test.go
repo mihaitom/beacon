@@ -131,14 +131,22 @@ func TestOrderNameDropsArticlesAndDiacritics(t *testing.T) {
 		{"The", ""}:           "the",
 		{"Beatles, The", "x"}: "x",
 		{"Los Lobos", ""}:     "lobos",
+		{"Björk", ""}:         "bjork",
+		{"Ελευθερία", ""}:     "ελευθερια",
+		{"Ёлка", ""}:          "елка",
+		// Elsewhere the marks are part of the word.
+		{"プラチナ・ジェット", ""}: "プラチナ・ジェット",
+		{"ภาษาไทย", ""}:   "ภาษาไทย",
 	}
 	for in, want := range cases {
 		if got := OrderName(in[0], in[1]); got != want {
 			t.Errorf("OrderName(%q,%q) = %q, want %q", in[0], in[1], got, want)
 		}
 	}
-	if IndexLetter("arzte") != "A" || IndexLetter("10cc") != "#" {
-		t.Fatal("index letter")
+	for name, want := range map[string]string{"arzte": "A", "10cc": "#", "wham": "W", "xtc": "X-Z", "zz top": "X-Z", "シートベルツ": "#", "": "#"} {
+		if got := IndexLetter(name); got != want {
+			t.Errorf("IndexLetter(%q) = %q, want %q", name, got, want)
+		}
 	}
 }
 

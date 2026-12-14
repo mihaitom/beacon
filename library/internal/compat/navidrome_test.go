@@ -1,0 +1,454 @@
+// Package compat compares the library's answers with a real Navidrome's:
+// layer 4 of the compatibility checks (docs/plans/own-library.md,
+// "Compatibility with Navidrome"). Both scan the same generated music and
+// get the same requests; what is left after normalising is a difference.
+//
+// It needs Docker and runs only when asked:
+//
+//	BEACON_COMPARE_NAVIDROME=1 go test ./internal/compat/
+package compat
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+)
+
+// navidromeImage is the version compared against. Raising it is a change
+// of its own: what then differs is what Navidrome changed.
+const navidromeImage = "deluan/navidrome:0.65.0"
+
+// ignored are fields that differ between any two servers, with why.
+var ignored = map[string]string{
+	"serverVersion":  "the server's own",
+	"type":           "the server's own (\"navidrome\", \"beacon\")",
+	"coverArt":       "picture ids are each server's own",
+	"artistImageUrl": "an address on the server itself",
+	"created":        "Navidrome takes the file's time, the library the scan's",
+	"lastModified":   "when the server last scanned",
+	"path":           "Navidrome makes one up unless the player reports real paths",
+	"smallImageUrl":  "an address on the server itself",
+	"mediumImageUrl": "an address on the server itself",
+	"largeImageUrl":  "an address on the server itself",
+	"message":        "an error's wording; its code is compared",
+}
+
+// deliberate are differences kept on purpose: method ("" for any) and
+// path ("*" for one step, a leading "**/" for any number), with why.
+var deliberate = []struct{ method, at, why string }{
+	{"getOpenSubsonicExtensions", "openSubsonicExtensions/(order)", "a set, in no order"},
+	{"getOpenSubsonicExtensions", "openSubsonicExtensions/songLyrics/versions", "word-level lyrics (version 2) not yet"},
+	{"search2", "*/*/(order)", "Navidrome lists by internal id, the library by name"},
+	{"search3", "*/*/(order)", "Navidrome lists by internal id, the library by name"},
+	{"getSongsByGenre", "*/*/(order)", "Navidrome lists by internal id, the library by name"},
+	{"getSong", "error/code", "no id is a missing parameter (10); Navidrome answers 70"},
+	{"getUser", "error/code", "an administrator may ask about any account, an unknown one is not found (70)"},
+	{"getUser", "user/shareRole", "no shares before phase 7"},
+	{"", "**/song:TC AAC Track/bitDepth", "Navidrome's TagLib fork says 16 for AAC, which says nothing of a lossy file; 0 as for MP3 and Opus"},
+}
+
+// request is one call of the corpus; a value "song:Title", "album:Name"
+// or "artist:Name" stands for that item's id on each server.
+type request struct {
+	method string
+	params []string
+}
+
+func corpus() []request {
+	q := func(method string, params ...string) request { return request{method, params} }
+	out := []request{
+		q("ping"), q("getLicense"), q("getOpenSubsonicExtensions"), q("getMusicFolders"),
+		q("getIndexes"), q("getArtists"), q("getGenres"),
+		q("getArtist", "id", "artist:The Beatles"), q("getArtist", "id", "artist:Various"),
+		q("getMusicDirectory", "id", "artist:The Beatles"),
+		q("getArtistInfo", "id", "artist:Miles Davis"), q("getArtistInfo2", "id", "artist:Miles Davis"),
+		q("getTopSongs", "artist", "The Beatles"),
+		q("getStarred"), q("getStarred2"), q("getNowPlaying"), q("getPlaylists"),
+		q("getPlayQueue"), q("getPlayQueueByIndex"), q("getBookmarks"), q("getInternetRadioStations"),
+		q("getUser", "username", "admin"),
+		q("getSongsByGenre", "genre", "Rock"), q("getSongsByGenre", "genre", "Test", "count", "3", "offset", "2"),
+		q("getLyrics", "artist", "Nobody", "title", "Nothing"),
+		q("search2", "query", "Beatles"), q("search3", "query", "Beatles"), q("search3", "query", "so"),
+		q("search3", "query", "", "songCount", "500"), q("search3", "query", testmusic.MBIDAbbeyRoad),
+	}
+	for _, kind := range []string{"alphabeticalByName", "alphabeticalByArtist", "starred", "highest", "frequent", "recent"} {
+		out = append(out, q("getAlbumList", "type", kind), q("getAlbumList2", "type", kind))
+	}
+	out = append(out, q("getAlbumList2", "type", "byGenre", "genre", "Jazz"),
+		q("getAlbumList2", "type", "byYear", "fromYear", "1960", "toYear", "1999"),
+		q("getAlbumList2", "type", "alphabeticalByName", "size", "3", "offset", "2"))
+	for _, album := range []string{"Abbey Road", "Help!", "Pop", "COWBOY BEBOP", "Transcode Formats", "Lyrics"} {
+		out = append(out, q("getAlbum", "id", "album:"+album), q("getMusicDirectory", "id", "album:"+album),
+			q("getAlbumInfo", "id", "album:"+album))
+	}
+	for _, song := range []string{"Come Together", "So What", "プラチナ・ジェット", "TC FLAC Standard", "TC Opus Track", "Embedded Plain"} {
+		out = append(out, q("getSong", "id", "song:"+song), q("getLyricsBySongId", "id", "song:"+song))
+	}
+	// Errors: what is missing, unknown or not allowed.
+	out = append(out, q("getAlbum", "id", "nothing"), q("getSong"), q("getAlbumList"),
+		q("getAlbumList", "type", "nonsense"), q("getUser", "username", "nobody"))
+	return out
+}
+
+func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
+	if os.Getenv("BEACON_COMPARE_NAVIDROME") == "" {
+		t.Skip("compares with a real Navidrome in Docker: set BEACON_COMPARE_NAVIDROME=1")
+	}
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatal("BEACON_COMPARE_NAVIDROME needs Docker")
+	}
+	root := t.TempDir()
+	// Navidrome runs as this user, so the music must be readable by others.
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testmusic.NavidromeLibrary(t, root)
+	nd, lib := startNavidrome(t, root), startLibrary(t, root)
+	nd.learnIDs(t)
+	lib.learnIDs(t)
+
+	for _, r := range corpus() {
+		name := r.method + " " + strings.Join(r.params, " ")
+		t.Run(name, func(t *testing.T) {
+			want, got := nd.ask(t, r), lib.ask(t, r)
+			for _, d := range diff("", want, got) {
+				if !isDeliberate(r.method, d.at) {
+					t.Errorf("%s: Navidrome %s, the library %s", d.at, short(d.want), short(d.got))
+				}
+			}
+		})
+	}
+}
+
+type server struct {
+	name, base, user, password string
+	ids                        map[string]string // "song:Title" and so on: the id here
+	symbols                    map[string]string // the other way round
+}
+
+func (s *server) call(t *testing.T, method string, params url.Values) map[string]any {
+	t.Helper()
+	params.Set("u", s.user)
+	params.Set("p", s.password)
+	params.Set("v", "1.16.1")
+	params.Set("c", "compat")
+	params.Set("f", "json")
+	resp, err := http.Get(s.base + "/rest/" + method + "?" + params.Encode())
+	if err != nil {
+		t.Fatalf("%s %s: %v", s.name, method, err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	var v struct {
+		Response map[string]any `json:"subsonic-response"`
+	}
+	if err := json.Unmarshal(body, &v); err != nil || v.Response == nil {
+		// A bare status without JSON, as for sonic similarity: compared too.
+		return map[string]any{"httpStatus": resp.StatusCode}
+	}
+	return v.Response
+}
+
+// learnIDs maps every artist, album and song to its name; the fixture's
+// names are unique.
+func (s *server) learnIDs(t *testing.T) {
+	r := s.call(t, "search3", url.Values{"query": {""}, "artistCount": {"500"}, "albumCount": {"500"}, "songCount": {"500"}})
+	res, _ := r["searchResult3"].(map[string]any)
+	s.ids, s.symbols = map[string]string{}, map[string]string{}
+	for kind, key := range map[string]string{"artist": "name", "album": "name", "song": "title"} {
+		items, _ := res[kind].([]any)
+		for _, it := range items {
+			m := it.(map[string]any)
+			sym := kind + ":" + m[key].(string)
+			if _, twice := s.ids[sym]; twice {
+				t.Fatalf("%s: two of %s", s.name, sym)
+			}
+			s.ids[sym] = m["id"].(string)
+			s.symbols[m["id"].(string)] = sym
+		}
+	}
+	if len(s.ids) != 7+8+20 {
+		t.Fatalf("%s holds %d artists, albums and songs, the fixture 35", s.name, len(s.ids))
+	}
+}
+
+func (s *server) ask(t *testing.T, r request) any {
+	t.Helper()
+	params := url.Values{}
+	for i := 0; i+1 < len(r.params); i += 2 {
+		v := r.params[i+1]
+		if id, ok := s.ids[v]; ok {
+			v = id
+		}
+		params.Add(r.params[i], v)
+	}
+	return s.normalise(s.call(t, r.method, params))
+}
+
+// normalise drops the ignored fields and puts names in place of ids.
+func (s *server) normalise(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, x := range v {
+			if _, skip := ignored[k]; !skip {
+				out[k] = s.normalise(x)
+			}
+		}
+		// Navidrome's roles come out of a map, in any order.
+		if roles, ok := out["roles"].([]any); ok {
+			slices.SortFunc(roles, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			out[i] = s.normalise(x)
+		}
+		return out
+	case string:
+		if sym, ok := s.symbols[v]; ok {
+			return sym
+		}
+	}
+	return v
+}
+
+type difference struct {
+	at        string
+	want, got any
+}
+
+const absent = "(absent)"
+
+func diff(at string, want, got any) []difference {
+	switch w := want.(type) {
+	case map[string]any:
+		g, ok := got.(map[string]any)
+		if !ok {
+			return []difference{{at, want, got}}
+		}
+		keys := map[string]bool{}
+		for k := range w {
+			keys[k] = true
+		}
+		for k := range g {
+			keys[k] = true
+		}
+		var sorted []string
+		for k := range keys {
+			sorted = append(sorted, k)
+		}
+		sort.Strings(sorted)
+		var out []difference
+		for _, k := range sorted {
+			sub := strings.TrimPrefix(at+"/"+k, "/")
+			wv, inW := w[k]
+			gv, inG := g[k]
+			switch {
+			case !inG:
+				out = append(out, difference{sub, wv, absent})
+			case !inW:
+				out = append(out, difference{sub, absent, gv})
+			default:
+				out = append(out, diff(sub, wv, gv)...)
+			}
+		}
+		return out
+	case []any:
+		g, ok := got.([]any)
+		if !ok {
+			return []difference{{at, want, got}}
+		}
+		if wk, gk := keysOf(w), keysOf(g); wk != nil && gk != nil {
+			return diffKeyed(at, w, g, wk, gk)
+		}
+		if len(g) != len(w) {
+			return []difference{{at, want, got}}
+		}
+		var out []difference
+		for i := range w {
+			out = append(out, diff(fmt.Sprintf("%s/%d", at, i), w[i], g[i])...)
+		}
+		return out
+	}
+	if !reflect.DeepEqual(want, got) {
+		return []difference{{at, want, got}}
+	}
+	return nil
+}
+
+// keysOf names a list's items by id, name or value, nil where they are not
+// all objects named once: such a list is compared item by item, and its
+// order once.
+func keysOf(items []any) []string {
+	var keys []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			return nil
+		}
+		var k string
+		for _, field := range []string{"id", "name", "value"} {
+			if v, ok := m[field].(string); ok {
+				k = v
+				break
+			}
+		}
+		if k == "" || seen[k] {
+			return nil
+		}
+		seen[k] = true
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func diffKeyed(at string, w, g []any, wk, gk []string) []difference {
+	var out []difference
+	if !slices.Equal(wk, gk) {
+		out = append(out, difference{at + "/(order)", wk, gk})
+	}
+	for i, k := range wk {
+		j := slices.Index(gk, k)
+		if j < 0 {
+			continue // in the order difference above
+		}
+		out = append(out, diff(at+"/"+k, w[i], g[j])...)
+	}
+	return out
+}
+
+func isDeliberate(method, at string) bool {
+	return slices.ContainsFunc(deliberate, func(d struct{ method, at, why string }) bool {
+		if d.method != "" && d.method != method {
+			return false
+		}
+		pattern, anyDepth := strings.CutPrefix(d.at, "**/")
+		for {
+			if ok, _ := path.Match(pattern, at); ok {
+				return true
+			}
+			_, rest, more := strings.Cut(at, "/")
+			if !anyDepth || !more {
+				return false
+			}
+			at = rest
+		}
+	})
+}
+
+func short(v any) string {
+	b, _ := json.Marshal(v)
+	if s, ok := v.(string); ok && s == absent {
+		return absent
+	}
+	if len(b) > 300 {
+		return string(b[:300]) + "..."
+	}
+	return string(b)
+}
+
+func startNavidrome(t *testing.T, music string) *server {
+	t.Helper()
+	data := t.TempDir()
+	out, err := exec.Command("docker", "run", "-d", "--rm",
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"-p", "127.0.0.1::4533", "-v", music+":/music:ro", "-v", data+":/data",
+		"-e", "ND_DEVAUTOCREATEADMINPASSWORD=admin",
+		"-e", "ND_ENABLEEXTERNALSERVICES=false", "-e", "ND_ENABLEINSIGHTSCOLLECTOR=false",
+		"-e", "ND_PLUGINS_ENABLED=false", "-e", "ND_LOGLEVEL=error",
+		navidromeImage).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker run: %v\n%s", err, out)
+	}
+	id := strings.TrimSpace(string(out))
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := exec.Command("docker", "logs", "--tail", "30", id).CombinedOutput()
+			t.Logf("Navidrome's log:\n%s", logs)
+		}
+		exec.Command("docker", "rm", "-f", id).Run()
+	})
+	port, err := exec.Command("docker", "port", id, "4533/tcp").Output()
+	if err != nil {
+		t.Fatalf("docker port: %v", err)
+	}
+	addr := strings.TrimSpace(strings.SplitN(string(port), "\n", 2)[0])
+	s := &server{name: "Navidrome", base: "http://" + addr, user: "admin", password: "admin"}
+
+	// Up, signed in, and done with the scan it starts with.
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			t.Fatal("Navidrome did not finish its first scan in 90 s")
+		}
+		time.Sleep(500 * time.Millisecond)
+		resp, err := http.Get(s.base + "/ping")
+		if err != nil {
+			continue
+		}
+		resp.Body.Close()
+		st, _ := s.call(t, "getScanStatus", url.Values{})["scanStatus"].(map[string]any)
+		if st != nil && st["scanning"] == false && st["count"] == float64(20) {
+			return s
+		}
+	}
+}
+
+func startLibrary(t *testing.T, music string) *server {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if err := st.UseKey(make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnsureLibrary(ctx, "Music Library", music); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.EnsureUser(ctx, "admin", "admin-account", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, password, err := st.CreateAppPassword(ctx, u.ID, store.KindSignIn, "compat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sc := scanner.New(st, 2, log)
+	if err := sc.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	api := subsonic.New(st, sc, artwork.New(st, t.TempDir()), "compat", log)
+	mux := http.NewServeMux()
+	mux.Handle("/rest/", api.Handler())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return &server{name: "the library", base: srv.URL, user: "admin", password: password}
+}

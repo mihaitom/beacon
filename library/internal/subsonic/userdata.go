@@ -140,11 +140,33 @@ func (s *Server) annotateArtists(ctx context.Context, r *request, artists []Arti
 	if err != nil {
 		return err
 	}
+	roles, err := s.store.ArtistRoles(ctx, ids)
+	if err != nil {
+		return err
+	}
 	for i := range artists {
 		a := marks[artists[i].ID]
 		artists[i].Starred, artists[i].UserRating = starredTime(a.StarredAt), a.Rating
+		if osa := artists[i].OpenSubsonicArtistID3; osa != nil {
+			osa.Roles = artistRoles(roles[artists[i].ID])
+		}
 	}
 	return nil
+}
+
+// artistRoles are Navidrome's names: maincredit is either of the others.
+func artistRoles(r [2]bool) []string {
+	var out []string
+	if r[0] {
+		out = append(out, "albumartist")
+	}
+	if r[1] {
+		out = append(out, "artist")
+	}
+	if r[0] || r[1] {
+		out = append(out, "maincredit")
+	}
+	return out
 }
 
 // annotate puts the account's marks on everything a whole answer holds.

@@ -1,8 +1,10 @@
 package subsonic
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +27,7 @@ func (s *Server) getIndexes(ctx context.Context, r *request) (*Response, error) 
 	if err != nil {
 		return nil, err
 	}
-	for _, a := range artists {
+	for _, a := range byIndexLetter(artists) {
 		letter := tags.IndexLetter(a.OrderName)
 		n := len(resp.Indexes.Index)
 		if n == 0 || resp.Indexes.Index[n-1].Name != letter {
@@ -123,11 +125,11 @@ func albumChild(a *store.Album) Child {
 	created := time.Unix(a.Created, 0).UTC()
 	name := withVersion(a.Name, a.Version)
 	c := Child{
-		ID: a.ID, Parent: a.ArtistID, IsDir: true, Title: name, Album: name, Artist: a.Artist,
+		ID: a.ID, Parent: a.ArtistID, IsDir: true, Title: name, Name: name, Album: name, Artist: a.Artist,
 		Year: a.Year, Genre: a.Genre, CoverArt: a.CoverArt, Duration: int(a.Duration + 0.5),
 		Created: &created, ArtistID: a.ArtistID, SongCount: a.SongCount,
 		OpenSubsonicChild: &OpenSubsonicChild{
-			MediaType: "album", SortName: a.SortName, MusicBrainzID: a.MBAlbumID,
+			MediaType: "album", SortName: tags.OrderName(a.Name, a.SortName), MusicBrainzID: a.MBAlbumID,
 			Moods: a.Moods, Artists: refs(a.Artists), DisplayArtist: a.Artist,
 			AlbumArtists: refs(a.Artists), DisplayAlbumArtist: a.Artist,
 			ExplicitStatus: a.ExplicitStatus,
@@ -137,6 +139,15 @@ func albumChild(a *store.Album) Child {
 		c.Genres = append(c.Genres, ItemGenre{Name: g})
 	}
 	return c
+}
+
+// byIndexLetter puts artists in the order of their index headings, "#"
+// first, keeping their order within one.
+func byIndexLetter(artists []*store.Artist) []*store.Artist {
+	slices.SortStableFunc(artists, func(a, b *store.Artist) int {
+		return cmp.Compare(tags.IndexLetter(a.OrderName), tags.IndexLetter(b.OrderName))
+	})
+	return artists
 }
 
 func artistV1(a *store.Artist) ArtistV1 {
