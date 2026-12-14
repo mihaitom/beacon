@@ -51,7 +51,11 @@
         </div>
         <!-- One scan at a time: the server reports a single status, so
            - every button waits while any of them runs. -->
-        <library-scan-list v-if="mainFolders.length > 1" :folders="mainFolders" />
+        <library-scan-list
+          v-if="mainFolders.length > 1"
+          :folders="mainFolders"
+          class="library-section__folders"
+        />
       </div>
 
       <!-- Jellyfin has no server-side scan-trigger of its own (see
@@ -232,3 +236,9 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.library-section__folders {
+  margin-top: 14px;
+}
+</style>

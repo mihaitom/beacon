@@ -1366,9 +1366,10 @@ export default {
       tooManyTries: 'Demasiadas contraseñas incorrectas. Inténtalo de nuevo en unos minutos.',
       wrongPassword: 'La contraseña actual no es correcta',
       failed: 'No ha funcionado',
-      passwordsTitle: 'Sesiones y contraseñas de aplicación',
+      passwordsTitle: 'Apps de música',
       passwordsWhat:
-        'La contraseña de tu cuenta solo funciona en Beacon. Las demás aplicaciones Subsonic reciben una contraseña propia, creada aquí y revocable en cualquier momento. Cada sesión en Beacon aparece aquí también.',
+        'Reproductores como Amperfy o Symfonium y herramientas como AudioMuse acceden a tu música como a un Navidrome, cada uno con su propia contraseña de aplicación, que puedes revocar en cualquier momento. La contraseña de tu cuenta solo sirve en Beacon.',
+      passwordsEmpty: 'Aún no hay ninguna app de música conectada.',
       passwordsAdd: 'Nueva contraseña de aplicación',
       passwordName: 'Nombre',
       passwordNameHint: 'p. ej. Móvil, Coche',
@@ -1376,11 +1377,13 @@ export default {
       shownTitle: 'Contraseña para {name}',
       copy: 'Copiar contraseña',
       once: 'La contraseña solo se muestra esta vez. Introdúcela en la aplicación junto con tu nombre de usuario ({username}). Una aplicación que pida una clave API la acepta sola como clave.',
-      kindSignIn: 'Sesión en Beacon',
-      kindApp: 'Aplicación',
-      current: 'esta sesión',
-      lastUsed: 'usada {ago}',
-      neverUsed: 'nunca usada',
+      signInsTitle: 'Dónde has iniciado sesión',
+      signInsWhat:
+        'Cada navegador y app de Beacon con sesión iniciada en esta cuenta. Cierra aquí la que hayas olvidado, sin cambiar tu contraseña.',
+      signOut: 'Cerrar sesión',
+      current: 'Esta sesión',
+      lastUsed: 'Usada {ago}',
+      neverUsed: 'Nunca usada',
       revoke: 'Revocar',
       streamLabel: 'Enviado a la app',
       streamOriginal: 'Archivo original',
@@ -1457,7 +1460,9 @@ export default {
         errorBusy: 'El servicio está ocupado ahora mismo. Inténtalo de nuevo en un momento',
       },
     },
-    deviceKeysTitle: 'Aplicaciones y dispositivos',
+    deviceKeysTitle: 'Apps de Beacon y automatización',
+    deviceKeysMusicAppsAbove:
+      'Los reproductores como Amperfy se conectan más arriba, en Apps de música.',
     deviceKeysWhat:
       'Una clave permite a una aplicación de escritorio de Beacon compartir su historial y sus ajustes con este servidor, o a una aplicación propia, como Home Assistant, leer o controlar lo que permitas. Solo para esta cuenta.',
     deviceKeysWhatDesktop:

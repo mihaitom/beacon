@@ -4,7 +4,7 @@
     <div class="beacon-panel beacon-panel--flush app-passwords">
       <div class="app-passwords__head">
         <span class="app-passwords__badge" aria-hidden="true">
-          <v-icon icon="mdi-form-textbox-password" size="22" />
+          <v-icon icon="mdi-music-box-multiple-outline" size="22" />
         </span>
         <p class="setting__description app-passwords__intro">
           {{ $t('settings.ownLibrary.passwordsWhat') }}
@@ -21,26 +21,17 @@
         </v-btn>
       </div>
 
-      <ul v-if="passwords.length" class="app-passwords__list">
-        <li v-for="entry in passwords" :key="entry.id" class="app-passwords__row">
-          <span
-            class="app-passwords__art"
-            :class="{ 'app-passwords__art--current': entry.current }"
-          >
-            <v-icon
-              :icon="entry.kind === 'sign_in' ? 'mdi-monitor-cellphone' : 'mdi-application-outline'"
-              size="22"
-            />
+      <ul v-if="apps.length" class="app-passwords__list">
+        <li v-for="entry in apps" :key="entry.id" class="app-passwords__row">
+          <span class="app-passwords__art">
+            <v-icon icon="mdi-application-outline" size="22" />
           </span>
           <div class="app-passwords__text">
             <span class="app-passwords__name">{{ entry.name }}</span>
             <span class="setting__hint setting__hint--inline">{{ statusOf(entry) }}</span>
           </div>
-          <!-- What the library sends an app that asks for no format itself.
-             - Beacon's sign-ins and device keys have none: Beacon transcodes
-             - in connect. -->
+          <!-- What the library sends an app that asks for no format itself. -->
           <v-select
-            v-if="entry.kind === 'app' && !entry.forBeacon"
             :model-value="streamKey(entry)"
             :items="streamChoices(entry)"
             :label="$t('settings.ownLibrary.streamLabel')"
@@ -51,10 +42,7 @@
             class="app-passwords__stream"
             @update:model-value="setStream(entry, $event)"
           />
-          <!-- This sign-in's own is ended by logging out, which also
-             - clears what this device keeps. -->
           <v-btn
-            v-if="!entry.current"
             variant="tonal"
             rounded="pill"
             prepend-icon="mdi-key-remove"
@@ -66,6 +54,12 @@
           </v-btn>
         </li>
       </ul>
+      <p v-else class="app-passwords__empty">
+        <v-icon icon="mdi-music-off" size="18" />
+        <span class="setting__hint setting__hint--inline">{{
+          $t('settings.ownLibrary.passwordsEmpty')
+        }}</span>
+      </p>
     </div>
     <app-password-dialog v-model="adding" @created="onCreated" />
   </section>
@@ -98,10 +92,10 @@ const STREAM_PRESETS: [StreamFormat, number][] = [
 ]
 
 /**
- * Beacon's own library takes the account password only to sign in to
- * Beacon. Each sign-in gets a password of its own, and so does every other
- * app, made here: listed together, so a lost phone or a forgotten browser
- * can be cut off without changing the account password.
+ * Music apps reach the own library over Subsonic with a password of their
+ * own, made here, so a lost phone can be cut off without changing the
+ * account password. The same list holds Beacon's sign-ins (SignInsSection)
+ * and the passwords of paired desktops, which go with their device key.
  */
 export default {
   name: 'AppPasswordsSection',
@@ -112,6 +106,11 @@ export default {
       adding: false,
       busy: false,
     }
+  },
+  computed: {
+    apps(): AppPassword[] {
+      return this.passwords.filter((p) => p.kind === 'app' && !p.forBeacon)
+    },
   },
   created() {
     void this.load()
@@ -125,13 +124,9 @@ export default {
       }
     },
     statusOf(entry: AppPassword): string {
-      const kind = this.$t(
-        entry.kind === 'sign_in' ? 'settings.ownLibrary.kindSignIn' : 'settings.ownLibrary.kindApp',
-      )
-      if (entry.current) return `${kind} · ${this.$t('settings.ownLibrary.current')}`
-      if (!entry.lastUsed) return `${kind} · ${this.$t('settings.ownLibrary.neverUsed')}`
+      if (!entry.lastUsed) return this.$t('settings.ownLibrary.neverUsed')
       const ago = timeAgo(Date.parse(entry.lastUsed), Date.now(), this.$i18n.locale)
-      return `${kind} · ${this.$t('settings.ownLibrary.lastUsed', { ago })}`
+      return this.$t('settings.ownLibrary.lastUsed', { ago })
     },
     streamKey(entry: { streamFormat: StreamFormat; streamMaxBitRate: number }): string {
       return `${entry.streamFormat}:${entry.streamMaxBitRate}`
@@ -228,11 +223,6 @@ export default {
   color: rgb(var(--v-theme-primary));
 }
 
-.app-passwords__art--current {
-  border-color: rgba(var(--v-theme-success), 0.45);
-  box-shadow: 0 0 18px rgba(var(--v-theme-success), 0.18);
-}
-
 .app-passwords__intro.setting__description {
   flex: 1 1 260px;
   margin-bottom: 0;
@@ -247,7 +237,8 @@ export default {
 
 .app-passwords__row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr) 240px auto;
+  grid-template-areas: 'art text stream revoke';
   align-items: center;
   gap: 10px 14px;
   padding: 14px 20px;
@@ -257,7 +248,12 @@ export default {
   border-top: 1px solid var(--beacon-hairline);
 }
 
+.app-passwords__art {
+  grid-area: art;
+}
+
 .app-passwords__text {
+  grid-area: text;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -272,24 +268,54 @@ export default {
   text-overflow: ellipsis;
 }
 
-/* A phone: the button would leave the name a few letters. */
-@container (max-width: 480px) {
+.app-passwords__stream {
+  grid-area: stream;
+}
+
+.app-passwords__revoke {
+  grid-area: revoke;
+}
+
+.app-passwords__empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 20px;
+  border-top: 1px solid var(--beacon-hairline);
+  color: rgba(var(--v-theme-on-surface), 0.45);
+}
+
+/* The select beside the name would leave the name a few letters. */
+@container (max-width: 620px) {
+  .app-passwords__row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'art text revoke'
+      '. stream stream';
+  }
+
+  .app-passwords__stream {
+    max-width: 280px;
+  }
+}
+
+/* A phone: the button would too. */
+@container (max-width: 440px) {
   .app-passwords__add {
     width: 100%;
   }
 
   .app-passwords__row {
     grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-areas:
+      'art text'
+      '. stream'
+      '. revoke';
   }
 
   .app-passwords__revoke {
-    grid-column: 1 / -1;
     justify-self: end;
   }
-}
-
-.app-passwords__stream {
-  grid-column: 2 / -1;
-  max-width: 280px;
 }
 </style>

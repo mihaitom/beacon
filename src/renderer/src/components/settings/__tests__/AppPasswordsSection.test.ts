@@ -1,5 +1,5 @@
-// Every sign-in and app password of the own library is listed, and any
-// but this sign-in's own can be revoked.
+// The music apps' passwords of the own library are listed and can be
+// revoked; sign-ins and paired desktops' passwords are managed elsewhere.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -79,19 +79,24 @@ describe('AppPasswordsSection', () => {
     streamChoices(entry: AppPassword): { title: string; value: string }[]
   }
 
-  it('offers no stream for a paired Beacon', async () => {
+  it("lists only music apps: not the sign-ins, not a paired desktop's password", async () => {
+    // A desktop's password goes with its device key; revoked here, the key
+    // would lose the music without a word.
     vi.mocked(listAppPasswords).mockResolvedValue([
+      { ...THIS_ONE },
+      { ...PHONE },
       { ...PHONE, id: 'key', name: 'Beacon key: desk', forBeacon: true },
     ])
     const { wrapper } = mountIt(AppPasswordsSection)
     await flushPromises()
-    expect(wrapper.findAll('.app-passwords__stream')).toHaveLength(0)
+    expect(wrapper.text()).toContain('Phone')
+    expect(wrapper.text()).not.toContain('Firefox on Linux')
+    expect(wrapper.text()).not.toContain('Beacon key: desk')
   })
 
-  it("sets an app's stream, and offers none for a sign-in to Beacon", async () => {
+  it("sets an app's stream", async () => {
     const { wrapper } = mountIt(AppPasswordsSection)
     await flushPromises()
-    expect(wrapper.findAll('.app-passwords__stream')).toHaveLength(1)
 
     const vm = wrapper.vm as unknown as Section
     const phone = vm.passwords.find((p) => p.id === 'phone')!
@@ -122,18 +127,15 @@ describe('AppPasswordsSection', () => {
     expect(vm.streamChoices(PHONE).filter((c) => c.value === ':0')).toHaveLength(1)
   })
 
-  it("revokes another's password, never this sign-in's own", async () => {
+  it("revokes an app's password", async () => {
     const { wrapper } = mountIt(AppPasswordsSection)
     await flushPromises()
 
-    const revokes = wrapper.findAll('.app-passwords__revoke')
-    expect(revokes).toHaveLength(1)
-    await revokes[0]!.trigger('click')
+    await wrapper.find('.app-passwords__revoke').trigger('click')
     await flushPromises()
 
     expect(revokeAppPassword).toHaveBeenCalledWith('phone')
     expect(wrapper.text()).not.toContain('Phone')
-    expect(wrapper.text()).toContain('Firefox on Linux')
   })
 
   it('keeps an entry it could not revoke, and says so', async () => {

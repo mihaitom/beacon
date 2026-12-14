@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
 - Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
+- Settings > Connections > Apps and devices is now called Beacon apps and automation, which says better what its keys are for: pairing a Beacon desktop app and apps such as Home Assistant
 
 ### Removed
 
@@ -50,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The log no longer fills up with the same speaker search every minute and with a connected desktop app's unchanged settings: it notes when speakers come or go, and which settings changed
 - On the phone, a playlist a few seconds short of a full hour no longer reads as "60 min" or "1 hr 60 min"
 - The smart playlist editor's preview counts "in the last ... days" and dates from local midnight, as the server does, so it no longer shows a day's songs too many or too few in the evening or early morning
+- Tidier Settings: on the phone, lists such as paired devices fill their panel instead of sitting indented inside it, and the library section no longer draws a line under every library
 
 ## [1.15.0] - 2026-12-06
 

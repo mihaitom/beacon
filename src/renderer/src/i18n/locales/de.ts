@@ -1368,9 +1368,10 @@ export default {
       tooManyTries: 'Zu viele falsche Passwörter. Versuch es in ein paar Minuten noch einmal.',
       wrongPassword: 'Das aktuelle Passwort stimmt nicht',
       failed: 'Das hat nicht geklappt',
-      passwordsTitle: 'Anmeldungen und App-Passwörter',
+      passwordsTitle: 'Musik-Apps',
       passwordsWhat:
-        'Dein Kontopasswort gilt nur in Beacon selbst. Andere Subsonic-Apps bekommen ein eigenes Passwort, das du hier anlegst und jederzeit widerrufen kannst. Jede Anmeldung bei Beacon steht hier auch.',
+        'Player wie Amperfy oder Symfonium und Werkzeuge wie AudioMuse greifen wie auf ein Navidrome auf deine Musik zu, jede mit einem eigenen App-Passwort, das du jederzeit widerrufen kannst. Dein Kontopasswort gilt nur in Beacon selbst.',
+      passwordsEmpty: 'Noch keine Musik-App verbunden.',
       passwordsAdd: 'Neues App-Passwort',
       passwordName: 'Name',
       passwordNameHint: 'z. B. Handy, Auto',
@@ -1378,11 +1379,13 @@ export default {
       shownTitle: 'Passwort für {name}',
       copy: 'Passwort kopieren',
       once: 'Das Passwort wird nur dieses eine Mal angezeigt. Trag es zusammen mit deinem Benutzernamen ({username}) in der App ein. Eine App, die nach einem API-Schlüssel fragt, nimmt es allein als Schlüssel.',
-      kindSignIn: 'Anmeldung bei Beacon',
-      kindApp: 'App',
-      current: 'diese Anmeldung',
-      lastUsed: 'zuletzt benutzt {ago}',
-      neverUsed: 'noch nie benutzt',
+      signInsTitle: 'Wo du angemeldet bist',
+      signInsWhat:
+        'Jeder Browser und jede Beacon-App, in der du mit diesem Konto angemeldet bist. Eine vergessene meldest du hier ab, ohne dein Passwort zu ändern.',
+      signOut: 'Abmelden',
+      current: 'Diese Anmeldung',
+      lastUsed: 'Zuletzt benutzt {ago}',
+      neverUsed: 'Noch nie benutzt',
       revoke: 'Widerrufen',
       streamLabel: 'An die App gesendet',
       streamOriginal: 'Originaldatei',
@@ -1460,7 +1463,9 @@ export default {
         errorBusy: 'Der Dienst ist gerade ausgelastet. Versuch es gleich noch einmal',
       },
     },
-    deviceKeysTitle: 'Apps und Geräte',
+    deviceKeysTitle: 'Beacon-Apps und Steuerung',
+    deviceKeysMusicAppsAbove:
+      'Musik-Player wie Amperfy verbindest du weiter oben unter Musik-Apps.',
     deviceKeysWhat:
       'Mit einem Schlüssel teilt eine Beacon-Desktop-App ihren Hörverlauf und ihre Einstellungen mit diesem Server, oder eine eigene App wie Home Assistant liest oder steuert, was du erlaubst. Nur für dieses Konto.',
     deviceKeysWhatDesktop:

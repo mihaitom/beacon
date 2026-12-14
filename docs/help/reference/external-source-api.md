@@ -27,7 +27,7 @@ answered. `capabilities` is for later versions; send an empty list.
 ### The token
 
 The app defines the token, if it wants one, and the listener enters the same
-value in Beacon. It is unrelated to the keys under Apps and devices, which let
+value in Beacon. It is unrelated to the keys under Beacon apps and automation, which let
 apps call Beacon. If a token is set, every request Beacon passes on to `/v1`
 and `/ui/` carries `Authorization: Bearer <token>`. Audio and cover requests do not: an app
 that wants to protect them puts an unguessable or signed part into their

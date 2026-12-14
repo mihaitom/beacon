@@ -1160,8 +1160,12 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   last administrator away and never deleting itself. Every route below
   `/library/v1/` says who may call it in the access table of
   `api_test.go`, and connect leaves that decision to the library. In
-  Settings: the password under General's account, "Sign-ins and app
-  passwords" on Connections, "Accounts" on General for administrators.
+  Settings: the password under General's account with "Where you are
+  signed in" below it, "Music apps" (the app passwords) on Connections,
+  "Accounts" on General for administrators. Split on 2026-12-14: one
+  section for both read as a second kind of the device keys beside it. A
+  paired desktop's password is left out of Music apps; it goes with its
+  key.
 - **Not renamed (decided 2026-12-13).** connect and the renderer keep
   settings, play history, paired devices and some forty local settings by
   user name, and would lose them. The rename comes as a step of its own

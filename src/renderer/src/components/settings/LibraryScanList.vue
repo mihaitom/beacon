@@ -75,19 +75,22 @@ export default {
 </script>
 
 <style scoped>
+/* One quiet block rather than a hairline per row: within a panel that
+ * already draws one between its settings, a line under every library made
+ * the section a ruled sheet. */
 .library-scan-list {
   list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--beacon-hairline);
+  margin: 0;
+  padding: 4px 6px 4px 14px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.035);
 }
 
 .library-scan-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
-  border-bottom: 1px solid var(--beacon-hairline);
+  min-height: 40px;
 }
 
 .library-scan-row__icon {

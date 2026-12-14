@@ -1372,9 +1372,10 @@ export default {
       tooManyTries: 'Trop de mots de passe erronés. Réessayez dans quelques minutes.',
       wrongPassword: 'Le mot de passe actuel est incorrect',
       failed: 'Cela n’a pas fonctionné',
-      passwordsTitle: 'Connexions et mots de passe d’application',
+      passwordsTitle: 'Applications musicales',
       passwordsWhat:
-        'Le mot de passe de ton compte ne fonctionne que dans Beacon. Les autres applications Subsonic reçoivent leur propre mot de passe, créé ici et révocable à tout moment. Chaque connexion à Beacon apparaît ici aussi.',
+        'Les lecteurs comme Amperfy ou Symfonium et les outils comme AudioMuse accèdent à ta musique comme à un Navidrome, chacun avec son propre mot de passe d’application, révocable à tout moment. Le mot de passe de ton compte ne fonctionne que dans Beacon.',
+      passwordsEmpty: 'Aucune application musicale connectée pour le moment.',
       passwordsAdd: 'Nouveau mot de passe d’application',
       passwordName: 'Nom',
       passwordNameHint: 'p. ex. Téléphone, Voiture',
@@ -1382,11 +1383,13 @@ export default {
       shownTitle: 'Mot de passe pour {name}',
       copy: 'Copier le mot de passe',
       once: 'Le mot de passe n’est affiché que cette fois-ci. Saisis-le dans l’application avec ton nom d’utilisateur ({username}). Une application qui demande une clé API le prend seul comme clé.',
-      kindSignIn: 'Connexion à Beacon',
-      kindApp: 'Application',
-      current: 'cette connexion',
-      lastUsed: 'utilisé {ago}',
-      neverUsed: 'jamais utilisé',
+      signInsTitle: 'Où tu es connecté',
+      signInsWhat:
+        'Chaque navigateur et application Beacon connecté avec ce compte. Déconnecte ici celui que tu as oublié, sans changer ton mot de passe.',
+      signOut: 'Déconnecter',
+      current: 'Cette connexion',
+      lastUsed: 'Utilisé {ago}',
+      neverUsed: 'Jamais utilisé',
       revoke: 'Révoquer',
       streamLabel: "Envoyé à l'app",
       streamOriginal: 'Fichier original',
@@ -1464,7 +1467,9 @@ export default {
         errorBusy: 'Le service est occupé pour le moment. Réessayez dans un instant',
       },
     },
-    deviceKeysTitle: 'Applications et appareils',
+    deviceKeysTitle: 'Apps Beacon et automatisation',
+    deviceKeysMusicAppsAbove:
+      'Les lecteurs comme Amperfy se connectent plus haut, dans Applications musicales.',
     deviceKeysWhat:
       'Une clé permet à une application de bureau Beacon de partager son historique et ses réglages avec ce serveur, ou à une application personnelle, comme Home Assistant, de lire ou de piloter ce que vous autorisez. Pour ce compte uniquement.',
     deviceKeysWhatDesktop:

@@ -595,6 +595,11 @@ body {
     border-radius: 12px;
   }
 
+  /* Outranks the padding above: a flush panel's rows run edge to edge. */
+  .settings-view .beacon-panel--flush {
+    padding: 0;
+  }
+
   .settings-view .settings-section {
     margin-bottom: 22px;
   }
