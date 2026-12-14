@@ -22,6 +22,12 @@ import {
   type DuplicateSearch,
 } from '@/services/connect/ownLibrary'
 
+const getSong = vi.fn()
+const startPreview = vi.fn()
+vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ client: () => ({ getSong }) }) }))
+vi.mock('@/stores/playback', () => ({ usePlaybackStore: () => ({ startPreview }) }))
+vi.mock('@/services/playback/previewAvailability', () => ({ previewHeardByGuests: () => false }))
+
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
     .ownLibraryErrorKey,
@@ -90,6 +96,7 @@ function mountIt() {
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
+      stubs: { CoverArt: true },
     },
   })
   mounted.push(wrapper)
@@ -105,7 +112,7 @@ function button(wrapper: Wrapper, text: string) {
 }
 
 function keepButtons(wrapper: Wrapper) {
-  return wrapper.findAll('button').filter((b) => b.text().startsWith('Keep this one'))
+  return wrapper.findAll('button').filter((b) => b.text().startsWith('Keep the selected one'))
 }
 
 describe('DuplicatesSection', () => {
@@ -363,5 +370,19 @@ describe('DuplicatesSection', () => {
     expect(forgetDuplicatesApart).toHaveBeenCalled()
     // They were never listed: only a search brings them back.
     expect(startDuplicateSearch).toHaveBeenCalled()
+  })
+
+  it('plays an excerpt of the copy asked for, the queue left alone', async () => {
+    getSong.mockResolvedValue({ id: 'g1-a', title: 'Song' })
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const listen = wrapper
+      .findAll('button')
+      .filter((b) => b.attributes('aria-label')?.startsWith('Listen'))
+    await listen[1]!.trigger('click')
+    await flushPromises()
+    expect(getSong).toHaveBeenCalledWith('g1-a')
+    expect(startPreview).toHaveBeenCalledWith([{ id: 'g1-a', title: 'Song' }])
+    expect(resolveDuplicates).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,65 @@
       {{ $t('tools.measure.intro') }}
     </p>
 
+    <!-- How far each library is, and what the last run left alone. -->
+    <div class="measure__output">
+      <div v-if="libraries.length" class="beacon-panel beacon-panel--flush measure__libraries">
+        <div v-for="library in libraries" :key="library.id" class="measure__library">
+          <div class="measure__library-head">
+            <span class="measure__library-name">{{ library.name }}</span>
+            <span class="text-body-small text-medium-emphasis">
+              {{ $t('tools.measure.songs', { n: number(library.songs) }, library.songs) }}
+            </span>
+          </div>
+          <p v-if="!library.writable" class="text-body-small measure__read-only">
+            <v-icon icon="mdi-lock-outline" size="16" />
+            {{ $t('tools.measure.readOnly') }}
+          </p>
+          <p v-if="!library.songs" class="text-body-small text-medium-emphasis">
+            {{ $t('tools.measure.noSongs') }}
+          </p>
+          <div v-else class="measure__meters">
+            <div v-for="meter in metersOf(library)" :key="meter.kind" class="measure__meter">
+              <div class="measure__meter-label">
+                <span class="measure__meter-name">{{ meter.name }}</span>
+                <span class="measure__meter-share">{{ meter.share }}</span>
+              </div>
+              <v-progress-linear
+                :model-value="meter.percent"
+                color="primary"
+                bg-color="on-surface"
+                height="6"
+                rounded
+                :aria-label="`${library.name}: ${meter.name} ${meter.share}`"
+              />
+              <span class="text-body-small text-medium-emphasis">{{ meter.detail }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="status?.problemCount" class="measure__problems">
+        <h3 class="eyebrow-label panel-title">
+          {{ $t('tools.measure.problemsTitle', { n: number(status.problemCount) }) }}
+        </h3>
+        <ul class="beacon-panel beacon-panel--flush measure__problem-list">
+          <li
+            v-for="(problem, i) in status.problems"
+            :key="`${problem.library}/${problem.path}/${i}`"
+            class="measure__problem"
+          >
+            <span class="measure__problem-path">{{ problem.path }}</span>
+            <span class="text-body-small text-medium-emphasis">
+              {{ problemText(problem) }}
+            </span>
+          </li>
+        </ul>
+        <p v-if="moreProblems" class="text-body-small text-medium-emphasis measure__more">
+          {{ $t('tools.measure.moreProblems', { n: number(moreProblems) }) }}
+        </p>
+      </div>
+    </div>
+
     <!-- The run going, or the form for the next one: one at a time. -->
     <div v-if="status?.running" class="beacon-panel measure__run">
       <h3 class="eyebrow-label panel-title">
@@ -104,69 +163,6 @@
         </span>
       </div>
     </div>
-
-    <!-- What the libraries hold and what the last run left alone: beside the
-     - controls when the page has room for both (ToolsView.vue). -->
-    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
-      <div class="measure__output">
-        <h3 v-if="outputTo" class="eyebrow-label panel-title">{{ $t('tools.measure.title') }}</h3>
-        <div v-if="libraries.length" class="beacon-panel beacon-panel--flush measure__libraries">
-          <div v-for="library in libraries" :key="library.id" class="measure__library">
-            <div class="measure__library-head">
-              <span class="measure__library-name">{{ library.name }}</span>
-              <span class="text-body-small text-medium-emphasis">
-                {{ $t('tools.measure.songs', { n: number(library.songs) }, library.songs) }}
-              </span>
-            </div>
-            <p v-if="!library.writable" class="text-body-small measure__read-only">
-              <v-icon icon="mdi-lock-outline" size="16" />
-              {{ $t('tools.measure.readOnly') }}
-            </p>
-            <p v-if="!library.songs" class="text-body-small text-medium-emphasis">
-              {{ $t('tools.measure.noSongs') }}
-            </p>
-            <div v-else class="measure__meters">
-              <div v-for="meter in metersOf(library)" :key="meter.kind" class="measure__meter">
-                <div class="measure__meter-label">
-                  <span class="measure__meter-name">{{ meter.name }}</span>
-                  <span class="measure__meter-share">{{ meter.share }}</span>
-                </div>
-                <v-progress-linear
-                  :model-value="meter.percent"
-                  color="primary"
-                  bg-color="on-surface"
-                  height="6"
-                  rounded
-                  :aria-label="`${library.name}: ${meter.name} ${meter.share}`"
-                />
-                <span class="text-body-small text-medium-emphasis">{{ meter.detail }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="status?.problemCount" class="measure__problems">
-          <h3 class="eyebrow-label panel-title">
-            {{ $t('tools.measure.problemsTitle', { n: number(status.problemCount) }) }}
-          </h3>
-          <ul class="beacon-panel beacon-panel--flush measure__problem-list">
-            <li
-              v-for="(problem, i) in status.problems"
-              :key="`${problem.library}/${problem.path}/${i}`"
-              class="measure__problem"
-            >
-              <span class="measure__problem-path">{{ problem.path }}</span>
-              <span class="text-body-small text-medium-emphasis">
-                {{ problemText(problem) }}
-              </span>
-            </li>
-          </ul>
-          <p v-if="moreProblems" class="text-body-small text-medium-emphasis measure__more">
-            {{ $t('tools.measure.moreProblems', { n: number(moreProblems) }) }}
-          </p>
-        </div>
-      </div>
-    </Teleport>
   </section>
 </template>
 
@@ -208,10 +204,6 @@ interface Meter {
 export default {
   name: 'MeasureSection',
   components: { ChoiceTiles },
-  props: {
-    /** Where the libraries and the problems go; left out, they stay here. */
-    outputTo: { type: String, default: null },
-  },
   data() {
     return {
       libraries: [] as MeasureLibrary[],

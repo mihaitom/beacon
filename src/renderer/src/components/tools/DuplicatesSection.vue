@@ -111,6 +111,12 @@
               class="dupes__copy"
             >
               <template #label>
+                <cover-art
+                  :cover-art-id="copy.id"
+                  :size="44"
+                  fallback-icon="mdi-music-note"
+                  class="dupes__cover"
+                />
                 <span class="dupes__copy-text">
                   <span class="dupes__facts">
                     <span
@@ -132,6 +138,19 @@
                     {{ marksOf(copy) }}
                   </span>
                 </span>
+                <!-- The same excerpt of each copy, so they can be told apart
+                 - by ear; the queue waits meanwhile. -->
+                <v-btn
+                  icon="mdi-headphones"
+                  variant="text"
+                  size="small"
+                  :loading="listening === copy.id"
+                  :disabled="!canListen"
+                  :title="$t('tools.duplicates.listen', { what: whereOf(copy) })"
+                  :aria-label="$t('tools.duplicates.listen', { what: whereOf(copy) })"
+                  class="dupes__listen"
+                  @click.prevent.stop="listen(copy)"
+                />
               </template>
             </v-radio>
           </v-radio-group>
@@ -178,6 +197,10 @@
 
 <script lang="ts">
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import CoverArt from '@/components/library/CoverArt.vue'
+import { useLibraryStore } from '@/stores/library'
+import { usePlaybackStore } from '@/stores/playback'
+import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import {
   forgetDuplicatesApart,
   getDuplicateSearch,
@@ -261,7 +284,7 @@ function differingFacts(group: DuplicateGroup): Set<FactKey> {
  */
 export default {
   name: 'DuplicatesSection',
-  components: { SegmentedControl },
+  components: { CoverArt, SegmentedControl },
   props: {
     /** Where the groups go; left out, they stay here. */
     outputTo: { type: String, default: null },
@@ -284,9 +307,15 @@ export default {
       /** Counts the lists asked for: only the last one asked is shown. */
       listSeq: 0,
       closed: false,
+      /** The copy whose excerpt is being fetched. */
+      listening: null as string | null,
     }
   },
   computed: {
+    /** Not while guests listening along to a party would hear it. */
+    canListen(): boolean {
+      return !previewHeardByGuests()
+    },
     showList(): boolean {
       return !!this.list?.searchedAt && !this.search?.running
     },
@@ -346,6 +375,18 @@ export default {
     if (this.filterTimer !== null) clearTimeout(this.filterTimer)
   },
   methods: {
+    async listen(copy: DuplicateCopy) {
+      if (this.listening) return
+      this.listening = copy.id
+      try {
+        const song = await useLibraryStore().client().getSong(copy.id)
+        void usePlaybackStore().startPreview([song])
+      } catch (error) {
+        console.error('[duplicates] Failed to load the copy to listen to:', error)
+      } finally {
+        this.listening = null
+      }
+    },
     number(value: number): string {
       return formatNumber(value, this.$i18n.locale)
     },
@@ -595,15 +636,32 @@ export default {
 }
 
 .dupes__copy {
-  align-items: flex-start;
   padding: 4px 0;
+}
+
+/* The label is the whole row: cover, what tells the copy apart, and its
+ * listen button at the end. */
+.dupes__copy :deep(.v-label) {
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  opacity: 1;
+}
+
+.dupes__cover {
+  flex: none;
 }
 
 .dupes__copy-text {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding-top: 6px;
+}
+
+.dupes__listen {
+  flex: none;
 }
 
 .dupes__facts {
