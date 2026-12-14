@@ -595,6 +595,24 @@ Each one ends in something usable and a decision whether to go on.
    server's `/api/own-library/sign-in`, or an app password. AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
    leans on different corners of the API.
+   Missing calls, found comparing with Navidrome's routes (2026-12-14), to
+   build before the app tests:
+   - **Browsing by folder** (Subsonic v1): `getIndexes`, `getMusicDirectory`,
+     `getAlbumList`, `search2`, `getStarred`. Only the tag-based v2 calls
+     are answered today; older and simpler apps browse by folder and would
+     find nothing.
+   - **Bookmarks:** `createBookmark`, `getBookmarks`, `deleteBookmark`.
+   - **OpenSubsonic:** `tokenInfo` (belongs with `apiKey`),
+     `getTranscodeDecision` and `getTranscodeStream`, `reportPlayback`,
+     `getAvatar`.
+   - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
+     default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
+     default 25), answered as Navidrome does through its AudioMuse plugin:
+     `sonicMatches`, each a song with its `similarity`; 404 without an
+     AudioMuse. Beacon itself does not need them (connect asks AudioMuse
+     directly), other apps do. Open: where the library takes AudioMuse's
+     address and key from, connect's settings (`AUDIOMUSE_URL`,
+     `audiomuse_api_key.txt`) or its own.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
 8. **Tags from MusicBrainz.** Proposals per album, written into the files.
