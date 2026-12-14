@@ -406,9 +406,10 @@ twice.
 The library mounts the music read-write for this, so writing gets rules of
 its own:
 
-- **Only measuring, tagging and resolving duplicates write**, never the
-  scan. The first two only into tags, never the audio; the third only moves
-  files.
+- **Only measuring, tagging, resolving duplicates and taking music in
+  write**, never the scan. The first two only into tags, never the audio;
+  the third only moves files; the fourth only adds new ones, never over an
+  existing file.
 - **Patched in place when it fits, through a copy otherwise**, with a
   journal; see "How a value gets into the file" below.
 - **Nobody else's change is overwritten.** Before measuring, the file has
@@ -514,6 +515,60 @@ or guessed from a path.
   folders, so a wrong call is undone by moving the file back, and a later
   scan sees the file again.
 
+## Taking music in from other servers
+
+Asked for 2026-12-14. Friends who share their music servers with each
+other get a simple way to take music from a friend's server into their
+own library. With several servers in Beacon (`multi-server.md`),
+music that sits on a linked Navidrome, Jellyfin or Plex can be taken into
+the own library as files: an artist (all its albums), an album, or single
+songs, from the same menus that play them. What arrives is the server's
+original file, never a transcode, and from then on it is the library's
+like any other.
+
+- **Only where the other server allows it**, asked of the server, not
+  assumed, and the action is not offered otherwise:
+  - Subsonic and Navidrome: `download`, which the account may only use
+    with `downloadRole` (`getUser`); Navidrome also has to have downloads
+    switched on.
+  - Jellyfin: `/Items/{id}/Download`, with the user policy's
+    `EnableContentDownloading`.
+  - Plex: the media part's file, which a shared user only gets with
+    downloads allowed (`allowSync`); the owner always.
+  A server that hands out only transcodes is not offered as a source. The
+  Jellyfin and Plex bridges need a `download` that returns the original,
+  checked against each server as for every Subsonic call they answer.
+- **Who:** administrators of the own library only (decided 2026-12-14),
+  into a library they choose that is mounted writable. Whether a friend
+  allows it is the friend's setting on their own server.
+- **connect fetches, the library writes.** connect holds the linked
+  servers' logins, the library alone writes into the music. connect
+  streams each file to a new route of the library's own API, which writes
+  it into a temporary file beside its place and renames it there, after
+  reading its tags back. Never over an existing file: on SMB a rename over
+  an open file has lost files before (see "Writing files safely").
+- **Where it goes:** a folder per album artist and album, named from the
+  file's own tags (`Album Artist/Album (Year)/Disc-Track Title.ext`), the
+  server's names only where a tag is missing. The cover comes along as
+  `cover.jpg` when the album folder has none, and so do lyrics the server
+  has as a file.
+- **What is there already is not taken twice.** Before a file is written,
+  it is compared with the library as the duplicate search does: the same
+  recording id, the same artist, title and length, or after the download
+  the same audio. Such a song is reported as there, not written. An album
+  partly there gets only its missing songs.
+- **A job, not a request.** An artist can be hundreds of files: the work
+  runs in the library as a queue with progress on the tools page, can be
+  stopped, and carries on after a restart from its journal. Space is
+  checked before it starts. Every file is checked when it arrives (its
+  length as announced, its tags readable); one that fails is fetched
+  again once, then listed.
+- **The scan follows** for the folders written, as after any change on
+  disk; the songs show up with new ids of the own library.
+- **History stays where it is** (decided 2026-12-14). Plays, favourites
+  and ratings on the other server are that server's: the file taken in is
+  a new song in the own library and starts without any.
+
 ## Moving over from Navidrome
 
 An admin gives the service a copy of `navidrome.db`. The music folder is
@@ -614,7 +669,11 @@ Each one ends in something usable and a decision whether to go on.
      `audiomuse_api_key.txt`) or its own.
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
-8. **Tags from MusicBrainz.** Proposals per album, written into the files.
+8. **Music from other servers.** An artist, album or song on a linked
+   server, taken into the own library as a file, where that server allows
+   downloads (see "Taking music in from other servers", asked for
+   2026-12-14).
+9. **Tags from MusicBrainz.** Proposals per album, written into the files.
 
 ### Phase 1 so far
 
