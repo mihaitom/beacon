@@ -947,8 +947,10 @@ func TestABookmarkIsAPlaceInASongPerAccount(t *testing.T) {
 	if r := e.call("createBookmark", auth(stranger, strangPw, "id", song, "position", "1")); errorCode(r) != ErrNotFound {
 		t.Errorf("a stranger's bookmark: %v", r)
 	}
-	if r := e.call("createBookmark", auth(owner, ownerPw, "id", song)); errorCode(r) != ErrMissingParam {
-		t.Errorf("without a position: %v", r)
+	// Without a position at the start, as Navidrome.
+	e.ok("createBookmark", "id", song)
+	if b := list(e.ok("getBookmarks"), "bookmarks", "bookmark")[0].(map[string]any); b["position"] != float64(0) {
+		t.Errorf("without a position: %v", b)
 	}
 
 	// The v1 answers carry the place too.

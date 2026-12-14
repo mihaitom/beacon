@@ -20,6 +20,9 @@ type Annotation struct {
 	StarredAt int64
 	// Rating is 1 to 5; 0 for none.
 	Rating int
+	// AverageRating is every account's rating averaged, to two places, as
+	// Navidrome; 0 when nobody rated it.
+	AverageRating float64
 	// PlayCount is how often it was played, PlayedAt the latest play in
 	// Unix milliseconds; 0 for never.
 	PlayCount int64
@@ -118,18 +121,24 @@ func (s *Store) ArtistRoles(ctx context.Context, ids []string, libs Libraries) (
 	return out, nil
 }
 
-// Annotations are an account's marks on the items, by id; an item without
-// any is not in the map.
+// Annotations are an account's marks on the items, and their average
+// rating, by id; an item without any is not in the map.
 func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []string) (map[string]Annotation, error) {
 	out := map[string]Annotation{}
 	for start := 0; start < len(ids); start += 500 {
 		end := min(start+500, len(ids))
-		args := []any{userID, itemType}
+		args := []any{userID, userID, userID, userID, itemType}
 		for _, id := range ids[start:end] {
 			args = append(args, id)
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT item_id, starred_at, rating, play_count, played_at FROM annotation
-			WHERE user_id = ? AND item_type = ? AND item_id IN (`+placeholders(end-start)+`)`, args...)
+		rows, err := s.db.QueryContext(ctx, `SELECT item_id,
+			max(CASE WHEN user_id = ? THEN starred_at END),
+			coalesce(max(CASE WHEN user_id = ? THEN rating END), 0),
+			coalesce(max(CASE WHEN user_id = ? THEN play_count END), 0),
+			max(CASE WHEN user_id = ? THEN played_at END),
+			coalesce(round(avg(CASE WHEN rating > 0 THEN rating END), 2), 0)
+			FROM annotation WHERE item_type = ? AND item_id IN (`+placeholders(end-start)+`)
+			GROUP BY item_id`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +146,7 @@ func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []
 			var id string
 			var starred, played sql.NullInt64
 			var a Annotation
-			if err := rows.Scan(&id, &starred, &a.Rating, &a.PlayCount, &played); err != nil {
+			if err := rows.Scan(&id, &starred, &a.Rating, &a.PlayCount, &played, &a.AverageRating); err != nil {
 				rows.Close()
 				return nil, err
 			}

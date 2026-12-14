@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -94,10 +95,15 @@ func TestFavouritesAreKeptPerAccount(t *testing.T) {
 		t.Errorf("still favourites: %v", starred)
 	}
 
-	for _, bad := range [][]string{nil, {"id", "nothing"}, {"albumId", song}} {
-		if r := e.call("star", auth(owner, ownerPw, bad...)); r["status"] != "failed" {
-			t.Errorf("star %v: accepted", bad)
-		}
+	if r := e.call("star", auth(owner, ownerPw)); errorCode(r) != ErrMissingParam {
+		t.Errorf("star without an id: %v", r)
+	}
+	// An id that is gone is passed over, as Navidrome; which parameter
+	// carries an id does not matter.
+	e.ok("star", "id", "nothing", "albumId", song)
+	starred = e.ok("getStarred2")
+	if got := field(list(starred, "starred2", "song"), "id"); !slices.Equal(got, []string{song}) {
+		t.Errorf("starred %v", starred)
 	}
 }
 
@@ -342,4 +348,42 @@ func TestASmartPlaylistIsReadOnlyToOtherApps(t *testing.T) {
 		}
 	}
 	e.ok("updatePlaylist", "playlistId", id, "name", "Renamed")
+}
+
+// Every account's rating averaged, as Navidrome sends it beside the
+// account's own; a rating out of range is not a missing one.
+func TestTheAverageRatingIsEveryAccounts(t *testing.T) {
+	e := newEnv(t)
+	song, album := e.ids["Opening"], e.albums["First"]
+	average := func(r map[string]any, kind string) any { return r[kind].(map[string]any)["averageRating"] }
+
+	e.ok("setRating", "id", song, "rating", "4")
+	e.asOther("setRating", "id", song, "rating", "5")
+	e.asOther("setRating", "id", album, "rating", "2")
+	own := e.ok("getSong", "id", song)["song"].(map[string]any)
+	if own["averageRating"] != 4.5 || own["userRating"] != float64(4) {
+		t.Errorf("song average %v, own rating %v", own["averageRating"], own["userRating"])
+	}
+	if got := average(e.asOther("getSong", "id", song), "song"); got != 4.5 {
+		t.Errorf("song average for the other account %v", got)
+	}
+	if got := average(e.ok("getAlbum", "id", album), "album"); got != float64(2) {
+		t.Errorf("album average %v", got)
+	}
+	// Taking a rating back leaves it out of the average.
+	e.ok("setRating", "id", song, "rating", "0")
+	if got := average(e.ok("getSong", "id", song), "song"); got != float64(5) {
+		t.Errorf("after taking one back %v", got)
+	}
+	e.asOther("setRating", "id", song, "rating", "0")
+	if got := average(e.ok("getSong", "id", song), "song"); got != nil {
+		t.Errorf("rated by nobody %v", got)
+	}
+
+	if r := e.call("setRating", auth(owner, ownerPw, "id", song, "rating", "6")); errorCode(r) != ErrGeneric {
+		t.Errorf("rating 6: %v", r)
+	}
+	if r := e.call("setRating", auth(owner, ownerPw, "id", song)); errorCode(r) != ErrMissingParam {
+		t.Errorf("no rating: %v", r)
+	}
 }

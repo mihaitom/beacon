@@ -223,6 +223,7 @@ type Child struct {
 	ArtistID              string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
 	Type                  string     `xml:"type,attr,omitempty" json:"type,omitempty"`
 	UserRating            int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	AverageRating         float64    `xml:"averageRating,attr,omitempty" json:"averageRating,omitempty"`
 	// An album as a directory (Subsonic v1) only.
 	SongCount int  `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
 	IsVideo   bool `xml:"isVideo,attr,omitempty" json:"isVideo,omitempty"`
@@ -270,6 +271,7 @@ type ArtistID3 struct {
 	AlbumCount             int        `xml:"albumCount,attr" json:"albumCount"`
 	Starred                *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
 	UserRating             int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	AverageRating          float64    `xml:"averageRating,attr,omitempty" json:"averageRating,omitempty"`
 	ArtistImageURL         string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
 	*OpenSubsonicArtistID3 `xml:",omitempty" json:",omitempty"`
 }
@@ -317,6 +319,7 @@ type AlbumID3 struct {
 type OpenSubsonicAlbumID3 struct {
 	Played              *time.Time         `xml:"played,attr,omitempty" json:"played,omitempty"`
 	UserRating          int                `xml:"userRating,attr,omitempty" json:"userRating"`
+	AverageRating       float64            `xml:"averageRating,attr,omitempty" json:"averageRating,omitempty"`
 	Genres              Array[ItemGenre]   `xml:"genres,omitempty" json:"genres"`
 	MusicBrainzID       string             `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
 	IsCompilation       bool               `xml:"isCompilation,attr,omitempty" json:"isCompilation"`
@@ -556,6 +559,7 @@ type ArtistV1 struct {
 	ArtistImageURL string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
 	Starred        *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
 	UserRating     int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	AverageRating  float64    `xml:"averageRating,attr,omitempty" json:"averageRating,omitempty"`
 }
 
 type IndexV1 struct {
@@ -570,17 +574,18 @@ type Indexes struct {
 }
 
 type Directory struct {
-	ID         string     `xml:"id,attr" json:"id"`
-	Name       string     `xml:"name,attr" json:"name"`
-	Parent     string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
-	Starred    *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
-	UserRating int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
-	PlayCount  int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
-	Played     *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
-	CoverArt   string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	SongCount  int        `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
-	AlbumCount int        `xml:"albumCount,attr,omitempty" json:"albumCount,omitempty"`
-	Child      []Child    `xml:"child" json:"child,omitempty"`
+	ID            string     `xml:"id,attr" json:"id"`
+	Name          string     `xml:"name,attr" json:"name"`
+	Parent        string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
+	Starred       *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating    int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	AverageRating float64    `xml:"averageRating,attr,omitempty" json:"averageRating,omitempty"`
+	PlayCount     int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	Played        *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
+	CoverArt      string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	SongCount     int        `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
+	AlbumCount    int        `xml:"albumCount,attr,omitempty" json:"albumCount,omitempty"`
+	Child         []Child    `xml:"child" json:"child,omitempty"`
 	// What the directory is, for the marks put on it.
 	kind string
 }

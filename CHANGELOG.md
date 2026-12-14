@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Beacon's own library (beta, Docker image): mount your music folder at `/music` and Beacon plays it itself, without Navidrome, Jellyfin or Plex. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings
+- The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
+- The desktop app can sign in to the own library of a Beacon server
 - Several media servers at once: add further Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker lists each one with its logo and switches it on and off, its playlists included, and your account has them on all your devices. An artist on several servers appears once, and Song Radio, Artist Radio and Autoplay mix in music from all of them. If a server is off, playback goes on with the songs of the others. Party guests only get an added server if you tick it
 - Added servers also reach a connected desktop app, which only asks for their login, and your own apps and Home Assistant, which can browse and play their music
 - Casting permissions can treat the home network and outside differently: from outside, casting can be left as at home or limited to selected accounts, to administrators, or switched off. Further home networks, such as an IPv6 prefix, can be added, and the settings show whether your own address counts as home
@@ -46,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The sidebar stays expanded after a restart if you left it that way (found by [@ugurcana](https://github.com/ugurcana))
 - The log no longer fills up with the same speaker search every minute and with a connected desktop app's unchanged settings: it notes when speakers come or go, and which settings changed
 - On the phone, a playlist a few seconds short of a full hour no longer reads as "60 min" or "1 hr 60 min"
+- The smart playlist editor's preview counts "in the last ... days" and dates from local midnight, as the server does, so it no longer shows a day's songs too many or too few in the evening or early morning
 
 ## [1.15.0] - 2026-12-06
 

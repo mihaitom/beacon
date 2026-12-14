@@ -70,6 +70,9 @@ var deliberate = []struct{ method, at, why string }{
 	{"getSong", "error/code", "no id is a missing parameter (10); Navidrome answers 70"},
 	{"getUser", "error/code", "an administrator may ask about any account, an unknown one is not found (70)"},
 	{"getUser", "user/shareRole", "no shares before phase 7"},
+	{"createPlaylist", "error/code", "no name is a missing parameter (10); Navidrome answers 0"},
+	{"getNowPlaying", "nowPlaying/entry/*/positionMs", "goes on with the clock between the two requests"},
+	{"getBookmarks", "bookmarks/bookmark/(order)", "Navidrome lists by internal id, the library by when they were made"},
 	{"", "**/song:TC AAC Track/bitDepth", "Navidrome's TagLib fork says 16 for AAC, which says nothing of a lossy file; 0 as for MP3 and Opus"},
 }
 
@@ -140,8 +143,10 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 	nd.learnIDs(t)
 	lib.learnIDs(t)
 
-	for _, r := range corpus() {
-		name := r.method + " " + strings.Join(r.params, " ")
+	// The reads first, on an untouched library; then the changes, in
+	// order, each answer compared and read back.
+	for i, r := range append(corpus(), changes()...) {
+		name := fmt.Sprintf("%03d %s %s", i, r.method, strings.Join(r.params, " "))
 		t.Run(name, func(t *testing.T) {
 			want, got := nd.ask(t, r), lib.ask(t, r)
 			for _, d := range diff("", want, got) {
@@ -150,6 +155,76 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// changes is what an app changes: stars, ratings, plays, playlists, the
+// queue, bookmarks, radio stations. A playlist or station made here is
+// "playlist:Name" or "station:Name" once made.
+func changes() []request {
+	q := func(method string, params ...string) request { return request{method, params} }
+	return []request{
+		// Stars.
+		q("star", "id", "song:Come Together", "albumId", "album:Abbey Road", "artistId", "artist:The Beatles"),
+		q("star", "id", "song:So What"), q("star", "id", "album:Help!"),
+		q("getStarred"), q("getStarred2"), q("getAlbumList2", "type", "starred"),
+		q("getSong", "id", "song:Come Together"), q("getAlbum", "id", "album:Abbey Road"),
+		q("getArtist", "id", "artist:The Beatles"), q("getArtists"), q("getIndexes"),
+		q("unstar", "id", "song:So What", "albumId", "album:Abbey Road"), q("getStarred2"),
+		q("star"), q("star", "id", "nothing"),
+
+		// Ratings.
+		q("setRating", "id", "song:Something", "rating", "4"), q("setRating", "id", "album:Help!", "rating", "5"),
+		q("setRating", "id", "artist:Miles Davis", "rating", "3"),
+		q("getSong", "id", "song:Something"), q("getAlbum", "id", "album:Help!"),
+		q("getArtist", "id", "artist:Miles Davis"), q("getAlbumList2", "type", "highest"),
+		q("search3", "query", "Something"),
+		q("setRating", "id", "song:Something", "rating", "0"), q("getSong", "id", "song:Something"),
+		q("setRating", "id", "song:Something", "rating", "6"), q("setRating", "id", "song:Something"),
+		q("setRating", "id", "nothing", "rating", "1"),
+
+		// Plays.
+		q("scrobble", "id", "song:So What", "submission", "false"), q("getNowPlaying"),
+		q("scrobble", "id", "song:So What"), q("scrobble", "id", "song:Come Together", "id", "song:Something"),
+		q("getSong", "id", "song:So What"), q("getAlbum", "id", "album:Abbey Road"),
+		q("getAlbumList2", "type", "frequent"), q("getAlbumList2", "type", "recent"),
+		q("getAlbumList", "type", "frequent"), q("scrobble"), q("scrobble", "id", "nothing"),
+
+		// Playlists.
+		q("createPlaylist", "name", "Mix", "songId", "song:Come Together", "songId", "song:So What"),
+		q("getPlaylists"), q("getPlaylist", "id", "playlist:Mix"),
+		q("updatePlaylist", "playlistId", "playlist:Mix", "name", "Mix Two", "comment", "for the road",
+			"public", "true", "songIdToAdd", "song:Something", "songIdToAdd", "song:Help!", "songIndexToRemove", "0"),
+		q("getPlaylist", "id", "playlist:Mix Two"),
+		q("createPlaylist", "playlistId", "playlist:Mix Two", "songId", "song:Stairway To Heaven"),
+		q("getPlaylist", "id", "playlist:Mix Two"),
+		q("createPlaylist", "name", "Empty"), q("getPlaylists"),
+		q("deletePlaylist", "id", "playlist:Mix Two"), q("getPlaylists"),
+		q("getPlaylist", "id", "nothing"), q("deletePlaylist", "id", "nothing"), q("createPlaylist"),
+
+		// The queue.
+		q("savePlayQueue", "id", "song:Come Together", "id", "song:So What", "current", "song:So What", "position", "300"),
+		q("getPlayQueue"), q("getPlayQueueByIndex"),
+		q("savePlayQueueByIndex", "id", "song:Something", "id", "song:Help!", "currentIndex", "1", "position", "200"),
+		q("getPlayQueueByIndex"), q("getPlayQueue"),
+		q("savePlayQueue"), q("getPlayQueue"),
+
+		// Bookmarks.
+		q("createBookmark", "id", "song:So What", "position", "500", "comment", "here"),
+		q("createBookmark", "id", "song:Help!", "position", "100"), q("getBookmarks"),
+		q("createBookmark", "id", "song:So What", "position", "700"), q("getBookmarks"),
+		q("deleteBookmark", "id", "song:So What"), q("getBookmarks"),
+		q("createBookmark", "id", "song:So What"), q("createBookmark", "id", "nothing", "position", "1"),
+
+		// Radio stations.
+		q("createInternetRadioStation", "streamUrl", "http://radio.example/stream", "name", "Example FM",
+			"homepageUrl", "http://radio.example"),
+		q("getInternetRadioStations"),
+		q("updateInternetRadioStation", "id", "station:Example FM", "streamUrl", "http://radio.example/two",
+			"name", "Example Two"),
+		q("getInternetRadioStations"),
+		q("deleteInternetRadioStation", "id", "station:Example Two"), q("getInternetRadioStations"),
+		q("createInternetRadioStation", "name", "No Stream"), q("deleteInternetRadioStation", "id", "nothing"),
 	}
 }
 
@@ -221,8 +296,37 @@ func (s *server) ask(t *testing.T, r request) any {
 		}
 		params.Add(r.params[i], v)
 	}
-	return s.normalise(s.call(t, r.method, params))
+	answer := s.call(t, r.method, params)
+	if strings.HasPrefix(r.method, "create") || strings.HasPrefix(r.method, "update") {
+		s.learnMade(t)
+	}
+	return s.normalise(answer)
 }
+
+// learnMade names the playlists and stations made so far. A renamed one
+// keeps its old name too, so a later request may use either.
+func (s *server) learnMade(t *testing.T) {
+	t.Helper()
+	for _, list := range []struct{ method, outer, inner, kind string }{
+		{"getPlaylists", "playlists", "playlist", "playlist:"},
+		{"getInternetRadioStations", "internetRadioStations", "internetRadioStation", "station:"},
+	} {
+		outer, _ := s.call(t, list.method, url.Values{})[list.outer].(map[string]any)
+		items, _ := outer[list.inner].([]any)
+		for _, it := range items {
+			m := it.(map[string]any)
+			id, _ := m["id"].(string)
+			sym := list.kind + m["name"].(string)
+			s.ids[sym], s.symbols[id] = id, sym
+		}
+	}
+}
+
+// moments are times each server takes from its own clock: compared only
+// for being there.
+var moments = map[string]bool{"starred": true, "played": true, "changed": true}
+
+const aMoment = "(a time)"
 
 // normalise drops the ignored fields and puts names in place of ids.
 func (s *server) normalise(v any) any {
@@ -230,9 +334,14 @@ func (s *server) normalise(v any) any {
 	case map[string]any:
 		out := map[string]any{}
 		for k, x := range v {
-			if _, skip := ignored[k]; !skip {
-				out[k] = s.normalise(x)
+			if _, skip := ignored[k]; skip {
+				continue
 			}
+			if moment, ok := x.(string); ok && moments[k] && moment != "" {
+				out[k] = aMoment
+				continue
+			}
+			out[k] = s.normalise(x)
 		}
 		// Navidrome's roles come out of a map, in any order.
 		if roles, ok := out["roles"].([]any); ok {
@@ -333,7 +442,7 @@ func itemOf(v any) string {
 	return ""
 }
 
-// keysOf names a list's items by id, name or value, nil where they are not
+// keysOf names a list's items by id, name, value or song, nil where they are not
 // all objects named once: such a list is compared item by item, and its
 // order once.
 func keysOf(items []any) []string {
@@ -350,6 +459,10 @@ func keysOf(items []any) []string {
 				k = v
 				break
 			}
+		}
+		// A bookmark is its song's.
+		if entry, ok := m["entry"].(map[string]any); ok && k == "" {
+			k, _ = entry["id"].(string)
 		}
 		if k == "" || seen[k] {
 			return nil

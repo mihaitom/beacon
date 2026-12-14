@@ -75,10 +75,12 @@ var fields = map[string]field{
 
 	// The owner's marks and plays. Ratings and counts read 0 where there
 	// are none, as Navidrome's defaults; dates stay NULL.
-	"loved":           {kind: boolean, expr: "(an_s.starred_at IS NOT NULL)"},
-	"dateloved":       {kind: timestamp, expr: "an_s.starred_at"},
-	"rating":          {kind: number, expr: "COALESCE(an_s.rating, 0)"},
-	"playcount":       {kind: number, expr: "COALESCE(an_s.play_count, 0)"},
+	"loved":     {kind: boolean, expr: "(an_s.starred_at IS NOT NULL)"},
+	"dateloved": {kind: timestamp, expr: "an_s.starred_at"},
+	"rating":    {kind: number, expr: "COALESCE(an_s.rating, 0)"},
+	"playcount": {kind: number, expr: "COALESCE(an_s.play_count, 0)"},
+	// Every account's ratings, as the averageRating songs carry.
+	"averagerating":   {kind: number, expr: "(SELECT COALESCE(round(avg(a.rating), 2), 0) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.rating > 0)"},
 	"lastplayed":      {kind: timestamp, expr: "an_s.played_at"},
 	"albumloved":      {kind: boolean, expr: "(an_al.starred_at IS NOT NULL)"},
 	"albumdateloved":  {kind: timestamp, expr: "an_al.starred_at"},

@@ -38,7 +38,7 @@ func (s *Server) annotateSongs(ctx context.Context, r *request, songs []Child) e
 	}
 	for i := range songs {
 		a := marks[songs[i].ID]
-		songs[i].Starred, songs[i].UserRating = starredTime(a.StarredAt), a.Rating
+		songs[i].Starred, songs[i].UserRating, songs[i].AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 		songs[i].PlayCount, songs[i].Played = a.PlayCount, starredTime(a.PlayedAt)
 		songs[i].BookmarkPosition = positions[songs[i].ID]
 	}
@@ -56,7 +56,7 @@ func (s *Server) annotateAlbums(ctx context.Context, r *request, albums []AlbumI
 	}
 	for i := range albums {
 		a := marks[albums[i].ID]
-		albums[i].Starred, albums[i].UserRating = starredTime(a.StarredAt), a.Rating
+		albums[i].Starred, albums[i].UserRating, albums[i].AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 		albums[i].PlayCount, albums[i].Played = a.PlayCount, starredTime(a.PlayedAt)
 	}
 	return nil
@@ -92,7 +92,7 @@ func (s *Server) annotateChildren(ctx context.Context, r *request, entries []Chi
 		}
 		for _, j := range at {
 			a := marks[entries[j].ID]
-			entries[j].Starred, entries[j].UserRating = starredTime(a.StarredAt), a.Rating
+			entries[j].Starred, entries[j].UserRating, entries[j].AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 			entries[j].PlayCount, entries[j].Played = a.PlayCount, starredTime(a.PlayedAt)
 			entries[j].BookmarkPosition = positions[entries[j].ID]
 		}
@@ -111,7 +111,7 @@ func (s *Server) annotateArtistsV1(ctx context.Context, r *request, artists []Ar
 	}
 	for i := range artists {
 		a := marks[artists[i].ID]
-		artists[i].Starred, artists[i].UserRating = starredTime(a.StarredAt), a.Rating
+		artists[i].Starred, artists[i].UserRating, artists[i].AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 	}
 	return nil
 }
@@ -124,7 +124,7 @@ func (s *Server) annotateDirectory(ctx context.Context, r *request, d *Directory
 		return err
 	}
 	a := marks[d.ID]
-	d.Starred, d.UserRating = starredTime(a.StarredAt), a.Rating
+	d.Starred, d.UserRating, d.AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 	if kind == store.ItemAlbum {
 		d.PlayCount, d.Played = a.PlayCount, starredTime(a.PlayedAt)
 	}
@@ -146,7 +146,7 @@ func (s *Server) annotateArtists(ctx context.Context, r *request, artists []Arti
 	}
 	for i := range artists {
 		a := marks[artists[i].ID]
-		artists[i].Starred, artists[i].UserRating = starredTime(a.StarredAt), a.Rating
+		artists[i].Starred, artists[i].UserRating, artists[i].AverageRating = starredTime(a.StarredAt), a.Rating, a.AverageRating
 		if osa := artists[i].OpenSubsonicArtistID3; osa != nil {
 			osa.Roles = artistRoles(roles[artists[i].ID])
 		}
@@ -294,24 +294,25 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 // marked are the items star, unstar and setRating name: id (whatever it
 // is), albumId and artistId, each possibly repeated.
 func (s *Server) marked(ctx context.Context, r *request) (map[string][]string, error) {
+	var ids []string
+	for _, param := range []string{"id", "albumId", "artistId"} {
+		ids = append(ids, r.Form[param]...)
+	}
+	if len(ids) == 0 {
+		return nil, fail(ErrMissingParam, "required parameter id, albumId or artistId is missing")
+	}
+	// An id that is gone or not this account's is passed over, as
+	// Navidrome: an app's offline copy may hold one.
 	out := map[string][]string{}
-	for _, id := range r.Form["id"] {
+	for _, id := range ids {
 		kind, err := s.store.ItemType(ctx, id, r.libs)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		out[kind] = append(out[kind], id)
-	}
-	for param, kind := range map[string]string{"albumId": store.ItemAlbum, "artistId": store.ItemArtist} {
-		for _, id := range r.Form[param] {
-			if got, err := s.store.ItemType(ctx, id, r.libs); err != nil || got != kind {
-				return nil, fail(ErrNotFound, kind+" not found")
-			}
-			out[kind] = append(out[kind], id)
-		}
-	}
-	if len(out) == 0 {
-		return nil, fail(ErrMissingParam, "required parameter id, albumId or artistId is missing")
 	}
 	return out, nil
 }
@@ -336,9 +337,12 @@ func (s *Server) setRating(ctx context.Context, r *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.str("rating") == "" {
+		return nil, fail(ErrMissingParam, "required parameter rating is missing")
+	}
 	rating, err := strconv.Atoi(r.str("rating"))
 	if err != nil || rating < 0 || rating > 5 {
-		return nil, fail(ErrMissingParam, "rating must be 0 to 5")
+		return nil, fail(ErrGeneric, "rating must be 0 to 5")
 	}
 	kind, err := s.store.ItemType(ctx, id, r.libs)
 	if err != nil {
@@ -392,10 +396,8 @@ func (s *Server) createBookmark(ctx context.Context, r *request) (*Response, err
 	if err != nil {
 		return nil, err
 	}
-	position, err := strconv.ParseInt(r.str("position"), 10, 64)
-	if err != nil {
-		return nil, fail(ErrMissingParam, "required parameter position is missing")
-	}
+	// No position is the start, as Navidrome takes it.
+	position, _ := strconv.ParseInt(r.str("position"), 10, 64)
 	if err := s.store.SetBookmark(ctx, r.user.ID, id, position, r.str("comment"), r.str("c"), r.libs); err != nil {
 		return nil, err
 	}

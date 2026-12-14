@@ -268,7 +268,8 @@ func TestEachSmartFieldReadsItsOwnColumn(t *testing.T) {
 		time.Date(2020, 6, 1, 12, 0, 0, 0, time.Local).Unix())
 	exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, play_count) VALUES
 		(?, 'album', 'kob', NULL, 3), (?, 'artist', 'sabbath', 1, 0)`, e.me, e.me)
-	exec(`INSERT INTO annotation (user_id, item_type, item_id, rating) VALUES (?, 'song', 'blue', 5)`, e.me)
+	exec(`INSERT INTO annotation (user_id, item_type, item_id, rating) VALUES (?, 'song', 'blue', 5),
+		(?, 'song', 'blue', 2), (?, 'song', 'sowhat', 4), (?, 'song', 'paranoid', 0)`, e.me, e.other, e.other, e.other)
 	if err := e.st.SetRating(ctx, e.me, "album", "par", 4); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +283,10 @@ func TestEachSmartFieldReadsItsOwnColumn(t *testing.T) {
 		{`{"is": {"artistloved": true}}`, []string{"paranoid"}},
 		{`{"is": {"albumloved": true}}`, nil},
 		{`{"gt": {"rating": 4}}`, []string{"blue"}},
+		// Everyone's ratings, a 0 being none.
+		{`{"is": {"averagerating": 3.5}}`, []string{"blue"}},
+		{`{"gt": {"averagerating": 0}}`, []string{"blue", "sowhat"}},
+		{`{"is": {"averagerating": 4}}`, []string{"sowhat"}}, // my 0 beside another's 4
 		{`{"inTheLast": {"dateloved": 1}}`, []string{"sowhat"}},
 		{`{"is": {"albumartist": "miles davis"}}`, []string{"blue", "sowhat"}},
 		{`{"is": {"album": "PARANOID"}}`, []string{"paranoid"}},

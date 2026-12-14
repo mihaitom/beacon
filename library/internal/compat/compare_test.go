@@ -66,6 +66,8 @@ func TestListsOfNamedItemsAreComparedItemByItem(t *testing.T) {
 		{"one too many", `[{"id":"a"}]`, `[{"id":"a"},{"id":"b"}]`, []string{"x/(order)"}},
 		{"by name", `[{"name":"a","v":1}]`, `[{"name":"a","v":2}]`, []string{"x/a/v"}},
 		{"by value", `[{"value":"Rock","n":1}]`, `[{"value":"Rock","n":2}]`, []string{"x/Rock/n"}},
+		{"a bookmark by its song", `[{"entry":{"id":"a"},"position":1},{"entry":{"id":"b"},"position":2}]`,
+			`[{"entry":{"id":"b"},"position":2},{"entry":{"id":"a"},"position":3}]`, []string{"x/(order)", "x/a/position"}},
 		// Not named once each: item by item, in place.
 		{"a name twice", `[{"id":"a","v":1},{"id":"a","v":2}]`, `[{"id":"a","v":2},{"id":"a","v":1}]`,
 			[]string{"x/0/v", "x/1/v"}},
@@ -90,9 +92,9 @@ func TestASingleItemIsNamedInThePath(t *testing.T) {
 
 func TestNormalisingDropsWhatAlwaysDiffersAndNamesTheIDs(t *testing.T) {
 	s := &server{symbols: map[string]string{"x1": "song:One", "x2": "album:Two"}}
-	got := s.normalise(decode(t, `{"id":"x1","albumId":"x2","coverArt":"x1","created":"now",
+	got := s.normalise(decode(t, `{"id":"x1","albumId":"x2","coverArt":"x1","created":"now","starred":"2026-01-01T00:00:00Z","played":"",
 		"roles":["maincredit","albumartist","artist"],"title":"x1 is not an id","child":[{"id":"x2","path":"a/b"}]}`))
-	want := decode(t, `{"id":"song:One","albumId":"album:Two",
+	want := decode(t, `{"id":"song:One","albumId":"album:Two","starred":"(a time)","played":"",
 		"roles":["albumartist","artist","maincredit"],"title":"x1 is not an id","child":[{"id":"album:Two"}]}`)
 	if d := diff("", want, got); len(d) > 0 {
 		t.Errorf("normalised: %v", d)
