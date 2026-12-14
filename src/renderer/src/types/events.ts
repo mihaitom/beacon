@@ -48,6 +48,13 @@ export type AppEvents = {
   // rather than just its id so the dialog can name what it is loading
   // straight away, before the server has answered.
   showSongInfo: Song
+  // Asks to delete songs or albums of Beacon's own library
+  // (DeleteSongsDialog.vue, mounted once in App.vue), from a song row, a
+  // song's or an album's menu. name says what in the confirmation: a
+  // title, or nothing for a selection, which is counted instead.
+  deleteSongs: { songs?: string[]; albums?: string[]; name?: string }
+  // Songs went into the trash: the tools page's list of them reloads.
+  songsDeleted: void
   // Puts the cursor in the top bar's search field (TopBarSearch.vue) from
   // the Ctrl+K shortcut, which is handled far away in keyboardShortcuts.ts.
   focusSearch: void

@@ -353,6 +353,27 @@ export default {
     playAll: 'Tout lire',
     songRadio: 'Radio du titre',
     removeFromPlaylist: 'Retirer de la playlist',
+    delete: {
+      menu: 'Supprimer',
+      title: 'Supprimer un morceau ? | Supprimer {n} morceaux ?',
+      titleNamed: 'Supprimer {name} ?',
+      text: 'Les fichiers vont dans le dossier .beacon-deleted de leur bibliothèque et sont supprimés définitivement après {days} jours. D’ici là, Outils > Supprimés remet un morceau en place avec tout ce qui s’y rattache.',
+      held: 'S’y rattache : {what}.',
+      readOnly: 'Montée en lecture seule, rien ne peut y être supprimé : {libraries}',
+      nothing: 'Plus rien ici ne peut être supprimé.',
+      confirm: 'Supprimer',
+      done: 'Un morceau supprimé | {n} morceaux supprimés',
+      doneHint: 'Outils > Supprimés les remet en place pendant 30 jours.',
+      loadFailed: 'Impossible de vérifier ce qui serait supprimé : {error}',
+      failed: 'La suppression a échoué : {error}',
+      refused: {
+        busy: 'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
+        read_only: 'La bibliothèque est montée en lecture seule.',
+        nothing: 'Ces morceaux ne sont déjà plus là.',
+        move_failed:
+          'Un fichier n’a pas pu être déplacé ; rien n’a été supprimé. Le journal dit pourquoi.',
+      },
+    },
     showArtwork: "Afficher l'image",
     songInfo: 'Informations',
     copyArtistTitle: 'Copier artiste - titre',
@@ -2332,6 +2353,7 @@ export default {
       measure: 'Mesurer',
       duplicates: 'Doublons',
       missing: 'Fichiers manquants',
+      deleted: 'Supprimés',
     },
     measure: {
       title: 'ReplayGain et BPM',
@@ -2435,6 +2457,32 @@ export default {
       successorFailed: "Échec de l'attribution : {error}",
       successorLoadFailed: 'Impossible de charger les suggestions : {error}',
     },
+    deleted: {
+      title: 'Morceaux supprimés',
+      intro:
+        'Morceaux supprimés de la bibliothèque. Leurs fichiers attendent 30 jours dans le dossier .beacon-deleted de leur bibliothèque, puis sont supprimés définitivement, tout comme les copies déplacées dans .beacon-duplicates. D’ici là, un morceau revient avec ses favoris, notes, écoutes et places dans les playlists.',
+      count: 'Un morceau supprimé | {n} morceaux supprimés',
+      none: 'Aucun morceau supprimé.',
+      dates: 'Supprimé le {deleted} · définitivement parti le {goes}',
+      restore: 'Remettre en place',
+      restored: '{title} est de retour.',
+      empty: 'Vider la corbeille maintenant',
+      emptyTitle: 'Vider la corbeille maintenant ?',
+      emptyText:
+        'Tous les fichiers des dossiers .beacon-deleted et .beacon-duplicates sont supprimés définitivement maintenant plutôt qu’après 30 jours. Les morceaux supprimés ne peuvent plus être remis en place ensuite.',
+      emptied: 'Un fichier supprimé définitivement. | {n} fichiers supprimés définitivement.',
+      emptiedWaiting:
+        'Un fichier supprimé définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises. | {n} fichiers supprimés définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises.',
+      failed: 'Cela n’a pas fonctionné : {error}',
+      refused: {
+        busy: 'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
+        occupied: 'Un nouveau fichier occupe son ancienne place. Déplacez-le d’abord.',
+        trash_gone: 'Son fichier n’est plus dans le dossier de la corbeille.',
+        read_only: 'La bibliothèque est montée en lecture seule.',
+        move_failed:
+          'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
+      },
+    },
     held: {
       favourites: '{n} favori | {n} favoris',
       ratings: '{n} note | {n} notes',
@@ -2444,7 +2492,7 @@ export default {
     duplicates: {
       title: 'Doublons',
       intro:
-        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste et titre avec le même son, y compris une radio edit ou une intro plus longue. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, sans jamais les supprimer, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
+        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste et titre avec le même son, y compris une radio edit ou une intro plus longue. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, où elles sont supprimées après 30 jours, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
       searching: 'Recherche en cours',
       listing: 'Liste des morceaux...',
       phaseRead: 'Lecture des fichiers : {done} sur {total}',
@@ -2454,6 +2502,8 @@ export default {
       searchAgain: 'Chercher à nouveau',
       lastSearch: 'Dernière recherche {when}',
       neverSearched: 'Pas encore cherché.',
+      waiting:
+        'Une copie attend dans le dossier des doublons jusqu’au {when}. | {n} copies attendent dans les dossiers des doublons ; la première part définitivement le {when}.',
       searchError: "La dernière recherche s'est arrêtée : {error}",
       kind: 'Type',
       all: 'Tous',
@@ -2474,7 +2524,7 @@ export default {
       acceptAll: 'Accepter toutes les suggestions',
       acceptAllTitle: 'Accepter toutes les suggestions ?',
       acceptAllText:
-        "Le groupe garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. L'autre va dans le dossier des doublons de sa bibliothèque ; rien n'est supprimé. | Chacun des {n} groupes garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. Les autres vont dans le dossier des doublons de leur bibliothèque ; rien n'est supprimé.",
+        "Le groupe garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. L'autre va dans le dossier des doublons de sa bibliothèque, supprimée après 30 jours. | Chacun des {n} groupes garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. Les autres vont dans le dossier des doublons de leur bibliothèque, supprimées après 30 jours.",
       acceptAllProgress: '{done} groupes sur {total}',
       acceptAllStop: 'Arrêter',
       acceptAllDone:

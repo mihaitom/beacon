@@ -448,6 +448,9 @@ export interface DuplicateList {
   /** Whether groups were kept apart, which forgetDuplicatesApart() undoes. */
   apart: boolean
   groups: DuplicateGroup[]
+  /** The copies moved into the duplicates folders, deleted 30 days after;
+   * nextAt in Unix seconds, 0 with none. */
+  trash: { files: number; nextAt: number }
 }
 
 export function getDuplicateSearch(): Promise<DuplicateSearch> {
@@ -607,4 +610,67 @@ export function removeAllMissing(library = 0): Promise<MissingRemoved> {
     method: 'POST',
     body: library ? { all: true, library } : { all: true },
   })
+}
+
+/** What deleting songs and albums would take, asked before it is done. */
+export interface DeletePreview {
+  songs: number
+  held: MissingHeld
+  /** Libraries mounted read-only: nothing of them can be deleted. */
+  readOnly: string[]
+  /** How long the files stay in the trash. */
+  keptDays: number
+}
+
+export interface DeleteTarget {
+  songs?: string[]
+  albums?: string[]
+}
+
+export function previewDelete(target: DeleteTarget): Promise<DeletePreview> {
+  return fetchConnect('/own-library/songs/delete/preview', { method: 'POST', body: target })
+}
+
+/** Moves songs, and albums with all their songs, into their library's
+ * trash. Refused with `busy`, `read_only`, `nothing` or `move_failed`. */
+export function deleteSongs(target: DeleteTarget): Promise<{ songs: number; files: number }> {
+  return fetchConnect('/own-library/songs/delete', { method: 'POST', body: target })
+}
+
+/** A deleted song, its file in the trash until goesAt (Unix seconds). */
+export interface DeletedSong extends MissingHeld {
+  id: string
+  path: string
+  title: string
+  artist: string
+  album: string
+  libraryId: number
+  library: string
+  size: number
+  deletedAt: number
+  goesAt: number
+  /** Plays of it still to be sent on: once its file is gone, the song
+   * waits for them. */
+  waiting: boolean
+}
+
+export interface DeletedList {
+  total: number
+  songs: DeletedSong[]
+}
+
+/** The deleted songs, the latest first. */
+export function listDeleted(offset = 0): Promise<DeletedList> {
+  return fetchConnect<DeletedList>(`/own-library/deleted${offset ? `?offset=${offset}` : ''}`)
+}
+
+/** Puts a deleted song's file back; the next scan finds it. Refused with
+ * `occupied`, `trash_gone`, `read_only`, `busy` or `not_found`. */
+export function restoreDeleted(id: string): Promise<{ restored: boolean }> {
+  return fetchConnect(`/own-library/deleted/${encodeURIComponent(id)}/restore`, { method: 'POST' })
+}
+
+/** Deletes every file in the trash now, duplicates included. */
+export function emptyTrash(): Promise<{ files: number; songs: number; waiting: number }> {
+  return fetchConnect('/own-library/deleted/empty', { method: 'POST' })
 }

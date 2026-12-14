@@ -30,6 +30,7 @@
 
     <div v-else class="beacon-panel dupes__search">
       <p class="text-body-small text-medium-emphasis">{{ lastSearch }}</p>
+      <p v-if="waiting" class="text-body-small text-medium-emphasis">{{ waiting }}</p>
       <p v-if="search?.error" class="text-body-small text-error">
         {{ $t('tools.duplicates.searchError', { error: search.error }) }}
       </p>
@@ -329,6 +330,13 @@ export default {
         s.phase === 'read' ? 'tools.duplicates.phaseRead' : 'tools.duplicates.phaseCompare',
         counts,
       )
+    },
+    /** The copies moved aside and still in the duplicates folders. */
+    waiting(): string {
+      const trash = this.list?.trash
+      if (!trash?.files) return ''
+      const when = new Date(trash.nextAt * 1000).toLocaleDateString(this.$i18n.locale)
+      return this.$t('tools.duplicates.waiting', { n: trash.files, when }, trash.files)
     },
     lastSearch(): string {
       const when = formatTimestamp(this.list?.searchedAt, this.$i18n.locale)

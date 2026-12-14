@@ -19,6 +19,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/trash"
 )
 
 // Prefix is where the API is served.
@@ -38,10 +39,12 @@ type Server struct {
 	measure *measure.Job
 	// duplicates is nil until WithDuplicates.
 	duplicates *duplicates.Job
-	version    string
-	log        *slog.Logger
-	setup      Setup
-	gate       setupGate
+	// trash is nil until WithTrash.
+	trash   *trash.Job
+	version string
+	log     *slog.Logger
+	setup   Setup
+	gate    setupGate
 	// scrobbleTokens is nil until WithScrobbling.
 	scrobbleTokens TokenValidator
 
@@ -126,6 +129,11 @@ func (s *Server) routes() map[string]route {
 		"GET /missing":                 {adminOnly, s.missingList},
 		"POST /missing/remove":         {adminOnly, s.missingRemove},
 		"GET /missing/{id}/successors": {adminOnly, s.missingSuccessors},
+		"POST /songs/delete/preview":   {adminOnly, s.deletePreview},
+		"POST /songs/delete":           {adminOnly, s.deleteSongs},
+		"GET /deleted":                 {adminOnly, s.deletedList},
+		"POST /deleted/{id}/restore":   {adminOnly, s.deletedRestore},
+		"POST /deleted/empty":          {adminOnly, s.deletedEmpty},
 		"POST /missing/{id}/successor": {adminOnly, s.missingTakeOver},
 
 		"GET /duplicates":                     {adminOnly, s.duplicateList},

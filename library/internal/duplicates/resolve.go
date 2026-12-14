@@ -8,8 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
@@ -88,7 +87,7 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 			for i, s := range others {
 				ids[i] = s.ID
 			}
-			if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, ids); err != nil {
+			if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, moves); err != nil {
 				j.undo(ctx, moves)
 				return err
 			}
@@ -141,7 +140,7 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil, fmt.Errorf("%w: %s is not inside its library", ErrMove, s.Path)
 		}
-		to, err := freeName(filepath.Join(s.LibraryPath, Folder, rel), taken)
+		to, err := fsmove.FreeName(filepath.Join(s.LibraryPath, Folder, rel), taken)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %w", ErrMove, s.Path, err)
 		}
@@ -151,30 +150,10 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 	return out, nil
 }
 
-func freeName(to string, taken map[string]bool) (string, error) {
-	ext := filepath.Ext(to)
-	base := strings.TrimSuffix(to, ext)
-	for i := range 1000 {
-		dst := to
-		if i > 0 {
-			dst = fmt.Sprintf("%s_%d%s", base, i, ext)
-		}
-		if taken[dst] {
-			continue
-		}
-		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
-			return dst, nil
-		} else if err != nil {
-			return "", err
-		}
-	}
-	return "", fmt.Errorf("no free name for %s", to)
-}
-
 // moveAll makes the planned moves; if one fails, those made go back.
 func (j *Job) moveAll(ctx context.Context, moves []store.DuplicateMove) error {
 	for i, m := range moves {
-		if err := moveNoReplace(m.From, m.To); err != nil {
+		if err := fsmove.NoReplace(m.From, m.To); err != nil {
 			j.undo(ctx, moves[:i])
 			if forgetErr := j.store.ForgetDuplicateMoves(ctx, songIDs(moves[i:])); forgetErr != nil {
 				j.log.Error("journal not cleared", "err", forgetErr)
@@ -195,7 +174,7 @@ func (j *Job) undo(ctx context.Context, moves []store.DuplicateMove) {
 	for i := len(moves) - 1; i >= 0; i-- {
 		m := moves[i]
 		// Not onto a name: over SMB a refused replace deletes the target.
-		if err := moveNoReplace(m.To, m.From); err != nil {
+		if err := fsmove.NoReplace(m.To, m.From); err != nil {
 			j.log.Error("a moved duplicate did not go back", "from", m.To, "to", m.From, "err", err)
 			continue
 		}
@@ -236,7 +215,7 @@ func (j *Job) Recover(ctx context.Context) error {
 			errs = append(errs, err)
 			continue
 		}
-		if err := moveNoReplace(m.To, m.From); err != nil {
+		if err := fsmove.NoReplace(m.To, m.From); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", m.To, err))
 			continue
 		}
@@ -255,22 +234,4 @@ func songIDs(moves []store.DuplicateMove) []string {
 		out[i] = m.SongID
 	}
 	return out
-}
-
-// moveNoReplace renames from to to, refusing to overwrite: the name was
-// free when planned, and only Beacon writes there.
-func moveNoReplace(from, to string) error {
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
-	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
-		// A file system without RENAME_NOREPLACE (some network ones): look
-		// first. whileIdle lets one decision through at a time.
-		if _, err := os.Lstat(to); err == nil {
-			return os.ErrExist
-		}
-		return os.Rename(from, to)
-	}
-	return err
 }

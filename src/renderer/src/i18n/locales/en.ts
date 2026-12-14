@@ -351,6 +351,26 @@ export default {
     playAll: 'Play all',
     songRadio: 'Song Radio',
     removeFromPlaylist: 'Remove from playlist',
+    delete: {
+      menu: 'Delete',
+      title: 'Delete one song? | Delete {n} songs?',
+      titleNamed: 'Delete {name}?',
+      text: "The files go to the library's .beacon-deleted folder and are deleted for good after {days} days. Until then, Tools > Deleted puts a song back with everything attached to it.",
+      held: 'Attached to it: {what}.',
+      readOnly: 'Mounted read-only, so nothing can be deleted there: {libraries}',
+      nothing: 'Nothing here can be deleted any more.',
+      confirm: 'Delete',
+      done: 'One song deleted | {n} songs deleted',
+      doneHint: 'Tools > Deleted puts them back for 30 days.',
+      loadFailed: 'Could not check what would be deleted: {error}',
+      failed: 'Deleting failed: {error}',
+      refused: {
+        busy: 'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
+        read_only: 'The library is mounted read-only.',
+        nothing: 'These songs are already gone.',
+        move_failed: 'A file could not be moved; nothing was deleted. The log says why.',
+      },
+    },
     showArtwork: 'Show image',
     songInfo: 'Info',
     copyArtistTitle: 'Copy artist - title',
@@ -2295,6 +2315,7 @@ export default {
       measure: 'Measure',
       duplicates: 'Duplicates',
       missing: 'Missing files',
+      deleted: 'Deleted',
     },
     measure: {
       title: 'ReplayGain and BPM',
@@ -2397,6 +2418,31 @@ export default {
       successorFailed: 'Could not assign: {error}',
       successorLoadFailed: 'Could not load the suggestions: {error}',
     },
+    deleted: {
+      title: 'Deleted songs',
+      intro:
+        "Songs deleted from the library. Their files wait in the library's .beacon-deleted folder for 30 days and are then deleted for good, as are the copies moved to .beacon-duplicates. Until then a song comes back with its favourites, ratings, plays and places in playlists.",
+      count: 'One deleted song | {n} deleted songs',
+      none: 'No deleted songs.',
+      dates: 'Deleted {deleted} · gone for good on {goes}',
+      restore: 'Put back',
+      restored: '{title} is back.',
+      empty: 'Empty the trash now',
+      emptyTitle: 'Empty the trash now?',
+      emptyText:
+        'Every file in the .beacon-deleted and .beacon-duplicates folders is deleted for good now rather than after 30 days. The deleted songs cannot be put back after that.',
+      emptied: 'One file deleted for good. | {n} files deleted for good.',
+      emptiedWaiting:
+        'One file deleted for good; {waiting} songs wait for their plays to be sent on. | {n} files deleted for good; {waiting} songs wait for their plays to be sent on.',
+      failed: 'That did not work: {error}',
+      refused: {
+        busy: 'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
+        occupied: 'A new file is at its old place. Move that away first.',
+        trash_gone: 'Its file is no longer in the trash folder.',
+        read_only: 'The library is mounted read-only.',
+        move_failed: 'A file could not be moved back; nothing changed. The log says why.',
+      },
+    },
     held: {
       favourites: '{n} favourite | {n} favourites',
       ratings: '{n} rating | {n} ratings',
@@ -2406,7 +2452,7 @@ export default {
     duplicates: {
       title: 'Duplicates',
       intro:
-        "Finds the same song more than once: the same file, the same recording, or the same artist and title with the same audio, a radio edit or a longer intro included. Other versions - live, remix, extended, instrumental - stay apart; a remaster counts as the same song. Keeping a copy moves the others into a .beacon-duplicates folder in their library, never deletes them, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
+        "Finds the same song more than once: the same file, the same recording, or the same artist and title with the same audio, a radio edit or a longer intro included. Other versions - live, remix, extended, instrumental - stay apart; a remaster counts as the same song. Keeping a copy moves the others into a .beacon-duplicates folder in their library, where they are deleted after 30 days, and everyone's favourites, ratings, playlists and plays go to the copy kept.",
       searching: 'Searching',
       listing: 'Listing the songs...',
       phaseRead: 'Reading files {done} of {total}',
@@ -2416,6 +2462,8 @@ export default {
       searchAgain: 'Search again',
       lastSearch: 'Last search {when}',
       neverSearched: 'Not searched yet.',
+      waiting:
+        'One copy waits in the duplicates folder until {when}. | {n} copies wait in the duplicates folders; the first goes for good on {when}.',
       searchError: 'The last search stopped: {error}',
       kind: 'Kind',
       all: 'All',
@@ -2436,7 +2484,7 @@ export default {
       acceptAll: 'Accept all suggestions',
       acceptAllTitle: 'Accept all suggestions?',
       acceptAllText:
-        "The group keeps its suggested copy, or yours where you picked another. The other goes to its library's duplicates folder; nothing is deleted. | Each of the {n} groups keeps its suggested copy, or yours where you picked another. The others go to their library's duplicates folder; nothing is deleted.",
+        "The group keeps its suggested copy, or yours where you picked another. The other goes to its library's duplicates folder, deleted 30 days later. | Each of the {n} groups keeps its suggested copy, or yours where you picked another. The others go to their library's duplicates folder, deleted 30 days later.",
       acceptAllProgress: '{done} of {total} groups',
       acceptAllStop: 'Stop',
       acceptAllDone:

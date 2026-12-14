@@ -10,6 +10,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/trash"
 )
 
 // The keys of a refused decision.
@@ -66,6 +67,15 @@ type DuplicateList struct {
 	// Whether songs were kept apart, which DELETE /duplicates/apart undoes.
 	Apart  bool             `json:"apart"`
 	Groups []DuplicateGroup `json:"groups"`
+	// The copies moved into the duplicates folders and still there.
+	Trash TrashWaiting `json:"trash"`
+}
+
+// TrashWaiting is how many files of a kind wait to be deleted, and when
+// the first of them goes (Unix seconds, 0 with none).
+type TrashWaiting struct {
+	Files  int   `json:"files"`
+	NextAt int64 `json:"nextAt"`
 }
 
 // DuplicateGroup is one group; songs[0] is not necessarily the one
@@ -136,8 +146,15 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	files, earliest, err := s.store.TrashSummary(r.Context(), store.TrashDuplicate)
+	if err != nil {
+		return nil, err
+	}
 	out := DuplicateList{SearchedAt: timeOrNil(at), Total: listing.Total, Apart: apart,
-		Groups: []DuplicateGroup{}}
+		Groups: []DuplicateGroup{}, Trash: TrashWaiting{Files: files}}
+	if files > 0 {
+		out.Trash.NextAt = earliest + int64(trash.Kept/time.Second)
+	}
 	for _, g := range listing.Groups {
 		group := DuplicateGroup{ID: g.ID, Kind: g.Kind, Suggested: g.Suggested, Songs: []DuplicateCopy{}}
 		for _, d := range g.Songs {
@@ -195,11 +212,7 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	}
 	// The albums the moved songs leave are regrouped by a scan, once the
 	// decisions stop: a scan right away would refuse the next one.
-	if s.setup.ScanSoon != nil {
-		s.setup.ScanSoon()
-	} else if s.setup.StartScan != nil {
-		s.setup.StartScan()
-	}
+	s.scanSoon()
 	return ResolveAnswer{Kept: copyOf(res.Kept), Moved: res.Moved}, nil
 }
 

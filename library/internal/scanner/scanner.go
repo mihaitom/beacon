@@ -281,7 +281,7 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 	var gone []*store.KnownFile
 	for i := range known {
 		k := &known[i]
-		if seen[k.Path] || underAny(k.Path, unreadable) {
+		if seen[k.Path] || k.Deleted || underAny(k.Path, unreadable) {
 			continue
 		}
 		gone = append(gone, k)

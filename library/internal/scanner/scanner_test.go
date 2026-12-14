@@ -153,6 +153,32 @@ func TestAMovedFileKeepsItsID(t *testing.T) {
 	}
 }
 
+// A deleted song's file went into the trash on purpose: a copy at another
+// place is another song, not it moved. Its file back at its place is it.
+func TestADeletedSongIsNotTakenForAFileMoved(t *testing.T) {
+	f := newFixture(t)
+	f.write("old/01.mp3", testmusic.Song("Song", "Alpha", "One", 1))
+	f.write("old/02.mp3", testmusic.Song("Other", "Alpha", "One", 2))
+	f.mustRun()
+	id := f.idOf("old/01.mp3")
+	f.move("old/01.mp3", ".beacon-deleted/old/01.mp3")
+	f.exec(`UPDATE song SET missing = 1, deleted_at = 5 WHERE id = ?`, id)
+	f.write("new/01.mp3", testmusic.Song("Song", "Alpha", "One", 1))
+	f.mustRun()
+	if got := f.idOf("new/01.mp3"); got == id {
+		t.Fatal("the deleted song was taken for the new file")
+	}
+	if n := f.int(`SELECT count(*) FROM song WHERE id = ? AND deleted_at != 0`, id); n != 1 {
+		t.Error("no longer deleted")
+	}
+
+	f.move(".beacon-deleted/old/01.mp3", "old/01.mp3")
+	f.mustRun()
+	if n := f.int(`SELECT count(*) FROM song WHERE id = ? AND deleted_at = 0 AND missing = 0`, id); n != 1 {
+		t.Error("its file put back by hand did not bring it back")
+	}
+}
+
 func TestAReEncodedFileKeepsItsID(t *testing.T) {
 	f := newFixture(t)
 	f.write("A/01.mp3", testmusic.Song("Song", "Alpha", "One", 1))

@@ -351,6 +351,27 @@ export default {
     playAll: 'Alle abspielen',
     songRadio: 'Song-Radio',
     removeFromPlaylist: 'Aus Playlist entfernen',
+    delete: {
+      menu: 'Löschen',
+      title: 'Einen Song löschen? | {n} Songs löschen?',
+      titleNamed: '{name} löschen?',
+      text: 'Die Dateien wandern in den Ordner .beacon-deleted ihrer Bibliothek und werden nach {days} Tagen endgültig gelöscht. Bis dahin holt Werkzeuge > Gelöscht einen Song mit allem zurück, was an ihm hängt.',
+      held: 'Daran hängt: {what}.',
+      readOnly: 'Nur lesbar eingebunden, dort lässt sich nichts löschen: {libraries}',
+      nothing: 'Hier lässt sich nichts mehr löschen.',
+      confirm: 'Löschen',
+      done: 'Ein Song gelöscht | {n} Songs gelöscht',
+      doneHint: 'Unter Werkzeuge > Gelöscht 30 Tage lang zurückholbar.',
+      loadFailed: 'Konnte nicht prüfen, was gelöscht würde: {error}',
+      failed: 'Löschen fehlgeschlagen: {error}',
+      refused: {
+        busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung läuft. Bitte gleich noch einmal versuchen.',
+        read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
+        nothing: 'Diese Songs sind schon weg.',
+        move_failed:
+          'Eine Datei ließ sich nicht verschieben; gelöscht wurde nichts. Das Log sagt, warum.',
+      },
+    },
     showArtwork: 'Bild anzeigen',
     songInfo: 'Info',
     copyArtistTitle: 'Interpret - Titel kopieren',
@@ -2320,6 +2341,7 @@ export default {
       measure: 'Messen',
       duplicates: 'Duplikate',
       missing: 'Fehlende Dateien',
+      deleted: 'Gelöscht',
     },
     measure: {
       title: 'ReplayGain und BPM',
@@ -2422,6 +2444,32 @@ export default {
       successorFailed: 'Zuordnen fehlgeschlagen: {error}',
       successorLoadFailed: 'Die Vorschläge ließen sich nicht laden: {error}',
     },
+    deleted: {
+      title: 'Gelöschte Songs',
+      intro:
+        'Aus der Bibliothek gelöschte Songs. Ihre Dateien warten 30 Tage im Ordner .beacon-deleted ihrer Bibliothek und werden dann endgültig gelöscht, ebenso die nach .beacon-duplicates verschobenen Kopien. Bis dahin kommt ein Song mit seinen Favoriten, Bewertungen, Wiedergaben und Playlist-Plätzen zurück.',
+      count: 'Ein gelöschter Song | {n} gelöschte Songs',
+      none: 'Keine gelöschten Songs.',
+      dates: 'Gelöscht {deleted} · endgültig weg am {goes}',
+      restore: 'Zurückholen',
+      restored: '{title} ist wieder da.',
+      empty: 'Papierkorb jetzt leeren',
+      emptyTitle: 'Papierkorb jetzt leeren?',
+      emptyText:
+        'Alle Dateien in den Ordnern .beacon-deleted und .beacon-duplicates werden jetzt endgültig gelöscht statt nach 30 Tagen. Die gelöschten Songs lassen sich danach nicht mehr zurückholen.',
+      emptied: 'Eine Datei endgültig gelöscht. | {n} Dateien endgültig gelöscht.',
+      emptiedWaiting:
+        'Eine Datei endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind. | {n} Dateien endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind.',
+      failed: 'Das hat nicht geklappt: {error}',
+      refused: {
+        busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung läuft. Bitte gleich noch einmal versuchen.',
+        occupied: 'An seinem alten Platz liegt eine neue Datei. Die zuerst wegräumen.',
+        trash_gone: 'Seine Datei liegt nicht mehr im Papierkorb-Ordner.',
+        read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
+        move_failed:
+          'Eine Datei ließ sich nicht zurückverschieben; nichts hat sich geändert. Das Log sagt, warum.',
+      },
+    },
     held: {
       favourites: '{n} Favorit | {n} Favoriten',
       ratings: '{n} Bewertung | {n} Bewertungen',
@@ -2431,7 +2479,7 @@ export default {
     duplicates: {
       title: 'Duplikate',
       intro:
-        'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler und Titel mit demselben Audio, auch als Radio-Edit oder mit längerem Intro. Andere Versionen - Live, Remix, Extended, Instrumental - bleiben getrennt; ein Remaster gilt als derselbe Song. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, gelöscht wird nichts, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
+        'Findet denselben Song mehrfach: dieselbe Datei, dieselbe Aufnahme oder denselben Künstler und Titel mit demselben Audio, auch als Radio-Edit oder mit längerem Intro. Andere Versionen - Live, Remix, Extended, Instrumental - bleiben getrennt; ein Remaster gilt als derselbe Song. Wird eine Kopie behalten, wandern die anderen in einen Ordner .beacon-duplicates in ihrer Bibliothek, wo sie nach 30 Tagen gelöscht werden, und Favoriten, Bewertungen, Playlists und Wiedergaben aller Konten gehen auf die behaltene Kopie über.',
       searching: 'Suche läuft',
       listing: 'Songs werden aufgelistet...',
       phaseRead: 'Dateien lesen: {done} von {total}',
@@ -2441,6 +2489,8 @@ export default {
       searchAgain: 'Erneut suchen',
       lastSearch: 'Letzte Suche {when}',
       neverSearched: 'Noch nicht gesucht.',
+      waiting:
+        'Eine Kopie wartet bis {when} im Duplikate-Ordner. | {n} Kopien warten in den Duplikate-Ordnern; die erste ist am {when} endgültig weg.',
       searchError: 'Die letzte Suche wurde abgebrochen: {error}',
       kind: 'Art',
       all: 'Alle',
@@ -2461,7 +2511,7 @@ export default {
       acceptAll: 'Alle Vorschläge übernehmen',
       acceptAllTitle: 'Alle Vorschläge übernehmen?',
       acceptAllText:
-        'Von der Gruppe bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die andere wandert in den Duplikate-Ordner ihrer Bibliothek, gelöscht wird nichts. | Von jeder der {n} Gruppen bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die anderen wandern in den Duplikate-Ordner ihrer Bibliothek, gelöscht wird nichts.',
+        'Von der Gruppe bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die andere wandert in den Duplikate-Ordner ihrer Bibliothek und wird nach 30 Tagen gelöscht. | Von jeder der {n} Gruppen bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die anderen wandern in den Duplikate-Ordner ihrer Bibliothek und werden nach 30 Tagen gelöscht.',
       acceptAllProgress: '{done} von {total} Gruppen',
       acceptAllStop: 'Anhalten',
       acceptAllDone:

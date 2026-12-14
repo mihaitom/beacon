@@ -456,7 +456,14 @@ type DuplicateResolution struct {
 // last song to this go to the kept copy's album, where it has one. The
 // others are marked missing, the group, and the moves' journal rows, are
 // removed, and the decision is kept for connect to carry its plays.
-func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep DuplicateSong, others []string) error {
+//
+// The files moved are recorded as put aside (trash_file), so they are
+// deleted 30 days later.
+func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep DuplicateSong, moves []DuplicateMove) error {
+	others := make([]string, len(moves))
+	for i, m := range moves {
+		others[i] = m.SongID
+	}
 	// Read before the transaction, which holds the writer.
 	shown, err := s.resolutionTags(ctx, keep.ID)
 	if err != nil {
@@ -505,6 +512,17 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 		return err
 	}
 	if err := recordResolution(ctx, tx, keep, shown, others); err != nil {
+		return err
+	}
+	batch, at := NewID(), time.Now()
+	files := make([]TrashFile, len(moves))
+	for i, m := range moves {
+		files[i] = TrashFile{Path: m.To, From: m.From, Kind: TrashDuplicate, Batch: batch, SongID: m.SongID, Main: true}
+		if err := tx.QueryRowContext(ctx, `SELECT library_id FROM song WHERE id = ?`, m.SongID).Scan(&files[i].LibraryID); err != nil {
+			return err
+		}
+	}
+	if err := recordTrashFiles(ctx, tx, files, at); err != nil {
 		return err
 	}
 	return tx.Commit()

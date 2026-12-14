@@ -52,7 +52,7 @@ const waitingPlay = `EXISTS (SELECT 1 FROM play p WHERE p.song_id = s.id
 // from offset. library 0 is every one.
 func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) (MissingPage, error) {
 	page := MissingPage{Songs: []MissingSong{}}
-	where, args := `s.missing = 1`, []any{}
+	where, args := `s.missing = 1 AND s.deleted_at = 0`, []any{}
 	if library != 0 {
 		where += ` AND s.library_id = ?`
 		args = append(args, library)
@@ -112,7 +112,7 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	where, args := `s.missing = 1`, []any{}
+	where, args := `s.missing = 1 AND s.deleted_at = 0`, []any{}
 	if !all {
 		// One JSON value rather than a placeholder each: any number of ids.
 		list, err := json.Marshal(ids)

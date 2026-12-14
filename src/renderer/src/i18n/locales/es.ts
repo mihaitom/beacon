@@ -355,6 +355,26 @@ export default {
     playAll: 'Reproducir todo',
     songRadio: 'Radio de la canción',
     removeFromPlaylist: 'Quitar de la lista',
+    delete: {
+      menu: 'Borrar',
+      title: '¿Borrar una canción? | ¿Borrar {n} canciones?',
+      titleNamed: '¿Borrar {name}?',
+      text: 'Los archivos van a la carpeta .beacon-deleted de su biblioteca y se borran definitivamente tras {days} días. Hasta entonces, Herramientas > Borradas recupera una canción con todo lo que tiene asociado.',
+      held: 'Asociado: {what}.',
+      readOnly: 'Montada solo lectura, ahí no se puede borrar nada: {libraries}',
+      nothing: 'Aquí ya no se puede borrar nada.',
+      confirm: 'Borrar',
+      done: 'Una canción borrada | {n} canciones borradas',
+      doneHint: 'Herramientas > Borradas las recupera durante 30 días.',
+      loadFailed: 'No se pudo comprobar qué se borraría: {error}',
+      failed: 'No se pudo borrar: {error}',
+      refused: {
+        busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
+        read_only: 'La biblioteca está montada solo lectura.',
+        nothing: 'Estas canciones ya no están.',
+        move_failed: 'No se pudo mover un archivo; no se borró nada. El registro dice por qué.',
+      },
+    },
     showArtwork: 'Ver imagen',
     songInfo: 'Información',
     copyArtistTitle: 'Copiar artista - título',
@@ -2326,6 +2346,7 @@ export default {
       measure: 'Medir',
       duplicates: 'Duplicados',
       missing: 'Archivos que faltan',
+      deleted: 'Borradas',
     },
     measure: {
       title: 'ReplayGain y BPM',
@@ -2430,6 +2451,31 @@ export default {
       successorFailed: 'No se pudo asignar: {error}',
       successorLoadFailed: 'No se pudieron cargar las sugerencias: {error}',
     },
+    deleted: {
+      title: 'Canciones borradas',
+      intro:
+        'Canciones borradas de la biblioteca. Sus archivos esperan 30 días en la carpeta .beacon-deleted de su biblioteca y después se borran definitivamente, igual que las copias movidas a .beacon-duplicates. Hasta entonces una canción vuelve con sus favoritos, valoraciones, reproducciones y lugares en listas.',
+      count: 'Una canción borrada | {n} canciones borradas',
+      none: 'No hay canciones borradas.',
+      dates: 'Borrada {deleted} · desaparece el {goes}',
+      restore: 'Recuperar',
+      restored: '{title} ha vuelto.',
+      empty: 'Vaciar la papelera ahora',
+      emptyTitle: '¿Vaciar la papelera ahora?',
+      emptyText:
+        'Todos los archivos de las carpetas .beacon-deleted y .beacon-duplicates se borran definitivamente ahora en lugar de tras 30 días. Después las canciones borradas ya no se pueden recuperar.',
+      emptied: 'Un archivo borrado definitivamente. | {n} archivos borrados definitivamente.',
+      emptiedWaiting:
+        'Un archivo borrado definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones. | {n} archivos borrados definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones.',
+      failed: 'No ha funcionado: {error}',
+      refused: {
+        busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
+        occupied: 'Hay un archivo nuevo en su antiguo lugar. Muévelo primero.',
+        trash_gone: 'Su archivo ya no está en la carpeta de la papelera.',
+        read_only: 'La biblioteca está montada solo lectura.',
+        move_failed: 'No se pudo devolver un archivo; no cambió nada. El registro dice por qué.',
+      },
+    },
     held: {
       favourites: '{n} favorito | {n} favoritos',
       ratings: '{n} valoración | {n} valoraciones',
@@ -2439,7 +2485,7 @@ export default {
     duplicates: {
       title: 'Duplicados',
       intro:
-        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista y título con el mismo audio, también un radio edit o una intro más larga. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, nunca se borran, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
+        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista y título con el mismo audio, también un radio edit o una intro más larga. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, donde se borran tras 30 días, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
       searching: 'Buscando',
       listing: 'Listando las canciones...',
       phaseRead: 'Leyendo archivos: {done} de {total}',
@@ -2449,6 +2495,8 @@ export default {
       searchAgain: 'Buscar de nuevo',
       lastSearch: 'Última búsqueda {when}',
       neverSearched: 'Aún no se ha buscado.',
+      waiting:
+        'Una copia espera en la carpeta de duplicados hasta el {when}. | {n} copias esperan en las carpetas de duplicados; la primera desaparece el {when}.',
       searchError: 'La última búsqueda se detuvo: {error}',
       kind: 'Tipo',
       all: 'Todos',
@@ -2469,7 +2517,7 @@ export default {
       acceptAll: 'Aceptar todas las sugerencias',
       acceptAllTitle: '¿Aceptar todas las sugerencias?',
       acceptAllText:
-        'El grupo conserva la copia sugerida, o la tuya donde elegiste otra. La otra va a la carpeta de duplicados de su biblioteca; no se borra nada. | Cada uno de los {n} grupos conserva la copia sugerida, o la tuya donde elegiste otra. Las demás van a la carpeta de duplicados de su biblioteca; no se borra nada.',
+        'El grupo conserva la copia sugerida, o la tuya donde elegiste otra. La otra va a la carpeta de duplicados de su biblioteca, donde se borra tras 30 días. | Cada uno de los {n} grupos conserva la copia sugerida, o la tuya donde elegiste otra. Las demás van a la carpeta de duplicados de su biblioteca, donde se borran tras 30 días.',
       acceptAllProgress: '{done} de {total} grupos',
       acceptAllStop: 'Detener',
       acceptAllDone:

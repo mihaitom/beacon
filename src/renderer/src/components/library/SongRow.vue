@@ -240,6 +240,13 @@
         <template #prepend><v-icon icon="mdi-playlist-minus" size="small" /></template>
         <v-list-item-title>{{ $t('library.removeFromPlaylist') }}</v-list-item-title>
       </v-list-item>
+      <!-- The file itself, into the library's trash: an administrator of
+         - Beacon's own library only. Selection-scoped like the entries
+         - above (DeleteSongsDialog.vue asks first). -->
+      <v-list-item v-if="deletable" @click="$emit('delete', song, index)">
+        <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+        <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+      </v-list-item>
       <!-- The row's own columns already link to both, but the album column
          - can be switched off (or vetoed by the page, as on an album's own
          - tracklist) and the player-bar-sized rows show neither — so this is
@@ -288,6 +295,7 @@ import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import type { PropType } from 'vue'
@@ -401,6 +409,7 @@ export default {
     'add-to-playlist',
     'create-playlist',
     'remove',
+    'delete',
     'toggle-select',
     'dragstart',
     'dragover',
@@ -422,6 +431,9 @@ export default {
     },
     authStore() {
       return useAuthStore()
+    },
+    deletable(): boolean {
+      return canDeleteFromOwnLibrary([this.song.id])
     },
     audiomuse() {
       return useAudioMuseStore()

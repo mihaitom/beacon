@@ -33,6 +33,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/trash"
 	"github.com/mihaitom/beacon/library/internal/watch"
 )
 
@@ -241,6 +242,18 @@ func run() error {
 	if err := dupes.Recover(ctx); err != nil {
 		log.Error("unfinished duplicate decisions not undone", "err", err)
 	}
+	// Deleted songs and resolved duplicates wait 30 days in their trash
+	// folders; emptied at the start and daily, as a decision of its own.
+	trashJob := trash.New(st, logfmt.Named(log, "lib.trash"))
+	if err := trashJob.Recover(ctx); err != nil {
+		log.Error("unfinished moves into or out of the trash not undone", "err", err)
+	}
+	go trashJob.EmptyDaily(ctx, func(f func() error) error {
+		return dupes.Decide(func() error {
+			defer rewatch()
+			return sc.WhileIdle(ctx, f)
+		})
+	})
 	// After resolving duplicates: once the admin has stopped for a minute,
 	// as a scan refuses the next decision while it runs; and like the
 	// watcher's, not while measuring, which would wait for it album by album.
@@ -248,7 +261,7 @@ func run() error {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

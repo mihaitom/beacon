@@ -38,6 +38,10 @@
         @create="createPlaylist"
         @select="addToPlaylist"
       />
+      <v-list-item v-if="deletable" @click="askToDelete">
+        <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+        <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+      </v-list-item>
     </template>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="song.albumId" :to="`/albums/${song.albumId}`">
@@ -75,6 +79,7 @@ import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/s
 import { emitter } from '@/emitter'
 import type { Song } from '@/types/library'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 
 export default {
   name: 'SongContextMenu',
@@ -98,6 +103,9 @@ export default {
     },
     external(): boolean {
       return isExternalSourceSong(this.song)
+    },
+    deletable(): boolean {
+      return canDeleteFromOwnLibrary([this.song.id])
     },
   },
   methods: {
@@ -157,6 +165,9 @@ export default {
     },
     showInfo(): void {
       emitter.emit('showSongInfo', this.song)
+    },
+    askToDelete(): void {
+      emitter.emit('deleteSongs', { songs: [this.song.id], name: this.song.title })
     },
   },
 }

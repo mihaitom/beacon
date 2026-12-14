@@ -52,7 +52,13 @@ const IDLE: DuplicateSearch = {
   finished: null,
 }
 const RUNNING: DuplicateSearch = { ...IDLE, running: true, phase: 'compare', done: 3, total: 10 }
-const NEVER: DuplicateList = { searchedAt: null, total: 0, apart: false, groups: [] }
+const NEVER: DuplicateList = {
+  searchedAt: null,
+  total: 0,
+  apart: false,
+  groups: [],
+  trash: { files: 0, nextAt: 0 },
+}
 
 function copy(id: string, path: string): DuplicateCopy {
   return {
@@ -88,7 +94,13 @@ function group(id: string): DuplicateGroup {
 }
 
 function listing(groups: DuplicateGroup[], total = groups.length, apart = false): DuplicateList {
-  return { searchedAt: '2026-12-13T10:00:00Z', total, apart, groups }
+  return {
+    searchedAt: '2026-12-13T10:00:00Z',
+    total,
+    apart,
+    groups,
+    trash: { files: 0, nextAt: 0 },
+  }
 }
 
 const mounted: { unmount(): void }[] = []

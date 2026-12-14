@@ -71,6 +71,9 @@ type KnownFile struct {
 	Mtime   int64
 	Size    int64
 	Missing bool
+	// Deleted by an administrator: its file went into the trash on
+	// purpose, so it is never taken for a file moved elsewhere.
+	Deleted bool
 
 	// For recognising a moved or replaced file (scanner/match.go).
 	ReleaseTrackID string
@@ -83,7 +86,7 @@ type KnownFile struct {
 // KnownFiles lists every song of a library, missing ones included.
 func (s *Store) KnownFiles(ctx context.Context, libraryID int64) ([]KnownFile, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, path, mtime, size, missing, mbz_release_track_id, title, artist, album, duration
+		`SELECT id, path, mtime, size, missing, deleted_at != 0, mbz_release_track_id, title, artist, album, duration
 		 FROM song WHERE library_id = ?`, libraryID)
 	if err != nil {
 		return nil, err
@@ -92,7 +95,7 @@ func (s *Store) KnownFiles(ctx context.Context, libraryID int64) ([]KnownFile, e
 	var out []KnownFile
 	for rows.Next() {
 		var f KnownFile
-		if err := rows.Scan(&f.ID, &f.Path, &f.Mtime, &f.Size, &f.Missing,
+		if err := rows.Scan(&f.ID, &f.Path, &f.Mtime, &f.Size, &f.Missing, &f.Deleted,
 			&f.ReleaseTrackID, &f.Title, &f.Artist, &f.Album, &f.Duration); err != nil {
 			return nil, err
 		}
@@ -185,7 +188,7 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 				rg_track_gain = ?, rg_track_peak = ?, rg_album_gain = ?, rg_album_peak = ?,
 				duration = ?, bitrate = ?, sample_rate = ?, bit_depth = ?, channels = ?,
 				suffix = ?, has_picture = ?, updated_at = ?,
-				missing = 0, missing_since = 0
+				missing = 0, missing_since = 0, deleted_at = 0
 				WHERE id = ?`, append(args, id)...)
 		}
 		if err != nil {

@@ -20,7 +20,7 @@ func (s *Store) MissingCandidate(ctx context.Context, id string) (DuplicateCandi
 	var since int64
 	err := s.db.QueryRowContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
 		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, s.missing_since
-		FROM song s JOIN library l ON l.id = s.library_id WHERE s.id = ? AND s.missing = 1`, id).
+		FROM song s JOIN library l ON l.id = s.library_id WHERE s.id = ? AND s.missing = 1 AND s.deleted_at = 0`, id).
 		Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate, &c.Size, &c.Mtime,
 			&c.Duration, &c.Artist, &c.Title, &c.Recording, &since)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -32,7 +32,7 @@ func (s *Store) MissingCandidate(ctx context.Context, id string) (DuplicateCandi
 // MissingCandidates are every missing song as the duplicate search would
 // see it, for the fingerprints it keeps of them.
 func (s *Store) MissingCandidates(ctx context.Context) ([]DuplicateCandidate, error) {
-	return s.candidates(ctx, `s.missing = 1`)
+	return s.candidates(ctx, `s.missing = 1 AND s.deleted_at = 0`)
 }
 
 // SongsAddedSince are the present songs first scanned at or after since
@@ -136,7 +136,7 @@ func (s *Store) TakeOver(ctx context.Context, missingID string, successor Duplic
 	}
 	defer tx.Rollback()
 	var missing bool
-	err = tx.QueryRowContext(ctx, `SELECT missing FROM song WHERE id = ?`, missingID).Scan(&missing)
+	err = tx.QueryRowContext(ctx, `SELECT missing AND deleted_at = 0 FROM song WHERE id = ?`, missingID).Scan(&missing)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !missing) {
 		return ErrNotFound
 	}

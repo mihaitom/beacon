@@ -212,18 +212,9 @@ func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
 		kept = found[0]
 		return s.store.TakeOver(r.Context(), missingID, kept)
 	}
-	whileIdle := take
-	if s.setup.WhileIdle != nil {
-		whileIdle = func() error { return s.setup.WhileIdle(take) }
-	}
-	var err error
-	if s.duplicates != nil {
-		err = s.duplicates.Decide(whileIdle)
-	} else {
-		err = whileIdle()
-	}
+	err := s.decide(take)
 	switch {
-	case errors.Is(err, scanner.ErrBusy) || errors.Is(err, store.ErrMoving) || errors.Is(err, duplicates.ErrRunning):
+	case isBusy(err):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, store.ErrNotFound):
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
@@ -233,4 +224,23 @@ func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	return ResolveAnswer{Kept: copyOf(kept), Moved: []string{missingID}}, nil
+}
+
+// decide runs a change to songs and their files alone: as a decision of
+// the duplicates job (none beside it, no search), with no scan going.
+func (s *Server) decide(f func() error) error {
+	whileIdle := f
+	if s.setup.WhileIdle != nil {
+		whileIdle = func() error { return s.setup.WhileIdle(f) }
+	}
+	if s.duplicates != nil {
+		return s.duplicates.Decide(whileIdle)
+	}
+	return whileIdle()
+}
+
+// isBusy is a refusal of decide, or of a change that found a song being
+// moved: all over in a moment.
+func isBusy(err error) bool {
+	return errors.Is(err, scanner.ErrBusy) || errors.Is(err, store.ErrMoving) || errors.Is(err, duplicates.ErrRunning)
 }

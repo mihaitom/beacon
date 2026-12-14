@@ -5,6 +5,7 @@
   <keyboard-shortcuts-dialog />
   <artwork-lightbox />
   <song-info-dialog />
+  <delete-songs-dialog />
   <help-dialog :compact="isMobileWeb" />
 </template>
 
@@ -17,6 +18,7 @@ import ReleaseNotes from '@/components/releaseNotes.vue'
 import KeyboardShortcutsDialog from '@/components/KeyboardShortcutsDialog.vue'
 import ArtworkLightbox from '@/components/library/ArtworkLightbox.vue'
 import SongInfoDialog from '@/components/library/SongInfoDialog.vue'
+import DeleteSongsDialog from '@/components/library/DeleteSongsDialog.vue'
 import HelpDialog from '@/components/HelpDialog.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -48,6 +50,7 @@ export default {
     KeyboardShortcutsDialog,
     ArtworkLightbox,
     SongInfoDialog,
+    DeleteSongsDialog,
     HelpDialog,
   },
   // Composition API escape hatch just for useIsMobileWeb() — everything else

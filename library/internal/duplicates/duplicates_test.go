@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -564,7 +565,7 @@ func TestAnUnfinishedDecisionIsUndoneAtTheStart(t *testing.T) {
 	if err := e.st.PlanDuplicateMoves(e.ctx, []store.DuplicateMove{{SongID: other, From: from, To: to}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := moveNoReplace(from, to); err != nil {
+	if err := fsmove.NoReplace(from, to); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.job.Recover(e.ctx); err != nil {

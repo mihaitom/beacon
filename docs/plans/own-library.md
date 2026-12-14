@@ -544,7 +544,7 @@ or guessed from a path.
 - **Moved first, deleted after 30 days**, into a duplicates folder
   outside the scanned folders, so a wrong call is undone by moving the
   file back, and a later scan sees the file again. Emptied by the same
-  rules as deleted songs (decided 2026-12-14, not built: see "Deleting
+  rules as deleted songs (decided and built 2026-12-14: see "Deleting
   songs").
 - **Each library on its own, or all together** (asked for 2026-12-14, not
   built: the search compares every library with every other today). A
@@ -562,30 +562,38 @@ or guessed from a path.
 
 ## Deleting songs
 
-Asked for 2026-12-14, not built. Navidrome cannot delete a file; the own
-library can, the way it puts duplicates aside: moved first, gone only
-later.
+Asked for and built 2026-12-14 (`internal/trash`, the tools page's
+"Deleted" tab, `DeleteSongsDialog.vue`). Navidrome cannot delete a file;
+the own library can, the way it puts duplicates aside: moved first, gone
+only later.
 
 - **Who and where:** administrators of the own library, for songs and
   whole albums (all their songs), in a library mounted writable; from the
   song and album menus and on several selected songs. Not over the
   Subsonic API, which has no call for it. A confirmation names how many
   songs and what hangs on them (favourites, plays, playlists), as the
-  missing files list does.
+  missing files list does, and refuses a library mounted read-only before
+  anything moves. Songs of a linked server or an external source are
+  never offered.
 - **Moved into `.beacon-deleted/`** at the top of the song's library, at
   the same path, with the duplicates' rules: the no-replace rename, a
   taken name getting `_1`, a journal written before the move so a crash
-  puts the files back. The scan never enters it, as no folder starting
-  with a dot. Files beside the song with its name (an `.lrc`) go with it;
-  an album folder left with nothing but its cover and other non-music
-  files goes whole.
+  puts the files back (`internal/fsmove`, shared with the duplicates). The
+  scan never enters it, as no folder starting with a dot. Files beside
+  the song with its name (an `.lrc`) go with it; an album folder left
+  with nothing but its cover and other non-music files goes whole, never
+  the library's own folder. Several songs go as one: if one file cannot
+  be moved, the ones moved already come back and nothing is deleted.
 - **The song stays, marked deleted**, with all its history, and drops out
   of everything as a missing song does. It is not in the missing files
   list but in a list of its own on the tools page, with the date it goes
   for good, and can be put back from there: the file returns to its old
   place (refused if a new file is there), the mark goes, and everything
-  is as before. Refused while a scan, a measuring or a duplicate decision
-  runs, like resolving.
+  is as before; the next scan reads it in again. Side files whose place
+  was taken meanwhile stay in the trash. Refused while a scan, a
+  measuring, a duplicate search or decision runs, like resolving. A
+  deleted song is never taken for a moved file by the scan; its file put
+  back by hand brings it back as a returning missing song.
 - **Emptied after 30 days**, counted from the move as recorded in the
   database, not from the file's dates: checked at start and once a day.
   Only files the database recorded as moved there are deleted, never
@@ -593,13 +601,13 @@ later.
   a missing one is, and like there a song whose plays still wait for
   connect or a scrobbling service waits too. "Empty now" on the list,
   after a confirmation, does it earlier.
-- **`.beacon-duplicates/` is emptied the same way** (decided 2026-12-14;
-  today it never is). A duplicate's history went to the kept copy, so
+- **`.beacon-duplicates/` is emptied the same way** (decided and built
+  2026-12-14). A duplicate's history went to the kept copy, so
   only the file goes. That needs the move recorded with its date, as the
   journal record is gone once a decision commits; files moved there
   before stay until removed by hand, since only recorded moves are
   deleted. Until then a resolved duplicate can be fetched back from the
-  folder by hand, as today. The duplicates page shows how many files wait
+  folder by hand. The duplicates page shows how many files wait
   there and when the next go.
 
 ## Taking music in from other servers
@@ -733,9 +741,9 @@ Each one ends in something usable and a decision whether to go on.
 4. **Duplicates.** The search, the page, carrying history over for every
    account, the duplicates folder. After daily use, since only then is
    there history to carry. Still open: searching each library on its own
-   or all together (see "Duplicates", asked for 2026-12-14), and deleting
+   or all together (see "Duplicates", asked for 2026-12-14). Deleting
    songs into `.beacon-deleted/`, emptied after 30 days like
-   `.beacon-duplicates/` (see "Deleting songs").
+   `.beacon-duplicates/`, built 2026-12-14 (see "Deleting songs").
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
    similar songs, artist info. And missing files, as Navidrome's admin page
    has them (found missing 2026-12-14, built the same day): a song gone

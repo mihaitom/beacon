@@ -85,6 +85,7 @@
             @add-to-playlist="addToPlaylist"
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
+            @delete="askToDelete"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -181,6 +182,7 @@
           @add-to-playlist="addToPlaylist"
           @create-playlist="openCreatePlaylistDialog"
           @remove="onRemoveRequested"
+          @delete="askToDelete"
           @toggle-select="toggleSelect"
           @dragstart="onRowDragStart"
           @dragover="onRowDragOver"
@@ -224,6 +226,7 @@
             @add-to-playlist="addToPlaylist"
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
+            @delete="askToDelete"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -1066,6 +1069,15 @@ export default {
       this.$emit('remove', {
         indexes: resolved.map((row) => row.position).sort((a, b) => b - a),
         songs: resolved.map((row) => row.track),
+      })
+    },
+    /** Asks DeleteSongsDialog.vue (in App.vue) to delete the selection, or
+     * the one song; a single song is named, a selection counted. */
+    askToDelete(song: Song, index?: number) {
+      const songs = this.selectedOrSingle(song, index)
+      this.$emitter.emit('deleteSongs', {
+        songs: songs.map((track) => track.id),
+        name: songs.length === 1 ? songs[0]!.title : undefined,
       })
     },
     // A row's own actions (play-next/add-to-queue/add-to-playlist, all via

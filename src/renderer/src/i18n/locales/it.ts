@@ -352,6 +352,27 @@ export default {
     playAll: 'Riproduci tutto',
     songRadio: 'Radio del brano',
     removeFromPlaylist: 'Rimuovi dalla playlist',
+    delete: {
+      menu: 'Elimina',
+      title: 'Eliminare un brano? | Eliminare {n} brani?',
+      titleNamed: 'Eliminare {name}?',
+      text: 'I file vanno nella cartella .beacon-deleted della loro libreria e vengono eliminati definitivamente dopo {days} giorni. Fino ad allora, Strumenti > Eliminati rimette a posto un brano con tutto ciò che vi è collegato.',
+      held: 'Collegato: {what}.',
+      readOnly: 'Montata in sola lettura, lì non si può eliminare nulla: {libraries}',
+      nothing: 'Qui non si può più eliminare nulla.',
+      confirm: 'Elimina',
+      done: 'Un brano eliminato | {n} brani eliminati',
+      doneHint: 'Strumenti > Eliminati li rimette a posto per 30 giorni.',
+      loadFailed: 'Impossibile verificare cosa verrebbe eliminato: {error}',
+      failed: 'Eliminazione non riuscita: {error}',
+      refused: {
+        busy: "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
+        read_only: 'La libreria è montata in sola lettura.',
+        nothing: 'Questi brani non ci sono già più.',
+        move_failed:
+          'Non è stato possibile spostare un file; non è stato eliminato nulla. Il log dice perché.',
+      },
+    },
     showArtwork: 'Mostra immagine',
     songInfo: 'Informazioni',
     copyArtistTitle: 'Copia artista - titolo',
@@ -2320,6 +2341,7 @@ export default {
       measure: 'Misura',
       duplicates: 'Duplicati',
       missing: 'File mancanti',
+      deleted: 'Eliminati',
     },
     measure: {
       title: 'ReplayGain e BPM',
@@ -2423,6 +2445,32 @@ export default {
       successorFailed: 'Assegnazione non riuscita: {error}',
       successorLoadFailed: 'Impossibile caricare i suggerimenti: {error}',
     },
+    deleted: {
+      title: 'Brani eliminati',
+      intro:
+        'Brani eliminati dalla libreria. I loro file attendono 30 giorni nella cartella .beacon-deleted della loro libreria e poi vengono eliminati definitivamente, come le copie spostate in .beacon-duplicates. Fino ad allora un brano torna con i suoi preferiti, valutazioni, ascolti e posti nelle playlist.',
+      count: 'Un brano eliminato | {n} brani eliminati',
+      none: 'Nessun brano eliminato.',
+      dates: 'Eliminato il {deleted} · sparisce definitivamente il {goes}',
+      restore: 'Rimetti a posto',
+      restored: '{title} è tornato.',
+      empty: 'Svuota il cestino ora',
+      emptyTitle: 'Svuotare il cestino ora?',
+      emptyText:
+        'Tutti i file delle cartelle .beacon-deleted e .beacon-duplicates vengono eliminati definitivamente ora invece che dopo 30 giorni. I brani eliminati non potranno più essere rimessi a posto.',
+      emptied: 'Un file eliminato definitivamente. | {n} file eliminati definitivamente.',
+      emptiedWaiting:
+        'Un file eliminato definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati. | {n} file eliminati definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati.',
+      failed: 'Non ha funzionato: {error}',
+      refused: {
+        busy: "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
+        occupied: "Al suo vecchio posto c'è un file nuovo. Spostalo prima.",
+        trash_gone: 'Il suo file non è più nella cartella del cestino.',
+        read_only: 'La libreria è montata in sola lettura.',
+        move_failed:
+          'Non è stato possibile rimettere a posto un file; non è cambiato nulla. Il log dice perché.',
+      },
+    },
     held: {
       favourites: '{n} preferito | {n} preferiti',
       ratings: '{n} valutazione | {n} valutazioni',
@@ -2432,7 +2480,7 @@ export default {
     duplicates: {
       title: 'Duplicati',
       intro:
-        "Trova lo stesso brano più di una volta: lo stesso file, la stessa registrazione o lo stesso artista e titolo con lo stesso audio, anche un radio edit o un'intro più lunga. Le altre versioni - live, remix, extended, strumentale - restano separate; un remaster conta come lo stesso brano. Tenendo una copia, le altre vengono spostate in una cartella .beacon-duplicates della loro libreria, mai eliminate, e preferiti, valutazioni, playlist e ascolti di tutti passano alla copia tenuta.",
+        "Trova lo stesso brano più di una volta: lo stesso file, la stessa registrazione o lo stesso artista e titolo con lo stesso audio, anche un radio edit o un'intro più lunga. Le altre versioni - live, remix, extended, strumentale - restano separate; un remaster conta come lo stesso brano. Tenendo una copia, le altre vengono spostate in una cartella .beacon-duplicates della loro libreria, dove vengono eliminate dopo 30 giorni, e preferiti, valutazioni, playlist e ascolti di tutti passano alla copia tenuta.",
       searching: 'Ricerca in corso',
       listing: 'Elenco dei brani...',
       phaseRead: 'Lettura dei file: {done} di {total}',
@@ -2442,6 +2490,8 @@ export default {
       searchAgain: 'Cerca di nuovo',
       lastSearch: 'Ultima ricerca {when}',
       neverSearched: 'Nessuna ricerca ancora.',
+      waiting:
+        'Una copia attende nella cartella dei duplicati fino al {when}. | {n} copie attendono nelle cartelle dei duplicati; la prima sparisce definitivamente il {when}.',
       searchError: "L'ultima ricerca si è interrotta: {error}",
       kind: 'Tipo',
       all: 'Tutti',
@@ -2462,7 +2512,7 @@ export default {
       acceptAll: 'Accetta tutti i suggerimenti',
       acceptAllTitle: 'Accettare tutti i suggerimenti?',
       acceptAllText:
-        "Il gruppo tiene la copia suggerita, o la tua dove ne hai scelta un'altra. L'altra va nella cartella dei duplicati della sua libreria; non si cancella nulla. | Ognuno dei {n} gruppi tiene la copia suggerita, o la tua dove ne hai scelta un'altra. Le altre vanno nella cartella dei duplicati della loro libreria; non si cancella nulla.",
+        "Il gruppo tiene la copia suggerita, o la tua dove ne hai scelta un'altra. L'altra va nella cartella dei duplicati della sua libreria, eliminata dopo 30 giorni. | Ognuno dei {n} gruppi tiene la copia suggerita, o la tua dove ne hai scelta un'altra. Le altre vanno nella cartella dei duplicati della loro libreria, eliminate dopo 30 giorni.",
       acceptAllProgress: '{done} di {total} gruppi',
       acceptAllStop: 'Interrompi',
       acceptAllDone:

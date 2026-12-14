@@ -26,6 +26,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
+	"github.com/mihaitom/beacon/library/internal/trash"
 )
 
 const (
@@ -93,7 +94,7 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	dupes := duplicates.New(st, nil, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -251,6 +252,19 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /measure/stop":   {adminOnly, fixed("/measure/stop", "")},
 		"GET /missing":         {adminOnly, fixed("/missing", "")},
 		"POST /missing/remove": {adminOnly, fixed("/missing/remove", `{"ids": ["nothing"]}`)},
+		"POST /songs/delete/preview": {adminOnly, func(e *env) (string, string) {
+			return "/songs/delete/preview", `{"songs": ["` + e.presentSong() + `"]}`
+		}},
+		"POST /songs/delete": {adminOnly, func(e *env) (string, string) {
+			e.song("X-" + store.NewID() + "/keep.mp3")
+			id := e.songID(e.song("X-" + store.NewID() + "/gone.mp3"))
+			return "/songs/delete", `{"songs": ["` + id + `"]}`
+		}},
+		"GET /deleted":        {adminOnly, fixed("/deleted", "")},
+		"POST /deleted/empty": {adminOnly, fixed("/deleted/empty", "")},
+		"POST /deleted/{id}/restore": {adminOnly, func(e *env) (string, string) {
+			return "/deleted/" + e.deletedSong() + "/restore", ""
+		}},
 		"GET /missing/{id}/successors": {adminOnly, func(e *env) (string, string) {
 			return "/missing/" + e.missingSong() + "/successors", ""
 		}},
@@ -498,6 +512,36 @@ func (e *env) missingSong() string {
 	id := store.NewID()
 	if _, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title,
 		order_title, created_at, updated_at) VALUES (?, 1, ?, 1, 1, 0, 1, 'gone', 'gone', 0, 0)`, id, id+".mp3"); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// songID scans and answers the id of the song written at p (env.song).
+func (e *env) songID(p string) string {
+	e.t.Helper()
+	if err := e.scan(); err != nil {
+		e.t.Fatal(err)
+	}
+	rel, _ := filepath.Rel(e.root, p)
+	var id string
+	if err := e.store.DB().QueryRow(`SELECT id FROM song WHERE path = ?`, rel).Scan(&id); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// deletedSong is a new song, deleted.
+func (e *env) deletedSong() string {
+	e.t.Helper()
+	dir := "D-" + store.NewID()
+	e.song(dir + "/keep.mp3")
+	id := e.songID(e.song(dir + "/gone.mp3"))
+	songs, err := e.store.DeleteCandidates(context.Background(), []string{id}, nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := trash.New(e.store, slog.New(slog.NewTextHandler(io.Discard, nil))).Delete(context.Background(), songs); err != nil {
 		e.t.Fatal(err)
 	}
 	return id

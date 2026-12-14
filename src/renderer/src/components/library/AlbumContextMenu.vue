@@ -28,6 +28,12 @@
       @create="createPlaylist"
       @select="addToPlaylist"
     />
+    <!-- The album's files, into the library's trash (DeleteSongsDialog.vue
+       - asks first): an administrator of Beacon's own library only. -->
+    <v-list-item v-if="deletable" @click="askToDelete">
+      <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+      <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+    </v-list-item>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="goToAlbum" :to="`/albums/${album.id}`">
       <template #prepend><v-icon icon="mdi-album" size="small" /></template>
@@ -58,6 +64,7 @@ import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
 import { serverOf } from '@/services/serverIds'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
@@ -76,6 +83,11 @@ export default {
     album: { type: Object as PropType<Album>, required: true },
     /** Off on the album's own card, whose click already goes there. */
     goToAlbum: { type: Boolean, default: false },
+  },
+  computed: {
+    deletable(): boolean {
+      return canDeleteFromOwnLibrary([this.album.id])
+    },
   },
   methods: {
     serverOf,
@@ -129,6 +141,9 @@ export default {
       if (!songs) return
       const dialog = this.$refs.createDialog as { open: (ids: string[]) => void } | undefined
       dialog?.open(songs.map((song) => song.id))
+    },
+    askToDelete(): void {
+      emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })
     },
     showArtwork(): void {
       emitter.emit('showArtwork', {
