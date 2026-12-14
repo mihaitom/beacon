@@ -144,7 +144,6 @@
         persistent-hint
         color="primary"
         density="compact"
-        inset
       />
       <div class="measure__actions">
         <v-btn

@@ -2350,9 +2350,9 @@ export default {
       scopeMissingHint: 'Les titres sans valeur pour l’instant',
       scopeAll: 'Tout à nouveau',
       scopeAllHint: 'Remplace les valeurs existantes',
-      hardlinks: 'Écrire aussi les fichiers à plusieurs noms',
+      hardlinks: 'Écrire aussi les fichiers à liens physiques',
       hardlinksHint:
-        'Un fichier avec des liens physiques change sous chacun de ses noms, même dans un autre dossier. Sans cette option, il ne compte que pour son album.',
+        "Certains fichiers existent aussi sous un second nom, souvent dans le dossier d'un client de téléchargement qui les partage encore. Une valeur écrite modifie le fichier là aussi, et un torrent en cours ne correspond plus. Sans cette option, ces fichiers sont ignorés et listés après la mesure.",
       start: 'Lancer la mesure',
       allReadOnly: 'Toutes les bibliothèques sont montées en lecture seule.',
       noWritableSongs: 'Aucune bibliothèque n’a de titres dans un format que Beacon écrit.',

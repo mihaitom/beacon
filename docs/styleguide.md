@@ -785,6 +785,11 @@ sheet. One that cannot be taken out carries `mdi-lock-outline` instead of
 the close button, at full colour rather than disabled grey: it is chosen,
 just not removable.
 
+## Switches
+
+A `v-switch` is never `inset`: the app's switches are the plain track and
+thumb, the same in settings and on the tools page.
+
 ## Advice on a setting
 
 A setting says what it is in its label, and what it does in the `.setting__hint`

@@ -2338,9 +2338,9 @@ export default {
       scopeMissingHint: 'Brani ancora senza valore',
       scopeAll: 'Tutto di nuovo',
       scopeAllHint: 'Sovrascrive i valori esistenti',
-      hardlinks: 'Scrivi anche i file con più nomi',
+      hardlinks: 'Scrivi anche i file con hard link',
       hardlinksHint:
-        'Un file con hard link cambia sotto ciascuno dei suoi nomi, anche in un’altra cartella. Senza questa opzione conta solo per il suo album.',
+        'Alcuni file esistono anche con un secondo nome, spesso nella cartella di un programma di download che li condivide ancora. Un valore scritto cambia il file anche lì, e un torrent in corso non corrisponde più. Senza questa opzione questi file vengono saltati ed elencati dopo la misurazione.',
       start: 'Avvia la misurazione',
       allReadOnly: 'Tutte le librerie sono montate in sola lettura.',
       noWritableSongs: 'Nessuna libreria ha brani in un formato che Beacon scrive.',

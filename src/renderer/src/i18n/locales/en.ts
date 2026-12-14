@@ -2313,9 +2313,9 @@ export default {
       scopeMissingHint: 'Songs without a value so far',
       scopeAll: 'Everything again',
       scopeAllHint: 'Overwrites the values already there',
-      hardlinks: 'Also write files with several names',
+      hardlinks: 'Also write files with hardlinks',
       hardlinksHint:
-        'A hardlinked file changes under every one of its names, in another folder too. Without this they count for their album only.',
+        'Some files also exist under a second name, often in the folder of a download client that still seeds them. A value written changes the file there too, and a running torrent no longer matches. Without this option such files are skipped and listed after the run.',
       start: 'Start measuring',
       allReadOnly: 'Every library is mounted read-only.',
       noWritableSongs: 'No library has songs in a format Beacon writes.',
