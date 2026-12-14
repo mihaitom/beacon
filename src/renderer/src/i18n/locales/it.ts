@@ -2488,6 +2488,7 @@ export default {
       within: 'Solo all’interno di ogni libreria, non tra di esse',
       part: 'Libreria {part} di {parts}',
       searchedIn: 'Cercato in {names}',
+      searchedGone: 'Le librerie cercate l’ultima volta non esistono più; scegli in quali cercare.',
       searchedWithin: 'ogni libreria per conto suo',
       losingReach:
         'Non visibile per {names}: quello che avevano sulle altre copie per loro è perso.',

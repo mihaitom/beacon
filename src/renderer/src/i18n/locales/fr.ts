@@ -2500,6 +2500,8 @@ export default {
       within: 'Seulement au sein de chaque bibliothèque, pas entre elles',
       part: 'Bibliothèque {part} sur {parts}',
       searchedIn: 'Recherché dans {names}',
+      searchedGone:
+        'Les bibliothèques parcourues la dernière fois n’existent plus ; choisissez lesquelles parcourir.',
       searchedWithin: 'chaque bibliothèque séparément',
       losingReach:
         'Invisible pour {names} : ce qu’ils avaient sur les autres copies disparaît pour eux.',

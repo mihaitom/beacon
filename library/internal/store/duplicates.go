@@ -41,6 +41,9 @@ func (s *Store) DuplicateCandidates(ctx context.Context, libraries []int64) ([]D
 type DuplicateScope struct {
 	Libraries []int64
 	Within    bool
+	// Read back only: the search took in every library. Libraries empty
+	// without it means the ones it took in were deleted since.
+	All bool
 }
 
 // DuplicateGroup is a group as a search stores it: the copy it would keep
@@ -226,6 +229,7 @@ func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, DuplicateSc
 	if err := json.Unmarshal([]byte(libraries), &scope.Libraries); err != nil {
 		return time.Time{}, scope, err
 	}
+	scope.All = len(scope.Libraries) == 0
 	// A library deleted since is no longer part of it.
 	kept := scope.Libraries[:0]
 	for _, id := range scope.Libraries {
@@ -238,6 +242,10 @@ func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, DuplicateSc
 		}
 	}
 	scope.Libraries = kept
+	// Within one library or none is no choice.
+	if !scope.All && len(kept) < 2 {
+		scope.Within = false
+	}
 	return time.Unix(at, 0), scope, nil
 }
 

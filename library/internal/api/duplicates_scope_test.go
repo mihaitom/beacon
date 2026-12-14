@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 func TestASearchIsStartedForTheLibrariesPickedAndRemembered(t *testing.T) {
@@ -14,24 +18,36 @@ func TestASearchIsStartedForTheLibrariesPickedAndRemembered(t *testing.T) {
 	if code, out := e.do("POST", "/duplicates/search", as, `{"libraries": [999]}`); code != http.StatusBadRequest {
 		t.Errorf("an unknown library: %d %v", code, out)
 	}
-	if code, out := e.do("POST", "/duplicates/search", as, `{"libraries": [`+other+`], "within": true}`); code != http.StatusOK {
-		t.Fatalf("%d %v", code, out)
+	third := e.throwawayLibrary()
+	remembered := func(body string) map[string]any {
+		t.Helper()
+		if code, out := e.do("POST", "/duplicates/search", as, body); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", body, code, out)
+		}
+		e.waitDuplicates()
+		_, list := e.do("GET", "/duplicates", as, "")
+		return list["scope"].(map[string]any)
 	}
-	e.waitDuplicates()
-	_, list := e.do("GET", "/duplicates", as, "")
-	scope, _ := list["scope"].(map[string]any)
-	libs, _ := scope["libraries"].([]any)
-	if len(libs) != 1 || libs[0] != float64(mustInt(t, other)) || scope["within"] != true {
-		t.Errorf("remembered %v", list["scope"])
+	ids := func(scope map[string]any) []int64 {
+		var out []int64
+		for _, v := range scope["libraries"].([]any) {
+			out = append(out, int64(v.(float64)))
+		}
+		return out
 	}
 
-	// Every library picked is all of them, those added later included.
-	if code, out := e.do("POST", "/duplicates/search", as, `{"libraries": [1, `+other+`]}`); code != http.StatusOK {
-		t.Fatalf("%d %v", code, out)
+	// Within a single library is no choice.
+	scope := remembered(`{"libraries": [` + other + `], "within": true}`)
+	if got := ids(scope); len(got) != 1 || got[0] != mustInt(t, other) || scope["within"] != false || scope["all"] != false {
+		t.Errorf("one library: %v", scope)
 	}
-	e.waitDuplicates()
-	_, list = e.do("GET", "/duplicates", as, "")
-	if scope := list["scope"].(map[string]any); len(scope["libraries"].([]any)) != 0 || scope["within"] != false {
+	scope = remembered(`{"libraries": [` + other + `, ` + third + `], "within": true}`)
+	if len(ids(scope)) != 2 || scope["within"] != true || scope["all"] != false {
+		t.Errorf("two libraries: %v", scope)
+	}
+	// Every library picked is all of them, those added later included.
+	scope = remembered(`{"libraries": [1, ` + other + `, ` + third + `], "within": true}`)
+	if len(ids(scope)) != 0 || scope["within"] != true || scope["all"] != true {
 		t.Errorf("all: %v", scope)
 	}
 	if code, _ := e.do("GET", "/duplicates?library=x", as, ""); code != http.StatusBadRequest {
@@ -94,4 +110,55 @@ func mustInt(t *testing.T, s string) int64 {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// Three copies in three libraries, seen by different accounts: each copy
+// names everyone who sees another copy but not it, once, in name order.
+func TestEachCopySaysWhoseReachKeepingItLeaves(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	as := credentials(admin, adminPw)
+	// The first copy is in library 1, the others moved below.
+	_, other := e.duplicatePair()
+	second := e.songID(e.song("E-" + store.NewID() + "/c.mp3"))
+	third := e.songID(e.song("F-" + store.NewID() + "/c.mp3"))
+	two, three := e.throwawayLibrary(), e.throwawayLibrary()
+	for _, name := range []string{"alma", "Bea"} {
+		if _, err := e.store.CreateUser(ctx, name, "pw", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`DELETE FROM user_library`,
+		`INSERT INTO user_library (user_id, library_id) SELECT user.id, l.id FROM user, library l WHERE username = '` + admin + `'`,
+		`INSERT INTO user_library (user_id, library_id) SELECT id, 1 FROM user WHERE username IN ('` + member + `', 'Bea')`,
+		`INSERT INTO user_library (user_id, library_id) SELECT id, ` + two + ` FROM user WHERE username IN ('alma', 'Bea')`,
+		`UPDATE song SET library_id = ` + two + ` WHERE id = '` + second + `'`,
+		`UPDATE song SET library_id = ` + three + ` WHERE id = '` + third + `'`,
+	} {
+		if _, err := e.store.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.store.ReplaceDuplicates(ctx, []store.DuplicateGroup{{ID: "three", Kind: "tags", Suggested: other,
+		SongIDs: []string{other, second, third}}}, store.DuplicateScope{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_, list := e.do("GET", "/duplicates", as, "")
+	want := map[string][]any{
+		other:  {"alma"},
+		second: {member},
+		// Bea twice over, from both libraries; in name order, case aside.
+		third: {"alma", "Bea", member},
+	}
+	groups, _ := list["groups"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("%v", list)
+	}
+	for _, c := range groups[0].(map[string]any)["songs"].([]any) {
+		copy := c.(map[string]any)
+		if got := copy["losingIfKept"].([]any); !slices.Equal(got, want[copy["id"].(string)]) {
+			t.Errorf("%s kept: %v, want %v", copy["path"], got, want[copy["id"].(string)])
+		}
+	}
 }

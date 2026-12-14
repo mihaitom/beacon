@@ -2493,6 +2493,7 @@ export default {
       within: 'Solo dentro de cada biblioteca, no entre ellas',
       part: 'Biblioteca {part} de {parts}',
       searchedIn: 'Buscado en {names}',
+      searchedGone: 'Las bibliotecas buscadas la última vez ya no existen; elige cuáles buscar.',
       searchedWithin: 'cada biblioteca por separado',
       losingReach:
         'No visible para {names}: lo que tenían en las otras copias desaparece para ellos.',

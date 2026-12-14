@@ -563,7 +563,10 @@ or guessed from a path.
   library, the libraries are searched one after the other, and the
   progress says which. Picking every library means all of them, those
   added later included. A search of some libraries keeps the
-  fingerprints of the others, which take long to compute again.
+  fingerprints of the others, which take long to compute again. If the
+  libraries last searched were deleted since, none is picked rather
+  than all of them; within a single library is no choice and not kept.
+  The library filter offers the libraries the last search took in.
 
 ## Deleting songs
 

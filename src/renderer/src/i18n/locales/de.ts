@@ -2487,6 +2487,8 @@ export default {
       within: 'Nur innerhalb jeder Bibliothek, nicht über sie hinweg',
       part: 'Bibliothek {part} von {parts}',
       searchedIn: 'Durchsucht: {names}',
+      searchedGone:
+        'Die zuletzt durchsuchten Bibliotheken gibt es nicht mehr; wähle, welche durchsucht werden.',
       searchedWithin: 'jede Bibliothek für sich',
       losingReach:
         'Für {names} nicht sichtbar: Was sie an den anderen Kopien hatten, ist für sie weg.',

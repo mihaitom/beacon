@@ -58,6 +58,9 @@ func (s *Server) duplicateSearch(*http.Request, *caller) (any, error) {
 type SearchScope struct {
 	Libraries []int64 `json:"libraries"`
 	Within    bool    `json:"within"`
+	// In a listing: the last search took in every library. Libraries
+	// empty without it: the ones it took in were deleted since.
+	All bool `json:"all"`
 }
 
 // duplicateSearchStart starts a search of what the body asks for; without
@@ -90,7 +93,9 @@ func (s *Server) duplicateSearchStart(r *http.Request, c *caller) (any, error) {
 	if len(picked) == len(known) {
 		picked = []int64{}
 	}
-	if err := s.duplicates.Start(s.ctx, store.DuplicateScope{Libraries: picked, Within: scope.Within}); errors.Is(err, duplicates.ErrRunning) {
+	// Within a single library is no choice.
+	within := scope.Within && (len(picked) > 1 || (len(picked) == 0 && len(known) > 1))
+	if err := s.duplicates.Start(s.ctx, store.DuplicateScope{Libraries: picked, Within: within}); errors.Is(err, duplicates.ErrRunning) {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
 	}
 	return s.duplicateSearch(r, c)
@@ -205,7 +210,7 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := DuplicateList{SearchedAt: timeOrNil(at), Scope: SearchScope{Libraries: scope.Libraries, Within: scope.Within},
+	out := DuplicateList{SearchedAt: timeOrNil(at), Scope: SearchScope{Libraries: scope.Libraries, Within: scope.Within, All: scope.All},
 		Total: listing.Total, Apart: apart,
 		Groups: []DuplicateGroup{}, Trash: TrashWaiting{Files: files}}
 	if files > 0 {

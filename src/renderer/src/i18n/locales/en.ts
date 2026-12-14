@@ -2459,6 +2459,7 @@ export default {
       within: 'Only within each library, not across them',
       part: 'Library {part} of {parts}',
       searchedIn: 'Searched in {names}',
+      searchedGone: 'The libraries last searched are gone; pick which to search.',
       searchedWithin: 'each library on its own',
       losingReach: 'Not visible to {names}: what they had on the other copies is gone for them.',
       acceptAllReach:

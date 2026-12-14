@@ -327,9 +327,8 @@ type Status struct {
 	Total int
 	// Groups the last search found; while one runs, the one before's.
 	Groups int
-	// What the running search takes in, or the last one took. Searched
-	// within each library, Part of Parts is the one being searched.
-	Scope    store.DuplicateScope
+	// Searched within each library, Part of Parts is the one being
+	// searched.
 	Part     int
 	Parts    int
 	Err      string
@@ -377,7 +376,7 @@ func (j *Job) Start(ctx context.Context, scope store.DuplicateScope) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	j.cancel = cancel
-	j.status = Status{Running: true, Groups: j.status.Groups, Scope: scope, Started: time.Now()}
+	j.status = Status{Running: true, Groups: j.status.Groups, Started: time.Now()}
 	j.mu.Unlock()
 	go func() {
 		defer cancel()

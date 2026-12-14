@@ -792,8 +792,9 @@ func TestASearchWithinEachLibraryLeavesCopiesAcrossThemAlone(t *testing.T) {
 		t.Errorf("remembered %+v %v", scope, err)
 	}
 	e.exec(`DELETE FROM library WHERE id = ?`, other)
-	if _, scope, _ = e.st.DuplicateSearchedAt(e.ctx); len(scope.Libraries) != 0 {
-		t.Errorf("a deleted library still remembered: %v", scope.Libraries)
+	// Not "every library": the one picked is gone.
+	if _, scope, _ = e.st.DuplicateSearchedAt(e.ctx); len(scope.Libraries) != 0 || scope.All {
+		t.Errorf("a deleted library still remembered, or taken for all: %+v", scope)
 	}
 }
 
@@ -826,5 +827,52 @@ func TestGroupsAreFilteredByLibrary(t *testing.T) {
 	list, err := e.st.Duplicates(e.ctx, store.DuplicateFilter{Library: other, Limit: 10})
 	if err != nil || list.Total != 1 || list.Groups[0].ID != "theirs" {
 		t.Errorf("%+v %v", list, err)
+	}
+}
+
+func TestASearchWithinEachLibraryStillFindsCopiesInOne(t *testing.T) {
+	e := newResolveEnv(t)
+	other, addOther := e.otherLibrary()
+	first := e.add("A/x.mp3", "")
+	second := e.add("C/x.mp3", "")
+	// The same bytes as the first: the same file twice in one library.
+	if err := os.WriteFile(filepath.Join(e.root, "C/x.mp3"), []byte("A/x.mp3"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	there := addOther("A/x.mp3")
+	theirs := addOther("B/y.mp3")
+
+	within := e.groupsFound(store.DuplicateScope{Within: true})
+	want := []string{first, second}
+	slices.Sort(want)
+	if len(within) != 1 || !slices.Equal(within[0], want) {
+		t.Errorf("within: %v, want %v (not %s, %s)", within, want, there, theirs)
+	}
+	if st := e.job.Status(); st.Part != 2 || st.Parts != 2 {
+		t.Errorf("parts %d of %d", st.Part, st.Parts)
+	}
+	if only := e.groupsFound(store.DuplicateScope{Libraries: []int64{e.lib}}); len(only) != 1 || !slices.Equal(only[0], want) {
+		t.Errorf("only this library: %v", only)
+	}
+	if e.groupsFound(store.DuplicateScope{}); e.job.Status().Parts != 1 {
+		t.Errorf("across: %d parts", e.job.Status().Parts)
+	}
+	_ = other
+}
+
+func TestWithinASingleLibraryIsNoChoice(t *testing.T) {
+	e := newResolveEnv(t)
+	other, _ := e.otherLibrary()
+	if err := e.st.ReplaceDuplicates(e.ctx, nil, store.DuplicateScope{Libraries: []int64{other}, Within: true}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, scope, _ := e.st.DuplicateSearchedAt(e.ctx); scope.Within || scope.All {
+		t.Errorf("%+v", scope)
+	}
+	if err := e.st.ReplaceDuplicates(e.ctx, nil, store.DuplicateScope{Within: true}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, scope, _ := e.st.DuplicateSearchedAt(e.ctx); !scope.Within || !scope.All {
+		t.Errorf("all, within: %+v", scope)
 	}
 }

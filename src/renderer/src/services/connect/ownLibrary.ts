@@ -417,6 +417,9 @@ export interface DuplicateSearch {
 export interface DuplicateScope {
   libraries: number[]
   within: boolean
+  /** In a listing: the last search took in every library. Libraries empty
+   * without it: the ones it took in were deleted since. */
+  all?: boolean
 }
 
 export type DuplicateKind = 'exact' | 'audio' | 'tags'

@@ -391,13 +391,20 @@ export default {
     libraryChoices(): { title: string; value: number }[] {
       return this.libraries.map((l) => ({ title: l.name, value: l.id }))
     },
+    /** The libraries the last search took in: groups are in none other. */
     libraryFilter(): { title: string; value: number }[] {
-      return [{ title: this.$t('tools.missing.allLibraries'), value: 0 }, ...this.libraryChoices]
+      const scope = this.list?.scope
+      const searched = scope && !scope.all ? scope.libraries : null
+      return [
+        { title: this.$t('tools.missing.allLibraries'), value: 0 },
+        ...this.libraryChoices.filter((l) => !searched || searched.includes(l.value)),
+      ]
     },
     /** What the last search took in, when not every library together. */
     scopeText(): string {
       const scope = this.list?.searchedAt ? this.list.scope : null
       if (!scope || this.libraries.length < 2) return ''
+      if (!scope.all && !scope.libraries.length) return this.$t('tools.duplicates.searchedGone')
       const names = scope.libraries
         .map((id) => this.libraries.find((l) => l.id === id)?.name)
         .filter(Boolean)
@@ -422,6 +429,11 @@ export default {
     },
   },
   watch: {
+    // Within one library is no choice: not kept, to come back unasked
+    // when a second is picked again.
+    picked(picked: number[]) {
+      if (picked.length < 2) this.within = false
+    },
     // The groups waiting, for the tool's tab: unfiltered only, a filtered
     // count says nothing about what waits.
     'list.total'(total: number | undefined) {
@@ -491,15 +503,23 @@ export default {
       } catch {
         this.libraries = []
       }
+      const known = this.libraries.map((l) => l.id)
+      // Every library until the last search says otherwise: a list that
+      // does not load must not leave nothing to search.
+      if (!this.scopeSet && !this.picked.length) this.picked = known
+      // One deleted meanwhile is no longer to be asked for.
+      this.picked = this.picked.filter((id) => known.includes(id))
       this.takeScope()
     },
-    /** The last search's choice, once both it and the libraries are in. */
+    /** The last search's choice, once both it and the libraries are in.
+     * Libraries it took in that were deleted since leave nothing picked
+     * rather than every library, which it never searched. */
     takeScope() {
       if (this.scopeSet || !this.list || !this.libraries.length) return
+      const scope = this.list.scope
       const known = this.libraries.map((l) => l.id)
-      const last = this.list.scope.libraries.filter((id) => known.includes(id))
-      this.picked = last.length ? last : known
-      this.within = this.list.scope.within
+      this.picked = scope.all ? known : scope.libraries.filter((id) => known.includes(id))
+      this.within = scope.within && this.picked.length > 1
       this.scopeSet = true
     },
     async load() {
@@ -634,6 +654,9 @@ export default {
     async startSearch() {
       this.busy = true
       try {
+        // As they are now: one deleted since the page opened is refused.
+        await this.loadLibraries()
+        if (this.libraries.length > 1 && !this.picked.length) return
         // Every library picked is all of them, those added later too.
         const all = this.libraries.length < 2 || this.picked.length === this.libraries.length
         const libraries = all ? [] : this.picked
@@ -756,15 +779,17 @@ export default {
         this.accepting = null
       }
       if (this.closed) return
-      this.$emitter.emit('toast', {
-        level: 'information',
-        title: this.$t('tools.duplicates.title'),
-        message: this.$t(
-          'tools.duplicates.acceptAllDone',
-          { done: this.number(run.done - skipped), skipped: this.number(skipped) },
-          skipped ? 2 : 1,
-        ),
-      })
+      // Nothing to accept: only what is left to decide is worth saying.
+      if (run.total || !outOfReach)
+        this.$emitter.emit('toast', {
+          level: 'information',
+          title: this.$t('tools.duplicates.title'),
+          message: this.$t(
+            'tools.duplicates.acceptAllDone',
+            { done: this.number(run.done - skipped), skipped: this.number(skipped) },
+            skipped ? 2 : 1,
+          ),
+        })
       if (outOfReach) {
         this.$emitter.emit('toast', {
           level: 'information',
