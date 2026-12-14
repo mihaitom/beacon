@@ -2387,6 +2387,14 @@ export default {
       groups: '{n} Gruppe | {n} Gruppen',
       apart: 'Keine Duplikate',
       forgetApart: 'Mit den getrennt gehaltenen Gruppen neu suchen',
+      acceptAll: 'Alle Vorschläge übernehmen',
+      acceptAllTitle: 'Alle Vorschläge übernehmen?',
+      acceptAllText:
+        'Von der Gruppe bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die andere wandert in den Duplikate-Ordner ihrer Bibliothek, gelöscht wird nichts. | Von jeder der {n} Gruppen bleibt die vorgeschlagene Kopie, wo du eine andere gewählt hast deine. Die anderen wandern in den Duplikate-Ordner ihrer Bibliothek, gelöscht wird nichts.',
+      acceptAllProgress: '{done} von {total} Gruppen',
+      acceptAllStop: 'Anhalten',
+      acceptAllDone:
+        '{done} Gruppen aufgelöst. | {done} Gruppen aufgelöst, {skipped} übersprungen (seit dem letzten Scan geändert oder nicht verschiebbar).',
       keepWhich: 'Welche Kopie von {title} behalten',
       suggested: 'Vorschlag',
       keep: 'Auswahl behalten, die andere verschieben | Auswahl behalten, die {n} anderen verschieben',

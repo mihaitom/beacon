@@ -2362,6 +2362,14 @@ export default {
       groups: '{n} group | {n} groups',
       apart: 'Not duplicates',
       forgetApart: 'Search again with the groups kept apart',
+      acceptAll: 'Accept all suggestions',
+      acceptAllTitle: 'Accept all suggestions?',
+      acceptAllText:
+        "The group keeps its suggested copy, or yours where you picked another. The other goes to its library's duplicates folder; nothing is deleted. | Each of the {n} groups keeps its suggested copy, or yours where you picked another. The others go to their library's duplicates folder; nothing is deleted.",
+      acceptAllProgress: '{done} of {total} groups',
+      acceptAllStop: 'Stop',
+      acceptAllDone:
+        '{done} groups resolved. | {done} groups resolved, {skipped} skipped (changed since the last scan, or could not be moved).',
       keepWhich: 'Which copy of {title} to keep',
       suggested: 'Suggested',
       keep: 'Keep the selected one, move the other | Keep the selected one, move the {n} others',

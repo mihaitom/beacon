@@ -90,6 +90,62 @@
             {{ $t('tools.duplicates.forgetApart') }}
           </v-btn>
         </div>
+        <div v-if="accepting" class="beacon-panel dupes__accepting">
+          <v-progress-linear
+            :model-value="accepting.total ? (accepting.done / accepting.total) * 100 : 0"
+            :indeterminate="!accepting.total"
+            color="primary"
+            height="6"
+            rounded
+          />
+          <div class="dupes__accepting-row">
+            <span class="text-body-medium dupes__progress">
+              {{
+                $t('tools.duplicates.acceptAllProgress', {
+                  done: number(accepting.done),
+                  total: number(accepting.total),
+                })
+              }}
+            </span>
+            <v-btn
+              variant="text"
+              rounded="pill"
+              prepend-icon="mdi-stop"
+              :disabled="accepting.stopping"
+              @click="accepting.stopping = true"
+            >
+              {{ $t('tools.duplicates.acceptAllStop') }}
+            </v-btn>
+          </div>
+        </div>
+        <v-btn
+          v-else-if="list.total > 0"
+          variant="tonal"
+          rounded="pill"
+          prepend-icon="mdi-check-all"
+          :disabled="acting || !!search?.running"
+          class="dupes__accept-all"
+          @click="confirmingAll = true"
+        >
+          {{ $t('tools.duplicates.acceptAll') }}
+        </v-btn>
+        <v-dialog v-model="confirmingAll" max-width="440">
+          <v-card class="beacon-dialog">
+            <v-card-title>{{ $t('tools.duplicates.acceptAllTitle') }}</v-card-title>
+            <v-card-text>
+              {{ $t('tools.duplicates.acceptAllText', { n: number(list.total) }, list.total) }}
+            </v-card-text>
+            <v-card-actions>
+              <v-spacer />
+              <v-btn variant="text" @click="confirmingAll = false">
+                {{ $t('common.cancel') }}
+              </v-btn>
+              <v-btn color="primary" variant="flat" @click="acceptAll">
+                {{ $t('tools.duplicates.acceptAll') }}
+              </v-btn>
+            </v-card-actions>
+          </v-card>
+        </v-dialog>
 
         <!-- Cards side by side as far as the width allows, a row at a
          - time. Past GROUP_VIRTUALIZE_THRESHOLD only the rows in view are
@@ -164,7 +220,7 @@ const SEARCH_POLL_MS = 2000
 const FILTER_DELAY_MS = 300
 
 // A card's least width; as many as fit sit side by side.
-const CARD_MIN_WIDTH = 480
+const CARD_MIN_WIDTH = 620
 const CARD_GAP = 12
 // Rows the scroller mounts before it has measured them: a card of two copies.
 const ROW_ESTIMATE = 230
@@ -216,6 +272,9 @@ export default {
       closed: false,
       /** The copy whose excerpt is being fetched. */
       listening: null as string | null,
+      confirmingAll: false,
+      /** Accepting every group's pick, one after the other. */
+      accepting: null as { done: number; total: number; stopping: boolean } | null,
       /** The copy the song menu is open for. */
       menuSong: null as Song | null,
     }
@@ -230,7 +289,7 @@ export default {
     },
     /** One decision at a time: both change the list. */
     acting(): boolean {
-      return this.resolving !== null || this.parting !== null || this.forgetting
+      return this.resolving !== null || this.parting !== null || this.forgetting || !!this.accepting
     },
     kinds(): SegmentedOption[] {
       return [
@@ -521,6 +580,60 @@ export default {
         this.resolving = null
       }
     },
+    /** Every group the filter shows, each with its suggested copy or
+     * the one picked instead: first the whole list, so the pages do not
+     * shift under the decisions; then one decision after another. A group
+     * changed since the scan, or whose copies cannot be moved, is skipped;
+     * a scan or measuring starting stops it all. */
+    async acceptAll() {
+      this.confirmingAll = false
+      // Through the component, so the progress shows as it moves.
+      this.accepting = { done: 0, total: 0, stopping: false }
+      const run = this.accepting
+      let skipped = 0
+      try {
+        const picks: [string, string][] = []
+        const filter = { kind: this.kind, words: this.words ?? '' }
+        for (;;) {
+          const page = await listDuplicates({ ...filter, offset: picks.length })
+          for (const group of page.groups) {
+            picks.push([group.id, this.keep[group.id] ?? group.suggested])
+          }
+          if (!page.groups.length || picks.length >= page.total || this.closed) break
+        }
+        run.total = picks.length
+        for (const [id, keep] of picks) {
+          if (run.stopping || this.closed) break
+          try {
+            await resolveDuplicates(id, keep)
+            delete this.keep[id]
+          } catch (error) {
+            const key = ownLibraryErrorKey(error)
+            if (key === 'busy' || key === 'running') {
+              this.refused(key, error)
+              break
+            }
+            if (key !== 'gone' && key !== 'not_in_group') skipped++
+          }
+          run.done++
+        }
+      } catch (error) {
+        this.failed(error)
+      } finally {
+        this.accepting = null
+      }
+      if (this.closed) return
+      this.$emitter.emit('toast', {
+        level: 'information',
+        title: this.$t('tools.duplicates.title'),
+        message: this.$t(
+          'tools.duplicates.acceptAllDone',
+          { done: this.number(run.done - skipped), skipped: this.number(skipped) },
+          skipped ? 2 : 1,
+        ),
+      })
+      await this.loadList()
+    },
     refused(key: string | null, error: unknown) {
       if (this.closed) return
       const known = ['changed', 'busy', 'running', 'move_failed']
@@ -589,6 +702,23 @@ export default {
   justify-content: space-between;
   gap: 4px 12px;
   margin-bottom: 12px;
+}
+
+.dupes__accept-all {
+  margin-bottom: 16px;
+}
+
+.dupes__accepting {
+  margin-bottom: 16px;
+}
+
+.dupes__accepting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 8px;
 }
 
 .dupes__row {

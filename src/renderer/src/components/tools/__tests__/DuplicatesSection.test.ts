@@ -416,4 +416,53 @@ describe('DuplicatesSection', () => {
     expect(getSong).toHaveBeenCalledWith('g1-a')
     expect(open).toHaveBeenCalledWith({ id: 'g1-a', title: 'Song' })
   })
+
+  it('accepts every group the filter shows, the pick made or the suggestion, after asking', async () => {
+    vi.mocked(listDuplicates).mockImplementation(async (f) =>
+      f.offset ? listing([group('g3')], 3) : listing([group('g1'), group('g2')], 3),
+    )
+    vi.mocked(resolveDuplicates)
+      .mockResolvedValueOnce({ kept: copy('x', 'x'), moved: [] })
+      .mockRejectedValueOnce(new ConnectApiError('changed', { detail: 'changed' }))
+      .mockResolvedValueOnce({ kept: copy('x', 'x'), moved: [] })
+    const { wrapper, emit } = mountIt()
+    await flushPromises()
+    const radios = wrapper.findAll('input[type="radio"]')
+    await radios.find((r) => (r.element as HTMLInputElement).value === 'g1-b')!.setValue(true)
+
+    await button(wrapper, 'Accept all suggestions').trigger('click')
+    await flushPromises()
+    expect(resolveDuplicates).not.toHaveBeenCalled()
+    const confirm = wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .filter((b) => b.text() === 'Accept all suggestions')
+      .at(-1)!
+    await confirm.trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+      ['g1', 'g1-b'],
+      ['g2', 'g2-a'],
+      ['g3', 'g3-a'],
+    ])
+    expect(emit).toHaveBeenLastCalledWith(
+      'toast',
+      expect.objectContaining({ message: expect.stringContaining('1 skipped') }),
+    )
+  })
+
+  it('stops accepting when a scan starts', async () => {
+    vi.mocked(resolveDuplicates).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await button(wrapper, 'Accept all suggestions').trigger('click')
+    await flushPromises()
+    await wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .filter((b) => b.text() === 'Accept all suggestions')
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    expect(resolveDuplicates).toHaveBeenCalledTimes(1)
+  })
 })

@@ -2387,6 +2387,14 @@ export default {
       groups: '{n} gruppo | {n} gruppi',
       apart: 'Non sono duplicati',
       forgetApart: 'Cerca di nuovo con i gruppi separati',
+      acceptAll: 'Accetta tutti i suggerimenti',
+      acceptAllTitle: 'Accettare tutti i suggerimenti?',
+      acceptAllText:
+        "Il gruppo tiene la copia suggerita, o la tua dove ne hai scelta un'altra. L'altra va nella cartella dei duplicati della sua libreria; non si cancella nulla. | Ognuno dei {n} gruppi tiene la copia suggerita, o la tua dove ne hai scelta un'altra. Le altre vanno nella cartella dei duplicati della loro libreria; non si cancella nulla.",
+      acceptAllProgress: '{done} di {total} gruppi',
+      acceptAllStop: 'Interrompi',
+      acceptAllDone:
+        "{done} gruppi risolti. | {done} gruppi risolti, {skipped} saltati (modificati dall'ultima scansione o non spostabili).",
       keepWhich: 'Quale copia di {title} tenere',
       suggested: 'Suggerita',
       keep: "Tieni la selezionata, sposta l'altra | Tieni la selezionata, sposta le altre {n}",

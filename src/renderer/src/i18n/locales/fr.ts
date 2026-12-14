@@ -2399,6 +2399,14 @@ export default {
       groups: '{n} groupe | {n} groupes',
       apart: 'Pas des doublons',
       forgetApart: 'Relancer la recherche avec les groupes séparés',
+      acceptAll: 'Accepter toutes les suggestions',
+      acceptAllTitle: 'Accepter toutes les suggestions ?',
+      acceptAllText:
+        "Le groupe garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. L'autre va dans le dossier des doublons de sa bibliothèque ; rien n'est supprimé. | Chacun des {n} groupes garde la copie suggérée, ou la vôtre là où vous en avez choisi une autre. Les autres vont dans le dossier des doublons de leur bibliothèque ; rien n'est supprimé.",
+      acceptAllProgress: '{done} groupes sur {total}',
+      acceptAllStop: 'Arrêter',
+      acceptAllDone:
+        '{done} groupes résolus. | {done} groupes résolus, {skipped} ignorés (modifiés depuis la dernière analyse ou impossibles à déplacer).',
       keepWhich: 'Quelle copie de {title} garder',
       suggested: 'Suggérée',
       keep: "Garder la sélection, déplacer l'autre | Garder la sélection, déplacer les {n} autres",
