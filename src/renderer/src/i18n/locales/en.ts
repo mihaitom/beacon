@@ -2315,7 +2315,7 @@ export default {
       scopeAllHint: 'Overwrites the values already there',
       hardlinks: 'Also write files with hardlinks',
       hardlinksHint:
-        'Some files also exist under a second name, often in the folder of a download client that still seeds them. A value written changes the file there too, and a running torrent no longer matches. Without this option such files are skipped and listed after the run.',
+        "Some files also exist under a second name, often in a download client's folder. A value written changes the file there too, and that program then finds it changed. Without this option such files are skipped and listed after the run.",
       start: 'Start measuring',
       allReadOnly: 'Every library is mounted read-only.',
       noWritableSongs: 'No library has songs in a format Beacon writes.',

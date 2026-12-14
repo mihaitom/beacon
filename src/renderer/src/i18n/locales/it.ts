@@ -2340,7 +2340,7 @@ export default {
       scopeAllHint: 'Sovrascrive i valori esistenti',
       hardlinks: 'Scrivi anche i file con hard link',
       hardlinksHint:
-        'Alcuni file esistono anche con un secondo nome, spesso nella cartella di un programma di download che li condivide ancora. Un valore scritto cambia il file anche lì, e un torrent in corso non corrisponde più. Senza questa opzione questi file vengono saltati ed elencati dopo la misurazione.',
+        'Alcuni file esistono anche con un secondo nome, spesso nella cartella di un programma di download. Un valore scritto cambia il file anche lì, e quel programma lo trova poi modificato. Senza questa opzione questi file vengono saltati ed elencati dopo la misurazione.',
       start: 'Avvia la misurazione',
       allReadOnly: 'Tutte le librerie sono montate in sola lettura.',
       noWritableSongs: 'Nessuna libreria ha brani in un formato che Beacon scrive.',

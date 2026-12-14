@@ -2347,7 +2347,7 @@ export default {
       scopeAllHint: 'Sobrescribe los valores existentes',
       hardlinks: 'Escribir también archivos con enlaces duros',
       hardlinksHint:
-        'Algunos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas que aún los comparte. Un valor escrito cambia el archivo también allí, y un torrent en curso deja de coincidir. Sin esta opción, esos archivos se omiten y se listan tras la medición.',
+        'Algunos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas. Un valor escrito cambia el archivo también allí, y ese programa lo encuentra modificado. Sin esta opción, esos archivos se omiten y se listan tras la medición.',
       start: 'Empezar a medir',
       allReadOnly: 'Todas las bibliotecas están montadas como solo lectura.',
       noWritableSongs: 'Ninguna biblioteca tiene canciones en un formato que Beacon escriba.',

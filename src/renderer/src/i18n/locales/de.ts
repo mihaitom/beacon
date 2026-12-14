@@ -2340,7 +2340,7 @@ export default {
       scopeAllHint: 'Überschreibt vorhandene Werte',
       hardlinks: 'Auch Dateien mit Hardlinks beschreiben',
       hardlinksHint:
-        'Manche Dateien liegen zusätzlich unter einem zweiten Namen, oft im Ordner eines Download-Programms, das sie noch teilt. Ein geschriebener Wert ändert die Datei auch dort, ein laufender Torrent passt dann nicht mehr. Ohne diese Option werden solche Dateien übersprungen und nach der Messung aufgelistet.',
+        'Manche Dateien liegen zusätzlich unter einem zweiten Namen, oft im Ordner eines Download-Programms. Ein geschriebener Wert ändert die Datei auch dort, und das Programm findet sie dann verändert vor. Ohne diese Option werden solche Dateien übersprungen und nach der Messung aufgelistet.',
       start: 'Messung starten',
       allReadOnly: 'Alle Bibliotheken sind schreibgeschützt eingebunden.',
       noWritableSongs: 'Keine Bibliothek hat Songs in einem Format, das Beacon beschreibt.',

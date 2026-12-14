@@ -2352,7 +2352,7 @@ export default {
       scopeAllHint: 'Remplace les valeurs existantes',
       hardlinks: 'Écrire aussi les fichiers à liens physiques',
       hardlinksHint:
-        "Certains fichiers existent aussi sous un second nom, souvent dans le dossier d'un client de téléchargement qui les partage encore. Une valeur écrite modifie le fichier là aussi, et un torrent en cours ne correspond plus. Sans cette option, ces fichiers sont ignorés et listés après la mesure.",
+        "Certains fichiers existent aussi sous un second nom, souvent dans le dossier d'un client de téléchargement. Une valeur écrite modifie le fichier là aussi, et ce programme le trouve alors modifié. Sans cette option, ces fichiers sont ignorés et listés après la mesure.",
       start: 'Lancer la mesure',
       allReadOnly: 'Toutes les bibliothèques sont montées en lecture seule.',
       noWritableSongs: 'Aucune bibliothèque n’a de titres dans un format que Beacon écrit.',
