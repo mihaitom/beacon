@@ -1355,6 +1355,10 @@ quirks become Beacon's bug reports.
   auth, app passwords, switching an app like Feishin to Subsonic, measuring
   and what it changes in the files, the duplicates folder.
 - **All new text in the five languages.**
+- **The data directory** gets tidied with one migration
+  (`data-directory.md`): the library's files move into `library/` and its
+  cover cache into `cache/library/`, moved by the library itself on its
+  start.
 
 ## Testing
 
