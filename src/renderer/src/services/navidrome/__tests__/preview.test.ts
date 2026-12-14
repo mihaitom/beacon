@@ -242,4 +242,17 @@ describe('days in local time', () => {
     ]
     expect(ids({ all: [{ inTheLast: { dateadded: 1 } }] }, songs, { now })).toEqual(['yesterday'])
   })
+
+  it('reads a rule’s date as local midnight', () => {
+    const at = (y: number, m: number, d: number, h: number, min = 0) =>
+      new Date(y, m - 1, d, h, min).toISOString()
+    const songs = [
+      { ...catalogue[0]!, id: 'newYearsEve', added: at(2023, 12, 31, 23, 59) },
+      { ...catalogue[0]!, id: 'newYear', added: at(2024, 1, 1, 0, 1) },
+      { ...catalogue[0]!, id: 'aprilEnd', added: at(2024, 4, 30, 23, 30) },
+      { ...catalogue[0]!, id: 'mayFirst', added: at(2024, 5, 1, 0, 30) },
+    ]
+    expect(ids({ all: [{ before: { dateadded: '2024-01-01' } }] }, songs)).toEqual(['newYearsEve'])
+    expect(ids({ all: [{ after: { dateadded: '2024-05-01' } }] }, songs)).toEqual(['mayFirst'])
+  })
 })

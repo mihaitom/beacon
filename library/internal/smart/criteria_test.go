@@ -39,6 +39,13 @@ func TestRulesThatCannotRunAreRefused(t *testing.T) {
 		`{"all": [{"isMissing": {"genre": "true"}}]}`,
 		`{"all": [{"inTheLast": {"lastplayed": 30.5}}]}`,
 		`{"all": [{"inTheLast": {"lastplayed": -1}}]}`,
+		// null is no value, not "", 0 or false.
+		`{"all": [{"contains": {"genre": null}}]}`,
+		`{"all": [{"is": {"loved": null}}]}`,
+		`{"all": [{"isMissing": {"genre": null}}]}`,
+		`{"all": [{"inTheRange": {"genre": [null, "Z"]}}]}`,
+		`{"all": [{"inTheRange": {"year": [null, 1990]}}]}`,
+		`{"all": [{"gt": {"year": null}}]}`,
 	} {
 		_, err := Parse([]byte(rules))
 		var refused *Error

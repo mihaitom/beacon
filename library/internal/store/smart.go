@@ -169,14 +169,14 @@ func (s *Store) smartSongs(ctx context.Context, c *smart.Criteria, owner string,
 // writeSmartSongs keeps the songs worked out; the playlist counts as
 // changed only when they are not the ones it had.
 func (s *Store) writeSmartSongs(ctx context.Context, id string, ids []string) error {
-	// When they were written, not when the working out began: a slow one
-	// is not due again the moment it is done.
-	now := time.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// When they were written, not when the working out began: a slow one
+	// is not due again the moment it is done.
+	now := time.Now()
 	before, err := playlistSongIDs(ctx, tx, id)
 	if err != nil {
 		return err

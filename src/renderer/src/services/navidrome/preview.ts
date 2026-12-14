@@ -91,16 +91,16 @@ function dateValue(song: Song, field: string): string | null {
 function startOfDay(now: number, days: number): number {
   const day = new Date(now)
   day.setHours(0, 0, 0, 0)
-  day.setDate(day.getDate() - days)
+  // Whole days, as the server takes them (setDate would round a half).
+  day.setDate(day.getDate() - Math.trunc(days))
   return day.getTime()
 }
 
-/** A rule's date ("2024", "2024-05", "2024-05-01", or with a time) in
- * local time, as the server reads it. */
+/** A rule's date, YYYY-MM-DD (the only form the editor reads, see
+ * smartRules.ts), as local midnight, as the server reads it. */
 function dateOf(value: string): number {
-  const match = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(value.trim())
-  if (!match) return Date.parse(value)
-  return new Date(Number(match[1]), Number(match[2] ?? 1) - 1, Number(match[3] ?? 1)).getTime()
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year!, month! - 1, day!).getTime()
 }
 
 function judgeText(values: string[], operator: string, wanted: string): boolean {

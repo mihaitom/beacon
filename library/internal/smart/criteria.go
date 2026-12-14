@@ -321,6 +321,10 @@ func (b *builder) arg(v any) string {
 }
 
 func (b *builder) rule(n node) (string, error) {
+	if isNull(n.value) {
+		// Go would read it as "", 0 or false, and match by that.
+		return "", errorf("%s on %s has no value", n.op, n.name)
+	}
 	switch n.op {
 	case "inplaylist", "notinplaylist":
 		if n.name != "id" {
@@ -416,15 +420,15 @@ func (b *builder) column(n node, f field) (string, error) {
 		if f.kind != number && f.kind != timestamp {
 			return "", errorf("inTheRange is only for numbers and dates")
 		}
-		var pair []json.RawMessage
-		if json.Unmarshal(n.value, &pair) != nil || len(pair) != 2 {
-			return "", errorf("inTheRange on %s takes two values", n.name)
-		}
-		lo, err := b.value(node{op: n.op, name: n.name, value: pair[0]}, f)
+		loNode, hiNode, err := rangeOf(n)
 		if err != nil {
 			return "", err
 		}
-		hi, err := b.value(node{op: n.op, name: n.name, value: pair[1]}, f)
+		lo, err := b.value(loNode, f)
+		if err != nil {
+			return "", err
+		}
+		hi, err := b.value(hiNode, f)
 		if err != nil {
 			return "", err
 		}
@@ -478,15 +482,15 @@ func (b *builder) multi(n node, f field) (string, error) {
 		}
 		cond = "v" + cmp + b.arg(s) + " COLLATE NOCASE"
 	case "intherange":
-		var pair []json.RawMessage
-		if json.Unmarshal(n.value, &pair) != nil || len(pair) != 2 {
-			return "", errorf("inTheRange on %s takes two values", n.name)
-		}
-		lo, err := textValue(node{op: n.op, name: n.name, value: pair[0]})
+		loNode, hiNode, err := rangeOf(n)
 		if err != nil {
 			return "", err
 		}
-		hi, err := textValue(node{op: n.op, name: n.name, value: pair[1]})
+		lo, err := textValue(loNode)
+		if err != nil {
+			return "", err
+		}
+		hi, err := textValue(hiNode)
 		if err != nil {
 			return "", err
 		}
@@ -499,6 +503,19 @@ func (b *builder) multi(n node, f field) (string, error) {
 		return "NOT " + exists, nil
 	}
 	return exists, nil
+}
+
+func isNull(v json.RawMessage) bool {
+	return len(v) == 0 || string(bytes.TrimSpace(v)) == "null"
+}
+
+// rangeOf is inTheRange's two values, neither of them null.
+func rangeOf(n node) (lo, hi node, err error) {
+	var pair []json.RawMessage
+	if json.Unmarshal(n.value, &pair) != nil || len(pair) != 2 || isNull(pair[0]) || isNull(pair[1]) {
+		return node{}, node{}, errorf("inTheRange on %s takes two values", n.name)
+	}
+	return node{op: n.op, name: n.name, value: pair[0]}, node{op: n.op, name: n.name, value: pair[1]}, nil
 }
 
 func likePattern(op, s string) string {

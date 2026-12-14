@@ -263,6 +263,7 @@ func TestEachSmartFieldReadsItsOwnColumn(t *testing.T) {
 	exec(`INSERT INTO album_artist (album_id, artist_id, position) VALUES ('kob', 'miles', 0), ('par', 'sabbath', 0)`)
 	exec(`UPDATE song SET moods = '["Calm"]', suffix = 'flac' WHERE id = 'blue'`)
 	exec(`UPDATE song SET labels = '["Columbia"]' WHERE id = 'sowhat'`)
+	exec(`UPDATE song SET labels = '["A", "Z"]' WHERE id = 'paranoid'`)
 	exec(`UPDATE song SET release_types = '["live"]', rg_track_gain = -7.5, created_at = ? WHERE id = 'paranoid'`,
 		time.Date(2020, 6, 1, 12, 0, 0, 0, time.Local).Unix())
 	exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, play_count) VALUES
@@ -287,6 +288,9 @@ func TestEachSmartFieldReadsItsOwnColumn(t *testing.T) {
 		{`{"contains": {"mood": "calm"}}`, []string{"blue"}},
 		{`{"is": {"releasetype": "Live"}}`, []string{"paranoid"}},
 		{`{"is": {"label": "columbia"}}`, []string{"sowhat"}},
+		// One value within both ends, not one per end; case ignored.
+		{`{"inTheRange": {"label": ["B", "Y"]}}`, []string{"sowhat"}},
+		{`{"inTheRange": {"label": ["y", "zz"]}}`, []string{"paranoid"}},
 		{`{"isPresent": {"rgtrackgain": true}}`, []string{"paranoid"}},
 		{`{"is": {"filetype": "FLAC"}}`, []string{"blue"}},
 		{`{"after": {"dateadded": "2020-01-01"}}`, []string{"paranoid"}},
