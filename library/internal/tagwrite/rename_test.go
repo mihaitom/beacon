@@ -35,10 +35,10 @@ func copyBound(t *testing.T) string {
 	return p
 }
 
-// renameAs puts f in place of os.Rename for one test.
+// renameAs puts f in place of the rename for one test.
 func renameAs(t *testing.T, f func(from, to string) error) {
 	t.Helper()
-	t.Cleanup(func() { rename = os.Rename })
+	t.Cleanup(func() { rename = renameNoReplace })
 	rename = f
 }
 
@@ -121,6 +121,37 @@ func TestAFailedSwapLeavesTheOriginal(t *testing.T) {
 	}
 }
 
+func TestAShortCopyNeverReplacesTheOriginal(t *testing.T) {
+	// A share that reports success and keeps less than it was sent.
+	t.Cleanup(func() { closeCopy = (*os.File).Close })
+	closeCopy = func(f *os.File) error {
+		fi, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if err := f.Truncate(fi.Size() - 4096); err != nil {
+			return err
+		}
+		return f.Close()
+	}
+	p := copyBound(t)
+	before, _ := os.ReadFile(p)
+	j := newJournal()
+	_, err := Write(context.Background(), j, p, expectOf(t, p), []Field{{BPM, "128"}}, Options{Overwrite: true})
+	if !errors.Is(err, ErrShortCopy) {
+		t.Fatalf("err = %v", err)
+	}
+	if after, _ := os.ReadFile(p); string(after) != string(before) {
+		t.Error("the original changed")
+	}
+	if got := leftovers(t, filepath.Dir(p)); !slices.Equal(got, []string{"a.mp3"}) {
+		t.Errorf("left %v", got)
+	}
+	if len(j.entries) != 0 {
+		t.Errorf("%d entries left", len(j.entries))
+	}
+}
+
 func TestAnOriginalThatCannotGoBackWaitsForTheNextStart(t *testing.T) {
 	p := copyBound(t)
 	before, _ := os.ReadFile(p)
@@ -138,7 +169,7 @@ func TestAnOriginalThatCannotGoBackWaitsForTheNextStart(t *testing.T) {
 		t.Fatalf("%d entries, want the write's", len(j.entries))
 	}
 
-	rename = os.Rename
+	rename = renameNoReplace
 	if err := Recover(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,9 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/tempo"
 )
@@ -480,7 +483,7 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req 
 			j.problem(s.MeasureSong, problemKind(err), errDetail(err))
 			return nil
 		case res.Written:
-			sw, err := scanner.ReadFile(s.LibraryPath, s.Path)
+			sw, err := readFile(s.LibraryPath, s.Path)
 			if err != nil {
 				j.problem(s.MeasureSong, ProblemFailed, "written, but not read again: "+err.Error())
 				return nil
@@ -488,6 +491,13 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req 
 			sw.ID, sw.LibraryID = s.ID, s.LibraryID
 			if _, err := j.store.WriteSongs(ctx, []store.SongWrite{sw}); err != nil {
 				return err
+			}
+			// The library holds what the file says; the tools page lists
+			// the difference.
+			if keys := readBackDiffers(fields, res.Kept, sw.Track); len(keys) > 0 {
+				j.problem(s.MeasureSong, ProblemFailed,
+					"written, but read back differently: "+strings.Join(keys, ", "))
+				return nil
 			}
 			mtime, written = sw.Mtime, true
 		}
@@ -503,6 +513,50 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req 
 		}
 	})
 	return nil
+}
+
+// readFile reads a written file back as the scan would. A test puts a
+// stand-in for a reader that sees something else.
+var readFile = scanner.ReadFile
+
+// gainStep is how close a gain read back has to be: Opus keeps gains as
+// R128, in 1/256 dB.
+const gainStep = 1.0 / 256
+
+// readBackDiffers names the fields the file does not say as they were
+// written, read the way the library reads them. Fields the file kept are
+// not asked about.
+func readBackDiffers(fields []tagwrite.Field, kept []string, t tags.Track) []string {
+	var differ []string
+	for _, f := range fields {
+		if slices.Contains(kept, f.Key) {
+			continue
+		}
+		want, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(f.Value, " dB")), 64)
+		if err != nil {
+			differ = append(differ, f.Key)
+			continue
+		}
+		var got *float64
+		tolerance := 1e-6
+		switch f.Key {
+		case tagwrite.TrackGain:
+			got, tolerance = t.ReplayGain.TrackGain, gainStep
+		case tagwrite.AlbumGain:
+			got, tolerance = t.ReplayGain.AlbumGain, gainStep
+		case tagwrite.TrackPeak:
+			got = t.ReplayGain.TrackPeak
+		case tagwrite.AlbumPeak:
+			got = t.ReplayGain.AlbumPeak
+		case tagwrite.BPM:
+			bpm := float64(t.BPM)
+			got = &bpm
+		}
+		if got == nil || math.Abs(*got-want) > tolerance {
+			differ = append(differ, f.Key)
+		}
+	}
+	return differ
 }
 
 func problemKind(err error) string {
