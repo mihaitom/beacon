@@ -509,6 +509,13 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 		if _, err := tx.ExecContext(ctx, `UPDATE play SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
 			return err
 		}
+		// A bookmark goes over unless the account has one in the kept copy.
+		if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE bookmark SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM bookmark WHERE song_id = ?`, id); err != nil {
+			return err
+		}
 		// A queue is an order of play, not a set: both copies queued are
 		// the song twice, as it was.
 		if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET changed_at = ? WHERE user_id IN

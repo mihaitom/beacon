@@ -133,6 +133,7 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 	for _, q := range []string{
 		`DELETE FROM annotation WHERE item_type = 'song' AND item_id IN (SELECT id FROM removed_song)`,
 		`DELETE FROM playlist_song WHERE song_id IN (SELECT id FROM removed_song)`,
+		`DELETE FROM bookmark WHERE song_id IN (SELECT id FROM removed_song)`,
 		`DELETE FROM play WHERE song_id IN (SELECT id FROM removed_song)`,
 		// A group a removed song leaves with fewer than two, or without
 		// the copy it suggests, is searched for again.

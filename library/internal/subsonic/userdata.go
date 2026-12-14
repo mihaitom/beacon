@@ -32,10 +32,15 @@ func (s *Server) annotateSongs(ctx context.Context, r *request, songs []Child) e
 	if err != nil {
 		return err
 	}
+	positions, err := s.store.BookmarkPositions(ctx, r.user.ID, ids)
+	if err != nil {
+		return err
+	}
 	for i := range songs {
 		a := marks[songs[i].ID]
 		songs[i].Starred, songs[i].UserRating = starredTime(a.StarredAt), a.Rating
 		songs[i].PlayCount, songs[i].Played = a.PlayCount, starredTime(a.PlayedAt)
+		songs[i].BookmarkPosition = positions[songs[i].ID]
 	}
 	return nil
 }
@@ -55,6 +60,68 @@ func (s *Server) annotateAlbums(ctx context.Context, r *request, albums []AlbumI
 		albums[i].PlayCount, albums[i].Played = a.PlayCount, starredTime(a.PlayedAt)
 	}
 	return nil
+}
+
+// annotateChildren marks v1 entries: songs, and albums as directories.
+func (s *Server) annotateChildren(ctx context.Context, r *request, entries []Child) error {
+	var songs, albums []int
+	for i, c := range entries {
+		if c.IsDir {
+			albums = append(albums, i)
+		} else {
+			songs = append(songs, i)
+		}
+	}
+	for kind, at := range map[string][]int{store.ItemSong: songs, store.ItemAlbum: albums} {
+		if len(at) == 0 {
+			continue
+		}
+		ids := make([]string, len(at))
+		for i, j := range at {
+			ids[i] = entries[j].ID
+		}
+		marks, err := s.store.Annotations(ctx, r.user.ID, kind, ids)
+		if err != nil {
+			return err
+		}
+		for _, j := range at {
+			a := marks[entries[j].ID]
+			entries[j].Starred, entries[j].UserRating = starredTime(a.StarredAt), a.Rating
+			entries[j].PlayCount, entries[j].Played = a.PlayCount, starredTime(a.PlayedAt)
+		}
+	}
+	return nil
+}
+
+func (s *Server) annotateArtistsV1(ctx context.Context, r *request, artists []ArtistV1) error {
+	ids := make([]string, len(artists))
+	for i, a := range artists {
+		ids[i] = a.ID
+	}
+	marks, err := s.store.Annotations(ctx, r.user.ID, store.ItemArtist, ids)
+	if err != nil {
+		return err
+	}
+	for i := range artists {
+		a := marks[artists[i].ID]
+		artists[i].Starred, artists[i].UserRating = starredTime(a.StarredAt), a.Rating
+	}
+	return nil
+}
+
+// annotateDirectory marks a directory as the artist or album it is.
+func (s *Server) annotateDirectory(ctx context.Context, r *request, d *Directory) error {
+	kind := d.kind
+	marks, err := s.store.Annotations(ctx, r.user.ID, kind, []string{d.ID})
+	if err != nil {
+		return err
+	}
+	a := marks[d.ID]
+	d.Starred, d.UserRating = starredTime(a.StarredAt), a.Rating
+	if kind == store.ItemAlbum {
+		d.PlayCount, d.Played = a.PlayCount, starredTime(a.PlayedAt)
+	}
+	return s.annotateChildren(ctx, r, d.Child)
 }
 
 func (s *Server) annotateArtists(ctx context.Context, r *request, artists []ArtistID3) error {
@@ -109,6 +176,23 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	if resp.AlbumList2 != nil {
 		albums(resp.AlbumList2.Album)
 	}
+	if resp.Indexes != nil {
+		for _, idx := range resp.Indexes.Index {
+			errs = append(errs, s.annotateArtistsV1(ctx, r, idx.Artists))
+		}
+	}
+	if resp.Directory != nil {
+		errs = append(errs, s.annotateDirectory(ctx, r, resp.Directory))
+	}
+	if resp.AlbumList != nil {
+		errs = append(errs, s.annotateChildren(ctx, r, resp.AlbumList.Album))
+	}
+	for _, res := range []*SearchResult2{resp.SearchResult2, resp.Starred} {
+		if res != nil {
+			errs = append(errs, s.annotateArtistsV1(ctx, r, res.Artist))
+			errs = append(errs, s.annotateChildren(ctx, r, res.Album), s.annotateChildren(ctx, r, res.Song))
+		}
+	}
 	for _, list := range []*Songs{resp.RandomSongs, resp.SongsByGenre, resp.SimilarSongs, resp.SimilarSongs2, resp.TopSongs} {
 		if list != nil {
 			songs(list.Songs)
@@ -126,6 +210,17 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	}
 	if resp.PlayQueue != nil {
 		songs(resp.PlayQueue.Entry)
+	}
+	if resp.Bookmarks != nil {
+		entries := resp.Bookmarks.Bookmark
+		one := make([]Child, len(entries))
+		for i := range entries {
+			one[i] = entries[i].Entry
+		}
+		songs(one)
+		for i := range entries {
+			entries[i].Entry = one[i]
+		}
 	}
 	if resp.PlayQueueByIndex != nil {
 		songs(resp.PlayQueueByIndex.Entry)
@@ -208,16 +303,7 @@ func (s *Server) setRating(ctx context.Context, r *request) (*Response, error) {
 const maxStarred = 100000
 
 func (s *Server) getStarred2(ctx context.Context, r *request) (*Response, error) {
-	libs := r.folders()
-	songs, err := s.store.StarredSongs(ctx, r.user.ID, libs)
-	if err != nil {
-		return nil, err
-	}
-	albums, err := s.store.Albums(ctx, store.AlbumList{Type: "starred", UserID: r.user.ID, Size: maxStarred}, libs)
-	if err != nil {
-		return nil, err
-	}
-	artists, err := s.store.StarredArtists(ctx, r.user.ID, libs)
+	artists, albums, songs, err := s.starred(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -228,6 +314,62 @@ func (s *Server) getStarred2(ctx context.Context, r *request) (*Response, error)
 	}
 	for _, a := range artists {
 		resp.Starred2.Artist = append(resp.Starred2.Artist, artistID3(a))
+	}
+	return resp, nil
+}
+
+// starred is getStarred's and getStarred2's query.
+func (s *Server) starred(ctx context.Context, r *request) ([]*store.Artist, []*store.Album, []*store.Song, error) {
+	libs := r.folders()
+	songs, err := s.store.StarredSongs(ctx, r.user.ID, libs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	albums, err := s.store.Albums(ctx, store.AlbumList{Type: "starred", UserID: r.user.ID, Size: maxStarred}, libs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	artists, err := s.store.StarredArtists(ctx, r.user.ID, libs)
+	return artists, albums, songs, err
+}
+
+// Bookmarks.
+
+func (s *Server) createBookmark(ctx context.Context, r *request) (*Response, error) {
+	id, err := r.required("id")
+	if err != nil {
+		return nil, err
+	}
+	position, err := strconv.ParseInt(r.str("position"), 10, 64)
+	if err != nil {
+		return nil, fail(ErrMissingParam, "required parameter position is missing")
+	}
+	if err := s.store.SetBookmark(ctx, r.user.ID, id, position, r.str("comment"), r.str("c"), r.libs); err != nil {
+		return nil, err
+	}
+	return s.envelope(), nil
+}
+
+func (s *Server) deleteBookmark(ctx context.Context, r *request) (*Response, error) {
+	id, err := r.required("id")
+	if err != nil {
+		return nil, err
+	}
+	return s.envelope(), s.store.DeleteBookmark(ctx, r.user.ID, id)
+}
+
+func (s *Server) getBookmarks(ctx context.Context, r *request) (*Response, error) {
+	marks, err := s.store.Bookmarks(ctx, r.user.ID, r.libs)
+	if err != nil {
+		return nil, err
+	}
+	resp := s.envelope()
+	resp.Bookmarks = &Bookmarks{}
+	for _, b := range marks {
+		resp.Bookmarks.Bookmark = append(resp.Bookmarks.Bookmark, BookmarkEntry{
+			Entry: child(b.Song), Position: b.Position, Username: r.user.Username, Comment: b.Comment,
+			Created: time.UnixMilli(b.Created).UTC(), Changed: time.UnixMilli(b.Changed).UTC(),
+		})
 	}
 	return resp, nil
 }

@@ -82,6 +82,7 @@ func TestADeletedLibraryLeavesNoArtistBehind(t *testing.T) {
 	for _, item := range []struct{ kind, id string }{{"artist", "gone"}, {"artist", "shared"}, {"song", "s3"}} {
 		db.Exec(`INSERT INTO annotation (user_id, item_type, item_id, rating) VALUES (?, ?, ?, 3)`, u.ID, item.kind, item.id)
 	}
+	db.Exec(`INSERT INTO bookmark (user_id, song_id, position, created_at, updated_at) VALUES (?, 's1', 1, 0, 0), (?, 's3', 1, 0, 0)`, u.ID, u.ID)
 
 	if err := st.DeleteLibrary(ctx, lib.ID); err != nil {
 		t.Fatal(err)
@@ -92,6 +93,11 @@ func TestADeletedLibraryLeavesNoArtistBehind(t *testing.T) {
 	db.QueryRow(`SELECT count(*) FROM artist_fts`).Scan(&fts)
 	if artists != 1 || marks != 2 || fts != 1 {
 		t.Errorf("artists %d, marks %d, search rows %d", artists, marks, fts)
+	}
+	var bookmarks int
+	db.QueryRow(`SELECT count(*) FROM bookmark`).Scan(&bookmarks)
+	if bookmarks != 1 {
+		t.Errorf("bookmarks %d, want the other library's one", bookmarks)
 	}
 	if err := st.DeleteLibrary(ctx, lib.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("twice: %v", err)

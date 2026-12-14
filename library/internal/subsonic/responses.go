@@ -28,7 +28,13 @@ type Response struct {
 	License                *License               `xml:"license,omitempty" json:"license,omitempty"`
 	OpenSubsonicExtensions *[]Extension           `xml:"openSubsonicExtensions,omitempty" json:"openSubsonicExtensions,omitempty"`
 	TokenInfo              *TokenInfo             `xml:"tokenInfo,omitempty" json:"tokenInfo,omitempty"`
+	Bookmarks              *Bookmarks             `xml:"bookmarks,omitempty" json:"bookmarks,omitempty"`
 	MusicFolders           *MusicFolders          `xml:"musicFolders,omitempty" json:"musicFolders,omitempty"`
+	Indexes                *Indexes               `xml:"indexes,omitempty" json:"indexes,omitempty"`
+	Directory              *Directory             `xml:"directory,omitempty" json:"directory,omitempty"`
+	AlbumList              *AlbumList             `xml:"albumList,omitempty" json:"albumList,omitempty"`
+	SearchResult2          *SearchResult2         `xml:"searchResult2,omitempty" json:"searchResult2,omitempty"`
+	Starred                *SearchResult2         `xml:"starred,omitempty" json:"starred,omitempty"`
 	Artists                *Artists               `xml:"artists,omitempty" json:"artists,omitempty"`
 	Artist                 *ArtistWithAlbums      `xml:"artist,omitempty" json:"artist,omitempty"`
 	Album                  *AlbumWithSongs        `xml:"album,omitempty" json:"album,omitempty"`
@@ -149,6 +155,10 @@ type Child struct {
 	UserRating  int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
 	PlayCount   int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
 	Played      *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
+	// An album as a directory (Subsonic v1) only.
+	SongCount int `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
+	// Milliseconds, where the account has a bookmark in the song.
+	BookmarkPosition int64 `xml:"bookmarkPosition,attr,omitempty" json:"bookmarkPosition,omitempty"`
 
 	BPM                int         `xml:"bpm,attr,omitempty" json:"bpm"`
 	Comment            string      `xml:"comment,attr,omitempty" json:"comment"`
@@ -400,4 +410,68 @@ type LyricsList struct {
 // TokenInfo is whom an apiKey signs in (OpenSubsonic's tokenInfo).
 type TokenInfo struct {
 	Username string `xml:"username,attr" json:"username"`
+}
+
+// The folder-shaped answers of Subsonic v1. Like Navidrome, Beacon's
+// "folders" are artists and albums: an artist's directory holds its
+// albums, an album's its songs.
+
+// ArtistV1 is an artist in getIndexes, search2 and getStarred.
+type ArtistV1 struct {
+	ID             string     `xml:"id,attr" json:"id"`
+	Name           string     `xml:"name,attr" json:"name"`
+	CoverArt       string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	ArtistImageURL string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
+	Starred        *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating     int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+}
+
+type IndexV1 struct {
+	Name    string     `xml:"name,attr" json:"name"`
+	Artists []ArtistV1 `xml:"artist" json:"artist"`
+}
+
+type Indexes struct {
+	Index           []IndexV1 `xml:"index" json:"index,omitempty"`
+	LastModified    int64     `xml:"lastModified,attr" json:"lastModified"`
+	IgnoredArticles string    `xml:"ignoredArticles,attr" json:"ignoredArticles"`
+}
+
+type Directory struct {
+	ID         string     `xml:"id,attr" json:"id"`
+	Name       string     `xml:"name,attr" json:"name"`
+	Parent     string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
+	Starred    *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	PlayCount  int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	Played     *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
+	CoverArt   string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	SongCount  int        `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
+	AlbumCount int        `xml:"albumCount,attr,omitempty" json:"albumCount,omitempty"`
+	Child      []Child    `xml:"child" json:"child,omitempty"`
+	// What the directory is, for the marks put on it.
+	kind string
+}
+
+type AlbumList struct {
+	Album []Child `xml:"album" json:"album,omitempty"`
+}
+
+type SearchResult2 struct {
+	Artist []ArtistV1 `xml:"artist" json:"artist,omitempty"`
+	Album  []Child    `xml:"album" json:"album,omitempty"`
+	Song   []Child    `xml:"song" json:"song,omitempty"`
+}
+
+type Bookmarks struct {
+	Bookmark []BookmarkEntry `xml:"bookmark" json:"bookmark,omitempty"`
+}
+
+type BookmarkEntry struct {
+	Entry    Child     `xml:"entry" json:"entry"`
+	Position int64     `xml:"position,attr" json:"position"`
+	Username string    `xml:"username,attr" json:"username"`
+	Comment  string    `xml:"comment,attr" json:"comment"`
+	Created  time.Time `xml:"created,attr" json:"created"`
+	Changed  time.Time `xml:"changed,attr" json:"changed"`
 }

@@ -145,6 +145,20 @@ func (s *Server) getGenres(ctx context.Context, r *request) (*Response, error) {
 }
 
 func (s *Server) getAlbumList2(ctx context.Context, r *request) (*Response, error) {
+	albums, err := s.albumList(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	resp := s.envelope()
+	resp.AlbumList2 = &AlbumList2{}
+	for _, a := range albums {
+		resp.AlbumList2.Album = append(resp.AlbumList2.Album, albumID3(a))
+	}
+	return resp, nil
+}
+
+// albumList is getAlbumList's and getAlbumList2's query.
+func (s *Server) albumList(ctx context.Context, r *request) ([]*store.Album, error) {
 	listType, err := r.required("type")
 	if err != nil {
 		return nil, err
@@ -168,15 +182,7 @@ func (s *Server) getAlbumList2(ctx context.Context, r *request) (*Response, erro
 	if errors.Is(err, store.ErrUnknownListType) {
 		return nil, fail(ErrGeneric, "unknown list type "+listType)
 	}
-	if err != nil {
-		return nil, err
-	}
-	resp := s.envelope()
-	resp.AlbumList2 = &AlbumList2{}
-	for _, a := range albums {
-		resp.AlbumList2.Album = append(resp.AlbumList2.Album, albumID3(a))
-	}
-	return resp, nil
+	return albums, err
 }
 
 func (s *Server) getRandomSongs(ctx context.Context, r *request) (*Response, error) {
@@ -205,19 +211,7 @@ func (s *Server) getSongsByGenre(ctx context.Context, r *request) (*Response, er
 }
 
 func (s *Server) search3(ctx context.Context, r *request) (*Response, error) {
-	// No upper limit, as in Navidrome: clients page through the whole
-	// catalogue with an empty query and take a short page for its end.
-	// Beacon asks 3000 at a time; capped at 500, it stopped at 500 songs.
-	q := store.Search{
-		Query:        r.str("query"),
-		ArtistCount:  max(r.intOr("artistCount", 20), 0),
-		ArtistOffset: max(r.intOr("artistOffset", 0), 0),
-		AlbumCount:   max(r.intOr("albumCount", 20), 0),
-		AlbumOffset:  max(r.intOr("albumOffset", 0), 0),
-		SongCount:    max(r.intOr("songCount", 20), 0),
-		SongOffset:   max(r.intOr("songOffset", 0), 0),
-	}
-	artists, albums, songs, err := s.store.SearchAll(ctx, q, r.folders())
+	artists, albums, songs, err := s.search(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +224,23 @@ func (s *Server) search3(ctx context.Context, r *request) (*Response, error) {
 		resp.SearchResult3.Album = append(resp.SearchResult3.Album, albumID3(a))
 	}
 	return resp, nil
+}
+
+// search is search2's and search3's query.
+func (s *Server) search(ctx context.Context, r *request) ([]*store.Artist, []*store.Album, []*store.Song, error) {
+	// No upper limit, as in Navidrome: clients page through the whole
+	// catalogue with an empty query and take a short page for its end.
+	// Beacon asks 3000 at a time; capped at 500, it stopped at 500 songs.
+	q := store.Search{
+		Query:        r.str("query"),
+		ArtistCount:  max(r.intOr("artistCount", 20), 0),
+		ArtistOffset: max(r.intOr("artistOffset", 0), 0),
+		AlbumCount:   max(r.intOr("albumCount", 20), 0),
+		AlbumOffset:  max(r.intOr("albumOffset", 0), 0),
+		SongCount:    max(r.intOr("songCount", 20), 0),
+		SongOffset:   max(r.intOr("songOffset", 0), 0),
+	}
+	return s.store.SearchAll(ctx, q, r.folders())
 }
 
 // stream sends the file as it is, with Range. Transcoding for other apps

@@ -34,6 +34,7 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 	exec(`INSERT INTO album_artist (album_id, artist_id, position) VALUES ('lost', 'ghost', 0), ('kob', 'miles', 0)`)
 	exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating) VALUES
 		(?, 'song', 'gone', 1, 5), (?, 'album', 'lost', 1, 0), (?, 'artist', 'ghost', 1, 0)`, e.me, e.me, e.me)
+	exec(`INSERT INTO bookmark (user_id, song_id, position, created_at, updated_at) VALUES (?, 'gone', 1, 0, 0)`, e.me)
 	exec(`INSERT INTO play (id, user_id, song_id, played_at, for_connect) VALUES
 		('p1', ?, 'gone', 1, 0), ('p2', ?, 'waits', 2, 1)`, e.me, e.me)
 	exec(`INSERT INTO duplicate_group (id, position, kind, suggested) VALUES ('g1', 0, 'tags', 'blue'), ('g2', 1, 'tags', 'sowhat'),
@@ -97,6 +98,7 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 		"songs":                                `SELECT count(*) FROM song WHERE id IN ('gone', 'lost')`,
 		"their marks":                          `SELECT count(*) FROM annotation WHERE item_id IN ('gone', 'lost', 'ghost')`,
 		"their plays":                          `SELECT count(*) FROM play WHERE id = 'p1'`,
+		"their bookmarks":                      `SELECT count(*) FROM bookmark`,
 		"an emptied album":                     `SELECT count(*) FROM album WHERE id = 'lost'`,
 		"its artist":                           `SELECT count(*) FROM artist WHERE id = 'ghost'`,
 		"a group of one":                       `SELECT count(*) FROM duplicate_group WHERE id = 'g1'`,

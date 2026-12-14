@@ -285,6 +285,10 @@ func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
 	e.exec(`INSERT INTO playlist_song (playlist_id, position, song_id) VALUES ('p', 0, ?), ('p', 1, 'x')`, other)
 	e.exec(`INSERT INTO play_queue (user_id, current, position, changed_at) VALUES (?, 0, 0, 0)`, ann)
 	e.exec(`INSERT INTO play_queue_song (user_id, position, song_id) VALUES (?, 0, ?)`, ann, other)
+	// Bookmarks: ann has one in each copy and keeps the kept one's, bob's
+	// goes over.
+	e.exec(`INSERT INTO bookmark (user_id, song_id, position, created_at, updated_at) VALUES
+		(?, ?, 1000, 0, 0), (?, ?, 2000, 0, 0), (?, ?, 3000, 0, 0)`, ann, keep, ann, other, bob, other)
 
 	res, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct)
 	if err != nil {
@@ -310,6 +314,15 @@ func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
 	}
 	if v := e.one(`SELECT song_id FROM playlist_song WHERE playlist_id = 'p' AND position = 0`); v != keep {
 		t.Errorf("playlist entry %v", v)
+	}
+	if v := e.one(`SELECT position FROM bookmark WHERE user_id = ? AND song_id = ?`, ann, keep); v != int64(1000) {
+		t.Errorf("ann's bookmark at %v", v)
+	}
+	if v := e.one(`SELECT position FROM bookmark WHERE user_id = ? AND song_id = ?`, bob, keep); v != int64(3000) {
+		t.Errorf("bob's bookmark at %v", v)
+	}
+	if v := e.one(`SELECT count(*) FROM bookmark WHERE song_id = ?`, other); v != int64(0) {
+		t.Errorf("%v bookmarks left on the moved copy", v)
 	}
 	if v := e.one(`SELECT song_id FROM play_queue_song WHERE user_id = ?`, ann); v != keep {
 		t.Errorf("queue entry %v", v)

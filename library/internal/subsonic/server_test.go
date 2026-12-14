@@ -432,6 +432,9 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	e.ok("savePlayQueue", "id", song)
 	params := map[string][]string{
 		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil, "tokenInfo": nil,
+		"getIndexes": nil, "getMusicDirectory": {"id", album}, "getAlbumList": {"type", "alphabeticalByName", "size", "50"},
+		"search2": {"query", ""}, "getStarred": nil, "getBookmarks": nil,
+		"createBookmark": {"id", song, "position", "1000"}, "deleteBookmark": {"id", song},
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
@@ -767,5 +770,154 @@ func TestAnEmptySearchGivesAsManySongsAsAsked(t *testing.T) {
 	songs, _ := r["searchResult3"].(map[string]any)["song"].([]any)
 	if len(songs) != copies+4 {
 		t.Errorf("%d songs of %d", len(songs), copies+4)
+	}
+}
+
+// Subsonic v1 browses by folder: here, as in Navidrome, artists hold
+// albums and albums hold songs.
+func TestBrowsingByFolderGoesThroughArtistsAndAlbums(t *testing.T) {
+	e := newEnv(t)
+	song, album := e.ids["Opening"], e.albums["First"]
+	var artist string
+	e.store.DB().QueryRow(`SELECT id FROM artist WHERE name = 'Alpha'`).Scan(&artist)
+	e.ok("star", "id", song, "albumId", album, "artistId", artist)
+	e.ok("setRating", "id", album, "rating", "4")
+
+	idx := e.ok("getIndexes")["indexes"].(map[string]any)
+	modified := int64(idx["lastModified"].(float64))
+	var found map[string]any
+	for _, i := range idx["index"].([]any) {
+		for _, a := range i.(map[string]any)["artist"].([]any) {
+			if a.(map[string]any)["id"] == artist {
+				found = a.(map[string]any)
+			}
+		}
+	}
+	if found == nil || found["name"] != "Alpha" || found["starred"] == nil || found["albumCount"] != nil {
+		t.Fatalf("Alpha in the index: %v", found)
+	}
+	since := strconv.FormatInt(modified, 10)
+	if got := e.ok("getIndexes", "ifModifiedSince", since)["indexes"].(map[string]any); got["index"] != nil {
+		t.Errorf("unchanged since the app's copy, still listed: %v", got)
+	}
+	if got := e.ok("getIndexes", "ifModifiedSince", strconv.FormatInt(modified-1, 10))["indexes"].(map[string]any); got["index"] == nil {
+		t.Error("changed since, not listed")
+	}
+
+	dir := e.ok("getMusicDirectory", "id", artist)["directory"].(map[string]any)
+	if dir["name"] != "Alpha" || dir["parent"] != nil || dir["starred"] == nil {
+		t.Errorf("the artist's directory: %v", dir)
+	}
+	albums := dir["child"].([]any)
+	first := albums[0].(map[string]any)
+	if len(albums) != 1 || first["id"] != album || first["isDir"] != true || first["parent"] != artist ||
+		first["title"] != "First" || first["starred"] == nil || first["userRating"] != float64(4) {
+		t.Errorf("its albums: %v", albums)
+	}
+
+	dir = e.ok("getMusicDirectory", "id", album)["directory"].(map[string]any)
+	if dir["parent"] != artist || dir["userRating"] != float64(4) || dir["songCount"] != float64(2) {
+		t.Errorf("the album's directory: %v", dir)
+	}
+	var opening map[string]any
+	for _, c := range dir["child"].([]any) {
+		if c.(map[string]any)["id"] == song {
+			opening = c.(map[string]any)
+		}
+	}
+	if opening == nil || opening["isDir"] != false || opening["parent"] != album || opening["starred"] == nil {
+		t.Errorf("its songs: %v", dir["child"])
+	}
+	if r := e.call("getMusicDirectory", auth(owner, ownerPw, "id", song)); errorCode(r) != ErrNotFound {
+		t.Errorf("a song as a directory: %v", r)
+	}
+
+	list := e.ok("getAlbumList", "type", "starred")["albumList"].(map[string]any)["album"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["isDir"] != true || list[0].(map[string]any)["userRating"] != float64(4) {
+		t.Errorf("starred albums, v1: %v", list)
+	}
+	if r := e.call("getAlbumList", auth(owner, ownerPw, "type", "byYear")); errorCode(r) != ErrMissingParam {
+		t.Errorf("byYear without years: %v", r)
+	}
+
+	res := e.ok("search2", "query", "Opening")["searchResult2"].(map[string]any)
+	if songs := res["song"].([]any); len(songs) != 1 || songs[0].(map[string]any)["starred"] == nil {
+		t.Errorf("search2: %v", res)
+	}
+	starred := e.ok("getStarred")["starred"].(map[string]any)
+	for _, kind := range []string{"artist", "album", "song"} {
+		if items, _ := starred[kind].([]any); len(items) != 1 {
+			t.Errorf("getStarred %s: %v", kind, starred[kind])
+		}
+	}
+	if starred["album"].([]any)[0].(map[string]any)["isDir"] != true {
+		t.Errorf("a starred album, v1: %v", starred["album"])
+	}
+
+	// In XML, as the oldest apps read it.
+	v := auth(owner, ownerPw, "id", artist)
+	v.Set("f", "xml")
+	resp := e.raw("getMusicDirectory", v)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(body, []byte(`<directory id="`+artist+`"`)) || !bytes.Contains(body, []byte(`isDir="true"`)) {
+		t.Errorf("XML: %s", body)
+	}
+}
+
+func TestABookmarkIsAPlaceInASongPerAccount(t *testing.T) {
+	e := newEnv(t)
+	song, other := e.ids["Opening"], e.ids["Closing"]
+	e.ok("createBookmark", "id", song, "position", "129000", "comment", "chapter 2")
+	e.ok("createBookmark", "id", other, "position", "5000")
+	if _, err := e.store.DB().Exec(`UPDATE bookmark SET updated_at = 1`); err != nil {
+		t.Fatal(err)
+	}
+	// Again: replaced, and now the latest.
+	e.ok("createBookmark", "id", song, "position", "130000")
+
+	marks := e.ok("getBookmarks")["bookmarks"].(map[string]any)["bookmark"].([]any)
+	if len(marks) != 2 {
+		t.Fatalf("bookmarks: %v", marks)
+	}
+	first := marks[0].(map[string]any)
+	entry := first["entry"].(map[string]any)
+	if entry["id"] != song || first["position"] != float64(130000) || first["comment"] != "" ||
+		first["username"] != owner || entry["bookmarkPosition"] != float64(130000) {
+		t.Errorf("the latest: %v", first)
+	}
+	// Every song in any answer carries the account's place in it.
+	if got := e.ok("getSong", "id", song)["song"].(map[string]any); got["bookmarkPosition"] != float64(130000) {
+		t.Errorf("getSong: %v", got["bookmarkPosition"])
+	}
+	// Another account sees none of them, and cannot mark a song it may not see.
+	if r := e.call("getBookmarks", auth(stranger, strangPw)); r["bookmarks"].(map[string]any)["bookmark"] != nil {
+		t.Errorf("a stranger's bookmarks: %v", r)
+	}
+	if r := e.call("createBookmark", auth(stranger, strangPw, "id", song, "position", "1")); errorCode(r) != ErrNotFound {
+		t.Errorf("a stranger's bookmark: %v", r)
+	}
+	if r := e.call("createBookmark", auth(owner, ownerPw, "id", song)); errorCode(r) != ErrMissingParam {
+		t.Errorf("without a position: %v", r)
+	}
+
+	// With the same library, still only its own.
+	if _, err := e.store.DB().Exec(`INSERT INTO user_library SELECT u.id, l.id FROM user u, library l WHERE u.username = ?`, stranger); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("getBookmarks", auth(stranger, strangPw)); r["bookmarks"].(map[string]any)["bookmark"] != nil {
+		t.Errorf("another account's bookmarks: %v", r)
+	}
+	if r := e.call("getSong", auth(stranger, strangPw, "id", song)); r["song"].(map[string]any)["bookmarkPosition"] != nil {
+		t.Errorf("another account's place: %v", r["song"])
+	}
+	e.ok("deleteBookmark", "id", song)
+	e.ok("deleteBookmark", "id", song)
+	marks = e.ok("getBookmarks")["bookmarks"].(map[string]any)["bookmark"].([]any)
+	if len(marks) != 1 || marks[0].(map[string]any)["entry"].(map[string]any)["id"] != other {
+		t.Errorf("after deleting: %v", marks)
+	}
+	if got := e.ok("getSong", "id", song)["song"].(map[string]any); got["bookmarkPosition"] != nil {
+		t.Errorf("a deleted bookmark's place: %v", got["bookmarkPosition"])
 	}
 }

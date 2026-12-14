@@ -602,11 +602,6 @@ Each one ends in something usable and a decision whether to go on.
    leans on different corners of the API.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
    build before the app tests:
-   - **Browsing by folder** (Subsonic v1): `getIndexes`, `getMusicDirectory`,
-     `getAlbumList`, `search2`, `getStarred`. Only the tag-based v2 calls
-     are answered today; older and simpler apps browse by folder and would
-     find nothing.
-   - **Bookmarks:** `createBookmark`, `getBookmarks`, `deleteBookmark`.
    - **OpenSubsonic:** `getTranscodeDecision` and `getTranscodeStream`, `reportPlayback`,
      `getAvatar`.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
@@ -1368,6 +1363,18 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   has a SHA-256 of itself (`key_hash`) that finds its row; the sealed
   password still decides. The start fills it in for passwords made
   before. The settings say an app password works as a key too.
+- **Browsing by folder** (Subsonic v1): `getIndexes` (with
+  `ifModifiedSince`), `getMusicDirectory`, `getAlbumList`, `search2`,
+  `getStarred`, as Navidrome answers them: its "folders" are artists and
+  albums, an artist's directory holds its albums as entries with
+  `isDir`, an album's its songs; a song is no directory. The same queries
+  as the v2 calls, in the older shapes, with the account's marks.
+- **Bookmarks** (migration `0017`): `createBookmark` (milliseconds, a new
+  one replacing the old), `getBookmarks` (latest changed first, songs the
+  account may see), `deleteBookmark`; every song in an answer carries
+  `bookmarkPosition`. Per account. Resolving duplicates carries a
+  bookmark to the kept copy unless the account has one there; removing a
+  missing song or a library takes its bookmarks along.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

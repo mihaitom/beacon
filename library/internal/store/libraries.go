@@ -147,6 +147,7 @@ func (s *Store) DeleteLibrary(ctx context.Context, id int64) error {
 		`DELETE FROM annotation WHERE item_type = 'album' AND item_id IN (SELECT id FROM album WHERE library_id = ?1)`,
 		`DELETE FROM playlist_song WHERE song_id IN (SELECT id FROM song WHERE library_id = ?1)`,
 		`DELETE FROM play_queue_song WHERE song_id IN (SELECT id FROM song WHERE library_id = ?1)`,
+		`DELETE FROM bookmark WHERE song_id IN (SELECT id FROM song WHERE library_id = ?1)`,
 		`DELETE FROM song_fts WHERE rowid IN (SELECT rowid FROM song WHERE library_id = ?1)`,
 		`DELETE FROM album_fts WHERE rowid IN (SELECT rowid FROM album WHERE library_id = ?1)`,
 	} {
