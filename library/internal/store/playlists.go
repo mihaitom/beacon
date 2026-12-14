@@ -20,9 +20,13 @@ type Playlist struct {
 	SongCount                         int
 	Duration                          float64
 	CoverArt                          string
+	// Smart is a playlist whose rules choose its songs; ValidUntil is when
+	// they are worked out again, zero before the first time.
+	Smart      bool
+	ValidUntil time.Time
 }
 
-const playlistColumns = `p.id, p.owner_id, u.username, p.name, p.comment, p.public, p.created_at, p.updated_at`
+const playlistColumns = `p.id, p.owner_id, u.username, p.name, p.comment, p.public, p.created_at, p.updated_at, p.rules, p.evaluated_at`
 
 // visibleSongs are the songs of playlist_song rows a user may see, as a
 // condition on ps.song_id.
@@ -45,10 +49,15 @@ func (s *Store) playlists(ctx context.Context, where string, whereArgs []any, li
 	var out []*Playlist
 	for rows.Next() {
 		var p Playlist
-		if err := rows.Scan(&p.ID, &p.OwnerID, &p.Owner, &p.Name, &p.Comment, &p.Public, &p.Created, &p.Updated); err != nil {
+		var rules sql.NullString
+		var evaluated sql.NullInt64
+		if err := rows.Scan(&p.ID, &p.OwnerID, &p.Owner, &p.Name, &p.Comment, &p.Public, &p.Created, &p.Updated,
+			&rules, &evaluated); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		p.Smart = rules.Valid
+		p.ValidUntil = smartValidUntil(rules, evaluated)
 		out = append(out, &p)
 	}
 	rows.Close()
@@ -79,8 +88,16 @@ func (s *Store) playlists(ctx context.Context, where string, whereArgs []any, li
 }
 
 // Playlist is one playlist the account may see (its own, or a public
-// one), with its songs in order.
+// one), with its songs in order. The owner opening a smart playlist works
+// its songs out again when they are due, as on Navidrome; anyone else sees
+// what the owner's last look left.
 func (s *Store) Playlist(ctx context.Context, id, userID string, libs Libraries) (*Playlist, []*Song, error) {
+	var owner string
+	if err := s.db.QueryRowContext(ctx, `SELECT owner_id FROM playlist WHERE id = ?`, id).Scan(&owner); err == nil && owner == userID {
+		if err := s.RefreshSmartPlaylist(ctx, id, false); err != nil {
+			return nil, nil, err
+		}
+	}
 	lists, err := s.playlists(ctx, `p.id = ? AND (p.owner_id = ? OR p.public = 1)`, []any{id, userID}, libs)
 	if err != nil {
 		return nil, nil, err
@@ -108,7 +125,7 @@ func (s *Store) PlaylistSongs(ctx context.Context, id string, libs Libraries) ([
 	for _, sg := range songs {
 		byID[sg.ID] = sg
 	}
-	ids, err := s.playlistSongIDs(ctx, id)
+	ids, err := playlistSongIDs(ctx, s.db, id)
 	if err != nil {
 		return nil, err
 	}
@@ -121,8 +138,8 @@ func (s *Store) PlaylistSongs(ctx context.Context, id string, libs Libraries) ([
 	return out, nil
 }
 
-func (s *Store) playlistSongIDs(ctx context.Context, id string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT song_id FROM playlist_song WHERE playlist_id = ? ORDER BY position`, id)
+func playlistSongIDs(ctx context.Context, q querier, id string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT song_id FROM playlist_song WHERE playlist_id = ? ORDER BY position`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +217,9 @@ type PlaylistChange struct {
 	Songs  []string
 	Remove []int
 	Add    []string
+	// Rules replace a smart playlist's rules (checked by smart.Parse);
+	// its songs are worked out again.
+	Rules []byte
 }
 
 // ChangePlaylist changes the account's own playlist.
@@ -210,7 +230,8 @@ func (s *Store) ChangePlaylist(ctx context.Context, id, userID string, libs Libr
 	}
 	defer tx.Rollback()
 	var owner string
-	err = tx.QueryRowContext(ctx, `SELECT owner_id FROM playlist WHERE id = ?`, id).Scan(&owner)
+	var rules sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT owner_id, rules FROM playlist WHERE id = ?`, id).Scan(&owner, &rules)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -226,6 +247,14 @@ func (s *Store) ChangePlaylist(ctx context.Context, id, userID string, libs Libr
 			return ErrNotFound
 		}
 		return ErrNotOwner
+	}
+	songsChange := c.Songs != nil || len(c.Remove) > 0 || len(c.Add) > 0
+	if songsChange && rules.Valid {
+		return ErrSmartSongs
+	}
+	if c.Rules != nil && !rules.Valid {
+		// A playlist of chosen songs stays one: its songs would be lost.
+		return ErrSmartSongs
 	}
 	set := func(column string, v any) error {
 		_, err := tx.ExecContext(ctx, `UPDATE playlist SET `+column+` = ? WHERE id = ?`, v, id)
@@ -246,7 +275,12 @@ func (s *Store) ChangePlaylist(ctx context.Context, id, userID string, libs Libr
 			return err
 		}
 	}
-	if c.Songs != nil || len(c.Remove) > 0 || len(c.Add) > 0 {
+	if c.Rules != nil {
+		if err := set("rules", string(c.Rules)); err != nil {
+			return err
+		}
+	}
+	if songsChange {
 		songs := c.Songs
 		if songs == nil {
 			if songs, err = s.keptAfterRemoving(ctx, tx, id, libs, c.Remove); err != nil {
@@ -261,7 +295,13 @@ func (s *Store) ChangePlaylist(ctx context.Context, id, userID string, libs Libr
 	if err := set("updated_at", time.Now().Unix()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if c.Rules != nil {
+		return s.RefreshSmartPlaylist(ctx, id, true)
+	}
+	return nil
 }
 
 // keptAfterRemoving is the playlist's songs without those at the indexes,

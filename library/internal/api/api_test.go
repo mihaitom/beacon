@@ -214,6 +214,10 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /account/scrobbling": {anyAccount, fixed("/account/scrobbling",
 			`{"kind": "listenbrainz", "token": "good"}`)},
 		"DELETE /account/scrobbling/{id}": {anyAccount, nil},
+		"GET /playlists/{id}":             {anyAccount, nil}, // the caller's own, see below
+		"POST /playlists": {anyAccount, fixed("/playlists",
+			`{"name": "Loved", "rules": {"all": [{"is": {"loved": true}}]}}`)},
+		"PATCH /playlists/{id}": {anyAccount, nil},
 
 		"GET /users": {adminOnly, fixed("/users", "")},
 		"POST /users": {adminOnly, func(*env) (string, string) {
@@ -289,6 +293,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 							t.Fatal(err)
 						}
 						return "/account/passwords/" + p.ID, ""
+					}
+				case "GET /playlists/{id}", "PATCH /playlists/{id}":
+					return func(e *env) (string, string) {
+						u, _ := e.store.UserByName(ctx, user)
+						id, err := e.store.CreateSmartPlaylist(ctx, u.ID, "x", "", false, []byte(`{"all": []}`))
+						if err != nil {
+							t.Fatal(err)
+						}
+						return "/playlists/" + id, `{"name": "y"}`
 					}
 				case "DELETE /account/scrobbling/{id}":
 					return func(e *env) (string, string) {
@@ -540,5 +553,42 @@ func TestAGroupKeptApartLeavesTheListAndCanComeBack(t *testing.T) {
 	}
 	if _, list := e.do("GET", "/duplicates", as, ""); list["apart"] != false {
 		t.Fatalf("apart after forgetting = %v", list["apart"])
+	}
+}
+
+func TestSmartPlaylistsAreMadeAndChangedByTheirOwner(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	as := credentials(member, memberPw)
+	code, out := e.do("POST", "/playlists", as, `{"name": "Broken", "rules": {"all": [{"is": {"nonsense": 1}}]}}`)
+	if code != http.StatusBadRequest || out["error"] != KeySmartRules || out["detail"] == "" {
+		t.Errorf("rules that cannot run: %d %v", code, out)
+	}
+	code, out = e.do("POST", "/playlists", as, `{"name": " Loved ", "public": true, "rules": {"all": [{"is": {"loved": true}}], "sort": "title"}}`)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	id := out["id"].(string)
+	code, out = e.do("GET", "/playlists/"+id, credentials(admin, adminPw), "")
+	if code != http.StatusOK || out["name"] != "Loved" || out["public"] != true || out["path"] != "" ||
+		out["rules"].(map[string]any)["sort"] != "title" {
+		t.Errorf("read by another account: %d %v", code, out)
+	}
+	if code, out = e.do("PATCH", "/playlists/"+id, credentials(admin, adminPw), `{"name": "Mine"}`); code != http.StatusForbidden || out["error"] != KeyNotOwner {
+		t.Errorf("changed by another account: %d %v", code, out)
+	}
+	if code, out = e.do("PATCH", "/playlists/"+id, as, `{"rules": {"any": []}}`); code != http.StatusOK {
+		t.Errorf("new rules: %d %v", code, out)
+	}
+	u, _ := e.store.UserByName(ctx, member)
+	plain, err := e.store.CreatePlaylist(ctx, u.ID, "plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out = e.do("PATCH", "/playlists/"+plain, as, `{"rules": {"any": []}}`); code != http.StatusConflict || out["error"] != KeyNotSmart {
+		t.Errorf("rules for a playlist of chosen songs: %d %v", code, out)
+	}
+	if code, out = e.do("GET", "/playlists/"+plain, as, ""); code != http.StatusOK || out["rules"] != nil {
+		t.Errorf("a playlist of chosen songs has no rules: %d %v", code, out)
 	}
 }

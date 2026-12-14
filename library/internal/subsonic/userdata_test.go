@@ -309,3 +309,37 @@ func TestRadioStationsAreTheAdministratorsToChange(t *testing.T) {
 		t.Errorf("without a stream: %v", r)
 	}
 }
+
+// A smart playlist reads as Navidrome's does to other apps: songs from its
+// rules, read-only, with when they are due again.
+func TestASmartPlaylistIsReadOnlyToOtherApps(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u, err := e.store.UserByName(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.store.CreateSmartPlaylist(ctx, u.ID, "Gain", "", false,
+		[]byte(`{"all": [{"is": {"title": "Gain"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := e.ok("getPlaylist", "id", id)
+	p := r["playlist"].(map[string]any)
+	if got := playlistSongs(r); len(got) != 1 || got[0] != e.ids["Gain"] {
+		t.Errorf("songs %v", got)
+	}
+	if p["readonly"] != true || p["validUntil"] == nil {
+		t.Errorf("details %v", p)
+	}
+	for _, extra := range [][]string{
+		{"updatePlaylist", "playlistId", id, "songIdToAdd", e.ids["Opening"]},
+		{"updatePlaylist", "playlistId", id, "songIndexToRemove", "0"},
+		{"createPlaylist", "playlistId", id, "songId", e.ids["Opening"]},
+	} {
+		if r := e.call(extra[0], auth(owner, ownerPw, extra[1:]...)); errorCode(r) != ErrGeneric {
+			t.Errorf("%v: %v", extra, r)
+		}
+	}
+	e.ok("updatePlaylist", "playlistId", id, "name", "Renamed")
+}

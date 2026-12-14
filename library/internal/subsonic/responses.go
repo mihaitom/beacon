@@ -297,6 +297,9 @@ type Playlist struct {
 	Changed   time.Time `xml:"changed,attr" json:"changed"`
 	CoverArt  string    `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
 	Readonly  bool      `xml:"readonly,attr,omitempty" json:"readonly"`
+	// ValidUntil is a smart playlist's (OpenSubsonic): when its songs are
+	// worked out again.
+	ValidUntil *time.Time `xml:"validUntil,attr,omitempty" json:"validUntil,omitempty"`
 }
 
 type PlaylistWithSongs struct {

@@ -3,7 +3,9 @@
 Status: implemented 2026-10-11, steps 1-5. Checked in a real browser with
 a made-up library, but not yet against a real Navidrome (the test account
 in `connect/.env` is rejected) - the login, create and update round trip is
-still unseen.
+still unseen. Since 2026-12-14 Beacon's own library takes the same rules
+through its own API, without the password (see `own-library.md`, "Phase 5
+so far"); `services/navidrome/client.ts` picks the API by the session.
 
 Beacon already recognises smart playlists (Navidrome's and Plex's): they are
 labelled, and their song lists are read-only. This plan is the second step:

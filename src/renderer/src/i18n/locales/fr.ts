@@ -1785,11 +1785,11 @@ export default {
     songsUnit: 'titre | titres',
     preview: 'Aperçu',
     previewNote:
-      'Estimé à partir de ta bibliothèque. Navidrome établit la liste définitive une fois enregistrée.',
+      'Estimé à partir de ta bibliothèque. Le serveur établit la liste définitive une fois enregistrée.',
     andMore: 'et {count} de plus',
     uncertain: '{count} de plus que l’aperçu ne peut pas juger',
     uncertainHint:
-      'L’artiste de l’album, les compilations, une playlist pas encore chargée et les règles conservées telles quelles ne sont vérifiés que par Navidrome.',
+      'L’artiste de l’album, les compilations, une playlist pas encore chargée et les règles conservées telles quelles ne sont vérifiés que par le serveur.',
     empty: 'Aucun titre ne remplit ces règles.',
     emptiedBy: 'La condition en surbrillance exclut à elle seule tous les titres.',
     noRulesYet: 'Ajoute une condition ou pars d’une des idées ci-dessus.',
@@ -1864,7 +1864,7 @@ export default {
       minutes: 'min',
     },
     refreshOptions: {
-      default: 'selon Navidrome',
+      default: 'à chaque ouverture',
       hourly: 'toutes les heures',
       daily: 'tous les jours',
       weekly: 'toutes les semaines',

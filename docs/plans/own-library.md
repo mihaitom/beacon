@@ -137,23 +137,24 @@ Taken from Navidrome's documentation for 0.65.
 | ----------------------------------------------- | ------------------------------------ | ------------------------------------- | ----- |
 | Scan, tags, compilations, multi-disc            | -                                    | scanner                               | 1     |
 | Browsing, search, artwork                       | UI                                   | queries, artwork                      | 1     |
-| Streaming, transcoding                          | connect transcodes for Beacon        | file with Range; per-app transcoding  | 1, 4  |
+| Streaming, transcoding                          | connect transcodes for Beacon        | file with Range; per-app transcoding  | 1, 6  |
 | Embedded and sidecar lyrics                     | UI, online providers                 | read `.lrc` and the tags              | 1     |
-| Watching for changes, scheduled scans           | -                                    | watcher and schedule                  | 2     |
-| Users, admin, login limits                      | verifies against the media server    | own accounts                          | 2     |
-| Favourites, ratings, play counts, queue         | UI                                   | storage                               | 2     |
-| Playlists, `.m3u` import and sync               | UI                                   | storage, import                       | 2     |
-| Internet radio stations for other apps          | connect's radio, for Beacon itself   | stations in the Subsonic API          | 2     |
-| Several libraries with access per user          | UI (`multi-library.md`)              | storage, checks in every query        | 2     |
-| Automated backup                                | -                                    | SQLite backup on a schedule           | 2     |
-| Scrobbling to ListenBrainz, Maloja              | only reads ListenBrainz              | account linking, sending, retry queue | 3     |
-| Smart playlists, `.nsp` files                   | editor (`smart-playlist-builder.md`) | rule engine in SQL                    | 3     |
-| Similar songs, artist and album info            | artist data from several sources     | map onto the library                  | 3     |
-| Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 4     |
-| Bookmarks                                       | -                                    | storage and API                       | 4     |
-| Public share links                              | -                                    | page and API                          | 5     |
-| External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 5     |
-| Prometheus metrics                              | -                                    | endpoint                              | 5     |
+| Watching for changes, scheduled scans           | -                                    | watcher and schedule                  | 3     |
+| Users, admin, login limits                      | verifies against the media server    | own accounts                          | 3     |
+| Favourites, ratings, play counts, queue         | UI                                   | storage                               | 3, 5  |
+| Playlists, `.m3u` import and sync               | UI                                   | storage, import                       | 3     |
+| Internet radio stations for other apps          | connect's radio, for Beacon itself   | stations in the Subsonic API          | 3     |
+| Several libraries with access per user          | UI (`multi-library.md`)              | storage, checks in every query        | 3     |
+| Automated backup                                | -                                    | SQLite backup on a schedule           | 3     |
+| Missing files: listed, removed for good         | -                                    | admin view, purge                     | 5     |
+| Scrobbling to ListenBrainz, Maloja              | only reads ListenBrainz              | account linking, sending, retry queue | 5     |
+| Smart playlists, `.nsp` files                   | editor (`smart-playlist-builder.md`) | rule engine in SQL                    | 5     |
+| Similar songs, artist and album info            | artist data from several sources     | map onto the library                  | 5     |
+| Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 6     |
+| Bookmarks                                       | -                                    | storage and API                       | 6     |
+| Public share links                              | -                                    | page and API                          | 7     |
+| External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 7     |
+| Prometheus metrics                              | -                                    | endpoint                              | 7     |
 | Scrobbling to Last.fm                           | only reads it                        | left out                              | -     |
 | Jukebox (sound card of the server)              | casting covers most of it            | left out                              | -     |
 | Plugins, Jellyfin-compatible API (experimental) | -                                    | left out                              | -     |
@@ -586,7 +587,12 @@ Each one ends in something usable and a decision whether to go on.
    account, the duplicates folder. After daily use, since only then is
    there history to carry.
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
-   similar songs, artist info.
+   similar songs, artist info. And missing files, as Navidrome's admin page
+   has them (found missing 2026-12-14): a song gone from disk is kept and
+   marked, so its marks come back with it, but nothing lists such songs or
+   removes them for good, and they pile up. An administrator's list on the
+   tools page (path, library, missing since), removing one or all, with
+   their marks, plays and playlist places; never by itself.
 6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
    account and per address, app passwords, `apiKey`, XML, transcoding per
    app. The desktop app too: it signs in to a Docker Beacon's library like
@@ -1292,9 +1298,41 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     `getArtistInfo`, `getArtistInfo2` (similar artists in the library,
     with `includeNotPresent` the others by name, picture addresses, the
     MusicBrainz id), `getAlbumInfo(2)` as before.
+- **Smart playlists** (`internal/smart`, migration `0015`), built
+  2026-12-14: Navidrome's rules JSON, kept as it came, so Beacon's editor
+  (`smart-playlist-builder.md`) works unchanged through the library's
+  `GET`/`POST`/`PATCH /library/v1/playlists` (in Navidrome's shape, no
+  password needed) and an `.nsp` file would read the same. As Navidrome:
+  - *Fields:* its names the library has a column for (tags, file
+    properties, dates, the owner's marks and plays of the song, its album
+    and its first artist; artist plays are not counted, so there are
+    none), the aliases (`albumtype`, `label`, `replaygain_*`). A field or
+    operator it cannot run is refused on saving, with why.
+  - *Operators* as Navidrome builds them: `notInTheLast` includes never,
+    `inTheLast` counts from local midnight, a list (genres, artists,
+    moods) matches when one value does and `isNot` when none does,
+    `isMissing` only where Navidrome allows it. `inPlaylist` only names a
+    public playlist or one of the owner's.
+  - *Sort and size:* a comma list with `+`/`-`, `order: desc` flipping
+    every field, unknown fields skipped, title when none is left, ties by
+    id; `limit` over `limitPercent` (at least one song), `offset`.
+  - *Worked out* when made, when its rules change, and when its owner opens
+    it and the last time is 5 seconds ago (Navidrome's default) or the
+    rules' `refreshDelay` (`1d`, `2w`, ...); against the owner's marks,
+    plays and libraries; a smart playlist it names, of the same owner,
+    first. Anyone else sees what the owner's last look left, through their
+    own libraries. The songs are kept in `playlist_song` like any
+    playlist's; the playlist counts as changed only when they differ.
+  - *To other apps* read-only with `validUntil`, as Navidrome's; changing
+    its songs is refused, its name and description are not. A playlist of
+    chosen songs cannot be given rules.
+  - Differs: text `is`/`isNot` ignore case (Navidrome's are exact), as the
+    editor's preview does; an admin's `inPlaylist` sees no more than
+    anyone's. `.nsp` files are not imported yet (phase 7, with Navidrome's
+    playlists).
 - **Frontend:** the Stats page, its entry and Home's shelves built on
-  plays are on for the own library; song radio stays off until similar
-  songs come.
+  plays are on for the own library, and so are song radio and the smart
+  playlist editor, whose wording no longer names Navidrome.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is

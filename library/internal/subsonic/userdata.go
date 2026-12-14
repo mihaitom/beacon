@@ -235,11 +235,17 @@ func (s *Server) getStarred2(ctx context.Context, r *request) (*Response, error)
 // Playlists.
 
 func playlistInfo(p *store.Playlist, userID string) Playlist {
-	return Playlist{
+	out := Playlist{
 		ID: p.ID, Name: p.Name, Comment: p.Comment, SongCount: p.SongCount, Duration: int(p.Duration + 0.5),
 		Public: p.Public, Owner: p.Owner, Created: time.Unix(p.Created, 0).UTC(), Changed: time.Unix(p.Updated, 0).UTC(),
-		CoverArt: p.CoverArt, Readonly: p.OwnerID != userID,
+		// A smart playlist's songs are its rules' to choose, as on Navidrome.
+		CoverArt: p.CoverArt, Readonly: p.OwnerID != userID || p.Smart,
 	}
+	if !p.ValidUntil.IsZero() {
+		until := p.ValidUntil.UTC()
+		out.ValidUntil = &until
+	}
+	return out
 }
 
 func (s *Server) getPlaylists(ctx context.Context, r *request) (*Response, error) {
@@ -283,6 +289,8 @@ func playlistError(err error) error {
 		return fail(ErrNotAuthorized, "only the playlist's owner may change it")
 	case errors.Is(err, store.ErrNotFound):
 		return fail(ErrNotFound, "playlist or song not found")
+	case errors.Is(err, store.ErrSmartSongs):
+		return fail(ErrGeneric, "a smart playlist's songs come from its rules")
 	}
 	return err
 }

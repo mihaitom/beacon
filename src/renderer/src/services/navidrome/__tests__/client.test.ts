@@ -149,4 +149,22 @@ describe('the Navidrome client', () => {
     await expect(listNavidromeUsers()).rejects.toBeInstanceOf(NavidromeLoginRequired)
     expect(paths()).toEqual(['/navidrome/users'])
   })
+
+  it('speaks to the own library without a password, with PATCH for a change', async () => {
+    const auth = useAuthStore()
+    auth.password = ''
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    answer({ id: 'pl1' }, { id: 'pl2' }, {})
+
+    await getNavidromePlaylist('pl1')
+    await createSmartPlaylist({ name: 'Loved', rules: { all: [] } })
+    await updateSmartPlaylist('pl2', { name: 'Renamed' })
+
+    expect(paths()).toEqual([
+      '/own-library/playlists/pl1',
+      '/own-library/playlists',
+      '/own-library/playlists/pl2',
+    ])
+    expect(fetchMock.mock.calls[2]![1]).toEqual({ method: 'PATCH', body: { name: 'Renamed' } })
+  })
 })

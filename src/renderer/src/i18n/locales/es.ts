@@ -1777,11 +1777,11 @@ export default {
     songsUnit: 'canción | canciones',
     preview: 'Vista previa',
     previewNote:
-      'Estimada a partir de tu biblioteca. Navidrome calcula la lista definitiva al guardarla.',
+      'Estimada a partir de tu biblioteca. El servidor calcula la lista definitiva al guardarla.',
     andMore: 'y {count} más',
     uncertain: '{count} más que la vista previa no puede juzgar',
     uncertainHint:
-      'El artista del álbum, los recopilatorios, una lista aún no cargada y las reglas mantenidas tal cual solo las comprueba Navidrome.',
+      'El artista del álbum, los recopilatorios, una lista aún no cargada y las reglas mantenidas tal cual solo las comprueba el servidor.',
     empty: 'Ninguna canción cumple estas reglas.',
     emptiedBy: 'La condición resaltada excluye por sí sola todas las canciones.',
     noRulesYet: 'Añade una condición o empieza con una de las ideas de arriba.',
@@ -1856,7 +1856,7 @@ export default {
       minutes: 'min',
     },
     refreshOptions: {
-      default: 'según Navidrome',
+      default: 'cada vez que se abre',
       hourly: 'cada hora',
       daily: 'cada día',
       weekly: 'cada semana',

@@ -101,6 +101,9 @@ func (s *Server) routes() map[string]route {
 		"GET /account/scrobbling":         {anyAccount, s.scrobbleTargets},
 		"POST /account/scrobbling":        {anyAccount, s.createScrobbleTarget},
 		"DELETE /account/scrobbling/{id}": {anyAccount, s.deleteScrobbleTarget},
+		"GET /playlists/{id}":             {anyAccount, s.playlist},
+		"POST /playlists":                 {anyAccount, s.createPlaylist},
+		"PATCH /playlists/{id}":           {anyAccount, s.changePlaylist},
 
 		"GET /users":             {adminOnly, s.users},
 		"POST /users":            {adminOnly, s.createUser},

@@ -145,9 +145,10 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('subsonic').logLevelControl).toBe(true)
   })
 
-  it('offers the smart playlist editor on Navidrome alone, admin or not', () => {
+  it('offers the smart playlist editor on Navidrome and the own library, admin or not', () => {
     expect(capabilitiesFor('subsonic', null, 'navidrome').smartPlaylistEditor).toBe(true)
     expect(capabilitiesFor('subsonic', false, 'navidrome').smartPlaylistEditor).toBe(true)
+    expect(capabilitiesFor('subsonic', false, 'beacon').smartPlaylistEditor).toBe(true)
     // Another Subsonic server, or one that does not say what it is.
     expect(capabilitiesFor('subsonic', null, 'gonic').smartPlaylistEditor).toBe(false)
     expect(capabilitiesFor('subsonic').smartPlaylistEditor).toBe(false)

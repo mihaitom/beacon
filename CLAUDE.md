@@ -47,12 +47,13 @@ scan.
 | `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                            |
 | `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
-| `library/internal/api`       | The service's own API (`/library/v1/`), admins only; connect forwards it as `/own-library/*`   |
+| `library/internal/api`       | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*` |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
 | `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
 | `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
+| `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
 | `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes

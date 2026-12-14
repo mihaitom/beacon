@@ -1777,11 +1777,11 @@ export default {
     songsUnit: 'Titel | Titel',
     preview: 'Vorschau',
     previewNote:
-      'Aus deiner Bibliothek geschätzt. Die endgültige Liste stellt Navidrome nach dem Speichern zusammen.',
+      'Aus deiner Bibliothek geschätzt. Die endgültige Liste stellt der Server nach dem Speichern zusammen.',
     andMore: 'und {count} weitere',
     uncertain: '{count} weitere kann die Vorschau nicht beurteilen',
     uncertainHint:
-      'Albumkünstler, Compilation, eine noch nicht geladene Playlist und unverändert übernommene Regeln prüft erst Navidrome.',
+      'Albumkünstler, Compilation, eine noch nicht geladene Playlist und unverändert übernommene Regeln prüft erst der Server.',
     empty: 'Kein Titel erfüllt diese Regeln.',
     emptiedBy: 'Die markierte Bedingung schließt für sich allein schon jeden Titel aus.',
     noRulesYet: 'Füge eine Bedingung hinzu oder beginne mit einer der Ideen oben.',
@@ -1856,7 +1856,7 @@ export default {
       minutes: 'Min.',
     },
     refreshOptions: {
-      default: 'nach Navidrome-Standard',
+      default: 'bei jedem Öffnen',
       hourly: 'jede Stunde',
       daily: 'jeden Tag',
       weekly: 'jede Woche',

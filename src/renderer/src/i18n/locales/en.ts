@@ -1753,11 +1753,11 @@ export default {
     songsUnit: 'song | songs',
     preview: 'Preview',
     previewNote:
-      'Estimated from your library. Navidrome works out the final list once it is saved.',
+      'Estimated from your library. The server works out the final list once it is saved.',
     andMore: 'and {count} more',
     uncertain: '{count} more the preview cannot judge',
     uncertainHint:
-      'Album artist, compilation, a playlist not loaded yet and rules kept as written are only checked by Navidrome.',
+      'Album artist, compilation, a playlist not loaded yet and rules kept as written are only checked by the server.',
     empty: 'No songs match these rules.',
     emptiedBy: 'The highlighted condition rules out every song on its own.',
     noRulesYet: 'Add a condition, or start from one of the ideas above.',
@@ -1832,7 +1832,7 @@ export default {
       minutes: 'min',
     },
     refreshOptions: {
-      default: 'on Navidrome’s schedule',
+      default: 'whenever it is opened',
       hourly: 'every hour',
       daily: 'every day',
       weekly: 'every week',

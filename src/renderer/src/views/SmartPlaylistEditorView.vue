@@ -243,7 +243,8 @@ function errorText(error: unknown): string {
 }
 
 /**
- * Creating a Navidrome smart playlist, or editing one's rules: the rules on
+ * Creating a smart playlist on Navidrome or the own library, or editing
+ * one's rules (both take Navidrome's JSON): the rules on
  * the left, written as sentences, and on the right what they would pick,
  * estimated from the library while they are written (see
  * docs/plans/smart-playlist-builder.md).
@@ -291,7 +292,7 @@ export default {
     }
   },
   computed: {
-    /** What the rules run over: Navidrome knows only its own songs. */
+    /** What the rules run over: the server knows only its own songs. */
     songs(): Song[] {
       return serverPart(this.libraryStore.visibleSongs, '')
     },

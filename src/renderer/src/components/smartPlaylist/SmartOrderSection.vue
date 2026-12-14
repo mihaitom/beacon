@@ -122,7 +122,7 @@ const REFRESH_CHOICES: { value: string | null; key: string }[] = [
 /** What the switch brings back when a limit is turned on. */
 const DEFAULT_LIMIT = 100
 
-/** Sorting, a song limit and how often Navidrome rebuilds the list - the
+/** Sorting, a song limit and how often the server rebuilds the list - the
  * settings of the playlist as a whole, below its rules. */
 export default {
   name: 'SmartOrderSection',
