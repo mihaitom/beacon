@@ -319,9 +319,10 @@ ask the library itself (phase 6, planned 2026-12-14):
   retried and ends the container: a login pointing at a library that is not
   there would otherwise look healthy. Docker's restart policy starts it
   again, so it shows as restarting, with the error in the log each time.
-- **Guessing passwords** on the public `/rest/` is slowed down per account
-  and per address, as Navidrome does. Failed logins are logged in a fixed
-  form with the address, for CrowdSec or fail2ban to act on.
+- **Guessing passwords** on the public `/rest/` is stopped per account
+  and per address (built 2026-12-14, see "Phase 6 so far"). Failed logins
+  are logged in a fixed form with the address, for CrowdSec or fail2ban
+  to act on.
 - **A newer database than the code** (an image downgraded) makes the
   library refuse to start, with a clear log line, instead of writing into
   a schema it does not know.
@@ -770,8 +771,8 @@ Each one ends in something usable and a decision whether to go on.
    never by itself. Since the same day the list says what hangs on each
    song and is filtered by library, and a song's history can be handed to
    a new file, with a suggestion which one (see "Phase 5 so far").
-6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
-   account and per address, app passwords, `apiKey`, XML, transcoding per
+6. **Other apps.** `/rest/` opened in nginx, with the login stopped per
+   account and per address (built 2026-12-14), app passwords, `apiKey`, XML, transcoding per
    app. The desktop app too: it signs in to a Docker Beacon's library like
    to a Navidrome, but its connect would trade the account password at
    `/library/v1/sign-in`, which nginx does not let out; it needs the
@@ -1638,6 +1639,16 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Navidrome's. `getTranscodeStream` answers in HTTP statuses: 400 for a
   ticket not its own, 404 for a song not there, 410 for one expired or a
   file changed since.
+- **Wrong passwords on `/rest/`** (`internal/loginlimit`): 10 in 5
+  minutes per address and per account (any case of its name), as connect
+  counts for its own sign-in, stop the next ones unchecked, the right
+  password too, with error 40 "too many wrong passwords". Counted are a
+  wrong password, token or `apiKey` (an `apiKey` against the address
+  only, it names no account); a request missing one, or mixing ways to
+  sign in, is no guess. The refusals do not count, or a guesser could
+  keep an account's apps out for good; they are logged as failed logins
+  all the same. In memory: a restart forgets them, and at most 10,000
+  keys are kept, the one hit longest ago going first.
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.
 - **OpenSubsonic `sonicSimilarity`** (2026-12-14, `internal/audiomuse`):

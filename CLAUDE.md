@@ -55,6 +55,7 @@ scan.
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
 | `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
 | `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
+| `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in |
 | `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes

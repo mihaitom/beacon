@@ -20,6 +20,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/audiomuse"
+	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/similar"
@@ -43,12 +44,23 @@ type Server struct {
 	ffmpeg           string
 	firstByteTimeout time.Duration
 	timeNow          func() time.Time
+	// Wrong passwords on /rest/, per address and per account.
+	logins *loginlimit.Limiter
 }
+
+// Wrong passwords let through per address and per account in the window,
+// as connect lets through for its own sign-in. The account's limit is what
+// stops a guesser that changes address.
+const (
+	loginFailures = 10
+	loginWindow   = 5 * time.Minute
+)
 
 // New builds the API.
 func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
 	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying(),
-		ffmpeg: loudness.FFmpeg(), timeNow: time.Now, firstByteTimeout: firstByteTimeout}
+		ffmpeg: loudness.FFmpeg(), timeNow: time.Now, firstByteTimeout: firstByteTimeout,
+		logins: loginlimit.New(loginFailures, loginWindow)}
 }
 
 type request struct {
@@ -168,7 +180,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		if _, open := withoutLogin[method]; !open {
-			if err := s.authenticate(hr.Context(), r); err != nil {
+			if err := s.limitedLogin(hr.Context(), r); err != nil {
 				s.write(w, hr, nil, err)
 				return
 			}
@@ -309,6 +321,29 @@ func (s *Server) authenticateKey(ctx context.Context, r *request) error {
 	r.user, r.login, r.libs = user, login, libs
 	return nil
 }
+
+// limitedLogin is authenticate behind the limit on wrong passwords. Past
+// it, nothing is checked, a right password neither, until the window has
+// room again; those refusals are not counted, or a guesser could keep an
+// account's apps out for good.
+func (s *Server) limitedLogin(ctx context.Context, r *request) error {
+	keys := []string{"address:" + clientAddress(r.Request)}
+	if r.Form.Get("apiKey") == "" && r.Form.Get("u") != "" {
+		keys = append(keys, "account:"+strings.ToLower(r.Form.Get("u")))
+	}
+	if s.logins.Exceeded(keys...) {
+		s.loginFailed(r, r.Form.Get("u"))
+		return fail(ErrWrongLogin, tooManyLogins)
+	}
+	err := s.authenticate(ctx, r)
+	var ae *apiError
+	if errors.As(err, &ae) && (ae.code == ErrWrongLogin || ae.code == ErrInvalidAPIKey) {
+		s.logins.Hit(keys...)
+	}
+	return err
+}
+
+const tooManyLogins = "too many wrong passwords - try again in a few minutes"
 
 // loginFailed logs in one fixed form, address included, for CrowdSec or
 // fail2ban to act on.
