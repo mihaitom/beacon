@@ -1329,9 +1329,10 @@ export default {
       tooManyTries: 'Troppe password errate. Riprova tra qualche minuto.',
       wrongPassword: 'La password attuale non è corretta',
       failed: 'Non ha funzionato',
-      passwordsTitle: 'Accessi e password delle app',
+      passwordsTitle: 'App musicali',
       passwordsWhat:
-        'La password del tuo account funziona solo in Beacon. Le altre app Subsonic ricevono una password propria, creata qui e revocabile in qualsiasi momento. Anche ogni accesso a Beacon compare qui.',
+        'Lettori come Amperfy o Symfonium e strumenti come AudioMuse accedono alla tua musica come a un Navidrome, ognuno con una propria password per app, revocabile in qualsiasi momento. La password del tuo account vale solo in Beacon.',
+      passwordsEmpty: 'Nessuna app musicale collegata.',
       passwordsAdd: 'Nuova password per app',
       passwordName: 'Nome',
       passwordNameHint: 'es. Telefono, Auto',
@@ -1339,8 +1340,10 @@ export default {
       shownTitle: 'Password per {name}',
       copy: 'Copia password',
       once: 'La password viene mostrata solo questa volta. Inseriscila nell’app insieme al tuo nome utente ({username}). Un’app che chiede una chiave API la accetta da sola come chiave.',
-      groupApps: 'App',
-      groupSignIns: 'Accessi a Beacon',
+      signInsTitle: 'Dove sei connesso',
+      signInsWhat:
+        'Ogni browser e app Beacon connessi con questo account. Disconnetti qui quello dimenticato, senza cambiare la password.',
+      signOut: 'Disconnetti',
       current: 'Questo accesso',
       lastUsed: 'Usata {ago}',
       neverUsed: 'Mai usata',
@@ -1420,7 +1423,8 @@ export default {
         errorBusy: 'Il servizio è occupato in questo momento. Riprova tra poco',
       },
     },
-    deviceKeysTitle: 'App e dispositivi',
+    deviceKeysTitle: 'App Beacon e automazione',
+    deviceKeysMusicAppsAbove: 'I lettori come Amperfy si collegano più in alto, in App musicali.',
     deviceKeysWhat:
       "Una chiave permette a un'app desktop di Beacon di condividere cronologia e impostazioni con questo server, o a una tua app, come Home Assistant, di leggere o controllare ciò che consenti. Solo per questo account.",
     deviceKeysWhatDesktop:

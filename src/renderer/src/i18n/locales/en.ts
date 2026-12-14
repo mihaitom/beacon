@@ -1314,9 +1314,10 @@ export default {
       tooManyTries: 'Too many wrong passwords. Try again in a few minutes.',
       wrongPassword: 'The current password is not right',
       failed: 'That did not work',
-      passwordsTitle: 'Sign-ins and app passwords',
+      passwordsTitle: 'Music apps',
       passwordsWhat:
-        'Your account password only works in Beacon itself. Other Subsonic apps get a password of their own, made here and revocable at any time. Every sign-in to Beacon is listed here too.',
+        'Players such as Amperfy or Symfonium and tools such as AudioMuse reach your music the way they reach a Navidrome, each with an app password of its own that you can revoke at any time. Your account password only works in Beacon itself.',
+      passwordsEmpty: 'No music app connected yet.',
       passwordsAdd: 'New app password',
       passwordName: 'Name',
       passwordNameHint: 'e.g. Phone, Car',
@@ -1324,8 +1325,10 @@ export default {
       shownTitle: 'Password for {name}',
       copy: 'Copy password',
       once: 'This is the only time the password is shown. Enter it in the app together with your user name ({username}). An app that asks for an API key takes it on its own as the key.',
-      groupApps: 'Apps',
-      groupSignIns: 'Sign-ins to Beacon',
+      signInsTitle: 'Where you are signed in',
+      signInsWhat:
+        'Every browser and Beacon app signed in with this account. Sign out one you forgot here, without changing your password.',
+      signOut: 'Sign out',
       current: 'This sign-in',
       lastUsed: 'Last used {ago}',
       neverUsed: 'Never used',
@@ -1403,7 +1406,8 @@ export default {
         errorBusy: 'The service is busy right now. Try again in a moment',
       },
     },
-    deviceKeysTitle: 'Apps and devices',
+    deviceKeysTitle: 'Beacon apps and automation',
+    deviceKeysMusicAppsAbove: 'Music players such as Amperfy are connected under Music apps above.',
     deviceKeysWhat:
       'A key lets a Beacon desktop app share its listening history and settings with this server, or an app of your own, such as Home Assistant, read or steer what you allow. Only for this account.',
     deviceKeysWhatDesktop:

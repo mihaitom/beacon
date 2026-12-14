@@ -8,6 +8,10 @@
         </span>
         <p class="setting__description device-keys__intro">
           {{ $t(isElectron ? 'settings.deviceKeysWhatDesktop' : 'settings.deviceKeysWhat') }}
+          <!-- The two kinds of access are easily mistaken for each other. -->
+          <template v-if="musicAppsAbove">
+            {{ $t('settings.deviceKeysMusicAppsAbove') }}
+          </template>
         </p>
         <v-btn
           color="primary"
@@ -126,6 +130,10 @@ const DESKTOP_RIGHTS: { scope: DeviceKeyScope; label: string; icon: string }[] =
 export default {
   name: 'DeviceKeysSection',
   components: { ConnectPortSetting, DeviceKeyDialog },
+  props: {
+    /** The own library's music apps are listed above, with app passwords. */
+    musicAppsAbove: { type: Boolean, default: false },
+  },
   data() {
     return {
       keys: [] as DeviceKey[],

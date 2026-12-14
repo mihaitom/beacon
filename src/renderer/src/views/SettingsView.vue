@@ -83,6 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
+          <sign-ins-section v-if="authStore.isOwnLibrary" />
           <library-users-section v-if="authStore.administersOwnLibrary" />
           <linked-servers-section />
           <language-section />
@@ -118,7 +119,7 @@
         <v-tabs-window-item value="connections" eager>
           <server-link-section />
           <app-passwords-section v-if="authStore.isOwnLibrary" />
-          <device-keys-section />
+          <device-keys-section :music-apps-above="authStore.isOwnLibrary" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="system" eager>
@@ -152,6 +153,7 @@ import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
 import CastingSection from '@/components/settings/CastingSection.vue'
 import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
 import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
+import SignInsSection from '@/components/settings/SignInsSection.vue'
 import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
@@ -215,6 +217,7 @@ export default {
     CastingSection,
     CastPermissionsSection,
     DeviceKeysSection,
+    SignInsSection,
     DiagnosticsSection,
     ExternalSourceSection,
     LanguageSection,

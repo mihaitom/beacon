@@ -4,7 +4,7 @@
     <div class="beacon-panel beacon-panel--flush app-passwords">
       <div class="app-passwords__head">
         <span class="app-passwords__badge" aria-hidden="true">
-          <v-icon icon="mdi-form-textbox-password" size="22" />
+          <v-icon icon="mdi-music-box-multiple-outline" size="22" />
         </span>
         <p class="setting__description app-passwords__intro">
           {{ $t('settings.ownLibrary.passwordsWhat') }}
@@ -21,74 +21,45 @@
         </v-btn>
       </div>
 
-      <!-- Apps first: those are what this section is for. Sign-ins pile up
-         - (up to 20, one per browser) and would bury them. -->
-      <div v-for="group in groups" :key="group.key" class="app-passwords__group">
-        <h3 class="eyebrow-label app-passwords__group-title">
-          {{ $t(group.title) }}
-        </h3>
-        <ul class="app-passwords__list">
-          <li
-            v-for="entry in group.entries"
-            :key="entry.id"
-            class="app-passwords__row"
-            :class="{
-              'app-passwords__row--stream': hasStream(entry),
-              'app-passwords__row--revoke': !entry.current,
-            }"
+      <ul v-if="apps.length" class="app-passwords__list">
+        <li v-for="entry in apps" :key="entry.id" class="app-passwords__row">
+          <span class="app-passwords__art">
+            <v-icon icon="mdi-application-outline" size="22" />
+          </span>
+          <div class="app-passwords__text">
+            <span class="app-passwords__name">{{ entry.name }}</span>
+            <span class="setting__hint setting__hint--inline">{{ statusOf(entry) }}</span>
+          </div>
+          <!-- What the library sends an app that asks for no format itself. -->
+          <v-select
+            :model-value="streamKey(entry)"
+            :items="streamChoices(entry)"
+            :label="$t('settings.ownLibrary.streamLabel')"
+            :disabled="busy"
+            variant="solo-filled"
+            density="compact"
+            hide-details
+            class="app-passwords__stream"
+            @update:model-value="setStream(entry, $event)"
+          />
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-key-remove"
+            :disabled="busy"
+            class="app-passwords__revoke"
+            @click="revoke(entry)"
           >
-            <span
-              class="app-passwords__art"
-              :class="{ 'app-passwords__art--current': entry.current }"
-            >
-              <v-icon
-                :icon="
-                  entry.kind === 'sign_in' ? 'mdi-monitor-cellphone' : 'mdi-application-outline'
-                "
-                size="22"
-              />
-            </span>
-            <div class="app-passwords__text">
-              <span class="app-passwords__name">{{ entry.name }}</span>
-              <span class="app-passwords__status">
-                <span
-                  class="status-dot"
-                  :class="entry.current ? 'status-dot--ok' : 'app-passwords__dot--idle'"
-                />
-                <span class="setting__hint setting__hint--inline">{{ statusOf(entry) }}</span>
-              </span>
-            </div>
-            <!-- What the library sends an app that asks for no format itself.
-               - Beacon's sign-ins and device keys have none: Beacon transcodes
-               - in connect. -->
-            <v-select
-              v-if="hasStream(entry)"
-              :model-value="streamKey(entry)"
-              :items="streamChoices(entry)"
-              :label="$t('settings.ownLibrary.streamLabel')"
-              :disabled="busy"
-              variant="solo-filled"
-              density="compact"
-              hide-details
-              class="app-passwords__stream"
-              @update:model-value="setStream(entry, $event)"
-            />
-            <!-- This sign-in's own is ended by logging out, which also
-               - clears what this device keeps. -->
-            <v-btn
-              v-if="!entry.current"
-              variant="tonal"
-              rounded="pill"
-              prepend-icon="mdi-key-remove"
-              :disabled="busy"
-              class="app-passwords__revoke"
-              @click="revoke(entry)"
-            >
-              {{ $t('settings.ownLibrary.revoke') }}
-            </v-btn>
-          </li>
-        </ul>
-      </div>
+            {{ $t('settings.ownLibrary.revoke') }}
+          </v-btn>
+        </li>
+      </ul>
+      <p v-else class="app-passwords__empty">
+        <v-icon icon="mdi-music-off" size="18" />
+        <span class="setting__hint setting__hint--inline">{{
+          $t('settings.ownLibrary.passwordsEmpty')
+        }}</span>
+      </p>
     </div>
     <app-password-dialog v-model="adding" @created="onCreated" />
   </section>
@@ -121,10 +92,10 @@ const STREAM_PRESETS: [StreamFormat, number][] = [
 ]
 
 /**
- * Beacon's own library takes the account password only to sign in to
- * Beacon. Each sign-in gets a password of its own, and so does every other
- * app, made here: listed together, so a lost phone or a forgotten browser
- * can be cut off without changing the account password.
+ * Music apps reach the own library over Subsonic with a password of their
+ * own, made here, so a lost phone can be cut off without changing the
+ * account password. The same list holds Beacon's sign-ins (SignInsSection)
+ * and the passwords of paired desktops, which go with their device key.
  */
 export default {
   name: 'AppPasswordsSection',
@@ -137,16 +108,8 @@ export default {
     }
   },
   computed: {
-    groups(): { key: string; title: string; entries: AppPassword[] }[] {
-      const apps = this.passwords.filter((p) => p.kind === 'app')
-      // This sign-in first: it is the one that cannot be revoked here.
-      const signIns = this.passwords
-        .filter((p) => p.kind === 'sign_in')
-        .sort((a, b) => Number(b.current) - Number(a.current))
-      return [
-        { key: 'apps', title: 'settings.ownLibrary.groupApps', entries: apps },
-        { key: 'sign-ins', title: 'settings.ownLibrary.groupSignIns', entries: signIns },
-      ].filter((group) => group.entries.length)
+    apps(): AppPassword[] {
+      return this.passwords.filter((p) => p.kind === 'app' && !p.forBeacon)
     },
   },
   created() {
@@ -161,13 +124,9 @@ export default {
       }
     },
     statusOf(entry: AppPassword): string {
-      if (entry.current) return this.$t('settings.ownLibrary.current')
       if (!entry.lastUsed) return this.$t('settings.ownLibrary.neverUsed')
       const ago = timeAgo(Date.parse(entry.lastUsed), Date.now(), this.$i18n.locale)
       return this.$t('settings.ownLibrary.lastUsed', { ago })
-    },
-    hasStream(entry: AppPassword): boolean {
-      return entry.kind === 'app' && !entry.forBeacon
     },
     streamKey(entry: { streamFormat: StreamFormat; streamMaxBitRate: number }): string {
       return `${entry.streamFormat}:${entry.streamMaxBitRate}`
@@ -264,45 +223,25 @@ export default {
   color: rgb(var(--v-theme-primary));
 }
 
-.app-passwords__art--current {
-  border-color: rgba(var(--v-theme-success), 0.45);
-  box-shadow: 0 0 18px rgba(var(--v-theme-success), 0.18);
-}
-
 .app-passwords__intro.setting__description {
   flex: 1 1 260px;
   margin-bottom: 0;
-}
-
-.app-passwords__group {
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.app-passwords__group-title {
-  margin: 0;
-  padding: 16px 20px 2px;
 }
 
 .app-passwords__list {
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--beacon-hairline);
 }
 
-/* Named areas rather than source order: the select and the button are
- * optional, and a row's parts must not slide into each other's cells. */
 .app-passwords__row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  grid-template-areas: 'art text revoke';
+  grid-template-columns: 48px minmax(0, 1fr) 240px auto;
+  grid-template-areas: 'art text stream revoke';
   align-items: center;
   gap: 10px 14px;
   padding: 14px 20px;
-}
-
-.app-passwords__row--stream {
-  grid-template-columns: 48px minmax(0, 1fr) 240px auto;
-  grid-template-areas: 'art text stream revoke';
 }
 
 .app-passwords__row + .app-passwords__row {
@@ -329,16 +268,6 @@ export default {
   text-overflow: ellipsis;
 }
 
-.app-passwords__status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.app-passwords__dot--idle {
-  background: rgba(var(--v-theme-on-surface), 0.3);
-}
-
 .app-passwords__stream {
   grid-area: stream;
 }
@@ -347,9 +276,19 @@ export default {
   grid-area: revoke;
 }
 
+.app-passwords__empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 20px;
+  border-top: 1px solid var(--beacon-hairline);
+  color: rgba(var(--v-theme-on-surface), 0.45);
+}
+
 /* The select beside the name would leave the name a few letters. */
 @container (max-width: 620px) {
-  .app-passwords__row--stream {
+  .app-passwords__row {
     grid-template-columns: 48px minmax(0, 1fr) auto;
     grid-template-areas:
       'art text revoke'
@@ -367,14 +306,8 @@ export default {
     width: 100%;
   }
 
-  .app-passwords__row--revoke {
+  .app-passwords__row {
     grid-template-columns: 48px minmax(0, 1fr);
-    grid-template-areas:
-      'art text'
-      '. revoke';
-  }
-
-  .app-passwords__row--stream.app-passwords__row--revoke {
     grid-template-areas:
       'art text'
       '. stream'
