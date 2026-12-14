@@ -20,6 +20,9 @@ export interface LinkedServer {
   software: string | null
   /** Something gets Beacon past a login page in front of it. */
   has_access: boolean
+  /** When the account moved from here into Beacon's own library (Unix
+   * milliseconds), 0 before: its plays are counted there since. */
+  moved_in: number
   state: 'ok' | 'unreachable' | 'sign_in'
 }
 

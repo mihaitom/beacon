@@ -114,6 +114,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useLastfmStore } from '@/stores/lastfm'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { serverOf } from '@/services/serverIds'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { usePlaybackStore } from '@/stores/playback'
 import EmptyState from '@/components/EmptyState.vue'
@@ -288,8 +290,13 @@ export default {
       return (key, params = {}, plural) =>
         plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
     },
+    // Every server's songs, but one moved from into the own library: its
+    // plays came along and would count twice.
     songs(): Song[] {
-      return this.catalogueHeld ? this.libraryStore.allSongs : []
+      if (!this.catalogueHeld) return []
+      const moved = useLinkedServersStore().movedFrom
+      const songs = this.libraryStore.allSongs
+      return moved.size ? songs.filter((song) => !moved.has(serverOf(song.id))) : songs
     },
     artists(): Artist[] {
       return this.catalogueHeld ? this.libraryStore.artists : []

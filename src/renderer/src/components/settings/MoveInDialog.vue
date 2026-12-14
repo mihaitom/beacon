@@ -83,7 +83,7 @@
                 {{ $t('settings.moveIn.done') }}
               </div>
               <div class="text-body-small text-medium-emphasis">
-                {{ $t('settings.moveIn.doneHint') }}
+                {{ $t('settings.moveIn.doneHint', { name: server?.name ?? '' }) }}
               </div>
             </div>
           </div>
@@ -199,6 +199,7 @@ import type { Component, PropType } from 'vue'
 import { serverIcon } from '@/components/auth/serverIcon'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 import { useLibraryStore } from '@/stores/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import {
   moveInState,
   ownLibraryErrorKey,
@@ -454,6 +455,8 @@ export default {
         library.refreshLibrary(),
         library.fetchPlaylists(true),
         library.fetchStarred(),
+        // Marked as moved from, which the Stats page leaves out.
+        useLinkedServersStore().load(),
       ]).catch((error) => console.error('[settings] Reloading after moving in failed:', error))
     },
     stopPolling() {

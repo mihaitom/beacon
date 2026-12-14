@@ -59,6 +59,7 @@ function server(overrides: Partial<LinkedServer> = {}): LinkedServer {
     is_admin: true,
     software: null,
     has_access: false,
+    moved_in: 0,
     state: 'ok',
     ...overrides,
   }

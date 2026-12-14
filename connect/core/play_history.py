@@ -343,6 +343,43 @@ def _add_milkdrop_presets(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _twin_key(entry) -> tuple:
+    return (entry["ts"], entry["title"].strip().casefold(), entry["artist"].strip().casefold())
+
+
+def _without_twins(listens: list[dict]) -> list[dict]:
+    """One play however often a service holds it: ListenBrainz keeps a song
+    twice when two players reported it (the album written once in capitals),
+    and the same second with the same song is never two plays."""
+    seen: set[tuple] = set()
+    kept = []
+    for entry in listens:
+        key = _twin_key({"title": "", "artist": "", **entry})
+        if key not in seen:
+            seen.add(key)
+            kept.append(entry)
+    return kept
+
+
+def _join_imported_twins(conn: sqlite3.Connection) -> None:
+    """What earlier imports stored twice, joined once (see _without_twins)."""
+    seen: set[tuple] = set()
+    twins: dict[int, list[str]] = {}
+    for listen_id, account_id, ts, title, artist in conn.execute(
+        "SELECT id, account_id, ts, title, artist FROM listens WHERE source != ? ORDER BY rowid",
+        (_OWN_SOURCE,),
+    ):
+        key = (account_id, *_twin_key({"ts": ts, "title": title, "artist": artist}))
+        if key in seen:
+            twins.setdefault(account_id, []).append(listen_id)
+        else:
+            seen.add(key)
+    for account_id, ids in twins.items():
+        for start in range(0, len(ids), 500):
+            part = ids[start : start + 500]
+            _delete_listens(conn, account_id, f"id IN ({', '.join('?' * len(part))})", tuple(part))
+
+
 # PRAGMA user_version counts how many of these have run. Append only.
 _MIGRATIONS = (
     _create_log,
@@ -355,6 +392,7 @@ _MIGRATIONS = (
     _add_key_session,
     _add_milkdrop_presets,
     _add_key_library_password,
+    _join_imported_twins,
 )
 
 
@@ -473,11 +511,14 @@ def replace_imported(
             "SELECT MIN(ts) FROM listens WHERE account_id = ? AND source = ?",
             (account_id, _OWN_SOURCE),
         ).fetchone()[0]
-        kept = [
-            entry
-            for entry in listens
-            if (cutoff is None or entry["ts"] < cutoff) and (since is None or entry["ts"] >= since)
-        ]
+        kept = _without_twins(
+            [
+                entry
+                for entry in listens
+                if (cutoff is None or entry["ts"] < cutoff)
+                and (since is None or entry["ts"] >= since)
+            ]
+        )
         if since is None:
             _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
         else:

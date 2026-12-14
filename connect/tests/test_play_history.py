@@ -969,3 +969,47 @@ def test_an_upload_waits_for_a_running_import(client, signed_in):
 def test_an_upload_needs_an_account_with_a_log(client, signed_in):
     signed_in.account_username = ""
     assert _upload(client, b"x").status_code == 409
+
+
+# ── a play held twice ────────────────────────────────────────────────────
+
+
+def test_an_import_holds_a_play_once_however_often_the_service_does():
+    # ListenBrainz keeps a song twice when two players reported it, the
+    # album written once in capitals.
+    twice = [
+        {**imported(NOW - 10, title="Kokosnuss", artist="Ikkimel"), "album": "POPPSTAR"},
+        {**imported(NOW - 10, title="KOKOSNUSS ", artist="ikkimel"), "album": "Poppstar"},
+        imported(NOW - 10, title="Another"),
+        imported(NOW - 20, title="Kokosnuss", artist="Ikkimel"),
+    ]
+    assert play_history.replace_imported(ALICE, "listenbrainz", twice) == 3
+    assert play_history.summary(ALICE, now=NOW)["total"] == 3
+
+
+def test_what_an_earlier_import_held_twice_is_joined_once(tmp_path):
+    # A log from before the join: twins of an import, and Beacon's own
+    # plays, which are never joined (each is one real play).
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(NOW - 50)])
+    play_history.record(ALICE, listen("a", title="Mine"), now=NOW)
+    conn = sqlite3.connect(tmp_path / play_history._DATABASE)
+    with conn:
+        account_id = conn.execute("SELECT id FROM accounts").fetchone()[0]
+        for listen_id, title in (("t1", "old"), ("t2", "OLD")):
+            conn.execute(
+                "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+                " VALUES (?, ?, ?, 'listenbrainz', ?, 'Artist')",
+                (listen_id, account_id, NOW - 50, title),
+            )
+        conn.execute(
+            "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+            " VALUES ('own2', ?, ?, 'beacon', 'Mine', 'Artist')",
+            (account_id, NOW),
+        )
+        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+    conn.close()
+
+    summary = play_history.summary(ALICE, now=NOW)
+
+    assert summary["total"] == 3  # one import, two own
+    assert summary["timestamps"] == [NOW - 50, NOW, NOW]

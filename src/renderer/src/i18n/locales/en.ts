@@ -1060,7 +1060,8 @@ export default {
         move: 'Moving in',
       },
       done: 'Moved in',
-      doneHint: 'Your favourites, plays and playlists are in the library now.',
+      doneHint:
+        'Your favourites, plays and playlists are in the library now. The stats no longer count {name}: its plays are counted here.',
       counted:
         'What comes along is what you played, marked or put in a playlist, not the whole collection.',
       tiles: {

@@ -7,6 +7,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { Album, Artist, Song } from '@/types/library'
 import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
 import * as playHistory from '@/services/connect/playHistory'
@@ -167,6 +168,32 @@ describe('StatsView with several libraries', () => {
     expect(vm.libraryDuration).toBe(60)
     expect(vm.storageBytes).toBe(4)
     expect(vm.totalPlays).toBe(7)
+  })
+})
+
+describe('StatsView after moving into the own library', () => {
+  it('leaves out the server moved from: its plays came along', () => {
+    const linked = (key: string, moved_in: number) => ({
+      key,
+      name: key,
+      server_type: 'subsonic' as const,
+      url: `https://${key}.example`,
+      username: 'thomas',
+      is_admin: true,
+      software: 'navidrome',
+      has_access: false,
+      moved_in,
+      state: 'ok' as const,
+    })
+    useLinkedServersStore().servers = [linked('old', 1000), linked('other', 0)]
+    const vm = mountStats([
+      makeSong('here', { playCount: 5, duration: 100 }),
+      makeSong('srv:old:same', { playCount: 5, duration: 100 }),
+      makeSong('srv:other:else', { playCount: 2, duration: 100 }),
+    ])
+
+    expect(vm.totalPlays).toBe(7)
+    expect(vm.listeningTime).toBe(700)
   })
 })
 

@@ -1078,7 +1078,8 @@ export default {
         move: 'Transfert',
       },
       done: 'Transféré',
-      doneHint: 'Vos favoris, écoutes et playlists sont maintenant dans la bibliothèque.',
+      doneHint:
+        'Vos favoris, écoutes et playlists sont maintenant dans la bibliothèque. Les statistiques ne comptent plus {name} : ses écoutes comptent ici.',
       counted:
         "Ce qui vient, c'est ce que vous avez écouté, marqué ou mis dans une playlist, pas toute la collection.",
       tiles: {

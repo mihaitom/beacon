@@ -86,6 +86,9 @@ class LinkedServer:
     access: dict | None = None
     is_admin: bool = False
     software: str = ""
+    #: When the account moved its marks from here into Beacon's own library
+    #: (Unix milliseconds), 0 before: its plays are counted there since.
+    moved_in: int = 0
     #: "ok", "unreachable" or "sign_in"; not stored.
     state: str = field(default="ok", compare=False)
 
@@ -100,6 +103,7 @@ class LinkedServer:
             "is_admin": self.is_admin,
             "software": self.software,
             "has_access": bool(self.access),
+            "moved_in": self.moved_in,
             "state": self.state,
         }
 
@@ -177,6 +181,19 @@ def _change(account: Account, change) -> None:
         if not servers:
             del accounts[key]
         _write(accounts)
+
+
+def mark_moved_in(account: Account, key: str, at: int) -> None:
+    """Notes that the account moved from server `key` into its own library."""
+
+    def change(servers: list[LinkedServer]) -> list[LinkedServer]:
+        for server in servers:
+            if server.key == key:
+                server.moved_in = at
+        return servers
+
+    _change(account, change)
+    _attach_everywhere(account)
 
 
 # ── what the operator allows ─────────────────────────────────────────────────

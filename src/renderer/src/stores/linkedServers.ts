@@ -54,6 +54,10 @@ export const useLinkedServersStore = defineStore('linkedServers', {
     byKey(state): Map<string, LinkedServer> {
       return new Map(state.servers.map((server) => [server.key, server]))
     },
+    /** The servers moved from into Beacon's own library: what they count
+     * is counted there now (see the Stats page). */
+    movedFrom: (state): Set<string> =>
+      new Set(state.servers.filter((server) => server.moved_in > 0).map((server) => server.key)),
     /** '' for the main server, then the linked ones. */
     keys: (state): string[] => ['', ...state.servers.map((server) => server.key)],
     /** What the server an item is on can do. What this Beacon as a whole

@@ -25,6 +25,8 @@ const library = vi.hoisted(() => ({
   fetchStarred: vi.fn(async () => {}),
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
+const linkedServers = vi.hoisted(() => ({ load: vi.fn(async () => {}) }))
+vi.mock('@/stores/linkedServers', () => ({ useLinkedServersStore: () => linkedServers }))
 
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
@@ -44,6 +46,7 @@ const OLD: LinkedServer = {
   is_admin: true,
   software: 'navidrome',
   has_access: false,
+  moved_in: 0,
   state: 'ok',
 }
 const count = (sent: number, matched: number) => ({ sent, matched })
@@ -154,6 +157,8 @@ describe('MoveInDialog', () => {
     expect(library.refreshLibrary).toHaveBeenCalledTimes(1)
     expect(library.fetchPlaylists).toHaveBeenCalledWith(true)
     expect(library.fetchStarred).toHaveBeenCalled()
+    // The server now marked as moved from, which the Stats page leaves out.
+    expect(linkedServers.load).toHaveBeenCalled()
     // Done: nothing asked after any more.
     vi.mocked(moveInState).mockClear()
     await tick()

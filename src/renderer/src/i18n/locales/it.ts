@@ -1072,7 +1072,8 @@ export default {
         move: 'Trasferimento',
       },
       done: 'Trasferito',
-      doneHint: 'I tuoi preferiti, ascolti e playlist sono ora nella libreria.',
+      doneHint:
+        'I tuoi preferiti, ascolti e playlist sono ora nella libreria. Le statistiche non contano più {name}: i suoi ascolti contano qui.',
       counted:
         'Arriva ciò che hai ascoltato, segnato o messo in una playlist, non tutta la collezione.',
       tiles: {

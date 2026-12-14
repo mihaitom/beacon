@@ -205,6 +205,10 @@ async def test_a_navidromes_smart_playlists_come_with_their_rules(server):
 @pytest.fixture
 def linked(own_library):  # noqa: F811
     own_library.media.linked = {"old": MagicMock(username="thomas", server_software="navidrome")}
+    own_library.authenticated = True
+    own_library.account_server_type = "subsonic"
+    own_library.account_server_url = "https://music.example"
+    own_library.account_username = "thomas"
     return own_library
 
 
@@ -220,8 +224,20 @@ def finished(client, start=None) -> dict:
     raise AssertionError("still running")
 
 
-def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_api, server):  # noqa: F811
+def test_a_check_reads_the_server_and_asks_the_library(
+    client,
+    linked,
+    library_api,  # noqa: F811
+    server,
+    monkeypatch,
+):
     calls, answers = library_api
+    moved = []
+    monkeypatch.setattr(
+        own_library_route.linked_servers,
+        "mark_moved_in",
+        lambda account, key, at: moved.append(key),
+    )
     assert client.get("/own-library/move-in/state").json()["state"] == "idle"
     fake = server(songs=[song("fav", starred="2023-11-14T22:13:20Z")])
     answers.append(httpx.Response(200, json={"songs": {"sent": 1, "matched": 1}, "doneAt": 0}))
@@ -229,6 +245,7 @@ def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_a
     state = finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
 
     assert state["state"] == "checked" and state["report"]["songs"]["matched"] == 1
+    assert moved == []  # a check moves nothing
     [call] = calls
     assert call["url"].endswith("/library/v1/account/move-in/check")
     assert [s["ref"] for s in json.loads(call["content"])["songs"]] == ["fav"]
@@ -241,6 +258,8 @@ def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_a
     assert calls[1]["url"].endswith("/library/v1/account/move-in")
     assert calls[1]["content"] == calls[0]["content"]
     assert len(fake.asked) == searched
+    # Its plays are the library's now: the stats leave the server out.
+    assert moved == ["old"]
 
     # Once done, confirming again needs a check first.
     r = client.post("/own-library/move-in", json={"server": "old"})

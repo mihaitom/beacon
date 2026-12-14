@@ -1073,7 +1073,8 @@ export default {
         move: 'Ziehe um',
       },
       done: 'Umgezogen',
-      doneHint: 'Deine Favoriten, Wiedergaben und Playlists sind jetzt in der Bibliothek.',
+      doneHint:
+        'Deine Favoriten, Wiedergaben und Playlists sind jetzt in der Bibliothek. Die Statistik zählt {name} nicht mehr mit: Seine Wiedergaben zählen jetzt hier.',
       counted:
         'Mit kommt, was du gespielt, markiert oder in eine Playlist gelegt hast, nicht die ganze Sammlung.',
       tiles: {

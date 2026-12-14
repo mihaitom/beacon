@@ -1075,7 +1075,8 @@ export default {
         move: 'Trasladando',
       },
       done: 'Trasladado',
-      doneHint: 'Tus favoritos, reproducciones y listas ya están en la biblioteca.',
+      doneHint:
+        'Tus favoritos, reproducciones y listas ya están en la biblioteca. Las estadísticas ya no cuentan {name}: sus reproducciones cuentan aquí.',
       counted: 'Llega lo que has escuchado, marcado o puesto en una lista, no toda la colección.',
       tiles: {
         songs: 'Canciones',

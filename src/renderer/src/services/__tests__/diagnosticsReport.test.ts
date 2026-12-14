@@ -23,6 +23,7 @@ it('names types and states, and nothing that says whose servers they are', () =>
       is_admin: true,
       software: 'navidrome',
       has_access: true,
+      moved_in: 0,
       state: 'unreachable',
     },
   ]
@@ -69,6 +70,7 @@ function linkedServer() {
       is_admin: true,
       software: 'navidrome',
       has_access: false,
+      moved_in: 0,
       state: 'ok',
     },
   ]

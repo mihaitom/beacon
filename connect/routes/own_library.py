@@ -33,7 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from core import media_login, move_in, play_history
+from core import linked_servers, media_login, move_in, play_history
 from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
@@ -430,12 +430,25 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
         else:
             job["report"] = await _ask_library(media, "account/move-in", job["payload"])
             job.update(state="done", payload=None)
+            _note_moved(session, req.server)
     except HTTPException as e:
         job.update(state="failed", failure=e.detail, payload=None)
     except Exception:
         logger.exception("[own-library] moving in failed")
         job.update(state="failed", failure=MOVE_IN_FAILED, payload=None)
     job["finished"] = time.monotonic()
+
+
+def _note_moved(session: SessionState, server: str) -> None:
+    """The server's plays are the library's now: the stats stop counting
+    them twice. The move is done either way."""
+    account = linked_servers.account_of(session)
+    if account is None:
+        return
+    try:
+        linked_servers.mark_moved_in(account, server, int(time.time() * 1000))
+    except Exception as e:
+        logger.warning(f"[own-library] moving in: {server} not marked as moved: {e}")
 
 
 def _start_move_in(session: SessionState, req: MoveInRequest, fresh: bool) -> dict:

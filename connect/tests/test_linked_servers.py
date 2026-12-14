@@ -758,6 +758,18 @@ def test_renaming(browser, key):
     assert browser.patch("/linked-servers/gone", json={"name": "x"}).status_code == 409
 
 
+def test_a_server_moved_from_says_so_and_keeps_it(browser, key, session):
+    assert browser.get("/linked-servers").json()["servers"][0]["moved_in"] == 0
+    account = linked_servers.account_of(session)
+    linked_servers.mark_moved_in(account, key, 1234)
+    linked_servers.mark_moved_in(account, "gone", 99)  # no such server: nothing
+    assert browser.get("/linked-servers").json()["servers"][0]["moved_in"] == 1234
+    # Renaming keeps it.
+    browser.patch(f"/linked-servers/{key}", json={"name": "Old"})
+    [server] = browser.get("/linked-servers").json()["servers"]
+    assert (server["name"], server["moved_in"]) == ("Old", 1234)
+
+
 def test_an_account_without_a_confirmed_name_links_nothing(browser, session, other_server):
     session.account_username = ""
     assert _link(browser, other_server.url).json()["reason"] == "account_unconfirmed"

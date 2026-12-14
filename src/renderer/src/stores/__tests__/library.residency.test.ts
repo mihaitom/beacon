@@ -53,6 +53,7 @@ function setUp(): { linkedAlbums: ReturnType<typeof vi.fn> } {
     is_admin: true,
     software: null,
     has_access: false,
+    moved_in: 0,
     state: 'ok',
   }
   useLinkedServersStore().adopt({
