@@ -275,6 +275,36 @@ home-screen app still running the old code asks the old path, so the next
 song or cover fails until it reloads. The reload hint (`build.json`) covers
 that.
 
+### Transcoding for other apps
+
+Beacon transcodes in connect and never asks the library to. Other apps
+ask the library itself (phase 6, planned 2026-12-14):
+
+- **`stream`** reads `format` (`mp3`, `opus`, `aac`, `flac`, or `raw` for
+  the file), `maxBitRate` (kbps), `timeOffset` (seconds, OpenSubsonic
+  `transcodeOffset`) and `estimateContentLength`. `download` always sends
+  the file.
+- **The decision, as Navidrome's:** `raw` is the file. Otherwise the
+  format asked for, else the app's own setting, else, when the bit rate
+  allowed is below the file's, the default (`opus`). The bit rate allowed
+  is the lower of the request's and the app's. A target that is the
+  file's own format within the bit rate is the file. No format and no
+  limit is always the file: AudioMuse saves what `stream` sends under the
+  song's suffix.
+- **Per app, on its app password.** Every app has a password of its own
+  already, so its format and highest bit rate are set there in the
+  settings, instead of a list of players by name as in Navidrome.
+  Beacon's own sign-ins have none.
+- **ffmpeg** is the one the library already uses (`FFMPEG_PATH`), and
+  its recipe has every encoder needed (`libmp3lame`, `libopus` in ogg,
+  `aac` in adts, `flac`). A transcode is not seekable by Range; seeking is
+  `timeOffset`. Defaults per format as Navidrome's: mp3 192, opus 128,
+  aac 256 kbps, flac lossless. Transcodes are not cached.
+- **OpenSubsonic `transcoding`** (`getTranscodeDecision`,
+  `getTranscodeStream`) comes on the same decision: the app's profiles
+  are matched against the file, and the answer carries a signed token
+  for the stream, bound to the file as it is.
+
 ### Running in the image
 
 - **Listening on 127.0.0.1 only.** Beacon runs on the host network for
@@ -658,16 +688,16 @@ Each one ends in something usable and a decision whether to go on.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
    build before the app tests:
    - **OpenSubsonic transcoding:** `getTranscodeDecision` (POST, the
-     client's profiles as JSON) and `getTranscodeStream`, with transcoding
-     per app.
+     client's profiles as JSON) and `getTranscodeStream`, on the decision
+     `stream` already makes.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
      default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
      default 25), answered as Navidrome does through its AudioMuse plugin:
      `sonicMatches`, each a song with its `similarity`; 404 without an
      AudioMuse. Beacon itself does not need them (connect asks AudioMuse
-     directly), other apps do. Open: where the library takes AudioMuse's
-     address and key from, connect's settings (`AUDIOMUSE_URL`,
-     `audiomuse_api_key.txt`) or its own.
+     directly), other apps do. AudioMuse's address and key come from
+     connect's settings (`AUDIOMUSE_URL`, `audiomuse_api_key.txt`), not
+     entered a second time (decided 2026-12-14).
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
@@ -1443,6 +1473,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   scrobbling services hear of a song once, not at every report.
   `getNowPlaying` shows the state and moves a playing position at its
   rate.
+- **Transcoding** in `stream` (`format`, `maxBitRate`, `timeOffset`,
+  `estimateContentLength`) and per app on its password, chosen under
+  Settings beside the password: see "Transcoding for other apps".
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.
 

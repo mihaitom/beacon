@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -35,11 +36,14 @@ type Server struct {
 
 	onPlays      func(fromBeacon bool)
 	onNowPlaying func(userID, songID string)
+	// ffmpeg transcodes for other apps (FFMPEG_PATH).
+	ffmpeg string
 }
 
 // New builds the API.
 func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
-	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying()}
+	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying(),
+		ffmpeg: loudness.FFmpeg()}
 }
 
 type request struct {

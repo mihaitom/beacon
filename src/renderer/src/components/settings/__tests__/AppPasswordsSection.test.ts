@@ -13,6 +13,7 @@ import {
   createAppPassword,
   listAppPasswords,
   revokeAppPassword,
+  setAppStream,
   type AppPassword,
 } from '@/services/connect/ownLibrary'
 
@@ -20,6 +21,7 @@ vi.mock('@/services/connect/ownLibrary', () => ({
   listAppPasswords: vi.fn(),
   revokeAppPassword: vi.fn(),
   createAppPassword: vi.fn(),
+  setAppStream: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -31,6 +33,8 @@ const THIS_ONE: AppPassword = {
   created: '2026-12-13T10:00:00Z',
   lastUsed: '2026-12-13T10:00:00Z',
   current: true,
+  streamFormat: '',
+  streamMaxBitRate: 0,
 }
 const PHONE: AppPassword = {
   id: 'phone',
@@ -39,6 +43,8 @@ const PHONE: AppPassword = {
   created: '2026-12-01T10:00:00Z',
   lastUsed: null,
   current: false,
+  streamFormat: '',
+  streamMaxBitRate: 0,
 }
 
 function mountIt(component: unknown, props: Record<string, unknown> = {}) {
@@ -58,8 +64,51 @@ function mountIt(component: unknown, props: Record<string, unknown> = {}) {
 describe('AppPasswordsSection', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.mocked(listAppPasswords).mockReset().mockResolvedValue([THIS_ONE, PHONE])
+    vi.mocked(listAppPasswords)
+      .mockReset()
+      .mockResolvedValue([{ ...THIS_ONE }, { ...PHONE }])
     vi.mocked(revokeAppPassword).mockReset().mockResolvedValue({})
+    vi.mocked(setAppStream).mockReset().mockResolvedValue({})
+  })
+
+  type Section = {
+    passwords: AppPassword[]
+    setStream(entry: AppPassword, key: string): Promise<void>
+    streamChoices(entry: AppPassword): { title: string; value: string }[]
+  }
+
+  it("sets an app's stream, and offers none for a sign-in to Beacon", async () => {
+    const { wrapper } = mountIt(AppPasswordsSection)
+    await flushPromises()
+    expect(wrapper.findAll('.app-passwords__stream')).toHaveLength(1)
+
+    const vm = wrapper.vm as unknown as Section
+    const phone = vm.passwords.find((p) => p.id === 'phone')!
+    await vm.setStream(phone, 'opus:96')
+    expect(setAppStream).toHaveBeenCalledWith('phone', 'opus', 96)
+    expect(phone).toMatchObject({ streamFormat: 'opus', streamMaxBitRate: 96 })
+  })
+
+  it('keeps the setting it could not change, and says so', async () => {
+    vi.mocked(setAppStream).mockRejectedValue(new Error('gone'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper, emit } = mountIt(AppPasswordsSection)
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as Section
+    const phone = vm.passwords.find((p) => p.id === 'phone')!
+    await vm.setStream(phone, 'mp3:128')
+    expect(phone.streamFormat).toBe('')
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
+  })
+
+  it('lists a setting made elsewhere among the choices', async () => {
+    const { wrapper } = mountIt(AppPasswordsSection)
+    await flushPromises()
+    const vm = wrapper.vm as unknown as Section
+    const odd = { ...PHONE, streamFormat: '' as const, streamMaxBitRate: 200 }
+    expect(vm.streamChoices(odd).map((c) => c.value)).toContain(':200')
+    expect(vm.streamChoices(PHONE).filter((c) => c.value === ':0')).toHaveLength(1)
   })
 
   it("revokes another's password, never this sign-in's own", async () => {

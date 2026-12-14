@@ -14,6 +14,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/transcode"
 )
 
 func (s *Server) ping(context.Context, *request) (*Response, error) { return s.envelope(), nil }
@@ -244,8 +245,9 @@ func (s *Server) search(ctx context.Context, r *request) ([]*store.Artist, []*st
 	return s.store.SearchAll(ctx, q, r.folders())
 }
 
-// stream sends the file as it is, with Range. Transcoding for other apps
-// is phase 4; Beacon transcodes in connect.
+// stream sends the file as it is, with Range, or a transcode where the
+// app asks for one or its setting says so (transcode.Decide). download
+// always sends the file. Beacon transcodes in connect and asks for none.
 func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 	id, err := r.required("id")
 	if err != nil {
@@ -254,6 +256,19 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 	song, err := s.store.Song(ctx, id, r.libs)
 	if err != nil {
 		return nil, err
+	}
+	download := strings.HasSuffix(r.URL.Path, "download") || strings.HasSuffix(r.URL.Path, "download.view")
+	if !download {
+		q := transcode.Request{
+			Format: r.str("format"), MaxKbps: max(r.intOr("maxBitRate", 0), 0),
+			Suffix: song.Suffix, Kbps: song.BitRate,
+		}
+		if r.login != nil {
+			q.AppFormat, q.AppMaxKbps = r.login.StreamFormat, r.login.StreamMaxKbps
+		}
+		if d := transcode.Decide(q); !d.Raw {
+			return s.transcode(ctx, r, song, d)
+		}
 	}
 	f, err := os.Open(ondisk.Path(song.LibraryPath, song.Path))
 	if err != nil {
@@ -265,7 +280,7 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 		return nil, err
 	}
 	r.w.Header().Set("Content-Type", contentType(song.Suffix))
-	if strings.HasSuffix(r.URL.Path, "download") || strings.HasSuffix(r.URL.Path, "download.view") {
+	if download {
 		r.w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(song.Path)}))
 	}
 	http.ServeContent(r.w, r.Request, "", info.ModTime(), f)

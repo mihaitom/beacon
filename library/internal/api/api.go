@@ -98,6 +98,7 @@ func (s *Server) routes() map[string]route {
 		"GET /account/passwords":          {anyAccount, s.passwords},
 		"POST /account/passwords":         {anyAccount, s.createPassword},
 		"DELETE /account/passwords/{id}":  {anyAccount, s.revokePassword},
+		"PATCH /account/passwords/{id}":   {anyAccount, s.setAppStream},
 		"GET /account/scrobbling":         {anyAccount, s.scrobbleTargets},
 		"POST /account/scrobbling":        {anyAccount, s.createScrobbleTarget},
 		"DELETE /account/scrobbling/{id}": {anyAccount, s.deleteScrobbleTarget},

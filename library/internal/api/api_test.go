@@ -210,6 +210,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /account/passwords":         {anyAccount, fixed("/account/passwords", "")},
 		"POST /account/passwords":        {anyAccount, fixed("/account/passwords", `{"name": "phone"}`)},
 		"DELETE /account/passwords/{id}": {anyAccount, nil},
+		"PATCH /account/passwords/{id}":  {anyAccount, nil},
 		"GET /account/scrobbling":        {anyAccount, fixed("/account/scrobbling", "")},
 		"POST /account/scrobbling": {anyAccount, fixed("/account/scrobbling",
 			`{"kind": "listenbrainz", "token": "good"}`)},
@@ -287,14 +288,14 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 				case "PATCH /account":
 					current := map[string]string{admin: adminAccountPw, member: memberAccountPw}[user]
 					return fixed("/account", `{"currentPassword": "`+current+`", "password": "`+current+`"}`)
-				case "DELETE /account/passwords/{id}":
+				case "DELETE /account/passwords/{id}", "PATCH /account/passwords/{id}":
 					return func(e *env) (string, string) {
 						u, _ := e.store.UserByName(ctx, user)
 						p, _, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "x")
 						if err != nil {
 							t.Fatal(err)
 						}
-						return "/account/passwords/" + p.ID, ""
+						return "/account/passwords/" + p.ID, `{"streamFormat": "opus", "streamMaxBitRate": 96}`
 					}
 				case "GET /playlists/{id}", "PATCH /playlists/{id}":
 					return func(e *env) (string, string) {
@@ -651,5 +652,45 @@ func TestMissingSongsAreListedAndRemovedOnlyWhenAsked(t *testing.T) {
 	}
 	if _, out = e.do("POST", "/missing/remove", as, `{"all": true}`); out["removed"] != float64(2) {
 		t.Errorf("all: %v", out)
+	}
+}
+
+func TestAnAppsStreamIsSetOnItsPassword(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	as := credentials(member, memberPw)
+	u, _ := e.store.UserByName(ctx, member)
+	app, _, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.do("PATCH", "/account/passwords/"+app.ID, as, `{"streamFormat": "opus", "streamMaxBitRate": 96}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	_, list := e.doList("GET", "/account/passwords", as)
+	var found map[string]any
+	for _, p := range list {
+		if p["id"] == app.ID {
+			found = p
+		}
+	}
+	if found["streamFormat"] != "opus" || found["streamMaxBitRate"] != float64(96) {
+		t.Errorf("listed as %v", found)
+	}
+	for _, body := range []string{`{"streamFormat": "wma"}`, `{"streamMaxBitRate": -1}`, `{"streamMaxBitRate": 5000}`} {
+		if code, _ := e.do("PATCH", "/account/passwords/"+app.ID, as, body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	// A sign-in to Beacon has none: Beacon transcodes in connect.
+	signIn, _, _ := e.store.CreateAppPassword(ctx, u.ID, store.KindSignIn, "browser")
+	if code, _ := e.do("PATCH", "/account/passwords/"+signIn.ID, as, `{"streamFormat": "mp3"}`); code != http.StatusNotFound {
+		t.Errorf("a sign-in: %d", code)
+	}
+	// Nor another account's app.
+	other, _ := e.store.UserByName(ctx, admin)
+	theirs, _, _ := e.store.CreateAppPassword(ctx, other.ID, store.KindApp, "x")
+	if code, _ := e.do("PATCH", "/account/passwords/"+theirs.ID, as, `{"streamFormat": "mp3"}`); code != http.StatusNotFound {
+		t.Errorf("another account's app: %d", code)
 	}
 }

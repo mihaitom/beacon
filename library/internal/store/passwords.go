@@ -35,6 +35,10 @@ type AppPassword struct {
 	Name     string
 	Created  time.Time
 	LastUsed time.Time // zero for never
+	// What stream sends this app unless it asks itself: a format ("" for
+	// the file) and a highest bit rate (0 for none).
+	StreamFormat  string
+	StreamMaxKbps int
 }
 
 // ErrNoKey means the store was opened without the key that seals
@@ -216,8 +220,9 @@ func (s *Store) AppPasswordByKey(ctx context.Context, key string) (*AppPassword,
 	var p AppPassword
 	var sealed string
 	var created, used int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, kind, name, sealed, created_at, last_used_at
-		FROM app_password WHERE key_hash = ?`, keyHash(key)).Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &sealed, &created, &used)
+	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, kind, name, sealed, created_at, last_used_at,
+		stream_format, stream_max_kbps FROM app_password WHERE key_hash = ?`, keyHash(key)).
+		Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -266,8 +271,8 @@ func (s *Store) SealedElsewhere(ctx context.Context) (int, error) {
 
 // AppPasswords lists the account's passwords, newest first.
 func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, kind, name, created_at, last_used_at
-		FROM app_password WHERE user_id = ? ORDER BY created_at DESC, id`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, kind, name, created_at, last_used_at,
+		stream_format, stream_max_kbps FROM app_password WHERE user_id = ? ORDER BY created_at DESC, id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +281,7 @@ func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword,
 	for rows.Next() {
 		var p AppPassword
 		var created, used int64
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &created, &used); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &created, &used, &p.StreamFormat, &p.StreamMaxKbps); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0)
@@ -286,6 +291,21 @@ func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword,
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// SetAppStream sets what stream sends an app by default. Only an app's
+// password has it: Beacon transcodes in connect. ErrNotFound if the
+// account has no such app password.
+func (s *Store) SetAppStream(ctx context.Context, userID, id, format string, maxKbps int) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE app_password SET stream_format = ?, stream_max_kbps = ?
+		WHERE id = ? AND user_id = ? AND kind = ?`, format, max(maxKbps, 0), id, userID, KindApp)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RevokeAppPassword deletes one of the account's passwords. ErrNotFound if
@@ -304,8 +324,8 @@ func (s *Store) RevokeAppPassword(ctx context.Context, userID, id string) error 
 // MatchAppPassword finds the account's password `matches` accepts, and
 // notes that it was used. ErrNotFound if none does.
 func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches func(secret string) bool) (*AppPassword, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, sealed, created_at, last_used_at
-		FROM app_password WHERE user_id = ?`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, sealed, created_at, last_used_at,
+		stream_format, stream_max_kbps FROM app_password WHERE user_id = ?`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +334,7 @@ func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches fun
 		var p AppPassword
 		var sealed string
 		var created, used int64
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &sealed, &created, &used); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps); err != nil {
 			rows.Close()
 			return nil, err
 		}

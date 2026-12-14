@@ -36,6 +36,20 @@
             <span class="app-passwords__name">{{ entry.name }}</span>
             <span class="setting__hint setting__hint--inline">{{ statusOf(entry) }}</span>
           </div>
+          <!-- What the library sends an app that asks for no format itself.
+             - Beacon's sign-ins have none: Beacon transcodes in connect. -->
+          <v-select
+            v-if="entry.kind === 'app'"
+            :model-value="streamKey(entry)"
+            :items="streamChoices(entry)"
+            :label="$t('settings.ownLibrary.streamLabel')"
+            :disabled="busy"
+            variant="solo-filled"
+            density="compact"
+            hide-details
+            class="app-passwords__stream"
+            @update:model-value="setStream(entry, $event)"
+          />
           <!-- This sign-in's own is ended by logging out, which also
              - clears what this device keeps. -->
           <v-btn
@@ -62,8 +76,25 @@ import { timeAgo } from '@/services/relativeTime'
 import {
   listAppPasswords,
   revokeAppPassword,
+  setAppStream,
   type AppPassword,
+  type StreamFormat,
 } from '@/services/connect/ownLibrary'
+
+/** The usual choices; one set through the API alone is added to them. */
+const STREAM_PRESETS: [StreamFormat, number][] = [
+  ['', 0],
+  ['opus', 160],
+  ['opus', 128],
+  ['opus', 96],
+  ['opus', 64],
+  ['mp3', 320],
+  ['mp3', 192],
+  ['mp3', 128],
+  ['aac', 256],
+  ['aac', 128],
+  ['flac', 0],
+]
 
 /**
  * Beacon's own library takes the account password only to sign in to
@@ -100,6 +131,46 @@ export default {
       if (!entry.lastUsed) return `${kind} · ${this.$t('settings.ownLibrary.neverUsed')}`
       const ago = timeAgo(Date.parse(entry.lastUsed), Date.now(), this.$i18n.locale)
       return `${kind} · ${this.$t('settings.ownLibrary.lastUsed', { ago })}`
+    },
+    streamKey(entry: { streamFormat: StreamFormat; streamMaxBitRate: number }): string {
+      return `${entry.streamFormat}:${entry.streamMaxBitRate}`
+    },
+    streamChoices(entry: AppPassword): { title: string; value: string }[] {
+      const choices = STREAM_PRESETS.map(([format, kbps]) => ({ format, kbps }))
+      const own = { format: entry.streamFormat, kbps: entry.streamMaxBitRate }
+      if (!choices.some((c) => c.format === own.format && c.kbps === own.kbps)) choices.push(own)
+      return choices.map(({ format, kbps }) => ({
+        title: this.streamTitle(format, kbps),
+        value: this.streamKey({ streamFormat: format, streamMaxBitRate: kbps }),
+      }))
+    },
+    streamTitle(format: StreamFormat, kbps: number): string {
+      if (format === 'flac') return this.$t('settings.ownLibrary.streamLossless')
+      if (!format) {
+        return kbps
+          ? this.$t('settings.ownLibrary.streamOriginalUpTo', { kbps })
+          : this.$t('settings.ownLibrary.streamOriginal')
+      }
+      const name = format === 'opus' ? 'Opus' : format.toUpperCase()
+      return kbps ? this.$t('settings.ownLibrary.streamKbps', { format: name, kbps }) : name
+    },
+    async setStream(entry: AppPassword, key: string) {
+      const [format, kbps] = key.split(':') as [StreamFormat, string]
+      this.busy = true
+      try {
+        await setAppStream(entry.id, format, Number(kbps))
+        entry.streamFormat = format
+        entry.streamMaxBitRate = Number(kbps)
+      } catch (error) {
+        this.$emitter.emit('toast', {
+          level: 'error',
+          title: this.$t('settings.ownLibrary.passwordsTitle'),
+          message: this.$t('settings.ownLibrary.failed'),
+        })
+        console.error('[settings] Setting what an app is sent failed:', error)
+      } finally {
+        this.busy = false
+      }
     },
     onCreated(entry: AppPassword) {
       this.passwords = [entry, ...this.passwords]
@@ -214,5 +285,10 @@ export default {
     grid-column: 1 / -1;
     justify-self: end;
   }
+}
+
+.app-passwords__stream {
+  grid-column: 2 / -1;
+  max-width: 280px;
 }
 </style>

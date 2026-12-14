@@ -972,3 +972,82 @@ func TestTheIndexKnowsTheLastScanBeforeARestart(t *testing.T) {
 		t.Errorf("after a restart: %v", idx)
 	}
 }
+
+// get sends a GET to the API and answers the response, read whole.
+func (e *env) get(method string, params url.Values) (*http.Response, []byte) {
+	e.t.Helper()
+	resp := e.raw(method, params)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return resp, body
+}
+
+func TestStreamTranscodesWhenAskedAndOtherwiseSendsTheFile(t *testing.T) {
+	e := newEnv(t)
+	gain, opening := e.ids["Gain"], e.ids["Opening"] // a flac, an mp3
+	original, _ := os.ReadFile(filepath.Join(e.root, "Alpha/First/02.flac"))
+
+	// Nothing asked: the file itself, as AudioMuse needs it.
+	if resp, body := e.get("stream", auth(owner, ownerPw, "id", gain)); !bytes.Equal(body, original) || resp.Header.Get("Content-Type") != "audio/flac" {
+		t.Errorf("unasked: %s, %d bytes", resp.Header.Get("Content-Type"), len(body))
+	}
+	resp, body := e.get("stream", auth(owner, ownerPw, "id", gain, "format", "mp3", "maxBitRate", "128"))
+	if resp.Header.Get("Content-Type") != "audio/mpeg" || resp.Header.Get("Accept-Ranges") != "none" ||
+		!(bytes.HasPrefix(body, []byte("ID3")) || (len(body) > 1 && body[0] == 0xff && body[1]&0xe0 == 0xe0)) {
+		t.Errorf("mp3: %v, starts %x", resp.Header, body[:min(len(body), 4)])
+	}
+	if _, body := e.get("stream", auth(owner, ownerPw, "id", gain, "format", "opus")); !bytes.HasPrefix(body, []byte("OggS")) {
+		t.Errorf("opus starts %q", body[:min(len(body), 4)])
+	}
+	// Only a bit rate the file is above: the default format.
+	if resp, _ := e.get("stream", auth(owner, ownerPw, "id", gain, "maxBitRate", "64")); resp.Header.Get("Content-Type") != "audio/ogg" {
+		t.Errorf("only a bit rate: %s", resp.Header.Get("Content-Type"))
+	}
+	// raw, and download, are the file whatever is asked.
+	for _, method := range []string{"stream", "download"} {
+		format := map[string]string{"stream": "raw", "download": "mp3"}[method]
+		if _, body := e.get(method, auth(owner, ownerPw, "id", gain, "format", format)); !bytes.Equal(body, original) {
+			t.Errorf("%s with %s: not the file", method, format)
+		}
+	}
+	// The length, estimated when asked for.
+	resp, _ = e.get("stream", auth(owner, ownerPw, "id", opening, "format", "opus", "maxBitRate", "64", "estimateContentLength", "true"))
+	if n, _ := strconv.Atoi(resp.Header.Get("Content-Length")); n <= 0 {
+		t.Errorf("estimated length %q", resp.Header.Get("Content-Length"))
+	}
+
+	// An app's own setting, on its password, unless the request says.
+	ctx := context.Background()
+	u, _ := e.store.UserByName(ctx, owner)
+	app, secret, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SetAppStream(ctx, u.ID, app.ID, "opus", 96); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := e.get("stream", auth(owner, secret, "id", gain)); resp.Header.Get("Content-Type") != "audio/ogg" {
+		t.Errorf("the app's opus: %s", resp.Header.Get("Content-Type"))
+	}
+	if resp, _ := e.get("stream", url.Values{"apiKey": {secret}, "id": {gain}}); resp.Header.Get("Content-Type") != "audio/ogg" {
+		t.Errorf("the app's opus, signed in by key: %s", resp.Header.Get("Content-Type"))
+	}
+	if resp, _ := e.get("stream", url.Values{"apiKey": {secret}, "id": {gain}, "format": {"mp3"}}); resp.Header.Get("Content-Type") != "audio/mpeg" {
+		t.Errorf("the request over the app: %s", resp.Header.Get("Content-Type"))
+	}
+	// Beacon's own sign-in has no setting: the file.
+	if _, body := e.get("stream", auth(owner, ownerPw, "id", gain)); !bytes.Equal(body, original) {
+		t.Error("Beacon's sign-in got a transcode")
+	}
+}
+
+func TestATranscodeFfmpegCannotReadIsAnError(t *testing.T) {
+	e := newEnv(t)
+	if err := os.WriteFile(filepath.Join(e.root, "Alpha/First/02.flac"), []byte("not audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := e.call("stream", auth(owner, ownerPw, "id", e.ids["Gain"], "format", "mp3"))
+	if errorCode(r) != ErrGeneric {
+		t.Errorf("%v", r)
+	}
+}

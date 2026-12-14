@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/transcode"
 )
 
 // SignInRequest is POST /library/v1/sign-in: the account password, given
@@ -132,12 +133,43 @@ type Password struct {
 	// The one this request signed in with: revoking it signs this sign-in
 	// out.
 	Current bool `json:"current"`
+	// What stream sends this app unless it asks itself; apps only.
+	StreamFormat  string `json:"streamFormat"`
+	StreamMaxKbps int    `json:"streamMaxBitRate"`
 }
+
+// AppStream is PATCH /library/v1/account/passwords/{id}: an app's format
+// ("" for the file) and highest bit rate in kbps (0 for none).
+type AppStream struct {
+	Format     string `json:"streamFormat"`
+	MaxBitRate int    `json:"streamMaxBitRate"`
+}
+
+func (s *Server) setAppStream(r *http.Request, c *caller) (any, error) {
+	var req AppStream
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if _, ok := transcode.Formats[req.Format]; req.Format != "" && !ok {
+		return nil, badBody("unknown format " + req.Format)
+	}
+	if req.MaxBitRate < 0 || req.MaxBitRate > maxStreamKbps {
+		return nil, badBody("the bit rate is out of range")
+	}
+	if err := s.store.SetAppStream(r.Context(), c.user.ID, r.PathValue("id"), req.Format, req.MaxBitRate); err != nil {
+		return nil, storeError(err)
+	}
+	return struct{}{}, nil
+}
+
+// maxStreamKbps is above any bit rate a lossy format is sent at.
+const maxStreamKbps = 1411
 
 func toPassword(p store.AppPassword, c *caller) Password {
 	return Password{
 		ID: p.ID, Kind: string(p.Kind), Name: p.Name, Created: p.Created.UTC(),
 		LastUsed: timeOrNil(p.LastUsed), Current: c.login != nil && c.login.ID == p.ID,
+		StreamFormat: p.StreamFormat, StreamMaxKbps: p.StreamMaxKbps,
 	}
 }
 

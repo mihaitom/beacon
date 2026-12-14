@@ -131,7 +131,13 @@ export interface AppPassword {
   lastUsed: string | null
   /** The one this sign-in uses. */
   current: boolean
+  /** What stream sends this app unless it asks itself: '' is the file. */
+  streamFormat: StreamFormat
+  /** kbps, 0 for no limit. */
+  streamMaxBitRate: number
 }
+
+export type StreamFormat = '' | 'mp3' | 'opus' | 'aac' | 'flac'
 
 export function listAppPasswords(): Promise<AppPassword[]> {
   return fetchConnect<AppPassword[]>('/own-library/account/passwords')
@@ -140,6 +146,18 @@ export function listAppPasswords(): Promise<AppPassword[]> {
 /** The password is in the answer this once, never again. */
 export function createAppPassword(name: string): Promise<AppPassword & { password: string }> {
   return fetchConnect('/own-library/account/passwords', { method: 'POST', body: { name } })
+}
+
+/** Only an app's password has one: Beacon transcodes in connect. */
+export function setAppStream(
+  id: string,
+  streamFormat: StreamFormat,
+  streamMaxBitRate: number,
+): Promise<unknown> {
+  return fetchConnect(`/own-library/account/passwords/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { streamFormat, streamMaxBitRate },
+  })
 }
 
 export function revokeAppPassword(id: string): Promise<unknown> {
