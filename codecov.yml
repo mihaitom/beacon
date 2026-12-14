@@ -1,6 +1,6 @@
-# Two independent test suites report into one Codecov project: the Python
-# backend under connect/ and the Vue renderer under src/renderer/. They are
-# uploaded by two separate workflows, so they need flags to be told apart -
+# Three independent test suites report into one Codecov project: the Python
+# backend under connect/, the Vue renderer under src/renderer/ and the Go
+# library under library/. They are uploaded by separate workflows, so they need flags to be told apart -
 # without them, whichever upload lands second on a commit looks like a
 # correction of the first, and the badge ends up describing only that half.
 #
@@ -20,6 +20,18 @@ flags:
         paths:
             - src/renderer/
         carryforward: true
+    library:
+        paths:
+            - library/
+        carryforward: true
+
+# Go names files by import path; the repository has them under library/.
+fixes:
+    - "github.com/mihaitom/beacon/library/::library/"
+
+# Test helpers, not code the app runs: the files ffmpeg writes for tests.
+ignore:
+    - library/internal/testmusic
 
 coverage:
     status:
@@ -36,6 +48,9 @@ coverage:
                 informational: true
             frontend:
                 flags: [frontend]
+                informational: true
+            library:
+                flags: [library]
                 informational: true
         patch:
             default:

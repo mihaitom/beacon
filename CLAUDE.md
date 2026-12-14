@@ -79,6 +79,7 @@ cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
 
 cd library && go test ./...                        # library suite (needs ffmpeg for its test files)
+cd library && go test -coverpkg=./... -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1   # its coverage, as CI reports it
 cd library && go vet ./... && gofmt -l .           # library lint and format check
 ```
 

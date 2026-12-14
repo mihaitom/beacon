@@ -13,6 +13,8 @@
   <a href="https://codecov.io/gh/mihaitom/beacon?flags%5B0%5D=backend"><img src="https://img.shields.io/codecov/c/github/mihaitom/beacon?flag=backend&style=flat-square&label=backend%20coverage" alt="Backend coverage"></a>
   <a href="https://github.com/mihaitom/beacon/actions/workflows/test-frontend.yml"><img src="https://img.shields.io/github/actions/workflow/status/mihaitom/beacon/test-frontend.yml?branch=main&style=flat-square&label=frontend%20tests" alt="Frontend tests"></a>
   <a href="https://codecov.io/gh/mihaitom/beacon?flags%5B0%5D=frontend"><img src="https://img.shields.io/codecov/c/github/mihaitom/beacon?flag=frontend&style=flat-square&label=frontend%20coverage" alt="Frontend coverage"></a>
+  <a href="https://github.com/mihaitom/beacon/actions/workflows/test-library.yml"><img src="https://img.shields.io/github/actions/workflow/status/mihaitom/beacon/test-library.yml?branch=main&style=flat-square&label=library%20tests" alt="Library tests"></a>
+  <a href="https://codecov.io/gh/mihaitom/beacon?flags%5B0%5D=library"><img src="https://img.shields.io/codecov/c/github/mihaitom/beacon?flag=library&style=flat-square&label=library%20coverage" alt="Library coverage"></a>
   <a href="https://github.com/mihaitom/beacon/commits/main"><img src="https://img.shields.io/github/last-commit/mihaitom/beacon?style=flat-square&color=blue" alt="Last commit"></a>
   <a href="https://github.com/mihaitom/beacon/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mihaitom/beacon?style=flat-square" alt="License"></a>
 </p>
