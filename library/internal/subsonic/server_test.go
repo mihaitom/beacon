@@ -61,6 +61,9 @@ type fakeServices struct {
 	mu      sync.Mutex
 	url     string
 	answers map[string]string
+	// handlers answer a path themselves, for answers that depend on the
+	// question.
+	handlers map[string]http.HandlerFunc
 }
 
 func (f *fakeServices) answer(path, body string) {
@@ -72,7 +75,12 @@ func (f *fakeServices) answer(path, body string) {
 func (f *fakeServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	body, ok := f.answers[r.URL.Path]
+	handler := f.handlers[r.URL.Path]
 	f.mu.Unlock()
+	if handler != nil {
+		handler(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/pic/") {
 		img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 		img.Set(0, 0, color.RGBA{R: 200, A: 255})
@@ -440,6 +448,10 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	strangerID, _ := e.store.UserByName(context.Background(), stranger)
 	var size int64
 	e.store.DB().QueryRow(`SELECT size FROM song WHERE id = ?`, song).Scan(&size)
+	// AudioMuse names the owner's songs to anyone who asks.
+	e.withAudioMuse()
+	e.similarOnAudioMuse(e.row("Opening", "0.1"))
+	e.services.answer("/am/api/find_path", `{"path": [`+e.row("Opening", "0.1")+`]}`)
 	ticketFor, err := e.api.issue(ticket{User: strangerID.ID, Song: song, Size: size, Expires: time.Now().Add(time.Hour).Unix()})
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +467,7 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
+		"getSonicSimilarTracks": {"id", song}, "findSonicPath": {"startSongId", song, "endSongId", song},
 		"getArtistInfo": {"id", artist}, "getAlbumInfo": {"id", album}, "getSimilarSongs": {"id", song},
 		"getAlbumList2": {"type", "alphabeticalByName", "size", "50"}, "getRandomSongs": {"size", "50"},
 		"getSongsByGenre": {"genre", "Rock"}, "getStarred2": nil, "getNowPlaying": nil,

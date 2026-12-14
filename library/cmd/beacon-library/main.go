@@ -21,6 +21,7 @@ import (
 
 	ownapi "github.com/mihaitom/beacon/library/internal/api"
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/audiomuse"
 	"github.com/mihaitom/beacon/library/internal/backup"
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/logfmt"
@@ -213,6 +214,8 @@ func run() error {
 	if cfg.connect != "" && cfg.playsToken != "" {
 		toConnect = playreport.New(st, strings.TrimRight(cfg.connect, "/"), cfg.playsToken, logfmt.Named(log, "lib.plays"))
 		go toConnect.Run(ctx)
+		// AudioMuse's address and key are set in Beacon, connect lends them.
+		api.WithSonic(audiomuse.New(cfg.connect, cfg.playsToken, st.SongTitle, logfmt.Named(log, "lib.audiomuse")))
 	}
 	api.OnPlays(func(fromBeacon bool) {
 		scrobbler.Wake()

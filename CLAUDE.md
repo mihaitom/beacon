@@ -54,6 +54,7 @@ scan.
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
 | `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
+| `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
 | `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes

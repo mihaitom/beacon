@@ -13,11 +13,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
+	"github.com/mihaitom/beacon/library/internal/audiomuse"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/similar"
@@ -30,6 +32,7 @@ type Server struct {
 	scanner *scanner.Scanner
 	covers  *artwork.Service
 	similar *similar.Service
+	sonic   *audiomuse.Service
 	version string
 	log     *slog.Logger
 	plays   *nowPlaying
@@ -97,6 +100,8 @@ func (s *Server) routes() map[string]handler {
 		"getSimilarSongs":           s.getSimilarSongs(func(r *Response, v *Songs) { r.SimilarSongs = v }),
 		"getSimilarSongs2":          s.getSimilarSongs(func(r *Response, v *Songs) { r.SimilarSongs2 = v }),
 		"getTopSongs":               s.getTopSongs,
+		"getSonicSimilarTracks":     s.getSonicSimilarTracks,
+		"findSonicPath":             s.findSonicPath,
 		"getAlbumList2":             s.getAlbumList2,
 		"getRandomSongs":            s.getRandomSongs,
 		"getSongsByGenre":           s.getSongsByGenre,
@@ -140,6 +145,10 @@ func (s *Server) routes() map[string]handler {
 	}
 }
 
+// withoutLogin are answered to anyone, as Navidrome answers them: an app
+// asks what the server can do before it signs in.
+var withoutLogin = map[string]struct{}{"getOpenSubsonicExtensions": {}}
+
 // Handler serves /rest/<method> and /rest/<method>.view, by GET and by
 // POST form.
 func (s *Server) Handler() http.Handler {
@@ -158,19 +167,26 @@ func (s *Server) Handler() http.Handler {
 			s.write(w, hr, nil, fail(ErrGeneric, "unknown method "+method))
 			return
 		}
-		if err := s.authenticate(hr.Context(), r); err != nil {
-			s.write(w, hr, nil, err)
-			return
+		if _, open := withoutLogin[method]; !open {
+			if err := s.authenticate(hr.Context(), r); err != nil {
+				s.write(w, hr, nil, err)
+				return
+			}
 		}
 		resp, err := h(hr.Context(), r)
 		if errors.Is(err, errAnswered) {
 			return
 		}
-		if err == nil && resp != nil {
+		// Marks are an account's; a route open without a login has none.
+		if err == nil && resp != nil && r.user != nil {
 			err = s.annotate(hr.Context(), r, resp)
 		}
 		s.write(w, hr, resp, err)
-		s.log.Debug("request", "method", method, "user", r.user.Username, "took", time.Since(started))
+		user := ""
+		if r.user != nil {
+			user = r.user.Username
+		}
+		s.log.Debug("request", "method", method, "user", user, "took", time.Since(started))
 	})
 }
 
@@ -342,6 +358,14 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, resp *Response, e
 		resp.Error = &Error{Code: ae.code, Message: ae.msg}
 	}
 	format := r.Form.Get("f")
+	// The callback is written into the answer as script: a name, never
+	// anything that could run on its own.
+	if cb := r.Form.Get("callback"); format == "jsonp" && cb != "" && !jsCallback.MatchString(cb) {
+		resp = s.envelope()
+		resp.Status = "failed"
+		resp.Error = &Error{Code: ErrGeneric, Message: "callback is not a JavaScript name"}
+		format = "json"
+	}
 	switch format {
 	case "json", "jsonp":
 		body, err := json.Marshal(map[string]*Response{"subsonic-response": resp})
@@ -371,6 +395,9 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, resp *Response, e
 		w.Write(body)
 	}
 }
+
+// jsCallback is a JavaScript name, dotted for one inside an object.
+var jsCallback = regexp.MustCompile(`^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$`)
 
 // Parameter helpers.
 

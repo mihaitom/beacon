@@ -63,6 +63,7 @@ type Response struct {
 	ScanStatus             *ScanStatus            `xml:"scanStatus,omitempty" json:"scanStatus,omitempty"`
 	Lyrics                 *Lyrics                `xml:"lyrics,omitempty" json:"lyrics,omitempty"`
 	LyricsList             *LyricsList            `xml:"lyricsList,omitempty" json:"lyricsList,omitempty"`
+	SonicMatches           *[]SonicMatch          `xml:"sonicMatch,omitempty" json:"sonicMatch,omitempty"`
 }
 
 // Error codes from the Subsonic API.
@@ -85,6 +86,13 @@ type Error struct {
 
 type License struct {
 	Valid bool `xml:"valid,attr" json:"valid"`
+}
+
+// SonicMatch is a song with its similarity, an element of its own in XML
+// as Navidrome sends it.
+type SonicMatch struct {
+	Entry      Child   `xml:"entry" json:"entry"`
+	Similarity float64 `xml:"similarity" json:"similarity"`
 }
 
 type Extension struct {

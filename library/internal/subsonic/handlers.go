@@ -25,9 +25,9 @@ func (s *Server) getLicense(context.Context, *request) (*Response, error) {
 	return r, nil
 }
 
-func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response, error) {
+func (s *Server) getOpenSubsonicExtensions(ctx context.Context, _ *request) (*Response, error) {
 	r := s.envelope()
-	r.OpenSubsonicExtensions = &[]Extension{
+	extensions := []Extension{
 		{Name: "apiKeyAuthentication", Versions: []int32{1}},
 		{Name: "formPost", Versions: []int32{1}},
 		{Name: "indexBasedQueue", Versions: []int32{1}},
@@ -35,6 +35,10 @@ func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response
 		{Name: "transcoding", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
 	}
+	if s.sonicAvailable(ctx) {
+		extensions = append(extensions, Extension{Name: "sonicSimilarity", Versions: []int32{1}})
+	}
+	r.OpenSubsonicExtensions = &extensions
 	return r, nil
 }
 
