@@ -43,14 +43,23 @@ func newNowPlaying() *nowPlaying {
 	return &nowPlaying{byPlayer: map[string]playing{}, timeNow: time.Now}
 }
 
-// set lists p for a player and says whether its song is new there.
+// set lists p for a player and says whether its song is new there. A
+// rate of 0 keeps the one the player last reported for the song.
 func (n *nowPlaying) set(key string, p playing, duration float64) (newSong bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	now := n.timeNow()
 	n.prune(now)
+	before, had := n.byPlayer[key]
+	newSong = !had || before.songID != p.songID
 	if p.state == "" {
-		p.state, p.rate = "playing", 1
+		p.state = "playing"
+	}
+	if p.rate == 0 {
+		p.rate = 1
+		if !newSong {
+			p.rate = before.rate
+		}
 	}
 	p.reported = now
 	p.until = now.Add(nowPlayingUnknown)
@@ -59,9 +68,8 @@ func (n *nowPlaying) set(key string, p playing, duration float64) (newSong bool)
 		left := time.Duration(max((duration*1000-float64(p.positionMs))/p.rate, 0)) * time.Millisecond
 		p.until = now.Add(left + nowPlayingGrace)
 	}
-	before, had := n.byPlayer[key]
 	n.byPlayer[key] = p
-	return !had || before.songID != p.songID
+	return newSong
 }
 
 func (n *nowPlaying) stop(key string) {
@@ -166,6 +174,10 @@ func playCountsAt(duration float64) int64 {
 	return int64(min(duration/2, 240) * 1000)
 }
 
+// maxPlaybackRate is far above any player's fastest; a larger rate would
+// only overflow the position it moves.
+const maxPlaybackRate = 16
+
 // reportPlayback is OpenSubsonic's playbackReport: a player says where it
 // is in a song. starting and playing list it as playing, paused holds its
 // place, stopped takes it off and counts a play when it got far enough.
@@ -174,7 +186,8 @@ func (s *Server) reportPlayback(ctx context.Context, r *request) (*Response, err
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.required("mediaType"); err != nil {
+	mediaType, err := r.required("mediaType")
+	if err != nil {
 		return nil, err
 	}
 	state, err := r.required("state")
@@ -192,12 +205,18 @@ func (s *Server) reportPlayback(ctx context.Context, r *request) (*Response, err
 	if err != nil || position < 0 {
 		return nil, fail(ErrGeneric, "positionMs must be non-negative")
 	}
-	rate := 1.0
+	// 0 keeps the rate last reported: a pause usually comes without one.
+	rate := 0.0
 	if v := r.str("playbackRate"); v != "" {
 		rate, err = strconv.ParseFloat(v, 64)
-		if err != nil || math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {
-			return nil, fail(ErrGeneric, "playbackRate must be a positive number")
+		if err != nil || math.IsNaN(rate) || rate <= 0 || rate > maxPlaybackRate {
+			return nil, fail(ErrGeneric, "playbackRate must be above 0 and at most 16")
 		}
+	}
+	// The library has songs only; anything else is ignored, as Navidrome
+	// warns and goes on.
+	if mediaType != "song" {
+		return s.envelope(), nil
 	}
 	// A song the account may not see is ignored, as for scrobble.
 	song, err := s.store.Song(ctx, id, r.libs)
@@ -240,11 +259,12 @@ func (s *Server) nowPlaying(ctx context.Context, r *request, id string) error {
 	if err != nil {
 		return err
 	}
-	s.plays.set(playerKey(r), playing{
+	newSong := s.plays.set(playerKey(r), playing{
 		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: r.str("c"),
 		positionMs: int64(max(r.intOr("position", 0), 0)) * 1000,
 	}, song.Duration)
-	if s.onNowPlaying != nil {
+	// Told once a song, as for reportPlayback: apps resend it.
+	if newSong && s.onNowPlaying != nil {
 		s.onNowPlaying(r.user.ID, song.ID)
 	}
 	return nil
@@ -271,6 +291,7 @@ func (s *Server) getNowPlaying(ctx context.Context, r *request) (*Response, erro
 		if song.Duration > 0 {
 			position = min(position, int64(song.Duration*1000))
 		}
+		position = max(position, 0)
 		resp.NowPlaying.Entry = append(resp.NowPlaying.Entry, NowPlayingEntry{
 			Child:        child(song),
 			Username:     p.username,

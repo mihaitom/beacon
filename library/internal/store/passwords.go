@@ -40,6 +40,9 @@ type AppPassword struct {
 	// the file) and a highest bit rate (0 for none).
 	StreamFormat  string
 	StreamMaxKbps int
+	// ForBeacon marks one made for a paired Beacon, which gets the file
+	// whatever is set.
+	ForBeacon bool
 }
 
 // ErrNoKey means the store was opened without the key that seals
@@ -166,11 +169,20 @@ func newPassword() (string, error) {
 // CreateAppPassword makes a password for the account and returns it: the
 // only time it is shown.
 func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind PasswordKind, name string) (*AppPassword, string, error) {
+	return s.createPassword(ctx, userID, kind, name, false)
+}
+
+// CreateBeaconKeyPassword is an app password for a paired Beacon.
+func (s *Store) CreateBeaconKeyPassword(ctx context.Context, userID, name string) (*AppPassword, string, error) {
+	return s.createPassword(ctx, userID, KindApp, name, true)
+}
+
+func (s *Store) createPassword(ctx context.Context, userID string, kind PasswordKind, name string, forBeacon bool) (*AppPassword, string, error) {
 	secret, err := newPassword()
 	if err != nil {
 		return nil, "", err
 	}
-	p := &AppPassword{ID: NewID(), UserID: userID, Kind: kind, Name: name, Created: time.Unix(time.Now().Unix(), 0)}
+	p := &AppPassword{ID: NewID(), UserID: userID, Kind: kind, Name: name, Created: time.Unix(time.Now().Unix(), 0), ForBeacon: forBeacon}
 	sealed, err := s.sealSecret(secret, p.ID)
 	if err != nil {
 		return nil, "", err
@@ -180,8 +192,8 @@ func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind Passw
 		return nil, "", err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), keyHash(secret)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash, for_beacon)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), keyHash(secret), forBeacon); err != nil {
 		return nil, "", err
 	}
 	if kind == KindSignIn {
@@ -243,8 +255,8 @@ func (s *Store) AppPasswordByKey(ctx context.Context, key string) (*AppPassword,
 	var sealed string
 	var created, used int64
 	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, kind, name, sealed, created_at, last_used_at,
-		stream_format, stream_max_kbps FROM app_password WHERE key_hash = ?`, keyHash(key)).
-		Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps)
+		stream_format, stream_max_kbps, for_beacon FROM app_password WHERE key_hash = ?`, keyHash(key)).
+		Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps, &p.ForBeacon)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -294,7 +306,7 @@ func (s *Store) SealedElsewhere(ctx context.Context) (int, error) {
 // AppPasswords lists the account's passwords, newest first.
 func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, kind, name, created_at, last_used_at,
-		stream_format, stream_max_kbps FROM app_password WHERE user_id = ? ORDER BY created_at DESC, id`, userID)
+		stream_format, stream_max_kbps, for_beacon FROM app_password WHERE user_id = ? ORDER BY created_at DESC, id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +315,7 @@ func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword,
 	for rows.Next() {
 		var p AppPassword
 		var created, used int64
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &created, &used, &p.StreamFormat, &p.StreamMaxKbps); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Kind, &p.Name, &created, &used, &p.StreamFormat, &p.StreamMaxKbps, &p.ForBeacon); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0)
@@ -315,12 +327,17 @@ func (s *Store) AppPasswords(ctx context.Context, userID string) ([]AppPassword,
 	return out, rows.Err()
 }
 
-// SetAppStream sets what stream sends an app by default. Only an app's
-// password has it: Beacon transcodes in connect. ErrNotFound if the
-// account has no such app password.
-func (s *Store) SetAppStream(ctx context.Context, userID, id, format string, maxKbps int) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE app_password SET stream_format = ?, stream_max_kbps = ?
-		WHERE id = ? AND user_id = ? AND kind = ?`, format, max(maxKbps, 0), id, userID, KindApp)
+// SetAppStream sets what stream sends an app by default; nil keeps a
+// value. Only another app's password has it: Beacon, signed in or paired,
+// transcodes in connect. ErrNotFound if the account has no such password.
+func (s *Store) SetAppStream(ctx context.Context, userID, id string, format *string, maxKbps *int) error {
+	var kbps *int
+	if maxKbps != nil {
+		kbps = new(max(*maxKbps, 0))
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE app_password
+		SET stream_format = coalesce(?, stream_format), stream_max_kbps = coalesce(?, stream_max_kbps)
+		WHERE id = ? AND user_id = ? AND kind = ? AND NOT for_beacon`, format, kbps, id, userID, KindApp)
 	if err != nil {
 		return err
 	}
@@ -347,7 +364,7 @@ func (s *Store) RevokeAppPassword(ctx context.Context, userID, id string) error 
 // notes that it was used. ErrNotFound if none does.
 func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches func(secret string) bool) (*AppPassword, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, sealed, created_at, last_used_at,
-		stream_format, stream_max_kbps FROM app_password WHERE user_id = ?`, userID)
+		stream_format, stream_max_kbps, for_beacon FROM app_password WHERE user_id = ?`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +373,7 @@ func (s *Store) MatchAppPassword(ctx context.Context, userID string, matches fun
 		var p AppPassword
 		var sealed string
 		var created, used int64
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &sealed, &created, &used, &p.StreamFormat, &p.StreamMaxKbps, &p.ForBeacon); err != nil {
 			rows.Close()
 			return nil, err
 		}

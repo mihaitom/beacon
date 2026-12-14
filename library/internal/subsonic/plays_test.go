@@ -3,6 +3,7 @@ package subsonic
 import (
 	"image/png"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -261,10 +262,12 @@ func TestReportPlaybackFollowsAPlayerThroughASong(t *testing.T) {
 		t.Errorf("passed on %d times", len(started))
 	}
 
+	// A pause without a rate keeps the one the player had.
 	report("paused", 200)
 	clock = clock.Add(time.Duration(length)*time.Millisecond + time.Minute)
 	entries = nowPlayingEntries(e.ok("getNowPlaying"))
-	if len(entries) != 1 || entries[0]["state"] != "paused" || entries[0]["positionMs"] != float64(200) {
+	if len(entries) != 1 || entries[0]["state"] != "paused" || entries[0]["positionMs"] != float64(200) ||
+		entries[0]["playbackRate"] != float64(2) {
 		t.Fatalf("paused well past the song's length: %v", entries)
 	}
 
@@ -288,6 +291,29 @@ func TestReportPlaybackFollowsAPlayerThroughASong(t *testing.T) {
 	}
 }
 
+func TestNowPlayingIsPassedOnOnceASongWhicheverWayItComes(t *testing.T) {
+	e := newEnv(t)
+	var started []string
+	e.api.OnNowPlaying(func(userID, songID string) { started = append(started, songID) })
+	opening, gain := e.ids["Opening"], e.ids["Gain"]
+	report := func(id, state string) {
+		e.ok("reportPlayback", "mediaId", id, "mediaType", "song", "state", state, "positionMs", "0")
+	}
+	e.ok("scrobble", "id", opening, "submission", "false")
+	e.ok("scrobble", "id", opening, "submission", "false")
+	report(opening, "starting")
+	report(gain, "starting")
+	e.ok("scrobble", "id", gain, "submission", "false")
+	if strings.Join(started, ",") != opening+","+gain {
+		t.Errorf("passed on %v", started)
+	}
+	// Anything but a song is not the library's.
+	e.ok("reportPlayback", "mediaId", opening, "mediaType", "podcast", "state", "playing", "positionMs", "0")
+	if len(started) != 2 {
+		t.Errorf("a podcast report passed on %v", started)
+	}
+}
+
 func TestReportPlaybackRefusesWhatItCannotRead(t *testing.T) {
 	e := newEnv(t)
 	id := e.ids["Opening"]
@@ -306,6 +332,7 @@ func TestReportPlaybackRefusesWhatItCannotRead(t *testing.T) {
 		{"state", "playing", "positionMs", "-1"},
 		{"state", "playing", "positionMs", "0", "playbackRate", "0"},
 		{"state", "playing", "positionMs", "0", "playbackRate", "NaN"},
+		{"state", "playing", "positionMs", "0", "playbackRate", "1e300"},
 	} {
 		if r := e.call("reportPlayback", auth(owner, ownerPw, append([]string{"mediaId", id, "mediaType", "song"}, c...)...)); errorCode(r) != ErrGeneric {
 			t.Errorf("%v: %v", c, r)

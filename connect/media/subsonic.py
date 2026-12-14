@@ -245,11 +245,15 @@ class SubsonicClient:
         )
 
     def own_library_app_password(self, name: str) -> tuple[str, str]:
-        """A password of its own on Beacon's own library, for whatever outlives
-        this sign-in (a device key). Returns its id and the Subsonic
-        credential built from it; raises if the library made none."""
+        """A password of its own on Beacon's own library, for a device key,
+        which outlives this sign-in. Marked as a paired Beacon's, so the
+        library always sends it the file: Beacon transcodes itself. Returns
+        its id and the Subsonic credential built from it; raises if the
+        library made none."""
         response = self.own_library_request(
-            "POST", "account/passwords", json.dumps({"name": name}).encode()
+            "POST",
+            "account/passwords",
+            json.dumps({"name": name, "forBeacon": True}).encode(),
         )
         response.raise_for_status()
         made = response.json()

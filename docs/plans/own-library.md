@@ -1472,11 +1472,23 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   rate.
 - **Transcoding** in `stream` (`format`, `maxBitRate`, `timeOffset`,
   `estimateContentLength`) and per app on its password, chosen under
-  Settings beside the password: see "Transcoding for other apps".
+  Settings beside the password: see "Transcoding for other apps". Not
+  for a device key's password, which connect marks as a paired Beacon's
+  (`for_beacon`): Beacon transcodes itself and always gets the file. A
+  bit rate is held to what the format's encoder takes. With
+  `estimateContentLength` the transcode runs at a constant bit rate and
+  is sent at exactly the length told, filled with zeros or, past the
+  measured overhead, cut with a warning.
 - **OpenSubsonic `transcoding`:** `getTranscodeDecision` (POST only)
   matches the app's direct play profiles, then its transcoding profiles
   in order, against the file, with the required codec limitations and
-  the lowest of the app's and its password's bit rates. Over http only
+  the lowest of the app's and its password's bit rates. A file that
+  plays as it is offers no transcode, as Navidrome answers.
+  LessThanEqual and Equals limitations are met by bringing the value to
+  them, the others only checked; a lossless target under a required bit
+  rate is passed over, unknown limitations refused. The target is told
+  as the encoder makes it (mp3 at most stereo and 48 kHz); an .ogg is
+  looked into for Opus. Over http only
   (no HLS), to mp3, opus in ogg, aac in adts or flac; an aac in mp4 is
   passed over. The ticket (`transcodeParams`) is signed with a key
   derived from `library-secret.key`, so it survives a restart, and bound

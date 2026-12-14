@@ -1,6 +1,7 @@
 package transcode
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,12 +64,16 @@ type Stream struct {
 type Source struct {
 	Suffix                               string
 	Kbps, SampleRate, BitDepth, Channels int
+	// Codec, when the caller looked into the file: an .ogg holds Vorbis or
+	// Opus, which the suffix does not tell.
+	Codec string
 }
 
 // Choice is getTranscodeDecision's answer.
 type Choice struct {
 	DirectPlay bool
-	// Transcode is set when a transcoding profile could be met.
+	// Transcode is set when a transcoding profile could be met and the
+	// file cannot go as it is, as Navidrome decides.
 	Transcode *Decision
 	// Reasons say per direct play profile why it did not fit, for the
 	// app's log.
@@ -78,8 +83,33 @@ type Choice struct {
 	Error string
 }
 
+// Limitation names and comparisons the extension knows.
+var (
+	limitationNames = []string{"audioChannels", "audioBitrate", "audioProfile", "audioSamplerate", "audioBitdepth"}
+	comparisons     = []string{"Equals", "NotEquals", "LessThanEqual", "GreaterThanEqual"}
+)
+
+// Validate refuses client info with a limitation the extension does not
+// know, as Navidrome does, rather than reading it as no limitation.
+func Validate(c ClientInfo) error {
+	for _, p := range c.CodecProfiles {
+		if !strings.EqualFold(p.Type, "AudioCodec") {
+			return fmt.Errorf("unknown codec profile type %q", p.Type)
+		}
+		for _, l := range p.Limitations {
+			if !slices.Contains(limitationNames, l.Name) {
+				return fmt.Errorf("unknown limitation %q", l.Name)
+			}
+			if !slices.Contains(comparisons, l.Comparison) {
+				return fmt.Errorf("unknown comparison %q", l.Comparison)
+			}
+		}
+	}
+	return nil
+}
+
 // SourceStream describes the file: its codec from the suffix, as nothing
-// more is stored. An m4a with a bit depth is ALAC, one without AAC.
+// more is stored. An MP4 file with a bit depth is ALAC, one without AAC.
 func SourceStream(f Source) Stream {
 	suffix := strings.ToLower(f.Suffix)
 	codec := map[string]string{
@@ -87,11 +117,14 @@ func SourceStream(f Source) Stream {
 		"aac": "aac", "wav": "pcm", "aif": "pcm", "aiff": "pcm", "wv": "wavpack",
 		"ape": "ape", "dsf": "dsd", "dff": "dsd", "mpc": "musepack", "wma": "wma", "tta": "tta",
 	}[suffix]
-	if suffix == "m4a" || suffix == "mp4" {
+	if sameContainer(suffix, "mp4") {
 		codec = "aac"
 		if f.BitDepth > 0 {
 			codec = "alac"
 		}
+	}
+	if f.Codec != "" {
+		codec = f.Codec
 	}
 	if codec == "" {
 		codec = suffix
@@ -100,8 +133,9 @@ func SourceStream(f Source) Stream {
 		Bitrate: f.Kbps * 1000, SampleRate: f.SampleRate, BitDepth: f.BitDepth}
 }
 
-// containerAliases are names apps use for the same container.
-var containerAliases = [][]string{{"m4a", "mp4", "m4b"}, {"ogg", "oga"}, {"aac", "adts"}, {"aif", "aiff"}}
+// containerAliases are names apps use for the same container. .alac is an
+// MP4 file too.
+var containerAliases = [][]string{{"m4a", "mp4", "m4b", "alac"}, {"ogg", "oga"}, {"aac", "adts"}, {"aif", "aiff"}}
 
 func sameContainer(a, b string) bool {
 	a, b = strings.ToLower(a), strings.ToLower(b)
@@ -128,6 +162,38 @@ var targets = map[string]struct {
 	"flac": {"flac", []string{"flac"}},
 }
 
+// targetFor is the target a transcoding profile names: by its codec, or
+// without one by its container, as Navidrome reads it.
+func targetFor(p TranscodingProfile) (string, bool) {
+	codec := strings.ToLower(p.AudioCodec)
+	if codec == "" {
+		for name, t := range targets {
+			if slices.ContainsFunc(t.containers, func(c string) bool { return sameContainer(c, p.Container) }) {
+				codec = name
+			}
+		}
+	}
+	t, ok := targets[codec]
+	if !ok || !slices.ContainsFunc(t.containers, func(c string) bool { return sameContainer(c, p.Container) }) {
+		return "", false
+	}
+	return t.format, true
+}
+
+// noneOrHTTP: a profile that names no protocol takes any, as Navidrome's.
+func noneOrHTTP(protocols ...string) bool {
+	return len(protocols) == 0 || slices.ContainsFunc(protocols, func(v string) bool { return v == "" || strings.EqualFold(v, "http") })
+}
+
+// kbps turns a bit rate in bits per second into kbps, rounded; a positive
+// one never into 0, which means no limit.
+func kbps(bps int) int {
+	if bps <= 0 {
+		return 0
+	}
+	return max((bps+500)/1000, 1)
+}
+
 // Choose matches an app's profiles against the file: the file itself
 // when a direct play profile takes it, else the first transcoding profile
 // the library can meet within every required limitation. appMaxKbps is
@@ -135,8 +201,8 @@ var targets = map[string]struct {
 func Choose(c ClientInfo, f Source, appMaxKbps int) Choice {
 	src := SourceStream(f)
 	ch := Choice{Source: src}
-	limit := lowest(lowest(c.MaxAudioBitrate, c.MaxTranscodingAudioBitrate)/1000, appMaxKbps)
-	directLimit := lowest(c.MaxAudioBitrate/1000, appMaxKbps)
+	limit := lowest(lowest(kbps(c.MaxAudioBitrate), kbps(c.MaxTranscodingAudioBitrate)), appMaxKbps)
+	directLimit := lowest(kbps(c.MaxAudioBitrate), appMaxKbps)
 	for _, p := range c.DirectPlayProfiles {
 		reason := directPlayMisses(p, src, c.CodecProfiles)
 		if reason == "" && directLimit > 0 && f.Kbps > directLimit {
@@ -145,32 +211,36 @@ func Choose(c ClientInfo, f Source, appMaxKbps int) Choice {
 		if reason == "" {
 			ch.DirectPlay = true
 			ch.Reasons = nil
-			break
+			return ch
 		}
 		ch.Reasons = append(ch.Reasons, reason)
 	}
 	for _, p := range c.TranscodingProfiles {
-		t, ok := targets[strings.ToLower(p.AudioCodec)]
-		if !ok || !strings.EqualFold(p.Protocol, "http") ||
-			!slices.ContainsFunc(t.containers, func(name string) bool { return sameContainer(name, p.Container) }) {
+		format, ok := targetFor(p)
+		if !ok || !noneOrHTTP(p.Protocol) {
 			continue
 		}
-		d, out := target(Formats[t.format], p, src, limit, c.CodecProfiles)
+		f := Formats[format]
+		// A lossless target cannot be held to a bit rate.
+		if f.DefaultKbps == 0 && slices.ContainsFunc(limitsOf(c.CodecProfiles, f.Name), func(l Limitation) bool {
+			return l.Required && l.Name == "audioBitrate"
+		}) {
+			continue
+		}
+		d, out := target(f, p, src, limit, c.CodecProfiles)
 		if missed(out, c.CodecProfiles) != "" {
 			continue
 		}
 		ch.Transcode, ch.Target = &d, out
-		break
+		return ch
 	}
-	if !ch.DirectPlay && ch.Transcode == nil {
-		ch.Error = "no direct play or transcoding profile fits"
-	}
+	ch.Error = "no direct play or transcoding profile fits"
 	return ch
 }
 
 func directPlayMisses(p DirectPlayProfile, src Stream, codecs []CodecProfile) string {
 	switch {
-	case !slices.ContainsFunc(p.Protocols, func(v string) bool { return strings.EqualFold(v, "http") }):
+	case !noneOrHTTP(p.Protocols...):
 		return "ProtocolNotSupported"
 	case len(p.Containers) > 0 && !slices.ContainsFunc(p.Containers, func(v string) bool { return sameContainer(v, src.Container) }):
 		return "ContainerNotSupported"
@@ -182,52 +252,83 @@ func directPlayMisses(p DirectPlayProfile, src Stream, codecs []CodecProfile) st
 	return missed(src, codecs)
 }
 
-// target is a transcode to f within the profile, the bit rate limit and
-// the codec's upper limits.
+// target is a transcode to f within the profile, the bit rate limit, the
+// codec's limitations and what the encoder takes. LessThanEqual and
+// Equals are met by bringing the value to them, required or not; the
+// other comparisons can only be checked, by missed, afterwards.
 func target(f Format, p TranscodingProfile, src Stream, limitKbps int, codecs []CodecProfile) (Decision, Stream) {
-	d := Decision{Format: f, Kbps: f.DefaultKbps}
+	bitrate := f.DefaultKbps
 	if limitKbps > 0 && f.DefaultKbps > 0 {
-		d.Kbps = min(d.Kbps, limitKbps)
+		bitrate = min(bitrate, limitKbps)
 	}
-	out := Stream{Protocol: "http", Container: f.muxer, Codec: f.Name, Channels: src.Channels,
-		SampleRate: src.SampleRate}
+	channels, rate := src.Channels, src.SampleRate
+	if p.MaxAudioChannels > 0 && (channels == 0 || channels > p.MaxAudioChannels) {
+		channels = p.MaxAudioChannels
+	}
+	for _, l := range limitsOf(codecs, f.Name) {
+		switch l.Name {
+		case "audioBitrate":
+			if bitrate > 0 {
+				bitrate = kbps(bring(bitrate*1000, l))
+			}
+		case "audioChannels":
+			channels = bring(channels, l)
+		case "audioSamplerate":
+			rate = bring(rate, l)
+		}
+	}
+	bitrate, channels, rate = f.fit(bitrate, channels, rate)
+	if f.Name == "opus" {
+		rate = 48000
+	}
+	d := Decision{Format: f, Kbps: bitrate}
+	if channels != src.Channels {
+		d.Channels = channels
+	}
+	if rate != src.SampleRate && f.Name != "opus" {
+		d.SampleRate = rate
+	}
+	out := Stream{Protocol: "http", Container: f.muxer, Codec: f.Name, Channels: channels,
+		SampleRate: rate, Bitrate: bitrate * 1000}
 	if f.Name == "aac" {
 		out.Container = "aac"
-	}
-	if f.Name == "opus" {
-		// Opus is 48 kHz whatever goes in.
-		out.SampleRate = 48000
 	}
 	if f.DefaultKbps == 0 {
 		out.BitDepth = src.BitDepth
 	}
-	channels := p.MaxAudioChannels
-	for _, l := range limitsOf(codecs, f.Name) {
-		if l.Comparison != "LessThanEqual" || len(l.Values) == 0 {
-			continue
-		}
-		v, err := strconv.Atoi(l.Values[0])
-		if err != nil || v <= 0 {
-			continue
-		}
-		switch l.Name {
-		case "audioBitrate":
-			if d.Kbps > 0 {
-				d.Kbps = min(d.Kbps, max(v/1000, 1))
-			}
-		case "audioChannels":
-			channels = lowest(channels, v)
-		case "audioSamplerate":
-			if f.Name != "opus" && out.SampleRate > v {
-				d.SampleRate, out.SampleRate = v, v
-			}
-		}
-	}
-	if channels > 0 && (out.Channels == 0 || out.Channels > channels) {
-		d.Channels, out.Channels = channels, channels
-	}
-	out.Bitrate = d.Kbps * 1000
 	return d, out
+}
+
+// bring brings a value (0 for unknown) to what a LessThanEqual or Equals
+// limitation allows: the most allowed below it, else the least allowed.
+func bring(have int, l Limitation) int {
+	values := numbers(l.Values)
+	if len(values) == 0 {
+		return have
+	}
+	switch l.Comparison {
+	case "LessThanEqual":
+		if values[0] > 0 && (have == 0 || have > values[0]) {
+			return values[0]
+		}
+	case "Equals":
+		below := slices.DeleteFunc(slices.Clone(values), func(v int) bool { return have > 0 && v > have })
+		if len(below) > 0 {
+			return slices.Max(below)
+		}
+		return slices.Min(values)
+	}
+	return have
+}
+
+func numbers(values []string) []int {
+	out := make([]int, 0, len(values))
+	for _, v := range values {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func limitsOf(codecs []CodecProfile, codec string) []Limitation {
@@ -274,12 +375,7 @@ func missed(s Stream, codecs []CodecProfile) string {
 }
 
 func meets(have int, l Limitation) bool {
-	values := make([]int, 0, len(l.Values))
-	for _, v := range l.Values {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-			values = append(values, n)
-		}
-	}
+	values := numbers(l.Values)
 	if len(values) == 0 {
 		return true
 	}
@@ -293,5 +389,5 @@ func meets(have int, l Limitation) bool {
 	case "GreaterThanEqual":
 		return have >= values[0]
 	}
-	return true
+	return false
 }

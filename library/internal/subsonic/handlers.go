@@ -264,7 +264,7 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 			Format: r.str("format"), MaxKbps: max(r.intOr("maxBitRate", 0), 0),
 			Suffix: song.Suffix, Kbps: song.BitRate,
 		}
-		if r.login != nil {
+		if r.login != nil && !r.login.ForBeacon {
 			q.AppFormat, q.AppMaxKbps = r.login.StreamFormat, r.login.StreamMaxKbps
 		}
 		if d := transcode.Decide(q); !d.Raw {

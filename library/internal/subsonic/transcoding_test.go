@@ -3,11 +3,16 @@ package subsonic
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,12 +82,12 @@ func TestATranscodeDecisionLeadsToItsStream(t *testing.T) {
 		t.Errorf("from 1 s: %d bytes, from the start %d", len(later), len(body))
 	}
 
-	// A file the app plays as it is goes out as it is, though it could
-	// have been transcoded too.
+	// A file the app plays as it is goes out as it is, and no transcode
+	// is offered beside it, as Navidrome answers.
 	both := `{"name": "t", "platform": "t", "directPlayProfiles": [{"containers": ["flac"], "audioCodecs": [], "protocols": ["http"]}],
 		"transcodingProfiles": [{"container": "mp3", "audioCodec": "mp3", "protocol": "http"}]}`
 	d = decision(e.decide(gain, "song", both))
-	if d["canDirectPlay"] != true || d["canTranscode"] != true {
+	if d["canDirectPlay"] != true || d["canTranscode"] != false || d["transcodeStream"] != nil {
 		t.Fatalf("either: %v", d)
 	}
 	if _, body := e.get("getTranscodeStream", auth(owner, ownerPw, "mediaId", gain, "mediaType", "song", "transcodeParams", d["transcodeParams"].(string))); !bytes.Equal(body, original) {
@@ -175,5 +180,155 @@ func TestATranscodeStreamTakesOnlyItsOwnTicket(t *testing.T) {
 	}
 	if code := owned(); code != http.StatusNotFound {
 		t.Errorf("a file gone: %d", code)
+	}
+}
+
+func TestAnEstimatedLengthIsTheLengthSent(t *testing.T) {
+	e := newEnv(t)
+	gain := e.ids["Gain"]
+	for _, format := range []string{"opus", "mp3", "aac"} {
+		resp, body := e.get("stream", auth(owner, ownerPw, "id", gain, "format", format, "maxBitRate", "64", "estimateContentLength", "true"))
+		told, _ := strconv.Atoi(resp.Header.Get("Content-Length"))
+		if resp.StatusCode != http.StatusOK || told == 0 || len(body) != told {
+			t.Errorf("%s: %d, told %d, sent %d", format, resp.StatusCode, told, len(body))
+			continue
+		}
+		// And it still plays: ffmpeg reads it to the end.
+		cmd := exec.Command("ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "null", "-")
+		cmd.Stdin = bytes.NewReader(body)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s does not decode: %v %s", format, err, out)
+		}
+	}
+}
+
+func TestATranscodeThatCannotStartOrHangsIsAnError(t *testing.T) {
+	e := newEnv(t)
+	gain := e.ids["Gain"]
+	params := decision(e.decide(gain, "song", wantsMp3))["transcodeParams"].(string)
+	stream := func() int {
+		resp, _ := e.get("getTranscodeStream", auth(owner, ownerPw, "mediaId", gain, "mediaType", "song", "transcodeParams", params))
+		return resp.StatusCode
+	}
+	e.api.ffmpeg = filepath.Join(t.TempDir(), "no-ffmpeg")
+	if code := stream(); code != http.StatusInternalServerError {
+		t.Errorf("no ffmpeg: %d", code)
+	}
+	hang := filepath.Join(t.TempDir(), "hang")
+	if err := os.WriteFile(hang, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.api.ffmpeg, e.api.firstByteTimeout = hang, 200*time.Millisecond
+	started := time.Now()
+	if code := stream(); code != http.StatusInternalServerError || time.Since(started) > 10*time.Second {
+		t.Errorf("a hanging ffmpeg: %d after %v", code, time.Since(started))
+	}
+	if r := e.call("stream", auth(owner, ownerPw, "id", gain, "format", "mp3")); errorCode(r) != ErrGeneric {
+		t.Errorf("stream with a hanging ffmpeg: %v", r)
+	}
+}
+
+func TestOpusInAnOggFileIsRecognised(t *testing.T) {
+	testmusic.Require(t)
+	dir := t.TempDir()
+	opus := testmusic.Write(t, dir, "a.opus", nil)
+	data, _ := os.ReadFile(opus)
+	os.WriteFile(filepath.Join(dir, "b.ogg"), data, 0o644)
+	testmusic.Write(t, dir, "c.ogg", nil)
+	for name, want := range map[string]string{"b.ogg": "opus", "c.ogg": "vorbis", "a.opus": ""} {
+		if got := oggCodec(&store.Song{LibraryPath: dir, Path: name, Suffix: strings.TrimPrefix(filepath.Ext(name), ".")}); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestATranscodeDecisionRefusesUnknownLimitations(t *testing.T) {
+	e := newEnv(t)
+	body := `{"name": "t", "platform": "t", "codecProfiles": [{"type": "AudioCodec", "name": "mp3",
+		"limitations": [{"name": "audioLoudness", "comparison": "Equals", "values": ["1"], "required": true}]}]}`
+	if r := e.decide(e.ids["Gain"], "song", body); errorCode(r) != ErrGeneric {
+		t.Errorf("%v", r)
+	}
+}
+
+func TestATranscodeIsMadeToFitItsLength(t *testing.T) {
+	var out bytes.Buffer
+	if cut, err := sendExactly(&out, strings.NewReader("abc"), 5); err != nil || cut != 0 || out.String() != "abc\x00\x00" {
+		t.Errorf("shorter: %q, cut %d, %v", out.String(), cut, err)
+	}
+	out.Reset()
+	if cut, err := sendExactly(&out, strings.NewReader("abcdefg"), 5); err != nil || cut != 2 || out.String() != "abcde" {
+		t.Errorf("longer: %q, cut %d, %v", out.String(), cut, err)
+	}
+}
+
+func TestAnEstimatedLengthAsksForAConstantBitRate(t *testing.T) {
+	e := newEnv(t)
+	dir := t.TempDir()
+	args := filepath.Join(dir, "args")
+	real, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+	wrapper := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\necho \"$@\" >> " + args + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.api.ffmpeg = wrapper
+	gain := e.ids["Gain"]
+	e.get("stream", auth(owner, ownerPw, "id", gain, "format", "opus"))
+	e.get("stream", auth(owner, ownerPw, "id", gain, "format", "opus", "estimateContentLength", "true"))
+	got, _ := os.ReadFile(args)
+	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
+	if len(lines) != 2 || strings.Contains(lines[0], "-vbr off") || !strings.Contains(lines[1], "-vbr off") {
+		t.Errorf("ffmpeg ran with %q", lines)
+	}
+}
+
+func TestATicketSignedForSomethingElseIsRefused(t *testing.T) {
+	e := newEnv(t)
+	gain := e.ids["Gain"]
+	u, _ := e.store.UserByName(context.Background(), owner)
+	var size int64
+	e.store.DB().QueryRow(`SELECT size FROM song WHERE id = ?`, gain).Scan(&size)
+	payload, _ := json.Marshal(map[string]any{"u": u.ID, "s": gain, "z": size, "e": time.Now().Add(time.Hour).Unix()})
+	sig, err := e.store.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(sig)
+	resp, _ := e.get("getTranscodeStream", auth(owner, ownerPw, "mediaId", gain, "mediaType", "song", "transcodeParams", other))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("%d", resp.StatusCode)
+	}
+}
+
+func TestAPairedBeaconIsNeverHeldToAnAppsBitRate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u, _ := e.store.UserByName(ctx, owner)
+	_, secret, err := e.store.CreateBeaconKeyPassword(ctx, u.ID, "Beacon key: desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Set as a migration from before the mark could have left it.
+	if _, err := e.store.DB().Exec(`UPDATE app_password SET stream_format = 'opus', stream_max_kbps = 64 WHERE for_beacon`); err != nil {
+		t.Fatal(err)
+	}
+	gain := e.ids["Gain"]
+	if resp, _ := e.get("stream", auth(owner, secret, "id", gain)); resp.Header.Get("Content-Type") != "audio/flac" {
+		t.Errorf("stream: %s", resp.Header.Get("Content-Type"))
+	}
+	q := auth(owner, secret, "mediaId", gain, "mediaType", "song")
+	resp, err := http.Post(e.srv.URL+"/rest/getTranscodeDecision?"+q.Encode(), "application/json", strings.NewReader(playsFlac))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]map[string]any
+	json.NewDecoder(resp.Body).Decode(&out)
+	if d := decision(out["subsonic-response"]); d["canDirectPlay"] != true {
+		t.Errorf("decision: %v", d)
 	}
 }

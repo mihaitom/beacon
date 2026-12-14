@@ -37,14 +37,15 @@ type Server struct {
 	onPlays      func(fromBeacon bool)
 	onNowPlaying func(userID, songID string)
 	// ffmpeg transcodes for other apps (FFMPEG_PATH).
-	ffmpeg  string
-	timeNow func() time.Time
+	ffmpeg           string
+	firstByteTimeout time.Duration
+	timeNow          func() time.Time
 }
 
 // New builds the API.
 func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
 	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying(),
-		ffmpeg: loudness.FFmpeg(), timeNow: time.Now}
+		ffmpeg: loudness.FFmpeg(), timeNow: time.Now, firstByteTimeout: firstByteTimeout}
 }
 
 type request struct {

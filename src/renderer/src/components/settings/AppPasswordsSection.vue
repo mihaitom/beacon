@@ -37,9 +37,10 @@
             <span class="setting__hint setting__hint--inline">{{ statusOf(entry) }}</span>
           </div>
           <!-- What the library sends an app that asks for no format itself.
-             - Beacon's sign-ins have none: Beacon transcodes in connect. -->
+             - Beacon's sign-ins and device keys have none: Beacon transcodes
+             - in connect. -->
           <v-select
-            v-if="entry.kind === 'app'"
+            v-if="entry.kind === 'app' && !entry.forBeacon"
             :model-value="streamKey(entry)"
             :items="streamChoices(entry)"
             :label="$t('settings.ownLibrary.streamLabel')"

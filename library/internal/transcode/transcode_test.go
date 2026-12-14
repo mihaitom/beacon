@@ -34,6 +34,27 @@ func TestTheDecisionIsNavidromes(t *testing.T) {
 	}
 }
 
+func TestABitRateIsKeptWithinTheEncoders(t *testing.T) {
+	if d := Decide(Request{Format: "mp3", MaxKbps: 1411, Suffix: "flac", Kbps: 1000}); d.Kbps != 320 {
+		t.Errorf("mp3 at %d", d.Kbps)
+	}
+	for _, c := range []struct {
+		f                      string
+		channels, rate         int
+		wantChannels, wantRate int
+	}{
+		{"mp3", 6, 96000, 2, 48000},
+		{"mp3", 2, 88200, 2, 44100},
+		{"aac", 6, 176400, 6, 88200},
+		{"aac", 2, 44100, 2, 44100},
+	} {
+		_, ch, rate := Formats[c.f].fit(0, c.channels, c.rate)
+		if ch != c.wantChannels || rate != c.wantRate {
+			t.Errorf("%s from %d/%d: %d/%d", c.f, c.channels, c.rate, ch, rate)
+		}
+	}
+}
+
 func TestArgsSeekAndLimit(t *testing.T) {
 	got := Args("/m/a.flac", Decision{Format: Formats["opus"], Kbps: 96, Channels: 2, SampleRate: 44100}, 30)
 	for _, want := range [][]string{{"-ss", "30"}, {"-c:a", "libopus"}, {"-b:a", "96k"}, {"-f", "ogg"}, {"-ac", "2"}, {"-ar", "44100"}} {
@@ -44,6 +65,9 @@ func TestArgsSeekAndLimit(t *testing.T) {
 	if i, j := slices.Index(got, "-ss"), slices.Index(got, "-i"); i > j {
 		t.Error("seeks after opening the input: decodes everything before the offset")
 	}
+	if !slices.Contains(Args("/m/a.flac", Decision{Format: Formats["opus"], Kbps: 96, Constant: true}, 0), "-vbr") {
+		t.Error("a constant opus without -vbr off")
+	}
 	if slices.Contains(Args("/m/a.mp3", Decision{Format: Formats["flac"]}, 0), "-b:a") {
 		t.Error("a bit rate for a lossless target")
 	}
@@ -51,7 +75,7 @@ func TestArgsSeekAndLimit(t *testing.T) {
 
 func TestTheEstimatedLengthIsTheRestAtItsBitRate(t *testing.T) {
 	d := Decision{Format: Formats["mp3"], Kbps: 128}
-	if got := EstimatedLength(d, 100, 20); got != 80*128*1000/8 {
+	if got := EstimatedLength(d, 100, 20); got != int64(80*128*1000/8*1.01)+estimateHeadroom {
 		t.Errorf("%d", got)
 	}
 	if EstimatedLength(Decision{Format: Formats["flac"]}, 100, 0) != 0 || EstimatedLength(d, 10, 20) != 0 {

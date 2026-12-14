@@ -682,6 +682,24 @@ func TestAnAppsStreamIsSetOnItsPassword(t *testing.T) {
 			t.Errorf("%s: %d", body, code)
 		}
 	}
+	// A field left out keeps its value.
+	if code, _ := e.do("PATCH", "/account/passwords/"+app.ID, as, `{"streamMaxBitRate": 64}`); code != http.StatusOK {
+		t.Fatalf("only the bit rate: %d", code)
+	}
+	_, list = e.doList("GET", "/account/passwords", as)
+	for _, p := range list {
+		if p["id"] == app.ID && (p["streamFormat"] != "opus" || p["streamMaxBitRate"] != float64(64)) {
+			t.Errorf("after setting only the bit rate: %v", p)
+		}
+	}
+	// A paired Beacon's has none either, and says so.
+	code, made := e.do("POST", "/account/passwords", as, `{"name": "Beacon key: desk", "forBeacon": true}`)
+	if code != http.StatusOK || made["forBeacon"] != true {
+		t.Fatalf("a Beacon key: %d %v", code, made)
+	}
+	if code, _ := e.do("PATCH", "/account/passwords/"+made["id"].(string), as, `{"streamFormat": "mp3"}`); code != http.StatusNotFound {
+		t.Errorf("a Beacon key's stream: %d", code)
+	}
 	// A sign-in to Beacon has none: Beacon transcodes in connect.
 	signIn, _, _ := e.store.CreateAppPassword(ctx, u.ID, store.KindSignIn, "browser")
 	if code, _ := e.do("PATCH", "/account/passwords/"+signIn.ID, as, `{"streamFormat": "mp3"}`); code != http.StatusNotFound {

@@ -1035,7 +1035,7 @@ func TestStreamTranscodesWhenAskedAndOtherwiseSendsTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.SetAppStream(ctx, u.ID, app.ID, "opus", 96); err != nil {
+	if err := e.store.SetAppStream(ctx, u.ID, app.ID, new("opus"), new(96)); err != nil {
 		t.Fatal(err)
 	}
 	if resp, _ := e.get("stream", auth(owner, secret, "id", gain)); resp.Header.Get("Content-Type") != "audio/ogg" {

@@ -34,6 +34,15 @@ func TestADirectPlayProfileTakesTheFileOrSaysWhyNot(t *testing.T) {
 		"above the app's":         {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct(nil, nil)}}, hiRes, 320, "AudioBitrateNotSupported"},
 		"a required limitation": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct(nil, nil)},
 			CodecProfiles: []CodecProfile{limit("flac", "audioSamplerate", "LessThanEqual", true, "48000")}}, hiRes, 0, "AudioSampleRateNotSupported"},
+		"no protocols named": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{{}}}, hiRes, 0, ""},
+		"an m4b audiobook in mp4": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct([]string{"mp4"}, []string{"aac"})}},
+			Source{Suffix: "m4b", Kbps: 64}, 0, ""},
+		"an alac file is alac in mp4": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct([]string{"m4a"}, []string{"alac"})}},
+			Source{Suffix: "alac", BitDepth: 16}, 0, ""},
+		"opus in ogg, as looked into": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct([]string{"ogg"}, []string{"opus"})}},
+			Source{Suffix: "ogg", Codec: "opus"}, 0, ""},
+		"vorbis in ogg otherwise": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct([]string{"ogg"}, []string{"opus"})}},
+			Source{Suffix: "ogg"}, 0, "AudioCodecNotSupported"},
 		"one not required": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct(nil, nil)},
 			CodecProfiles: []CodecProfile{limit("flac", "audioSamplerate", "LessThanEqual", false, "48000")}}, hiRes, 0, ""},
 		"another codec's limitation": {ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct(nil, nil)},
@@ -66,10 +75,10 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 			Stream{Protocol: "http", Container: "ogg", Codec: "opus", Channels: 6, Bitrate: 128000, SampleRate: 48000}},
 		"the transcoding bit rate": {
 			ClientInfo{MaxTranscodingAudioBitrate: 96000, TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "http")}},
-			0, Decision{Format: Formats["mp3"], Kbps: 96}, Stream{Codec: "mp3", Bitrate: 96000}},
+			0, Decision{Format: Formats["mp3"], Kbps: 96, Channels: 2, SampleRate: 48000}, Stream{Codec: "mp3", Bitrate: 96000}},
 		"the app's bit rate": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "http")}},
-			64, Decision{Format: Formats["mp3"], Kbps: 64}, Stream{Codec: "mp3", Bitrate: 64000}},
+			64, Decision{Format: Formats["mp3"], Kbps: 64, Channels: 2, SampleRate: 48000}, Stream{Codec: "mp3", Bitrate: 64000}},
 		"the codec's limits": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "http")}, CodecProfiles: []CodecProfile{
 				limit("mp3", "audioBitrate", "LessThanEqual", false, "128000"), limit("mp3", "audioChannels", "LessThanEqual", true, "2"),
@@ -86,7 +95,30 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 		"a flac it cannot bring to 16 bits is passed over": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("flac", "flac", "http"), profile("mp3", "mp3", "http")},
 				CodecProfiles: []CodecProfile{limit("flac", "audioBitdepth", "LessThanEqual", true, "16")}},
-			0, Decision{Format: Formats["mp3"], Kbps: 192}, Stream{Codec: "mp3"}},
+			0, Decision{Format: Formats["mp3"], Kbps: 192, Channels: 2, SampleRate: 48000}, Stream{Codec: "mp3"}},
+		"mp3 is told as the encoder makes it": {
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "http")}},
+			0, Decision{Format: Formats["mp3"], Kbps: 192, Channels: 2, SampleRate: 48000},
+			Stream{Codec: "mp3", Channels: 2, SampleRate: 48000}},
+		"no protocol and no codec: the container's": {
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{{Container: "ogg"}}},
+			0, Decision{Format: Formats["opus"], Kbps: 128}, Stream{Codec: "opus", Container: "ogg"}},
+		"a required Equals is brought to": {
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("aac", "aac", "http")}, CodecProfiles: []CodecProfile{
+				limit("aac", "audioSamplerate", "Equals", true, "44100", "48000"), limit("aac", "audioChannels", "Equals", true, "2")}},
+			0, Decision{Format: Formats["aac"], Kbps: 256, Channels: 2, SampleRate: 48000},
+			Stream{Codec: "aac", Channels: 2, SampleRate: 48000}},
+		"an Equals above the file's is brought up to": {
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("aac", "aac", "http")}, CodecProfiles: []CodecProfile{
+				limit("aac", "audioChannels", "Equals", true, "8", "7")}},
+			0, Decision{Format: Formats["aac"], Kbps: 256, Channels: 7}, Stream{Codec: "aac", Channels: 7}},
+		"a bit rate below 1 kbps is still a limit": {
+			ClientInfo{MaxTranscodingAudioBitrate: 400, TranscodingProfiles: []TranscodingProfile{profile("opus", "opus", "http")}},
+			0, Decision{Format: Formats["opus"], Kbps: 1}, Stream{Codec: "opus", Bitrate: 1000}},
+		"a flac held to a bit rate is passed over": {
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("flac", "flac", "http"), profile("opus", "opus", "http")},
+				CodecProfiles: []CodecProfile{limit("flac", "audioBitrate", "LessThanEqual", true, "128000")}},
+			0, Decision{Format: Formats["opus"], Kbps: 128}, Stream{Codec: "opus"}},
 	} {
 		got := Choose(c.client, hiRes, c.app)
 		if got.Transcode == nil {
@@ -109,6 +141,29 @@ func TestAProfileThatFitsLeavesNoReasons(t *testing.T) {
 	got := Choose(ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct([]string{"mp3"}, nil), direct(nil, nil)}}, hiRes, 0)
 	if !got.DirectPlay || len(got.Reasons) != 0 {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestAFileThatPlaysAsItIsIsNotTranscoded(t *testing.T) {
+	got := Choose(ClientInfo{DirectPlayProfiles: []DirectPlayProfile{direct(nil, nil)},
+		TranscodingProfiles: []TranscodingProfile{{Container: "mp3", AudioCodec: "mp3"}}}, hiRes, 0)
+	if !got.DirectPlay || got.Transcode != nil {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestUnknownLimitationsAreRefused(t *testing.T) {
+	for _, c := range []CodecProfile{
+		{Type: "VideoCodec", Name: "h264"},
+		limit("mp3", "audioLoudness", "LessThanEqual", true, "1"),
+		limit("mp3", "audioBitrate", "About", true, "1"),
+	} {
+		if Validate(ClientInfo{CodecProfiles: []CodecProfile{c}}) == nil {
+			t.Errorf("%+v passed", c)
+		}
+	}
+	if err := Validate(ClientInfo{CodecProfiles: []CodecProfile{limit("mp3", "audioProfile", "NotEquals", false, "x")}}); err != nil {
+		t.Error(err)
 	}
 }
 

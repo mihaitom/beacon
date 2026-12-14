@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -136,13 +137,16 @@ type Password struct {
 	// What stream sends this app unless it asks itself; apps only.
 	StreamFormat  string `json:"streamFormat"`
 	StreamMaxKbps int    `json:"streamMaxBitRate"`
+	// Made for a paired Beacon: no stream setting, it gets the file.
+	ForBeacon bool `json:"forBeacon"`
 }
 
 // AppStream is PATCH /library/v1/account/passwords/{id}: an app's format
-// ("" for the file) and highest bit rate in kbps (0 for none).
+// ("" for the file) and highest bit rate in kbps (0 for none). A field
+// left out keeps its value.
 type AppStream struct {
-	Format     string `json:"streamFormat"`
-	MaxBitRate int    `json:"streamMaxBitRate"`
+	Format     *string `json:"streamFormat"`
+	MaxBitRate *int    `json:"streamMaxBitRate"`
 }
 
 func (s *Server) setAppStream(r *http.Request, c *caller) (any, error) {
@@ -150,10 +154,10 @@ func (s *Server) setAppStream(r *http.Request, c *caller) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if _, ok := transcode.Formats[req.Format]; req.Format != "" && !ok {
-		return nil, badBody("unknown format " + req.Format)
+	if req.Format != nil && *req.Format != "" && transcode.Formats[*req.Format].Name == "" {
+		return nil, badBody("unknown format " + *req.Format)
 	}
-	if req.MaxBitRate < 0 || req.MaxBitRate > maxStreamKbps {
+	if req.MaxBitRate != nil && (*req.MaxBitRate < 0 || *req.MaxBitRate > maxStreamKbps) {
 		return nil, badBody("the bit rate is out of range")
 	}
 	if err := s.store.SetAppStream(r.Context(), c.user.ID, r.PathValue("id"), req.Format, req.MaxBitRate); err != nil {
@@ -169,7 +173,7 @@ func toPassword(p store.AppPassword, c *caller) Password {
 	return Password{
 		ID: p.ID, Kind: string(p.Kind), Name: p.Name, Created: p.Created.UTC(),
 		LastUsed: timeOrNil(p.LastUsed), Current: c.login != nil && c.login.ID == p.ID,
-		StreamFormat: p.StreamFormat, StreamMaxKbps: p.StreamMaxKbps,
+		StreamFormat: p.StreamFormat, StreamMaxKbps: p.StreamMaxKbps, ForBeacon: p.ForBeacon,
 	}
 }
 
@@ -188,6 +192,8 @@ func (s *Server) passwords(r *http.Request, c *caller) (any, error) {
 // NewPassword is POST /library/v1/account/passwords.
 type NewPassword struct {
 	Name string `json:"name"`
+	// ForBeacon is connect asking for a paired Beacon's (a device key).
+	ForBeacon bool `json:"forBeacon"`
 }
 
 // CreatedPassword is its answer: the only time the password is shown.
@@ -205,7 +211,13 @@ func (s *Server) createPassword(r *http.Request, c *caller) (any, error) {
 	if name == "" {
 		return nil, badBody("the name is empty")
 	}
-	p, secret, err := s.store.CreateAppPassword(r.Context(), c.user.ID, store.KindApp, name)
+	create := s.store.CreateAppPassword
+	if req.ForBeacon {
+		create = func(ctx context.Context, userID string, _ store.PasswordKind, name string) (*store.AppPassword, string, error) {
+			return s.store.CreateBeaconKeyPassword(ctx, userID, name)
+		}
+	}
+	p, secret, err := create(r.Context(), c.user.ID, store.KindApp, name)
 	if err != nil {
 		return nil, err
 	}

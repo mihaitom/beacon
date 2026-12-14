@@ -1282,7 +1282,7 @@ export default {
       revoke: 'Widerrufen',
       streamLabel: 'An die App gesendet',
       streamOriginal: 'Originaldatei',
-      streamOriginalUpTo: 'Original, höchstens {kbps} kbit/s',
+      streamOriginalUpTo: 'Original, über {kbps} kbit/s Opus',
       streamLossless: 'FLAC, verlustfrei',
       streamKbps: '{format}, {kbps} kbit/s',
       usersTitle: 'Konten',

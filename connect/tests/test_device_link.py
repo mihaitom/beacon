@@ -2941,6 +2941,8 @@ def test_on_the_own_library_a_key_gets_a_password_of_its_own(client, on_server, 
     assert query["t"] == [hashlib.md5(f"key-pw{query['s'][0]}".encode()).hexdigest()]
     assert calls[0][:2] == ("POST", "account/passwords")
     assert b"Home Assistant" in calls[0][2]
+    # Beacon uses it, not the key's holder: the library sends it the file.
+    assert json.loads(calls[0][2])["forBeacon"] is True
 
     assert client.delete(f"/device-keys/{made['id']}").status_code == 200
     assert calls[-1][:2] == ("DELETE", "account/passwords/pw-1")

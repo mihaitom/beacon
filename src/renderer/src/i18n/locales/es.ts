@@ -1282,7 +1282,7 @@ export default {
       revoke: 'Revocar',
       streamLabel: 'Enviado a la app',
       streamOriginal: 'Archivo original',
-      streamOriginalUpTo: 'Original, como máximo {kbps} kbps',
+      streamOriginalUpTo: 'Original, por encima de {kbps} kbps Opus',
       streamLossless: 'FLAC, sin pérdida',
       streamKbps: '{format}, {kbps} kbps',
       usersTitle: 'Cuentas',

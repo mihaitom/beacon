@@ -35,6 +35,7 @@ const THIS_ONE: AppPassword = {
   current: true,
   streamFormat: '',
   streamMaxBitRate: 0,
+  forBeacon: false,
 }
 const PHONE: AppPassword = {
   id: 'phone',
@@ -45,6 +46,7 @@ const PHONE: AppPassword = {
   current: false,
   streamFormat: '',
   streamMaxBitRate: 0,
+  forBeacon: false,
 }
 
 function mountIt(component: unknown, props: Record<string, unknown> = {}) {
@@ -76,6 +78,15 @@ describe('AppPasswordsSection', () => {
     setStream(entry: AppPassword, key: string): Promise<void>
     streamChoices(entry: AppPassword): { title: string; value: string }[]
   }
+
+  it('offers no stream for a paired Beacon', async () => {
+    vi.mocked(listAppPasswords).mockResolvedValue([
+      { ...PHONE, id: 'key', name: 'Beacon key: desk', forBeacon: true },
+    ])
+    const { wrapper } = mountIt(AppPasswordsSection)
+    await flushPromises()
+    expect(wrapper.findAll('.app-passwords__stream')).toHaveLength(0)
+  })
 
   it("sets an app's stream, and offers none for a sign-in to Beacon", async () => {
     const { wrapper } = mountIt(AppPasswordsSection)

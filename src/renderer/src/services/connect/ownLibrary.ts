@@ -135,6 +135,8 @@ export interface AppPassword {
   streamFormat: StreamFormat
   /** kbps, 0 for no limit. */
   streamMaxBitRate: number
+  /** A paired Beacon's (a device key): it always gets the file. */
+  forBeacon: boolean
 }
 
 export type StreamFormat = '' | 'mp3' | 'opus' | 'aac' | 'flac'
