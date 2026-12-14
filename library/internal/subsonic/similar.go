@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mihaitom/beacon/library/internal/similar"
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // WithSimilar answers similar songs, top songs and similar artists; without
@@ -38,10 +39,12 @@ func (s *Server) getSimilarSongs(set func(*Response, *Songs)) handler {
 	}
 }
 
+// getTopSongs takes the artist by id (topSongsByArtistId) or by name; the
+// id wins where both come.
 func (s *Server) getTopSongs(ctx context.Context, r *request) (*Response, error) {
-	name, err := r.required("artist")
-	if err != nil {
-		return nil, err
+	id, name := r.str("id"), r.str("artist")
+	if id == "" && name == "" {
+		return nil, fail(ErrMissingParam, "required parameter is missing: artist or id")
 	}
 	resp := s.envelope()
 	resp.TopSongs = &Songs{}
@@ -50,7 +53,13 @@ func (s *Server) getTopSongs(ctx context.Context, r *request) (*Response, error)
 	}
 	// An artist the library does not hold has no songs here: empty, as
 	// Navidrome answers.
-	artist, err := s.similar.ArtistByName(ctx, name, r.libs)
+	var artist *store.Artist
+	var err error
+	if id != "" {
+		artist, _, err = s.store.Artist(ctx, id, r.libs)
+	} else {
+		artist, err = s.similar.ArtistByName(ctx, name, r.libs)
+	}
 	if err != nil {
 		return resp, nil
 	}
@@ -65,7 +74,9 @@ func (s *Server) getTopSongs(ctx context.Context, r *request) (*Response, error)
 // getArtistInfo answers both versions: the MusicBrainz id, the picture
 // the services have, and similar artists, those the library holds and
 // with includeNotPresent the others by name. No biography (see the plan).
-func (s *Server) getArtistInfo(set func(*Response, *ArtistInfo)) handler {
+// A similar artist the library lacks has no id to open it by: "-1", as
+// Navidrome marks it.
+func (s *Server) getArtistInfo(v2 bool) handler {
 	return func(ctx context.Context, r *request) (*Response, error) {
 		id, err := r.required("id")
 		if err != nil {
@@ -75,27 +86,39 @@ func (s *Server) getArtistInfo(set func(*Response, *ArtistInfo)) handler {
 		if err != nil {
 			return nil, err
 		}
-		info := &ArtistInfo{MusicBrainzID: artist.MBID}
+		base := ArtistInfoBase{MusicBrainzID: artist.MBID}
+		var present []*store.Artist
+		var others []string
 		if s.similar != nil {
 			if known := s.similar.Info(ctx, artist); known != nil && known.ImageURL != "" {
-				info.SmallImageURL, info.MediumImageURL, info.LargeImageURL = pictureSizes(known.ImageURL)
+				base.SmallImageURL, base.MediumImageURL, base.LargeImageURL = pictureSizes(known.ImageURL)
 			}
-			present, others, err := s.similar.SimilarArtists(ctx, artist, clamp(r.intOr("count", 20), 0, 100),
+			present, others, err = s.similar.SimilarArtists(ctx, artist, clamp(r.intOr("count", 20), 0, 100),
 				r.boolOr("includeNotPresent", false), r.libs)
 			if err != nil {
 				return nil, err
 			}
-			for _, a := range present {
-				info.SimilarArtists = append(info.SimilarArtists, artistID3(a))
-			}
-			// One the library lacks has no id to open it by: "-1", as
-			// Navidrome marks it.
-			for _, name := range others {
-				info.SimilarArtists = append(info.SimilarArtists, ArtistID3{ID: "-1", Name: name})
-			}
 		}
 		resp := s.envelope()
-		set(resp, info)
+		if !v2 {
+			info := &ArtistInfo{ArtistInfoBase: base}
+			for _, a := range present {
+				info.SimilarArtists = append(info.SimilarArtists, artistV1(a))
+			}
+			for _, name := range others {
+				info.SimilarArtists = append(info.SimilarArtists, ArtistV1{ID: "-1", Name: name})
+			}
+			resp.ArtistInfo = info
+			return resp, nil
+		}
+		info := &ArtistInfo2{ArtistInfoBase: base}
+		for _, a := range present {
+			info.SimilarArtists = append(info.SimilarArtists, artistID3(a))
+		}
+		for _, name := range others {
+			info.SimilarArtists = append(info.SimilarArtists, artistID3(&store.Artist{ID: "-1", Name: name}))
+		}
+		resp.ArtistInfo2 = info
 		return resp, nil
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 )
 
@@ -349,7 +350,7 @@ func (s *Store) Albums(ctx context.Context, q AlbumList, libs Libraries) ([]*Alb
 	case "alphabeticalByName":
 		order = `al.order_name, al.order_album_artist, al.id`
 	case "alphabeticalByArtist":
-		order = `al.order_album_artist, al.year, al.order_name, al.id`
+		order = `al.order_album_artist, al.order_name, al.id`
 	case "newest":
 		order = `al.created_at DESC, al.order_name, al.id`
 	case "random":
@@ -518,25 +519,43 @@ type Search struct {
 }
 
 // SearchAll answers search3. An empty query lists everything, page by page:
-// that is how apps (Beacon among them) load a whole library.
+// that is how apps (Beacon among them) load a whole library. A MusicBrainz
+// id finds what carries it, as on Navidrome.
 func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Artist, []*Album, []*Song, error) {
 	match := ftsQuery(q.Query)
+	mbid := strings.ToLower(strings.TrimSpace(q.Query))
+	if !isMBID(mbid) {
+		mbid = ""
+	}
 	var artists []*Artist
 	var albums []*Album
 	var songs []*Song
 	var err error
 
+	// Every artist with something in the libraries, not only album artists,
+	// as Navidrome: a guest is found by name too.
 	if q.ArtistCount > 0 {
-		in, args := libs.clause("al.library_id")
+		inAlbums, args := libs.clause("al.library_id")
+		inSongs, songArgs := libs.clause("s.library_id")
+		args = append(append(append([]any{}, args...), args...), songArgs...)
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND lower(ar.mbz_artist_id) = ?`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND ar.rowid IN (SELECT rowid FROM artist_fts WHERE artist_fts MATCH ?)`
 			args = append(args, match)
 		}
 		args = append(args, q.ArtistCount, q.ArtistOffset)
-		artists, err = s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, count(*), ''
-			FROM artist ar JOIN album_artist aa ON aa.artist_id = ar.id JOIN album al ON al.id = aa.album_id
-			WHERE al.missing = 0 AND `+in+filter+` GROUP BY ar.id ORDER BY ar.order_name, ar.id LIMIT ? OFFSET ?`, args...)
+		artists, err = s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id,
+			(SELECT count(*) FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0 AND `+inAlbums+`), ''
+			FROM artist ar WHERE (EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0 AND `+inAlbums+`)
+			OR EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+				WHERE sa.artist_id = ar.id AND s.missing = 0 AND `+inSongs+`))`+filter+`
+			ORDER BY ar.order_name, ar.id LIMIT ? OFFSET ?`, args...)
 		if err == nil {
 			err = s.artistCovers(ctx, artists, libs)
 		}
@@ -547,7 +566,11 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	if q.AlbumCount > 0 {
 		in, args := libs.clause("al.library_id")
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND ? IN (lower(al.mbz_album_id), lower(al.mbz_release_group_id))`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND al.rowid IN (SELECT rowid FROM album_fts WHERE album_fts MATCH ?)`
 			args = append(args, match)
 		}
@@ -561,7 +584,11 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	if q.SongCount > 0 {
 		in, args := libs.clause("s.library_id")
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND ? IN (lower(s.mbz_recording_id), lower(s.mbz_release_track_id))`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND s.rowid IN (SELECT rowid FROM song_fts WHERE song_fts MATCH ?)`
 			args = append(args, match)
 		}
@@ -573,6 +600,10 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	}
 	return artists, albums, songs, nil
 }
+
+var mbidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func isMBID(q string) bool { return mbidPattern.MatchString(q) }
 
 // ftsQuery turns what someone typed into an FTS5 query: every word must
 // match, each as a prefix. Quotes and operators are taken literally.
@@ -623,12 +654,12 @@ type Genre struct {
 	SongCount, AlbumCount int
 }
 
-// Genres answers getGenres.
+// Genres answers getGenres, the most used first, as Navidrome.
 func (s *Store) Genres(ctx context.Context, libs Libraries) ([]Genre, error) {
 	in, args := libs.clause("s.library_id")
 	rows, err := s.db.QueryContext(ctx, `SELECT g.name, count(DISTINCT s.id), count(DISTINCT s.album_id)
 		FROM genre g JOIN song_genre sg ON sg.genre_id = g.id JOIN song s ON s.id = sg.song_id
-		WHERE s.missing = 0 AND `+in+` GROUP BY g.id ORDER BY g.name`, args...)
+		WHERE s.missing = 0 AND `+in+` GROUP BY g.id ORDER BY 2 DESC, 3 DESC, g.name`, args...)
 	if err != nil {
 		return nil, err
 	}

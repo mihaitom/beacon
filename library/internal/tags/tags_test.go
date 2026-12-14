@@ -131,14 +131,22 @@ func TestOrderNameDropsArticlesAndDiacritics(t *testing.T) {
 		{"The", ""}:           "the",
 		{"Beatles, The", "x"}: "x",
 		{"Los Lobos", ""}:     "lobos",
+		{"Björk", ""}:         "bjork",
+		{"Ελευθερία", ""}:     "ελευθερια",
+		{"Ёлка", ""}:          "елка",
+		// Elsewhere the marks are part of the word.
+		{"プラチナ・ジェット", ""}: "プラチナ・ジェット",
+		{"ภาษาไทย", ""}:   "ภาษาไทย",
 	}
 	for in, want := range cases {
 		if got := OrderName(in[0], in[1]); got != want {
 			t.Errorf("OrderName(%q,%q) = %q, want %q", in[0], in[1], got, want)
 		}
 	}
-	if IndexLetter("arzte") != "A" || IndexLetter("10cc") != "#" {
-		t.Fatal("index letter")
+	for name, want := range map[string]string{"arzte": "A", "10cc": "#", "wham": "W", "xtc": "X-Z", "zz top": "X-Z", "シートベルツ": "#", "": "#"} {
+		if got := IndexLetter(name); got != want {
+			t.Errorf("IndexLetter(%q) = %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -167,5 +175,26 @@ func TestFeaturingIsSplitWithoutItsDotAndInAnyCase(t *testing.T) {
 	tr := Parse(map[string][]string{"ARTIST": {"Left Feather"}})
 	if got := names(tr.Artists); !reflect.DeepEqual(got, []string{"Left Feather"}) {
 		t.Fatalf("%v", got)
+	}
+}
+
+// Fold drops a mark only after a Latin, Greek or Cyrillic letter, mark by
+// mark: the letter before each one decides.
+func TestFoldStripsMarksOnlyFromLatinGreekAndCyrillic(t *testing.T) {
+	for in, want := range map[string]string{
+		"Crème Brûlée":    "creme brulee",
+		"é":              "e",      // decomposed already
+		"́e":              "́e",     // a mark with no letter before it stays
+		"ガ é パ":          "ガ e パ",  // each mark goes with its own letter
+		"é̂":              "e",      // two marks on one letter
+		"Ā゙":              "a",      // a kana mark after a Latin letter goes too
+		"が́":              "が́",     // a Latin mark after kana stays
+		"ΆΣΜΑ":            "ασμα",   // Greek
+		"Йошкар":          "иошкар", // Cyrillic (Й is И with a breve)
+		"  Two   Spaces ": "two spaces",
+	} {
+		if got := Fold(in); got != want {
+			t.Errorf("Fold(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

@@ -96,15 +96,12 @@ func (f *fakeServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	testmusic.Require(t)
-	ctx := context.Background()
-	root := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	return newEnvWith(t, defaultMusic)
+}
 
+// defaultMusic is the suite's library: two artists, three albums, four
+// formats, a lyrics file and a cover.
+func defaultMusic(t *testing.T, root string) {
 	rg := testmusic.Song("Gain", "Alpha", "First", 2)
 	rg["REPLAYGAIN_TRACK_GAIN"] = []string{"-7.25 dB"}
 	rg["BPM"] = []string{"120"}
@@ -115,6 +112,21 @@ func newEnv(t *testing.T) *env {
 	testmusic.Write(t, root, "Beta/Third/01.m4a", testmusic.Song("Closing", "Beta", "Third", 1))
 	os.WriteFile(filepath.Join(root, "Alpha/First/01.lrc"), []byte("[00:01.00]Hello\n[00:02.50]World\n"), 0o644)
 	writeJPEG(t, filepath.Join(root, "Alpha/First/cover.jpg"), 800, 600)
+}
+
+// newEnvWith is newEnv over the music write puts into the library folder.
+func newEnvWith(t *testing.T, write func(t *testing.T, root string)) *env {
+	t.Helper()
+	testmusic.Require(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	write(t, root)
 
 	if err := st.UseKey(testKey); err != nil {
 		t.Fatal(err)
@@ -216,10 +228,15 @@ func (e *env) call(method string, params url.Values) map[string]any {
 	e.t.Helper()
 	resp := e.raw(method, params)
 	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		e.t.Fatal(err)
+	}
 	var body map[string]map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		e.t.Fatalf("%s: %v", method, err)
 	}
+	checkSchema(e.t, method, raw)
 	return body["subsonic-response"]
 }
 

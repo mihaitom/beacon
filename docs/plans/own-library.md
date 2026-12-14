@@ -1804,13 +1804,112 @@ one that settles it. What was found where (looked at 2026-12-11):
    reason; the list is part of the suite. Raising the pinned version is a
    change of its own, and shows what Navidrome changed.
 
-Layer 4 runs in the library's CI workflow with Navidrome as a service
-container. It is what "100 %" can mean: the same answers to every call
-that is known to be made. Calls nobody records stay untested, so phase 6's
-real apps still get tried by hand.
+Layer 4 runs locally, when asked (`BEACON_COMPARE_NAVIDROME=1 go test
+./internal/compat/`, Docker needed), not in CI: Navidrome's answers change
+only when the pinned version is raised, and the library's own are held by
+layers 1 to 3 on every push. It is run when the version goes up, when the
+answers or the scanner are reworked, and when an app shows a difference. It
+is what "100 %" can mean: the same answers to every call that is known to
+be made. Calls nobody records stay untested, so phase 6's real apps still
+get tried by hand.
 
 Not compared: how albums and artists are grouped. That is the scanner's
 quality, judged once on a real library in phase 1, not an API question.
+
+#### Layers 1 to 3 so far (2026-12-14)
+
+All in `library/internal/subsonic`, against OpenSubsonic at `c980eb6` and
+Navidrome v0.65.0; the copied files sit in `testdata/` with their origin
+and licence.
+
+- **Layer 1** (`schema_test.go`): every JSON answer the suite gets is
+  checked, so a new test checks its answer's shape without asking for it.
+  `TestEveryMethodHasASchema` fails for a route without one. Kept on
+  purpose: an unrated album sends `userRating` 0 (the schema's minimum is
+  1, Navidrome sends 0), and an empty `nowPlaying` is `{}` (the schema
+  wants `entry`, Navidrome sends `{}`).
+- **Layer 2** (`snapshot_test.go`): each snapshot read into the library's
+  types and written again, JSON and XML. It needed the types built as
+  Navidrome builds them: the OpenSubsonic fields of a song, album, artist
+  and playlist in their own structs, lists always `[]` in JSON, an empty
+  `replayGain` and empty dates left out in XML, `getArtistInfo`'s similar
+  artists in Subsonic v1's shape (`ArtistInfo` against `ArtistInfo2`), an
+  empty queue with the zero time as `changed`, and the fields the library
+  had not had: album info's notes, Last.fm address and pictures, a song's
+  `contributors`, `groupings`, `works`, `movements`, `transcoded*`,
+  `replayGain` base and fallback gain, an album's `discTitles`, a user's
+  `email`. Share snapshots wait for phase 7.
+- **Legacy and minimal apps** (`clients.go`), found through layer 2:
+  Navidrome answers DSub without the OpenSubsonic fields and SubMusic (a
+  watch) with songs and playlists cut to what it needs, by the name sent
+  as `c`. The library does the same, on the finished answer. Navidrome's
+  lists are settings; here they are fixed to its defaults.
+- **Layer 3** (`navidrome_e2e_test.go`): Navidrome's end-to-end cases over
+  HTTP, with its test library rebuilt (7 artists, 8 albums, 20 songs).
+  Left out: shares and jukebox (not in the library), artwork caching and
+  the API key (the library's own tests have them), and the stream cases
+  that only spy on Navidrome's streamer, whose decisions are
+  `transcode`'s table. What it found, fixed:
+  - An artist tagged with an MBID on one album and without on another
+    became two artists; a credit without one now joins the one artist of
+    its name that has one. Two MBIDs of one name stay two artists.
+  - `search3` by a MusicBrainz id (recording, release track, release,
+    release group, artist), as Navidrome.
+  - `reportPlayback`'s `starting` is listed as such, not as playing, and
+    a late `starting` does not hold up a song already playing.
+  - `getTopSongs` by `id` (`topSongsByArtistId`); `transcodeOffset`
+    announced, which the library already did.
+  - `stream` with a format the library cannot make, or a lossless one
+    with a bit rate, falls back to the default (opus), as Navidrome 0.65;
+    it sent the file before.
+  Kept on purpose: `getUsers` lists every account to an administrator, as
+  Subsonic describes it; Navidrome 0.65 lists only the one asking.
+- **Not yet announced**: `songLyrics` version 2 (word-level lyrics);
+  Navidrome has it.
+
+#### Layer 4 so far (2026-12-14)
+
+`internal/compat`: Navidrome 0.65.0 in Docker and the library scan
+`testmusic.NavidromeLibrary` (layer 3's library) and `SplitCredits` (an
+album artist who sings on none of the songs, a guest) and get about a
+hundred requests: browsing, lists, search, lyrics, the empty states,
+errors. The comparing itself is unit-tested without Docker
+(`compare_test.go`), since it runs only when asked. Ids
+are replaced by names, lists compared item by item and their order once;
+`ignored` holds what differs between any two servers (picture ids and
+addresses, scan times, paths, error wording), `deliberate` the differences
+kept, each with its reason. Every answer is now the same. What it found,
+fixed, each also in layer 3's `TestWhatARealNavidromeAnswersToo` so the
+everyday suite holds it:
+
+- `sortName` is the order name (lowercase, without a leading article),
+  as Navidrome sends it by default, not the sort tag.
+- An artist's `roles` are worked out (`albumartist`, `artist`,
+  `maincredit`) instead of always `albumartist`, from the libraries the
+  account may see, as Navidrome.
+- Search finds every artist with something in the account's libraries, a
+  guest too, not only album artists; the index stays album artists only.
+  An album is found by its sort name, version and every artist its songs
+  credit (migration 0022 keeps that text to tell when to index again).
+- Index headings in Navidrome's default groups: A to W, `X-Z`, and `#`
+  first for everything else (Japanese names among it).
+- `getGenres` lists the most used genre first; `alphabeticalByArtist`
+  orders an artist's albums by name, not by year.
+- An album as a directory entry carries `name`; lyrics without their own
+  artist and title carry the song's; `scrobblingEnabled` is true for every
+  account.
+- Folding a name for keys and sorting stripped the marks of Japanese kana
+  (プ became フ), so two Japanese albums differing only there could be
+  grouped as one; marks now go only from Latin, Greek and Cyrillic
+  letters. `tags.ReadVersion` 2 has every file read again once so song
+  order titles follow.
+
+Kept on purpose: search and `getSongsByGenre` are ordered by name
+(Navidrome's order is its internal ids), `getSong` without an id is a
+missing parameter, an administrator may ask `getUser` about any account,
+no `shareRole` before phase 7, `bitDepth` 0 for AAC (Navidrome's TagLib
+fork says 16). Not compared yet: changes (stars, ratings, playlists, the
+queue) and the AudioMuse and recorded-app parts of the corpus.
 
 ## Decided
 

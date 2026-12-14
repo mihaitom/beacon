@@ -140,11 +140,33 @@ func (s *Server) annotateArtists(ctx context.Context, r *request, artists []Arti
 	if err != nil {
 		return err
 	}
+	roles, err := s.store.ArtistRoles(ctx, ids, r.libs)
+	if err != nil {
+		return err
+	}
 	for i := range artists {
 		a := marks[artists[i].ID]
 		artists[i].Starred, artists[i].UserRating = starredTime(a.StarredAt), a.Rating
+		if osa := artists[i].OpenSubsonicArtistID3; osa != nil {
+			osa.Roles = artistRoles(roles[artists[i].ID])
+		}
 	}
 	return nil
+}
+
+// artistRoles are Navidrome's names: maincredit is either of the others.
+func artistRoles(r [2]bool) []string {
+	var out []string
+	if r[0] {
+		out = append(out, "albumartist")
+	}
+	if r[1] {
+		out = append(out, "artist")
+	}
+	if r[0] || r[1] {
+		out = append(out, "maincredit")
+	}
+	return out
 }
 
 // annotate puts the account's marks on everything a whole answer holds.
@@ -153,9 +175,15 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	songs := func(c []Child) { errs = append(errs, s.annotateSongs(ctx, r, c)) }
 	albums := func(a []AlbumID3) { errs = append(errs, s.annotateAlbums(ctx, r, a)) }
 	artists := func(a []ArtistID3) { errs = append(errs, s.annotateArtists(ctx, r, a)) }
+	// The whole index at once, not a query per heading.
 	if resp.Artists != nil {
+		var all []ArtistID3
 		for _, idx := range resp.Artists.Index {
-			artists(idx.Artists)
+			all = append(all, idx.Artists...)
+		}
+		artists(all)
+		for _, idx := range resp.Artists.Index {
+			all = all[copy(idx.Artists, all):]
 		}
 	}
 	if a := resp.Artist; a != nil {
@@ -175,17 +203,23 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 		songs(one)
 		*resp.Song = one[0]
 	}
-	for _, info := range []*ArtistInfo{resp.ArtistInfo, resp.ArtistInfo2} {
-		if info != nil {
-			artists(info.SimilarArtists)
-		}
+	if resp.ArtistInfo != nil {
+		errs = append(errs, s.annotateArtistsV1(ctx, r, resp.ArtistInfo.SimilarArtists))
+	}
+	if resp.ArtistInfo2 != nil {
+		artists(resp.ArtistInfo2.SimilarArtists)
 	}
 	if resp.AlbumList2 != nil {
 		albums(resp.AlbumList2.Album)
 	}
 	if resp.Indexes != nil {
+		var all []ArtistV1
 		for _, idx := range resp.Indexes.Index {
-			errs = append(errs, s.annotateArtistsV1(ctx, r, idx.Artists))
+			all = append(all, idx.Artists...)
+		}
+		errs = append(errs, s.annotateArtistsV1(ctx, r, all))
+		for _, idx := range resp.Indexes.Index {
+			all = all[copy(idx.Artists, all):]
 		}
 	}
 	if resp.Directory != nil {
@@ -399,7 +433,7 @@ func playlistInfo(p *store.Playlist, userID string) Playlist {
 		ID: p.ID, Name: p.Name, Comment: p.Comment, SongCount: p.SongCount, Duration: int(p.Duration + 0.5),
 		Public: p.Public, Owner: p.Owner, Created: time.Unix(p.Created, 0).UTC(), Changed: time.Unix(p.Updated, 0).UTC(),
 		// A smart playlist's songs are its rules' to choose, as on Navidrome.
-		CoverArt: p.CoverArt, Readonly: p.OwnerID != userID || p.Smart,
+		CoverArt: p.CoverArt, OpenSubsonicPlaylist: &OpenSubsonicPlaylist{Readonly: p.OwnerID != userID || p.Smart},
 	}
 	if !p.ValidUntil.IsZero() {
 		until := p.ValidUntil.UTC()
@@ -543,7 +577,7 @@ func (s *Server) getPlayQueue(ctx context.Context, r *request) (*Response, error
 		return nil, err
 	}
 	resp.PlayQueue = &PlayQueue{Entry: children(q.Songs), Position: q.Position, Username: r.user.Username,
-		Changed: starredTime(q.ChangedAt), ChangedBy: q.ChangedBy}
+		Changed: time.UnixMilli(q.ChangedAt).UTC(), ChangedBy: q.ChangedBy}
 	if q.Current >= 0 {
 		resp.PlayQueue.Current = q.Songs[q.Current].ID
 	}
@@ -561,7 +595,7 @@ func (s *Server) getPlayQueueByIndex(ctx context.Context, r *request) (*Response
 		return nil, err
 	}
 	resp.PlayQueueByIndex = &PlayQueueByIndex{Entry: children(q.Songs), Position: q.Position,
-		Username: r.user.Username, Changed: starredTime(q.ChangedAt), ChangedBy: q.ChangedBy}
+		Username: r.user.Username, Changed: time.UnixMilli(q.ChangedAt).UTC(), ChangedBy: q.ChangedBy}
 	if q.Current >= 0 {
 		current := q.Current
 		resp.PlayQueueByIndex.CurrentIndex = &current

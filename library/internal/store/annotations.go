@@ -81,6 +81,43 @@ func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rati
 	return err
 }
 
+// ArtistRoles says per artist whether it is an album artist and whether
+// songs credit it, in the libraries given and among what is not missing.
+func (s *Store) ArtistRoles(ctx context.Context, ids []string, libs Libraries) (map[string][2]bool, error) {
+	out := map[string][2]bool{}
+	inAlbums, albumArgs := libs.clause("al.library_id")
+	inSongs, songArgs := libs.clause("s.library_id")
+	for start := 0; start < len(ids); start += 500 {
+		end := min(start+500, len(ids))
+		args := append(append([]any{}, albumArgs...), songArgs...)
+		for _, id := range ids[start:end] {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT ar.id,
+			EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+				WHERE aa.artist_id = ar.id AND al.missing = 0 AND `+inAlbums+`),
+			EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+				WHERE sa.artist_id = ar.id AND s.missing = 0 AND `+inSongs+`)
+			FROM artist ar WHERE ar.id IN (`+placeholders(end-start)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var roles [2]bool
+			if err := rows.Scan(&id, &roles[0], &roles[1]); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = roles
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // Annotations are an account's marks on the items, by id; an item without
 // any is not in the map.
 func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []string) (map[string]Annotation, error) {

@@ -263,7 +263,7 @@ func TestThePlayQueueIsKeptPerAccount(t *testing.T) {
 		}
 	}
 	e.ok("savePlayQueueByIndex")
-	if q := e.ok("getPlayQueueByIndex")["playQueueByIndex"].(map[string]any); q["entry"] != nil || q["changed"] != nil {
+	if q := e.ok("getPlayQueueByIndex")["playQueueByIndex"].(map[string]any); q["entry"] != nil || q["changed"] != "0001-01-01T00:00:00Z" {
 		t.Errorf("not cleared: %v", q)
 	}
 }

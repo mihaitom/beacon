@@ -95,7 +95,9 @@ func (f Format) fit(kbps, channels, rate int) (int, int, int) {
 // for, the app's, or with only a bit rate the default; the lower of the
 // two bit rates, sent at that rate; and a target the file already meets is the file. No
 // format and no limit is always the file: AudioMuse saves what stream
-// sends under the song's suffix.
+// sends under the song's suffix. A format the library cannot make, or a
+// lossless one asked to keep a bit rate, falls back to the default, as in
+// Navidrome 0.65.
 func Decide(q Request) Decision {
 	if strings.EqualFold(q.Format, "raw") {
 		return Decision{Raw: true}
@@ -112,10 +114,8 @@ func Decide(q Request) Decision {
 		name = DefaultFormat
 	}
 	f, ok := Formats[name]
-	// A format the library has no encoder for: the file, as Navidrome
-	// answers a format it has no transcoding for.
-	if !ok {
-		return Decision{Raw: true}
+	if !ok || (f.DefaultKbps == 0 && limit > 0) {
+		f = Formats[DefaultFormat]
 	}
 	if slices.Contains(f.suffixes, strings.ToLower(q.Suffix)) && (limit == 0 || q.Kbps <= limit) {
 		return Decision{Raw: true}
@@ -126,7 +126,7 @@ func Decide(q Request) Decision {
 	if limit > 0 {
 		kbps = limit
 	}
-	// A lossless target keeps no bit rate: a limit is for lossy ones.
+	// A lossless target keeps no bit rate.
 	if f.DefaultKbps == 0 {
 		kbps = 0
 	}
