@@ -67,3 +67,14 @@ def test_without_a_library_the_route_is_not_there(client, monkeypatch):
     api_keys.set(audiomuse.SERVICE, "am-key")
 
     assert ask(client).status_code == 404
+
+
+def test_without_the_librarys_token_the_route_is_not_there(client, monkeypatch):
+    """start.sh did not hand one out: nothing to check a caller against."""
+    monkeypatch.delenv("BEACON_LIBRARY_TOKEN")
+    api_keys.set(audiomuse.SERVICE, "am-key")
+
+    r = ask(client, token="")
+
+    assert r.status_code == 404
+    assert "am-key" not in r.text

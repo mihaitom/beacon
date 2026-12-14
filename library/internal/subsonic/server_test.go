@@ -61,6 +61,9 @@ type fakeServices struct {
 	mu      sync.Mutex
 	url     string
 	answers map[string]string
+	// handlers answer a path themselves, for answers that depend on the
+	// question.
+	handlers map[string]http.HandlerFunc
 }
 
 func (f *fakeServices) answer(path, body string) {
@@ -72,7 +75,12 @@ func (f *fakeServices) answer(path, body string) {
 func (f *fakeServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	body, ok := f.answers[r.URL.Path]
+	handler := f.handlers[r.URL.Path]
 	f.mu.Unlock()
+	if handler != nil {
+		handler(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/pic/") {
 		img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 		img.Set(0, 0, color.RGBA{R: 200, A: 255})

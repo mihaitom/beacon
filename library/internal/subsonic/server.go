@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -176,7 +177,8 @@ func (s *Server) Handler() http.Handler {
 		if errors.Is(err, errAnswered) {
 			return
 		}
-		if err == nil && resp != nil {
+		// Marks are an account's; a route open without a login has none.
+		if err == nil && resp != nil && r.user != nil {
 			err = s.annotate(hr.Context(), r, resp)
 		}
 		s.write(w, hr, resp, err)
@@ -356,6 +358,14 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, resp *Response, e
 		resp.Error = &Error{Code: ae.code, Message: ae.msg}
 	}
 	format := r.Form.Get("f")
+	// The callback is written into the answer as script: a name, never
+	// anything that could run on its own.
+	if cb := r.Form.Get("callback"); format == "jsonp" && cb != "" && !jsCallback.MatchString(cb) {
+		resp = s.envelope()
+		resp.Status = "failed"
+		resp.Error = &Error{Code: ErrGeneric, Message: "callback is not a JavaScript name"}
+		format = "json"
+	}
 	switch format {
 	case "json", "jsonp":
 		body, err := json.Marshal(map[string]*Response{"subsonic-response": resp})
@@ -385,6 +395,9 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, resp *Response, e
 		w.Write(body)
 	}
 }
+
+// jsCallback is a JavaScript name, dotted for one inside an object.
+var jsCallback = regexp.MustCompile(`^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$`)
 
 // Parameter helpers.
 

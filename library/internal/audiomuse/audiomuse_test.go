@@ -23,23 +23,33 @@ type fakeAudioMuse struct {
 	status  int
 	similar string
 	path    string
+	// servers replaces the list above; missing paths answer 404.
+	servers string
+	missing map[string]bool
+	// slow holds /api/servers back, so requests overlap.
+	slow time.Duration
 }
 
 func (f *fakeAudioMuse) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.asked = append(f.asked, r)
-	status := f.status
+	status, servers, missing, slow := f.status, f.servers, f.missing[r.URL.Path], f.slow
 	f.mu.Unlock()
-	if r.Header.Get("Authorization") != "Bearer am-key" {
+	if auth := r.Header.Get("Authorization"); auth != "Bearer am-key" && auth != "Bearer new-key" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	if status != 0 {
-		w.WriteHeader(status)
+	if status != 0 || missing {
+		w.WriteHeader(max(status, http.StatusNotFound))
 		return
 	}
 	switch r.URL.Path {
 	case "/api/servers":
+		time.Sleep(slow)
+		if servers != "" {
+			io.WriteString(w, servers)
+			return
+		}
 		io.WriteString(w, `{"servers": [
 			{"server_id": "jf", "name": "Jellyfin", "server_type": "jellyfin", "is_default": false},
 			{"server_id": "lib", "name": "Beacon", "server_type": "navidrome", "is_default": false},
@@ -49,7 +59,9 @@ func (f *fakeAudioMuse) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "nd":
 			io.WriteString(w, `[{"item_id": "s1", "title": "Not Ours"}]`)
 		case "lib":
-			io.WriteString(w, `[{"item_id": "", "title": "x"}, {"item_id": "s1", "title": " opening "}]`)
+			// A song renamed since the analysis comes before one that matches.
+			io.WriteString(w, `[{"item_id": "", "title": "x"}, {"item_id": "s2", "title": "Gain (Old Name)"},
+				{"item_id": "s1", "title": " opening "}]`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -274,5 +286,142 @@ func TestChangedSettingsLookForTheServerAgain(t *testing.T) {
 	s.Similar(t.Context(), "s1", 5)
 	if n := len(am.requests("/api/servers")); n != 2 {
 		t.Errorf("servers asked %d times after the address changed", n)
+	}
+}
+
+func TestEveryNavidromeServerIsTriedNotOnlyTheFirstFew(t *testing.T) {
+	am := &fakeAudioMuse{similar: `[]`, servers: `{"servers": [
+		{"server_id": "a", "server_type": "navidrome"}, {"server_id": "b", "server_type": "navidrome"},
+		{"server_id": "c", "server_type": "navidrome"}, {"server_id": "nd", "server_type": "navidrome"},
+		{"server_id": "lib", "server_type": "Navidrome"}]}`}
+	s := newService(t, am)
+
+	if _, err := s.Similar(t.Context(), "s1", 5); err != nil {
+		t.Fatal(err)
+	}
+	if q := am.requests("/api/similar_tracks"); len(q) != 1 || q[0].Get("server") != "lib" {
+		t.Errorf("asked %v", q)
+	}
+}
+
+func TestAnAudioMuseWithoutServersIsTooOld(t *testing.T) {
+	am := &fakeAudioMuse{missing: map[string]bool{"/api/servers": true}}
+	s := newService(t, am)
+
+	_, err := s.Similar(t.Context(), "s1", 5)
+	var ae *Error
+	if !errors.As(err, &ae) || ae.Msg != tooOld {
+		t.Fatalf("err %v", err)
+	}
+	if strings.Contains(am.asked[0].URL.String(), "?") {
+		t.Errorf("a question without parameters ends in ?: %s", am.asked[0].URL)
+	}
+}
+
+func TestConnectAwayIsAskedAgainSoon(t *testing.T) {
+	asked := 0
+	s := &Service{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s.Config = func(context.Context) (Config, error) {
+		asked++
+		return Config{}, errors.New("refused")
+	}
+	now := time.Now()
+	s.now = func() time.Time { return now }
+
+	s.Available(t.Context())
+	s.Available(t.Context())
+	if asked != 1 {
+		t.Fatalf("asked %d times at once", asked)
+	}
+	now = now.Add(failureTTL + time.Second)
+	s.Available(t.Context())
+	if asked != 2 {
+		t.Errorf("not asked again %v after connect was away", failureTTL)
+	}
+}
+
+func TestAnAppHangingUpLeavesNothingBehind(t *testing.T) {
+	s := &Service{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s.Config = func(ctx context.Context) (Config, error) {
+		if err := ctx.Err(); err != nil {
+			return Config{}, err
+		}
+		return Config{URL: "http://am", Key: "am-key"}, nil
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if !s.Available(gone) {
+		t.Error("the request that hung up did not get the settings")
+	}
+	if !s.Available(t.Context()) {
+		t.Error("the next request found AudioMuse not set up")
+	}
+}
+
+func TestANewKeyLooksForTheServerAgain(t *testing.T) {
+	am := &fakeAudioMuse{similar: `[]`}
+	s := newService(t, am)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	s.Similar(t.Context(), "s1", 5)
+
+	first := s.Config
+	s.Config = func(ctx context.Context) (Config, error) {
+		c, err := first(ctx)
+		c.Key = "new-key"
+		return c, err
+	}
+	now = now.Add(configTTL + time.Second)
+	s.Similar(t.Context(), "s1", 5)
+	if n := len(am.requests("/api/servers")); n != 2 {
+		t.Errorf("servers asked %d times after the key changed", n)
+	}
+}
+
+func TestRequestsAtOnceShareOneSearchForTheServer(t *testing.T) {
+	am := &fakeAudioMuse{similar: `[]`, slow: 50 * time.Millisecond}
+	s := newService(t, am)
+	configs := 0
+	inner := s.Config
+	var mu sync.Mutex
+	s.Config = func(ctx context.Context) (Config, error) {
+		mu.Lock()
+		configs++
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		return inner(ctx)
+	}
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := s.Similar(t.Context(), "s1", 5); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := len(am.requests("/api/servers")); n != 1 || configs != 1 {
+		t.Errorf("servers asked %d times, connect %d times", n, configs)
+	}
+}
+
+func TestASearchBegunUnderOldSettingsIsNotKept(t *testing.T) {
+	am := &fakeAudioMuse{}
+	s := newService(t, am)
+	old := s.config(t.Context())
+	// The settings changed while the search ran.
+	s.mu.Lock()
+	s.cfg = Config{URL: old.URL, Key: "new-key"}
+	s.mu.Unlock()
+
+	if _, err := s.serverID(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
+	if s.serverFor == old {
+		t.Error("the old settings' server was kept")
 	}
 }

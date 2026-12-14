@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // ConfigPath is connect's route for address and key.
@@ -31,27 +33,31 @@ const ConfigPath = "/library-audiomuse"
 const TokenHeader = "X-Library-Token"
 
 // Settings change rarely and are asked at every getOpenSubsonicExtensions;
-// the mapping to AudioMuse's server, as connect keeps it, five minutes,
-// a failure shorter so a fixed AudioMuse is picked up soon.
+// the mapping to AudioMuse's server, as connect keeps it, five minutes.
+// A failure is kept shorter, so a restarted connect or a fixed AudioMuse
+// is picked up soon.
 const (
 	configTTL  = time.Minute
 	serverTTL  = 5 * time.Minute
 	failureTTL = 30 * time.Second
 )
 
-// maxProbes is how many of AudioMuse's Navidrome servers are tried.
-const maxProbes = 3
-
 // ErrNotConfigured means AudioMuse is not set up in Beacon: the endpoints
 // are not there, as in a Navidrome without the plugin.
 var ErrNotConfigured = errors.New("AudioMuse-AI is not set up in Beacon")
 
+// tooOld is what a missing /api/servers means: connect's MIN_VERSION, the
+// first AudioMuse that keeps several servers apart.
+const tooOld = "too old, version 3.7.0 or newer is needed"
+
 // Error is an answer AudioMuse gave or failed to give, said to the app.
 // Away is AudioMuse not reached or the key refused: no other question
-// would fare better.
+// would fare better. NotFound is its 404, which means something else for
+// each question.
 type Error struct {
-	Msg  string
-	Away bool
+	Msg      string
+	Away     bool
+	NotFound bool
 }
 
 func (e *Error) Error() string { return "AudioMuse-AI: " + e.Msg }
@@ -78,6 +84,9 @@ type Service struct {
 	Client  *http.Client
 	Log     *slog.Logger
 	now     func() time.Time
+
+	// One fetch of each at a time, the others waiting for its answer.
+	flight singleflight.Group
 
 	mu        sync.Mutex
 	cfg       Config
@@ -127,23 +136,32 @@ func (s *Service) clock() time.Time {
 }
 
 // config is the settings, asked again after a minute. connect away counts
-// as not set up: the extension goes until it answers again.
+// as not set up: the extension goes until it answers again, which is asked
+// sooner. The fetch is not tied to the request that started it, so an app
+// that hangs up cannot leave "not set up" behind for the others.
 func (s *Service) config(ctx context.Context) Config {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.clock().Before(s.cfgUntil) {
+		defer s.mu.Unlock()
 		return s.cfg
 	}
-	c, err := s.Config(ctx)
-	if err != nil {
-		s.Log.Debug("AudioMuse-AI settings not fetched from connect", "err", err)
-		c = Config{}
-	}
-	if c.URL == "" || c.Key == "" {
-		c = Config{}
-	}
-	s.cfg, s.cfgUntil = c, s.clock().Add(configTTL)
-	return c
+	s.mu.Unlock()
+	v, _, _ := s.flight.Do("config", func() (any, error) {
+		c, err := s.Config(context.WithoutCancel(ctx))
+		ttl := configTTL
+		if err != nil {
+			s.Log.Debug("AudioMuse-AI settings not fetched from connect", "err", err)
+			c, ttl = Config{}, failureTTL
+		}
+		if c.URL == "" || c.Key == "" {
+			c = Config{}
+		}
+		s.mu.Lock()
+		s.cfg, s.cfgUntil = c, s.clock().Add(ttl)
+		s.mu.Unlock()
+		return c, nil
+	})
+	return v.(Config)
 }
 
 // Available is whether AudioMuse is set up: what announces the extension.
@@ -152,7 +170,11 @@ func (s *Service) Available(ctx context.Context) bool {
 }
 
 func (s *Service) get(ctx context.Context, c Config, path string, query url.Values, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+path+"?"+query.Encode(), nil)
+	address := c.URL + path
+	if len(query) > 0 {
+		address += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
 	}
@@ -169,8 +191,7 @@ func (s *Service) get(ctx context.Context, c Config, path string, query url.Valu
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return &Error{Msg: "the key set in Beacon is refused", Away: true}
 	case resp.StatusCode == http.StatusNotFound:
-		// AudioMuse's "this song is not in the index".
-		return &Error{Msg: "the song is not analysed"}
+		return &Error{Msg: "not found", NotFound: true}
 	case resp.StatusCode != http.StatusOK:
 		return &Error{Msg: "answered " + strconv.Itoa(resp.StatusCode)}
 	}
@@ -180,7 +201,10 @@ func (s *Service) get(ctx context.Context, c Config, path string, query url.Valu
 	return nil
 }
 
-// serverID is AudioMuse's id for this library, found once and kept.
+// serverID is AudioMuse's id for this library, found once and kept: one
+// search at a time per address and key, not tied to the request that
+// started it. Kept only while those are still the settings, so a search
+// begun before a change cannot overwrite what was found after it.
 func (s *Service) serverID(ctx context.Context, c Config) (string, error) {
 	s.mu.Lock()
 	if s.serverFor == c && s.clock().Before(s.srvUntil) {
@@ -188,18 +212,25 @@ func (s *Service) serverID(ctx context.Context, c Config) (string, error) {
 		return s.server, s.serverErr
 	}
 	s.mu.Unlock()
-	id, err := s.findServer(ctx, c)
-	if ctx.Err() != nil {
-		return "", ctx.Err()
+	type found struct {
+		id  string
+		err error
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ttl := serverTTL
-	if err != nil {
-		ttl = failureTTL
-	}
-	s.server, s.serverErr, s.serverFor, s.srvUntil = id, err, c, s.clock().Add(ttl)
-	return id, err
+	v, _, _ := s.flight.Do("server\x00"+c.URL+"\x00"+c.Key, func() (any, error) {
+		id, err := s.findServer(context.WithoutCancel(ctx), c)
+		ttl := serverTTL
+		if err != nil {
+			ttl = failureTTL
+		}
+		s.mu.Lock()
+		if s.cfg == c {
+			s.server, s.serverErr, s.serverFor, s.srvUntil = id, err, c, s.clock().Add(ttl)
+		}
+		s.mu.Unlock()
+		return found{id, err}, nil
+	})
+	f := v.(found)
+	return f.id, f.err
 }
 
 type server struct {
@@ -216,13 +247,19 @@ type track struct {
 }
 
 // findServer tries AudioMuse's Navidrome servers, the default first: the
-// library is set up there as one. A server whose songs are here under the
-// same ids and titles is this library.
+// library is set up there as one. A server with one of its songs here
+// under the same id and title is this library. Every one is tried, not
+// only the first few as connect does: the library does not know the
+// address AudioMuse reaches it at, so it cannot put the likely one first,
+// and it searches once in five minutes, not at every sign-in.
 func (s *Service) findServer(ctx context.Context, c Config) (string, error) {
 	var list struct {
 		Servers []server `json:"servers"`
 	}
 	if err := s.get(ctx, c, "/api/servers", nil, &list); err != nil {
+		if ae := (*Error)(nil); errors.As(err, &ae) && ae.NotFound {
+			return "", &Error{Msg: tooOld}
+		}
 		return "", err
 	}
 	var candidates []server
@@ -235,7 +272,7 @@ func (s *Service) findServer(ctx context.Context, c Config) (string, error) {
 			}
 		}
 	}
-	for _, sv := range candidates[:min(len(candidates), maxProbes)] {
+	for _, sv := range candidates {
 		var found []track
 		err := s.get(ctx, c, "/api/search_tracks",
 			url.Values{"search_query": {"e"}, "end": {"3"}, "server": {sv.ID}}, &found)
@@ -244,15 +281,13 @@ func (s *Service) findServer(ctx context.Context, c Config) (string, error) {
 		} else if err != nil {
 			return "", err
 		}
+		// Any of them: one renamed or deleted since the analysis is no
+		// reason to pass the server over.
 		for _, t := range found {
-			if t.ItemID == "" {
-				continue
-			}
-			if sameTitle(s.TitleOf(ctx, t.ItemID), t.Title) {
+			if t.ItemID != "" && sameTitle(s.TitleOf(ctx, t.ItemID), t.Title) {
 				s.Log.Info("AudioMuse-AI server found for the library", "server", sv.Name)
 				return sv.ID, nil
 			}
-			break
 		}
 	}
 	return "", &Error{Msg: "none of its servers is this library; add Beacon there as a Navidrome server"}
@@ -281,7 +316,7 @@ func (s *Service) Similar(ctx context.Context, id string, n int) ([]Match, error
 		"eliminate_duplicates": {"true"}, "radius_similarity": {"true"},
 	}, &rows)
 	if err != nil {
-		return nil, err
+		return nil, songError(err)
 	}
 	out := make([]Match, 0, len(rows))
 	for _, r := range rows {
@@ -308,7 +343,7 @@ func (s *Service) Path(ctx context.Context, start, end string, n int) ([]Match, 
 		"path_fix_size": {"false"}, "mood_pct": {"100"}, "server": {server},
 	}, &body)
 	if err != nil {
-		return nil, err
+		return nil, songError(err)
 	}
 	out := make([]Match, 0, len(body.Path))
 	for _, r := range body.Path {
@@ -317,6 +352,14 @@ func (s *Service) Path(ctx context.Context, start, end string, n int) ([]Match, 
 		}
 	}
 	return out, nil
+}
+
+// songError says what AudioMuse's 404 means for a question about a song.
+func songError(err error) error {
+	if ae := (*Error)(nil); errors.As(err, &ae) && ae.NotFound {
+		return &Error{Msg: "the song is not analysed", NotFound: true}
+	}
+	return err
 }
 
 // sameTitle is connect's comparison: case and surrounding spaces aside.

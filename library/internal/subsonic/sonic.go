@@ -9,8 +9,13 @@ import (
 )
 
 // Ask AudioMuse for a few more than the app wants: songs of libraries the
-// account may not see, or gone since the analysis, are dropped here.
-const sonicHeadroom = 10
+// account may not see, or gone since the analysis, are dropped here. Where
+// that still leaves too few, it is asked again for twice as many, up to
+// maxSonicAsk.
+const (
+	sonicHeadroom = 10
+	maxSonicAsk   = 2000
+)
 
 // The most songs one answer holds. AudioMuse's longest path is 200 songs
 // (its PATH_MAX_LENGTH).
@@ -53,13 +58,19 @@ func (s *Server) getSonicSimilarTracks(ctx context.Context, r *request) (*Respon
 	if count == 0 {
 		return s.sonicResponse(nil), nil
 	}
-	matches, err := s.sonic.Similar(ctx, id, count+sonicHeadroom)
-	if err != nil {
-		return nil, s.sonicFailed(r, err)
-	}
-	found, err := s.sonicSongs(ctx, r, matches)
-	if err != nil {
-		return nil, err
+	var found []SonicMatch
+	for ask := count + sonicHeadroom; ; ask = min(2*ask, maxSonicAsk) {
+		matches, err := s.sonic.Similar(ctx, id, ask)
+		if err != nil {
+			return nil, s.sonicFailed(r, err)
+		}
+		if found, err = s.sonicSongs(ctx, r, matches); err != nil {
+			return nil, err
+		}
+		// Fewer than asked for: AudioMuse has no more to give.
+		if len(found) >= count || len(matches) < ask || ask == maxSonicAsk {
+			break
+		}
 	}
 	return s.sonicResponse(found[:min(len(found), count)]), nil
 }

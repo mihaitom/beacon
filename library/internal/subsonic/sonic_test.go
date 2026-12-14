@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -235,6 +236,18 @@ func TestSongsOfALibraryTheAccountMayNotSeeAreLeftOut(t *testing.T) {
 	e.services.answer("/am/api/find_path", `{"path": [`+e.row("Opening", "0")+`,`+e.row("Closing", "0.1")+`,`+
 		e.row("Gain", "0.2")+`]}`)
 
+	// A seed, start or end the account may not see is not there for it.
+	for method, params := range map[string][]string{
+		"getSonicSimilarTracks": {"id", e.ids["Closing"]},
+		"findSonicPath (start)": {"startSongId", e.ids["Closing"], "endSongId", e.ids["Gain"]},
+		"findSonicPath (end)":   {"startSongId", e.ids["Opening"], "endSongId", e.ids["Closing"]},
+	} {
+		r := e.call(strings.Fields(method)[0], auth(stranger, strangPw, params...))
+		if r["status"] != "failed" || r["error"].(map[string]any)["code"] != float64(ErrNotFound) {
+			t.Errorf("%s: %v", method, r)
+		}
+	}
+
 	r := e.call("getSonicSimilarTracks", auth(stranger, strangPw, "id", e.ids["Opening"]))
 	if titles, _ := sonicMatches(t, r); strings.Join(titles, ",") != "Gain" {
 		t.Errorf("similar: %v", titles)
@@ -252,5 +265,59 @@ func TestTheExtensionsAreToldWithoutALogin(t *testing.T) {
 	r := e.call("getOpenSubsonicExtensions", url.Values{"f": {"json"}, "v": {APIVersion}, "c": {"test"}})
 	if r["status"] != "ok" || !strings.Contains(strings.Join(extensionNames(r), ","), "sonicSimilarity") {
 		t.Errorf("%v", r)
+	}
+}
+
+// More songs the account may not see than the few asked for to spare:
+// AudioMuse is asked again for more, until it has no more to give.
+func TestManyHiddenSongsAreMadeUpForByAskingAgain(t *testing.T) {
+	e := newEnv(t)
+	e.withAudioMuse()
+	rows := []string{}
+	for i := range 30 {
+		rows = append(rows, e.row("Gone "+itoa(i), "0.1"))
+	}
+	rows = append(rows, e.row("Gain", "0.5"), e.row("Closing", "0.6"))
+	var asked []string
+	e.services.mu.Lock()
+	e.services.handlers = map[string]http.HandlerFunc{"/am/api/similar_tracks": func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+		asked = append(asked, r.URL.Query().Get("n"))
+		io.WriteString(w, "["+strings.Join(rows[:min(n, len(rows))], ",")+"]")
+	}}
+	e.services.mu.Unlock()
+
+	titles, _ := sonicMatches(t, e.ok("getSonicSimilarTracks", "id", e.ids["Opening"], "count", "2"))
+	if strings.Join(titles, ",") != "Gain,Closing" {
+		t.Errorf("%v", titles)
+	}
+	if strings.Join(asked, ",") != "12,24,48" {
+		t.Errorf("asked for %v", asked)
+	}
+
+	// Once AudioMuse has given all it has, it is not asked again.
+	asked = nil
+	titles, _ = sonicMatches(t, e.ok("getSonicSimilarTracks", "id", e.ids["Opening"], "count", "5"))
+	if len(titles) != 2 || strings.Join(asked, ",") != "15,30,60" {
+		t.Errorf("%v, asked for %v", titles, asked)
+	}
+}
+
+func TestAJSONPCallbackMustBeAName(t *testing.T) {
+	e := newEnv(t)
+	params := url.Values{"f": {"jsonp"}, "v": {APIVersion}, "c": {"test"}}
+	params.Set("callback", "alert(1);x")
+	resp := e.raw("getOpenSubsonicExtensions", params)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(body), "alert") || !strings.Contains(string(body), `"failed"`) {
+		t.Errorf("%s", body)
+	}
+	params.Set("callback", "app.cb_1")
+	resp = e.raw("getOpenSubsonicExtensions", params)
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.HasPrefix(string(body), "app.cb_1(") || !strings.Contains(string(body), `"ok"`) {
+		t.Errorf("%s", body)
 	}
 }
