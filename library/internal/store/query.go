@@ -225,6 +225,25 @@ func (s *Store) Song(ctx context.Context, id string, libs Libraries) (*Song, err
 	return songs[0], nil
 }
 
+// SongTitle is the title of a song present in any library, "" for none.
+func (s *Store) SongTitle(ctx context.Context, id string) string {
+	var title string
+	s.db.QueryRowContext(ctx, `SELECT title FROM song WHERE id = ? AND missing = 0`, id).Scan(&title)
+	return title
+}
+
+// SongsByIDs are those of the songs the user may see, in no order.
+func (s *Store) SongsByIDs(ctx context.Context, ids []string, libs Libraries) ([]*Song, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	in, args := libs.clause("s.library_id")
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	return s.songs(ctx, `s.missing = 0 AND `+in+` AND s.id IN (`+placeholders(len(ids))+`)`, args...)
+}
+
 const albumColumns = `al.id, al.name, al.sort_name, al.album_artist, al.version, al.year, al.original_year,
 	al.release_year, al.genre, al.release_types, al.labels, al.moods, al.explicit_status, al.mbz_album_id,
 	al.compilation, al.song_count, al.duration, al.created_at, al.cover_version`

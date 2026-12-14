@@ -440,6 +440,10 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	strangerID, _ := e.store.UserByName(context.Background(), stranger)
 	var size int64
 	e.store.DB().QueryRow(`SELECT size FROM song WHERE id = ?`, song).Scan(&size)
+	// AudioMuse names the owner's songs to anyone who asks.
+	e.withAudioMuse()
+	e.similarOnAudioMuse(e.row("Opening", "0.1"))
+	e.services.answer("/am/api/find_path", `{"path": [`+e.row("Opening", "0.1")+`]}`)
 	ticketFor, err := e.api.issue(ticket{User: strangerID.ID, Song: song, Size: size, Expires: time.Now().Add(time.Hour).Unix()})
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +459,7 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},
+		"getSonicSimilarTracks": {"id", song}, "findSonicPath": {"startSongId", song, "endSongId", song},
 		"getArtistInfo": {"id", artist}, "getAlbumInfo": {"id", album}, "getSimilarSongs": {"id", song},
 		"getAlbumList2": {"type", "alphabeticalByName", "size", "50"}, "getRandomSongs": {"size", "50"},
 		"getSongsByGenre": {"genre", "Rock"}, "getStarred2": nil, "getNowPlaying": nil,

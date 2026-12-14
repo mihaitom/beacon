@@ -50,15 +50,21 @@ def _expected_token() -> str:
     return os.getenv("BEACON_LIBRARY_TOKEN", "")
 
 
-@router.post("/library-plays")
-def receive_library_plays(
-    body: LibraryPlays, x_library_token: str | None = Header(default=None)
-) -> dict:
+def check_library_token(x_library_token: str | None) -> None:
+    """The library's own routes: not there without a library, refused
+    without its token."""
     expected = _expected_token()
     if not expected:
         raise HTTPException(status_code=404, detail="Not Found")
     if not x_library_token or not secrets.compare_digest(x_library_token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+@router.post("/library-plays")
+def receive_library_plays(
+    body: LibraryPlays, x_library_token: str | None = Header(default=None)
+) -> dict:
+    check_library_token(x_library_token)
     by_account: dict[Account, list[dict]] = defaultdict(list)
     for play in body.plays:
         account = Account("subsonic", media_login.own_library_url(), play.username)

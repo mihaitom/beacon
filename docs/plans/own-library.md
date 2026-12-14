@@ -775,11 +775,12 @@ Each one ends in something usable and a decision whether to go on.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
      default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
      default 25), answered as Navidrome does through its AudioMuse plugin:
-     `sonicMatches`, each a song with its `similarity`; 404 without an
+     a `sonicMatch` list, each a song with its `similarity`; 404 without an
      AudioMuse. Beacon itself does not need them (connect asks AudioMuse
      directly), other apps do. AudioMuse's address and key come from
      connect's settings (`AUDIOMUSE_URL`, `audiomuse_api_key.txt`), not
-     entered a second time (decided 2026-12-14).
+     entered a second time (decided 2026-12-14). Built the same day, see
+     "Phase 6 so far".
 7. **Replacing Navidrome.** The import, share links, external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
@@ -1631,6 +1632,30 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   file changed since.
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.
+- **OpenSubsonic `sonicSimilarity`** (2026-12-14, `internal/audiomuse`):
+  `getSonicSimilarTracks` and `findSonicPath`, announced and answered
+  only while AudioMuse is set up in Beacon, a bare 404 otherwise, as
+  Navidrome without its plugin. The library asks connect for address and
+  key at `/library-audiomuse` with `BEACON_LIBRARY_TOKEN`, once a minute
+  at most; connect away counts as not set up. Which of AudioMuse's
+  Navidrome servers is the library is found as connect finds a session's:
+  the default first, a few of its songs looked up here by id and title,
+  kept five minutes (thirty seconds after a miss). The questions are the
+  plugin's by default: `similar_tracks` with `eliminate_duplicates` and
+  `radius_similarity`, similarity one minus the distance; `find_path`
+  with `max_steps` the whole count, similarity -1 for every step, as the
+  plugin sends. Songs of libraries the account may not see, or gone
+  since the analysis, are left out (similar songs are asked with a few
+  to spare); a path begins with the start song and ends with the end
+  song, as the extension asks, even where AudioMuse left one out.
+  AudioMuse's own failures (not analysed, not reachable, key refused,
+  no server of this library) answer error 0 with the reason, logged at
+  info, not as the library's error. `getSimilarSongs` stays with Deezer
+  and ListenBrainz: Navidrome hands it to AudioMuse only when its agent
+  list says so.
+- **`getOpenSubsonicExtensions` without a login** (2026-12-14), as
+  Navidrome answers it: apps ask what the server can do before they sign
+  in. It was behind the login before, with nothing in the plan for it.
 
 Rough size: 12,000 to 17,000 lines of Go without tests, measuring
 included, and a few hundred in connect and the renderer. MusicBrainz is
@@ -1651,7 +1676,9 @@ quirks become Beacon's bug reports.
 - **Help pages:** setting up the library (the code in the log, the first
   library), several libraries and who sees them, a lost admin password, letting `/rest/` past a forward
   auth, app passwords, switching an app like Feishin to Subsonic, measuring
-  and what it changes in the files, the duplicates folder.
+  and what it changes in the files, the duplicates folder, and that other
+  apps get AudioMuse's sonic similarity once it is set up in Beacon (add
+  the library there as a Navidrome server).
 - **All new text in the five languages.**
 - **The data directory** gets tidied with one migration
   (`data-directory.md`): the library's files move into `library/` and its

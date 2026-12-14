@@ -215,6 +215,17 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 	if resp.Playlist != nil {
 		songs(resp.Playlist.Entry)
 	}
+	if resp.SonicMatches != nil {
+		matches := *resp.SonicMatches
+		entries := make([]Child, len(matches))
+		for i := range matches {
+			entries[i] = matches[i].Entry
+		}
+		songs(entries)
+		for i := range matches {
+			matches[i].Entry = entries[i]
+		}
+	}
 	if resp.PlayQueue != nil {
 		songs(resp.PlayQueue.Entry)
 	}
