@@ -1273,6 +1273,10 @@ export default {
         'I suoi brani escono da Beacon, e con loro preferiti, valutazioni e voci di playlist di tutti gli account. I file restano dove sono.',
       libraryBusy: 'La libreria è in lettura o misurazione. Riprova dopo.',
       overlap: "Questa cartella si trova in un'altra libreria, o ne contiene una",
+      libraryGone:
+        'Una libreria selezionata qui è stata eliminata nel frattempo. Controlla la selezione e salva di nuovo.',
+      accountGone:
+        'Un account selezionato qui è stato eliminato nel frattempo. Controlla la selezione e salva di nuovo.',
       changePassword: 'Cambia password',
       currentPassword: 'Password attuale',
       newPassword: 'Nuova password',

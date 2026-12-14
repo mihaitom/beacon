@@ -45,9 +45,14 @@ function refusal(key: string) {
   return new ConnectApiError(key, { detail: key })
 }
 
-function mountIt(component: unknown, props: Record<string, unknown> = {}) {
+function mountIt(
+  component: unknown,
+  props: Record<string, unknown> = {},
+  options: { attachTo?: HTMLElement } = {},
+) {
   const emit = vi.fn()
   const wrapper = mount(component as never, {
+    ...options,
     props: props as never,
     global: {
       plugins: [vuetify, i18n],
@@ -180,6 +185,30 @@ describe('LibraryUsersSection', () => {
   })
 })
 
+describe('LibraryUsersSection, loading', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useAuthStore().username = 'thomas'
+  })
+
+  it('shows the newest list when an older answer comes in last', async () => {
+    let answerFirst!: (users: LibraryUser[]) => void
+    vi.mocked(listLibraries).mockReset().mockResolvedValue(LIBRARIES)
+    vi.mocked(listUsers)
+      .mockReset()
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce([ME, GUEST])
+    const { wrapper } = mountIt(LibraryUsersSection)
+    const vm = wrapper.vm as unknown as SectionVm & { load(): Promise<void> }
+
+    await vm.load()
+    answerFirst([ME])
+    await flushPromises()
+
+    expect(vm.users).toEqual([ME, GUEST])
+  })
+})
+
 describe('LibraryUserDialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -265,6 +294,75 @@ describe('LibraryUserDialog', () => {
     expect(updateUser).toHaveBeenCalledWith('guest', { libraries: [1] })
     expect(createUser).not.toHaveBeenCalled()
     expect(wrapper.emitted('saved')).toEqual([[{ ...GUEST, libraries: [1] }]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  function checkbox(id: number): HTMLInputElement {
+    const box = document.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${id}"]`)
+    if (!box) throw new Error(`no checkbox for library ${id}`)
+    return box
+  }
+
+  it('ticks every library for a new account when the list arrives after opening', async () => {
+    const { wrapper } = mountIt(LibraryUserDialog, { modelValue: true, libraries: [] })
+    const vm = wrapper.vm as unknown as DialogVm
+    expect(vm.seeing).toEqual([])
+
+    await wrapper.setProps({ libraries: LIBRARIES } as never)
+    expect(vm.seeing).toEqual([1, 2])
+    wrapper.unmount()
+  })
+
+  it('keeps what was ticked by hand when the list changes, less what is gone', async () => {
+    const { wrapper } = mountIt(
+      LibraryUserDialog,
+      { modelValue: true, libraries: LIBRARIES },
+      { attachTo: document.body },
+    )
+    const vm = wrapper.vm as unknown as DialogVm
+    await flushPromises()
+    checkbox(2).click()
+    await flushPromises()
+    expect(vm.seeing).toEqual([1])
+
+    // Library 1 deleted elsewhere, a new one made: neither is ticked here.
+    await wrapper.setProps({ libraries: [library(2, 'Kids'), library(3, 'Jazz')] } as never)
+    expect(vm.seeing).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('says a library deleted meanwhile in the dialog and asks for the list again', async () => {
+    vi.mocked(createUser).mockRejectedValue(refusal('unknown_library'))
+    const { wrapper } = mountIt(LibraryUserDialog, { modelValue: true, libraries: LIBRARIES })
+    const vm = wrapper.vm as unknown as DialogVm
+    vm.username = 'kid'
+    vm.password = 'pw'
+
+    await vm.save()
+
+    expect(vm.usernameError).toBe('')
+    expect(vm.error).toBe(i18n.global.t('settings.ownLibrary.libraryGone'))
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('cannot be closed while saving, so a cancel never hides a change made', async () => {
+    let answer!: (user: LibraryUser) => void
+    vi.mocked(updateUser).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { wrapper } = mountIt(LibraryUserDialog, {
+      modelValue: true,
+      user: GUEST,
+      libraries: LIBRARIES,
+    })
+    const vm = wrapper.vm as unknown as DialogVm & { close(open: boolean): void }
+
+    const saving = vm.save()
+    vm.close(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+    answer({ ...GUEST, libraries: [1] })
+    await saving
+    expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
   })
 

@@ -1276,6 +1276,10 @@ export default {
       libraryBusy:
         'Die Bibliothek wird gerade eingelesen oder gemessen. Versuch es danach noch einmal.',
       overlap: 'Dieser Ordner liegt in einer anderen Bibliothek oder enthält eine',
+      libraryGone:
+        'Eine hier angehakte Bibliothek wurde inzwischen gelöscht. Auswahl prüfen und erneut speichern.',
+      accountGone:
+        'Ein hier angehaktes Konto wurde inzwischen gelöscht. Auswahl prüfen und erneut speichern.',
       changePassword: 'Passwort ändern',
       currentPassword: 'Aktuelles Passwort',
       newPassword: 'Neues Passwort',

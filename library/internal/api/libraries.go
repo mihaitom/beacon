@@ -14,6 +14,11 @@ import (
 const (
 	KeyOverlap = "overlap"
 	KeyBusy    = "busy"
+	// KeyUnknownLibrary: an account was to see a library there is not,
+	// usually one deleted while the form was open.
+	KeyUnknownLibrary = "unknown_library"
+	// KeyUnknownUser: the other way round, an account deleted meanwhile.
+	KeyUnknownUser = "unknown_user"
 )
 
 // LibraryEntry is one library in GET /library/v1/libraries.
@@ -208,7 +213,7 @@ func libraryError(err error) error {
 	case errors.Is(err, store.ErrOverlap):
 		return &Error{Status: http.StatusConflict, Key: KeyOverlap}
 	case errors.Is(err, store.ErrUnknownUser):
-		return badBody("no such account")
+		return &Error{Status: http.StatusBadRequest, Key: KeyUnknownUser}
 	case errors.Is(err, store.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	}

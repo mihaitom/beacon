@@ -55,7 +55,7 @@ func TestALibraryIsMadeFromAFolderAndShownToWhoItNames(t *testing.T) {
 			t.Errorf("%q: %d %v", folder, c, out)
 		}
 	}
-	if c, out := e.do("POST", "/libraries", creds, `{"folder": "Jazz", "users": ["nobody"]}`); c != http.StatusBadRequest {
+	if c, out := e.do("POST", "/libraries", creds, `{"folder": "Jazz", "users": ["nobody"]}`); c != http.StatusBadRequest || out["error"] != KeyUnknownUser {
 		t.Errorf("an unknown account: %d %v", c, out)
 	}
 
@@ -221,23 +221,32 @@ func TestAnAccountIsGivenItsLibraries(t *testing.T) {
 	if _, out := e.do("POST", "/users", creds, `{"username": "plain", "password": "pw"}`); len(out["libraries"].([]any)) != 0 {
 		t.Errorf("without libraries: %v", out)
 	}
-	// An unknown library makes no account.
-	if code, _ := e.do("POST", "/users", creds, `{"username": "ghost", "password": "pw", "libraries": [999]}`); code != http.StatusBadRequest {
-		t.Errorf("unknown library: %d", code)
+	// An unknown library makes no account, under a key of its own: the
+	// form tells it from a user name it refuses.
+	if code, out := e.do("POST", "/users", creds, `{"username": "ghost", "password": "pw", "libraries": [999]}`); code != http.StatusBadRequest || out["error"] != KeyUnknownLibrary {
+		t.Errorf("unknown library: %d %v", code, out)
 	}
 	if _, list := e.doList("GET", "/users", creds); slices.ContainsFunc(list, func(u map[string]any) bool { return u["username"] == "ghost" }) {
 		t.Error("the refused account was made")
 	}
 
-	code, out = e.do("PATCH", "/users/"+guest, creds, `{"libraries": [`+strconv.FormatInt(first, 10)+`, `+strconv.FormatInt(other, 10)+`]}`)
-	if code != http.StatusOK || len(ids(out["libraries"])) != 2 {
+	both := []int64{first, other}
+	slices.Sort(both)
+	code, out = e.do("PATCH", "/users/"+guest, creds, `{"libraries": [`+strconv.FormatInt(other, 10)+`, `+strconv.FormatInt(first, 10)+`]}`)
+	if code != http.StatusOK || !slices.Equal(ids(out["libraries"]), both) {
 		t.Fatalf("%d %v", code, out)
 	}
 	_, list := e.doList("GET", "/users", creds)
 	for _, u := range list {
-		if u["username"] == "guest" && len(ids(u["libraries"])) != 2 {
+		if u["username"] == "guest" && !slices.Equal(ids(u["libraries"]), both) {
 			t.Errorf("listed %v", u)
 		}
+	}
+	// A change that leaves the libraries out leaves them, as the menu's
+	// password and administrator changes do.
+	e.do("PATCH", "/users/"+guest, creds, `{"password": "pw", "admin": false}`)
+	if got := e.sees("guest"); !slices.Equal([]int64(got), both) {
+		t.Errorf("a change without libraries took them: %v", got)
 	}
 	// All at once or not at all: an unknown library keeps the password.
 	if code, _ := e.do("PATCH", "/users/"+guest, creds, `{"password": "new", "libraries": [999]}`); code != http.StatusBadRequest {
@@ -246,7 +255,7 @@ func TestAnAccountIsGivenItsLibraries(t *testing.T) {
 	if u, _ := e.store.UserByName(context.Background(), "guest"); !u.CheckPassword("pw") {
 		t.Error("the password changed with a refused library")
 	}
-	if got := e.sees("guest"); len(got) != 2 {
+	if got := e.sees("guest"); !slices.Equal([]int64(got), both) {
 		t.Errorf("after the refused change guest sees %v", got)
 	}
 	e.do("PATCH", "/users/"+guest, creds, `{"libraries": []}`)

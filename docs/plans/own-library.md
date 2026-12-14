@@ -1140,7 +1140,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   round is with the account (Settings, General), as Navidrome's account
   form has it: a new account sees every library unless unticked, and an
   account's menu changes them later (`libraries` in `POST`/`PATCH
-  /users`, in one transaction with the rest). The two sections tell each
+  /users`, in one transaction with the rest; left out of a `POST`, the
+  account sees none, left out of a `PATCH`, its libraries stay). A library
+  or account deleted while the other's form is open is refused under
+  `unknown_library` / `unknown_user`, and the form loads the list again. The two sections tell each
   other, since both are mounted at once. Overlapping folders are refused,
   and the folder is chosen once: another folder is another library. A new
   library is read right away, after the running scan if there is one.

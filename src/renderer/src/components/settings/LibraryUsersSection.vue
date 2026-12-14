@@ -79,7 +79,12 @@
       </ul>
     </div>
 
-    <library-user-dialog v-model="adding" :libraries="libraries" @created="onCreated" />
+    <library-user-dialog
+      v-model="adding"
+      :libraries="libraries"
+      @created="onCreated"
+      @stale="load"
+    />
     <!-- Its own instance, and the account kept after closing, so the title
        - does not turn into the new account's while it fades out. -->
     <library-user-dialog
@@ -87,6 +92,7 @@
       :user="librariesOf"
       :libraries="libraries"
       @saved="onChanged"
+      @stale="load"
     />
     <library-password-dialog
       :model-value="!!settingPasswordOf"
@@ -146,6 +152,9 @@ export default {
       busy: false,
       settingPasswordOf: null as LibraryUser | null,
       deleting: null as LibraryUser | null,
+      /** Only the newest load is shown: the libraries section's changes
+       * start one while another may still be under way. */
+      loadSeq: 0,
     }
   },
   created() {
@@ -164,8 +173,12 @@ export default {
   },
   methods: {
     async load() {
+      const seq = ++this.loadSeq
       try {
-        ;[this.users, this.libraries] = await Promise.all([listUsers(), listLibraries()])
+        const [users, libraries] = await Promise.all([listUsers(), listLibraries()])
+        if (seq !== this.loadSeq) return
+        this.users = users
+        this.libraries = libraries
       } catch (error) {
         console.error('[settings] Failed to list the accounts:', error)
       }

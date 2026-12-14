@@ -324,7 +324,8 @@ type NewUser struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Admin    bool   `json:"admin"`
-	// The libraries it sees; none if left out.
+	// The libraries it sees. Left out, none: Beacon's form sends every
+	// library ticked unless unticked, the API itself gives nothing unasked.
 	Libraries []int64 `json:"libraries"`
 }
 
@@ -396,7 +397,7 @@ func storeError(err error) error {
 	case errors.Is(err, store.ErrLastAdmin):
 		return &Error{Status: http.StatusConflict, Key: KeyLastAdmin}
 	case errors.Is(err, store.ErrUnknownLibrary):
-		return badBody("no such library")
+		return &Error{Status: http.StatusBadRequest, Key: KeyUnknownLibrary}
 	}
 	return err
 }

@@ -121,6 +121,38 @@ describe('LibraryDialog', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(createLibrary).not.toHaveBeenCalled()
   })
+
+  it('shows a new library to every account even when they arrive after opening', async () => {
+    const { wrapper, vm } = await open({ users: [] })
+    expect(vm.seenBy).toEqual([])
+    await wrapper.setProps({ users: USERS } as never)
+    expect(vm.seenBy).toEqual(['u1', 'u2'])
+  })
+
+  it('says an account deleted meanwhile in the dialog and asks for the list again', async () => {
+    vi.mocked(updateLibrary).mockRejectedValue(refusal('unknown_user'))
+    const { wrapper, vm } = await open({ library: ROCK })
+
+    await vm.save()
+
+    expect(vm.error).toBe(i18n.global.t('settings.ownLibrary.accountGone'))
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('cannot be closed while saving', async () => {
+    let answer!: (library: OwnLibrary) => void
+    vi.mocked(updateLibrary).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { wrapper, vm } = await open({ library: ROCK })
+
+    const saving = vm.save()
+    ;(vm as unknown as { close(open: boolean): void }).close(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+    answer(ROCK)
+    await saving
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
 })
 
 type SectionVm = {
@@ -181,6 +213,21 @@ describe('LibrariesSection', () => {
     vm.onAccessChanged('users')
     await flushPromises()
     expect(wrapper.findComponent(LibraryDialog).props('users')).toHaveLength(3)
+  })
+
+  it('shows the newest list when an older answer comes in last', async () => {
+    let answerFirst!: (users: LibraryUser[]) => void
+    vi.mocked(listUsers)
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce(USERS)
+    const { wrapper } = mountIt(LibrariesSection)
+    const vm = wrapper.vm as unknown as SectionVm & { load(): Promise<void> }
+
+    await vm.load()
+    answerFirst([USERS[0]!])
+    await flushPromises()
+
+    expect(wrapper.findComponent(LibraryDialog).props('users')).toEqual(USERS)
   })
 
   it('says a new library is being read, and looks again until it is', async () => {

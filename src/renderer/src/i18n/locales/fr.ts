@@ -1280,6 +1280,10 @@ export default {
         'Ses titres quittent Beacon, et avec eux les favoris, notes et entrées de playlist de tous les comptes. Les fichiers restent où ils sont.',
       libraryBusy: 'La bibliothèque est en cours de lecture ou de mesure. Réessaie ensuite.',
       overlap: 'Ce dossier se trouve dans une autre bibliothèque, ou en contient une',
+      libraryGone:
+        'Une bibliothèque cochée ici a été supprimée entre-temps. Vérifiez la sélection et enregistrez à nouveau.',
+      accountGone:
+        'Un compte coché ici a été supprimé entre-temps. Vérifiez la sélection et enregistrez à nouveau.',
       changePassword: 'Changer le mot de passe',
       currentPassword: 'Mot de passe actuel',
       newPassword: 'Nouveau mot de passe',

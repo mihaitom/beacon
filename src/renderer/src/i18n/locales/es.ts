@@ -1275,6 +1275,10 @@ export default {
         'Sus canciones salen de Beacon, y con ellas los favoritos, valoraciones y entradas de listas de todas las cuentas. Los archivos se quedan donde están.',
       libraryBusy: 'La biblioteca se está leyendo o midiendo. Vuelve a intentarlo después.',
       overlap: 'Esta carpeta está dentro de otra biblioteca, o contiene una',
+      libraryGone:
+        'Una biblioteca marcada aquí se ha eliminado mientras tanto. Revisa la selección y guarda de nuevo.',
+      accountGone:
+        'Una cuenta marcada aquí se ha eliminado mientras tanto. Revisa la selección y guarda de nuevo.',
       changePassword: 'Cambiar contraseña',
       currentPassword: 'Contraseña actual',
       newPassword: 'Nueva contraseña',

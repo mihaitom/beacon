@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -118,5 +119,79 @@ func TestWithinIsOneWay(t *testing.T) {
 		if got := Within(c.path, c.dir); got != c.want {
 			t.Errorf("Within(%s, %s) = %v", c.path, c.dir, got)
 		}
+	}
+}
+
+func TestAnAccountsLibrariesChangeWithItAllAtOnceOrNotAtAll(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	a, _ := st.CreateLibrary(ctx, "a", "/music/a", nil)
+	b, _ := st.CreateLibrary(ctx, "b", "/music/b", nil)
+	sees := func(id string) Libraries {
+		t.Helper()
+		libs, err := st.UserLibraries(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return libs
+	}
+
+	// Twice the same library is seen once; no id below 1 is a library.
+	u, err := st.CreateUserSeeing(ctx, "someone", "pw", true, []int64{b.ID, a.ID, b.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {
+		t.Errorf("sees %v", got)
+	}
+	for _, bad := range []int64{0, -1} {
+		if _, err := st.CreateUserSeeing(ctx, "nobody", "pw", false, []int64{bad}); !errors.Is(err, ErrUnknownLibrary) {
+			t.Errorf("library %d: %v", bad, err)
+		}
+	}
+
+	// A taken name makes no account and leaves the one holding it as it was.
+	if _, err := st.CreateUserSeeing(ctx, "someone", "pw", false, []int64{}); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("%v", err)
+	}
+	if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {
+		t.Errorf("the taken name's account lost its libraries: %v", got)
+	}
+
+	// A refused field puts back the others, libraries included.
+	only := []int64{a.ID}
+	pw, demote, taken := "new", false, "other"
+	other, _ := st.CreateUser(ctx, taken, "pw", false)
+	for name, change := range map[string]UserChange{
+		"last admin": {Password: &pw, Admin: &demote, Libraries: &only},
+		"taken name": {Username: &taken, Libraries: &only},
+	} {
+		if err := st.ChangeUser(ctx, u.ID, change); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+		if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {
+			t.Errorf("%s: libraries changed to %v", name, got)
+		}
+		if after, _ := st.UserByID(ctx, u.ID); !after.CheckPassword("pw") || !after.IsAdmin || after.Username != "someone" {
+			t.Errorf("%s: changed halfway: %+v", name, after)
+		}
+	}
+
+	// Left out, the libraries stay.
+	if err := st.ChangeUser(ctx, u.ID, UserChange{Password: &pw}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {
+		t.Errorf("a change without libraries took them: %v", got)
+	}
+	// Another account's are not touched by this one's.
+	if err := st.ChangeUser(ctx, other.ID, UserChange{Libraries: &only}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {
+		t.Errorf("another account's change took these: %v", got)
+	}
+	if all, _ := st.UsersLibraries(ctx); !slices.Equal(all[other.ID], []int64{a.ID}) || len(all[u.ID]) != 2 {
+		t.Errorf("listed %v", all)
 	}
 }

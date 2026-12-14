@@ -65,6 +65,7 @@
       :users="users"
       :folders="folders"
       @saved="onSaved"
+      @stale="load"
     />
     <v-dialog :model-value="!!deleting" max-width="420" @update:model-value="deleting = null">
       <v-card class="libraries__confirm">
@@ -118,6 +119,10 @@ export default {
       deleting: null as OwnLibrary | null,
       busy: false,
       watchTimer: null as ReturnType<typeof setInterval> | null,
+      /** Only the newest load is shown: the accounts section's changes
+       * start one while another, or a look at the reading, may be under
+       * way. */
+      loadSeq: 0,
     }
   },
   computed: {
@@ -135,16 +140,21 @@ export default {
   },
   methods: {
     async load() {
+      const seq = ++this.loadSeq
       try {
-        ;[this.libraries, this.users, this.folders] = await Promise.all([
+        const [libraries, users, folders] = await Promise.all([
           listLibraries(),
           listUsers(),
           listLibraryFolders(),
         ])
+        if (seq !== this.loadSeq) return
+        this.libraries = libraries
+        this.users = users
+        this.folders = folders
       } catch (error) {
         console.error('[settings] Failed to list the libraries:', error)
       }
-      this.watchReading()
+      if (seq === this.loadSeq) this.watchReading()
     },
     /** Accounts made, deleted or shown other libraries on the General tab. */
     onAccessChanged(from: 'users' | 'libraries') {
@@ -160,8 +170,11 @@ export default {
       this.watchTimer ??= setInterval(() => void this.refresh(), READ_POLL_MS)
     },
     async refresh() {
+      const seq = this.loadSeq
       try {
-        this.libraries = await listLibraries()
+        const libraries = await listLibraries()
+        if (seq !== this.loadSeq) return
+        this.libraries = libraries
       } catch (error) {
         console.error('[settings] Failed to list the libraries:', error)
       }

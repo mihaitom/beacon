@@ -2,7 +2,8 @@
   <v-dialog
     :model-value="modelValue"
     max-width="460"
-    @update:model-value="$emit('update:modelValue', $event)"
+    :persistent="busy"
+    @update:model-value="close"
     @after-leave="error = ''"
   >
     <v-card class="library-dialog">
@@ -38,7 +39,12 @@
           <div class="beacon-panel beacon-panel--flush">
             <label v-for="user in users" :key="user.id" class="library-dialog__row">
               <span class="text-body-medium library-dialog__name">{{ user.username }}</span>
-              <v-checkbox-btn v-model="seenBy" :value="user.id" color="primary" />
+              <v-checkbox-btn
+                v-model="seenBy"
+                :value="user.id"
+                color="primary"
+                @update:model-value="picked = true"
+              />
             </label>
           </div>
         </div>
@@ -46,7 +52,7 @@
       </v-card-text>
       <v-card-actions class="library-dialog__actions">
         <v-spacer />
-        <v-btn variant="text" @click="$emit('update:modelValue', false)">
+        <v-btn variant="text" :disabled="busy" @click="close(false)">
           {{ $t('common.cancel') }}
         </v-btn>
         <v-btn color="primary" :loading="busy" :disabled="!canSave" @click="save">
@@ -82,12 +88,16 @@ export default {
   emits: {
     'update:modelValue': (open: boolean) => typeof open === 'boolean',
     saved: (library: OwnLibrary) => !!library,
+    /** An account ticked here is gone: the list wants loading again. */
+    stale: () => true,
   },
   data() {
     return {
       name: '',
       folder: null as string | null,
       seenBy: [] as string[],
+      /** Ticked or unticked by hand since opening. */
+      picked: false,
       busy: false,
       error: '',
     }
@@ -112,13 +122,33 @@ export default {
   watch: {
     modelValue(open: boolean) {
       if (!open) return
-      // Everyone sees a new library unless the admin says otherwise.
       this.name = this.library?.name ?? ''
       this.folder = null
-      this.seenBy = this.library ? [...this.library.users] : this.users.map((u) => u.id)
+      this.picked = false
+      this.seenBy = this.startingChoice()
+    },
+    /** As in LibraryUserDialog: the accounts may arrive or change while
+     * the dialog is open. */
+    users() {
+      if (!this.modelValue) return
+      if (!this.picked) {
+        this.seenBy = this.startingChoice()
+        return
+      }
+      const known = new Set(this.users.map((u) => u.id))
+      this.seenBy = this.seenBy.filter((id) => known.has(id))
     },
   },
   methods: {
+    /** Everyone sees a new library unless the admin says otherwise. */
+    startingChoice(): string[] {
+      return this.library ? [...this.library.users] : this.users.map((u) => u.id)
+    },
+    /** A save under way is not left behind, as in LibraryUserDialog. */
+    close(open: boolean) {
+      if (this.busy && !open) return
+      this.$emit('update:modelValue', open)
+    },
     async save() {
       if (!this.canSave) return
       this.busy = true
@@ -135,10 +165,15 @@ export default {
         this.$emit('update:modelValue', false)
       } catch (error) {
         const key = ownLibraryErrorKey(error)
-        this.error = this.$t(
-          key === 'overlap' ? 'settings.ownLibrary.overlap' : 'settings.ownLibrary.failed',
-        )
-        if (key !== 'overlap') console.error('[settings] Saving a library failed:', error)
+        if (key === 'overlap') {
+          this.error = this.$t('settings.ownLibrary.overlap')
+        } else if (key === 'unknown_user') {
+          this.error = this.$t('settings.ownLibrary.accountGone')
+          this.$emit('stale')
+        } else {
+          this.error = this.$t('settings.ownLibrary.failed')
+          console.error('[settings] Saving a library failed:', error)
+        }
       } finally {
         this.busy = false
       }

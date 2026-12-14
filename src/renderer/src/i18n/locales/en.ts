@@ -1258,6 +1258,10 @@ export default {
         'Its songs leave Beacon, and with them the favourites, ratings and playlist entries everyone kept for them. The files stay where they are.',
       libraryBusy: 'The library is being read or measured. Try again once that is done.',
       overlap: 'This folder lies inside another library, or holds one',
+      libraryGone:
+        'A library ticked here was deleted in the meantime. Check the choice and save again.',
+      accountGone:
+        'An account ticked here was deleted in the meantime. Check the choice and save again.',
       changePassword: 'Change password',
       currentPassword: 'Current password',
       newPassword: 'New password',
