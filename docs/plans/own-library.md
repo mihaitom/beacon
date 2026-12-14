@@ -154,6 +154,7 @@ Taken from Navidrome's documentation for 0.65.
 | Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 6     |
 | Bookmarks                                       | -                                    | storage and API                       | 6     |
 | Public share links                              | -                                    | page and API                          | 7     |
+| Downloads allowed or not (`EnableDownloads`)    | -                                    | per account, a switch in its form     | 7     |
 | External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 7     |
 | Prometheus metrics                              | -                                    | endpoint                              | 7     |
 | Scrobbling to Last.fm                           | only reads it                        | left out                              | -     |
@@ -214,6 +215,28 @@ password itself, so a server that supports it cannot store only a hash.
 The cost: the account password does not work in another app, unlike in
 Navidrome. The login error and the help page have to say so.
 
+### Downloads per account
+
+Navidrome allows or forbids downloads for the whole server
+(`EnableDownloads`). Here it is per account, as Subsonic's
+`downloadRole` is (asked for 2026-12-14, phase 7):
+
+- **A switch in the account's form**, beside Administrator, when it is
+  made and when it is changed; on for a new account, and for every
+  account there is when it comes, so nothing changes for anyone. The
+  account's menu entry for its libraries becomes the form for the whole
+  account (libraries and downloads; the password stays its own dialog).
+- **Off means:** `download` is refused (Subsonic error 50, not
+  authorized) and `getUser` says `downloadRole` false, which apps take
+  as no offline copies. An administrator's own switch counts too.
+- **Not a lock on the files:** `stream` with `format=raw` sends the same
+  file and stays open, or playing would break, as in Navidrome. The
+  help page says so, so nobody takes it for more.
+- **Share links** have their own "download allowed", and only an account
+  allowed to download can make a link that allows it.
+- **The import from Navidrome** takes `EnableDownloads` off onto every
+  account it brings over.
+
 On the login page the library is the "Beacon" tile, first where it runs
 and chosen unless the last sign-in on that device was elsewhere: only user
 name and password, no address (it is 127.0.0.1) and nothing under
@@ -266,7 +289,7 @@ servers), and it has to stay out of the way of the public one.
 - **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
   through (and `/library/v1/` for the desktop app), while `/api/` stays
   behind it. So the service has to be safe
-  alone, as `/party/` is. Share links in phase 5 add `/share/`.
+  alone, as `/party/` is. Share links in phase 7 add `/share/`.
 
 **Nothing outside the UI used Beacon's `/rest/`** (checked 2026-12-11):
 speakers get `/stream` from connect's own port and their own cover route,
@@ -779,7 +802,9 @@ Each one ends in something usable and a decision whether to go on.
    app. The desktop app too: it signs in to a Docker Beacon's library
    with the account password (built 2026-12-14, see "Phase 6 so far"). AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
-   leans on different corners of the API.
+   leans on different corners of the API. iOS: Amperfy tested 2026-12-14,
+   everything worked; every Subsonic call it makes is built, podcasts
+   aside, which it asks for and leaves out when refused.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
    build before the app tests:
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
@@ -791,7 +816,8 @@ Each one ends in something usable and a decision whether to go on.
      connect's settings (`AUDIOMUSE_URL`, `audiomuse_api_key.txt`), not
      entered a second time (decided 2026-12-14). Built the same day, see
      "Phase 6 so far".
-7. **Replacing Navidrome.** The import, share links, external auth, metrics.
+7. **Replacing Navidrome.** The import, share links, downloads allowed
+   per account (see "Downloads per account"), external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
    server, taken into the own library as a file, where that server allows
