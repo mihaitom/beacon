@@ -100,8 +100,7 @@ export default {
   },
   computed: {
     allowed(): boolean {
-      const auth = useAuthStore()
-      return auth.isOwnLibrary && auth.isAdmin === true
+      return useAuthStore().administersOwnLibrary
     },
     tools() {
       return TOOLS.map((entry) => ({ ...entry, count: this.counts[entry.value] ?? 0 }))

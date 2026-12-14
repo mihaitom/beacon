@@ -4,18 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 )
 
-// from calls method as the client at address, as nginx tells it.
+// from calls method as the client at address, as nginx passes it in.
 func (e *env) from(address, method string, params url.Values) map[string]any {
 	e.t.Helper()
 	req, _ := http.NewRequest("GET", e.srv.URL+"/rest/"+method+"?"+params.Encode(), nil)
 	req.Header.Set("X-Real-IP", address)
+	req.Header.Set(loginlimit.OutsideHeader, "1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
@@ -38,7 +38,7 @@ func refusedForTries(r map[string]any) bool {
 	return errorCode(r) == ErrWrongLogin && refusalMessage(r) == tooManyLogins
 }
 
-func TestWrongPasswordsStopAnAddressAndAnAccount(t *testing.T) {
+func TestWrongPasswordsFromOutsideStopTheAddress(t *testing.T) {
 	e := newEnv(t)
 	now := e.clocked()
 	for range loginFailures {
@@ -46,19 +46,17 @@ func TestWrongPasswordsStopAnAddressAndAnAccount(t *testing.T) {
 			t.Fatalf("a wrong password: %v", r)
 		}
 	}
-	// The right password is not even checked now, from there or for that
-	// account from anywhere.
+	// The right password is not even checked now, from there.
 	if r := e.from("192.0.2.1", "ping", auth(owner, ownerPw)); !refusedForTries(r) {
 		t.Errorf("the address let through: %v", r)
-	}
-	if r := e.from("198.51.100.7", "ping", auth(owner, ownerPw)); !refusedForTries(r) {
-		t.Errorf("the account let through from another address: %v", r)
 	}
 	if r := e.from("192.0.2.1", "ping", auth(stranger, strangPw)); !refusedForTries(r) {
 		t.Errorf("another account let through from the address: %v", r)
 	}
-	if r := e.from("198.51.100.7", "ping", auth(stranger, strangPw)); r["status"] != "ok" {
-		t.Errorf("another account from another address: %v", r)
+	// The account's apps elsewhere are not kept out by a guesser: its
+	// passwords are generated, too long to guess.
+	if r := e.from("198.51.100.7", "ping", auth(owner, ownerPw)); r["status"] != "ok" {
+		t.Errorf("the account stopped from another address: %v", r)
 	}
 	// Refusals later on do not count: the window has room again once the
 	// wrong passwords are older than it, however much was tried since.
@@ -69,6 +67,34 @@ func TestWrongPasswordsStopAnAddressAndAnAccount(t *testing.T) {
 	*now = now.Add(time.Minute + time.Second)
 	if r := e.from("192.0.2.1", "ping", auth(owner, ownerPw)); r["status"] != "ok" {
 		t.Errorf("still refused after the window: %v", r)
+	}
+}
+
+// connect asks from one address for everyone and limits its own way in: a
+// stale session there must not lock out every account.
+func TestWhatComesThroughConnectIsNotCounted(t *testing.T) {
+	e := newEnv(t)
+	e.clocked()
+	for range 2 * loginFailures {
+		if r := e.call("ping", auth(owner, "wrong")); errorCode(r) != ErrWrongLogin {
+			t.Fatalf("a wrong password: %v", r)
+		}
+	}
+	if r := e.call("ping", auth(owner, ownerPw)); r["status"] != "ok" {
+		t.Errorf("connect locked out: %v", r)
+	}
+	// Nor with the client's address connect passes on for the log.
+	for range 2 * loginFailures {
+		req, _ := http.NewRequest("GET", e.srv.URL+"/rest/ping?"+auth(owner, "wrong").Encode(), nil)
+		req.Header.Set("X-Real-IP", "192.0.2.1")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	if r := e.from("192.0.2.1", "ping", auth(owner, ownerPw)); r["status"] != "ok" {
+		t.Errorf("counted what came through connect: %v", r)
 	}
 }
 
@@ -107,22 +133,5 @@ func TestOnlyAWrongPasswordCounts(t *testing.T) {
 	}
 	if r := e.from("192.0.2.1", "ping", auth(owner, ownerPw)); r["status"] != "ok" {
 		t.Errorf("stopped by an open method: %v", r)
-	}
-}
-
-// An account's name in another case is the same account.
-func TestTheAccountIsCountedWhateverItsCase(t *testing.T) {
-	e := newEnv(t)
-	e.clocked()
-	for i := range loginFailures {
-		address := "192.0.2." + string(rune('1'+i%9))
-		name := owner
-		if i%2 == 1 {
-			name = strings.ToUpper(owner)
-		}
-		e.from(address, "ping", auth(name, "wrong"))
-	}
-	if r := e.from("198.51.100.7", "ping", auth(owner, ownerPw)); !refusedForTries(r) {
-		t.Errorf("the account let through: %v", r)
 	}
 }

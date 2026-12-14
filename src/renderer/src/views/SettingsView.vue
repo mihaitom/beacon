@@ -83,7 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
-          <library-users-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
+          <library-users-section v-if="authStore.administersOwnLibrary" />
           <linked-servers-section />
           <language-section />
           <appearance-section />
@@ -99,8 +99,8 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="library" eager>
-          <libraries-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
-          <external-info-section v-if="authStore.isOwnLibrary && authStore.isAdmin" />
+          <libraries-section v-if="authStore.administersOwnLibrary" />
+          <external-info-section v-if="authStore.administersOwnLibrary" />
           <library-section />
           <external-source-section />
         </v-tabs-window-item>

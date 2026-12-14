@@ -54,6 +54,22 @@ Things that belong to one computer or one installation stay there: audio
 quality, this device's own equalizer, Hue lights and casting permissions. Your queue, favourites and playlists already live on your media
 server.
 
+## Signing in to the server's own library
+
+If the Beacon server plays your music folder itself, with no Navidrome,
+Jellyfin or Plex behind it, the desktop app signs in to it directly: choose
+**Beacon** on the login page, enter the server's address, and sign in with
+your Beacon user name and password - the same ones as in the browser. Nothing
+has to be set up for it on the server first, so this is also the sign-in to
+use before connecting the two as below.
+
+In the desktop app you get the music, smart playlists, your account's
+passwords for other apps and its scrobbling. Managing the library - its
+users, its folders and the tools page - stays in the browser on the server.
+
+Ten wrong passwords in five minutes, from one address or for one account,
+make the server stop checking for a few minutes.
+
 ## Connecting
 
 1. Open Beacon on the server in a browser, signed in with your account, and
@@ -84,11 +100,15 @@ If Beacon sits behind Authentik, Authelia or another forward-auth,
 [Party mode over the internet](party-over-the-internet.md#example-setups). The
 desktop app says so when a login page answers instead of Beacon.
 
+Signed in to the server's own library, the desktop app also needs `/rest/`
+and `/library/v1/` let through: the first is the music, the second signing
+in, smart playlists and your account. Both check every request themselves.
+
 With Traefik:
 
 ```yaml
 labels:
-  - traefik.http.routers.beacon-device-link.rule=Host(`beacon.example.com`) && PathPrefix(`/device-link/`)
+  - traefik.http.routers.beacon-device-link.rule=Host(`beacon.example.com`) && (PathPrefix(`/device-link/`) || PathPrefix(`/rest/`) || PathPrefix(`/library/v1/`))
   - traefik.http.routers.beacon-device-link.priority=100
   - traefik.http.routers.beacon-device-link.service=beacon
 ```

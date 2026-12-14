@@ -44,13 +44,14 @@ type Server struct {
 	ffmpeg           string
 	firstByteTimeout time.Duration
 	timeNow          func() time.Time
-	// Wrong passwords on /rest/, per address and per account.
+	// Wrong passwords from outside, per address.
 	logins *loginlimit.Limiter
 }
 
-// Wrong passwords let through per address and per account in the window,
-// as connect lets through for its own sign-in. The account's limit is what
-// stops a guesser that changes address.
+// Wrong passwords let through per address in the window, as connect lets
+// through for its own sign-in. Not per account: only generated passwords
+// sign in here, too long to guess, and an account's limit would let anyone
+// keep its apps out.
 const (
 	loginFailures = 10
 	loginWindow   = 5 * time.Minute
@@ -214,7 +215,7 @@ func (s *Server) Authenticate(hr *http.Request) (*store.User, *store.AppPassword
 		return nil, nil, ErrLogin
 	}
 	r := &request{Request: hr}
-	if err := s.authenticate(hr.Context(), r); err != nil {
+	if err := s.limitedLogin(hr.Context(), r); err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
 			return nil, nil, fmt.Errorf("%w: %s", ErrLogin, ae.msg)
@@ -322,15 +323,15 @@ func (s *Server) authenticateKey(ctx context.Context, r *request) error {
 	return nil
 }
 
-// limitedLogin is authenticate behind the limit on wrong passwords. Past
-// it, nothing is checked, a right password neither, until the window has
-// room again; those refusals are not counted, or a guesser could keep an
-// account's apps out for good.
+// limitedLogin is authenticate behind the limit on wrong passwords from
+// outside. Past it, nothing is checked, a right password neither, until
+// the window has room again; those refusals are not counted, or a guesser
+// would never be let go.
 func (s *Server) limitedLogin(ctx context.Context, r *request) error {
-	keys := []string{"address:" + clientAddress(r.Request)}
-	if r.Form.Get("apiKey") == "" && r.Form.Get("u") != "" {
-		keys = append(keys, "account:"+strings.ToLower(r.Form.Get("u")))
+	if !loginlimit.FromOutside(r.Request) {
+		return s.authenticate(ctx, r)
 	}
+	keys := []string{"address:" + clientAddress(r.Request)}
 	if s.logins.Exceeded(keys...) {
 		s.loginFailed(r, r.Form.Get("u"))
 		return fail(ErrWrongLogin, tooManyLogins)
@@ -356,6 +357,9 @@ func (s *Server) loginFailed(r *request, username string) {
 func (s *Server) LoginFailed(r *http.Request, username string) {
 	s.log.Warn("login failed", "user", username, "address", clientAddress(r))
 }
+
+// ClientAddress is clientAddress for the service's own API.
+func (s *Server) ClientAddress(r *http.Request) string { return clientAddress(r) }
 
 func clientAddress(r *http.Request) string {
 	if ip := r.Header.Get("X-Real-IP"); ip != "" {

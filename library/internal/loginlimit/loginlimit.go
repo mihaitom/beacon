@@ -4,9 +4,20 @@
 package loginlimit
 
 import (
+	"net/http"
 	"sync"
 	"time"
 )
+
+// OutsideHeader marks a request nginx passed in from outside
+// (ng.library.conf.template), overwriting whatever the client sent. connect
+// calls the library directly and never sends it: what comes through
+// connect is limited there, and connect's own address is everyone's, so
+// counting it here would let one stale session lock everyone out.
+const OutsideHeader = "X-Beacon-Outside"
+
+// FromOutside says whether nginx passed the request in from outside.
+func FromOutside(r *http.Request) bool { return r.Header.Get(OutsideHeader) != "" }
 
 // Keys kept at most: past it, a new key pushes out the one least recently
 // hit, so guessing from many addresses cannot grow the map without end.

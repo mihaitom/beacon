@@ -246,6 +246,17 @@ def test_a_wrong_password_is_a_refused_login(client, sign_in_server):
     assert r.json()["reason"] == "rejected"
 
 
+def test_a_library_elsewhere_limiting_tries_says_so(client, sign_in_server):
+    """A desktop app signing in from afar: the library there limits wrong
+    passwords from outside itself."""
+    _, state = sign_in_server
+    state["answer"] = httpx.Response(429, json={"error": "too_many_tries"})
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert r.json()["reason"] == "rate_limited"
+
+
 def test_the_internal_address_is_asked_instead(client, sign_in_server):
     seen, _ = sign_in_server
 

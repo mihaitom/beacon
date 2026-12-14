@@ -53,6 +53,7 @@ type env struct {
 	// scans counts the scans the API asked for.
 	scans *atomic.Int32
 	dupes *duplicates.Job
+	own   *Server
 }
 
 func newEnv(t *testing.T) *env {
@@ -111,7 +112,7 @@ func newEnv(t *testing.T) *env {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	e := &env{t: t, srv: srv, store: st, root: root, music: music,
+	e := &env{t: t, srv: srv, store: st, root: root, music: music, own: own,
 		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans, dupes: dupes}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {

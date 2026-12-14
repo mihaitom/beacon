@@ -31,4 +31,18 @@ describe('canDeleteFromOwnLibrary', () => {
     expect(canDeleteFromOwnLibrary(['ext:1:b'])).toBe(false)
     expect(canDeleteFromOwnLibrary([])).toBe(false)
   })
+
+  // The library lets its administration in only beside it: the desktop app
+  // reaches a library from afar only.
+  it('is no in the desktop app, administrator or not', () => {
+    const w = window as unknown as { api?: unknown }
+    w.api = {}
+    try {
+      signedIn('beacon', true)
+      expect(canDeleteFromOwnLibrary(['a'])).toBe(false)
+      expect(useAuthStore().administersOwnLibrary).toBe(false)
+    } finally {
+      delete w.api
+    }
+  })
 })

@@ -73,6 +73,7 @@ export default {
     serverTypePlex: 'Plex',
     serverUrl: 'URL del servidor',
     serverUrlSubsonic: 'URL de Navidrome',
+    serverUrlBeacon: 'URL del servidor Beacon',
     serverUrlJellyfin: 'URL de Jellyfin',
     serverLocked: 'Servidor: {url}',
     username: 'Usuario',

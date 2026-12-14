@@ -146,6 +146,10 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
             limiter.hit(key, *budget)
             limiter.prune(budget[1])
         raise LoginFailed(REASON_REJECTED, "Beacon's library")
+    # A library elsewhere (a desktop app signing in from afar) limits
+    # wrong passwords from outside itself.
+    if response.status_code == 429:
+        raise LoginFailed(REASON_RATE_LIMITED, "Beacon's library")
     if response.status_code != 200:
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, f"HTTP {response.status_code}")
     return response.json()

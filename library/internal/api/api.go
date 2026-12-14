@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -29,6 +30,8 @@ const Prefix = "/library/v1"
 type Authenticator interface {
 	Authenticate(r *http.Request) (*store.User, *store.AppPassword, error)
 	LoginFailed(r *http.Request, username string)
+	// ClientAddress is who sent the request, as the failed logins name it.
+	ClientAddress(r *http.Request) string
 }
 
 // Server is the API.
@@ -49,12 +52,46 @@ type Server struct {
 	scrobbleTokens TokenValidator
 
 	settingsChanged func()
+	// Wrong account passwords from outside, per address and per account.
+	signIns *loginlimit.Limiter
+}
+
+// Wrong account passwords let through from outside in the window, per
+// address and per account, as connect lets through for its own sign-in.
+// The account's limit is what stops a guesser that changes address: the
+// account password is chosen by a person, unlike the generated ones.
+const (
+	signInFailures = 10
+	signInWindow   = 5 * time.Minute
+)
+
+// fromOutside are the routes nginx lets in from outside, for a desktop app
+// signed in to this library from afar: signing in and out, the account's
+// own settings and smart playlists, as an app signed in to a Navidrome
+// has them. The setup is only for the login page beside it, and the
+// administration and the tools stay with the browser for now.
+var fromOutside = map[string]bool{
+	"POST /sign-in":                   true,
+	"POST /sign-out":                  true,
+	"GET /account":                    true,
+	"PATCH /account":                  true,
+	"GET /account/passwords":          true,
+	"POST /account/passwords":         true,
+	"DELETE /account/passwords/{id}":  true,
+	"PATCH /account/passwords/{id}":   true,
+	"GET /account/scrobbling":         true,
+	"POST /account/scrobbling":        true,
+	"DELETE /account/scrobbling/{id}": true,
+	"GET /playlists/{id}":             true,
+	"POST /playlists":                 true,
+	"PATCH /playlists/{id}":           true,
 }
 
 // New builds the API. ctx is the service's: a measuring started through
 // it runs until the service stops, not until the request ends.
 func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job, version string, log *slog.Logger) *Server {
-	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log}
+	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log,
+		signIns: loginlimit.New(signInFailures, signInWindow)}
 }
 
 // WithSetup gives the API what the first start and a reset need.
@@ -170,6 +207,7 @@ const (
 	KeyUserExists    = "user_exists"
 	KeyLastAdmin     = "last_admin"
 	KeySelf          = "self"
+	KeyTooMany       = "too_many_tries"
 )
 
 // Handler serves everything below Prefix.
@@ -177,9 +215,10 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for pattern, rt := range s.routes() {
 		method, path, _ := strings.Cut(pattern, " ")
-		mux.Handle(method+" "+Prefix+path, s.serve(rt))
+		h := s.serve(rt, fromOutside[pattern])
+		mux.Handle(method+" "+Prefix+path, h)
 		if path == "/{$}" {
-			mux.Handle(method+" "+Prefix, s.serve(rt))
+			mux.Handle(method+" "+Prefix, h)
 		}
 	}
 	// Also for a known path with another method: the frontend gets a key
@@ -192,8 +231,13 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-func (s *Server) serve(rt route) http.Handler {
+func (s *Server) serve(rt route, outside bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// As if not there, whatever nginx lets through.
+		if !outside && loginlimit.FromOutside(r) {
+			s.write(w, nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound})
+			return
+		}
 		var c *caller
 		if rt.access != anyone {
 			user, login, err := s.auth.Authenticate(r)

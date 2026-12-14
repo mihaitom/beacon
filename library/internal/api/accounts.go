@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/transcode"
 )
@@ -40,20 +41,36 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 	if req.Username == "" || req.Password == "" {
 		return nil, badBody("username and password are needed")
 	}
+	// From outside only: connect limits what comes through it itself.
+	var keys []string
+	if loginlimit.FromOutside(r) {
+		keys = []string{"address:" + s.auth.ClientAddress(r), "account:" + strings.ToLower(req.Username)}
+	}
+	// Past the limit nothing is checked, and the refusal is not counted,
+	// or a guesser would never be let go.
+	if len(keys) > 0 && s.signIns.Exceeded(keys...) {
+		s.auth.LoginFailed(r, req.Username)
+		return nil, &Error{Status: http.StatusTooManyRequests, Key: KeyTooMany}
+	}
+	refused := func() error {
+		s.auth.LoginFailed(r, req.Username)
+		if len(keys) > 0 {
+			s.signIns.Hit(keys...)
+		}
+		return &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
+	}
 	user, err := s.store.UserByName(r.Context(), req.Username)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		// As slow as a wrong password, so the time does not tell which
 		// names exist.
 		store.SpendPasswordCheck(req.Password)
-		s.auth.LoginFailed(r, req.Username)
-		return nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
+		return nil, refused()
 	case err != nil:
 		return nil, err
 	}
 	if !user.CheckPassword(req.Password) {
-		s.auth.LoginFailed(r, req.Username)
-		return nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
+		return nil, refused()
 	}
 	return s.newSignIn(r, user, req.Name)
 }

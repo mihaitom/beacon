@@ -141,6 +141,16 @@ export const useAuthStore = defineStore('auth', {
     isOwnLibrary(state): boolean {
       return state.health?.session_server_software === 'beacon'
     },
+    /** An administrator of Beacon's own library, signed in beside it. The
+     * library lets its administration and tools in only through the connect
+     * next to it (library/internal/api, fromOutside): the desktop app, which
+     * only ever reaches a library from afar, has its account and smart
+     * playlists, not those. */
+    administersOwnLibrary(state): boolean {
+      return (
+        state.health?.session_server_software === 'beacon' && state.isAdmin === true && !window.api
+      )
+    },
     /** Whether this session may change what is shared by everyone using
      * this Beacon: the API keys, AudioMuse, forgetting an AirPlay pairing. On the
      * web/Docker build that is a server administrator's; the desktop app

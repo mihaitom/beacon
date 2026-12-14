@@ -25,7 +25,7 @@
       <server-type-tiles
         v-if="!locked"
         :model-value="selectedServerType"
-        :with-own-library="!!ownLibraryUrl"
+        :with-own-library="!!ownLibraryUrl || farLibrary"
         class="login-server-types"
         @update:model-value="selectServerType"
       />
@@ -506,9 +506,11 @@ export default {
     serverUrlLabel() {
       if (this.selectedServerType === 'jellyfin') return this.$t('auth.serverUrlJellyfin')
       if (this.selectedServerType === 'subsonic') return this.$t('auth.serverUrlSubsonic')
+      if (this.selectedServerType === 'beacon') return this.$t('auth.serverUrlBeacon')
       return this.$t('auth.serverUrl')
     },
     serverUrlPlaceholder() {
+      if (this.selectedServerType === 'beacon') return 'https://beacon.example.com'
       return this.selectedServerType === 'jellyfin'
         ? 'https://jellyfin.example.com'
         : 'https://navidrome.example.com'
@@ -519,7 +521,12 @@ export default {
         : 'http://192.168.0.10:4533'
     },
     showAdvancedToggle(): boolean {
-      return !this.locked && !this.plexMode && !this.ownLibraryMode
+      return !this.locked && !this.plexMode && this.selectedServerType !== 'beacon'
+    },
+    /** The desktop app signs in to a Beacon server's library by its address,
+     * with the account's own password: it has no library beside it. */
+    farLibrary(): boolean {
+      return !!window.api
     },
     takesInternalUrl(): boolean {
       const type = this.selectedServerType
@@ -737,9 +744,10 @@ export default {
           serverUrl: this.loginUrl,
           username: this.username,
           password: this.password,
-          serverType: this.ownLibraryMode
-            ? 'subsonic'
-            : (this.selectedServerType as 'subsonic' | 'jellyfin'),
+          serverType:
+            this.selectedServerType === 'beacon'
+              ? 'subsonic'
+              : (this.selectedServerType as 'subsonic' | 'jellyfin'),
           internalUrl: this.internalUrlToSend(),
           access: await this.accessToSend(),
         })

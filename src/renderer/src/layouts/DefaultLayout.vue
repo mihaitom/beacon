@@ -78,7 +78,7 @@
           <!-- Beside Settings rather than among the library's places: it is
            - an administrator's work on the files, not somewhere to listen. -->
           <v-list-item
-            v-if="authStore.isOwnLibrary && authStore.isAdmin"
+            v-if="authStore.administersOwnLibrary"
             to="/tools"
             prepend-icon="mdi-tools"
             :title="$t('nav.tools')"

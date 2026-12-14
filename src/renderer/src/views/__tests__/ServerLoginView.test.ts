@@ -728,6 +728,31 @@ describe('ServerLoginView and the own library', () => {
     expect(vm.recentServerUrls).toEqual([])
   })
 
+  // The desktop app has no library beside it: a Beacon server's is signed
+  // in to by its address, with the account's own password.
+  it('is signed in to by its address in the desktop app', async () => {
+    const w = window as unknown as { api?: unknown }
+    w.api = {}
+    try {
+      const { wrapper, vm, auth } = await mountLogin({ health: {} })
+      auth.login = vi.fn(async (params: { serverUrl: string }) => {
+        auth.serverUrl = params.serverUrl
+      }) as typeof auth.login
+      await tiles(wrapper)[0]!.trigger('click')
+      expect(vm.selectedServerType).toBe('beacon')
+      expect(wrapper.find('.login-server-url').exists()).toBe(true)
+
+      Object.assign(vm, { serverUrl: 'https://beacon.example', username: 'thomas', password: 'pw' })
+      await vm.submit()
+      expect(auth.login).toHaveBeenCalledWith(
+        expect.objectContaining({ serverUrl: 'https://beacon.example', serverType: 'subsonic' }),
+      )
+      expect(vm.recentServerUrls).toContain('https://beacon.example')
+    } finally {
+      delete w.api
+    }
+  })
+
   it('leaves the other servers open beside it', async () => {
     const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })
     await tiles(wrapper)[1]!.trigger('click')

@@ -123,7 +123,8 @@ one folder there could only ever be one library.
 ## Not in the desktop app
 
 The library runs only in Docker. The desktop app can sign in to a server's
-library like to any Navidrome, but it has no library of its own. A local
+library like to any Navidrome, with the account password and its smart
+playlists (see "Phase 6 so far"), but it has no library of its own. A local
 folder on a desktop is what Beacon Folders, an external source, is for.
 
 That saves a folder picker, an automatic local account, a public API on a
@@ -263,7 +264,8 @@ servers), and it has to stay out of the way of the public one.
   the location out.
 - **Desktop app:** not affected, it talks to connect directly.
 - **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
-  through, while `/api/` stays behind it. So the service has to be safe
+  through (and `/library/v1/` for the desktop app), while `/api/` stays
+  behind it. So the service has to be safe
   alone, as `/party/` is. Share links in phase 5 add `/share/`.
 
 **Nothing outside the UI used Beacon's `/rest/`** (checked 2026-12-11):
@@ -319,8 +321,9 @@ ask the library itself (phase 6, planned 2026-12-14):
   retried and ends the container: a login pointing at a library that is not
   there would otherwise look healthy. Docker's restart policy starts it
   again, so it shows as restarting, with the error in the log each time.
-- **Guessing passwords** on the public `/rest/` is stopped per account
-  and per address (built 2026-12-14, see "Phase 6 so far"). Failed logins
+- **Guessing passwords** from outside is stopped per address, and the
+  account password per account too (built 2026-12-14, see "Phase 6 so
+  far"). Failed logins
   are logged in a fixed form with the address, for CrowdSec or fail2ban
   to act on.
 - **A newer database than the code** (an image downgraded) makes the
@@ -771,12 +774,10 @@ Each one ends in something usable and a decision whether to go on.
    never by itself. Since the same day the list says what hangs on each
    song and is filtered by library, and a song's history can be handed to
    a new file, with a suggestion which one (see "Phase 5 so far").
-6. **Other apps.** `/rest/` opened in nginx, with the login stopped per
-   account and per address (built 2026-12-14), app passwords, `apiKey`, XML, transcoding per
-   app. The desktop app too: it signs in to a Docker Beacon's library like
-   to a Navidrome, but its connect would trade the account password at
-   `/library/v1/sign-in`, which nginx does not let out; it needs the
-   server's `/api/own-library/sign-in`, or an app password. AudioMuse first: its calls are known and few, and it is the
+6. **Other apps.** `/rest/` opened in nginx, with wrong passwords from
+   outside stopped per address (built 2026-12-14), app passwords, `apiKey`, XML, transcoding per
+   app. The desktop app too: it signs in to a Docker Beacon's library
+   with the account password (built 2026-12-14, see "Phase 6 so far"). AudioMuse first: its calls are known and few, and it is the
    one that has to work. Then real apps on Android and iOS, since each one
    leans on different corners of the API.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
@@ -1639,16 +1640,35 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Navidrome's. `getTranscodeStream` answers in HTTP statuses: 400 for a
   ticket not its own, 404 for a song not there, 410 for one expired or a
   file changed since.
-- **Wrong passwords on `/rest/`** (`internal/loginlimit`): 10 in 5
-  minutes per address and per account (any case of its name), as connect
-  counts for its own sign-in, stop the next ones unchecked, the right
-  password too, with error 40 "too many wrong passwords". Counted are a
-  wrong password, token or `apiKey` (an `apiKey` against the address
-  only, it names no account); a request missing one, or mixing ways to
-  sign in, is no guess. The refusals do not count, or a guesser could
-  keep an account's apps out for good; they are logged as failed logins
-  all the same. In memory: a restart forgets them, and at most 10,000
-  keys are kept, the one hit longest ago going first.
+- **Wrong passwords from outside** (`internal/loginlimit`): nginx marks
+  what it passes in (`X-Beacon-Outside`), and only that is counted. What
+  connect asks comes from one address for everyone and is limited in
+  connect: counted here, one stale session would lock out every account.
+  - On `/rest/` 10 wrong passwords, tokens or `apiKey`s in 5 minutes per
+    address stop the next ones unchecked, the right password too, with
+    error 40 "too many wrong passwords". Not per account: only generated
+    passwords sign in there (100 bits), and an account's limit would let
+    anyone keep its apps out. A request missing a password, or mixing ways
+    to sign in, is no guess.
+  - The sign-in with the account password (`/library/v1/sign-in`), chosen
+    by a person, 10 in 5 minutes per address and per account (any case of
+    its name), answered 429 `too_many_tries`; connect says "too many
+    tries".
+  - The refusals do not count, or a guesser would never be let go; they
+    are logged as failed logins all the same. In memory: a restart forgets
+    them, and at most 10,000 keys are kept, the one hit longest ago going
+    first.
+- **The desktop app** signs in to a Beacon server's library from afar
+  (built 2026-12-14): a "Beacon" tile on its login page with the server's
+  address, user name and account password, a Subsonic login underneath.
+  Its connect trades the password at the server's `/library/v1/sign-in`,
+  which nginx now passes in, and sends what the library's own API serves
+  there too. The library answers from outside only signing in and out,
+  the account's settings, app passwords, scrobbling and smart playlists
+  (`fromOutside` in `internal/api`, each written down in a test); the
+  setup, the administration and the tools 404, and the desktop app does
+  not offer them (`administersOwnLibrary`). It is also how the desktop
+  app gets signed in before it is paired with the server.
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.
 - **OpenSubsonic `sonicSimilarity`** (2026-12-14, `internal/audiomuse`):
