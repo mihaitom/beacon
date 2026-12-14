@@ -51,6 +51,12 @@ jobs:
             - name: Check formatting
               run: pnpm format:check
 
+            # Without --fix: CI reports, it does not rewrite. Locally
+            # lint-staged lints only the files staged, so this is the one
+            # place that lints everything.
+            - name: Lint
+              run: pnpm check:lint
+
             # Also in the pre-push hook, but a push made with --no-verify,
             # from another machine or by Dependabot skips that.
             - name: Type-check

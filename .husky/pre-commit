@@ -30,3 +30,11 @@ if git diff --cached --name-only | grep -q '^connect/'; then
   run "connect/ formatting" "cd connect && uv run --group dev ruff format --check ." \
     "(cd connect && uv run --group dev ruff format .)"
 fi
+
+if git diff --cached --name-only | grep -q '^library/'; then
+  # All of library/, as for connect/: vet follows calls across packages.
+  # gofmt -l only lists, so the hook fails on its output itself.
+  run "library/ formatting" "cd library && test -z \"\$(gofmt -l .)\" || (gofmt -l . && exit 1)" \
+    "(cd library && gofmt -w .)"
+  run "library/ vet" "cd library && go vet ./..."
+fi

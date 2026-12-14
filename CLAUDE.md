@@ -70,6 +70,7 @@ pnpm test:unit           # frontend unit suite (jsdom)
 pnpm test:layout         # the *.browser.test.ts suite, real Chromium via Playwright
 pnpm type-check          # vue-tsc
 pnpm lint                # oxlint + eslint, both with --fix
+pnpm check:lint          # the same without --fix, as CI runs it
 pnpm format:check        # prettier
 pnpm screenshots         # README screenshots as WebP, set up in scripts/screenshots/shots.mjs
 
