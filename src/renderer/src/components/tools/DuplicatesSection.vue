@@ -98,63 +98,70 @@
               {{ $t(`tools.duplicates.kinds.${group.kind}`) }}
             </span>
           </div>
-          <v-radio-group
-            v-model="keep[group.id]"
-            hide-details
-            density="compact"
+          <!-- Picked by its cover: in colour and framed the one kept, the
+           - others in grey. A native radio underneath keeps the arrow keys
+           - and what a screen reader says. -->
+          <div
+            role="radiogroup"
             :aria-label="$t('tools.duplicates.keepWhich', { title: titleOf(group) })"
+            class="dupes__copies"
           >
-            <v-radio
+            <label
               v-for="copy in group.songs"
               :key="copy.id"
-              :value="copy.id"
               class="dupes__copy"
+              :class="{ 'dupes__copy--kept': keep[group.id] === copy.id }"
               @contextmenu.prevent="openMenu($event, copy)"
             >
-              <template #label>
-                <cover-art
-                  :cover-art-id="copy.id"
-                  :size="44"
-                  fallback-icon="mdi-music-note"
-                  class="dupes__cover"
-                />
-                <span class="dupes__copy-text">
-                  <span class="dupes__facts">
-                    <span
-                      v-for="fact in factsOf(copy, group)"
-                      :key="fact.key"
-                      class="dupes__fact"
-                      :class="{ 'dupes__fact--differs': fact.differs }"
-                    >
-                      {{ fact.text }}
-                    </span>
-                    <span v-if="copy.id === group.suggested" class="dupes__suggested">
-                      {{ $t('tools.duplicates.suggested') }}
-                    </span>
+              <input
+                v-model="keep[group.id]"
+                type="radio"
+                :name="`keep-${group.id}`"
+                :value="copy.id"
+                class="dupes__choice"
+              />
+              <cover-art
+                :cover-art-id="copy.id"
+                :size="56"
+                fallback-icon="mdi-music-note"
+                class="dupes__cover"
+              />
+              <span class="dupes__copy-text">
+                <span class="dupes__facts">
+                  <span
+                    v-for="fact in factsOf(copy, group)"
+                    :key="fact.key"
+                    class="dupes__fact"
+                    :class="{ 'dupes__fact--differs': fact.differs }"
+                  >
+                    {{ fact.text }}
                   </span>
-                  <span class="text-body-small text-medium-emphasis dupes__copy-path">
-                    {{ whereOf(copy) }}
-                  </span>
-                  <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
-                    {{ marksOf(copy) }}
+                  <span v-if="copy.id === group.suggested" class="dupes__suggested">
+                    {{ $t('tools.duplicates.suggested') }}
                   </span>
                 </span>
-                <!-- The same excerpt of each copy, so they can be told apart
-                 - by ear; the queue waits meanwhile. -->
-                <v-btn
-                  icon="mdi-headphones"
-                  variant="text"
-                  size="small"
-                  :loading="listening === copy.id"
-                  :disabled="!canListen"
-                  :title="$t('tools.duplicates.listen', { what: whereOf(copy) })"
-                  :aria-label="$t('tools.duplicates.listen', { what: whereOf(copy) })"
-                  class="dupes__listen"
-                  @click.prevent.stop="listen(copy)"
-                />
-              </template>
-            </v-radio>
-          </v-radio-group>
+                <span class="text-body-small text-medium-emphasis dupes__copy-path">
+                  {{ whereOf(copy) }}
+                </span>
+                <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
+                  {{ marksOf(copy) }}
+                </span>
+              </span>
+              <!-- The same excerpt of each copy, so they can be told apart
+               - by ear; the queue waits meanwhile. -->
+              <v-btn
+                icon="mdi-headphones"
+                variant="text"
+                size="small"
+                :loading="listening === copy.id"
+                :disabled="!canListen"
+                :title="$t('tools.duplicates.listen', { what: whereOf(copy) })"
+                :aria-label="$t('tools.duplicates.listen', { what: whereOf(copy) })"
+                class="dupes__listen"
+                @click.prevent.stop="listen(copy)"
+              />
+            </label>
+          </div>
           <div class="dupes__actions">
             <v-btn
               variant="tonal"
@@ -654,21 +661,60 @@ export default {
   font-weight: 600;
 }
 
-.dupes__copy {
-  padding: 4px 0;
+.dupes__copies {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-/* The label is the whole row: cover, what tells the copy apart, and its
- * listen button at the end. */
-.dupes__copy :deep(.v-label) {
-  flex: 1;
-  min-width: 0;
-  gap: 12px;
-  opacity: 1;
+.dupes__copy {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.dupes__copy:hover {
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+/* Present for the keyboard and screen readers, shown through the cover. */
+.dupes__choice {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .dupes__cover {
   flex: none;
+  border-radius: 8px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  filter: grayscale(1);
+  opacity: 0.55;
+  transition:
+    filter 0.15s,
+    opacity 0.15s,
+    outline-color 0.15s;
+}
+
+.dupes__copy:hover .dupes__cover {
+  opacity: 0.8;
+}
+
+.dupes__copy--kept .dupes__cover,
+.dupes__copy--kept:hover .dupes__cover {
+  filter: none;
+  opacity: 1;
+  outline-color: rgb(var(--v-theme-primary));
+}
+
+.dupes__choice:focus-visible + .dupes__cover {
+  outline: 2px dashed rgb(var(--v-theme-primary));
 }
 
 .dupes__copy-text {
