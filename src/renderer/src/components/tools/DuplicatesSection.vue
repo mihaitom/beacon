@@ -109,6 +109,7 @@
               :key="copy.id"
               :value="copy.id"
               class="dupes__copy"
+              @contextmenu.prevent="openMenu($event, copy)"
             >
               <template #label>
                 <cover-art
@@ -192,12 +193,15 @@
         />
       </div>
     </Teleport>
+    <song-context-menu v-if="menuSong" ref="songMenu" :song="menuSong" />
   </section>
 </template>
 
 <script lang="ts">
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import SongContextMenu from '@/components/library/SongContextMenu.vue'
+import type { Song } from '@/types/library'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
@@ -284,7 +288,7 @@ function differingFacts(group: DuplicateGroup): Set<FactKey> {
  */
 export default {
   name: 'DuplicatesSection',
-  components: { CoverArt, SegmentedControl },
+  components: { CoverArt, SegmentedControl, SongContextMenu },
   props: {
     /** Where the groups go; left out, they stay here. */
     outputTo: { type: String, default: null },
@@ -309,6 +313,8 @@ export default {
       closed: false,
       /** The copy whose excerpt is being fetched. */
       listening: null as string | null,
+      /** The copy the song menu is open for. */
+      menuSong: null as Song | null,
     }
   },
   computed: {
@@ -375,6 +381,19 @@ export default {
     if (this.filterTimer !== null) clearTimeout(this.filterTimer)
   },
   methods: {
+    /** The song menu every list has, for one copy: loaded on the click,
+     * since a copy carries only what tells it apart. */
+    async openMenu(event: MouseEvent, copy: DuplicateCopy) {
+      try {
+        this.menuSong = await useLibraryStore().client().getSong(copy.id)
+      } catch (error) {
+        console.error('[duplicates] Failed to load the copy for its menu:', error)
+        return
+      }
+      await this.$nextTick()
+      const menu = this.$refs.songMenu as { open: (event: MouseEvent) => void } | undefined
+      menu?.open(event)
+    },
     async listen(copy: DuplicateCopy) {
       if (this.listening) return
       this.listening = copy.id

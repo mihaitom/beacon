@@ -24,6 +24,7 @@ import {
 
 const getSong = vi.fn()
 const startPreview = vi.fn()
+const open = vi.fn()
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ client: () => ({ getSong }) }) }))
 vi.mock('@/stores/playback', () => ({ usePlaybackStore: () => ({ startPreview }) }))
 vi.mock('@/services/playback/previewAvailability', () => ({ previewHeardByGuests: () => false }))
@@ -96,7 +97,18 @@ function mountIt() {
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
-      stubs: { CoverArt: true },
+      stubs: {
+        CoverArt: true,
+        SongContextMenu: {
+          template: '<div class="song-menu" />',
+          props: ['song'],
+          methods: {
+            open(this: { song: unknown }) {
+              open(this.song)
+            },
+          },
+        },
+      },
     },
   })
   mounted.push(wrapper)
@@ -384,5 +396,15 @@ describe('DuplicatesSection', () => {
     expect(getSong).toHaveBeenCalledWith('g1-a')
     expect(startPreview).toHaveBeenCalledWith([{ id: 'g1-a', title: 'Song' }])
     expect(resolveDuplicates).not.toHaveBeenCalled()
+  })
+
+  it('opens the song menu for the copy right-clicked', async () => {
+    getSong.mockResolvedValue({ id: 'g1-a', title: 'Song' })
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await wrapper.findAll('.dupes__copy')[1]!.trigger('contextmenu')
+    await flushPromises()
+    expect(getSong).toHaveBeenCalledWith('g1-a')
+    expect(open).toHaveBeenCalledWith({ id: 'g1-a', title: 'Song' })
   })
 })
