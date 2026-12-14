@@ -26,6 +26,7 @@ on a device, what is decided and what is not.
 
 ## Library
 
+- [Smart playlist rules: 21 fields Navidrome knows and the own library refuses](library/smart-playlist-fields-navidrome-has.md) - only for rules written by other apps or imported from Navidrome; half need no new data, the rest a migration or new tags
 - [Deezer lookups fail or go wrong when an artist was renamed](library/deezer-lookup-with-renamed-artists.md) - seen with one artist only, deliberately not built; ISRC lookup is the smallest step
 
 ## Apps and home automation

@@ -952,6 +952,13 @@ func TestABookmarkIsAPlaceInASongPerAccount(t *testing.T) {
 	if b := list(e.ok("getBookmarks"), "bookmarks", "bookmark")[0].(map[string]any); b["position"] != float64(0) {
 		t.Errorf("without a position: %v", b)
 	}
+	// Nor one that is no number, or too large for one.
+	for _, bad := range []string{"abc", "99999999999999999999"} {
+		e.ok("createBookmark", "id", song, "position", bad)
+		if b := list(e.ok("getBookmarks"), "bookmarks", "bookmark")[0].(map[string]any); b["position"] != float64(0) {
+			t.Errorf("position %s: %v", bad, b["position"])
+		}
+	}
 
 	// The v1 answers carry the place too.
 	album := e.albums["Third"]

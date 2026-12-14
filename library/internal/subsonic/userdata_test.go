@@ -380,6 +380,35 @@ func TestTheAverageRatingIsEveryAccounts(t *testing.T) {
 		t.Errorf("rated by nobody %v", got)
 	}
 
+	// Another account's marks: its rating counts into the average, its
+	// star and plays stay its own.
+	other := e.ids["Gain"]
+	e.asOther("setRating", "id", other, "rating", "3")
+	e.asOther("star", "id", other)
+	e.asOther("scrobble", "id", other)
+	mine := e.ok("getSong", "id", other)["song"].(map[string]any)
+	if mine["averageRating"] != float64(3) || mine["userRating"] != nil || mine["starred"] != nil ||
+		mine["playCount"] != nil || mine["played"] != nil {
+		t.Errorf("another account's marks: %v", mine)
+	}
+
+	// Two places: 5, 4 and 4 are 4.33.
+	ctx := t.Context()
+	third, err := e.store.EnsureUser(ctx, "third", "pw-third", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, thirdPw, err := e.store.CreateAppPassword(ctx, third.ID, store.KindApp, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ok("setRating", "id", other, "rating", "5")
+	e.asOther("setRating", "id", other, "rating", "4")
+	e.call("setRating", auth("third", thirdPw, "id", other, "rating", "4"))
+	if got := average(e.ok("getSong", "id", other), "song"); got != 4.33 {
+		t.Errorf("three ratings %v", got)
+	}
+
 	if r := e.call("setRating", auth(owner, ownerPw, "id", song, "rating", "6")); errorCode(r) != ErrGeneric {
 		t.Errorf("rating 6: %v", r)
 	}

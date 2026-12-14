@@ -1914,36 +1914,36 @@ the corpus.
 Changes, compared since 2026-12-14: after the reads both servers get the
 same sequence of stars, ratings, plays, playlists (made, renamed, songs
 added and removed, replaced, deleted), the queue both ways, bookmarks and
-radio stations, each answer compared and read back. A playlist or station
+radio stations, each answer compared and read back, partly from a second,
+regular account (its ratings, stars and plays against the
+administrator's). A playlist or station
 made there is named by its name; times each server takes from its own
 clock (`starred`, `played`, `changed`) count only as there or not. What
 it found, fixed and held in the everyday suite:
 
 - `averageRating` on songs, albums and artists: every account's rating
   averaged to two places, a 0 being none, as Navidrome sends it by
-  default. The smart playlist field `averagerating` reads the same.
+  default. The smart playlist field `averagerating` reads the same. An
+  item's marks are read through `annotation_by_item` (migration 0023),
+  since the primary key starts with the account; a test holds the query
+  plan.
 - `star` and `unstar` pass over an id that is gone or not the account's,
   and take any id in any of `id`, `albumId`, `artistId`, as Navidrome
   (an app's offline copy may hold a stale one).
 - `setRating` out of range is error 0, without a rating 10.
-- `createBookmark` without a position marks the start.
+- `createBookmark` without a position, or with one that is no number,
+  marks the start.
 
 Kept on purpose: `createPlaylist` without a name is a missing parameter
 (Navidrome answers 0), bookmarks listed in the order they were made
-(Navidrome's is its internal ids), and `positionMs` in `getNowPlaying`,
+(Navidrome's is its internal ids), a bookmark's `position` sent when it is
+0 (OpenSubsonic requires it, Navidrome leaves it out), and `positionMs` in
+`getNowPlaying`,
 which goes on with the clock between the two requests.
 
-Open, found on the way: Navidrome 0.65's smart playlist rules know 22
-fields the library refuses (`daterated`, `albumdaterated`,
-`artistdaterated`, `artistplaycount`, `artistlastplayed`, `albumdateadded`,
-`albumdatemodified`, `albumduration`, `albumsongcount`, `albumsize`,
-`albumcomment`, `catalognumber`, `codec`, `date`, `originaldate`,
-`releasedate`, `sortartist`, `sortalbumartist`, `mbz_artist_id`,
-`mbz_album_artist_id`, `missing`, `random`). Most need data the library
-does not keep yet: when a rating was given (a migration), the catalogue
-number, the album comment, the codec; artists' plays are not counted on
-purpose. A playlist imported from Navidrome (phase 7) with one of them
-would be refused, so they come before the import.
+Open, found on the way: Navidrome 0.65's smart playlist rules know 21
+fields the library refuses; see
+`docs/backlog/library/smart-playlist-fields-navidrome-has.md`.
 
 ## Decided
 

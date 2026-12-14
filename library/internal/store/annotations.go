@@ -121,6 +121,19 @@ func (s *Store) ArtistRoles(ctx context.Context, ids []string, libs Libraries) (
 	return out, nil
 }
 
+// annotationsQuery reads n items' rows of every account, through
+// annotation_by_item: the account's own marks and everyone's average.
+func annotationsQuery(n int) string {
+	return `SELECT item_id,
+		max(CASE WHEN user_id = ? THEN starred_at END),
+		coalesce(max(CASE WHEN user_id = ? THEN rating END), 0),
+		coalesce(max(CASE WHEN user_id = ? THEN play_count END), 0),
+		max(CASE WHEN user_id = ? THEN played_at END),
+		coalesce(round(avg(CASE WHEN rating > 0 THEN rating END), 2), 0)
+		FROM annotation WHERE item_type = ? AND item_id IN (` + placeholders(n) + `)
+		GROUP BY item_id`
+}
+
 // Annotations are an account's marks on the items, and their average
 // rating, by id; an item without any is not in the map.
 func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []string) (map[string]Annotation, error) {
@@ -131,14 +144,7 @@ func (s *Store) Annotations(ctx context.Context, userID, itemType string, ids []
 		for _, id := range ids[start:end] {
 			args = append(args, id)
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT item_id,
-			max(CASE WHEN user_id = ? THEN starred_at END),
-			coalesce(max(CASE WHEN user_id = ? THEN rating END), 0),
-			coalesce(max(CASE WHEN user_id = ? THEN play_count END), 0),
-			max(CASE WHEN user_id = ? THEN played_at END),
-			coalesce(round(avg(CASE WHEN rating > 0 THEN rating END), 2), 0)
-			FROM annotation WHERE item_type = ? AND item_id IN (`+placeholders(end-start)+`)
-			GROUP BY item_id`, args...)
+		rows, err := s.db.QueryContext(ctx, annotationsQuery(end-start), args...)
 		if err != nil {
 			return nil, err
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/smart"
@@ -67,5 +68,31 @@ func TestEveryFieldRunsWithEveryOperator(t *testing.T) {
 			}
 			run(t, map[string]any{"all": []any{map[string]any{"all": []any{}}}, "sort": "-" + name})
 		})
+	}
+}
+
+// A field read per song from every account's marks goes through an index,
+// not the whole annotation table once for each song.
+func TestTheAverageRatingIsReadThroughAnIndex(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	rows, err := st.DB().Query(`EXPLAIN QUERY PLAN SELECT ` + smart.Expr("averagerating") + ` FROM song s`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		rows.Scan(&id, &parent, &unused, &detail)
+		plan = append(plan, detail)
+	}
+	if got := strings.Join(plan, "\n"); !strings.Contains(got, "annotation_by_item") {
+		t.Errorf("plan:\n%s", got)
 	}
 }

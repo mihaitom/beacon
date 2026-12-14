@@ -27,3 +27,9 @@ func Fields() map[string]struct {
 	}
 	return out
 }
+
+// Expr is a field's SQL, for the test that checks its query plan.
+func Expr(name string) string {
+	f, _ := lookup(name)
+	return f.expr
+}

@@ -12,6 +12,8 @@
 package compat
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -61,7 +63,9 @@ var ignored = map[string]string{
 // deliberate are differences kept on purpose: method ("" for any) and
 // path ("*" for one step, a leading "**/" for any number), with why. An
 // item in a path is its name ("song:Title"), in a list or on its own.
-var deliberate = []struct{ method, at, why string }{
+type rule struct{ method, at, why string }
+
+var deliberate = []rule{
 	{"getOpenSubsonicExtensions", "openSubsonicExtensions/(order)", "a set, in no order"},
 	{"getOpenSubsonicExtensions", "openSubsonicExtensions/songLyrics/versions", "word-level lyrics (version 2) not yet"},
 	{"search2", "*/*/(order)", "Navidrome lists by internal id, the library by name"},
@@ -76,18 +80,33 @@ var deliberate = []struct{ method, at, why string }{
 	{"", "**/song:TC AAC Track/bitDepth", "Navidrome's TagLib fork says 16 for AAC, which says nothing of a lossy file; 0 as for MP3 and Opus"},
 }
 
+// deliberateValues are kept only between these two answers, as short()
+// writes them: any other difference at the same place still counts.
+var deliberateValues = []struct {
+	rule
+	navidrome, library string
+}{
+	{rule{"getBookmarks", "bookmarks/bookmark/*/position", "OpenSubsonic requires it; Navidrome leaves out a 0"}, absent, "0"},
+}
+
 // What NavidromeLibrary and SplitCredits write.
 const fixtureArtists, fixtureAlbums, fixtureSongs = 7 + 3, 8 + 1, 20 + 2
 
 // request is one call of the corpus; a value "song:Title", "album:Name"
-// or "artist:Name" stands for that item's id on each server.
+// or "artist:Name" stands for that item's id on each server. as is the
+// account asking: the administrator, or second, a regular one.
 type request struct {
 	method string
 	params []string
+	as     string
 }
 
+// second is the regular account both servers get, for what one account's
+// changes do to another's answers.
+const second = "second"
+
 func corpus() []request {
-	q := func(method string, params ...string) request { return request{method, params} }
+	q := func(method string, params ...string) request { return request{method: method, params: params} }
 	out := []request{
 		q("ping"), q("getLicense"), q("getOpenSubsonicExtensions"), q("getMusicFolders"),
 		q("getIndexes"), q("getArtists"), q("getGenres"),
@@ -150,7 +169,7 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			want, got := nd.ask(t, r), lib.ask(t, r)
 			for _, d := range diff("", want, got) {
-				if !isDeliberate(r.method, d.at) {
+				if !isDeliberate(r.method, d) {
 					t.Errorf("%s: Navidrome %s, the library %s", d.at, short(d.want), short(d.got))
 				}
 			}
@@ -162,7 +181,10 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 // queue, bookmarks, radio stations. A playlist or station made here is
 // "playlist:Name" or "station:Name" once made.
 func changes() []request {
-	q := func(method string, params ...string) request { return request{method, params} }
+	q := func(method string, params ...string) request { return request{method: method, params: params} }
+	as := func(method string, params ...string) request {
+		return request{method: method, params: params, as: second}
+	}
 	return []request{
 		// Stars.
 		q("star", "id", "song:Come Together", "albumId", "album:Abbey Road", "artistId", "artist:The Beatles"),
@@ -182,6 +204,19 @@ func changes() []request {
 		q("setRating", "id", "song:Something", "rating", "0"), q("getSong", "id", "song:Something"),
 		q("setRating", "id", "song:Something", "rating", "6"), q("setRating", "id", "song:Something"),
 		q("setRating", "id", "nothing", "rating", "1"),
+
+		// Another account's marks: its ratings count into the average, its
+		// stars and plays stay its own.
+		q("setRating", "id", "song:Come Together", "rating", "5"),
+		as("setRating", "id", "song:Come Together", "rating", "4"),
+		as("setRating", "id", "song:Stairway To Heaven", "rating", "2"),
+		as("setRating", "id", "album:IV", "rating", "3"), as("setRating", "id", "artist:Led Zeppelin", "rating", "1"),
+		as("star", "id", "song:Stairway To Heaven"), as("scrobble", "id", "song:Stairway To Heaven"),
+		q("getSong", "id", "song:Come Together"), as("getSong", "id", "song:Come Together"),
+		q("getSong", "id", "song:Stairway To Heaven"), as("getSong", "id", "song:Stairway To Heaven"),
+		q("getAlbum", "id", "album:IV"), q("getArtist", "id", "artist:Led Zeppelin"),
+		q("getAlbumList2", "type", "highest"), as("getAlbumList2", "type", "highest"),
+		q("getStarred2"), as("getStarred2"), as("getAlbumList2", "type", "frequent"),
 
 		// Plays.
 		q("scrobble", "id", "song:So What", "submission", "false"), q("getNowPlaying"),
@@ -214,7 +249,9 @@ func changes() []request {
 		q("createBookmark", "id", "song:Help!", "position", "100"), q("getBookmarks"),
 		q("createBookmark", "id", "song:So What", "position", "700"), q("getBookmarks"),
 		q("deleteBookmark", "id", "song:So What"), q("getBookmarks"),
-		q("createBookmark", "id", "song:So What"), q("createBookmark", "id", "nothing", "position", "1"),
+		q("createBookmark", "id", "song:So What"), q("getBookmarks"),
+		q("createBookmark", "id", "song:Help!", "position", "abc"), q("getBookmarks"),
+		q("createBookmark", "id", "nothing", "position", "1"), q("getBookmarks"),
 
 		// Radio stations.
 		q("createInternetRadioStation", "streamUrl", "http://radio.example/stream", "name", "Example FM",
@@ -232,15 +269,21 @@ func changes() []request {
 var client = &http.Client{Timeout: 30 * time.Second}
 
 type server struct {
-	name, base, user, password string
-	ids                        map[string]string // "song:Title" and so on: the id here
-	symbols                    map[string]string // the other way round
+	name, base string
+	passwords  map[string]string // by account: the administrator ("") and second
+	ids        map[string]string // "song:Title" and so on: the id here
+	symbols    map[string]string // the other way round
 }
 
 func (s *server) call(t *testing.T, method string, params url.Values) map[string]any {
 	t.Helper()
-	params.Set("u", s.user)
-	params.Set("p", s.password)
+	return s.callAs(t, "", method, params)
+}
+
+func (s *server) callAs(t *testing.T, as, method string, params url.Values) map[string]any {
+	t.Helper()
+	params.Set("u", cmp.Or(as, "admin"))
+	params.Set("p", s.passwords[as])
 	params.Set("v", "1.16.1")
 	params.Set("c", "compat")
 	params.Set("f", "json")
@@ -296,7 +339,7 @@ func (s *server) ask(t *testing.T, r request) any {
 		}
 		params.Add(r.params[i], v)
 	}
-	answer := s.call(t, r.method, params)
+	answer := s.callAs(t, r.as, r.method, params)
 	if strings.HasPrefix(r.method, "create") || strings.HasPrefix(r.method, "update") {
 		s.learnMade(t)
 	}
@@ -488,23 +531,30 @@ func diffKeyed(at string, w, g []any, wk, gk []string) []difference {
 	return out
 }
 
-func isDeliberate(method, at string) bool {
-	return slices.ContainsFunc(deliberate, func(d struct{ method, at, why string }) bool {
-		if d.method != "" && d.method != method {
+func isDeliberate(method string, diff difference) bool {
+	for _, d := range deliberateValues {
+		if short(diff.want) == d.navidrome && short(diff.got) == d.library && d.matches(method, diff.at) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(deliberate, func(d rule) bool { return d.matches(method, diff.at) })
+}
+
+func (d rule) matches(method, at string) bool {
+	if d.method != "" && d.method != method {
+		return false
+	}
+	pattern, anyDepth := strings.CutPrefix(d.at, "**/")
+	for {
+		if ok, _ := path.Match(pattern, at); ok {
+			return true
+		}
+		_, rest, more := strings.Cut(at, "/")
+		if !anyDepth || !more {
 			return false
 		}
-		pattern, anyDepth := strings.CutPrefix(d.at, "**/")
-		for {
-			if ok, _ := path.Match(pattern, at); ok {
-				return true
-			}
-			_, rest, more := strings.Cut(at, "/")
-			if !anyDepth || !more {
-				return false
-			}
-			at = rest
-		}
-	})
+		at = rest
+	}
 }
 
 func short(v any) string {
@@ -553,7 +603,7 @@ func startNavidrome(t *testing.T, music string) *server {
 		t.Fatalf("docker port: %v", err)
 	}
 	addr := strings.TrimSpace(strings.SplitN(string(port), "\n", 2)[0])
-	s := &server{name: "Navidrome", base: "http://" + addr, user: "admin", password: "admin"}
+	s := &server{name: "Navidrome", base: "http://" + addr, passwords: map[string]string{"": "admin", second: "second-pw"}}
 
 	// Up, signed in, and done with the scan it starts with.
 	deadline := time.Now().Add(90 * time.Second)
@@ -569,9 +619,37 @@ func startNavidrome(t *testing.T, music string) *server {
 		resp.Body.Close()
 		st, _ := s.call(t, "getScanStatus", url.Values{})["scanStatus"].(map[string]any)
 		if st != nil && st["scanning"] == false && st["count"] == float64(fixtureSongs) {
+			s.addSecond(t)
 			return s
 		}
 	}
+}
+
+// addSecond makes the regular account through Navidrome's own API, which
+// gives it the libraries as it gives any new account.
+func (s *server) addSecond(t *testing.T) {
+	t.Helper()
+	post := func(path, token string, body any) map[string]any {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		req, _ := http.NewRequest(http.MethodPost, s.base+path, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("X-ND-Authorization", "Bearer "+token)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode >= 300 {
+			t.Fatalf("Navidrome %s: %d %v %v", path, resp.StatusCode, err, out)
+		}
+		return out
+	}
+	token, _ := post("/auth/login", "", map[string]string{"username": "admin", "password": s.passwords[""]})["token"].(string)
+	post("/api/user", token, map[string]any{"userName": second, "name": second, "password": s.passwords[second], "isAdmin": false})
 }
 
 func startLibrary(t *testing.T, music string) *server {
@@ -596,6 +674,14 @@ func startLibrary(t *testing.T, music string) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	u2, err := st.EnsureUser(ctx, second, "second-account", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, password2, err := st.CreateAppPassword(ctx, u2.ID, store.KindApp, "compat")
+	if err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sc := scanner.New(st, 2, log)
 	if err := sc.Run(ctx); err != nil {
@@ -606,5 +692,5 @@ func startLibrary(t *testing.T, music string) *server {
 	mux.Handle("/rest/", api.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &server{name: "the library", base: srv.URL, user: "admin", password: password}
+	return &server{name: "the library", base: srv.URL, passwords: map[string]string{"": password, second: password2}}
 }

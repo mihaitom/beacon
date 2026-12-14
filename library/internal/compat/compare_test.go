@@ -2,6 +2,12 @@ package compat
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -120,13 +126,58 @@ func TestOnlyTheDeliberateDifferencesAreLetThrough(t *testing.T) {
 		{"getSong", "song/song:TC AAC Track/bitDepth/more", false},
 	}
 	for _, c := range cases {
-		if got := isDeliberate(c.method, c.at); got != c.let {
+		if got := isDeliberate(c.method, difference{at: c.at}); got != c.let {
 			t.Errorf("%s %s: let through %v, want %v", c.method, c.at, got, c.let)
 		}
 	}
-	for _, d := range deliberate {
+	// A rule with values keeps only that difference.
+	zero := difference{at: "bookmarks/bookmark/song:A/position", want: absent, got: float64(0)}
+	if !isDeliberate("getBookmarks", zero) {
+		t.Error("an absent 0 not let through")
+	}
+	zero.got = float64(5)
+	if isDeliberate("getBookmarks", zero) {
+		t.Error("a wrong position let through")
+	}
+	rules := slices.Clone(deliberate)
+	for _, d := range deliberateValues {
+		rules = append(rules, d.rule)
+	}
+	for _, d := range rules {
 		if d.why == "" {
 			t.Errorf("%s %s: no reason given", d.method, d.at)
 		}
+	}
+}
+
+// What a server made is named by its name; renamed, it keeps the old name
+// for later requests and answers under the new one.
+func TestMadeItemsAreNamedAndKeepTheirOldNames(t *testing.T) {
+	id, name := "p1", "Mix"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "getPlaylists":
+			fmt.Fprintf(w, `{"subsonic-response":{"playlists":{"playlist":[{"id":%q,"name":%q}]}}}`, id, name)
+		case "getInternetRadioStations":
+			io.WriteString(w, `{"subsonic-response":{"internetRadioStations":{"internetRadioStation":[{"id":"r1","name":"FM"}]}}}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := &server{name: "fake", base: srv.URL, passwords: map[string]string{}, ids: map[string]string{}, symbols: map[string]string{}}
+
+	s.learnMade(t)
+	name = "Mix Two"
+	s.learnMade(t)
+	if s.ids["playlist:Mix"] != "p1" || s.ids["playlist:Mix Two"] != "p1" || s.ids["station:FM"] != "r1" {
+		t.Errorf("ids %v", s.ids)
+	}
+	if got := s.normalise(map[string]any{"id": "p1"}); !reflect.DeepEqual(got, map[string]any{"id": "playlist:Mix Two"}) {
+		t.Errorf("answered as %v", got)
+	}
+	// Deleted and made again under the old name: the name is the new one's.
+	id, name = "p2", "Mix"
+	s.learnMade(t)
+	if s.ids["playlist:Mix"] != "p2" || s.symbols["p2"] != "playlist:Mix" {
+		t.Errorf("made again: ids %v, symbols %v", s.ids, s.symbols)
 	}
 }

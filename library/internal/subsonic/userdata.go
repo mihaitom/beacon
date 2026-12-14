@@ -396,8 +396,12 @@ func (s *Server) createBookmark(ctx context.Context, r *request) (*Response, err
 	if err != nil {
 		return nil, err
 	}
-	// No position is the start, as Navidrome takes it.
-	position, _ := strconv.ParseInt(r.str("position"), 10, 64)
+	// No position, or one that is not a number, is the start, as Navidrome
+	// takes it.
+	position, err := strconv.ParseInt(r.str("position"), 10, 64)
+	if err != nil {
+		position = 0
+	}
 	if err := s.store.SetBookmark(ctx, r.user.ID, id, position, r.str("comment"), r.str("c"), r.libs); err != nil {
 		return nil, err
 	}
