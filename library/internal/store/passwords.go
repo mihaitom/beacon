@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -88,7 +89,28 @@ func (s *Store) UseKey(key []byte) error {
 		return err
 	}
 	s.seal = aead
+	// Its own key for signing, derived: a signature never doubles as
+	// anything sealed.
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("beacon-library signing"))
+	s.signKey = mac.Sum(nil)
 	return nil
+}
+
+// Sign signs data with the library's key, so it survives a restart.
+func (s *Store) Sign(data []byte) ([]byte, error) {
+	if s.signKey == nil {
+		return nil, ErrNoKey
+	}
+	mac := hmac.New(sha256.New, s.signKey)
+	mac.Write(data)
+	return mac.Sum(nil), nil
+}
+
+// Signed tells whether sig is Sign's for data.
+func (s *Store) Signed(data, sig []byte) bool {
+	want, err := s.Sign(data)
+	return err == nil && hmac.Equal(want, sig)
 }
 
 func (s *Store) sealSecret(secret, id string) (string, error) {

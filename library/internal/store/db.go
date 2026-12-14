@@ -34,7 +34,9 @@ type Store struct {
 
 	// seal opens and seals generated passwords (UseKey).
 	seal cipher.AEAD
-	used usedNotes
+	// signKey signs what the library hands out to come back to it.
+	signKey []byte
+	used    usedNotes
 }
 
 // Open opens (and creates) the database and brings its schema up to date.

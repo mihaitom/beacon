@@ -37,13 +37,14 @@ type Server struct {
 	onPlays      func(fromBeacon bool)
 	onNowPlaying func(userID, songID string)
 	// ffmpeg transcodes for other apps (FFMPEG_PATH).
-	ffmpeg string
+	ffmpeg  string
+	timeNow func() time.Time
 }
 
 // New builds the API.
 func New(s *store.Store, sc *scanner.Scanner, covers *artwork.Service, version string, log *slog.Logger) *Server {
 	return &Server{store: s, scanner: sc, covers: covers, version: version, log: log, plays: newNowPlaying(),
-		ffmpeg: loudness.FFmpeg()}
+		ffmpeg: loudness.FFmpeg(), timeNow: time.Now}
 }
 
 type request struct {
@@ -116,6 +117,8 @@ func (s *Server) routes() map[string]handler {
 		"getPlayQueueByIndex":       s.getPlayQueueByIndex,
 		"getInternetRadioStations":  s.getInternetRadioStations,
 		"scrobble":                  s.scrobble,
+		"getTranscodeDecision":      s.getTranscodeDecision,
+		"getTranscodeStream":        s.getTranscodeStream,
 		"reportPlayback":            s.reportPlayback,
 		"getAvatar":                 s.getAvatar,
 		"getPlaylist":               s.getPlaylist,

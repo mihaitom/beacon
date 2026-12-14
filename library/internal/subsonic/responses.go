@@ -28,6 +28,7 @@ type Response struct {
 	License                *License               `xml:"license,omitempty" json:"license,omitempty"`
 	OpenSubsonicExtensions *[]Extension           `xml:"openSubsonicExtensions,omitempty" json:"openSubsonicExtensions,omitempty"`
 	TokenInfo              *TokenInfo             `xml:"tokenInfo,omitempty" json:"tokenInfo,omitempty"`
+	TranscodeDecision      *TranscodeDecision     `xml:"transcodeDecision,omitempty" json:"transcodeDecision,omitempty"`
 	Bookmarks              *Bookmarks             `xml:"bookmarks,omitempty" json:"bookmarks,omitempty"`
 	MusicFolders           *MusicFolders          `xml:"musicFolders,omitempty" json:"musicFolders,omitempty"`
 	Indexes                *Indexes               `xml:"indexes,omitempty" json:"indexes,omitempty"`
@@ -405,6 +406,28 @@ type StructuredLyrics struct {
 
 type LyricsList struct {
 	StructuredLyrics []StructuredLyrics `xml:"structuredLyrics,omitempty" json:"structuredLyrics,omitempty"`
+}
+
+// TranscodeDecision is OpenSubsonic's answer to getTranscodeDecision.
+type TranscodeDecision struct {
+	CanDirectPlay   bool           `xml:"canDirectPlay,attr" json:"canDirectPlay"`
+	CanTranscode    bool           `xml:"canTranscode,attr" json:"canTranscode"`
+	TranscodeReason []string       `xml:"transcodeReason,omitempty" json:"transcodeReason,omitempty"`
+	ErrorReason     string         `xml:"errorReason,attr,omitempty" json:"errorReason,omitempty"`
+	TranscodeParams string         `xml:"transcodeParams,attr,omitempty" json:"transcodeParams,omitempty"`
+	SourceStream    *StreamDetails `xml:"sourceStream,omitempty" json:"sourceStream,omitempty"`
+	TranscodeStream *StreamDetails `xml:"transcodeStream,omitempty" json:"transcodeStream,omitempty"`
+}
+
+// StreamDetails is a stream in it. Bit rate in bits per second.
+type StreamDetails struct {
+	Protocol        string `xml:"protocol,attr" json:"protocol"`
+	Container       string `xml:"container,attr" json:"container"`
+	Codec           string `xml:"codec,attr" json:"codec"`
+	AudioChannels   int    `xml:"audioChannels,attr,omitempty" json:"audioChannels,omitempty"`
+	AudioBitrate    int    `xml:"audioBitrate,attr,omitempty" json:"audioBitrate,omitempty"`
+	AudioSamplerate int    `xml:"audioSamplerate,attr,omitempty" json:"audioSamplerate,omitempty"`
+	AudioBitdepth   int    `xml:"audioBitdepth,attr,omitempty" json:"audioBitdepth,omitempty"`
 }
 
 // TokenInfo is whom an apiKey signs in (OpenSubsonic's tokenInfo).

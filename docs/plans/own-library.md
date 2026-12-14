@@ -301,7 +301,7 @@ ask the library itself (phase 6, planned 2026-12-14):
   `timeOffset`. Defaults per format as Navidrome's: mp3 192, opus 128,
   aac 256 kbps, flac lossless. Transcodes are not cached.
 - **OpenSubsonic `transcoding`** (`getTranscodeDecision`,
-  `getTranscodeStream`) comes on the same decision: the app's profiles
+  `getTranscodeStream`) rests on the same formats: the app's profiles
   are matched against the file, and the answer carries a signed token
   for the stream, bound to the file as it is.
 
@@ -687,9 +687,6 @@ Each one ends in something usable and a decision whether to go on.
    leans on different corners of the API.
    Missing calls, found comparing with Navidrome's routes (2026-12-14), to
    build before the app tests:
-   - **OpenSubsonic transcoding:** `getTranscodeDecision` (POST, the
-     client's profiles as JSON) and `getTranscodeStream`, on the decision
-     `stream` already makes.
    - **AudioMuse for other apps:** `getSonicSimilarTracks` (`id`, `count`
      default 10) and `findSonicPath` (`startSongId`, `endSongId`, `count`
      default 25), answered as Navidrome does through its AudioMuse plugin:
@@ -1476,6 +1473,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 - **Transcoding** in `stream` (`format`, `maxBitRate`, `timeOffset`,
   `estimateContentLength`) and per app on its password, chosen under
   Settings beside the password: see "Transcoding for other apps".
+- **OpenSubsonic `transcoding`:** `getTranscodeDecision` (POST only)
+  matches the app's direct play profiles, then its transcoding profiles
+  in order, against the file, with the required codec limitations and
+  the lowest of the app's and its password's bit rates. Over http only
+  (no HLS), to mp3, opus in ogg, aac in adts or flac; an aac in mp4 is
+  passed over. The ticket (`transcodeParams`) is signed with a key
+  derived from `library-secret.key`, so it survives a restart, and bound
+  to the account, the song and the file's size, for 48 hours as
+  Navidrome's. `getTranscodeStream` answers in HTTP statuses: 400 for a
+  ticket not its own, 404 for a song not there, 410 for one expired or a
+  file changed since.
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.
 

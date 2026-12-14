@@ -32,6 +32,7 @@ func (s *Server) getOpenSubsonicExtensions(context.Context, *request) (*Response
 		{Name: "formPost", Versions: []int32{1}},
 		{Name: "indexBasedQueue", Versions: []int32{1}},
 		{Name: "playbackReport", Versions: []int32{1}},
+		{Name: "transcoding", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
 	}
 	return r, nil
@@ -267,24 +268,30 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 			q.AppFormat, q.AppMaxKbps = r.login.StreamFormat, r.login.StreamMaxKbps
 		}
 		if d := transcode.Decide(q); !d.Raw {
-			return s.transcode(ctx, r, song, d)
+			return nil, streamError(s.transcode(ctx, r, song, d, max(r.intOr("timeOffset", 0), 0)))
 		}
 	}
+	return nil, streamError(s.serveFile(r, song, download))
+}
+
+// serveFile sends the file as it is, with Range: errAnswered, or
+// errNotThere before anything went out.
+func (s *Server) serveFile(r *request, song *store.Song, download bool) error {
 	f, err := os.Open(ondisk.Path(song.LibraryPath, song.Path))
 	if err != nil {
-		return nil, fail(ErrNotFound, "the file is not there")
+		return errNotThere
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r.w.Header().Set("Content-Type", contentType(song.Suffix))
 	if download {
 		r.w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(song.Path)}))
 	}
 	http.ServeContent(r.w, r.Request, "", info.ModTime(), f)
-	return nil, errAnswered
+	return errAnswered
 }
 
 func (s *Server) getCoverArt(ctx context.Context, r *request) (*Response, error) {

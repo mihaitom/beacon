@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/scanner"
@@ -434,12 +435,23 @@ func TestAnAccountWithoutLibrariesSeesNothingAnywhere(t *testing.T) {
 	e.ok("updatePlaylist", "playlistId", playlist, "public", "true")
 	e.ok("star", "id", song, "albumId", album, "artistId", artist)
 	e.ok("savePlayQueue", "id", song)
+	// A ticket made out to the stranger for the owner's song: the stream
+	// still asks whether the song may be seen.
+	strangerID, _ := e.store.UserByName(context.Background(), stranger)
+	var size int64
+	e.store.DB().QueryRow(`SELECT size FROM song WHERE id = ?`, song).Scan(&size)
+	ticketFor, err := e.api.issue(ticket{User: strangerID.ID, Song: song, Size: size, Expires: time.Now().Add(time.Hour).Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
 	params := map[string][]string{
 		"ping": nil, "getLicense": nil, "getOpenSubsonicExtensions": nil, "getMusicFolders": nil, "tokenInfo": nil,
 		"getIndexes": nil, "getMusicDirectory": {"id", album}, "getAlbumList": {"type", "alphabeticalByName", "size", "50"},
 		"search2": {"query", ""}, "getStarred": nil, "getBookmarks": nil, "getAvatar": {"username", owner},
-		"reportPlayback": {"mediaId", song, "mediaType", "song", "positionMs", "0", "state", "playing"},
-		"createBookmark": {"id", song, "position", "1000"}, "deleteBookmark": {"id", song},
+		"reportPlayback":       {"mediaId", song, "mediaType", "song", "positionMs", "0", "state", "playing"},
+		"getTranscodeDecision": {"mediaId", song, "mediaType", "song"},
+		"getTranscodeStream":   {"mediaId", song, "mediaType", "song", "transcodeParams", ticketFor},
+		"createBookmark":       {"id", song, "position", "1000"}, "deleteBookmark": {"id", song},
 		"getArtists": nil, "getArtist": {"id", artist}, "getAlbum": {"id", album}, "getSong": {"id", song},
 		"getGenres": nil, "getArtistInfo2": {"id", artist}, "getAlbumInfo2": {"id", album},
 		"getSimilarSongs2": {"id", song}, "getTopSongs": {"artist", "Alpha"},

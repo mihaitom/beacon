@@ -53,6 +53,9 @@ type Decision struct {
 	Raw    bool
 	Format Format
 	Kbps   int
+	// Channels and SampleRate bring a transcode down to them; 0 keeps the
+	// file's.
+	Channels, SampleRate int
 }
 
 // Decide is Navidrome's order: raw is the file; else the format asked
@@ -117,6 +120,12 @@ func Args(path string, d Decision, offset int) []string {
 	args = append(args, "-i", path, "-map", "0:a:0", "-vn", "-c:a", d.Format.codec)
 	if d.Kbps > 0 {
 		args = append(args, "-b:a", strconv.Itoa(d.Kbps)+"k")
+	}
+	if d.Channels > 0 {
+		args = append(args, "-ac", strconv.Itoa(d.Channels))
+	}
+	if d.SampleRate > 0 {
+		args = append(args, "-ar", strconv.Itoa(d.SampleRate))
 	}
 	return append(args, "-f", d.Format.muxer, "-")
 }

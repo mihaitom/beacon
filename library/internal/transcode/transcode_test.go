@@ -35,8 +35,8 @@ func TestTheDecisionIsNavidromes(t *testing.T) {
 }
 
 func TestArgsSeekAndLimit(t *testing.T) {
-	got := Args("/m/a.flac", Decision{Format: Formats["opus"], Kbps: 96}, 30)
-	for _, want := range [][]string{{"-ss", "30"}, {"-c:a", "libopus"}, {"-b:a", "96k"}, {"-f", "ogg"}} {
+	got := Args("/m/a.flac", Decision{Format: Formats["opus"], Kbps: 96, Channels: 2, SampleRate: 44100}, 30)
+	for _, want := range [][]string{{"-ss", "30"}, {"-c:a", "libopus"}, {"-b:a", "96k"}, {"-f", "ogg"}, {"-ac", "2"}, {"-ar", "44100"}} {
 		if i := slices.Index(got, want[0]); i < 0 || got[i+1] != want[1] {
 			t.Errorf("%v lacks %v", got, want)
 		}
