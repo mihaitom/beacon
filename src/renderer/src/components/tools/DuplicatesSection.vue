@@ -91,113 +91,42 @@
           </v-btn>
         </div>
 
-        <div v-for="group in list.groups" :key="group.id" class="beacon-panel dupes__group">
-          <div class="dupes__group-head">
-            <span class="dupes__group-title">{{ titleOf(group) }}</span>
-            <span class="text-body-small text-medium-emphasis">
-              {{ $t(`tools.duplicates.kinds.${group.kind}`) }}
-            </span>
-          </div>
-          <!-- Picked by its cover: in colour and framed the one kept, the
-           - others in grey. A native radio underneath keeps the arrow keys
-           - and what a screen reader says. -->
-          <div
-            role="radiogroup"
-            :aria-label="$t('tools.duplicates.keepWhich', { title: titleOf(group) })"
-            class="dupes__copies"
-          >
-            <label
-              v-for="copy in group.songs"
-              :key="copy.id"
-              class="dupes__copy"
-              :class="{ 'dupes__copy--kept': keep[group.id] === copy.id }"
-              @contextmenu.prevent="openMenu($event, copy)"
+        <!-- Cards side by side as far as the width allows, a row at a
+         - time. Past GROUP_VIRTUALIZE_THRESHOLD only the rows in view are
+         - mounted, as in AlbumsView.vue: covers and all, a few thousand
+         - groups otherwise freeze the page. paddingTop, not a margin, is
+         - the gap between rows: it lies inside the box the scroller
+         - measures. -->
+        <div ref="groups" class="dupes__groups">
+          <template v-if="!virtualize">
+            <div
+              v-for="(row, index) in rows"
+              :key="row.key"
+              class="dupes__row"
+              :style="rowStyle(index)"
             >
-              <input
-                v-model="keep[group.id]"
-                type="radio"
-                :name="`keep-${group.id}`"
-                :value="copy.id"
-                class="dupes__choice"
+              <duplicate-group-card
+                v-for="group in row.groups"
+                :key="group.id"
+                v-bind="cardProps(group)"
+                v-on="cardEvents(group)"
               />
-              <cover-art
-                :cover-art-id="copy.id"
-                :size="56"
-                fallback-icon="mdi-music-note"
-                class="dupes__cover"
-              />
-              <span class="dupes__copy-text">
-                <span class="dupes__facts">
-                  <span
-                    v-for="fact in factsOf(copy, group)"
-                    :key="fact.key"
-                    class="dupes__fact"
-                    :class="{ 'dupes__fact--differs': fact.differs }"
-                  >
-                    {{ fact.text }}
-                  </span>
-                  <span v-if="copy.id === group.suggested" class="dupes__suggested">
-                    {{ $t('tools.duplicates.suggested') }}
-                  </span>
-                </span>
-                <span class="text-body-small text-medium-emphasis dupes__copy-path">
-                  {{ whereOf(copy) }}
-                </span>
-                <span v-if="marksOf(copy)" class="text-body-small text-medium-emphasis">
-                  {{ marksOf(copy) }}
-                </span>
-              </span>
-              <!-- The same excerpt of each copy, so they can be told apart
-               - by ear; the queue waits meanwhile. -->
-              <v-btn
-                icon="mdi-headphones"
-                variant="text"
-                size="small"
-                :loading="listening === copy.id"
-                :disabled="!canListen"
-                :title="$t('tools.duplicates.listen', { what: whereOf(copy) })"
-                :aria-label="$t('tools.duplicates.listen', { what: whereOf(copy) })"
-                class="dupes__listen"
-                @click.prevent.stop="listen(copy)"
-              />
-            </label>
-          </div>
-          <div class="dupes__actions">
-            <v-btn
-              variant="tonal"
-              rounded="pill"
-              prepend-icon="mdi-check"
-              :loading="resolving === group.id"
-              :disabled="acting && resolving !== group.id"
-              class="dupes__resolve"
-              @click="resolve(group)"
-            >
-              {{
-                $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1)
-              }}
-            </v-btn>
-            <v-btn
-              variant="text"
-              rounded="pill"
-              prepend-icon="mdi-call-split"
-              :loading="parting === group.id"
-              :disabled="acting && parting !== group.id"
-              class="dupes__apart"
-              @click="keepApart(group)"
-            >
-              {{ $t('tools.duplicates.apart') }}
-            </v-btn>
-          </div>
+            </div>
+          </template>
+          <v-virtual-scroll v-else renderless :items="rows" :item-height="ROW_ESTIMATE">
+            <template #default="{ item: row, index, itemRef }">
+              <div :ref="itemRef" class="dupes__row" :style="rowStyle(index)">
+                <duplicate-group-card
+                  v-for="group in row.groups"
+                  :key="group.id"
+                  v-bind="cardProps(group)"
+                  v-on="cardEvents(group)"
+                />
+              </div>
+            </template>
+          </v-virtual-scroll>
         </div>
-
-        <v-pagination
-          v-if="pages > 1"
-          v-model="page"
-          :length="pages"
-          density="comfortable"
-          rounded="circle"
-          class="dupes__pages"
-        />
+        <infinite-scroll-trigger :disabled="!hasMore || loadingMore" @trigger="loadMore" />
       </div>
     </Teleport>
     <song-context-menu v-if="menuSong" ref="songMenu" :song="menuSong" />
@@ -206,7 +135,8 @@
 
 <script lang="ts">
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
-import CoverArt from '@/components/library/CoverArt.vue'
+import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
+import DuplicateGroupCard from './DuplicateGroupCard.vue'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
 import type { Song } from '@/types/library'
 import { useLibraryStore } from '@/stores/library'
@@ -227,63 +157,23 @@ import {
   type DuplicateList,
   type DuplicateSearch,
 } from '@/services/connect/ownLibrary'
-import {
-  formatDuration,
-  formatSampleRate,
-  formatSize,
-  formatTimestamp,
-} from '@/services/library/songFormat'
+import { formatTimestamp } from '@/services/library/songFormat'
 import { formatNumber } from '@/services/library/statsFormat'
 
 const SEARCH_POLL_MS = 2000
-// What the library answers per page (library/internal/api, duplicatesPage).
-const PAGE_SIZE = 20
 const FILTER_DELAY_MS = 300
 
-type FactKey = 'format' | 'bitrate' | 'sampleRate' | 'bitDepth' | 'duration' | 'album' | 'library'
+// A card's least width; as many as fit sit side by side.
+const CARD_MIN_WIDTH = 480
+const CARD_GAP = 12
+// Rows the scroller mounts before it has measured them: a card of two copies.
+const ROW_ESTIMATE = 230
+// Groups loaded before only the rows in view are mounted (see the template).
+const GROUP_VIRTUALIZE_THRESHOLD = 100
 
-interface CopyFact {
-  key: FactKey
-  text: string
-  differs: boolean
-}
-
-const FACTS: { key: FactKey; always: boolean }[] = [
-  { key: 'format', always: true },
-  { key: 'bitrate', always: true },
-  { key: 'sampleRate', always: false },
-  { key: 'bitDepth', always: false },
-  { key: 'duration', always: true },
-  { key: 'album', always: false },
-  { key: 'library', always: false },
-]
-
-function factText(copy: DuplicateCopy, key: FactKey): string | null {
-  switch (key) {
-    case 'format':
-      return copy.suffix.toUpperCase() || null
-    case 'bitrate':
-      return copy.bitrate ? `${copy.bitrate} kbps` : null
-    case 'sampleRate':
-      return formatSampleRate(copy.sampleRate)
-    case 'bitDepth':
-      return copy.bitDepth ? `${copy.bitDepth} bit` : null
-    case 'duration':
-      return formatDuration(copy.duration)
-    case 'album':
-      return copy.album || null
-    case 'library':
-      return copy.library || null
-  }
-}
-
-/** Compared as shown: two lengths a fraction of a second apart read the
- * same, and are not marked as different. */
-function differingFacts(group: DuplicateGroup): Set<FactKey> {
-  const keys = FACTS.map((f) => f.key).filter(
-    (key) => new Set(group.songs.map((copy) => factText(copy, key))).size > 1,
-  )
-  return new Set(keys)
+interface GroupRow {
+  key: string
+  groups: DuplicateGroup[]
 }
 
 /**
@@ -295,7 +185,7 @@ function differingFacts(group: DuplicateGroup): Set<FactKey> {
  */
 export default {
   name: 'DuplicatesSection',
-  components: { CoverArt, SegmentedControl, SongContextMenu },
+  components: { DuplicateGroupCard, InfiniteScrollTrigger, SegmentedControl, SongContextMenu },
   props: {
     /** Where the groups go; left out, they stay here. */
     outputTo: { type: String, default: null },
@@ -306,7 +196,13 @@ export default {
       list: null as DuplicateList | null,
       kind: '' as DuplicateKind | '',
       words: '' as string | null,
-      page: 1,
+      /** The groups loaded so far, a page at a time as the list scrolls. */
+      groups: [] as DuplicateGroup[],
+      loadingMore: false,
+      /** The list's width, for how many cards fit side by side. */
+      width: 0,
+      resizeObserver: null as ResizeObserver | null,
+      ROW_ESTIMATE,
       /** The copy chosen per group, the suggested one until changed. */
       keep: {} as Record<string, string>,
       busy: false,
@@ -344,8 +240,22 @@ export default {
         { value: 'tags', title: this.$t('tools.duplicates.kindShort.tags') },
       ]
     },
-    pages(): number {
-      return this.list ? Math.ceil(this.list.total / PAGE_SIZE) : 0
+    hasMore(): boolean {
+      return !!this.list && this.groups.length < this.list.total
+    },
+    columns(): number {
+      return Math.max(1, Math.floor((this.width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)))
+    },
+    rows(): GroupRow[] {
+      const rows: GroupRow[] = []
+      for (let i = 0; i < this.groups.length; i += this.columns) {
+        const groups = this.groups.slice(i, i + this.columns)
+        rows.push({ key: groups.map((g) => g.id).join(','), groups })
+      }
+      return rows
+    },
+    virtualize(): boolean {
+      return this.groups.length > GROUP_VIRTUALIZE_THRESHOLD
     },
     searchProgress(): number {
       const s = this.search
@@ -375,14 +285,18 @@ export default {
       if (this.filterTimer !== null) clearTimeout(this.filterTimer)
       this.filterTimer = setTimeout(() => this.firstPage(), FILTER_DELAY_MS)
     },
-    page() {
-      void this.loadList()
+    showList() {
+      void this.$nextTick(() => this.observeWidth())
     },
   },
   created() {
     void this.load()
   },
+  mounted() {
+    this.observeWidth()
+  },
   beforeUnmount() {
+    this.resizeObserver?.disconnect()
     this.closed = true
     this.stopPolling()
     if (this.filterTimer !== null) clearTimeout(this.filterTimer)
@@ -425,36 +339,96 @@ export default {
       }
       this.followSearch()
     },
-    /** Back to the first page, which the page watcher lists; or lists it
-     * again if already there. */
+    /** The list from its start: a new filter, a search ended. */
     firstPage() {
-      if (this.page !== 1) this.page = 1
-      else void this.loadList()
+      void this.loadList()
     },
     async loadList() {
       if (this.closed) return
       const seq = ++this.listSeq
+      this.loadingMore = false
+      try {
+        const list = await listDuplicates({ kind: this.kind, words: this.words ?? '', offset: 0 })
+        // An older answer, overtaken by a newer filter.
+        if (seq !== this.listSeq || this.closed) return
+        this.list = list
+        this.groups = []
+        this.add(list.groups)
+      } catch (error) {
+        if (seq === this.listSeq) this.failed(error)
+      }
+    },
+    async loadMore() {
+      if (this.closed || this.loadingMore || !this.hasMore) return
+      const seq = this.listSeq
+      this.loadingMore = true
       try {
         const list = await listDuplicates({
           kind: this.kind,
           words: this.words ?? '',
-          offset: (this.page - 1) * PAGE_SIZE,
+          offset: this.groups.length,
         })
-        // An older answer, overtaken by a newer filter or page.
         if (seq !== this.listSeq || this.closed) return
-        // Resolving the last group of the last page leaves it empty.
-        if (!list.groups.length && this.page > 1) {
-          this.page -= 1
-          return
-        }
-        this.list = list
-        for (const group of list.groups) {
-          if (!group.songs.some((s) => s.id === this.keep[group.id])) {
-            this.keep[group.id] = group.suggested
-          }
-        }
+        this.list = { ...list, groups: [] }
+        this.add(list.groups)
       } catch (error) {
         if (seq === this.listSeq) this.failed(error)
+      } finally {
+        if (seq === this.listSeq) this.loadingMore = false
+      }
+    },
+    /** Groups appended, each once: decisions made meanwhile shift the
+     * pages under the list. */
+    add(groups: DuplicateGroup[]) {
+      const known = new Set(this.groups.map((g) => g.id))
+      for (const group of groups) {
+        if (known.has(group.id)) continue
+        this.groups.push(group)
+        if (!group.songs.some((s) => s.id === this.keep[group.id])) {
+          this.keep[group.id] = group.suggested
+        }
+      }
+    },
+    /** A group decided on leaves the list where it is, without reloading
+     * what was scrolled past. */
+    drop(group: DuplicateGroup) {
+      this.groups = this.groups.filter((g) => g.id !== group.id)
+      if (this.list) this.list = { ...this.list, total: Math.max(0, this.list.total - 1) }
+      delete this.keep[group.id]
+    },
+    observeWidth() {
+      const el = this.$refs.groups as HTMLElement | undefined
+      if (!el || this.resizeObserver) return
+      this.width = el.clientWidth
+      this.resizeObserver = new ResizeObserver(([entry]) => {
+        if (entry) this.width = entry.contentRect.width
+      })
+      this.resizeObserver.observe(el)
+    },
+    rowStyle(index: number) {
+      return {
+        paddingTop: index === 0 ? '0px' : `${CARD_GAP}px`,
+        gridTemplateColumns: `repeat(${this.columns}, minmax(0, 1fr))`,
+      }
+    },
+    cardProps(group: DuplicateGroup) {
+      return {
+        group,
+        kept: this.keep[group.id] ?? group.suggested,
+        listening: this.listening,
+        canListen: this.canListen,
+        resolving: this.resolving === group.id,
+        parting: this.parting === group.id,
+        acting: this.acting,
+      }
+    },
+    cardEvents(group: DuplicateGroup) {
+      return {
+        'update:kept': (id: string) => (this.keep[group.id] = id),
+        resolve: () => void this.resolve(group),
+        apart: () => void this.keepApart(group),
+        listen: (copy: DuplicateCopy) => void this.listen(copy),
+        menu: (event: MouseEvent, copy: DuplicateCopy) => void this.openMenu(event, copy),
       }
     },
     followSearch() {
@@ -508,14 +482,15 @@ export default {
       this.parting = group.id
       try {
         await keepDuplicatesApart(group.id)
-        delete this.keep[group.id]
+        this.drop(group)
+        if (this.list) this.list = { ...this.list, apart: true }
       } catch (error) {
-        // Gone: resolved or kept apart elsewhere; the list says so.
-        if (ownLibraryErrorKey(error) !== 'gone') this.failed(error)
+        // Gone: resolved or kept apart elsewhere.
+        if (ownLibraryErrorKey(error) === 'gone') this.drop(group)
+        else this.failed(error)
       } finally {
         this.parting = null
       }
-      await this.loadList()
     },
     async forgetApart() {
       this.forgetting = true
@@ -534,16 +509,17 @@ export default {
       this.resolving = group.id
       try {
         await resolveDuplicates(group.id, this.keep[group.id] ?? group.suggested)
-        delete this.keep[group.id]
+        this.drop(group)
       } catch (error) {
         const key = ownLibraryErrorKey(error)
-        // Resolved elsewhere, or the copy chosen went with another group:
-        // the list as it is now says so.
-        if (key !== 'gone' && key !== 'not_in_group') this.refused(key, error)
+        // Resolved elsewhere: gone from the list. The copy chosen went with
+        // another group: the list as it is now says how.
+        if (key === 'gone') this.drop(group)
+        else if (key === 'not_in_group') await this.loadList()
+        else this.refused(key, error)
       } finally {
         this.resolving = null
       }
-      await this.loadList()
     },
     refused(key: string | null, error: unknown) {
       if (this.closed) return
@@ -566,36 +542,6 @@ export default {
         title: this.$t('tools.duplicates.title'),
         message: this.$t('tools.duplicates.failed'),
       })
-    },
-    titleOf(group: DuplicateGroup): string {
-      const first = group.songs.find((s) => s.id === group.suggested) ?? group.songs[0]
-      if (!first) return ''
-      return first.artist ? `${first.artist} – ${first.title}` : first.title
-    },
-    /** What tells the copies apart, in the order one picks by. Format,
-     * bitrate and length always; the rest only where the copies differ,
-     * since a value they share says nothing about which to keep. */
-    factsOf(copy: DuplicateCopy, group: DuplicateGroup): CopyFact[] {
-      const differing = differingFacts(group)
-      return FACTS.flatMap(({ key, always }) => {
-        const text = factText(copy, key)
-        const differs = differing.has(key)
-        return text && (always || differs) ? [{ key, text, differs }] : []
-      })
-    },
-    whereOf(copy: DuplicateCopy): string {
-      return [copy.path, formatSize(copy.size)].filter(Boolean).join(' · ')
-    },
-    marksOf(copy: DuplicateCopy): string {
-      return [
-        copy.favourites &&
-          this.$t('tools.duplicates.favourites', { n: copy.favourites }, copy.favourites),
-        copy.ratings && this.$t('tools.duplicates.ratings', { n: copy.ratings }, copy.ratings),
-        copy.playlists &&
-          this.$t('tools.duplicates.playlists', { n: copy.playlists }, copy.playlists),
-      ]
-        .filter(Boolean)
-        .join(' · ')
     },
   },
 }
@@ -645,124 +591,9 @@ export default {
   margin-bottom: 12px;
 }
 
-.dupes__group {
-  margin-bottom: 12px;
-}
-
-.dupes__group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  margin-bottom: 8px;
-}
-
-.dupes__group-title {
-  font-weight: 600;
-}
-
-.dupes__copies {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.dupes__copy {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 8px;
-  margin: 0 -8px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.dupes__copy:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-/* Present for the keyboard and screen readers, shown through the cover. */
-.dupes__choice {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.dupes__cover {
-  flex: none;
-  border-radius: 8px;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  filter: grayscale(1);
-  opacity: 0.55;
-  transition:
-    filter 0.15s,
-    opacity 0.15s,
-    outline-color 0.15s;
-}
-
-.dupes__copy:hover .dupes__cover {
-  opacity: 0.8;
-}
-
-.dupes__copy--kept .dupes__cover,
-.dupes__copy--kept:hover .dupes__cover {
-  filter: none;
-  opacity: 1;
-  outline-color: rgb(var(--v-theme-primary));
-}
-
-.dupes__choice:focus-visible + .dupes__cover {
-  outline: 2px dashed rgb(var(--v-theme-primary));
-}
-
-.dupes__copy-text {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dupes__listen {
-  flex: none;
-}
-
-.dupes__facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
-  font-variant-numeric: tabular-nums;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.dupes__fact + .dupes__fact::before {
-  content: '·';
-  margin-right: 6px;
-  font-weight: 400;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-/* What sets this copy apart from the others in the group. */
-.dupes__fact--differs {
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.dupes__copy-path {
-  overflow-wrap: anywhere;
-}
-
-.dupes__suggested {
-  margin-left: 6px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: rgb(var(--v-theme-primary));
-}
-
-.dupes__pages {
-  margin-top: 8px;
+.dupes__row {
+  display: grid;
+  gap: 12px;
+  align-items: start;
 }
 </style>

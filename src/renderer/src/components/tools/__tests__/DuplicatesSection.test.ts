@@ -99,6 +99,12 @@ function mountIt() {
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
       stubs: {
         CoverArt: true,
+        InfiniteScrollTrigger: {
+          name: 'InfiniteScrollTrigger',
+          template: '<div />',
+          props: ['disabled'],
+          emits: ['trigger'],
+        },
         SongContextMenu: {
           template: '<div class="song-menu" />',
           props: ['song'],
@@ -175,19 +181,21 @@ describe('DuplicatesSection', () => {
     expect(stopDuplicateSearch).toHaveBeenCalled()
   })
 
-  it('keeps the suggested copy unless another is chosen, then lists again', async () => {
+  it('keeps the suggested copy unless another is chosen, the group leaving the list', async () => {
     const { wrapper } = mountIt()
     await flushPromises()
     await keepButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
     expect(resolveDuplicates).toHaveBeenLastCalledWith('g1', 'g1-a')
-    expect(listDuplicates).toHaveBeenCalledTimes(2)
+    // Where it was: nothing scrolled past is loaded again.
+    expect(listDuplicates).toHaveBeenCalledTimes(1)
+    expect(keepButtons(wrapper)).toHaveLength(1)
 
     const radios = wrapper.findAll('input[type="radio"]')
     // The second group's other copy.
     const other = radios.find((r) => (r.element as HTMLInputElement).value === 'g2-b')!
     await other.setValue(true)
-    await keepButtons(wrapper)[1]!.trigger('click')
+    await keepButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
     expect(resolveDuplicates).toHaveBeenLastCalledWith('g2', 'g2-b')
   })
@@ -207,7 +215,7 @@ describe('DuplicatesSection', () => {
     const mp3 = { ...copy('b', 'B/x.mp3'), suffix: 'mp3', bitrate: 320, bitDepth: 0 }
     const g: DuplicateGroup = { id: 'x', kind: 'tags', suggested: 'a', songs: [flac, mp3] }
     const facts = (
-      wrapper.vm as unknown as {
+      wrapper.findComponent({ name: 'DuplicateGroupCard' }).vm as unknown as {
         factsOf(
           c: DuplicateCopy,
           g: DuplicateGroup,
@@ -241,22 +249,23 @@ describe('DuplicatesSection', () => {
     expect(listDuplicates).toHaveBeenLastCalledWith({ kind: 'audio', words: 'blue', offset: 0 })
   })
 
-  it('pages by twenty, and steps back when the last page empties', async () => {
-    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g21')], 21))
+  function more(wrapper: Wrapper) {
+    return wrapper.findComponent({ name: 'InfiniteScrollTrigger' })
+  }
+
+  it('loads the next groups as the list scrolls to its end, each once', async () => {
+    vi.mocked(listDuplicates).mockImplementation(async (f) =>
+      f.offset ? listing([group('g2'), group('g3')], 3) : listing([group('g1'), group('g2')], 3),
+    )
     const { wrapper } = mountIt()
     await flushPromises()
-    const vm = wrapper.vm as unknown as { page: number }
-    vm.page = 2
+    expect(more(wrapper).props('disabled')).toBe(false)
+    more(wrapper).vm.$emit('trigger')
     await flushPromises()
-    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 20 })
-
-    vi.mocked(listDuplicates).mockImplementation(async (f) =>
-      f.offset ? listing([], 20) : listing([group('g1')], 20),
-    )
-    await keepButtons(wrapper)[0]!.trigger('click')
-    await flushPromises()
-    expect(vm.page).toBe(1)
-    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 0 })
+    expect(listDuplicates).toHaveBeenLastCalledWith({ kind: '', words: '', offset: 2 })
+    // g2 came again, its page shifted by a decision made elsewhere.
+    expect(keepButtons(wrapper)).toHaveLength(3)
+    expect(more(wrapper).props('disabled')).toBe(true)
   })
 
   it('says why a decision was refused, and nothing for a group already gone', async () => {
@@ -279,7 +288,7 @@ describe('DuplicatesSection', () => {
     await keepButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
     expect(emit).not.toHaveBeenCalled()
-    expect(listDuplicates).toHaveBeenCalledTimes(3)
+    expect(keepButtons(wrapper)).toHaveLength(1)
   })
 
   it.each([
@@ -310,11 +319,11 @@ describe('DuplicatesSection', () => {
     expect(listDuplicates).toHaveBeenCalledTimes(2)
   })
 
-  it('asks once for a new filter, from any page', async () => {
+  it('asks once for a new filter, from the start, however far the list was loaded', async () => {
     vi.mocked(listDuplicates).mockResolvedValue(listing([group('g21')], 41))
     const { wrapper } = mountIt()
     await flushPromises()
-    ;(wrapper.vm as unknown as { page: number }).page = 2
+    more(wrapper).vm.$emit('trigger')
     await flushPromises()
     vi.mocked(listDuplicates).mockClear()
 
@@ -344,10 +353,9 @@ describe('DuplicatesSection', () => {
     return wrapper.findAll('button').filter((b) => b.text() === 'Not duplicates')
   }
 
-  it('keeps a group apart and lists again, nothing moved', async () => {
+  it('keeps a group apart, nothing moved', async () => {
     const { wrapper, emit } = mountIt()
     await flushPromises()
-    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g2')], 1, true))
     await apartButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
     expect(keepDuplicatesApart).toHaveBeenCalledWith('g1')
@@ -356,7 +364,7 @@ describe('DuplicatesSection', () => {
     expect(emit).not.toHaveBeenCalled()
   })
 
-  it('lists again without a word when the group was gone already', async () => {
+  it('drops a group without a word when it was gone already', async () => {
     vi.mocked(keepDuplicatesApart).mockRejectedValueOnce(
       new ConnectApiError('gone', { detail: 'gone' }),
     )
@@ -365,7 +373,8 @@ describe('DuplicatesSection', () => {
     await apartButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
     expect(emit).not.toHaveBeenCalled()
-    expect(listDuplicates).toHaveBeenCalledTimes(2)
+    expect(listDuplicates).toHaveBeenCalledTimes(1)
+    expect(apartButtons(wrapper)).toHaveLength(1)
   })
 
   it('offers the groups kept apart back only while there are any, with a search', async () => {

@@ -53,7 +53,9 @@ export default {
 
 .tools-view {
   display: grid;
-  grid-template-columns: minmax(360px, 520px) minmax(0, 1fr);
+  /* Wider with the page, so a wide screen gives the tools room too
+   * rather than all of it to the list of duplicates. */
+  grid-template-columns: minmax(360px, clamp(520px, 28cqi, 680px)) minmax(0, 1fr);
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
 }
 
