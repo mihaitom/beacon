@@ -1307,27 +1307,36 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     properties, dates, the owner's marks and plays of the song, its album
     and its first artist; artist plays are not counted, so there are
     none), the aliases (`albumtype`, `label`, `replaygain_*`). A field or
-    operator it cannot run is refused on saving, with why.
+    operator it cannot run is refused on saving, with why: connect passes
+    the library's reason on, and the editor shows it after its own words.
+    Rules that choose by nothing (`{"all": []}`) are refused; an empty
+    group inside them is true under `all` and false under `any`.
   - *Operators* as Navidrome builds them: `notInTheLast` includes never,
     `inTheLast` counts from local midnight, a list (genres, artists,
     moods) matches when one value does and `isNot` when none does,
-    `isMissing` only where Navidrome allows it. `inPlaylist` only names a
-    public playlist or one of the owner's.
+    `isNot` on a date leaves out what never happened, `isMissing` and
+    `isPresent` only where Navidrome allows them and only with `true` or
+    `false` (`isMissing: false` is present). Days are whole numbers.
+    `inPlaylist` only names a public playlist or one of the owner's.
   - *Sort and size:* a comma list with `+`/`-`, `order: desc` flipping
     every field, unknown fields skipped, title when none is left, ties by
     id; `limit` over `limitPercent` (at least one song), `offset`.
-  - *Worked out* when made, when its rules change, and when its owner opens
+  - *Worked out* when made (a playlist whose first working out fails is
+    not kept), when its rules change, and when its owner opens
     it and the last time is 5 seconds ago (Navidrome's default) or the
     rules' `refreshDelay` (`1d`, `2w`, ...); against the owner's marks,
     plays and libraries; a smart playlist it names, of the same owner,
     first. Anyone else sees what the owner's last look left, through their
     own libraries. The songs are kept in `playlist_song` like any
     playlist's; the playlist counts as changed only when they differ.
-  - *To other apps* read-only with `validUntil`, as Navidrome's; changing
+  - *To other apps* read-only with `validUntil`, as Navidrome's (always
+    there for a smart playlist, since apps, Beacon among them, tell one by
+    it; due now if never worked out); changing
     its songs is refused, its name and description are not. A playlist of
     chosen songs cannot be given rules.
   - Differs: text `is`/`isNot` ignore case (Navidrome's are exact), as the
-    editor's preview does; an admin's `inPlaylist` sees no more than
+    editor's preview does, which counts days from local midnight as the
+    library does; an admin's `inPlaylist` sees no more than
     anyone's. `.nsp` files are not imported yet (phase 7, with Navidrome's
     playlists).
 - **Frontend:** the Stats page, its entry and Home's shelves built on

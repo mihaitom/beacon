@@ -1769,6 +1769,11 @@ export default {
     needsRule: 'Add at least one condition.',
     loadFailed: 'Could not load the smart playlist',
     saveFailed: 'Could not save the smart playlist',
+    refused: {
+      smart_rules: 'The server cannot run these rules: {reason}',
+      not_owner: 'Only the playlist’s owner can change its rules.',
+      not_smart: 'This playlist is made of chosen songs and cannot be given rules.',
+    },
     yes: 'Yes',
     no: 'No',
     chooseDate: 'Choose a date',

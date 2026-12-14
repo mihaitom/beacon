@@ -206,6 +206,7 @@ import {
   NavidromeLoginRequired,
   createSmartPlaylist,
   getNavidromePlaylist,
+  smartRefusal,
   updateSmartPlaylist,
 } from '@/services/navidrome/client'
 import { PRESETS, type Preset } from '@/services/navidrome/presets'
@@ -497,7 +498,10 @@ export default {
           if (await this.askPassword()) return this.save()
           return
         }
-        this.saveError = `${this.$t('smartPlaylists.saveFailed')}: ${errorText(error)}`
+        const refusal = smartRefusal(error)
+        this.saveError = refusal
+          ? this.$t(`smartPlaylists.refused.${refusal.key}`, { reason: refusal.reason })
+          : `${this.$t('smartPlaylists.saveFailed')}: ${errorText(error)}`
       } finally {
         this.saving = false
       }

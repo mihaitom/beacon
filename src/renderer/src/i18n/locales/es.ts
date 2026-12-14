@@ -1793,6 +1793,11 @@ export default {
     needsRule: 'Añade al menos una condición.',
     loadFailed: 'No se pudo cargar la lista inteligente',
     saveFailed: 'No se pudo guardar la lista inteligente',
+    refused: {
+      smart_rules: 'El servidor no puede aplicar estas reglas: {reason}',
+      not_owner: 'Solo quien es dueño de la lista puede cambiar sus reglas.',
+      not_smart: 'Esta lista está formada por canciones elegidas y no puede tener reglas.',
+    },
     yes: 'Sí',
     no: 'No',
     chooseDate: 'Elige una fecha',

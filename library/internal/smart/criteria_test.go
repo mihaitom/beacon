@@ -28,8 +28,17 @@ func TestRulesThatCannotRunAreRefused(t *testing.T) {
 		`{"all": [{"gt": {"year": "many"}}]}`,
 		`{"all": [{"is": {"loved": "perhaps"}}]}`,
 		`{"all": [{"inPlaylist": {"name": "x"}}]}`,
-		`{"all": [], "limit": -1}`,
-		`{"all": [], "refreshDelay": "soon"}`,
+		`{"all": [{"all": []}], "limit": -1}`,
+		`{"all": [{"all": []}], "refreshDelay": "soon"}`,
+		// Rules that choose by nothing, as Navidrome refuses them.
+		`{"all": []}`,
+		`{"any": []}`,
+		`{"all": null}`,
+		`{"all": [{"isMissing": {"genre": "perhaps"}}]}`,
+		`{"all": [{"isPresent": {"genre": 1}}]}`,
+		`{"all": [{"isMissing": {"genre": "true"}}]}`,
+		`{"all": [{"inTheLast": {"lastplayed": 30.5}}]}`,
+		`{"all": [{"inTheLast": {"lastplayed": -1}}]}`,
 	} {
 		_, err := Parse([]byte(rules))
 		var refused *Error
@@ -76,5 +85,28 @@ func TestInTheLastCountsWholeDays(t *testing.T) {
 	want := time.Date(2026, 12, 13, 0, 0, 0, 0, time.Local).UnixMilli()
 	if got := startOfDay(now, 1); got != want {
 		t.Errorf("in the last day starts %v, want yesterday's midnight", time.UnixMilli(got))
+	}
+}
+
+func TestIsMissingAndIsPresentGoBothWays(t *testing.T) {
+	where := func(rules string) string {
+		t.Helper()
+		c, err := Parse([]byte(rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, _ := c.Where("", time.Now())
+		return w.Where
+	}
+	missing := where(`{"all": [{"isMissing": {"bpm": true}}]}`)
+	present := where(`{"all": [{"isPresent": {"bpm": true}}]}`)
+	if missing == present {
+		t.Fatal("isMissing and isPresent read the same")
+	}
+	if got := where(`{"all": [{"isMissing": {"bpm": false}}]}`); got != present {
+		t.Errorf("isMissing false is not present: %s", got)
+	}
+	if got := where(`{"all": [{"isPresent": {"bpm": false}}]}`); got != missing {
+		t.Errorf("isPresent false is not missing: %s", got)
 	}
 }

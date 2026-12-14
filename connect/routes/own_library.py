@@ -24,6 +24,7 @@ import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from core import media_login, play_history
@@ -329,13 +330,30 @@ async def own_library_api(
     if response.status_code >= 500:
         raise HTTPException(status_code=502, detail=UNREACHABLE)
     if response.status_code >= 400:
-        # The library's key ({"error": ...}) as connect's detail.
+        # The library's key ({"error": ...}) as connect's detail, and its
+        # reason where it gives one (rules a smart playlist cannot run):
+        # the frontend words the key and shows the reason after it.
+        reason = _error_reason(response)
+        if reason:
+            return JSONResponse(
+                status_code=response.status_code,
+                content={"detail": _error_key(response), "reason": reason},
+            )
         raise HTTPException(status_code=response.status_code, detail=_error_key(response))
     return Response(
         content=response.content,
         status_code=response.status_code,
         media_type=response.headers.get("content-type", "application/json"),
     )
+
+
+def _error_reason(response) -> str:
+    try:
+        answer = response.json()
+    except ValueError:
+        return ""
+    reason = answer.get("detail") if isinstance(answer, dict) else None
+    return reason if isinstance(reason, str) else ""
 
 
 def _error_key(response) -> str:

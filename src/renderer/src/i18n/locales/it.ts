@@ -1790,6 +1790,11 @@ export default {
     needsRule: 'Aggiungi almeno una condizione.',
     loadFailed: 'Impossibile caricare la playlist intelligente',
     saveFailed: 'Impossibile salvare la playlist intelligente',
+    refused: {
+      smart_rules: 'Il server non può applicare queste regole: {reason}',
+      not_owner: 'Solo chi possiede la playlist può cambiarne le regole.',
+      not_smart: 'Questa playlist è fatta di brani scelti e non può avere regole.',
+    },
     yes: 'Sì',
     no: 'No',
     chooseDate: 'Scegli una data',

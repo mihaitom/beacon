@@ -146,6 +146,18 @@ def test_the_librarys_own_refusals_keep_their_key(client, own_library, library_a
     assert (third.status_code, third.json()["detail"]) == (400, "http_400")
 
 
+def test_a_refusal_with_a_reason_keeps_it(client, own_library, library_api):
+    _, answers = library_api
+    answers.append(
+        httpx.Response(400, json={"error": "smart_rules", "detail": 'there is no field "x"'})
+    )
+
+    r = client.post("/own-library/playlists", json={"name": "a", "rules": {}})
+
+    assert r.status_code == 400
+    assert r.json() == {"detail": "smart_rules", "reason": 'there is no field "x"'}
+
+
 @pytest.mark.parametrize(
     "answer", [httpx.ConnectError("refused"), httpx.Response(500, json={"error": "internal"})]
 )

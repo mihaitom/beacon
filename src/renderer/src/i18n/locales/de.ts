@@ -1793,6 +1793,11 @@ export default {
     needsRule: 'Füge mindestens eine Bedingung hinzu.',
     loadFailed: 'Die Smart Playlist konnte nicht geladen werden',
     saveFailed: 'Die Smart Playlist konnte nicht gespeichert werden',
+    refused: {
+      smart_rules: 'Der Server kann diese Regeln nicht ausführen: {reason}',
+      not_owner: 'Die Regeln kann nur ändern, wem die Playlist gehört.',
+      not_smart: 'Diese Playlist besteht aus ausgewählten Titeln und kann keine Regeln bekommen.',
+    },
     yes: 'Ja',
     no: 'Nein',
     chooseDate: 'Datum wählen',

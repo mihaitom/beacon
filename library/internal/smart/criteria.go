@@ -63,6 +63,11 @@ func Parse(raw []byte) (*Criteria, error) {
 	if c.root, err = parseGroup(keys); err != nil {
 		return nil, err
 	}
+	if len(c.root.children) == 0 {
+		// As Navidrome: rules that choose by nothing are a mistake, not
+		// every song.
+		return nil, errorf("there are no rules")
+	}
 	if c.sorts, err = parseSort(keys["sort"], keys["order"]); err != nil {
 		return nil, err
 	}
@@ -288,7 +293,11 @@ func (b *builder) node(n node) (string, error) {
 		return b.rule(n)
 	}
 	if len(n.children) == 0 {
-		// Navidrome: an empty all matches everything, an empty any too.
+		// A group inside with nothing in it, as Navidrome reads it: all
+		// of nothing holds, any of nothing does not.
+		if n.any {
+			return "0", nil
+		}
 		return "1", nil
 	}
 	parts := make([]string, 0, len(n.children))
@@ -338,7 +347,13 @@ func (b *builder) rule(n node) (string, error) {
 		if f.missing == "" {
 			return "", errorf("%s is not possible on %s", n.op, n.name)
 		}
-		if n.op == "ismissing" {
+		// The value says which way: isMissing false is present, as on
+		// Navidrome, which takes nothing but true and false here.
+		var b bool
+		if json.Unmarshal(n.value, &b) != nil {
+			return "", errorf("%s on %s takes true or false", n.op, n.name)
+		}
+		if (n.op == "ismissing") == b {
 			return f.missing, nil
 		}
 		return "NOT (" + f.missing + ")", nil
@@ -366,7 +381,8 @@ func (b *builder) column(n node, f field) (string, error) {
 		if n.op == "is" {
 			return e + " = " + b.arg(v) + collate, nil
 		}
-		return "(" + e + " IS NULL OR " + e + " != " + b.arg(v) + collate + ")", nil
+		// A date never set is not counted, as on Navidrome (NULL != x).
+		return e + " != " + b.arg(v) + collate, nil
 	case "gt", "lt", "after", "before":
 		if f.kind == boolean {
 			return "", errorf("%s is not possible on %s", n.op, n.name)
@@ -393,7 +409,7 @@ func (b *builder) column(n node, f field) (string, error) {
 		}
 		like := b.arg(likePattern(n.op, s))
 		if n.op == "notcontains" {
-			return "(" + e + " IS NULL OR " + e + " NOT LIKE " + like + " ESCAPE '\\')", nil
+			return e + " NOT LIKE " + like + " ESCAPE '\\'", nil
 		}
 		return e + " LIKE " + like + " ESCAPE '\\'", nil
 	case "intherange":
@@ -418,8 +434,8 @@ func (b *builder) column(n node, f field) (string, error) {
 			return "", errorf("%s is only for dates", n.op)
 		}
 		days, err := numberValue(n)
-		if err != nil {
-			return "", err
+		if err != nil || days != math.Trunc(days) || days < 0 {
+			return "", errorf("%s on %s takes a whole number of days", n.op, n.name)
 		}
 		cutoff := b.arg(startOfDay(b.now, days))
 		if n.op == "inthelast" {
@@ -461,6 +477,20 @@ func (b *builder) multi(n node, f field) (string, error) {
 			cmp = " < "
 		}
 		cond = "v" + cmp + b.arg(s) + " COLLATE NOCASE"
+	case "intherange":
+		var pair []json.RawMessage
+		if json.Unmarshal(n.value, &pair) != nil || len(pair) != 2 {
+			return "", errorf("inTheRange on %s takes two values", n.name)
+		}
+		lo, err := textValue(node{op: n.op, name: n.name, value: pair[0]})
+		if err != nil {
+			return "", err
+		}
+		hi, err := textValue(node{op: n.op, name: n.name, value: pair[1]})
+		if err != nil {
+			return "", err
+		}
+		cond = "v >= " + b.arg(lo) + " COLLATE NOCASE AND v <= " + b.arg(hi) + " COLLATE NOCASE"
 	default:
 		return "", errorf("%s is not possible on %s", n.op, n.name)
 	}
@@ -557,7 +587,7 @@ func parseDate(s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, nil
 	}
-	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02", "2006-01", "2006"} {
+	for _, layout := range []string{"2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02", "2006-01", "2006"} {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
 			return t, nil
 		}

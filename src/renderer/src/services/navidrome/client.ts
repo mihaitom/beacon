@@ -63,6 +63,23 @@ function detailOf(error: unknown): string | null {
   return null
 }
 
+/** The own library's refusals of a save the editor words itself, with
+ * the library's reason for rules it cannot run (as connect passes it on). */
+const REFUSALS = ['smart_rules', 'not_owner', 'not_smart'] as const
+
+export interface SmartRefusal {
+  key: (typeof REFUSALS)[number]
+  reason: string
+}
+
+export function smartRefusal(error: unknown): SmartRefusal | null {
+  const key = detailOf(error)
+  const refusal = REFUSALS.find((known) => known === key)
+  if (!refusal) return null
+  const body = (error as ConnectApiError).body as { reason?: unknown }
+  return { key: refusal, reason: typeof body.reason === 'string' ? body.reason : '' }
+}
+
 /** Hands connect the password to log into Navidrome with. */
 export async function loginToNavidrome(password: string): Promise<void> {
   try {

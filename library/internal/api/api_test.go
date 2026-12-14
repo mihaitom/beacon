@@ -297,7 +297,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 				case "GET /playlists/{id}", "PATCH /playlists/{id}":
 					return func(e *env) (string, string) {
 						u, _ := e.store.UserByName(ctx, user)
-						id, err := e.store.CreateSmartPlaylist(ctx, u.ID, "x", "", false, []byte(`{"all": []}`))
+						id, err := e.store.CreateSmartPlaylist(ctx, u.ID, "x", "", false, []byte(`{"all": [{"all": []}]}`))
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -577,7 +577,7 @@ func TestSmartPlaylistsAreMadeAndChangedByTheirOwner(t *testing.T) {
 	if code, out = e.do("PATCH", "/playlists/"+id, credentials(admin, adminPw), `{"name": "Mine"}`); code != http.StatusForbidden || out["error"] != KeyNotOwner {
 		t.Errorf("changed by another account: %d %v", code, out)
 	}
-	if code, out = e.do("PATCH", "/playlists/"+id, as, `{"rules": {"any": []}}`); code != http.StatusOK {
+	if code, out = e.do("PATCH", "/playlists/"+id, as, `{"rules": {"any": [{"all": []}]}}`); code != http.StatusOK {
 		t.Errorf("new rules: %d %v", code, out)
 	}
 	u, _ := e.store.UserByName(ctx, member)
@@ -585,10 +585,33 @@ func TestSmartPlaylistsAreMadeAndChangedByTheirOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, out = e.do("PATCH", "/playlists/"+plain, as, `{"rules": {"any": []}}`); code != http.StatusConflict || out["error"] != KeyNotSmart {
+	if code, out = e.do("PATCH", "/playlists/"+plain, as, `{"rules": {"any": [{"all": []}]}}`); code != http.StatusConflict || out["error"] != KeyNotSmart {
 		t.Errorf("rules for a playlist of chosen songs: %d %v", code, out)
 	}
 	if code, out = e.do("GET", "/playlists/"+plain, as, ""); code != http.StatusOK || out["rules"] != nil {
 		t.Errorf("a playlist of chosen songs has no rules: %d %v", code, out)
+	}
+}
+
+func TestARefusedSmartPlaylistChangeChangesNothing(t *testing.T) {
+	e := newEnv(t)
+	as := credentials(member, memberPw)
+	code, out := e.do("POST", "/playlists", as,
+		`{"name": "Loved", "comment": "kept", "public": true, "rules": {"all": [{"is": {"loved": true}}]}}`)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	id := out["id"].(string)
+	code, out = e.do("PATCH", "/playlists/"+id, as, `{"name": "Other", "rules": {"all": [{"is": {"nonsense": 1}}]}}`)
+	if code != http.StatusBadRequest || out["error"] != KeySmartRules || out["detail"] == "" {
+		t.Errorf("rules that cannot run: %d %v", code, out)
+	}
+	if code, out = e.do("PATCH", "/playlists/"+id, as, `{"name": "Renamed"}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	_, out = e.do("GET", "/playlists/"+id, as, "")
+	if out["name"] != "Renamed" || out["comment"] != "kept" || out["public"] != true ||
+		out["rules"].(map[string]any)["all"] == nil {
+		t.Errorf("a refused change changed something, or a rename more than the name: %v", out)
 	}
 }

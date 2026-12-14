@@ -228,3 +228,18 @@ describe('an empty result', () => {
     expect(preview.emptiedBy).toBeNull()
   })
 })
+
+describe('days in local time', () => {
+  it('counts "in the last" from local midnight, as the server does', () => {
+    // Shortly after midnight local time: yesterday's songs are inside
+    // "the last 1 day" wherever the clock is.
+    const now = new Date(2026, 11, 14, 0, 30).getTime()
+    const yesterdayEvening = new Date(2026, 11, 13, 23, 0).toISOString()
+    const twoDaysAgo = new Date(2026, 11, 12, 23, 0).toISOString()
+    const songs = [
+      { ...catalogue[0]!, id: 'yesterday', added: yesterdayEvening },
+      { ...catalogue[0]!, id: 'before', added: twoDaysAgo },
+    ]
+    expect(ids({ all: [{ inTheLast: { dateadded: 1 } }] }, songs, { now })).toEqual(['yesterday'])
+  })
+})

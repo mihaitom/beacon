@@ -55,7 +55,12 @@ func (s *Store) CreateSmartPlaylist(ctx context.Context, ownerID, name, comment 
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, ownerID, name, comment, public, string(rules), now, now); err != nil {
 		return "", err
 	}
-	return id, s.RefreshSmartPlaylist(ctx, id, true)
+	if err := s.RefreshSmartPlaylist(ctx, id, true); err != nil {
+		// Not left behind half made: a smart playlist never worked out.
+		s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM playlist WHERE id = ?`, id)
+		return "", err
+	}
+	return id, nil
 }
 
 // RefreshSmartPlaylist works out a smart playlist's songs from its rules
@@ -106,7 +111,7 @@ func (s *Store) refreshSmart(ctx context.Context, id string, force bool, visited
 	if err != nil {
 		return err
 	}
-	return s.writeSmartSongs(ctx, id, ids, now)
+	return s.writeSmartSongs(ctx, id, ids)
 }
 
 func refreshDelay(c *smart.Criteria) time.Duration {
@@ -163,7 +168,10 @@ func (s *Store) smartSongs(ctx context.Context, c *smart.Criteria, owner string,
 
 // writeSmartSongs keeps the songs worked out; the playlist counts as
 // changed only when they are not the ones it had.
-func (s *Store) writeSmartSongs(ctx context.Context, id string, ids []string, now time.Time) error {
+func (s *Store) writeSmartSongs(ctx context.Context, id string, ids []string) error {
+	// When they were written, not when the working out began: a slow one
+	// is not due again the moment it is done.
+	now := time.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -188,10 +196,15 @@ func (s *Store) writeSmartSongs(ctx context.Context, id string, ids []string, no
 }
 
 // smartValidUntil is when a smart playlist's songs are due again, for
-// OpenSubsonic's validUntil; zero before they were first worked out.
+// OpenSubsonic's validUntil; now for one never worked out. Zero only for
+// a playlist that is not smart: apps (Beacon among them) tell a smart one
+// by it.
 func smartValidUntil(rules sql.NullString, evaluated sql.NullInt64) time.Time {
-	if !rules.Valid || !evaluated.Valid {
+	if !rules.Valid {
 		return time.Time{}
+	}
+	if !evaluated.Valid {
+		return time.Now()
 	}
 	delay := SmartRefreshDelay
 	if c, err := smart.Parse([]byte(rules.String)); err == nil {
