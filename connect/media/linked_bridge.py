@@ -312,6 +312,13 @@ async def _ask(media, endpoint: str, params: Params) -> dict:
     return {k: v for k, v in answer.items() if k not in ("status", "version")}
 
 
+async def ask(linked, endpoint: str, params: Params) -> dict:
+    """A linked server's own answer, ids as it gives them: for connect's
+    own reading (core/move_in.py), not for the browser's requests, which
+    go through call() and its list of what passes."""
+    return await _ask(linked, endpoint, params)
+
+
 async def call(media, key: str, endpoint: str, params: Params) -> dict:
     """The answer of the linked server `key` of `media`, prefixes included."""
     linked = linked_client(media, key)

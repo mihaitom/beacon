@@ -45,6 +45,8 @@ func TestOnlyTheRoutesForADesktopAppAnswerFromOutside(t *testing.T) {
 		"GET /account/scrobbling": true, "POST /account/scrobbling": true,
 		"DELETE /account/scrobbling/{id}": true,
 		"GET /playlists/{id}":             true, "POST /playlists": true, "PATCH /playlists/{id}": true,
+		// Moving in from a server the desktop app is linked to.
+		"GET /account/move-in": true, "POST /account/move-in/check": true, "POST /account/move-in": true,
 	}
 	for route := range e.own.routes() {
 		if fromOutside[route] != want[route] {

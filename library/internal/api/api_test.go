@@ -225,6 +225,10 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /playlists": {anyAccount, fixed("/playlists",
 			`{"name": "Loved", "rules": {"all": [{"is": {"loved": true}}]}}`)},
 		"PATCH /playlists/{id}": {anyAccount, nil},
+		"GET /account/move-in":  {anyAccount, fixed("/account/move-in", "")},
+		"POST /account/move-in/check": {anyAccount, fixed("/account/move-in/check",
+			`{"songs": [{"ref": "x", "title": "Nothing"}]}`)},
+		"POST /account/move-in": {anyAccount, fixed("/account/move-in", `{}`)},
 
 		"GET /users": {adminOnly, fixed("/users", "")},
 		"POST /users": {adminOnly, func(*env) (string, string) {

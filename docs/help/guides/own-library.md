@@ -199,11 +199,8 @@ deleted for good.
 
 ## Moving over from Navidrome
 
-There is no way to move your data over yet; it is planned per account, from
-the old server linked as another music server (Navidrome, Jellyfin or Plex),
-to bring favourites, ratings, play counts, playlists and Beacon's own history
-along. Until then the own library starts fresh, and both can run side by side
-for as long as you like:
+Both can run side by side for as long as you like, and each account brings
+its favourites, ratings, play counts and playlists along when it is ready:
 
 1. Mount the same music folder Navidrome uses at `/music`. Navidrome keeps
    working, and only reads the files; what Beacon measures into the tags it
@@ -212,11 +209,19 @@ for as long as you like:
    Navidrome is still there.
 3. Move your other apps one by one: new server address if it differs, your
    Beacon user name and an app password.
-4. Smart playlists are made again in Beacon's playlist editor; it takes
-   Navidrome's rules.
+4. Signed in to the library, add the old server under Settings > General >
+   More media servers (Navidrome, Jellyfin or Plex), and choose "Move into
+   the library" in its menu. The check reads what you have there and shows how
+   many songs it found in the library and what it would replace; nothing
+   changes until you confirm. Everything you had in the library so far
+   (favourites, ratings, play counts, your playlists, bookmarks, the play
+   queue) is replaced by what came. Songs it did not find are listed.
+5. On a Navidrome, enter your password in the check to bring the rules of
+   your smart playlists along; without it they come as the songs they have
+   now. An administrator brings the radio stations too.
 
 Beacon's play history and statistics are kept per server, so for the own
-library they begin empty until moving over exists. AudioMuse-AI does not have
+library they begin empty; bringing them along is planned. AudioMuse-AI does not have
 to analyse everything again, see [its FAQ](../faq/audiomuse.md).
 
 ## AudioMuse-AI

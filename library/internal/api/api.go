@@ -85,6 +85,9 @@ var fromOutside = map[string]bool{
 	"GET /playlists/{id}":             true,
 	"POST /playlists":                 true,
 	"PATCH /playlists/{id}":           true,
+	"GET /account/move-in":            true,
+	"POST /account/move-in/check":     true,
+	"POST /account/move-in":           true,
 }
 
 // New builds the API. ctx is the service's: a measuring started through
@@ -145,6 +148,9 @@ func (s *Server) routes() map[string]route {
 		"GET /playlists/{id}":             {anyAccount, s.playlist},
 		"POST /playlists":                 {anyAccount, s.createPlaylist},
 		"PATCH /playlists/{id}":           {anyAccount, s.changePlaylist},
+		"GET /account/move-in":            {anyAccount, s.moveInLast},
+		"POST /account/move-in/check":     {anyAccount, s.moveInCheck},
+		"POST /account/move-in":           {anyAccount, s.moveInDo},
 
 		"GET /users":                   {adminOnly, s.users},
 		"POST /users":                  {adminOnly, s.createUser},

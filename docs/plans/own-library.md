@@ -1792,6 +1792,37 @@ quirks become Beacon's bug reports.
   aside, which come with them. The account's menu entry "Edit account"
   holds its libraries and the switch; `download` in `POST`/`PATCH
   /users`, allowed when left out of a `POST`.
+- **Moving over, the marks** (2026-12-14, migration `0025`): built as
+  described under "Moving over from another server", Beacon's own data in
+  connect aside (next step).
+  - Library: `POST /library/v1/account/move-in/check` and `.../move-in`
+    take what connect read (only songs with a mark or named by a playlist,
+    bookmark or the queue; up to 64 MiB), match and, for the second,
+    replace the account's annotations, own playlists, bookmarks and queue
+    in one transaction. Matching (`store/movein.go`): MusicBrainz
+    recording, then ISRC, then the real path's end, then folded artist and
+    title, then album and title; each narrowed by length (3 seconds),
+    album, disc and track; by tags alone several only on one album (the
+    same song kept twice), present before missing. Two of the other
+    server's songs found as one join their marks. Albums by MusicBrainz id
+    or album artist and name, artists by MusicBrainz id or name, among what
+    the account sees. Smart rules naming another playlist get its new id;
+    rules the library refuses come as the songs they had. Radio stations
+    only from an administrator, only new addresses. The plays log (`play`)
+    is left alone: it is what other apps reported here. The report of the
+    last move is kept (`GET .../move-in`), the mapping of the other
+    server's song ids only answered, for connect's own data.
+  - connect (`core/move_in.py`, `/own-library/move-in`): reads through
+    Subsonic, Jellyfin and Plex through their bridges; search3 walked page
+    by page per kind, the account's own playlists, bookmarks, queue and
+    stations where the server answers them. A Navidrome's smart rules with
+    the account password, asked for in the dialog and never kept. Runs in
+    the background per session and is asked after (`/move-in/state`):
+    reading and matching a large server takes longer than nginx and a
+    proxy in front (Cloudflare, 100 seconds) wait. A confirmation sends
+    what the check read (kept 15 minutes) without reading again.
+  - Renderer: "Move into the library" in a linked server's menu, while
+    signed in to the library (`MoveInDialog.vue`).
 
 ## Around it
 

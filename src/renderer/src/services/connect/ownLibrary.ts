@@ -706,3 +706,69 @@ export function restoreDeleted(id: string): Promise<{ restored: boolean }> {
 export function emptyTrash(): Promise<{ files: number; songs: number; waiting: number }> {
   return fetchConnect('/own-library/deleted/empty', { method: 'POST' })
 }
+
+/** How many of a kind came from the other server, and how many were found. */
+export interface MoveInCount {
+  sent: number
+  matched: number
+}
+
+/** What moving in from a linked server takes and replaces (a check), or
+ * took (doneAt set). */
+export interface MoveInReport {
+  songs: MoveInCount
+  albums: MoveInCount
+  artists: MoveInCount
+  playlists: number
+  /** Smart playlists whose rules cannot run here, taken over as songs. */
+  smartAsSongs: string[]
+  bookmarks: MoveInCount
+  queueSongs: MoveInCount
+  radioStations: number
+  /** What the account has in the library now, and loses. */
+  replaced: {
+    favourites: number
+    ratings: number
+    played: number
+    playlists: number
+    bookmarks: number
+    queue: number
+  }
+  missing: { kind: 'song' | 'album' | 'artist'; title: string; artist?: string; album?: string }[]
+  missingMore: number
+  /** Unix milliseconds; 0 for a check. */
+  doneAt: number
+}
+
+/** A check or a move running in connect, which takes minutes on a large
+ * server: started, then asked after until it is no longer running. */
+export interface MoveInJob {
+  state: 'idle' | 'reading' | 'matching' | 'moving' | 'checked' | 'done' | 'failed'
+  server: string
+  report: MoveInReport | null
+  /** The refusal's key when failed. */
+  error: string
+}
+
+/** Starts reading the account's marks on a linked server and asking the
+ * library what moving them in would do. A Navidrome's password brings its
+ * smart playlists' rules along. */
+export function startMoveInCheck(server: string, password = ''): Promise<MoveInJob> {
+  return fetchConnect<MoveInJob>('/own-library/move-in/check', {
+    method: 'POST',
+    body: { server, password },
+  })
+}
+
+/** Starts replacing the account's marks in the library with what the
+ * check read. */
+export function startMoveIn(server: string, password = ''): Promise<MoveInJob> {
+  return fetchConnect<MoveInJob>('/own-library/move-in', {
+    method: 'POST',
+    body: { server, password },
+  })
+}
+
+export function moveInState(): Promise<MoveInJob> {
+  return fetchConnect<MoveInJob>('/own-library/move-in/state')
+}

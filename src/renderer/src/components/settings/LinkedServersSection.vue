@@ -74,6 +74,13 @@
                 :title="$t('settings.linkSignIn')"
                 @click="signIn(server)"
               />
+              <!-- Into Beacon's own library, which this session is signed in to. -->
+              <v-list-item
+                v-if="isOwnLibrary"
+                prepend-icon="mdi-import"
+                :title="$t('settings.moveIn.menu')"
+                @click="openMoveIn(server)"
+              />
               <v-list-item
                 prepend-icon="mdi-link-variant-off"
                 :title="$t('settings.linkRemove')"
@@ -106,6 +113,9 @@
     </div>
 
     <link-server-dialog ref="linkDialog" @linked="lookForDuplicates" />
+    <!-- The server kept after closing, so the title does not change while
+       - it fades out. -->
+    <move-in-dialog v-model="movingInOpen" :server="movingIn" />
 
     <v-dialog :model-value="!!doubled" max-width="440" @update:model-value="doubled = null">
       <v-card v-if="doubled">
@@ -176,6 +186,7 @@
 <script lang="ts">
 import type { Component } from 'vue'
 import LinkServerDialog from './LinkServerDialog.vue'
+import MoveInDialog from './MoveInDialog.vue'
 import { serverIcon } from '@/components/auth/serverIcon'
 import {
   linkErrorMessage,
@@ -183,6 +194,7 @@ import {
   type OfferedServer,
 } from '@/services/connect/linkedServers'
 import { mostlyKnown, type Overlap } from '@/services/library/duplicates'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
@@ -190,7 +202,7 @@ import { useLinkedServersStore } from '@/stores/linkedServers'
 /** The media servers whose libraries join the main one's. */
 export default {
   name: 'LinkedServersSection',
-  components: { LinkServerDialog },
+  components: { LinkServerDialog, MoveInDialog },
   data() {
     return {
       renaming: null as LinkedServer | null,
@@ -200,11 +212,16 @@ export default {
       /** A server just added whose albums are mostly there already. */
       doubled: null as (Overlap & { server: string }) | null,
       busy: false,
+      movingIn: null as LinkedServer | null,
+      movingInOpen: false,
     }
   },
   computed: {
     store() {
       return useLinkedServersStore()
+    },
+    isOwnLibrary(): boolean {
+      return useAuthStore().isOwnLibrary
     },
     offered(): OfferedServer[] {
       return this.store.allowed && this.store.accountConfirmed ? this.store.offered : []
@@ -238,6 +255,10 @@ export default {
     leaveOut(): void {
       if (this.doubled) useLibraryFoldersStore().leaveOut(this.doubled.server)
       this.doubled = null
+    },
+    openMoveIn(server: LinkedServer): void {
+      this.movingIn = server
+      this.movingInOpen = true
     },
     askName(server: LinkedServer): void {
       this.newName = server.name

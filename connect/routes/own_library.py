@@ -7,6 +7,10 @@
   POST /own-library/duplicates/{id}/resolve, GET /own-library/duplicates
                                   passed on, and the plays of resolved
                                   duplicates carried to the kept copy
+  POST /own-library/move-in[/check], GET /own-library/move-in/state
+                                  the account's marks read from a server it
+                                  linked, checked and moved into the library,
+                                  in the background
   GET, POST, PATCH, DELETE
        /own-library/{path}        the library's /library/v1/{path}
 
@@ -20,19 +24,22 @@ request itself. What the API answers is in library/internal/api.
 """
 
 import asyncio
+import json
 import logging
 import re
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from core import media_login, play_history
+from core import media_login, move_in, play_history
 from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
 from core.trusted_proxies import client_ip
 from media import http_client
+from media.base import UnknownServer, linked_client
 from media.login_errors import (
     REASON_RATE_LIMITED,
     REASON_REJECTED,
@@ -327,6 +334,143 @@ async def _carry_plays(session: SessionState) -> None:
             logger.warning(
                 f"[own-library] plays of a resolved duplicate not carried yet: {decision.get('id')}: {e}"
             )
+
+
+class MoveInRequest(BaseModel):
+    # The linked server's key (/linked-servers).
+    server: str
+    # A Navidrome's account password, for its smart playlists' rules.
+    password: str = ""
+
+
+# Reading a large server and matching it takes minutes, past what nginx
+# and a proxy in front (Cloudflare: 100 seconds) wait for one answer: the
+# work runs on its own, per session, and the page asks how far it is.
+_jobs: dict[str, dict] = {}
+# What a check read, kept so confirming sends the same without reading the
+# server again; read again when older.
+_MOVE_IN_KEPT_SECONDS = 15 * 60
+_read_for_move_in: dict[str, tuple[float, str, dict]] = {}
+# The library matches and writes a whole account's marks at once.
+_MOVE_IN_SECONDS = 300
+
+MOVE_IN_UNREADABLE = "move_in_unreadable"
+MOVE_IN_NOT_LINKED = "move_in_not_linked"
+MOVE_IN_RUNNING = "move_in_running"
+MOVE_IN_FAILED = "move_in_failed"
+
+
+async def _move_in_payload(session: SessionState, req: MoveInRequest, fresh: bool) -> dict:
+    kept = _read_for_move_in.get(session.session_id)
+    if (
+        not fresh
+        and kept
+        and kept[1] == req.server
+        and time.monotonic() - kept[0] < _MOVE_IN_KEPT_SECONDS
+    ):
+        return kept[2]
+    try:
+        linked = linked_client(session.media, req.server) if req.server else None
+    except UnknownServer:
+        linked = None
+    if linked is None:
+        raise HTTPException(status_code=404, detail=MOVE_IN_NOT_LINKED)
+    try:
+        payload = await move_in.read(linked, getattr(linked, "username", ""), req.password)
+    except move_in.WrongPassword as e:
+        raise HTTPException(status_code=403, detail="navidrome_password_rejected") from e
+    except Exception as e:
+        logger.warning(f"[own-library] moving in: {req.server} not read: {e}")
+        raise HTTPException(status_code=502, detail=MOVE_IN_UNREADABLE) from e
+    now = time.monotonic()
+    # A check never confirmed is not kept beyond its time.
+    for stale in [k for k, v in _read_for_move_in.items() if now - v[0] >= _MOVE_IN_KEPT_SECONDS]:
+        del _read_for_move_in[stale]
+    _read_for_move_in[session.session_id] = (now, req.server, payload)
+    return payload
+
+
+async def _move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> dict:
+    media = _library(session)
+    payload = await _move_in_payload(session, req, fresh)
+    job = _jobs[session.session_id]
+    job["state"] = "matching" if fresh else "moving"
+    try:
+        response = await asyncio.to_thread(
+            media.own_library_request,
+            "POST",
+            path,
+            json.dumps(payload).encode(),
+            None,
+            _MOVE_IN_SECONDS,
+        )
+    except Exception as e:
+        logger.warning(f"[own-library] moving in: the library failed: {e}")
+        raise HTTPException(status_code=502, detail=UNREACHABLE) from e
+    if response.status_code != 200:
+        raise HTTPException(status_code=response.status_code, detail=_error_key(response))
+    report = response.json()
+    report.pop("songIds", None)
+    return report
+
+
+async def _run_move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> None:
+    job = _jobs[session.session_id]
+    try:
+        job["report"] = await _move_in(session, req, path, fresh)
+        job["state"] = "checked" if fresh else "done"
+        if not fresh:
+            _read_for_move_in.pop(session.session_id, None)
+    except HTTPException as e:
+        job.update(state="failed", error=e.detail)
+    except Exception:
+        logger.exception("[own-library] moving in failed")
+        job.update(state="failed", error=MOVE_IN_FAILED)
+
+
+def _start_move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> dict:
+    _library(session)
+    running = _jobs.get(session.session_id)
+    if running and running["state"] in ("reading", "matching", "moving"):
+        raise HTTPException(status_code=409, detail=MOVE_IN_RUNNING)
+    job = {
+        "state": "reading" if fresh else "moving",
+        "server": req.server,
+        "report": None,
+        "error": "",
+    }
+    _jobs[session.session_id] = job
+    job["task"] = asyncio.create_task(_run_move_in(session, req, path, fresh))
+    return _job_answer(job)
+
+
+def _job_answer(job: dict) -> dict:
+    return {k: job[k] for k in ("state", "server", "report", "error")}
+
+
+@router.post("/move-in/check")
+async def move_in_check(
+    req: MoveInRequest, session: SessionState = Depends(require_authenticated_session)
+):
+    """Starts reading the server afresh and asking the library what moving
+    in would take and replace."""
+    return _start_move_in(session, req, "account/move-in/check", fresh=True)
+
+
+@router.post("/move-in")
+async def move_in_do(
+    req: MoveInRequest, session: SessionState = Depends(require_authenticated_session)
+):
+    """Starts replacing the account's marks with what the check read."""
+    return _start_move_in(session, req, "account/move-in", fresh=False)
+
+
+@router.get("/move-in/state")
+async def move_in_state(session: SessionState = Depends(require_authenticated_session)):
+    """How far the session's check or move is; "idle" before the first."""
+    _library(session)
+    job = _jobs.get(session.session_id)
+    return _job_answer(job) if job else {"state": "idle", "server": "", "report": None, "error": ""}
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
