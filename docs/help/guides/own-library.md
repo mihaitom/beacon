@@ -128,6 +128,16 @@ app password can also carry a format and highest bit rate for that app, for
 a phone on mobile data for example; Beacon then converts what it streams. An
 app password also works as an OpenSubsonic API key.
 
+Navidrome takes the account password in other apps too; Beacon does not, on
+purpose. Subsonic's sign-in sends a checksum of the password that the server
+can only verify if it can read the password itself, so a server that accepts
+the account password there has to keep it in a form it can turn back into the
+password. Beacon keeps the account password only as a one-way hash, which
+cannot be turned back. App passwords are generated, so the copy that has to be
+readable is never a password you use anywhere else, and one that leaks (some
+apps put it in the address, where a proxy's log keeps it) opens only the music,
+not the account or its settings.
+
 An app that uses Navidrome's own web API instead of Subsonic, such as Feishin
 with the server type "Navidrome", has to be switched to Subsonic once.
 
