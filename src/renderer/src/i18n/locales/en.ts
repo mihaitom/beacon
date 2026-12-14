@@ -2337,6 +2337,28 @@ export default {
         failed: 'Failed',
       },
     },
+    missing: {
+      title: 'Missing files',
+      intro:
+        'Songs whose file a scan no longer found. They keep their favourites, ratings, plays and places in playlists in case the file comes back, say when a drive was only not mounted. Removing forgets them for good, with everything attached to them. It never happens by itself.',
+      count: 'One song is missing | {n} songs are missing',
+      none: 'No missing files.',
+      since: 'Missing since {when} · {library}',
+      waiting: 'Plays not sent on yet',
+      waitingHint: 'Has plays not sent on yet; it can be removed after that',
+      remove: 'Remove for good',
+      removeAll: 'Remove all',
+      removeAllTitle: 'Remove missing songs?',
+      removeAllText:
+        'The missing song is forgotten for good, with its favourites, ratings, plays and places in playlists. | All {n} missing songs are forgotten for good, with their favourites, ratings, plays and places in playlists.',
+      removed: 'One song removed. | {n} songs removed.',
+      removedWaiting:
+        'One song removed. Not yet, their plays still to be sent on: {waiting} | {n} songs removed. Not yet, their plays still to be sent on: {waiting}',
+      more: 'Load more',
+      busy: 'A scan is running. Please try again in a moment.',
+      loadFailed: 'The list could not be loaded: {error}',
+      removeFailed: 'Removing failed: {error}',
+    },
     duplicates: {
       title: 'Duplicates',
       intro:

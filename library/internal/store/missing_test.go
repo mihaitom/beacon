@@ -1,0 +1,176 @@
+package store
+
+import (
+	"context"
+	"slices"
+	"testing"
+)
+
+func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
+	e := newSmartEnv(t) // blue, sowhat and paranoid there, gone missing
+	st, ctx := e.st, context.Background()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var lib int64
+	st.db.QueryRow(`SELECT library_id FROM song LIMIT 1`).Scan(&lib)
+	exec(`INSERT INTO artist (id, key, name, order_name, created_at, updated_at) VALUES ('ghost', 'ghost', 'Ghost', 'ghost', 0, 0)`)
+	exec(`INSERT INTO album (id, library_id, key, name, order_name, created_at, updated_at) VALUES
+		('kob', ?, 'kob', 'Kind of Blue', 'kind of blue', 0, 0), ('lost', ?, 'lost', 'Lost', 'lost', 0, 0)`, lib, lib)
+	exec(`UPDATE song SET album_id = 'kob' WHERE id IN ('blue', 'sowhat', 'gone')`)
+	// lost: missing, the only song of its album and artist. waits: missing,
+	// with a play Beacon's play history has not taken yet.
+	for _, id := range []string{"lost", "waits"} {
+		exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title, order_title, album_id,
+			created_at, updated_at) VALUES (?, ?, ?, 1, 5, 0, 1, ?, ?, ?, 0, 0)`, id, lib, id+".flac", id, id,
+			map[string]string{"lost": "lost", "waits": "kob"}[id])
+	}
+	exec(`INSERT INTO song_artist (song_id, artist_id, position) VALUES ('lost', 'ghost', 0), ('waits', 'miles', 0)`)
+	exec(`INSERT INTO album_artist (album_id, artist_id, position) VALUES ('lost', 'ghost', 0), ('kob', 'miles', 0)`)
+	exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating) VALUES
+		(?, 'song', 'gone', 1, 5), (?, 'album', 'lost', 1, 0), (?, 'artist', 'ghost', 1, 0)`, e.me, e.me, e.me)
+	exec(`INSERT INTO play (id, user_id, song_id, played_at, for_connect) VALUES
+		('p1', ?, 'gone', 1, 0), ('p2', ?, 'waits', 2, 1)`, e.me, e.me)
+	exec(`INSERT INTO duplicate_group (id, position, kind, suggested) VALUES ('g1', 0, 'tags', 'blue'), ('g2', 1, 'tags', 'sowhat'),
+		('g3', 2, 'tags', 'gone')`)
+	exec(`INSERT INTO duplicate_song (group_id, song_id, position) VALUES
+		('g1', 'blue', 0), ('g1', 'gone', 1), ('g2', 'blue', 0), ('g2', 'sowhat', 1), ('g2', 'gone', 2),
+		('g3', 'blue', 0), ('g3', 'sowhat', 1), ('g3', 'gone', 2)`)
+	playlist, err := st.CreatePlaylist(ctx, e.me, "mix", []string{"blue", "gone", "sowhat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The current song is the missing one: the next takes its place.
+	if err := st.SavePlayQueue(ctx, e.me, []string{"blue", "gone", "sowhat", "waits"}, 1, 0, "test"); err != nil {
+		t.Fatal(err)
+	}
+
+	list, total, err := st.MissingSongs(ctx, 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 || len(list) != 3 || list[0].ID != "gone" || !list[2].Waiting {
+		t.Fatalf("listed %d: %+v", total, list)
+	}
+	if removed, waiting, err := st.RemoveMissing(ctx, []string{"blue"}, false, 0); err != nil || removed != 0 || waiting != 0 {
+		t.Errorf("a song that is there: %d %d %v", removed, waiting, err)
+	}
+	if removed, _, err := st.RemoveMissing(ctx, nil, false, 0); err != nil || removed != 0 {
+		t.Errorf("no ids without all removed %d: %v", removed, err)
+	}
+	if removed, _, err := st.RemoveMissing(ctx, nil, true, lib+1); err != nil || removed != 0 {
+		t.Errorf("another library's removed %d: %v", removed, err)
+	}
+	// lost is being moved by the duplicates resolver: not now.
+	exec(`INSERT INTO duplicate_move (song_id, from_path, to_path) VALUES ('lost', 'a', 'b')`)
+	if removed, _, err := st.RemoveMissing(ctx, []string{"lost"}, false, 0); err != nil || removed != 0 {
+		t.Errorf("a copy being moved removed %d: %v", removed, err)
+	}
+	exec(`DELETE FROM duplicate_move`)
+	removed, waiting, err := st.RemoveMissing(ctx, nil, true, 0)
+	if err != nil || removed != 2 || waiting != 1 {
+		t.Fatalf("removed %d, waiting %d, %v", removed, waiting, err)
+	}
+
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := st.db.QueryRow(q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for what, q := range map[string]string{
+		"songs":                                `SELECT count(*) FROM song WHERE id IN ('gone', 'lost')`,
+		"their marks":                          `SELECT count(*) FROM annotation WHERE item_id IN ('gone', 'lost', 'ghost')`,
+		"their plays":                          `SELECT count(*) FROM play WHERE id = 'p1'`,
+		"an emptied album":                     `SELECT count(*) FROM album WHERE id = 'lost'`,
+		"its artist":                           `SELECT count(*) FROM artist WHERE id = 'ghost'`,
+		"a group of one":                       `SELECT count(*) FROM duplicate_group WHERE id = 'g1'`,
+		"a group without the copy it suggests": `SELECT count(*) FROM duplicate_group WHERE id = 'g3'`,
+		"search entries":                       `SELECT count(*) FROM song_fts WHERE rowid NOT IN (SELECT rowid FROM song)`,
+	} {
+		if n := count(q); n != 0 {
+			t.Errorf("%s left: %d", what, n)
+		}
+	}
+	if count(`SELECT count(*) FROM duplicate_song WHERE group_id = 'g2'`) != 2 || count(`SELECT count(*) FROM album WHERE id = 'kob'`) != 1 {
+		t.Error("a group of two left, or an album with songs, went too")
+	}
+	if count(`SELECT count(*) FROM song WHERE id = 'waits'`) != 1 || count(`SELECT count(*) FROM play WHERE id = 'p2'`) != 1 {
+		t.Error("a song with a play to send went")
+	}
+	if ids, _ := playlistSongIDs(ctx, st.db, playlist); !slices.Equal(ids, []string{"blue", "sowhat"}) {
+		t.Errorf("playlist: %v", ids)
+	}
+	var current int
+	st.db.QueryRow(`SELECT current FROM play_queue WHERE user_id = ?`, e.me).Scan(&current)
+	queue, _ := stringColumnDB(st, `SELECT song_id FROM play_queue_song WHERE user_id = ? ORDER BY position`, e.me)
+	if !slices.Equal(queue, []string{"blue", "sowhat", "waits"}) || current != 1 {
+		t.Errorf("queue %v, current %d", queue, current)
+	}
+	if list, total, _ := st.MissingSongs(ctx, 0, 0, 10); total != 1 || list[0].ID != "waits" || !list[0].Waiting {
+		t.Errorf("still missing: %+v", list)
+	}
+}
+
+func TestAQueueLosingItsLastSongsKeepsACurrentOne(t *testing.T) {
+	e := newSmartEnv(t)
+	ctx := context.Background()
+	if err := e.st.SavePlayQueue(ctx, e.me, []string{"blue", "gone"}, 1, 0, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SavePlayQueue(ctx, e.other, []string{"gone"}, 0, 0, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.RemoveMissing(ctx, []string{"gone"}, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	var current int
+	e.st.db.QueryRow(`SELECT current FROM play_queue WHERE user_id = ?`, e.me).Scan(&current)
+	if current != 0 {
+		t.Errorf("current %d past the end", current)
+	}
+	var n int
+	e.st.db.QueryRow(`SELECT count(*) FROM play_queue WHERE user_id = ?`, e.other).Scan(&n)
+	if n != 0 {
+		t.Error("an emptied queue is kept")
+	}
+}
+
+func stringColumnDB(st *Store, q string, args ...any) ([]string, error) {
+	rows, err := st.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		rows.Scan(&v)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func TestAQueuesCurrentSongStaysWhenSongsBeforeItGo(t *testing.T) {
+	e := newSmartEnv(t)
+	ctx := context.Background()
+	if err := e.st.SavePlayQueue(ctx, e.me, []string{"gone", "blue", "sowhat", "paranoid"}, 2, 0, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.RemoveMissing(ctx, nil, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	libs, _ := e.st.UserLibraries(ctx, e.me)
+	q, err := e.st.GetPlayQueue(ctx, e.me, libs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Current != 1 || q.Songs[q.Current].ID != "sowhat" {
+		t.Errorf("current %d", q.Current)
+	}
+}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import type { Song } from '@/types/library'
 import { previewRules, type PreviewContext } from '../preview'
@@ -230,6 +230,18 @@ describe('an empty result', () => {
 })
 
 describe('days in local time', () => {
+  // A zone away from UTC wherever the suite runs (CI is in UTC, where a
+  // day counted in UTC and one counted locally are the same). Node reads a
+  // changed TZ at once.
+  const zone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'America/New_York'
+  })
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+
   it('counts "in the last" from local midnight, as the server does', () => {
     // Shortly after midnight local time: yesterday's songs are inside
     // "the last 1 day" wherever the clock is.

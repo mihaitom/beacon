@@ -2362,6 +2362,28 @@ export default {
         failed: 'Non riuscito',
       },
     },
+    missing: {
+      title: 'File mancanti',
+      intro:
+        'Brani il cui file una scansione non ha più trovato. Mantengono preferiti, valutazioni, ascolti e il loro posto nelle playlist nel caso il file torni, per esempio se un disco semplicemente non era montato. Rimuoverli li dimentica per sempre, con tutto ciò che vi è legato. Non succede mai da solo.',
+      count: 'Manca un brano | Mancano {n} brani',
+      none: 'Nessun file mancante.',
+      since: 'Manca dal {when} · {library}',
+      waiting: 'Ascolti non ancora inviati',
+      waitingHint: 'Ha ascolti non ancora inviati; si potrà rimuovere dopo',
+      remove: 'Rimuovi per sempre',
+      removeAll: 'Rimuovi tutti',
+      removeAllTitle: 'Rimuovere i brani mancanti?',
+      removeAllText:
+        'Il brano mancante viene dimenticato per sempre, con preferiti, valutazioni, ascolti e il suo posto nelle playlist. | Tutti i {n} brani mancanti vengono dimenticati per sempre, con preferiti, valutazioni, ascolti e il loro posto nelle playlist.',
+      removed: 'Un brano rimosso. | {n} brani rimossi.',
+      removedWaiting:
+        'Un brano rimosso. Non ancora, i loro ascolti sono da inviare: {waiting} | {n} brani rimossi. Non ancora, i loro ascolti sono da inviare: {waiting}',
+      more: 'Carica altri',
+      busy: 'È in corso una scansione. Riprova tra poco.',
+      loadFailed: 'Impossibile caricare l’elenco: {error}',
+      removeFailed: 'Rimozione non riuscita: {error}',
+    },
     duplicates: {
       title: 'Duplicati',
       intro:

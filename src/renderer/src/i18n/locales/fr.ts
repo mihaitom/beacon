@@ -2374,6 +2374,28 @@ export default {
         failed: 'Échec',
       },
     },
+    missing: {
+      title: 'Fichiers manquants',
+      intro:
+        'Les morceaux dont un scan n’a plus trouvé le fichier. Ils gardent favoris, notes, écoutes et leur place dans les playlists au cas où le fichier reviendrait, par exemple si un disque n’était simplement pas monté. Les retirer les oublie définitivement, avec tout ce qui s’y rattache. Cela n’arrive jamais tout seul.',
+      count: 'Un morceau manque | {n} morceaux manquent',
+      none: 'Aucun fichier manquant.',
+      since: 'Manque depuis le {when} · {library}',
+      waiting: 'Écoutes pas encore transmises',
+      waitingHint: 'A des écoutes pas encore transmises ; pourra être retiré ensuite',
+      remove: 'Retirer définitivement',
+      removeAll: 'Tout retirer',
+      removeAllTitle: 'Retirer les morceaux manquants ?',
+      removeAllText:
+        'Le morceau manquant est oublié définitivement, avec ses favoris, notes, écoutes et sa place dans les playlists. | Les {n} morceaux manquants sont oubliés définitivement, avec leurs favoris, notes, écoutes et leur place dans les playlists.',
+      removed: 'Un morceau retiré. | {n} morceaux retirés.',
+      removedWaiting:
+        'Un morceau retiré. Pas encore, leurs écoutes restent à transmettre : {waiting} | {n} morceaux retirés. Pas encore, leurs écoutes restent à transmettre : {waiting}',
+      more: 'Charger plus',
+      busy: 'Un scan est en cours. Réessaie dans un instant.',
+      loadFailed: 'Impossible de charger la liste : {error}',
+      removeFailed: 'Échec du retrait : {error}',
+    },
     duplicates: {
       title: 'Doublons',
       intro:

@@ -2369,6 +2369,28 @@ export default {
         failed: 'Falló',
       },
     },
+    missing: {
+      title: 'Archivos que faltan',
+      intro:
+        'Canciones cuyo archivo un escaneo ya no encontró. Conservan favoritos, valoraciones, reproducciones y su lugar en las listas por si el archivo vuelve, por ejemplo si un disco solo no estaba montado. Quitarlas las olvida para siempre, con todo lo que tienen. Nunca ocurre por sí solo.',
+      count: 'Falta una canción | Faltan {n} canciones',
+      none: 'No falta ningún archivo.',
+      since: 'Falta desde {when} · {library}',
+      waiting: 'Reproducciones aún sin enviar',
+      waitingHint: 'Tiene reproducciones aún sin enviar; se podrá quitar después',
+      remove: 'Quitar para siempre',
+      removeAll: 'Quitar todas',
+      removeAllTitle: '¿Quitar las canciones que faltan?',
+      removeAllText:
+        'La canción que falta se olvida para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas. | Las {n} canciones que faltan se olvidan para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas.',
+      removed: 'Una canción quitada. | {n} canciones quitadas.',
+      removedWaiting:
+        'Una canción quitada. Aún no, sus reproducciones están por enviar: {waiting} | {n} canciones quitadas. Aún no, sus reproducciones están por enviar: {waiting}',
+      more: 'Cargar más',
+      busy: 'Hay un escaneo en curso. Inténtalo de nuevo en un momento.',
+      loadFailed: 'No se pudo cargar la lista: {error}',
+      removeFailed: 'No se pudo quitar: {error}',
+    },
     duplicates: {
       title: 'Duplicados',
       intro:

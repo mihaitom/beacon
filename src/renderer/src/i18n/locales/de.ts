@@ -2362,6 +2362,28 @@ export default {
         failed: 'Fehlgeschlagen',
       },
     },
+    missing: {
+      title: 'Fehlende Dateien',
+      intro:
+        'Songs, deren Datei ein Scan nicht mehr gefunden hat. Sie behalten Favoriten, Bewertungen, Wiedergaben und ihre Plätze in Playlists, falls die Datei zurückkommt, etwa wenn ein Laufwerk nur nicht eingehängt war. Entfernen vergisst sie endgültig, mit allem, was an ihnen hängt. Von selbst passiert das nie.',
+      count: 'Ein Song fehlt | {n} Songs fehlen',
+      none: 'Keine fehlenden Dateien.',
+      since: 'Fehlt seit {when} · {library}',
+      waiting: 'Wiedergaben noch nicht übertragen',
+      waitingHint: 'Hat Wiedergaben, die noch nicht übertragen wurden; kann danach entfernt werden',
+      remove: 'Endgültig entfernen',
+      removeAll: 'Alle entfernen',
+      removeAllTitle: 'Fehlende Songs entfernen?',
+      removeAllText:
+        'Der fehlende Song wird endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und seinen Plätzen in Playlists. | Alle {n} fehlenden Songs werden endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und ihren Plätzen in Playlists.',
+      removed: 'Ein Song entfernt. | {n} Songs entfernt.',
+      removedWaiting:
+        'Ein Song entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting} | {n} Songs entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting}',
+      more: 'Mehr laden',
+      busy: 'Gerade läuft ein Scan. Bitte gleich noch einmal versuchen.',
+      loadFailed: 'Die Liste ließ sich nicht laden: {error}',
+      removeFailed: 'Entfernen fehlgeschlagen: {error}',
+    },
     duplicates: {
       title: 'Duplikate',
       intro:

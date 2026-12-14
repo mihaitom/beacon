@@ -248,6 +248,8 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /measure/pause":  {adminOnly, fixed("/measure/pause", "")},
 		"POST /measure/resume": {adminOnly, fixed("/measure/resume", "")},
 		"POST /measure/stop":   {adminOnly, fixed("/measure/stop", "")},
+		"GET /missing":         {adminOnly, fixed("/missing", "")},
+		"POST /missing/remove": {adminOnly, fixed("/missing/remove", `{"ids": ["nothing"]}`)},
 
 		"GET /duplicates":              {adminOnly, fixed("/duplicates", "")},
 		"GET /duplicates/search":       {adminOnly, fixed("/duplicates/search", "")},
@@ -613,5 +615,32 @@ func TestARefusedSmartPlaylistChangeChangesNothing(t *testing.T) {
 	if out["name"] != "Renamed" || out["comment"] != "kept" || out["public"] != true ||
 		out["rules"].(map[string]any)["all"] == nil {
 		t.Errorf("a refused change changed something, or a rename more than the name: %v", out)
+	}
+}
+
+func TestMissingSongsAreListedAndRemovedOnlyWhenAsked(t *testing.T) {
+	e := newEnv(t)
+	as := credentials(admin, adminPw)
+	code, out := e.do("GET", "/missing", as, "")
+	if code != http.StatusOK || out["total"] != float64(0) || out["songs"] == nil {
+		t.Errorf("an empty list: %d %v", code, out)
+	}
+	if _, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title,
+		order_title, created_at, updated_at) VALUES ('m1', 1, 'm1.mp3', 1, 1, 0, 1, 'm1', 'm1', 0, 0),
+		('m2', 1, 'm2.mp3', 1, 2, 0, 1, 'm2', 'm2', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	limited := credentials(admin, adminPw)
+	limited.Set("limit", "1")
+	code, out = e.do("GET", "/missing", limited, "")
+	songs, _ := out["songs"].([]any)
+	if code != http.StatusOK || out["total"] != float64(2) || len(songs) != 1 {
+		t.Fatalf("two missing, one asked for: %d %v", code, out)
+	}
+	if _, out = e.do("POST", "/missing/remove", as, `{"ids": []}`); out["removed"] != float64(0) {
+		t.Errorf("no ids removed some: %v", out)
+	}
+	if _, out = e.do("POST", "/missing/remove", as, `{"all": true}`); out["removed"] != float64(2) {
+		t.Errorf("all: %v", out)
 	}
 }

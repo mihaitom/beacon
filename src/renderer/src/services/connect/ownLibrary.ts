@@ -494,3 +494,46 @@ export function ownLibraryErrorKey(error: unknown): string | null {
   }
   return null
 }
+
+/** A song whose file a scan no longer found (GET /library/v1/missing). */
+export interface MissingSong {
+  id: string
+  path: string
+  title: string
+  artist: string
+  album: string
+  libraryId: number
+  library: string
+  /** Unix seconds. */
+  missingSince: number
+  /** Plays of it still to be sent on: it cannot be removed till then. */
+  waiting: boolean
+}
+
+export interface MissingList {
+  total: number
+  songs: MissingSong[]
+}
+
+/** A page of the missing songs, longest gone first. */
+export function listMissing(offset = 0): Promise<MissingList> {
+  return fetchConnect<MissingList>(`/own-library/missing${offset ? `?offset=${offset}` : ''}`)
+}
+
+export interface MissingRemoved {
+  removed: number
+  /** Left alone: plays of them still to be sent on. */
+  waiting: number
+}
+
+/** Forgets the given missing songs for good, with their marks, plays and
+ * places. Refused with `busy` while a scan runs. */
+export function removeMissing(ids: string[]): Promise<MissingRemoved> {
+  return fetchConnect('/own-library/missing/remove', { method: 'POST', body: { ids } })
+}
+
+/** The same for every missing song: asked for by name, never implied by
+ * an empty list. */
+export function removeAllMissing(): Promise<MissingRemoved> {
+  return fetchConnect('/own-library/missing/remove', { method: 'POST', body: { all: true } })
+}

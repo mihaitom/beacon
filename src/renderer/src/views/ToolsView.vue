@@ -5,6 +5,7 @@
         <h1 class="page-title tools-view__title">{{ $t('tools.title') }}</h1>
         <measure-section class="tools-view__measure" />
         <duplicates-section output-to="#tools-output-duplicates" class="tools-view__duplicates" />
+        <missing-section class="tools-view__missing" />
       </div>
       <div class="tools-view__output">
         <div id="tools-output-duplicates" class="tools-view__duplicates-output" />
@@ -25,16 +26,18 @@
 import EmptyState from '@/components/EmptyState.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
+import MissingSection from '@/components/tools/MissingSection.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /** What an administrator of Beacon's own library does to the music itself:
- * measuring, and finding duplicates (docs/plans/own-library.md). The tools
+ * measuring, finding duplicates and forgetting songs whose files are gone
+ * (docs/plans/own-library.md). The tools
  * sit on the left, measuring with how far the libraries are; the
  * duplicates found, a long list, on the right. The two columns scroll on
  * their own. */
 export default {
   name: 'ToolsView',
-  components: { DuplicatesSection, EmptyState, MeasureSection },
+  components: { DuplicatesSection, EmptyState, MeasureSection, MissingSection },
   computed: {
     allowed(): boolean {
       const auth = useAuthStore()
@@ -74,7 +77,8 @@ export default {
   margin-bottom: 24px;
 }
 
-.tools-view__duplicates {
+.tools-view__duplicates,
+.tools-view__missing {
   margin-top: 40px;
 }
 

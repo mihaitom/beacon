@@ -122,6 +122,8 @@ func (s *Server) routes() map[string]route {
 		"POST /measure/pause":    {adminOnly, s.measurePause},
 		"POST /measure/resume":   {adminOnly, s.measureResume},
 		"POST /measure/stop":     {adminOnly, s.measureStop},
+		"GET /missing":           {adminOnly, s.missingList},
+		"POST /missing/remove":   {adminOnly, s.missingRemove},
 
 		"GET /duplicates":                     {adminOnly, s.duplicateList},
 		"GET /duplicates/search":              {adminOnly, s.duplicateSearch},

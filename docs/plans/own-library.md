@@ -148,7 +148,7 @@ Taken from Navidrome's documentation for 0.65.
 | Automated backup                                | -                                    | SQLite backup on a schedule           | 3     |
 | Missing files: listed, removed for good         | -                                    | admin view, purge                     | 5     |
 | Scrobbling to ListenBrainz, Maloja              | only reads ListenBrainz              | account linking, sending, retry queue | 5     |
-| Smart playlists, `.nsp` files                   | editor (`smart-playlist-builder.md`) | rule engine in SQL                    | 5     |
+| Smart playlists (`.nsp` files left out)         | editor (`smart-playlist-builder.md`) | rule engine in SQL                    | 5     |
 | Similar songs, artist and album info            | artist data from several sources     | map onto the library                  | 5     |
 | Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 6     |
 | Bookmarks                                       | -                                    | storage and API                       | 6     |
@@ -588,11 +588,10 @@ Each one ends in something usable and a decision whether to go on.
    there history to carry.
 5. **Listening.** Scrobbling, play history from other apps, smart playlists,
    similar songs, artist info. And missing files, as Navidrome's admin page
-   has them (found missing 2026-12-14): a song gone from disk is kept and
-   marked, so its marks come back with it, but nothing lists such songs or
-   removes them for good, and they pile up. An administrator's list on the
-   tools page (path, library, missing since), removing one or all, with
-   their marks, plays and playlist places; never by itself.
+   has them (found missing 2026-12-14, built the same day): a song gone
+   from disk is kept and marked, so its marks come back with it; an
+   administrator's list on the tools page removes one or all for good,
+   never by itself.
 6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
    account and per address, app passwords, `apiKey`, XML, transcoding per
    app. The desktop app too: it signs in to a Docker Beacon's library like
@@ -1302,7 +1301,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   2026-12-14: Navidrome's rules JSON, kept as it came, so Beacon's editor
   (`smart-playlist-builder.md`) works unchanged through the library's
   `GET`/`POST`/`PATCH /library/v1/playlists` (in Navidrome's shape, no
-  password needed) and an `.nsp` file would read the same. As Navidrome:
+  password needed), and the rules moved over from a Navidrome (phase 7)
+  read the same. As Navidrome:
   - *Fields:* its names the library has a column for (tags, file
     properties, dates, the owner's marks and plays of the song, its album
     and its first artist; artist plays are not counted, so there are
@@ -1337,8 +1337,21 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   - Differs: text `is`/`isNot` ignore case (Navidrome's are exact), as the
     editor's preview does, which counts days from local midnight as the
     library does; an admin's `inPlaylist` sees no more than
-    anyone's. `.nsp` files are not imported yet (phase 7, with Navidrome's
-    playlists).
+    anyone's. `.nsp` files in the music folder are not read, and will not
+    be (decided 2026-12-14): a smart playlist is set up in Beacon's editor,
+    which is simpler than writing the file.
+- **Missing files** (`store/missing.go`, `GET /missing` and
+  `POST /missing/remove`, admins only): a section on the tools page lists
+  the songs a scan no longer found, longest gone first, with path,
+  library and since when. Removing one, or all after a confirmation,
+  forgets them for good: marks, plays, playlist places and queue places
+  (the current song stays the same, or the next one takes its place), an
+  album or artist left with no song at all, and duplicate groups that
+  fall below two copies or lose the suggested one. All is asked for by
+  name; an empty list removes nothing. It waits for a running scan, and
+  leaves a song whose plays are still to go to connect or a scrobbling
+  service: removed, they would arrive without a title. A copy the
+  duplicates resolver is in the middle of moving is left alone too.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library, and so are song radio and the smart
   playlist editor, whose wording no longer names Navidrome.
