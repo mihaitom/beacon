@@ -198,6 +198,7 @@
 import type { Component, PropType } from 'vue'
 import { serverIcon } from '@/components/auth/serverIcon'
 import type { LinkedServer } from '@/services/connect/linkedServers'
+import { useLibraryStore } from '@/stores/library'
 import {
   moveInState,
   ownLibraryErrorKey,
@@ -432,14 +433,28 @@ export default {
       this.stopPolling()
       this.timer = setTimeout(async () => {
         this.timer = null
+        const was = this.job.state
         try {
           this.job = await moveInState()
         } catch (error) {
           console.error('[settings] Asking how far moving in is failed:', error)
         }
+        if (was === 'moving' && this.job.state === 'done') this.reloadLibrary()
         if (this.job.state === 'failed') this.failed(this.job.failure, null)
         else if (this.running && this.modelValue) this.poll()
       }, POLL_MS)
+    },
+    /** The app's copy of the library still has the plays, favourites and
+     * playlists from before: Home's most played, the hearts and the
+     * playlist list read from it. Fetched again in the background, as the
+     * manual rescan does. */
+    reloadLibrary() {
+      const library = useLibraryStore()
+      Promise.all([
+        library.refreshLibrary(),
+        library.fetchPlaylists(true),
+        library.fetchStarred(),
+      ]).catch((error) => console.error('[settings] Reloading after moving in failed:', error))
     },
     stopPolling() {
       if (this.timer !== null) clearTimeout(this.timer)

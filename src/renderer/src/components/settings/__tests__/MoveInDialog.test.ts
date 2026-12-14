@@ -19,6 +19,13 @@ import {
   type MoveInReport,
 } from '@/services/connect/ownLibrary'
 
+const library = vi.hoisted(() => ({
+  refreshLibrary: vi.fn(async () => {}),
+  fetchPlaylists: vi.fn(async () => {}),
+  fetchStarred: vi.fn(async () => {}),
+}))
+vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
+
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
     .ownLibraryErrorKey,
@@ -92,6 +99,7 @@ async function tick() {
 
 describe('MoveInDialog', () => {
   beforeEach(() => {
+    Object.values(library).forEach((f) => f.mockClear())
     vi.useFakeTimers()
     vi.mocked(moveInState)
       .mockReset()
@@ -118,6 +126,8 @@ describe('MoveInDialog', () => {
     await tick()
     expect(vm.job.state).toBe('checked')
     expect(startMoveIn).not.toHaveBeenCalled()
+    // A check changes nothing, so nothing is fetched again.
+    expect(library.refreshLibrary).not.toHaveBeenCalled()
     // Found of sent, and which songs these are: not the whole collection.
     const [songs] = vm.tiles
     expect(songs).toMatchObject({ key: 'songs', value: 8, sent: 10 })
@@ -139,6 +149,11 @@ describe('MoveInDialog', () => {
     expect(startMoveIn).toHaveBeenCalledWith('old')
     await tick()
     expect(vm.job.state).toBe('done')
+    // The app's copy of the library is fetched again: Home's most played
+    // read the plays from before until a manual rescan.
+    expect(library.refreshLibrary).toHaveBeenCalledTimes(1)
+    expect(library.fetchPlaylists).toHaveBeenCalledWith(true)
+    expect(library.fetchStarred).toHaveBeenCalled()
     // Done: nothing asked after any more.
     vi.mocked(moveInState).mockClear()
     await tick()
