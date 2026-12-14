@@ -1,18 +1,41 @@
 <template>
   <v-dialog
     :model-value="modelValue"
-    max-width="560"
+    max-width="580"
     scrollable
     :persistent="running"
     @update:model-value="close"
   >
     <v-card class="beacon-dialog move-in">
-      <v-card-title class="move-in__title">
-        {{ $t('settings.moveIn.title', { name: server?.name ?? '' }) }}
-      </v-card-title>
+      <div class="move-in__head">
+        <!-- Where it comes from and where it goes, before any word. -->
+        <div class="move-in__route" aria-hidden="true">
+          <span class="move-in__end">
+            <component :is="serverIcon" v-if="serverIcon" />
+          </span>
+          <span class="move-in__path" :class="{ 'move-in__path--moving': running }" />
+          <span class="move-in__end move-in__end--library">
+            <v-icon icon="mdi-lighthouse-on" color="primary" size="22" class="beacon-glow" />
+          </span>
+        </div>
+        <div class="eyebrow-label">{{ $t('settings.moveIn.eyebrow') }}</div>
+        <h2 class="move-in__title">
+          {{ $t('settings.moveIn.title', { name: server?.name ?? '' }) }}
+        </h2>
+      </div>
+
       <v-card-text class="move-in__body">
+        <!-- Before the check: what it takes, and the password it may need. -->
         <template v-if="job.state === 'idle' || job.state === 'failed'">
-          <p class="text-body-medium">{{ $t('settings.moveIn.what') }}</p>
+          <p class="text-body-medium">
+            {{ $t('settings.moveIn.intro', { name: server?.name ?? '' }) }}
+          </p>
+          <ul class="move-in__takes">
+            <li v-for="take in takes" :key="take.key" class="move-in__take">
+              <v-icon :icon="take.icon" size="18" />
+              <span class="text-body-small">{{ $t(`settings.moveIn.takes.${take.key}`) }}</span>
+            </li>
+          </ul>
           <v-text-field
             v-if="isNavidrome"
             v-model="password"
@@ -24,23 +47,69 @@
             variant="solo-filled"
             @keyup.enter="check"
           />
-          <p v-if="error" class="move-in__error text-body-medium">{{ error }}</p>
+          <p class="text-body-small text-medium-emphasis">
+            {{ $t('settings.moveIn.checkFirst') }}
+          </p>
+          <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         </template>
 
-        <div v-else-if="running" class="move-in__running">
-          <v-progress-linear indeterminate color="primary" rounded />
-          <p class="text-body-medium text-medium-emphasis">
-            {{ $t(`settings.moveIn.${job.state}`) }}
-          </p>
-        </div>
+        <!-- Running: the steps, the current one turning. -->
+        <ol v-else-if="running" class="move-in__steps beacon-panel">
+          <li
+            v-for="step in steps"
+            :key="step.key"
+            class="move-in__step"
+            :class="`move-in__step--${step.status}`"
+          >
+            <span class="move-in__step-mark">
+              <v-progress-circular
+                v-if="step.status === 'active'"
+                indeterminate
+                size="18"
+                width="2"
+                color="primary"
+              />
+              <v-icon v-else-if="step.status === 'done'" icon="mdi-check" size="16" />
+            </span>
+            <span class="text-body-medium">{{ $t(`settings.moveIn.steps.${step.key}`) }}</span>
+          </li>
+        </ol>
 
         <template v-else-if="report">
-          <p v-if="job.state === 'done'" class="text-body-medium">
-            {{ $t('settings.moveIn.done') }}
-          </p>
-          <ul class="move-in__counts text-body-medium">
-            <li v-for="line in countLines" :key="line">{{ line }}</li>
-          </ul>
+          <div v-if="job.state === 'done'" class="move-in__done">
+            <v-icon icon="mdi-check-circle" color="success" size="28" />
+            <div>
+              <div class="text-body-large move-in__done-title">
+                {{ $t('settings.moveIn.done') }}
+              </div>
+              <div class="text-body-small text-medium-emphasis">
+                {{ $t('settings.moveIn.doneHint') }}
+              </div>
+            </div>
+          </div>
+
+          <p class="text-body-medium">{{ $t('settings.moveIn.counted') }}</p>
+          <div class="move-in__tiles">
+            <div v-for="tile in tiles" :key="tile.key" class="move-in__tile">
+              <div class="move-in__tile-head">
+                <v-icon :icon="tile.icon" size="16" />
+                <span class="text-body-small">{{ $t(`settings.moveIn.tiles.${tile.key}`) }}</span>
+              </div>
+              <div class="move-in__figure">{{ $n(tile.value) }}</div>
+              <template v-if="tile.sent !== undefined">
+                <div class="move-in__bar">
+                  <span :style="{ width: `${share(tile.value, tile.sent)}%` }" />
+                </div>
+                <div class="text-body-small text-medium-emphasis">
+                  {{ $t('settings.moveIn.foundOf', { sent: $n(tile.sent) }) }}
+                </div>
+              </template>
+              <div class="text-body-small text-medium-emphasis move-in__tile-what">
+                {{ tile.what }}
+              </div>
+            </div>
+          </div>
+
           <v-alert
             v-if="report.smartAsSongs.length"
             type="info"
@@ -48,24 +117,54 @@
             density="compact"
             :text="$t('settings.moveIn.smartAsSongs', { names: report.smartAsSongs.join(', ') })"
           />
-          <v-alert
-            v-if="job.state === 'checked'"
-            type="warning"
-            variant="tonal"
-            density="compact"
-            :text="replacedText"
-          />
-          <div v-if="report.missing.length" class="move-in__missing">
-            <div class="panel-title">{{ $t('settings.moveIn.missingTitle') }}</div>
-            <ul class="move-in__missing-list text-body-small">
-              <li v-for="(item, i) in report.missing" :key="i">{{ missingLine(item) }}</li>
+
+          <section v-if="missingCount" class="move-in__section">
+            <div class="panel-title">
+              {{ $t('settings.moveIn.missingTitle', { count: $n(missingCount) }) }}
+            </div>
+            <p class="text-body-small text-medium-emphasis">
+              {{ $t('settings.moveIn.missingHint', { name: server?.name ?? '' }) }}
+            </p>
+            <ul class="beacon-panel beacon-panel--flush move-in__missing">
+              <li v-for="(item, i) in missingShown" :key="i" class="move-in__missing-row">
+                <v-icon :icon="kindIcons[item.kind]" size="16" class="move-in__missing-icon" />
+                <div class="move-in__missing-text">
+                  <span class="text-body-medium move-in__missing-title">{{ item.title }}</span>
+                  <span
+                    v-if="item.artist || item.album"
+                    class="text-body-small text-medium-emphasis move-in__missing-sub"
+                  >
+                    {{ [item.artist, item.album].filter(Boolean).join(' · ') }}
+                  </span>
+                </div>
+              </li>
             </ul>
-            <p v-if="report.missingMore" class="text-body-small text-medium-emphasis">
+            <div v-if="hiddenMissing" class="move-in__more">
+              <v-btn variant="text" size="small" @click="showAllMissing = true">
+                {{ $t('settings.moveIn.showAll', { count: $n(hiddenMissing) }) }}
+              </v-btn>
+            </div>
+            <p v-if="showAllMissing && report.missingMore" class="text-body-small">
               {{ $t('settings.moveIn.missingMore', { count: $n(report.missingMore) }) }}
             </p>
-          </div>
+          </section>
         </template>
       </v-card-text>
+
+      <!-- Outside the scrolling body: what the red button replaces stays in
+         - view however much came. -->
+      <section v-if="job.state === 'checked' && report" class="move-in__section move-in__held">
+        <div class="panel-title">{{ $t('settings.moveIn.replacedTitle') }}</div>
+        <ul v-if="replaced.length" class="move-in__replaced">
+          <li v-for="item in replaced" :key="item.key" class="move-in__replaced-row">
+            <v-icon :icon="item.icon" size="18" color="warning" />
+            <span class="text-body-medium">{{ item.text }}</span>
+          </li>
+        </ul>
+        <p v-else class="text-body-medium text-medium-emphasis">
+          {{ $t('settings.moveIn.replacesNothing') }}
+        </p>
+      </section>
       <v-card-actions class="move-in__actions">
         <v-spacer />
         <v-btn variant="text" :disabled="running" @click="close(false)">
@@ -73,6 +172,7 @@
         </v-btn>
         <v-btn
           v-if="job.state === 'idle' || job.state === 'failed'"
+          variant="text"
           color="primary"
           :disabled="!server"
           :loading="starting"
@@ -82,6 +182,7 @@
         </v-btn>
         <v-btn
           v-else-if="job.state === 'checked'"
+          variant="text"
           color="error"
           :loading="starting"
           @click="confirm"
@@ -94,7 +195,8 @@
 </template>
 
 <script lang="ts">
-import type { PropType } from 'vue'
+import type { Component, PropType } from 'vue'
+import { serverIcon } from '@/components/auth/serverIcon'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 import {
   moveInState,
@@ -108,6 +210,36 @@ import {
 const POLL_MS = 1000
 const RUNNING: MoveInJob['state'][] = ['reading', 'matching', 'moving']
 const IDLE: MoveInJob = { state: 'idle', server: '', report: null, failure: '' }
+// How many of what was not found show before "show all": enough to see
+// what kind of songs they are.
+const MISSING_SHOWN = 6
+
+const TAKES = [
+  { key: 'favourites', icon: 'mdi-heart-outline' },
+  { key: 'ratings', icon: 'mdi-star-outline' },
+  { key: 'plays', icon: 'mdi-counter' },
+  { key: 'playlists', icon: 'mdi-playlist-music' },
+  { key: 'bookmarks', icon: 'mdi-bookmark-outline' },
+  { key: 'queue', icon: 'mdi-playlist-play' },
+]
+
+const KIND_ICONS: Record<MoveInReport['missing'][number]['kind'], string> = {
+  song: 'mdi-music-note',
+  album: 'mdi-album',
+  artist: 'mdi-account-music',
+}
+
+interface Tile {
+  key: string
+  icon: string
+  value: number
+  // What came from the other server, where some may not be found.
+  sent?: number
+  // Which of them these are: not the whole collection.
+  what: string
+}
+
+type StepStatus = 'done' | 'active' | 'waiting'
 
 /** Moving the account's favourites, ratings, plays and playlists from a
  * linked server into Beacon's own library (connect's /own-library/move-in):
@@ -131,6 +263,9 @@ export default {
       // Between the click and connect's answer: a second click would only
       // be refused as already running.
       starting: false,
+      showAllMissing: false,
+      takes: TAKES,
+      kindIcons: KIND_ICONS,
     }
   },
   computed: {
@@ -140,59 +275,87 @@ export default {
     isNavidrome(): boolean {
       return this.server?.software === 'navidrome'
     },
+    serverIcon(): Component | null {
+      return this.server ? serverIcon(this.server.server_type) : null
+    },
     report(): MoveInReport | null {
       return this.job.report
     },
-    countLines(): string[] {
+    steps(): { key: string; status: StepStatus }[] {
+      if (this.job.state === 'moving') return [{ key: 'move', status: 'active' }]
+      const reading = this.job.state === 'reading'
+      return [
+        { key: 'read', status: reading ? 'active' : 'done' },
+        { key: 'match', status: reading ? 'waiting' : 'active' },
+      ]
+    },
+    tiles(): Tile[] {
       const r = this.report
       if (!r) return []
-      const n = (value: number) => this.$n(value)
-      const lines = [
-        this.$t('settings.moveIn.songs', { found: n(r.songs.matched), sent: n(r.songs.sent) }),
-      ]
-      if (r.albums.sent) {
-        lines.push(
-          this.$t('settings.moveIn.albums', { found: n(r.albums.matched), sent: n(r.albums.sent) }),
-        )
+      const what = (key: string) => this.$t(`settings.moveIn.what.${key}`)
+      const counted = (key: string, icon: string, c: { sent: number; matched: number }): Tile => ({
+        key,
+        icon,
+        value: c.matched,
+        sent: c.sent,
+        what: what(key),
+      })
+      const tiles = [counted('songs', 'mdi-music-note', r.songs)]
+      if (r.albums.sent) tiles.push(counted('albums', 'mdi-album', r.albums))
+      if (r.artists.sent) tiles.push(counted('artists', 'mdi-account-music', r.artists))
+      if (r.playlists) {
+        const smart = r.smartAsSongs.length
+        tiles.push({
+          key: 'playlists',
+          icon: 'mdi-playlist-music',
+          value: r.playlists,
+          what: smart
+            ? this.$t('settings.moveIn.what.playlistsAsSongs', { count: this.$n(smart) }, smart)
+            : what('playlists'),
+        })
       }
-      if (r.artists.sent) {
-        lines.push(
-          this.$t('settings.moveIn.artists', {
-            found: n(r.artists.matched),
-            sent: n(r.artists.sent),
-          }),
-        )
-      }
-      if (r.playlists) lines.push(this.$t('settings.moveIn.playlists', { count: n(r.playlists) }))
-      if (r.bookmarks.sent) {
-        lines.push(this.$t('settings.moveIn.bookmarks', { count: n(r.bookmarks.matched) }))
-      }
-      if (r.queueSongs.sent) {
-        lines.push(this.$t('settings.moveIn.queue', { count: n(r.queueSongs.matched) }))
-      }
+      if (r.bookmarks.sent) tiles.push(counted('bookmarks', 'mdi-bookmark-outline', r.bookmarks))
+      if (r.queueSongs.sent) tiles.push(counted('queue', 'mdi-playlist-play', r.queueSongs))
       if (r.radioStations) {
-        lines.push(this.$t('settings.moveIn.radioStations', { count: n(r.radioStations) }))
+        tiles.push({
+          key: 'radioStations',
+          icon: 'mdi-radio',
+          value: r.radioStations,
+          what: what('radioStations'),
+        })
       }
-      return lines
+      return tiles
     },
-    replacedText(): string {
+    replaced(): { key: string; icon: string; text: string }[] {
       const held = this.report?.replaced
-      if (!held) return ''
-      const parts = (
+      if (!held) return []
+      return (
         [
-          ['favourites', held.favourites],
-          ['ratings', held.ratings],
-          ['played', held.played],
-          ['playlistsHeld', held.playlists],
-          ['bookmarksHeld', held.bookmarks],
-          ['queueHeld', held.queue],
+          ['favourites', 'mdi-heart-outline', held.favourites],
+          ['ratings', 'mdi-star-outline', held.ratings],
+          ['played', 'mdi-counter', held.played],
+          ['playlists', 'mdi-playlist-music', held.playlists],
+          ['bookmarks', 'mdi-bookmark-outline', held.bookmarks],
+          ['queue', 'mdi-playlist-play', held.queue],
         ] as const
       )
-        .filter(([, count]) => count > 0)
-        .map(([key, count]) => this.$t(`settings.moveIn.${key}`, { count: this.$n(count) }))
-      return parts.length
-        ? this.$t('settings.moveIn.replaces', { what: parts.join(', ') })
-        : this.$t('settings.moveIn.replacesNothing')
+        .filter(([, , count]) => count > 0)
+        .map(([key, icon, count]) => ({
+          key,
+          icon,
+          text: this.$t(`settings.moveIn.held.${key}`, { count: this.$n(count) }, count),
+        }))
+    },
+    missingCount(): number {
+      const r = this.report
+      return r ? r.missing.length + r.missingMore : 0
+    },
+    missingShown(): MoveInReport['missing'] {
+      const missing = this.report?.missing ?? []
+      return this.showAllMissing ? missing : missing.slice(0, MISSING_SHOWN)
+    },
+    hiddenMissing(): number {
+      return (this.report?.missing.length ?? 0) - this.missingShown.length
     },
   },
   watch: {
@@ -214,6 +377,7 @@ export default {
       this.job = { ...IDLE }
       this.password = ''
       this.error = ''
+      this.showAllMissing = false
       try {
         const job = await moveInState()
         if (this.server && job.server === this.server.key && job.state !== 'failed') {
@@ -240,6 +404,7 @@ export default {
       if (this.starting) return
       this.starting = true
       this.error = ''
+      this.showAllMissing = false
       try {
         this.job = await begin()
         this.poll()
@@ -292,8 +457,9 @@ export default {
       this.error = this.$t(known[key ?? ''] ?? 'settings.moveIn.errors.failed')
       if (!key || !known[key]) console.error('[settings] Moving in failed:', key, error)
     },
-    missingLine(item: MoveInReport['missing'][number]): string {
-      return [item.title, item.artist, item.album].filter(Boolean).join(' · ')
+    /** How much of what came was found, as the bar's width. */
+    share(found: number, sent: number): number {
+      return sent ? Math.round((found / sent) * 100) : 0
     },
   },
 }
@@ -304,38 +470,266 @@ export default {
   border-radius: 16px;
 }
 
+.move-in__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px 24px 8px;
+}
+
+.move-in__route {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.move-in__end {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.move-in__end--library {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+
+/* The way between the two: a dotted line, travelling while it works. */
+.move-in__path {
+  flex: 0 1 72px;
+  height: 2px;
+  background-image: linear-gradient(90deg, rgba(var(--v-theme-primary), 0.7) 50%, transparent 50%);
+  background-size: 8px 2px;
+  /* Vuetify's reset turns repeating off for every element. */
+  background-repeat: repeat-x;
+}
+
+.move-in__path--moving {
+  animation: move-in-travel 0.6s linear infinite;
+}
+
+@keyframes move-in-travel {
+  to {
+    background-position: 8px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .move-in__path--moving {
+    animation: none;
+  }
+}
+
 .move-in__title {
-  padding-top: 20px;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .move-in__body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-top: 12px;
+  gap: 16px;
+  padding: 12px 24px 8px;
 }
 
-.move-in__running {
+/* The body scrolls as a whole (.beacon-dialog); a part squeezed to fit
+   would overlap the next. */
+.move-in__body > * {
+  flex-shrink: 0;
+}
+
+.move-in__takes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move-in__take {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.move-in__take .v-icon {
+  color: rgb(var(--v-theme-primary));
+}
+
+.move-in__steps {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-block: 12px;
+  gap: 14px;
+  margin: 0;
+  list-style: none;
 }
 
-.move-in__counts,
-.move-in__missing-list {
+.move-in__step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: opacity 0.15s;
+}
+
+.move-in__step--waiting {
+  opacity: 0.45;
+}
+
+.move-in__step-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--beacon-hairline);
+}
+
+.move-in__step--done .move-in__step-mark {
+  border-color: transparent;
+  color: rgb(var(--v-theme-on-primary));
+  background: rgb(var(--v-theme-primary));
+}
+
+.move-in__done {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(var(--v-theme-success), 0.1);
+}
+
+.move-in__done-title {
+  font-weight: 600;
+}
+
+.move-in__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.move-in__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.move-in__tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.move-in__figure {
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-in__bar {
+  height: 4px;
+  margin: 2px 0;
+  border-radius: 2px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  overflow: hidden;
+}
+
+.move-in__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--v-theme-primary));
+  transition: width 0.6s;
+}
+
+.move-in__tile-what {
+  margin-top: 2px;
+}
+
+.move-in__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.move-in__held {
+  padding: 12px 24px 0;
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.move-in__replaced {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   margin: 0;
-  padding-left: 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  list-style: none;
+  background: rgba(var(--v-theme-warning), 0.08);
+}
+
+.move-in__replaced-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .move-in__missing {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.move-in__error {
-  color: rgb(var(--v-theme-error));
+.move-in__missing-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+}
+
+.move-in__missing-row + .move-in__missing-row {
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.move-in__missing-icon {
+  flex: none;
+  opacity: 0.6;
+}
+
+.move-in__missing-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.move-in__missing-title,
+.move-in__missing-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-in__more {
+  display: flex;
+  justify-content: center;
 }
 
 .move-in__actions {

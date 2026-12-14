@@ -67,8 +67,11 @@ type Vm = {
   password: string
   error: string
   running: boolean
-  replacedText: string
-  countLines: string[]
+  replaced: { key: string; text: string }[]
+  tiles: { key: string; value: number; sent?: number; what: string }[]
+  missingShown: unknown[]
+  hiddenMissing: number
+  showAllMissing: boolean
   check(): Promise<void>
   confirm(): Promise<void>
   close(open: boolean): void
@@ -115,14 +118,20 @@ describe('MoveInDialog', () => {
     await tick()
     expect(vm.job.state).toBe('checked')
     expect(startMoveIn).not.toHaveBeenCalled()
-    expect(vm.countLines[0]).toBe(
-      i18n.global.t('settings.moveIn.songs', { found: '8', sent: '10' }),
+    // Found of sent, and which songs these are: not the whole collection.
+    const [songs] = vm.tiles
+    expect(songs).toMatchObject({ key: 'songs', value: 8, sent: 10 })
+    expect(songs!.what).toBe(i18n.global.t('settings.moveIn.what.songs'))
+    // Kinds nothing came of are left out.
+    expect(vm.tiles.map((t) => t.key)).toEqual(['songs', 'playlists'])
+    expect(vm.tiles[1]!.what).toBe(
+      i18n.global.t('settings.moveIn.what.playlistsAsSongs', { count: '1' }, 1),
     )
-    expect(vm.replacedText).toContain(i18n.global.t('settings.moveIn.favourites', { count: '3' }))
-    expect(vm.replacedText).toContain(
-      i18n.global.t('settings.moveIn.playlistsHeld', { count: '1' }),
-    )
-    expect(vm.replacedText).not.toContain(i18n.global.t('settings.moveIn.queueHeld'))
+    // What is replaced, in the right number, and only what there is.
+    expect(vm.replaced).toEqual([
+      { key: 'favourites', icon: 'mdi-heart-outline', text: '3 favourites' },
+      { key: 'playlists', icon: 'mdi-playlist-music', text: '1 playlist' },
+    ])
 
     vi.mocked(startMoveIn).mockResolvedValue(job('moving'))
     vi.mocked(moveInState).mockResolvedValue(job('done', { report: { ...REPORT, doneAt: 1 } }))
@@ -145,7 +154,20 @@ describe('MoveInDialog', () => {
         replaced: { favourites: 0, ratings: 0, played: 0, playlists: 0, bookmarks: 0, queue: 0 },
       },
     })
-    expect(vm.replacedText).toBe(i18n.global.t('settings.moveIn.replacesNothing'))
+    expect(vm.replaced).toEqual([])
+    await flushPromises()
+    expect(document.body.textContent).toContain(i18n.global.t('settings.moveIn.replacesNothing'))
+  })
+
+  it('shows a few of what was not found, the rest on asking', async () => {
+    const { vm } = mountIt()
+    const missing = Array.from({ length: 9 }, (_, i) => ({ kind: 'song' as const, title: `S${i}` }))
+    vm.job = job('checked', { report: { ...REPORT, missing } })
+    expect(vm.missingShown).toHaveLength(6)
+    expect(vm.hiddenMissing).toBe(3)
+    vm.showAllMissing = true
+    expect(vm.missingShown).toHaveLength(9)
+    expect(vm.hiddenMissing).toBe(0)
   })
 
   it('cannot be closed while it runs', async () => {
