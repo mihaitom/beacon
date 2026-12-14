@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -18,18 +19,34 @@ type MissingSong struct {
 	Album     string `json:"album"`
 	LibraryID int64  `json:"libraryId"`
 	Library   string `json:"library"`
+	Size      int64  `json:"size"`
 	// Unix seconds.
 	MissingSince int64 `json:"missingSince"`
 	// Plays of it are still to be sent on; it cannot be removed till then.
 	Waiting bool `json:"waiting"`
+	Held
+}
+
+// Held is what the accounts keep about a song, or songs, over all of them.
+type Held struct {
+	Favourites int `json:"favourites"`
+	Ratings    int `json:"ratings"`
+	Plays      int `json:"plays"`
+	Playlists  int `json:"playlists"`
+}
+
+func heldOf(h store.Held) Held {
+	return Held{Favourites: h.Favourites, Ratings: h.Ratings, Plays: h.Plays, Playlists: h.Playlists}
 }
 
 // MissingList is GET /library/v1/missing: a page and how many in all.
 type MissingList struct {
 	Total int `json:"total"`
 	// Of Total, the songs that wait for their plays to be sent on.
-	Waiting int           `json:"waiting"`
-	Songs   []MissingSong `json:"songs"`
+	Waiting int `json:"waiting"`
+	// What removing all of them would take along, the waiting ones left out.
+	Removable Held          `json:"removable"`
+	Songs     []MissingSong `json:"songs"`
 }
 
 // MissingRemove is the body of POST /library/v1/missing/remove: the songs
@@ -57,14 +74,16 @@ func (s *Server) missingList(r *http.Request, _ *caller) (any, error) {
 	if err != nil || limit <= 0 || limit > missingPage {
 		limit = missingPage
 	}
-	songs, total, waiting, err := s.store.MissingSongs(r.Context(), library, max(offset, 0), limit)
+	page, err := s.store.MissingSongs(r.Context(), library, max(offset, 0), limit)
 	if err != nil {
 		return nil, err
 	}
-	out := MissingList{Total: total, Waiting: waiting, Songs: make([]MissingSong, len(songs))}
-	for i, m := range songs {
+	out := MissingList{Total: page.Total, Waiting: page.Waiting, Removable: heldOf(page.Removable),
+		Songs: make([]MissingSong, len(page.Songs))}
+	for i, m := range page.Songs {
 		out.Songs[i] = MissingSong{ID: m.ID, Path: m.Path, Title: m.Title, Artist: m.Artist, Album: m.Album,
-			LibraryID: m.LibraryID, Library: m.Library, MissingSince: m.MissingSince, Waiting: m.Waiting}
+			LibraryID: m.LibraryID, Library: m.Library, Size: m.Size, MissingSince: m.MissingSince,
+			Waiting: m.Waiting, Held: heldOf(m.Held)}
 	}
 	return out, nil
 }
@@ -96,4 +115,117 @@ func (s *Server) missingRemove(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Successor is a present song offered to take a missing one's place.
+type Successor struct {
+	DuplicateCopy
+	// Why it is suggested; "" for one found by words.
+	Reason string `json:"reason"`
+	// The accounts that see the missing song but not this one: what they
+	// kept of it goes out of their reach.
+	LosingReach []string `json:"losingReach"`
+}
+
+// Successors is GET /missing/{id}/successors: without q the songs
+// suggested, best first; with q the present songs its words find.
+type Successors struct {
+	Songs []Successor `json:"songs"`
+}
+
+const maxSuccessorsFound = 20
+
+func (s *Server) missingSuccessors(r *http.Request, _ *caller) (any, error) {
+	ctx := r.Context()
+	missing, _, err := s.store.MissingCandidate(ctx, r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	if err != nil {
+		return nil, err
+	}
+	var songs []store.DuplicateSong
+	reasons := map[string]string{}
+	if words := strings.Fields(r.URL.Query().Get("q")); len(words) > 0 {
+		if songs, err = s.store.FindPresentSongs(ctx, words, maxSuccessorsFound); err != nil {
+			return nil, err
+		}
+	} else if s.duplicates != nil {
+		suggested, err := s.duplicates.Successors(ctx, missing.ID)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, len(suggested))
+		for i, x := range suggested {
+			ids[i] = x.ID
+			reasons[x.ID] = x.Reason
+		}
+		if songs, err = s.store.PresentSongs(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+	out := Successors{Songs: []Successor{}}
+	for _, d := range songs {
+		losing, err := s.store.LosingReach(ctx, missing.LibraryID, d.LibraryID)
+		if err != nil {
+			return nil, err
+		}
+		out.Songs = append(out.Songs, Successor{DuplicateCopy: copyOf(d), Reason: reasons[d.ID], LosingReach: losing})
+	}
+	return out, nil
+}
+
+// TakeOverRequest is POST /missing/{id}/successor.
+type TakeOverRequest struct {
+	Song string `json:"song"`
+}
+
+// KeySuccessorGone: the song picked is not there any more.
+const KeySuccessorGone = "successor_gone"
+
+// missingTakeOver hands a missing song's history to a present song and
+// removes it: refused, as resolving duplicates is, while a scan, a
+// measuring or a decision runs. It answers as a resolve does, so connect
+// carries its plays the same way.
+func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
+	var req TakeOverRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if req.Song == "" {
+		return nil, badBody("song is missing")
+	}
+	if s.measure.Status().Running {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	}
+	missingID := r.PathValue("id")
+	var kept store.DuplicateSong
+	take := func() error {
+		found, err := s.store.PresentSongs(r.Context(), []string{req.Song})
+		if err != nil {
+			return err
+		}
+		if len(found) == 0 {
+			return store.ErrSuccessorGone
+		}
+		kept = found[0]
+		return s.store.TakeOver(r.Context(), missingID, kept)
+	}
+	var err error
+	if s.setup.WhileIdle != nil {
+		err = s.setup.WhileIdle(take)
+	} else {
+		err = take()
+	}
+	switch {
+	case errors.Is(err, scanner.ErrBusy) || errors.Is(err, store.ErrMoving):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	case errors.Is(err, store.ErrNotFound):
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	case errors.Is(err, store.ErrSuccessorGone):
+		return nil, &Error{Status: http.StatusConflict, Key: KeySuccessorGone}
+	case err != nil:
+		return nil, err
+	}
+	return ResolveAnswer{Kept: copyOf(kept), Moved: []string{missingID}}, nil
 }

@@ -571,6 +571,33 @@ def test_resolving_duplicates_carries_the_plays_on_this_server(client, library_a
     ]
 
 
+def test_a_missing_song_taken_over_carries_its_plays(client, library_api, plays):
+    calls, answers = library_api
+    answers += [
+        httpx.Response(200, json={"kept": {"id": "kept"}, "moved": ["moved"]}),
+        httpx.Response(200, json=[DECISION]),
+        httpx.Response(200, json={"done": True}),
+    ]
+
+    r = client.post("/own-library/missing/moved/successor", json={"song": "kept"})
+
+    assert r.status_code == 200
+    assert [(c["method"], c["url"].split("/library/v1/")[1]) for c in calls] == [
+        ("POST", "missing/moved/successor"),
+        ("GET", "duplicates/resolutions"),
+        ("DELETE", "duplicates/resolutions/r1"),
+    ]
+    assert (
+        "thomas",
+        "kept",
+        "al-new",
+        "al-al-new_3",
+        "Song (Remaster)",
+        "ar-new",
+        "Rock",
+    ) in plays()
+
+
 def test_a_refused_decision_still_catches_up(client, library_api, plays):
     calls, answers = library_api
     answers += [

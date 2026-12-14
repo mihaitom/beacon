@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -15,11 +16,32 @@ type MissingSong struct {
 	ID, Path, Title, Artist, Album string
 	LibraryID                      int64
 	Library                        string
+	Size                           int64
 	MissingSince                   int64 // Unix seconds
 	// Waiting is a song with plays not yet sent on (to Beacon's play
 	// history or a scrobbling service): removing it would send them
 	// without a title, so it is kept until they went.
 	Waiting bool
+	Held    Held
+}
+
+// Held is what the accounts keep about songs, over all of them: what a
+// removal takes along.
+type Held struct {
+	Favourites int
+	Ratings    int
+	Plays      int
+	Playlists  int
+}
+
+// MissingPage is a page of missing songs and what holds for all of them.
+type MissingPage struct {
+	Songs []MissingSong
+	Total int
+	// Of Total, the songs that wait for their plays to be sent on.
+	Waiting int
+	// Over the songs a removal of all would take, the waiting ones left out.
+	Removable Held
 }
 
 // waitingPlay is a condition on song s: a play of it is still to be sent.
@@ -27,36 +49,44 @@ const waitingPlay = `EXISTS (SELECT 1 FROM play p WHERE p.song_id = s.id
 	AND (p.for_connect = 1 OR p.id IN (SELECT play_id FROM scrobble_queue)))`
 
 // MissingSongs lists the missing songs, longest gone first, at most limit
-// from offset, how many there are in all and how many of those wait.
-// library 0 is every one.
-func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) (songs []MissingSong, total, waiting int, err error) {
+// from offset. library 0 is every one.
+func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) (MissingPage, error) {
+	page := MissingPage{Songs: []MissingSong{}}
 	where, args := `s.missing = 1`, []any{}
 	if library != 0 {
 		where += ` AND s.library_id = ?`
 		args = append(args, library)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(`+waitingPlay+`), 0) FROM song s WHERE `+where,
-		args...).Scan(&total, &waiting); err != nil {
-		return nil, 0, 0, err
+	removable := `CASE WHEN ` + waitingPlay + ` THEN 0 ELSE %s END`
+	r := &page.Removable
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(`+waitingPlay+`), 0),
+		COALESCE(sum(`+fmt.Sprintf(removable, songFavourites)+`), 0),
+		COALESCE(sum(`+fmt.Sprintf(removable, songRatings)+`), 0),
+		COALESCE(sum(`+fmt.Sprintf(removable, songPlays)+`), 0),
+		COALESCE(sum(`+fmt.Sprintf(removable, songPlaylists)+`), 0)
+		FROM song s WHERE `+where, args...).
+		Scan(&page.Total, &page.Waiting, &r.Favourites, &r.Ratings, &r.Plays, &r.Playlists); err != nil {
+		return page, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.path, s.title, s.artist, COALESCE(al.name, s.album),
-		s.library_id, l.name, s.missing_since, `+waitingPlay+`
+		s.library_id, l.name, s.size, s.missing_since, `+waitingPlay+`,
+		`+songFavourites+`, `+songRatings+`, `+songPlays+`, `+songPlaylists+`
 		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE `+where+` ORDER BY s.missing_since, s.path, s.id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
-		return nil, 0, 0, err
+		return page, err
 	}
 	defer rows.Close()
-	songs = []MissingSong{}
 	for rows.Next() {
 		var m MissingSong
 		if err := rows.Scan(&m.ID, &m.Path, &m.Title, &m.Artist, &m.Album, &m.LibraryID, &m.Library,
-			&m.MissingSince, &m.Waiting); err != nil {
-			return nil, 0, 0, err
+			&m.Size, &m.MissingSince, &m.Waiting,
+			&m.Held.Favourites, &m.Held.Ratings, &m.Held.Plays, &m.Held.Playlists); err != nil {
+			return page, err
 		}
-		songs = append(songs, m)
+		page.Songs = append(page.Songs, m)
 	}
-	return songs, total, waiting, rows.Err()
+	return page, rows.Err()
 }
 
 // ErrMoving refuses a removal while the duplicates resolver moves one of
@@ -107,28 +137,38 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 	if err != nil || len(gone) == 0 {
 		return 0, waiting, err
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE IF NOT EXISTS removed_song (id TEXT PRIMARY KEY)`); err != nil {
+	if err := removeSongs(ctx, tx, gone); err != nil {
 		return 0, 0, err
 	}
+	return len(gone), waiting, tx.Commit()
+}
+
+// removeSongs forgets songs for good: their favourites, ratings, plays
+// and bookmarks go, they leave playlists, queues and duplicate groups, and
+// an album or artist left with no song at all goes too, with its marks.
+func removeSongs(ctx context.Context, tx *sql.Tx, gone []string) error {
+	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE IF NOT EXISTS removed_song (id TEXT PRIMARY KEY)`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM removed_song`); err != nil {
-		return 0, 0, err
+		return err
 	}
 	for _, id := range gone {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO removed_song (id) VALUES (?)`, id); err != nil {
-			return 0, 0, err
+			return err
 		}
 	}
 	if err := dropFromQueues(ctx, tx); err != nil {
-		return 0, 0, err
+		return err
 	}
 	albums, err := stringColumn(ctx, tx, `SELECT DISTINCT album_id FROM song WHERE id IN (SELECT id FROM removed_song) AND album_id != ''`)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	// Clients cache a playlist by when it changed.
 	if _, err := tx.ExecContext(ctx, `UPDATE playlist SET updated_at = ? WHERE id IN
 		(SELECT playlist_id FROM playlist_song WHERE song_id IN (SELECT id FROM removed_song))`, time.Now().Unix()); err != nil {
-		return 0, 0, err
+		return err
 	}
 	for _, q := range []string{
 		`DELETE FROM annotation WHERE item_type = 'song' AND item_id IN (SELECT id FROM removed_song)`,
@@ -147,39 +187,37 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 		`DELETE FROM song WHERE id IN (SELECT id FROM removed_song)`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return 0, 0, err
+			return err
 		}
 	}
 	// Albums with no song left at all, present or missing.
 	for _, album := range albums {
 		var held int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM song WHERE album_id = ?`, album).Scan(&held); err != nil {
-			return 0, 0, err
+			return err
 		}
 		if held > 0 {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM annotation WHERE item_type = 'album' AND item_id = ?`, album); err != nil {
-			return 0, 0, err
+			return err
 		}
 		if err := deleteFTS(ctx, tx, "album", album); err != nil {
-			return 0, 0, err
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM album WHERE id = ?`, album); err != nil {
-			return 0, 0, err
+			return err
 		}
 	}
 	if err := deleteOrphanArtists(ctx, tx); err != nil {
-		return 0, 0, err
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM annotation WHERE item_type = 'artist'
 		AND item_id NOT IN (SELECT id FROM artist)`); err != nil {
-		return 0, 0, err
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM removed_song`); err != nil {
-		return 0, 0, err
-	}
-	return len(gone), waiting, tx.Commit()
+	_, err = tx.ExecContext(ctx, `DELETE FROM removed_song`)
+	return err
 }
 
 // dropFromQueues takes the removed songs out of every queue, numbering

@@ -2391,7 +2391,7 @@ export default {
         'Les morceaux dont un scan n’a plus trouvé le fichier. Ils gardent favoris, notes, écoutes et leur place dans les playlists au cas où le fichier reviendrait, par exemple si un disque n’était simplement pas monté. Les retirer les oublie définitivement, avec tout ce qui s’y rattache. Cela n’arrive jamais tout seul.',
       count: 'Un morceau manque | {n} morceaux manquent',
       none: 'Aucun fichier manquant.',
-      since: 'Manque depuis le {when} · {library}',
+      since: 'Manque depuis le {when}',
       waiting: 'Écoutes pas encore transmises',
       waitingHint: 'A des écoutes pas encore transmises ; pourra être retiré ensuite',
       remove: 'Retirer définitivement',
@@ -2408,6 +2408,38 @@ export default {
       busy: 'Un scan est en cours ou un doublon est en train d’être déplacé. Réessaie dans un instant.',
       loadFailed: 'Impossible de charger la liste : {error}',
       removeFailed: 'Échec du retrait : {error}',
+      library: 'Bibliothèque',
+      allLibraries: 'Toutes les bibliothèques',
+      removeAllHeld: 'Cela emporte aussi : {what}.',
+      successor: 'Attribuer un nouveau fichier',
+      successorTitle: 'Nouveau fichier pour {title}',
+      successorIntro:
+        "Un fichier déplacé et en même temps réencodé ou retaggé n'est pas reconnu par le scan. Attribuez ici le nouveau fichier : les favoris, notes, écoutes, signets et places dans les playlists et files d'attente de tous les comptes passent à lui, et le morceau manquant est supprimé.",
+      successorSearch: 'Rechercher par titre, artiste, album ou chemin',
+      successorNone:
+        "Aucun nouveau morceau ne correspond. La recherche permet d'en choisir un autre.",
+      successorNoneFound: 'Rien trouvé.',
+      successorProbably: 'Probablement ce fichier',
+      successorReason: {
+        recording: 'Même enregistrement',
+        fingerprint: 'Même audio',
+        tags: 'Même artiste, titre et durée',
+      },
+      successorLosingReach:
+        "Invisible pour {names} : ce qu'ils avaient sur le morceau manquant n'est plus à leur portée.",
+      successorTake: 'Attribuer',
+      successorTaken: "{title} a repris l'historique.",
+      successorBusy:
+        'Un scan, une mesure ou une autre décision est en cours. Réessayez dans un instant.',
+      successorGone: "Le morceau choisi n'est plus là.",
+      successorFailed: "Échec de l'attribution : {error}",
+      successorLoadFailed: 'Impossible de charger les suggestions : {error}',
+    },
+    held: {
+      favourites: '{n} favori | {n} favoris',
+      ratings: '{n} note | {n} notes',
+      plays: '{n} écoute | {n} écoutes',
+      playlists: 'dans {n} playlist | dans {n} playlists',
     },
     duplicates: {
       title: 'Doublons',
@@ -2451,9 +2483,6 @@ export default {
       suggested: 'Suggérée',
       keep: "Garder la sélection, déplacer l'autre | Garder la sélection, déplacer les {n} autres",
       listen: 'Écouter : {what}',
-      favourites: '{n} favori | {n} favoris',
-      ratings: '{n} note | {n} notes',
-      playlists: 'dans {n} playlist | dans {n} playlists',
       refused: {
         changed: 'Une copie a changé depuis le dernier scan. Réessayez après le prochain.',
         busy: 'Un scan ou une mesure est en cours. Réessayez dans un instant.',

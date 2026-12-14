@@ -2386,7 +2386,7 @@ export default {
         'Canciones cuyo archivo un escaneo ya no encontró. Conservan favoritos, valoraciones, reproducciones y su lugar en las listas por si el archivo vuelve, por ejemplo si un disco solo no estaba montado. Quitarlas las olvida para siempre, con todo lo que tienen. Nunca ocurre por sí solo.',
       count: 'Falta una canción | Faltan {n} canciones',
       none: 'No falta ningún archivo.',
-      since: 'Falta desde {when} · {library}',
+      since: 'Falta desde {when}',
       waiting: 'Reproducciones aún sin enviar',
       waitingHint: 'Tiene reproducciones aún sin enviar; se podrá quitar después',
       remove: 'Quitar para siempre',
@@ -2403,6 +2403,38 @@ export default {
       busy: 'Hay un escaneo en curso o se está moviendo un duplicado. Inténtalo de nuevo en un momento.',
       loadFailed: 'No se pudo cargar la lista: {error}',
       removeFailed: 'No se pudo quitar: {error}',
+      library: 'Biblioteca',
+      allLibraries: 'Todas las bibliotecas',
+      removeAllHeld: 'Se pierde también: {what}.',
+      successor: 'Asignar un archivo nuevo',
+      successorTitle: 'Archivo nuevo para {title}',
+      successorIntro:
+        'Si el archivo se movió y a la vez se recodificó o se reetiquetó, el escaneo no lo reconoce. Aquí puedes asignar el archivo nuevo: los favoritos, valoraciones, reproducciones, marcadores y posiciones en listas y colas de todas las cuentas pasan a él, y la canción que falta se elimina.',
+      successorSearch: 'Buscar por título, artista, álbum o ruta',
+      successorNone:
+        'Ninguna canción nueva coincide. Con la búsqueda puedes elegir cualquier canción.',
+      successorNoneFound: 'No se encontró nada.',
+      successorProbably: 'Probablemente este archivo',
+      successorReason: {
+        recording: 'Misma grabación',
+        fingerprint: 'Mismo audio',
+        tags: 'Mismo artista, título y duración',
+      },
+      successorLosingReach:
+        'No visible para {names}: lo que tenían en la canción que falta deja de estar a su alcance.',
+      successorTake: 'Asignar',
+      successorTaken: '{title} ha asumido el historial.',
+      successorBusy:
+        'Hay un escaneo, una medición u otra decisión en curso. Inténtalo de nuevo en un momento.',
+      successorGone: 'La canción elegida ya no está.',
+      successorFailed: 'No se pudo asignar: {error}',
+      successorLoadFailed: 'No se pudieron cargar las sugerencias: {error}',
+    },
+    held: {
+      favourites: '{n} favorito | {n} favoritos',
+      ratings: '{n} valoración | {n} valoraciones',
+      plays: '{n} reproducción | {n} reproducciones',
+      playlists: 'en {n} lista | en {n} listas',
     },
     duplicates: {
       title: 'Duplicados',
@@ -2446,9 +2478,6 @@ export default {
       suggested: 'Sugerida',
       keep: 'Conservar la seleccionada y mover la otra | Conservar la seleccionada y mover las otras {n}',
       listen: 'Escuchar: {what}',
-      favourites: '{n} favorito | {n} favoritos',
-      ratings: '{n} valoración | {n} valoraciones',
-      playlists: 'en {n} lista | en {n} listas',
       refused: {
         changed:
           'Una copia cambió desde el último escaneo. Inténtalo de nuevo después del próximo.',

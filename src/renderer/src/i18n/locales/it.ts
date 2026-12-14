@@ -2379,7 +2379,7 @@ export default {
         'Brani il cui file una scansione non ha più trovato. Mantengono preferiti, valutazioni, ascolti e il loro posto nelle playlist nel caso il file torni, per esempio se un disco semplicemente non era montato. Rimuoverli li dimentica per sempre, con tutto ciò che vi è legato. Non succede mai da solo.',
       count: 'Manca un brano | Mancano {n} brani',
       none: 'Nessun file mancante.',
-      since: 'Manca dal {when} · {library}',
+      since: 'Manca dal {when}',
       waiting: 'Ascolti non ancora inviati',
       waitingHint: 'Ha ascolti non ancora inviati; si potrà rimuovere dopo',
       remove: 'Rimuovi per sempre',
@@ -2396,6 +2396,38 @@ export default {
       busy: 'È in corso una scansione o si sta spostando un duplicato. Riprova tra poco.',
       loadFailed: 'Impossibile caricare l’elenco: {error}',
       removeFailed: 'Rimozione non riuscita: {error}',
+      library: 'Libreria',
+      allLibraries: 'Tutte le librerie',
+      removeAllHeld: 'Si perde anche: {what}.',
+      successor: 'Assegna un nuovo file',
+      successorTitle: 'Nuovo file per {title}',
+      successorIntro:
+        'Un file spostato e nello stesso momento ricodificato o ritaggato non viene riconosciuto dalla scansione. Qui puoi assegnare il nuovo file: preferiti, valutazioni, ascolti, segnalibri e posizioni in playlist e code di tutti gli account passano a lui, e il brano mancante viene rimosso.',
+      successorSearch: 'Cerca per titolo, artista, album o percorso',
+      successorNone:
+        'Nessun nuovo brano corrisponde. Con la ricerca puoi scegliere qualsiasi brano.',
+      successorNoneFound: 'Nessun risultato.',
+      successorProbably: 'Probabilmente questo file',
+      successorReason: {
+        recording: 'Stessa registrazione',
+        fingerprint: 'Stesso audio',
+        tags: 'Stesso artista, titolo e durata',
+      },
+      successorLosingReach:
+        'Non visibile per {names}: ciò che avevano sul brano mancante non è più alla loro portata.',
+      successorTake: 'Assegna',
+      successorTaken: '{title} ha ripreso la cronologia.',
+      successorBusy:
+        "È in corso una scansione, una misurazione o un'altra decisione. Riprova tra un momento.",
+      successorGone: "Il brano scelto non c'è più.",
+      successorFailed: 'Assegnazione non riuscita: {error}',
+      successorLoadFailed: 'Impossibile caricare i suggerimenti: {error}',
+    },
+    held: {
+      favourites: '{n} preferito | {n} preferiti',
+      ratings: '{n} valutazione | {n} valutazioni',
+      plays: '{n} ascolto | {n} ascolti',
+      playlists: 'in {n} playlist | in {n} playlist',
     },
     duplicates: {
       title: 'Duplicati',
@@ -2439,9 +2471,6 @@ export default {
       suggested: 'Suggerita',
       keep: "Tieni la selezionata, sposta l'altra | Tieni la selezionata, sposta le altre {n}",
       listen: 'Ascolta: {what}',
-      favourites: '{n} preferito | {n} preferiti',
-      ratings: '{n} valutazione | {n} valutazioni',
-      playlists: 'in {n} playlist | in {n} playlist',
       refused: {
         changed: "Una copia è cambiata dall'ultima scansione. Riprova dopo la prossima.",
         busy: 'È in corso una scansione o una misurazione. Riprova tra poco.',

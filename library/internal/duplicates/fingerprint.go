@@ -101,6 +101,27 @@ func (c *Chromaprint) Match(ctx context.Context, a, b store.DuplicateCandidate) 
 	return editShare(fa, fb) >= minEditShare
 }
 
+// MatchRemembered is Match for a song whose file is gone: its fingerprint
+// only from what an earlier search kept, none computed, so nothing is
+// tried on a file that is not there.
+func (c *Chromaprint) MatchRemembered(ctx context.Context, remembered, b store.DuplicateCandidate) bool {
+	c.mu.Lock()
+	fa := c.cache[fingerprintKey{remembered.ID, remembered.Mtime, remembered.Size}]
+	c.mu.Unlock()
+	if len(fa) == 0 {
+		return false
+	}
+	fb := c.fingerprint(ctx, b)
+	if len(fb) == 0 {
+		return false
+	}
+	diff := remembered.Duration - b.Duration
+	if diff < 0 {
+		diff = -diff
+	}
+	return fingerprintError(fa, fb, int((diff+durationTolerance)/fingerprintItemSeconds)) <= maxFingerprintError
+}
+
 func (c *Chromaprint) fingerprint(ctx context.Context, s store.DuplicateCandidate) []uint32 {
 	c.probe.Do(func() { c.available = c.hasChromaprint() })
 	if !c.available {

@@ -28,23 +28,7 @@ type DuplicateCandidate struct {
 
 // DuplicateCandidates lists every present song.
 func (s *Store) DuplicateCandidates(ctx context.Context) ([]DuplicateCandidate, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
-		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id
-		FROM song s JOIN library l ON l.id = s.library_id WHERE s.missing = 0 ORDER BY s.library_id, s.path`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []DuplicateCandidate
-	for rows.Next() {
-		var c DuplicateCandidate
-		if err := rows.Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate,
-			&c.Size, &c.Mtime, &c.Duration, &c.Artist, &c.Title, &c.Recording); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return s.candidates(ctx, `s.missing = 0`)
 }
 
 // DuplicateGroup is a group as a search stores it: the copy it would keep
@@ -243,6 +227,7 @@ type DuplicateSong struct {
 	// Over every account.
 	Favourites int
 	Ratings    int
+	Plays      int
 	Playlists  int
 }
 
@@ -359,13 +344,25 @@ type querier interface {
 }
 
 func (s *Store) duplicateSongs(ctx context.Context, q querier, groupID string) ([]DuplicateSong, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.id, s.library_id, l.name, l.path, s.path, s.suffix,
-		s.bitrate, s.sample_rate, s.bit_depth, s.size, s.mtime, s.duration, s.title, s.artist, s.album, s.album_id,
-		(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.starred_at IS NOT NULL),
-		(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.rating > 0),
-		(SELECT count(DISTINCT ps.playlist_id) FROM playlist_song ps WHERE ps.song_id = s.id)
+	return scanDuplicateSongs(q.QueryContext(ctx, `SELECT `+duplicateSongColumns+`
 		FROM duplicate_song ds JOIN song s ON s.id = ds.song_id JOIN library l ON l.id = s.library_id
-		WHERE ds.group_id = ? AND s.missing = 0 ORDER BY ds.position`, groupID)
+		WHERE ds.group_id = ? AND s.missing = 0 ORDER BY ds.position`, groupID))
+}
+
+// What every account keeps about song s, over all of them.
+const (
+	songFavourites = `(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.starred_at IS NOT NULL)`
+	songRatings    = `(SELECT count(*) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id AND a.rating > 0)`
+	songPlays      = `(SELECT COALESCE(sum(a.play_count), 0) FROM annotation a WHERE a.item_type = 'song' AND a.item_id = s.id)`
+	songPlaylists  = `(SELECT count(DISTINCT ps.playlist_id) FROM playlist_song ps WHERE ps.song_id = s.id)`
+)
+
+// duplicateSongColumns are a DuplicateSong of song s in library l.
+const duplicateSongColumns = `s.id, s.library_id, l.name, l.path, s.path, s.suffix,
+	s.bitrate, s.sample_rate, s.bit_depth, s.size, s.mtime, s.duration, s.title, s.artist, s.album, s.album_id,
+	` + songFavourites + `, ` + songRatings + `, ` + songPlays + `, ` + songPlaylists
+
+func scanDuplicateSongs(rows *sql.Rows, err error) ([]DuplicateSong, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +372,7 @@ func (s *Store) duplicateSongs(ctx context.Context, q querier, groupID string) (
 		var d DuplicateSong
 		if err := rows.Scan(&d.ID, &d.LibraryID, &d.LibraryName, &d.LibraryPath, &d.Path, &d.Suffix,
 			&d.Bitrate, &d.SampleRate, &d.BitDepth, &d.Size, &d.Mtime, &d.Duration, &d.Title, &d.Artist, &d.Album, &d.AlbumID,
-			&d.Favourites, &d.Ratings, &d.Playlists); err != nil {
+			&d.Favourites, &d.Ratings, &d.Plays, &d.Playlists); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -460,21 +457,10 @@ type DuplicateResolution struct {
 // others are marked missing, the group, and the moves' journal rows, are
 // removed, and the decision is kept for connect to carry its plays.
 func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep DuplicateSong, others []string) error {
-	// The kept copy as the API shows it, for connect's plays; read before
-	// the transaction, which holds the writer.
-	kept, err := s.songs(ctx, `s.id = ?`, keep.ID)
+	// Read before the transaction, which holds the writer.
+	shown, err := s.resolutionTags(ctx, keep.ID)
 	if err != nil {
 		return err
-	}
-	var cover, artistID, genre string
-	if len(kept) == 1 {
-		cover = kept[0].CoverArt
-		if len(kept[0].Artists) > 0 {
-			artistID = kept[0].Artists[0].ID
-		}
-		if len(kept[0].Genres) > 0 {
-			genre = kept[0].Genres[0]
-		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -498,31 +484,8 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 			return err
 		}
 	}
-	nowMs := time.Now().UnixMilli()
 	for _, id := range others {
-		if err := carryAnnotations(ctx, tx, "song", id, keep.ID); err != nil {
-			return err
-		}
-		if err := carryPlaylistEntries(ctx, tx, id, keep.ID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE play SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
-			return err
-		}
-		// A bookmark goes over unless the account has one in the kept copy.
-		if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE bookmark SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM bookmark WHERE song_id = ?`, id); err != nil {
-			return err
-		}
-		// A queue is an order of play, not a set: both copies queued are
-		// the song twice, as it was.
-		if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET changed_at = ? WHERE user_id IN
-			(SELECT user_id FROM play_queue_song WHERE song_id = ?)`, nowMs, id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE play_queue_song SET song_id = ? WHERE song_id = ?`, keep.ID, id); err != nil {
+		if err := carrySong(ctx, tx, id, keep.ID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE song SET missing = 1, missing_since = ? WHERE id = ?`,
@@ -541,14 +504,71 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_group WHERE id = ?`, groupID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,
-		artist, album, duration, cover_art_id, artist_id, genre, moved, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		NewID(), keep.ID, keep.AlbumID, keep.Title, keep.Artist, keep.Album, keep.Duration,
-		cover, artistID, genre, mustJSON(others), time.Now().Unix()); err != nil {
+	if err := recordResolution(ctx, tx, keep, shown, others); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// carrySong gives one song's history to another: every account's
+// favourite, rating and plays, its playlist and queue places and its
+// bookmarks.
+func carrySong(ctx context.Context, tx *sql.Tx, from, to string) error {
+	if err := carryAnnotations(ctx, tx, "song", from, to); err != nil {
+		return err
+	}
+	if err := carryPlaylistEntries(ctx, tx, from, to); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE play SET song_id = ? WHERE song_id = ?`, to, from); err != nil {
+		return err
+	}
+	// A bookmark goes over unless the account has one in the other song.
+	if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE bookmark SET song_id = ? WHERE song_id = ?`, to, from); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM bookmark WHERE song_id = ?`, from); err != nil {
+		return err
+	}
+	// A queue is an order of play, not a set: both songs queued are the
+	// song twice, as it was.
+	if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET changed_at = ? WHERE user_id IN
+		(SELECT user_id FROM play_queue_song WHERE song_id = ?)`, time.Now().UnixMilli(), from); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE play_queue_song SET song_id = ? WHERE song_id = ?`, to, from)
+	return err
+}
+
+// shownTags are what connect's plays carry of a song besides its tags.
+type shownTags struct{ cover, artistID, genre string }
+
+// resolutionTags reads the song kept as the API shows it.
+func (s *Store) resolutionTags(ctx context.Context, id string) (shownTags, error) {
+	var out shownTags
+	kept, err := s.songs(ctx, `s.id = ?`, id)
+	if err != nil || len(kept) != 1 {
+		return out, err
+	}
+	out.cover = kept[0].CoverArt
+	if len(kept[0].Artists) > 0 {
+		out.artistID = kept[0].Artists[0].ID
+	}
+	if len(kept[0].Genres) > 0 {
+		out.genre = kept[0].Genres[0]
+	}
+	return out, nil
+}
+
+// recordResolution keeps a decision for connect, which carries the plays
+// it holds of moved to keep.
+func recordResolution(ctx context.Context, tx *sql.Tx, keep DuplicateSong, shown shownTags, moved []string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,
+		artist, album, duration, cover_art_id, artist_id, genre, moved, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		NewID(), keep.ID, keep.AlbumID, keep.Title, keep.Artist, keep.Album, keep.Duration,
+		shown.cover, shown.artistID, shown.genre, mustJSON(moved), time.Now().Unix())
+	return err
 }
 
 // carryPlaylistEntries puts the kept copy in the other's place in every

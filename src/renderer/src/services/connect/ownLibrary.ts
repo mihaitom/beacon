@@ -426,8 +426,10 @@ export interface DuplicateCopy {
   artist: string
   album: string
   albumId: string
+  libraryId: number
   favourites: number
   ratings: number
+  plays: number
   playlists: number
 }
 
@@ -515,8 +517,16 @@ export function ownLibraryErrorKey(error: unknown): string | null {
   return null
 }
 
+/** What the accounts keep about a song, or songs, over all of them. */
+export interface MissingHeld {
+  favourites: number
+  ratings: number
+  plays: number
+  playlists: number
+}
+
 /** A song whose file a scan no longer found (GET /library/v1/missing). */
-export interface MissingSong {
+export interface MissingSong extends MissingHeld {
   id: string
   path: string
   title: string
@@ -524,6 +534,8 @@ export interface MissingSong {
   album: string
   libraryId: number
   library: string
+  /** Bytes, of the file when it was last there. */
+  size: number
   /** Unix seconds. */
   missingSince: number
   /** Plays of it still to be sent on: it cannot be removed till then. */
@@ -534,12 +546,45 @@ export interface MissingList {
   total: number
   /** Of total, the songs that wait for their plays to be sent on. */
   waiting: number
+  /** What removing all of them takes along, the waiting ones left out. */
+  removable: MissingHeld
   songs: MissingSong[]
 }
 
-/** A page of the missing songs, longest gone first. */
-export function listMissing(offset = 0): Promise<MissingList> {
-  return fetchConnect<MissingList>(`/own-library/missing${offset ? `?offset=${offset}` : ''}`)
+/** A page of the missing songs, longest gone first, of one library or all. */
+export function listMissing(offset = 0, library = 0): Promise<MissingList> {
+  const query = new URLSearchParams()
+  if (offset) query.set('offset', String(offset))
+  if (library) query.set('library', String(library))
+  const qs = query.toString()
+  return fetchConnect<MissingList>(`/own-library/missing${qs ? `?${qs}` : ''}`)
+}
+
+/** A present song offered to take a missing one's place. */
+export interface Successor extends DuplicateCopy {
+  /** Why it is suggested; empty for one found by words. */
+  reason: 'recording' | 'fingerprint' | 'tags' | ''
+  /** Accounts that see the missing song but not this one. */
+  losingReach: string[]
+}
+
+/** Without words the songs suggested as a missing one's new file, best
+ * first; with words the present songs they find. */
+export function listSuccessors(songId: string, words = ''): Promise<{ songs: Successor[] }> {
+  const q = words.trim() ? `?q=${encodeURIComponent(words.trim())}` : ''
+  return fetchConnect(`/own-library/missing/${encodeURIComponent(songId)}/successors${q}`)
+}
+
+/** Hands a missing song's history to a present song and removes it.
+ * Refused with `busy`, `not_found` or `successor_gone`. */
+export function takeOverMissing(
+  songId: string,
+  successor: string,
+): Promise<{ kept: DuplicateCopy; moved: string[] }> {
+  return fetchConnect(`/own-library/missing/${encodeURIComponent(songId)}/successor`, {
+    method: 'POST',
+    body: { song: successor },
+  })
 }
 
 export interface MissingRemoved {
@@ -557,6 +602,9 @@ export function removeMissing(ids: string[]): Promise<MissingRemoved> {
 
 /** The same for every missing song: asked for by name, never implied by
  * an empty list. */
-export function removeAllMissing(): Promise<MissingRemoved> {
-  return fetchConnect('/own-library/missing/remove', { method: 'POST', body: { all: true } })
+export function removeAllMissing(library = 0): Promise<MissingRemoved> {
+  return fetchConnect('/own-library/missing/remove', {
+    method: 'POST',
+    body: library ? { all: true, library } : { all: true },
+  })
 }

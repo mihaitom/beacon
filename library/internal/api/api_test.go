@@ -251,6 +251,12 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /measure/stop":   {adminOnly, fixed("/measure/stop", "")},
 		"GET /missing":         {adminOnly, fixed("/missing", "")},
 		"POST /missing/remove": {adminOnly, fixed("/missing/remove", `{"ids": ["nothing"]}`)},
+		"GET /missing/{id}/successors": {adminOnly, func(e *env) (string, string) {
+			return "/missing/" + e.missingSong() + "/successors", ""
+		}},
+		"POST /missing/{id}/successor": {adminOnly, func(e *env) (string, string) {
+			return "/missing/" + e.missingSong() + "/successor", `{"song": "` + e.presentSong() + `"}`
+		}},
 
 		"GET /duplicates":              {adminOnly, fixed("/duplicates", "")},
 		"GET /duplicates/search":       {adminOnly, fixed("/duplicates/search", "")},
@@ -486,6 +492,27 @@ func (e *env) folder() string {
 
 // duplicatePair copies the env's song twice and stores the two copies as
 // a group, as a search would; answers the group and the copy to keep.
+// missingSong is a new song gone missing in the first library.
+func (e *env) missingSong() string {
+	e.t.Helper()
+	id := store.NewID()
+	if _, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title,
+		order_title, created_at, updated_at) VALUES (?, 1, ?, 1, 1, 0, 1, 'gone', 'gone', 0, 0)`, id, id+".mp3"); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// presentSong is a song that is there.
+func (e *env) presentSong() string {
+	e.t.Helper()
+	var id string
+	if err := e.store.DB().QueryRow(`SELECT id FROM song WHERE missing = 0 ORDER BY path LIMIT 1`).Scan(&id); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
 func (e *env) duplicatePair() (group, keep string) {
 	e.t.Helper()
 	ctx := context.Background()

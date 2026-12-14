@@ -741,10 +741,9 @@ Each one ends in something usable and a decision whether to go on.
    has them (found missing 2026-12-14, built the same day): a song gone
    from disk is kept and marked, so its marks come back with it; an
    administrator's list on the tools page removes one or all for good,
-   never by itself. Still open (asked for 2026-12-14): size and library
-   in the list, what hangs on each song, and handing a missing song's
-   history to a new file, with a suggestion which one (see "Phase 5 so
-   far").
+   never by itself. Since the same day the list says what hangs on each
+   song and is filtered by library, and a song's history can be handed to
+   a new file, with a suggestion which one (see "Phase 5 so far").
 6. **Other apps.** `/rest/` opened in nginx, with the login slowed down per
    account and per address, app passwords, `apiKey`, XML, transcoding per
    app. The desktop app too: it signs in to a Docker Beacon's library like
@@ -1504,31 +1503,45 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   service: removed, they would arrive without a title; the confirmation
   counts them out. A removal that takes in a copy the duplicates resolver
   is in the middle of moving is refused like one during a scan.
-- **Missing files, still to build** (asked for 2026-12-14):
-  - **Size and library** per song, as Navidrome lists them: the size is
-    in `song.size` already, the library is shown on its own rather than
-    inside the "since" line, and with more than one library the list can
-    be filtered by it (`GET /missing?library=` exists, the page does not
-    offer it yet).
-  - **What hangs on it**, as the duplicate card shows it: favourites,
-    ratings, plays and playlists per song, so a removal says what goes
-    with it, and the confirmation for all counts them.
-  - **Taken over by a new file.** The scanner recognises a moved file by
-    itself (`match.go`), not one that was moved and re-encoded or
-    re-tagged as well: that leaves a missing song with history and a new
-    one without. The admin picks the new song as its successor, and
-    everything goes over as when a duplicate is resolved: every
-    account's favourites, ratings, plays, playlist places, queue places
-    and connect's play history, in one transaction, the missing song
-    removed with it. Refused under the same conditions as resolving.
-    A successor out of the reach of an account that could see the missing
-    song is said before, as for duplicates across libraries.
-  - **A suggestion for it**: per missing song, the songs added since it
-    went missing that match by the duplicate search's rules (recording
-    id, artist, title and length, or the fingerprint where the file is
-    still in the library's fingerprint cache), the best one offered as
-    "probably this file", taken over with one click. Only a suggestion,
-    never taken over by itself.
+- **Missing files, more of Navidrome's list** (asked for and built
+  2026-12-14):
+  - **Size and library** per song, the library on its own line beside
+    the size, not in the "since" line. With more than one library a
+    picker above the list shows one of them, and "remove all" then takes
+    only that one's.
+  - **What hangs on it**, per song: favourites, ratings, plays (the
+    accounts' play counts added up) and playlists, the same line the
+    duplicate cards now show. The list's answer counts the same over all
+    songs "remove all" would take (`removable`, the waiting ones left
+    out), and its confirmation names them.
+  - **Taken over by a new file** (`POST /missing/{id}/successor`,
+    `store.TakeOver`): the admin picks a present song, and everything
+    goes over in one transaction as when a duplicate is resolved, with
+    the same code (`carrySong`): every account's favourites, ratings,
+    plays, bookmarks, playlist and queue places, an album's marks where
+    the missing song's album has no song there any more; then the
+    missing song is removed. The decision is kept in
+    `duplicate_resolution` like a resolved duplicate's, so connect
+    carries its play history the same way (its route for the takeover
+    catches up afterwards, as the resolve route does). Refused while a
+    scan, a measuring or another decision runs, or the duplicates
+    resolver moves either song; a successor gone meanwhile is
+    `successor_gone`, a missing song back or removed `not_found`.
+  - **A suggestion for it** (`GET /missing/{id}/successors`,
+    `duplicates.Successors`): the songs first scanned since a day before
+    it went missing (the new file and the old one's leaving are often
+    seen by different scans, either way round), matched by the duplicate
+    search's rules: the same recording id, the same artist and title
+    within 2 s, or, for a song re-tagged as well, the fingerprint, when
+    the fingerprint cache still holds the missing file's (kept across
+    searches for missing songs now, gone with a restart; nothing is
+    computed for a file that is not there, and only the 20 new songs
+    closest in length are fingerprinted). Best first, by reason and then
+    the duplicates' "better copy"; the dialog picks the first. With words
+    it searches every present song instead and picks nothing. Each song
+    names the accounts that see the missing song's library but not its:
+    for them what they had is out of reach afterwards. Never taken over
+    by itself.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library, and so are song radio and the smart
   playlist editor, whose wording no longer names Navidrome.

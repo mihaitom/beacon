@@ -105,6 +105,7 @@ import type { PropType } from 'vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import type { DuplicateCopy, DuplicateGroup } from '@/services/connect/ownLibrary'
 import { formatDuration, formatSampleRate, formatSize } from '@/services/library/songFormat'
+import { describeHeld } from './held'
 
 type FactKey = 'format' | 'bitrate' | 'sampleRate' | 'bitDepth' | 'duration' | 'album' | 'library'
 
@@ -190,15 +191,7 @@ export default {
       return [copy.path, formatSize(copy.size)].filter(Boolean).join(' · ')
     },
     marksOf(copy: DuplicateCopy): string {
-      return [
-        copy.favourites &&
-          this.$t('tools.duplicates.favourites', { n: copy.favourites }, copy.favourites),
-        copy.ratings && this.$t('tools.duplicates.ratings', { n: copy.ratings }, copy.ratings),
-        copy.playlists &&
-          this.$t('tools.duplicates.playlists', { n: copy.playlists }, copy.playlists),
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      return describeHeld(copy, this.$t)
     },
   },
 }

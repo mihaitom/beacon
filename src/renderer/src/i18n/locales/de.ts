@@ -2379,7 +2379,7 @@ export default {
         'Songs, deren Datei ein Scan nicht mehr gefunden hat. Sie behalten Favoriten, Bewertungen, Wiedergaben und ihre Plätze in Playlists, falls die Datei zurückkommt, etwa wenn ein Laufwerk nur nicht eingehängt war. Entfernen vergisst sie endgültig, mit allem, was an ihnen hängt. Von selbst passiert das nie.',
       count: 'Ein Song fehlt | {n} Songs fehlen',
       none: 'Keine fehlenden Dateien.',
-      since: 'Fehlt seit {when} · {library}',
+      since: 'Fehlt seit {when}',
       waiting: 'Wiedergaben noch nicht übertragen',
       waitingHint: 'Hat Wiedergaben, die noch nicht übertragen wurden; kann danach entfernt werden',
       remove: 'Endgültig entfernen',
@@ -2396,6 +2396,37 @@ export default {
       busy: 'Gerade läuft ein Scan oder ein Duplikat wird verschoben. Bitte gleich noch einmal versuchen.',
       loadFailed: 'Die Liste ließ sich nicht laden: {error}',
       removeFailed: 'Entfernen fehlgeschlagen: {error}',
+      library: 'Bibliothek',
+      allLibraries: 'Alle Bibliotheken',
+      removeAllHeld: 'Dabei gehen verloren: {what}.',
+      successor: 'Neue Datei zuordnen',
+      successorTitle: 'Neue Datei für {title}',
+      successorIntro:
+        'Wurde die Datei verschoben und dabei neu kodiert oder neu getaggt, erkennt der Scan sie nicht wieder. Hier lässt sich die neue Datei zuordnen: Favoriten, Bewertungen, Wiedergaben, Lesezeichen und Plätze in Playlists und Warteschlangen aller Konten gehen auf sie über, und der fehlende Song wird entfernt.',
+      successorSearch: 'Nach Titel, Künstler, Album oder Pfad suchen',
+      successorNone: 'Kein neuer Song passt. Über die Suche lässt sich jeder Song wählen.',
+      successorNoneFound: 'Nichts gefunden.',
+      successorProbably: 'Wahrscheinlich diese Datei',
+      successorReason: {
+        recording: 'Gleiche Aufnahme',
+        fingerprint: 'Gleiches Audio',
+        tags: 'Gleicher Künstler, Titel und Länge',
+      },
+      successorLosingReach:
+        'Nicht sichtbar für {names}: Was sie am fehlenden Song hatten, ist danach für sie weg.',
+      successorTake: 'Zuordnen',
+      successorTaken: '{title} hat die Hördaten übernommen.',
+      successorBusy:
+        'Gerade läuft ein Scan, eine Messung oder eine andere Entscheidung. Bitte gleich noch einmal versuchen.',
+      successorGone: 'Der gewählte Song ist nicht mehr da.',
+      successorFailed: 'Zuordnen fehlgeschlagen: {error}',
+      successorLoadFailed: 'Die Vorschläge ließen sich nicht laden: {error}',
+    },
+    held: {
+      favourites: '{n} Favorit | {n} Favoriten',
+      ratings: '{n} Bewertung | {n} Bewertungen',
+      plays: '{n} Wiedergabe | {n} Wiedergaben',
+      playlists: 'in {n} Playlist | in {n} Playlists',
     },
     duplicates: {
       title: 'Duplikate',
@@ -2439,9 +2470,6 @@ export default {
       suggested: 'Vorschlag',
       keep: 'Auswahl behalten, die andere verschieben | Auswahl behalten, die {n} anderen verschieben',
       listen: 'Probehören: {what}',
-      favourites: '{n} Favorit | {n} Favoriten',
-      ratings: '{n} Bewertung | {n} Bewertungen',
-      playlists: 'in {n} Playlist | in {n} Playlists',
       refused: {
         changed:
           'Eine Kopie hat sich seit dem letzten Scan geändert. Nach dem nächsten Scan erneut versuchen.',

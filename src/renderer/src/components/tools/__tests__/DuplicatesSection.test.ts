@@ -57,6 +57,7 @@ const NEVER: DuplicateList = { searchedAt: null, total: 0, apart: false, groups:
 function copy(id: string, path: string): DuplicateCopy {
   return {
     id,
+    libraryId: 1,
     library: 'Music',
     path,
     suffix: 'flac',
@@ -71,6 +72,7 @@ function copy(id: string, path: string): DuplicateCopy {
     albumId: 'al',
     favourites: 0,
     ratings: 0,
+    plays: 0,
     playlists: 0,
   }
 }

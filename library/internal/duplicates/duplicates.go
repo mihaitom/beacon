@@ -413,7 +413,13 @@ func (j *Job) find(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	if keeper, ok := j.fp.(cacheKeeper); ok {
-		keeper.Keep(songs)
+		// A missing song's fingerprint is kept too: the only way to know
+		// its audio again when a new file may be it (Successors).
+		missing, err := j.store.MissingCandidates(ctx)
+		if err != nil {
+			return 0, err
+		}
+		keeper.Keep(append(slices.Clone(songs), missing...))
 	}
 	j.log.Info("searching duplicates", "songs", len(songs))
 	groups, err := search(ctx, songs, j.fp, func(phase string, done, total int) {

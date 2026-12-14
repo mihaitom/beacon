@@ -1,7 +1,7 @@
 // The tools page's missing files: what is listed, what a removal asks the
 // library for, and that all of them go only once confirmed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -9,19 +9,42 @@ import { i18n } from '@/i18n'
 import MissingSection from '../MissingSection.vue'
 import { ConnectApiError } from '@/services/connect/http'
 import {
+  listLibraries,
   listMissing,
+  listSuccessors,
   removeAllMissing,
   removeMissing,
+  type MissingHeld,
+  type MissingList,
   type MissingSong,
+  type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
     .ownLibraryErrorKey,
+  listLibraries: vi.fn(),
   listMissing: vi.fn(),
+  listSuccessors: vi.fn(),
+  takeOverMissing: vi.fn(),
   removeMissing: vi.fn(),
   removeAllMissing: vi.fn(),
 }))
+
+const NOTHING_HELD: MissingHeld = { favourites: 0, ratings: 0, plays: 0, playlists: 0 }
+
+function listing(
+  total: number,
+  waiting: number,
+  songs: MissingSong[],
+  removable: MissingHeld = NOTHING_HELD,
+): MissingList {
+  return { total, waiting, removable, songs }
+}
+
+function library(id: number, name: string): OwnLibrary {
+  return { id, name, folder: name, songs: 1, read: true, unavailable: false, users: [] }
+}
 
 const vuetify = createVuetify({ components, directives })
 
@@ -34,8 +57,10 @@ function song(id: string, change: Partial<MissingSong> = {}): MissingSong {
     album: 'Album',
     libraryId: 1,
     library: 'Music',
+    size: 30_000_000,
     missingSince: 1_700_000_000,
     waiting: false,
+    ...NOTHING_HELD,
     ...change,
   }
 }
@@ -51,6 +76,11 @@ function mountIt() {
   return wrapper
 }
 
+/** A row's remove button: the other one picks a new file. */
+function removeButton(row: DOMWrapper<Element>) {
+  return row.find('button[aria-label="Remove for good"]')
+}
+
 function bodyButton(text: string): HTMLButtonElement {
   const found = [...document.body.querySelectorAll('button')].find(
     (b) => b.textContent?.trim() === text,
@@ -63,9 +93,13 @@ describe('MissingSection', () => {
   beforeEach(() => {
     vi.mocked(listMissing)
       .mockReset()
-      .mockResolvedValue({ total: 2, waiting: 1, songs: [song('a'), song('b', { waiting: true })] })
+      .mockResolvedValue(listing(2, 1, [song('a'), song('b', { waiting: true })]))
     vi.mocked(removeMissing).mockReset().mockResolvedValue({ removed: 1, waiting: 0 })
     vi.mocked(removeAllMissing).mockReset().mockResolvedValue({ removed: 1, waiting: 1 })
+    vi.mocked(listLibraries)
+      .mockReset()
+      .mockResolvedValue([library(1, 'Music')])
+    vi.mocked(listSuccessors).mockReset().mockResolvedValue({ songs: [] })
   })
 
   afterEach(() => {
@@ -73,14 +107,14 @@ describe('MissingSection', () => {
   })
 
   it('tells the page how many are missing', async () => {
-    vi.mocked(listMissing).mockResolvedValue({ total: 3, waiting: 0, songs: [song('a')] })
+    vi.mocked(listMissing).mockResolvedValue(listing(3, 0, [song('a')]))
     const wrapper = mountIt()
     await flushPromises()
     expect(wrapper.emitted('count')?.at(-1)).toEqual([3])
   })
 
   it('says when nothing is missing', async () => {
-    vi.mocked(listMissing).mockResolvedValue({ total: 0, waiting: 0, songs: [] })
+    vi.mocked(listMissing).mockResolvedValue(listing(0, 0, []))
     const wrapper = mountIt()
     await flushPromises()
     expect(wrapper.text()).toContain('No missing files.')
@@ -91,7 +125,7 @@ describe('MissingSection', () => {
     const wrapper = mountIt()
     await flushPromises()
     const rows = wrapper.findAll('li')
-    await rows[0]!.find('button').trigger('click')
+    await removeButton(rows[0]!).trigger('click')
     await flushPromises()
     expect(removeMissing).toHaveBeenCalledWith(['a'])
     expect(listMissing).toHaveBeenCalledTimes(2)
@@ -103,7 +137,7 @@ describe('MissingSection', () => {
     await flushPromises()
     const waiting = wrapper.findAll('li')[1]!
     expect(waiting.text()).toContain('Plays not sent on yet')
-    expect(waiting.find('button').attributes('disabled')).toBeDefined()
+    expect(removeButton(waiting).attributes('disabled')).toBeDefined()
   })
 
   it('removes all only once confirmed', async () => {
@@ -141,33 +175,29 @@ describe('MissingSection', () => {
     vi.mocked(removeMissing).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
     const wrapper = mountIt()
     await flushPromises()
-    await wrapper.findAll('li')[0]!.find('button').trigger('click')
+    await removeButton(wrapper.findAll('li')[0]!).trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('A scan is running or a duplicate is being moved.')
   })
 
   it('loads the next page after the ones there, not while removing', async () => {
-    vi.mocked(listMissing).mockResolvedValue({
-      total: 3,
-      waiting: 0,
-      songs: [song('a'), song('b')],
-    })
+    vi.mocked(listMissing).mockResolvedValue(listing(3, 0, [song('a'), song('b')]))
     const wrapper = mountIt()
     await flushPromises()
     const more = () => wrapper.findAll('button').find((b) => b.text() === 'Load more')
     let finish: (value: { removed: number; waiting: number }) => void = () => {}
     vi.mocked(removeMissing).mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    await wrapper.findAll('li')[0]!.find('button').trigger('click')
+    await removeButton(wrapper.findAll('li')[0]!).trigger('click')
     expect(more()!.attributes('disabled')).toBeDefined()
     finish({ removed: 0, waiting: 0 })
     await flushPromises()
 
     vi.mocked(listMissing)
       .mockReset()
-      .mockResolvedValue({ total: 3, waiting: 0, songs: [song('c')] })
+      .mockResolvedValue(listing(3, 0, [song('c')]))
     await more()!.trigger('click')
     await flushPromises()
-    expect(listMissing).toHaveBeenLastCalledWith(2)
+    expect(listMissing).toHaveBeenLastCalledWith(2, 0)
     expect(wrapper.findAll('li').map((li) => li.text())).toHaveLength(3)
     expect(more()).toBeUndefined()
   })
@@ -176,8 +206,63 @@ describe('MissingSection', () => {
     vi.mocked(removeMissing).mockRejectedValue(new Error('offline'))
     const wrapper = mountIt()
     await flushPromises()
-    await wrapper.findAll('li')[0]!.find('button').trigger('click')
+    await removeButton(wrapper.findAll('li')[0]!).trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Removing failed: Error: offline')
+  })
+
+  it('says what hangs on a song and what removing all takes along', async () => {
+    vi.mocked(listMissing).mockResolvedValue(
+      listing(1, 0, [song('a', { favourites: 2, plays: 14 })], {
+        ...NOTHING_HELD,
+        favourites: 2,
+        plays: 14,
+      }),
+    )
+    const wrapper = mountIt()
+    await flushPromises()
+    expect(wrapper.find('li').text()).toContain('2 favourites · 14 plays')
+    expect(wrapper.find('li').text()).toContain('Music ·')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Remove all')!
+      .trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('This takes along: 2 favourites · 14 plays.')
+  })
+
+  it('lists and removes one library when there are several', async () => {
+    vi.mocked(listLibraries).mockResolvedValue([library(1, 'Music'), library(2, 'Import')])
+    const wrapper = mountIt()
+    await flushPromises()
+    wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 2)
+    await flushPromises()
+    expect(listMissing).toHaveBeenLastCalledWith(0, 2)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Remove all')!
+      .trigger('click')
+    await flushPromises()
+    ;(
+      [...document.body.querySelectorAll('.v-overlay button')].find(
+        (b) => b.textContent?.trim() === 'Remove all',
+      ) as HTMLButtonElement
+    ).click()
+    await flushPromises()
+    expect(removeAllMissing).toHaveBeenCalledWith(2)
+  })
+
+  it('offers no library filter with one library', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'VSelect' }).exists()).toBe(false)
+  })
+
+  it('asks for a new file for the song picked', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    await wrapper.find('li button[aria-label="Assign a new file"]').trigger('click')
+    await flushPromises()
+    expect(listSuccessors).toHaveBeenCalledWith('a', '')
   })
 })

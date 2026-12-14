@@ -56,12 +56,16 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, total, waitingAll, err := st.MissingSongs(ctx, 0, 0, 10)
+	missing, err := st.MissingSongs(ctx, 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
+	list, total, waitingAll := missing.Songs, missing.Total, missing.Waiting
 	if total != 3 || waitingAll != 1 || len(list) != 3 || list[0].ID != "gone" || !list[2].Waiting {
 		t.Fatalf("listed %d (%d waiting): %+v", total, waitingAll, list)
+	}
+	if want := (Held{Favourites: 1, Ratings: 1, Playlists: 1}); list[0].Held != want || missing.Removable != want {
+		t.Errorf("held by gone %+v, by all removable %+v", list[0].Held, missing.Removable)
 	}
 	if removed, waiting, err := st.RemoveMissing(ctx, []string{"blue"}, false, 0); err != nil || removed != 0 || waiting != 0 {
 		t.Errorf("a song that is there: %d %d %v", removed, waiting, err)
@@ -129,8 +133,8 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 	if !slices.Equal(queue, []string{"blue", "sowhat", "waits"}) || current != 1 {
 		t.Errorf("queue %v, current %d", queue, current)
 	}
-	if list, total, _, _ := st.MissingSongs(ctx, 0, 0, 10); total != 1 || list[0].ID != "waits" || !list[0].Waiting {
-		t.Errorf("still missing: %+v", list)
+	if left, _ := st.MissingSongs(ctx, 0, 0, 10); left.Total != 1 || left.Songs[0].ID != "waits" || !left.Songs[0].Waiting {
+		t.Errorf("still missing: %+v", left)
 	}
 }
 
@@ -252,23 +256,23 @@ func TestMissingSongsArePagedAndFilteredByLibrary(t *testing.T) {
 	}
 	var seen []string
 	for offset := 0; ; offset += 2 {
-		page, total, _, err := st.MissingSongs(ctx, 0, offset, 2)
-		if err != nil || total != 4 {
-			t.Fatalf("total %d: %v", total, err)
+		page, err := st.MissingSongs(ctx, 0, offset, 2)
+		if err != nil || page.Total != 4 {
+			t.Fatalf("total %d: %v", page.Total, err)
 		}
-		if len(page) == 0 {
+		if len(page.Songs) == 0 {
 			break
 		}
-		for _, m := range page {
+		for _, m := range page.Songs {
 			seen = append(seen, m.ID)
 		}
 	}
 	if !slices.Equal(seen, []string{"gone", "y", "z", "x"}) {
 		t.Errorf("paged: %v", seen)
 	}
-	page, total, _, _ := st.MissingSongs(ctx, other.ID, 0, 10)
-	if total != 2 || len(page) != 2 || page[0].Library != "Other" {
-		t.Errorf("one library: %d %+v", total, page)
+	page, _ := st.MissingSongs(ctx, other.ID, 0, 10)
+	if page.Total != 2 || len(page.Songs) != 2 || page.Songs[0].Library != "Other" {
+		t.Errorf("one library: %+v", page)
 	}
 }
 

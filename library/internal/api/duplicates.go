@@ -80,6 +80,7 @@ type DuplicateGroup struct {
 // DuplicateCopy is a copy with what the accounts keep about it.
 type DuplicateCopy struct {
 	ID         string  `json:"id"`
+	LibraryID  int64   `json:"libraryId"`
 	Library    string  `json:"library"`
 	Path       string  `json:"path"`
 	Suffix     string  `json:"suffix"`
@@ -94,14 +95,15 @@ type DuplicateCopy struct {
 	AlbumID    string  `json:"albumId"`
 	Favourites int     `json:"favourites"`
 	Ratings    int     `json:"ratings"`
+	Plays      int     `json:"plays"`
 	Playlists  int     `json:"playlists"`
 }
 
 func copyOf(d store.DuplicateSong) DuplicateCopy {
-	return DuplicateCopy{ID: d.ID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
+	return DuplicateCopy{ID: d.ID, LibraryID: d.LibraryID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
 		Bitrate: d.Bitrate, SampleRate: d.SampleRate, BitDepth: d.BitDepth, Size: d.Size,
 		Duration: d.Duration, Title: d.Title, Artist: d.Artist, Album: d.Album, AlbumID: d.AlbumID,
-		Favourites: d.Favourites, Ratings: d.Ratings, Playlists: d.Playlists}
+		Favourites: d.Favourites, Ratings: d.Ratings, Plays: d.Plays, Playlists: d.Playlists}
 }
 
 func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {

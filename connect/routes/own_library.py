@@ -258,6 +258,18 @@ async def resolve_duplicates(
         await _carry_plays(session)
 
 
+@router.post("/missing/{song_id}/successor")
+async def take_over_missing(
+    song_id: str, request: Request, session: SessionState = Depends(require_authenticated_session)
+):
+    """A missing song's history handed to a new file: kept by the library
+    as a resolved duplicate is, so its plays here are carried the same way."""
+    try:
+        return await own_library_api(f"missing/{song_id}/successor", request, session)
+    finally:
+        await _carry_plays(session)
+
+
 @router.get("/duplicates")
 async def list_duplicates(
     request: Request, session: SessionState = Depends(require_authenticated_session)
