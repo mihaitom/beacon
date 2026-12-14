@@ -1729,6 +1729,9 @@ quirks become Beacon's bug reports.
 - **README:** mounting the music at `/music` (read-write for measuring,
   `PUID`/`PGID`), where the setup code is found, and a compose example. No
   new environment variables.
+- **README and help (first version 2026-12-14):** a short section in the
+  README's Docker part and `docs/help/guides/own-library.md`; in English
+  only, as the rest of the help.
 - **Help pages:** setting up the library (the code in the log, the first
   library), several libraries and who sees them, a lost admin password, letting `/rest/` past a forward
   auth, app passwords, switching an app like Feishin to Subsonic, measuring
