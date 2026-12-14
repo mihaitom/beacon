@@ -58,7 +58,7 @@ const job = (state: MoveInJob['state'], extra: Partial<MoveInJob> = {}): MoveInJ
   state,
   server: 'old',
   report: null,
-  error: '',
+  failure: '',
   ...extra,
 })
 
@@ -168,7 +168,7 @@ describe('MoveInDialog', () => {
     await flushPromises()
     vi.mocked(startMoveInCheck).mockResolvedValue(job('reading'))
     vi.mocked(moveInState).mockResolvedValue(
-      job('failed', { error: 'navidrome_password_rejected' }),
+      job('failed', { failure: 'navidrome_password_rejected' }),
     )
     await vm.check()
     await tick()

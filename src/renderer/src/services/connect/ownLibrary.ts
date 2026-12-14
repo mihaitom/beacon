@@ -746,8 +746,9 @@ export interface MoveInJob {
   state: 'idle' | 'reading' | 'matching' | 'moving' | 'checked' | 'done' | 'failed'
   server: string
   report: MoveInReport | null
-  /** The refusal's key when failed. */
-  error: string
+  /** The refusal's key when failed. Not `error`: fetchConnect takes any
+   * answer holding one as a refusal. */
+  failure: string
 }
 
 /** Starts reading the account's marks on a linked server and asking the

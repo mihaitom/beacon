@@ -237,7 +237,7 @@ def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_a
     # Confirmed, the same read goes to the library, the server not asked again.
     answers.append(httpx.Response(200, json={"doneAt": 5, "songIds": {"fav": "s1"}}))
     state = finished(client, client.post("/own-library/move-in", json={"server": "old"}))
-    assert state == {"state": "done", "server": "old", "report": {"doneAt": 5}, "error": ""}
+    assert state == {"state": "done", "server": "old", "report": {"doneAt": 5}, "failure": ""}
     assert calls[1]["url"].endswith("/library/v1/account/move-in")
     assert calls[1]["content"] == calls[0]["content"]
     assert len(fake.asked) == searched
@@ -285,7 +285,7 @@ def test_a_server_that_never_answers_is_given_up(
     monkeypatch.setattr(move_in, "read", hangs)
     monkeypatch.setattr(own_library_route, "_MOVE_IN_READ_SECONDS", 0.05)
     state = finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
-    assert (state["state"], state["error"]) == ("failed", own_library_route.MOVE_IN_UNREADABLE)
+    assert (state["state"], state["failure"]) == ("failed", own_library_route.MOVE_IN_UNREADABLE)
 
 
 def test_one_job_at_a_time(client, linked, library_api, server, monkeypatch):  # noqa: F811
@@ -311,7 +311,7 @@ def test_what_goes_wrong_is_said(client, linked, library_api, server, monkeypatc
     def failed(body) -> str:
         state = finished(client, client.post("/own-library/move-in/check", json=body))
         assert state["state"] == "failed"
-        return state["error"]
+        return state["failure"]
 
     assert failed({"server": "unknown"}) == own_library_route.MOVE_IN_NOT_LINKED
 

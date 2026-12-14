@@ -107,7 +107,7 @@ import {
 
 const POLL_MS = 1000
 const RUNNING: MoveInJob['state'][] = ['reading', 'matching', 'moving']
-const IDLE: MoveInJob = { state: 'idle', server: '', report: null, error: '' }
+const IDLE: MoveInJob = { state: 'idle', server: '', report: null, failure: '' }
 
 /** Moving the account's favourites, ratings, plays and playlists from a
  * linked server into Beacon's own library (connect's /own-library/move-in):
@@ -272,7 +272,7 @@ export default {
         } catch (error) {
           console.error('[settings] Asking how far moving in is failed:', error)
         }
-        if (this.job.state === 'failed') this.failed(this.job.error, null)
+        if (this.job.state === 'failed') this.failed(this.job.failure, null)
         else if (this.running && this.modelValue) this.poll()
       }, POLL_MS)
     },

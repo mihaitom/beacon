@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ConnectApiError } from '../http'
-import { ownLibraryErrorKey, signInName, signInToOwnLibrary } from '../ownLibrary'
+import {
+  moveInState,
+  ownLibraryErrorKey,
+  signInName,
+  signInToOwnLibrary,
+  startMoveInCheck,
+} from '../ownLibrary'
 
 const FORM = { url: 'https://music.example', username: 'thomas', password: 'pw', name: 'Beacon' }
 
@@ -62,4 +68,19 @@ it('reads the key of a refusal, and nothing from anything else', () => {
   expect(ownLibraryErrorKey(new ConnectApiError('x', { detail: 'last_admin' }))).toBe('last_admin')
   expect(ownLibraryErrorKey(new ConnectApiError('x', 'text'))).toBeNull()
   expect(ownLibraryErrorKey(new Error('x'))).toBeNull()
+})
+
+describe('moving in', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  // An answer holding an "error" is a refusal to fetchConnect, even an
+  // empty one: the job's state came back as a failure once.
+  it("takes connect's job as it answers it", async () => {
+    const running = { state: 'reading', server: 'old', report: null, failure: '' }
+    connectAnswers(200, running)
+    await expect(startMoveInCheck('old', 'pw')).resolves.toEqual(running)
+    connectAnswers(200, { ...running, state: 'failed', failure: 'move_in_unreadable' })
+    await expect(moveInState()).resolves.toMatchObject({ failure: 'move_in_unreadable' })
+  })
 })

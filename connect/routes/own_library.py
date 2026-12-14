@@ -431,10 +431,10 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
             job["report"] = await _ask_library(media, "account/move-in", job["payload"])
             job.update(state="done", payload=None)
     except HTTPException as e:
-        job.update(state="failed", error=e.detail, payload=None)
+        job.update(state="failed", failure=e.detail, payload=None)
     except Exception:
         logger.exception("[own-library] moving in failed")
-        job.update(state="failed", error=MOVE_IN_FAILED, payload=None)
+        job.update(state="failed", failure=MOVE_IN_FAILED, payload=None)
     job["finished"] = time.monotonic()
 
 
@@ -454,7 +454,7 @@ def _start_move_in(session: SessionState, req: MoveInRequest, fresh: bool) -> di
         "state": "reading" if fresh else "moving",
         "server": req.server,
         "report": None,
-        "error": "",
+        "failure": "",
         "payload": payload,
         "finished": 0.0,
     }
@@ -465,10 +465,12 @@ def _start_move_in(session: SessionState, req: MoveInRequest, fresh: bool) -> di
     return _job_answer(job)
 
 
+# "failure", not "error": the app takes any answer holding an "error" as a
+# refusal (fetchConnect, for playback's errors answered with 200).
 def _job_answer(job: dict | None) -> dict:
     if job is None:
-        return {"state": "idle", "server": "", "report": None, "error": ""}
-    return {k: job[k] for k in ("state", "server", "report", "error")}
+        return {"state": "idle", "server": "", "report": None, "failure": ""}
+    return {k: job[k] for k in ("state", "server", "report", "failure")}
 
 
 @router.post("/move-in/check")
