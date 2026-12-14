@@ -234,8 +234,6 @@ Navidrome allows or forbids downloads for the whole server
   help page says so, so nobody takes it for more.
 - **Share links** have their own "download allowed", and only an account
   allowed to download can make a link that allows it.
-- **The import from Navidrome** takes `EnableDownloads` off onto every
-  account it brings over.
 
 On the login page the library is the "Beacon" tile, first where it runs
 and chosen unless the last sign-in on that device was elsewhere: only user
@@ -714,27 +712,59 @@ like any other.
   and ratings on the other server are that server's: the file taken in is
   a new song in the own library and starts without any.
 
-## Moving over from Navidrome
+## Moving over from another server
 
-An admin gives the service a copy of `navidrome.db`. The music folder is
-scanned first, then the copy is matched by path, with tags as the fallback.
+Reworked 2026-12-14: not from a copy of `navidrome.db`, but per account
+from a server linked to it, of any type. That file's format is
+Navidrome's own and changes between versions, it would have had to get
+into the library somehow, and it would have served Navidrome alone.
+connect already speaks Subsonic to every linked server, Jellyfin and
+Plex through their bridges, so one way covers all of them.
 
-- **Taken over:** users, favourites, ratings, play counts and dates,
-  playlists with their rules, radio stations, bookmarks.
-- **Song, album and artist ids are kept** where they match, so the play
-  history, queues and AudioMuse's analysis can stay valid.
-- **Beacon's own data** (play history, settings, cast permissions) is filed
-  under server type, address and user name. It moves from the Navidrome's
-  address to the library's.
-- **Passwords are not taken over.** Each user gets a one-time link from the
-  admin to set a new one, and new app passwords in Beacon's settings.
-- A dry run first shows what matches and lists what does not. Navidrome's
-  file is only read, so going back stays possible.
+**How it goes:** the account links the old server as another music
+server (as it would anyway) and presses "Move over" there. The library
+first matches without writing and the question shows the result: how
+many songs were found and how many not, and that everything the account
+has in the library so far is replaced. Confirmed, it is written in one
+transaction; the songs not found stay listed afterwards.
 
-The database format is internal to Navidrome and changes between versions:
-check the schema version and refuse an unknown one.
+**What is taken, per account:**
 
-Jellyfin and Plex could follow through their APIs. Not planned.
+| What                                         | From                                                       |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| Favourites, with their dates                 | `getStarred2`                                              |
+| Ratings, play counts, last played            | `search3` page by page (`userRating`, `playCount`, `played`) |
+| Playlists                                    | `getPlaylists`, `getPlaylist`                              |
+| A Navidrome smart playlist's rules           | Navidrome's own API, as the smart playlist editor reaches it |
+| Bookmarks, play queue                        | `getBookmarks`, `getPlayQueue`                             |
+| Radio stations (an administrator moving)     | `getInternetRadioStations`                                 |
+| Beacon's own data (play history, settings, cast permissions) | connect itself: filed under server type, address and user name, moved from the old server's to the library's |
+
+What a bridge does not deliver (a Jellyfin has no star ratings) is left
+as the library has it, and the question says what will not come along.
+
+**Built as** a route of the library's own API: connect reads the old
+server and sends what it read, each song with what identifies it
+(MusicBrainz id, ISRC, artist, album, title, disc, track, length, the
+path where the server sends a real one), and the library matches, as it
+matches a missing song's successor. Through the Subsonic API it could
+not be done: play counts cannot be set there. Paths are no help with a
+Navidrome that does not report real ones (it makes them up from the
+tags), so the tags decide.
+
+**Left out on purpose:**
+
+- **Song ids are not taken over.** AudioMuse keeps its analysis by the
+  songs' content, not by a server's ids, and moves it over itself (its
+  Provider Migration, or the library added as another server there, where
+  songs it already knows are only mapped); see the AudioMuse FAQ. Ids
+  rewritten for one account would change them for all.
+- **Accounts and passwords:** each account is made in the library first
+  (by an administrator, or its setup) and moves its own data over.
+- **Downloads allowed or not:** the administrator's decision in the
+  library, not carried from the old server.
+
+Going back stays possible: the old server is only read.
 
 ## Other services
 
@@ -749,7 +779,8 @@ Jellyfin and Plex could follow through their APIs. Not planned.
     default has to be the untouched file, never a transcode.
   - `played` on a song (OpenSubsonic) for its most played songs.
   - Libraries matched by name through `getMusicFolders`.
-  - Its analysis hangs on the song ids, which the import keeps.
+  - Its analysis hangs on its own content ids, not on the server's, so
+    it moves over to the library by itself (decided 2026-12-14).
 
   Beacon's own AudioMuse integration finds the matching server in AudioMuse
   by type and address (`docs/plans/audiomuse.md`). The address compared is
@@ -816,7 +847,8 @@ Each one ends in something usable and a decision whether to go on.
      connect's settings (`AUDIOMUSE_URL`, `audiomuse_api_key.txt`), not
      entered a second time (decided 2026-12-14). Built the same day, see
      "Phase 6 so far".
-7. **Replacing Navidrome.** The import, share links, downloads allowed
+7. **Replacing Navidrome.** Moving over from another server (see "Moving
+   over from another server"), share links, downloads allowed
    per account (see "Downloads per account"), external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
@@ -2054,3 +2086,12 @@ fields the library refuses; see
   directly. Only `SERVER_LOCK` true holds the library back now. Accounts
   keep their server address (`http://127.0.0.1:<LIBRARY_PORT>`), so their
   history and settings stay theirs.
+
+2026-12-14:
+
+- **Moving over per account from a linked server**, of any type, instead
+  of an administrator's copy of `navidrome.db`. Everything the account has
+  in the library is replaced, after a question that shows what matched.
+- **Song ids are not taken over.** AudioMuse moves its analysis itself;
+  Beacon's FAQ says how.
+- **Downloads are allowed or not per account**, not for the whole server.

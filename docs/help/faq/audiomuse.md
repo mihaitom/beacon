@@ -55,6 +55,15 @@ All of it appears only while AudioMuse-AI answers - check the line in Settings f
 
 AudioMuse-AI can only suggest songs it has analysed. Songs added since its last analysis run turn up once it has run again, and songs from external sources (Settings > Library > External sources) are never part of it, which is also why "Path to this song" is not offered for them.
 
+## I am moving to Beacon's own library. Does AudioMuse-AI have to analyse everything again?
+
+No. AudioMuse-AI keeps its analysis by the songs themselves, not by a server's ids, and offers two ways over:
+
+- **Add the library as another server** (Administration > Setup Wizard, server type Navidrome, your Beacon's address). The next analysis run recognises songs it already analysed on the old server and only maps them, so only songs it has never heard are analysed. The old server can stay connected until you no longer need it.
+- **Switch the server over** with Administration > Provider Migration. It moves the analysis from the old server to the new one; its dry run shows first which songs it matched and lets you match or skip the rest by hand.
+
+Either way, back up AudioMuse-AI's database first (Administration > Backup). Moving your own favourites, ratings, play counts and playlists into the library is a separate step in Beacon, see [Beacon's own library](../guides/own-library.md).
+
 ## Does the desktop app take the settings from my Beacon server?
 
 Yes, if the desktop app is paired with a Beacon server and its device key may share API keys: it then uses the server's address and token, and Settings says so. That only goes one way - what you enter on the desktop stays on the desktop and is never sent to the server, so that a paired computer cannot change the keys the whole household uses. To set it up for everyone, enter it on the server. A desktop picks up a change at its next sync with the server, within five minutes. See [Desktop and server](../guides/desktop-and-server.md).

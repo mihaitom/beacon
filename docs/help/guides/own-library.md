@@ -199,10 +199,11 @@ deleted for good.
 
 ## Moving over from Navidrome
 
-There is no import from Navidrome yet; it is planned, to bring favourites,
-ratings, play counts, playlists and Beacon's own history along. Until then the
-own library starts fresh, and both can run side by side for as long as you
-like:
+There is no way to move your data over yet; it is planned per account, from
+the old server linked as another music server (Navidrome, Jellyfin or Plex),
+to bring favourites, ratings, play counts, playlists and Beacon's own history
+along. Until then the own library starts fresh, and both can run side by side
+for as long as you like:
 
 1. Mount the same music folder Navidrome uses at `/music`. Navidrome keeps
    working, and only reads the files; what Beacon measures into the tags it
@@ -215,7 +216,8 @@ like:
    Navidrome's rules.
 
 Beacon's play history and statistics are kept per server, so for the own
-library they begin empty until the import exists.
+library they begin empty until moving over exists. AudioMuse-AI does not have
+to analyse everything again, see [its FAQ](../faq/audiomuse.md).
 
 ## AudioMuse-AI
 
@@ -225,8 +227,9 @@ Beacon's library as a Navidrome:
 1. In AudioMuse-AI, add a media server of the type **Navidrome**, with the
    address you use for Beacon, your user name and an app password made for
    AudioMuse-AI.
-2. Let it analyse the library. Songs it analysed on another server count as
-   new ones here, so a library moved over from Navidrome is analysed again.
+2. Let it analyse the library. Songs it already analysed on another server
+   are recognised and only mapped, so a library moved over from Navidrome is
+   not analysed again (see [its FAQ](../faq/audiomuse.md)).
 3. In Beacon, connect AudioMuse-AI under Settings > Services as described in
    [AudioMuse-AI](../faq/audiomuse.md). Beacon finds the library among
    AudioMuse-AI's servers by its address.
