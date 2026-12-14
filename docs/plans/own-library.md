@@ -1770,6 +1770,57 @@ real apps still get tried by hand.
 Not compared: how albums and artists are grouped. That is the scanner's
 quality, judged once on a real library in phase 1, not an API question.
 
+#### Layers 1 to 3 so far (2026-12-14)
+
+All in `library/internal/subsonic`, against OpenSubsonic at `c980eb6` and
+Navidrome v0.65.0; the copied files sit in `testdata/` with their origin
+and licence.
+
+- **Layer 1** (`schema_test.go`): every JSON answer the suite gets is
+  checked, so a new test checks its answer's shape without asking for it.
+  `TestEveryMethodHasASchema` fails for a route without one. Kept on
+  purpose: an unrated album sends `userRating` 0 (the schema's minimum is
+  1, Navidrome sends 0), and an empty `nowPlaying` is `{}` (the schema
+  wants `entry`, Navidrome sends `{}`).
+- **Layer 2** (`snapshot_test.go`): each snapshot read into the library's
+  types and written again, JSON and XML. It needed the types built as
+  Navidrome builds them: the OpenSubsonic fields of a song, album, artist
+  and playlist in their own structs, lists always `[]` in JSON, an empty
+  `replayGain` and empty dates left out in XML, `getArtistInfo`'s similar
+  artists in Subsonic v1's shape (`ArtistInfo` against `ArtistInfo2`), an
+  empty queue with the zero time as `changed`, and the fields the library
+  had not had: album info's notes, Last.fm address and pictures, a song's
+  `contributors`, `groupings`, `works`, `movements`, `transcoded*`,
+  `replayGain` base and fallback gain, an album's `discTitles`, a user's
+  `email`. Share snapshots wait for phase 7.
+- **Legacy and minimal apps** (`clients.go`), found through layer 2:
+  Navidrome answers DSub without the OpenSubsonic fields and SubMusic (a
+  watch) with songs and playlists cut to what it needs, by the name sent
+  as `c`. The library does the same, on the finished answer. Navidrome's
+  lists are settings; here they are fixed to its defaults.
+- **Layer 3** (`navidrome_e2e_test.go`): Navidrome's end-to-end cases over
+  HTTP, with its test library rebuilt (7 artists, 8 albums, 20 songs).
+  Left out: shares and jukebox (not in the library), artwork caching and
+  the API key (the library's own tests have them), and the stream cases
+  that only spy on Navidrome's streamer, whose decisions are
+  `transcode`'s table. What it found, fixed:
+  - An artist tagged with an MBID on one album and without on another
+    became two artists; a credit without one now joins the one artist of
+    its name that has one. Two MBIDs of one name stay two artists.
+  - `search3` by a MusicBrainz id (recording, release track, release,
+    release group, artist), as Navidrome.
+  - `reportPlayback`'s `starting` is listed as such, not as playing, and
+    a late `starting` does not hold up a song already playing.
+  - `getTopSongs` by `id` (`topSongsByArtistId`); `transcodeOffset`
+    announced, which the library already did.
+  - `stream` with a format the library cannot make, or a lossless one
+    with a bit rate, falls back to the default (opus), as Navidrome 0.65;
+    it sent the file before.
+  Kept on purpose: `getUsers` lists every account to an administrator, as
+  Subsonic describes it; Navidrome 0.65 lists only the one asking.
+- **Not yet announced**: `songLyrics` version 2 (word-level lyrics);
+  Navidrome has it.
+
 ## Decided
 
 2026-12-07:

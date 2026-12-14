@@ -125,11 +125,13 @@ func albumChild(a *store.Album) Child {
 	c := Child{
 		ID: a.ID, Parent: a.ArtistID, IsDir: true, Title: name, Album: name, Artist: a.Artist,
 		Year: a.Year, Genre: a.Genre, CoverArt: a.CoverArt, Duration: int(a.Duration + 0.5),
-		Created: &created, ArtistID: a.ArtistID, SongCount: a.SongCount, MediaType: "album",
-		SortName: a.SortName, MusicBrainzID: a.MBAlbumID, Genres: []ItemGenre{}, ISRC: []string{},
-		Moods: orEmpty(a.Moods), Artists: refs(a.Artists), DisplayArtist: a.Artist,
-		AlbumArtists: refs(a.Artists), DisplayAlbumArtist: a.Artist, Contributors: []struct{}{},
-		ExplicitStatus: a.ExplicitStatus,
+		Created: &created, ArtistID: a.ArtistID, SongCount: a.SongCount,
+		OpenSubsonicChild: &OpenSubsonicChild{
+			MediaType: "album", SortName: a.SortName, MusicBrainzID: a.MBAlbumID,
+			Moods: a.Moods, Artists: refs(a.Artists), DisplayArtist: a.Artist,
+			AlbumArtists: refs(a.Artists), DisplayAlbumArtist: a.Artist,
+			ExplicitStatus: a.ExplicitStatus,
+		},
 	}
 	for _, g := range a.Genres {
 		c.Genres = append(c.Genres, ItemGenre{Name: g})

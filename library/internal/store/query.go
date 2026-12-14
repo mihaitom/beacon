@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 )
 
@@ -518,9 +519,14 @@ type Search struct {
 }
 
 // SearchAll answers search3. An empty query lists everything, page by page:
-// that is how apps (Beacon among them) load a whole library.
+// that is how apps (Beacon among them) load a whole library. A MusicBrainz
+// id finds what carries it, as on Navidrome.
 func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Artist, []*Album, []*Song, error) {
 	match := ftsQuery(q.Query)
+	mbid := strings.ToLower(strings.TrimSpace(q.Query))
+	if !isMBID(mbid) {
+		mbid = ""
+	}
 	var artists []*Artist
 	var albums []*Album
 	var songs []*Song
@@ -529,7 +535,11 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	if q.ArtistCount > 0 {
 		in, args := libs.clause("al.library_id")
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND lower(ar.mbz_artist_id) = ?`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND ar.rowid IN (SELECT rowid FROM artist_fts WHERE artist_fts MATCH ?)`
 			args = append(args, match)
 		}
@@ -547,7 +557,11 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	if q.AlbumCount > 0 {
 		in, args := libs.clause("al.library_id")
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND ? IN (lower(al.mbz_album_id), lower(al.mbz_release_group_id))`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND al.rowid IN (SELECT rowid FROM album_fts WHERE album_fts MATCH ?)`
 			args = append(args, match)
 		}
@@ -561,7 +575,11 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	if q.SongCount > 0 {
 		in, args := libs.clause("s.library_id")
 		filter := ""
-		if match != "" {
+		switch {
+		case mbid != "":
+			filter = ` AND ? IN (lower(s.mbz_recording_id), lower(s.mbz_release_track_id))`
+			args = append(args, mbid)
+		case match != "":
 			filter = ` AND s.rowid IN (SELECT rowid FROM song_fts WHERE song_fts MATCH ?)`
 			args = append(args, match)
 		}
@@ -573,6 +591,10 @@ func (s *Store) SearchAll(ctx context.Context, q Search, libs Libraries) ([]*Art
 	}
 	return artists, albums, songs, nil
 }
+
+var mbidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func isMBID(q string) bool { return mbidPattern.MatchString(q) }
 
 // ftsQuery turns what someone typed into an FTS5 query: every word must
 // match, each as a prefix. Quotes and operators are taken literally.

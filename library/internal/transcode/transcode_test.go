@@ -25,8 +25,10 @@ func TestTheDecisionIsNavidromes(t *testing.T) {
 		"a limit above the default":         {with(flac, func(q *Request) { q.Format, q.MaxKbps = "mp3", 320 }), Decision{Format: Formats["mp3"], Kbps: 320}},
 		"the file's own format, within":     {with(mp3, func(q *Request) { q.Format = "mp3" }), Decision{Raw: true}},
 		"the file's own format, above":      {with(mp3, func(q *Request) { q.Format, q.MaxKbps = "mp3", 128 }), Decision{Format: Formats["mp3"], Kbps: 128}},
-		"lossless keeps no bit rate":        {with(mp3, func(q *Request) { q.Format, q.MaxKbps = "flac", 128 }), Decision{Format: Formats["flac"]}},
-		"a format without an encoder":       {with(flac, func(q *Request) { q.Format = "wma" }), Decision{Raw: true}},
+		"lossless asked for":                {with(mp3, func(q *Request) { q.Format = "flac" }), Decision{Format: Formats["flac"]}},
+		"lossless with a bit rate: default": {with(mp3, func(q *Request) { q.Format, q.MaxKbps = "flac", 128 }), Decision{Format: Formats["opus"], Kbps: 128}},
+		"a format without an encoder":       {with(mp3, func(q *Request) { q.Format = "xyz" }), Decision{Format: Formats["opus"], Kbps: 128}},
+		"the default, already the file's":   {with(Request{Suffix: "opus", Kbps: 96}, func(q *Request) { q.Format = "xyz" }), Decision{Raw: true}},
 	} {
 		if got := Decide(c.q); got.Raw != c.want.Raw || got.Format.Name != c.want.Format.Name || got.Kbps != c.want.Kbps {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)

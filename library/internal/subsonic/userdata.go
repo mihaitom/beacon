@@ -175,10 +175,11 @@ func (s *Server) annotate(ctx context.Context, r *request, resp *Response) error
 		songs(one)
 		*resp.Song = one[0]
 	}
-	for _, info := range []*ArtistInfo{resp.ArtistInfo, resp.ArtistInfo2} {
-		if info != nil {
-			artists(info.SimilarArtists)
-		}
+	if resp.ArtistInfo != nil {
+		errs = append(errs, s.annotateArtistsV1(ctx, r, resp.ArtistInfo.SimilarArtists))
+	}
+	if resp.ArtistInfo2 != nil {
+		artists(resp.ArtistInfo2.SimilarArtists)
 	}
 	if resp.AlbumList2 != nil {
 		albums(resp.AlbumList2.Album)
@@ -399,7 +400,7 @@ func playlistInfo(p *store.Playlist, userID string) Playlist {
 		ID: p.ID, Name: p.Name, Comment: p.Comment, SongCount: p.SongCount, Duration: int(p.Duration + 0.5),
 		Public: p.Public, Owner: p.Owner, Created: time.Unix(p.Created, 0).UTC(), Changed: time.Unix(p.Updated, 0).UTC(),
 		// A smart playlist's songs are its rules' to choose, as on Navidrome.
-		CoverArt: p.CoverArt, Readonly: p.OwnerID != userID || p.Smart,
+		CoverArt: p.CoverArt, OpenSubsonicPlaylist: &OpenSubsonicPlaylist{Readonly: p.OwnerID != userID || p.Smart},
 	}
 	if !p.ValidUntil.IsZero() {
 		until := p.ValidUntil.UTC()
@@ -543,7 +544,7 @@ func (s *Server) getPlayQueue(ctx context.Context, r *request) (*Response, error
 		return nil, err
 	}
 	resp.PlayQueue = &PlayQueue{Entry: children(q.Songs), Position: q.Position, Username: r.user.Username,
-		Changed: starredTime(q.ChangedAt), ChangedBy: q.ChangedBy}
+		Changed: time.UnixMilli(q.ChangedAt).UTC(), ChangedBy: q.ChangedBy}
 	if q.Current >= 0 {
 		resp.PlayQueue.Current = q.Songs[q.Current].ID
 	}
@@ -561,7 +562,7 @@ func (s *Server) getPlayQueueByIndex(ctx context.Context, r *request) (*Response
 		return nil, err
 	}
 	resp.PlayQueueByIndex = &PlayQueueByIndex{Entry: children(q.Songs), Position: q.Position,
-		Username: r.user.Username, Changed: starredTime(q.ChangedAt), ChangedBy: q.ChangedBy}
+		Username: r.user.Username, Changed: time.UnixMilli(q.ChangedAt).UTC(), ChangedBy: q.ChangedBy}
 	if q.Current >= 0 {
 		current := q.Current
 		resp.PlayQueueByIndex.CurrentIndex = &current

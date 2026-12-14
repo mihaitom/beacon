@@ -26,7 +26,8 @@ const nowPlayingUnknown = 30 * time.Minute
 type playing struct {
 	userID, username, songID, player string
 	positionMs                       int64
-	// "playing" or "paused" (reportPlayback); a paused position stands.
+	// "starting", "playing" or "paused" (reportPlayback); only a playing
+	// position moves.
 	state           string
 	rate            float64
 	reported, until time.Time
@@ -52,6 +53,11 @@ func (n *nowPlaying) set(key string, p playing, duration float64) (newSong bool)
 	n.prune(now)
 	before, had := n.byPlayer[key]
 	newSong = !had || before.songID != p.songID
+	// Players send starting and playing in either order; a late starting
+	// would stop the position moving, as in Navidrome.
+	if p.state == "starting" && !newSong && before.state == "playing" {
+		return false
+	}
 	if p.state == "" {
 		p.state = "playing"
 	}
@@ -64,7 +70,7 @@ func (n *nowPlaying) set(key string, p playing, duration float64) (newSong bool)
 	p.reported = now
 	p.until = now.Add(nowPlayingUnknown)
 	// A paused song stays listed as long as one of unknown length.
-	if duration > 0 && p.state == "playing" {
+	if duration > 0 && p.state != "paused" {
 		left := time.Duration(max((duration*1000-float64(p.positionMs))/p.rate, 0)) * time.Millisecond
 		p.until = now.Add(left + nowPlayingGrace)
 	}
@@ -179,7 +185,7 @@ func playCountsAt(duration float64) int64 {
 const maxPlaybackRate = 16
 
 // reportPlayback is OpenSubsonic's playbackReport: a player says where it
-// is in a song. starting and playing list it as playing, paused holds its
+// is in a song. starting and playing list it as such, paused holds its
 // place, stopped takes it off and counts a play when it got far enough.
 func (s *Server) reportPlayback(ctx context.Context, r *request) (*Response, error) {
 	id, err := r.required("mediaId")
@@ -234,13 +240,9 @@ func (s *Server) reportPlayback(ctx context.Context, r *request) (*Response, err
 		}
 		return s.envelope(), s.recordPlays(ctx, r, []store.Play{{SongID: song.ID, At: s.plays.timeNow()}})
 	}
-	listed := "playing"
-	if state == "paused" {
-		listed = "paused"
-	}
 	newSong := s.plays.set(key, playing{
 		userID: r.user.ID, username: r.user.Username, songID: song.ID, player: r.str("c"),
-		positionMs: position, state: listed, rate: rate,
+		positionMs: position, state: state, rate: rate,
 	}, song.Duration)
 	// Told once a song, not at every report a player makes.
 	if newSong && s.onNowPlaying != nil {

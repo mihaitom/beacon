@@ -159,9 +159,37 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		albumKey []string
 		names    map[string]int
 	}
+	// A credit without an MBID joins the one artist of its name that has
+	// one: a library tagged in part (one album through MusicBrainz, the next
+	// not) keeps one artist, as on Navidrome. Two MBIDs of one name stay two.
+	mbidOf := map[string]string{} // folded name: its MBID, "" for several
+	note := func(c storedCredit) {
+		if c.MBID == "" {
+			return
+		}
+		f := tags.Fold(c.Name)
+		if prev, ok := mbidOf[f]; ok && prev != c.MBID {
+			mbidOf[f] = ""
+		} else if !ok {
+			mbidOf[f] = c.MBID
+		}
+	}
+	for _, sg := range songs {
+		for _, c := range sg.artists {
+			note(c)
+		}
+	}
+	for _, k := range keys {
+		for _, c := range albumArtistSong(byKey[k]).albumArtists {
+			note(c)
+		}
+	}
 	artistUses := map[string]*artistUse{}
 	var artistKeys []string
 	use := func(c storedCredit) string {
+		if c.MBID == "" {
+			c.MBID = mbidOf[tags.Fold(c.Name)]
+		}
 		k := artistKey(c)
 		u, ok := artistUses[k]
 		if !ok {

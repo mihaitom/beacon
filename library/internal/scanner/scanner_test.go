@@ -426,6 +426,33 @@ func TestAnArtistIsNamedAsMostOfItsCreditsSpellIt(t *testing.T) {
 	}
 }
 
+func TestACreditWithoutAnMBIDJoinsTheArtistOfItsNameThatHasOne(t *testing.T) {
+	f := newFixture(t)
+	song := func(rel, artist, album, mbid string) {
+		s := testmusic.Song(rel, artist, album, 1)
+		s["ALBUMARTIST"] = []string{artist}
+		if mbid != "" {
+			s["MUSICBRAINZ_ARTISTID"] = []string{mbid}
+			s["MUSICBRAINZ_ALBUMARTISTID"] = s["MUSICBRAINZ_ARTISTID"]
+		}
+		f.write(rel, s)
+	}
+	// One album through MusicBrainz, one not: one artist.
+	song("A/01.mp3", "The Beatles", "Abbey Road", "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d")
+	song("B/01.mp3", "THE BEATLES", "Help!", "")
+	// Two artists of one name: which one the third is stays open.
+	song("C/01.mp3", "Nirvana", "Nevermind", "5b11f4ce-a62d-471e-81fc-a69a8278c7da")
+	song("D/01.mp3", "Nirvana", "Local Anaesthetic", "9282c8b4-ca0b-4c6b-b7e3-4f7762dfc4d6")
+	song("E/01.mp3", "Nirvana", "Untagged", "")
+	f.mustRun()
+	if got := f.int(`SELECT count(*) FROM artist WHERE lower(name) = 'the beatles'`); got != 1 {
+		t.Errorf("%d Beatles", got)
+	}
+	if got := f.int(`SELECT count(*) FROM artist WHERE name = 'Nirvana'`); got != 3 {
+		t.Errorf("%d Nirvanas", got)
+	}
+}
+
 func TestTheAlbumArtistShownIsTheOneLinked(t *testing.T) {
 	f := newFixture(t)
 	// One release, its first track credited differently from the rest.

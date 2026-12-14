@@ -93,8 +93,8 @@ func (s *Server) routes() map[string]handler {
 		"getAlbum":                  s.getAlbum,
 		"getSong":                   s.getSong,
 		"getGenres":                 s.getGenres,
-		"getArtistInfo":             s.getArtistInfo(func(r *Response, v *ArtistInfo) { r.ArtistInfo = v }),
-		"getArtistInfo2":            s.getArtistInfo(func(r *Response, v *ArtistInfo) { r.ArtistInfo2 = v }),
+		"getArtistInfo":             s.getArtistInfo(false),
+		"getArtistInfo2":            s.getArtistInfo(true),
 		"getAlbumInfo":              s.getAlbumInfo,
 		"getAlbumInfo2":             s.getAlbumInfo,
 		"getSimilarSongs":           s.getSimilarSongs(func(r *Response, v *Songs) { r.SimilarSongs = v }),
@@ -180,6 +180,9 @@ func (s *Server) Handler() http.Handler {
 		// Marks are an account's; a route open without a login has none.
 		if err == nil && resp != nil && r.user != nil {
 			err = s.annotate(hr.Context(), r, resp)
+		}
+		if err == nil && resp != nil {
+			forClient(resp, r.FormValue("c"))
 		}
 		s.write(w, hr, resp, err)
 		user := ""

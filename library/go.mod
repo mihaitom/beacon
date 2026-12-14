@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/fsnotify/fsnotify v1.10.1
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.senan.xyz/taglib v0.15.1
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.49.0

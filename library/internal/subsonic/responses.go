@@ -1,6 +1,7 @@
 package subsonic
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"time"
 )
@@ -48,7 +49,7 @@ type Response struct {
 	Starred2               *SearchResult3         `xml:"starred2,omitempty" json:"starred2,omitempty"`
 	NowPlaying             *NowPlaying            `xml:"nowPlaying,omitempty" json:"nowPlaying,omitempty"`
 	ArtistInfo             *ArtistInfo            `xml:"artistInfo,omitempty" json:"artistInfo,omitempty"`
-	ArtistInfo2            *ArtistInfo            `xml:"artistInfo2,omitempty" json:"artistInfo2,omitempty"`
+	ArtistInfo2            *ArtistInfo2           `xml:"artistInfo2,omitempty" json:"artistInfo2,omitempty"`
 	AlbumInfo              *AlbumInfo             `xml:"albumInfo,omitempty" json:"albumInfo,omitempty"`
 	SimilarSongs           *Songs                 `xml:"similarSongs,omitempty" json:"similarSongs,omitempty"`
 	SimilarSongs2          *Songs                 `xml:"similarSongs2,omitempty" json:"similarSongs2,omitempty"`
@@ -118,10 +119,30 @@ type ItemGenre struct {
 	Name string `xml:"name,attr" json:"name"`
 }
 
+// Array is a list sent as [] when empty, never as null: what OpenSubsonic
+// clients expect of a list field they were promised.
+type Array[T any] []T
+
+func (a Array[T]) MarshalJSON() ([]byte, error) {
+	if len(a) == 0 {
+		return []byte("[]"), nil
+	}
+	return json.Marshal([]T(a))
+}
+
 type ItemDate struct {
 	Year  int `xml:"year,attr,omitempty" json:"year,omitempty"`
 	Month int `xml:"month,attr,omitempty" json:"month,omitempty"`
 	Day   int `xml:"day,attr,omitempty" json:"day,omitempty"`
+}
+
+// MarshalXML leaves an empty date out, as Navidrome does; in JSON it is {}.
+func (d ItemDate) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if d == (ItemDate{}) {
+		return nil
+	}
+	type itemDate ItemDate
+	return e.EncodeElement(itemDate(d), start)
 }
 
 type RecordLabel struct {
@@ -129,65 +150,112 @@ type RecordLabel struct {
 }
 
 type ReplayGain struct {
-	TrackGain *float64 `xml:"trackGain,attr,omitempty" json:"trackGain,omitempty"`
-	AlbumGain *float64 `xml:"albumGain,attr,omitempty" json:"albumGain,omitempty"`
-	TrackPeak *float64 `xml:"trackPeak,attr,omitempty" json:"trackPeak,omitempty"`
-	AlbumPeak *float64 `xml:"albumPeak,attr,omitempty" json:"albumPeak,omitempty"`
+	TrackGain    *float64 `xml:"trackGain,attr,omitempty" json:"trackGain,omitempty"`
+	AlbumGain    *float64 `xml:"albumGain,attr,omitempty" json:"albumGain,omitempty"`
+	TrackPeak    *float64 `xml:"trackPeak,attr,omitempty" json:"trackPeak,omitempty"`
+	AlbumPeak    *float64 `xml:"albumPeak,attr,omitempty" json:"albumPeak,omitempty"`
+	BaseGain     *float64 `xml:"baseGain,attr,omitempty" json:"baseGain,omitempty"`
+	FallbackGain *float64 `xml:"fallbackGain,attr,omitempty" json:"fallbackGain,omitempty"`
 }
 
-// Child is a song. OpenSubsonic's fields are always sent, empty where the
-// file has nothing, as Navidrome sends them to OpenSubsonic clients.
-type Child struct {
-	ID          string     `xml:"id,attr" json:"id"`
-	Parent      string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
-	IsDir       bool       `xml:"isDir,attr" json:"isDir"`
-	Title       string     `xml:"title,attr" json:"title"`
-	Album       string     `xml:"album,attr,omitempty" json:"album,omitempty"`
-	Artist      string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	Track       int        `xml:"track,attr,omitempty" json:"track,omitempty"`
-	Year        int        `xml:"year,attr,omitempty" json:"year,omitempty"`
-	Genre       string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
-	CoverArt    string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	Size        int64      `xml:"size,attr,omitempty" json:"size,omitempty"`
-	ContentType string     `xml:"contentType,attr,omitempty" json:"contentType,omitempty"`
-	Suffix      string     `xml:"suffix,attr,omitempty" json:"suffix,omitempty"`
-	Duration    int        `xml:"duration,attr,omitempty" json:"duration,omitempty"`
-	BitRate     int        `xml:"bitRate,attr,omitempty" json:"bitRate,omitempty"`
-	Path        string     `xml:"path,attr,omitempty" json:"path,omitempty"`
-	DiscNumber  int        `xml:"discNumber,attr,omitempty" json:"discNumber,omitempty"`
-	Created     *time.Time `xml:"created,attr,omitempty" json:"created,omitempty"`
-	AlbumID     string     `xml:"albumId,attr,omitempty" json:"albumId,omitempty"`
-	ArtistID    string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
-	Type        string     `xml:"type,attr,omitempty" json:"type,omitempty"`
-	IsVideo     bool       `xml:"isVideo,attr,omitempty" json:"isVideo,omitempty"`
-	Starred     *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
-	UserRating  int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
-	PlayCount   int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
-	Played      *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
-	// An album as a directory (Subsonic v1) only.
-	SongCount int `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
-	// Milliseconds, where the account has a bookmark in the song.
-	BookmarkPosition int64 `xml:"bookmarkPosition,attr,omitempty" json:"bookmarkPosition,omitempty"`
+// MarshalXML leaves an empty element out, as Navidrome does; in JSON it is {}.
+func (r ReplayGain) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if r == (ReplayGain{}) {
+		return nil
+	}
+	type replayGain ReplayGain
+	return e.EncodeElement(replayGain(r), start)
+}
 
-	BPM                int         `xml:"bpm,attr,omitempty" json:"bpm"`
-	Comment            string      `xml:"comment,attr,omitempty" json:"comment"`
-	SortName           string      `xml:"sortName,attr,omitempty" json:"sortName"`
-	MediaType          string      `xml:"mediaType,attr,omitempty" json:"mediaType"`
-	MusicBrainzID      string      `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
-	ISRC               []string    `xml:"isrc,omitempty" json:"isrc"`
-	Genres             []ItemGenre `xml:"genres,omitempty" json:"genres"`
-	ReplayGain         ReplayGain  `xml:"replayGain" json:"replayGain"`
-	ChannelCount       int         `xml:"channelCount,attr,omitempty" json:"channelCount"`
-	SamplingRate       int         `xml:"samplingRate,attr,omitempty" json:"samplingRate"`
-	BitDepth           int         `xml:"bitDepth,attr,omitempty" json:"bitDepth"`
-	Moods              []string    `xml:"moods,omitempty" json:"moods"`
-	Artists            []ArtistRef `xml:"artists,omitempty" json:"artists"`
-	DisplayArtist      string      `xml:"displayArtist,attr,omitempty" json:"displayArtist"`
-	AlbumArtists       []ArtistRef `xml:"albumArtists,omitempty" json:"albumArtists"`
-	DisplayAlbumArtist string      `xml:"displayAlbumArtist,attr,omitempty" json:"displayAlbumArtist"`
-	Contributors       []struct{}  `xml:"-" json:"contributors"`
-	DisplayComposer    string      `xml:"displayComposer,attr,omitempty" json:"displayComposer"`
-	ExplicitStatus     string      `xml:"explicitStatus,attr,omitempty" json:"explicitStatus"`
+type Contributor struct {
+	Role    string    `xml:"role,attr" json:"role"`
+	SubRole string    `xml:"subRole,attr,omitempty" json:"subRole,omitempty"`
+	Artist  ArtistRef `xml:"artist" json:"artist"`
+}
+
+type DiscTitle struct {
+	Disc     int    `xml:"disc,attr" json:"disc"`
+	Title    string `xml:"title,attr" json:"title"`
+	CoverArt string `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+}
+
+type Work struct {
+	Name          string `xml:"name,attr" json:"name"`
+	MusicBrainzID string `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId,omitempty"`
+}
+
+type Movement struct {
+	Name   string `xml:"name,attr" json:"name"`
+	Number int    `xml:"number,attr,omitempty" json:"number,omitempty"`
+	Count  int    `xml:"count,attr,omitempty" json:"count,omitempty"`
+}
+
+// The OpenSubsonic parts of a song, an album, an artist and a playlist are
+// their own structs, embedded by pointer as in Navidrome, so an answer
+// for a legacy app (clients.go) can leave them out.
+
+// Child is a song, or an album as a directory (Subsonic v1).
+type Child struct {
+	ID                    string     `xml:"id,attr" json:"id"`
+	Parent                string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
+	IsDir                 bool       `xml:"isDir,attr" json:"isDir"`
+	Title                 string     `xml:"title,attr" json:"title"`
+	Album                 string     `xml:"album,attr,omitempty" json:"album,omitempty"`
+	Artist                string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
+	Track                 int        `xml:"track,attr,omitempty" json:"track,omitempty"`
+	Year                  int        `xml:"year,attr,omitempty" json:"year,omitempty"`
+	Genre                 string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
+	CoverArt              string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	Size                  int64      `xml:"size,attr,omitempty" json:"size,omitempty"`
+	ContentType           string     `xml:"contentType,attr,omitempty" json:"contentType,omitempty"`
+	Suffix                string     `xml:"suffix,attr,omitempty" json:"suffix,omitempty"`
+	Starred               *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	TranscodedContentType string     `xml:"transcodedContentType,attr,omitempty" json:"transcodedContentType,omitempty"`
+	TranscodedSuffix      string     `xml:"transcodedSuffix,attr,omitempty" json:"transcodedSuffix,omitempty"`
+	Duration              int        `xml:"duration,attr,omitempty" json:"duration,omitempty"`
+	BitRate               int        `xml:"bitRate,attr,omitempty" json:"bitRate,omitempty"`
+	Path                  string     `xml:"path,attr,omitempty" json:"path,omitempty"`
+	PlayCount             int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	DiscNumber            int        `xml:"discNumber,attr,omitempty" json:"discNumber,omitempty"`
+	Created               *time.Time `xml:"created,attr,omitempty" json:"created,omitempty"`
+	AlbumID               string     `xml:"albumId,attr,omitempty" json:"albumId,omitempty"`
+	ArtistID              string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
+	Type                  string     `xml:"type,attr,omitempty" json:"type,omitempty"`
+	UserRating            int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	// An album as a directory (Subsonic v1) only.
+	SongCount int  `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
+	IsVideo   bool `xml:"isVideo,attr,omitempty" json:"isVideo,omitempty"`
+	// Milliseconds, where the account has a bookmark in the song.
+	BookmarkPosition   int64 `xml:"bookmarkPosition,attr,omitempty" json:"bookmarkPosition,omitempty"`
+	*OpenSubsonicChild `xml:",omitempty" json:",omitempty"`
+}
+
+// OpenSubsonicChild is always sent to OpenSubsonic apps, empty where the
+// file has nothing.
+type OpenSubsonicChild struct {
+	Played             *time.Time         `xml:"played,attr,omitempty" json:"played,omitempty"`
+	BPM                int                `xml:"bpm,attr,omitempty" json:"bpm"`
+	Comment            string             `xml:"comment,attr,omitempty" json:"comment"`
+	SortName           string             `xml:"sortName,attr,omitempty" json:"sortName"`
+	MediaType          string             `xml:"mediaType,attr,omitempty" json:"mediaType"`
+	MusicBrainzID      string             `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
+	ISRC               Array[string]      `xml:"isrc,omitempty" json:"isrc"`
+	Genres             Array[ItemGenre]   `xml:"genres,omitempty" json:"genres"`
+	ReplayGain         ReplayGain         `xml:"replayGain,omitempty" json:"replayGain"`
+	ChannelCount       int                `xml:"channelCount,attr,omitempty" json:"channelCount"`
+	SamplingRate       int                `xml:"samplingRate,attr,omitempty" json:"samplingRate"`
+	BitDepth           int                `xml:"bitDepth,attr,omitempty" json:"bitDepth"`
+	Moods              Array[string]      `xml:"moods,omitempty" json:"moods"`
+	Artists            Array[ArtistRef]   `xml:"artists,omitempty" json:"artists"`
+	DisplayArtist      string             `xml:"displayArtist,attr,omitempty" json:"displayArtist"`
+	AlbumArtists       Array[ArtistRef]   `xml:"albumArtists,omitempty" json:"albumArtists"`
+	DisplayAlbumArtist string             `xml:"displayAlbumArtist,attr,omitempty" json:"displayAlbumArtist"`
+	Contributors       Array[Contributor] `xml:"contributors,omitempty" json:"contributors"`
+	DisplayComposer    string             `xml:"displayComposer,attr,omitempty" json:"displayComposer"`
+	ExplicitStatus     string             `xml:"explicitStatus,attr,omitempty" json:"explicitStatus"`
+	Groupings          Array[string]      `xml:"groupings,omitempty" json:"groupings"`
+	Works              Array[Work]        `xml:"works,omitempty" json:"works"`
+	Movements          Array[Movement]    `xml:"movements,omitempty" json:"movements"`
 }
 
 type Songs struct {
@@ -195,16 +263,20 @@ type Songs struct {
 }
 
 type ArtistID3 struct {
-	ID             string     `xml:"id,attr" json:"id"`
-	Name           string     `xml:"name,attr" json:"name"`
-	CoverArt       string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	AlbumCount     int        `xml:"albumCount,attr" json:"albumCount"`
-	ArtistImageURL string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
-	Starred        *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
-	UserRating     int        `xml:"userRating,attr,omitempty" json:"userRating"`
-	MusicBrainzID  string     `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
-	SortName       string     `xml:"sortName,attr,omitempty" json:"sortName"`
-	Roles          []string   `xml:"roles,omitempty" json:"roles"`
+	ID                     string     `xml:"id,attr" json:"id"`
+	Name                   string     `xml:"name,attr" json:"name"`
+	CoverArt               string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	AlbumCount             int        `xml:"albumCount,attr" json:"albumCount"`
+	Starred                *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	UserRating             int        `xml:"userRating,attr,omitempty" json:"userRating,omitempty"`
+	ArtistImageURL         string     `xml:"artistImageUrl,attr,omitempty" json:"artistImageUrl,omitempty"`
+	*OpenSubsonicArtistID3 `xml:",omitempty" json:",omitempty"`
+}
+
+type OpenSubsonicArtistID3 struct {
+	MusicBrainzID string        `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
+	SortName      string        `xml:"sortName,attr,omitempty" json:"sortName"`
+	Roles         Array[string] `xml:"roles,omitempty" json:"roles"`
 }
 
 type Index struct {
@@ -224,35 +296,40 @@ type ArtistWithAlbums struct {
 }
 
 type AlbumID3 struct {
-	ID        string     `xml:"id,attr" json:"id"`
-	Name      string     `xml:"name,attr" json:"name"`
-	Artist    string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	ArtistID  string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
-	CoverArt  string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	SongCount int        `xml:"songCount,attr" json:"songCount"`
-	Duration  int        `xml:"duration,attr" json:"duration"`
-	Created   time.Time  `xml:"created,attr" json:"created"`
-	Year      int        `xml:"year,attr,omitempty" json:"year,omitempty"`
-	Genre     string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
-	Starred   *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
-	PlayCount int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
-	Played    *time.Time `xml:"played,attr,omitempty" json:"played,omitempty"`
+	ID                    string     `xml:"id,attr" json:"id"`
+	Name                  string     `xml:"name,attr" json:"name"`
+	Artist                string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
+	ArtistID              string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
+	CoverArt              string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	SongCount             int        `xml:"songCount,attr" json:"songCount"`
+	Duration              int        `xml:"duration,attr" json:"duration"`
+	PlayCount             int64      `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
+	Created               time.Time  `xml:"created,attr" json:"created"`
+	Starred               *time.Time `xml:"starred,attr,omitempty" json:"starred,omitempty"`
+	Year                  int        `xml:"year,attr,omitempty" json:"year,omitempty"`
+	Genre                 string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
+	*OpenSubsonicAlbumID3 `xml:",omitempty" json:",omitempty"`
+}
 
-	UserRating          int           `xml:"userRating,attr,omitempty" json:"userRating"`
-	Genres              []ItemGenre   `xml:"genres,omitempty" json:"genres"`
-	MusicBrainzID       string        `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
-	IsCompilation       bool          `xml:"isCompilation,attr,omitempty" json:"isCompilation"`
-	SortName            string        `xml:"sortName,attr,omitempty" json:"sortName"`
-	DiscTitles          []struct{}    `xml:"-" json:"discTitles"`
-	OriginalReleaseDate ItemDate      `xml:"originalReleaseDate,omitempty" json:"originalReleaseDate"`
-	ReleaseDate         ItemDate      `xml:"releaseDate,omitempty" json:"releaseDate"`
-	ReleaseTypes        []string      `xml:"releaseTypes,omitempty" json:"releaseTypes"`
-	RecordLabels        []RecordLabel `xml:"recordLabels,omitempty" json:"recordLabels"`
-	Moods               []string      `xml:"moods,omitempty" json:"moods"`
-	Artists             []ArtistRef   `xml:"artists,omitempty" json:"artists"`
-	DisplayArtist       string        `xml:"displayArtist,attr,omitempty" json:"displayArtist"`
-	ExplicitStatus      string        `xml:"explicitStatus,attr,omitempty" json:"explicitStatus"`
-	Version             string        `xml:"version,attr,omitempty" json:"version"`
+// OpenSubsonicAlbumID3 sends userRating 0 for an unrated album, as
+// Navidrome does, against the specification's minimum of 1.
+type OpenSubsonicAlbumID3 struct {
+	Played              *time.Time         `xml:"played,attr,omitempty" json:"played,omitempty"`
+	UserRating          int                `xml:"userRating,attr,omitempty" json:"userRating"`
+	Genres              Array[ItemGenre]   `xml:"genres,omitempty" json:"genres"`
+	MusicBrainzID       string             `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
+	IsCompilation       bool               `xml:"isCompilation,attr,omitempty" json:"isCompilation"`
+	SortName            string             `xml:"sortName,attr,omitempty" json:"sortName"`
+	DiscTitles          Array[DiscTitle]   `xml:"discTitles,omitempty" json:"discTitles"`
+	OriginalReleaseDate ItemDate           `xml:"originalReleaseDate,omitempty" json:"originalReleaseDate"`
+	ReleaseDate         ItemDate           `xml:"releaseDate,omitempty" json:"releaseDate"`
+	ReleaseTypes        Array[string]      `xml:"releaseTypes,omitempty" json:"releaseTypes"`
+	RecordLabels        Array[RecordLabel] `xml:"recordLabels,omitempty" json:"recordLabels"`
+	Moods               Array[string]      `xml:"moods,omitempty" json:"moods"`
+	Artists             Array[ArtistRef]   `xml:"artists,omitempty" json:"artists"`
+	DisplayArtist       string             `xml:"displayArtist,attr,omitempty" json:"displayArtist"`
+	ExplicitStatus      string             `xml:"explicitStatus,attr,omitempty" json:"explicitStatus"`
+	Version             string             `xml:"version,attr,omitempty" json:"version"`
 }
 
 type AlbumWithSongs struct {
@@ -295,33 +372,53 @@ type NowPlayingEntry struct {
 	PlaybackRate float64 `xml:"playbackRate,attr" json:"playbackRate"`
 }
 
+type ArtistInfoBase struct {
+	Biography      string `xml:"biography,omitempty" json:"biography,omitempty"`
+	MusicBrainzID  string `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
+	LastFmURL      string `xml:"lastFmUrl,omitempty" json:"lastFmUrl,omitempty"`
+	SmallImageURL  string `xml:"smallImageUrl,omitempty" json:"smallImageUrl,omitempty"`
+	MediumImageURL string `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
+	LargeImageURL  string `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
+}
+
+// ArtistInfo is getArtistInfo's: similar artists in Subsonic v1's shape.
 type ArtistInfo struct {
-	Biography      string      `xml:"biography,omitempty" json:"biography,omitempty"`
-	MusicBrainzID  string      `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
-	SmallImageURL  string      `xml:"smallImageUrl,omitempty" json:"smallImageUrl,omitempty"`
-	MediumImageURL string      `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
-	LargeImageURL  string      `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
-	SimilarArtists []ArtistID3 `xml:"similarArtist" json:"similarArtist,omitempty"`
+	ArtistInfoBase
+	SimilarArtists []ArtistV1 `xml:"similarArtist,omitempty" json:"similarArtist,omitempty"`
+}
+
+// ArtistInfo2 is getArtistInfo2's: similar artists as ID3 artists.
+type ArtistInfo2 struct {
+	ArtistInfoBase
+	SimilarArtists []ArtistID3 `xml:"similarArtist,omitempty" json:"similarArtist,omitempty"`
 }
 
 type AlbumInfo struct {
-	MusicBrainzID string `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
+	Notes          string `xml:"notes,omitempty" json:"notes,omitempty"`
+	MusicBrainzID  string `xml:"musicBrainzId,omitempty" json:"musicBrainzId,omitempty"`
+	LastFmURL      string `xml:"lastFmUrl,omitempty" json:"lastFmUrl,omitempty"`
+	SmallImageURL  string `xml:"smallImageUrl,omitempty" json:"smallImageUrl,omitempty"`
+	MediumImageURL string `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
+	LargeImageURL  string `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
 }
 
 type Playlist struct {
-	ID        string    `xml:"id,attr" json:"id"`
-	Name      string    `xml:"name,attr" json:"name"`
-	Comment   string    `xml:"comment,attr,omitempty" json:"comment,omitempty"`
-	SongCount int       `xml:"songCount,attr" json:"songCount"`
-	Duration  int       `xml:"duration,attr" json:"duration"`
-	Public    bool      `xml:"public,attr" json:"public"`
-	Owner     string    `xml:"owner,attr,omitempty" json:"owner,omitempty"`
-	Created   time.Time `xml:"created,attr" json:"created"`
-	Changed   time.Time `xml:"changed,attr" json:"changed"`
-	CoverArt  string    `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	Readonly  bool      `xml:"readonly,attr,omitempty" json:"readonly"`
-	// ValidUntil is a smart playlist's (OpenSubsonic): when its songs are
-	// worked out again.
+	ID                    string    `xml:"id,attr" json:"id"`
+	Name                  string    `xml:"name,attr" json:"name"`
+	Comment               string    `xml:"comment,attr,omitempty" json:"comment,omitempty"`
+	SongCount             int       `xml:"songCount,attr" json:"songCount"`
+	Duration              int       `xml:"duration,attr" json:"duration"`
+	Public                bool      `xml:"public,attr" json:"public,omitempty"`
+	Owner                 string    `xml:"owner,attr,omitempty" json:"owner,omitempty"`
+	Created               time.Time `xml:"created,attr" json:"created"`
+	Changed               time.Time `xml:"changed,attr" json:"changed"`
+	CoverArt              string    `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
+	*OpenSubsonicPlaylist `xml:",omitempty" json:",omitempty"`
+}
+
+type OpenSubsonicPlaylist struct {
+	Readonly bool `xml:"readonly,attr,omitempty" json:"readonly"`
+	// ValidUntil is a smart playlist's: when its songs are worked out again.
 	ValidUntil *time.Time `xml:"validUntil,attr,omitempty" json:"validUntil,omitempty"`
 }
 
@@ -334,22 +431,24 @@ type Playlists struct {
 	Playlist []Playlist `xml:"playlist" json:"playlist,omitempty"`
 }
 
+// An empty queue has the zero time as its change, as on Navidrome: the
+// specification requires the field.
 type PlayQueue struct {
-	Entry     []Child    `xml:"entry" json:"entry,omitempty"`
-	Current   string     `xml:"current,attr,omitempty" json:"current,omitempty"`
-	Position  int64      `xml:"position,attr,omitempty" json:"position,omitempty"`
-	Username  string     `xml:"username,attr" json:"username"`
-	Changed   *time.Time `xml:"changed,attr,omitempty" json:"changed,omitempty"`
-	ChangedBy string     `xml:"changedBy,attr" json:"changedBy"`
+	Entry     []Child   `xml:"entry" json:"entry,omitempty"`
+	Current   string    `xml:"current,attr,omitempty" json:"current,omitempty"`
+	Position  int64     `xml:"position,attr,omitempty" json:"position,omitempty"`
+	Username  string    `xml:"username,attr" json:"username"`
+	Changed   time.Time `xml:"changed,attr" json:"changed"`
+	ChangedBy string    `xml:"changedBy,attr" json:"changedBy"`
 }
 
 type PlayQueueByIndex struct {
-	Entry        []Child    `xml:"entry" json:"entry,omitempty"`
-	CurrentIndex *int       `xml:"currentIndex,attr,omitempty" json:"currentIndex,omitempty"`
-	Position     int64      `xml:"position,attr,omitempty" json:"position,omitempty"`
-	Username     string     `xml:"username,attr" json:"username"`
-	Changed      *time.Time `xml:"changed,attr,omitempty" json:"changed,omitempty"`
-	ChangedBy    string     `xml:"changedBy,attr" json:"changedBy"`
+	Entry        []Child   `xml:"entry" json:"entry,omitempty"`
+	CurrentIndex *int      `xml:"currentIndex,attr,omitempty" json:"currentIndex,omitempty"`
+	Position     int64     `xml:"position,attr,omitempty" json:"position,omitempty"`
+	Username     string    `xml:"username,attr" json:"username"`
+	Changed      time.Time `xml:"changed,attr" json:"changed"`
+	ChangedBy    string    `xml:"changedBy,attr" json:"changedBy"`
 }
 
 type InternetRadioStation struct {
@@ -365,6 +464,7 @@ type InternetRadioStations struct {
 
 type User struct {
 	Username            string  `xml:"username,attr" json:"username"`
+	Email               string  `xml:"email,attr,omitempty" json:"email,omitempty"`
 	ScrobblingEnabled   bool    `xml:"scrobblingEnabled,attr" json:"scrobblingEnabled"`
 	AdminRole           bool    `xml:"adminRole,attr" json:"adminRole"`
 	SettingsRole        bool    `xml:"settingsRole,attr" json:"settingsRole"`

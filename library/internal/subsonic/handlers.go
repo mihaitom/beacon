@@ -34,6 +34,8 @@ func (s *Server) getOpenSubsonicExtensions(ctx context.Context, _ *request) (*Re
 		{Name: "playbackReport", Versions: []int32{1}},
 		{Name: "transcoding", Versions: []int32{1}},
 		{Name: "songLyrics", Versions: []int32{1}},
+		{Name: "topSongsByArtistId", Versions: []int32{1}},
+		{Name: "transcodeOffset", Versions: []int32{1}},
 	}
 	if s.sonicAvailable(ctx) {
 		extensions = append(extensions, Extension{Name: "sonicSimilarity", Versions: []int32{1}})
@@ -486,15 +488,16 @@ func child(s *store.Song) Child {
 		Track: s.Track, Year: s.Year, CoverArt: s.CoverArt, Size: s.Size,
 		ContentType: contentType(s.Suffix), Suffix: s.Suffix, Duration: int(s.Duration + 0.5),
 		BitRate: s.BitRate, Path: s.Path, DiscNumber: s.Disc, Created: &created,
-		AlbumID: s.AlbumID, Type: "music", MediaType: "song",
-		BPM: s.BPM, Comment: s.Comment, SortName: s.SortTitle, MusicBrainzID: s.MBRecordingID,
-		ISRC: orEmpty(s.ISRC), Moods: orEmpty(s.Moods),
-		ReplayGain:   ReplayGain{TrackGain: s.TrackGain, TrackPeak: s.TrackPeak, AlbumGain: s.AlbumGain, AlbumPeak: s.AlbumPeak},
-		ChannelCount: s.Channels, SamplingRate: s.SampleRate, BitDepth: s.BitDepth,
-		Artists: refs(s.Artists), DisplayArtist: s.Artist,
-		AlbumArtists: refs(s.AlbumArtists), DisplayAlbumArtist: s.AlbumArtist,
-		Contributors: []struct{}{}, ExplicitStatus: s.ExplicitStatus,
-		Genres: []ItemGenre{},
+		AlbumID: s.AlbumID, Type: "music",
+		OpenSubsonicChild: &OpenSubsonicChild{
+			MediaType: "song", BPM: s.BPM, Comment: s.Comment, SortName: s.SortTitle, MusicBrainzID: s.MBRecordingID,
+			ISRC: s.ISRC, Moods: s.Moods,
+			ReplayGain:   ReplayGain{TrackGain: s.TrackGain, TrackPeak: s.TrackPeak, AlbumGain: s.AlbumGain, AlbumPeak: s.AlbumPeak},
+			ChannelCount: s.Channels, SamplingRate: s.SampleRate, BitDepth: s.BitDepth,
+			Artists: refs(s.Artists), DisplayArtist: s.Artist,
+			AlbumArtists: refs(s.AlbumArtists), DisplayAlbumArtist: s.AlbumArtist,
+			ExplicitStatus: s.ExplicitStatus,
+		},
 	}
 	if len(s.Genres) > 0 {
 		c.Genre = s.Genres[0]
@@ -530,11 +533,13 @@ func albumID3(a *store.Album) AlbumID3 {
 	out := AlbumID3{
 		ID: a.ID, Name: withVersion(a.Name, a.Version), Artist: a.Artist, ArtistID: a.ArtistID, CoverArt: a.CoverArt,
 		SongCount: a.SongCount, Duration: int(a.Duration + 0.5), Created: time.Unix(a.Created, 0).UTC(),
-		Year: a.Year, Genre: a.Genre, Genres: []ItemGenre{}, MusicBrainzID: a.MBAlbumID,
-		IsCompilation: a.Compilation, SortName: a.SortName, DiscTitles: []struct{}{},
-		OriginalReleaseDate: ItemDate{Year: a.OriginalYear}, ReleaseDate: ItemDate{Year: a.ReleaseYear},
-		ReleaseTypes: orEmpty(a.ReleaseTypes), RecordLabels: []RecordLabel{}, Moods: orEmpty(a.Moods),
-		Artists: refs(a.Artists), DisplayArtist: a.Artist, ExplicitStatus: a.ExplicitStatus, Version: a.Version,
+		Year: a.Year, Genre: a.Genre,
+		OpenSubsonicAlbumID3: &OpenSubsonicAlbumID3{
+			MusicBrainzID: a.MBAlbumID, IsCompilation: a.Compilation, SortName: a.SortName,
+			OriginalReleaseDate: ItemDate{Year: a.OriginalYear}, ReleaseDate: ItemDate{Year: a.ReleaseYear},
+			ReleaseTypes: a.ReleaseTypes, Moods: a.Moods,
+			Artists: refs(a.Artists), DisplayArtist: a.Artist, ExplicitStatus: a.ExplicitStatus, Version: a.Version,
+		},
 	}
 	for _, g := range a.Genres {
 		out.Genres = append(out.Genres, ItemGenre{Name: g})
@@ -548,23 +553,18 @@ func albumID3(a *store.Album) AlbumID3 {
 func artistID3(a *store.Artist) ArtistID3 {
 	return ArtistID3{
 		ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, AlbumCount: a.AlbumCount,
-		MusicBrainzID: a.MBID, SortName: a.SortName, Roles: []string{"albumartist"},
+		OpenSubsonicArtistID3: &OpenSubsonicArtistID3{
+			MusicBrainzID: a.MBID, SortName: a.SortName, Roles: []string{"albumartist"},
+		},
 	}
 }
 
 func refs(rs []store.Ref) []ArtistRef {
-	out := make([]ArtistRef, 0, len(rs))
+	var out []ArtistRef
 	for _, r := range rs {
 		out = append(out, ArtistRef{ID: r.ID, Name: r.Name})
 	}
 	return out
-}
-
-func orEmpty(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }
 
 // contentType maps a suffix to what a player expects; Go's own table lacks

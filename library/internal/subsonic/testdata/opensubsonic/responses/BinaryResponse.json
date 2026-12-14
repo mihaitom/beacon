@@ -1,0 +1,21 @@
+{
+    "description": "Success (binary) or error (json/xml) response",
+    "content": {
+        "application/binary": {
+            "schema": {
+                "type": "string",
+                "format": "binary"
+            }
+        },
+        "application/json": {
+            "schema": {
+                "$ref": "../schemas/SubsonicResponse/SubsonicFailureResponse.json"
+            }
+        },
+        "text/xml": {
+            "schema": {
+                "$ref": "../schemas/SubsonicResponse/SubsonicFailureResponse.json"
+            }
+        }
+    }
+}
