@@ -1513,7 +1513,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     accounts' play counts added up) and playlists, the same line the
     duplicate cards now show. The list's answer counts the same over all
     songs "remove all" would take (`removable`, the waiting ones left
-    out), and its confirmation names them.
+    out; a playlist holding several of them counts once), and its
+    confirmation names them.
   - **Taken over by a new file** (`POST /missing/{id}/successor`,
     `store.TakeOver`): the admin picks a present song, and everything
     goes over in one transaction as when a duplicate is resolved, with
@@ -1526,7 +1527,12 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     catches up afterwards, as the resolve route does). Refused while a
     scan, a measuring or another decision runs, or the duplicates
     resolver moves either song; a successor gone meanwhile is
-    `successor_gone`, a missing song back or removed `not_found`.
+    `successor_gone`, a missing song back or removed `not_found`. It runs
+    as a decision of the duplicates job (`Job.Decide`), so not beside a
+    resolve or a search either. Unlike removing, it does not wait for
+    plays still to be sent: they go over with the rest and are sent as
+    plays of the new file, with its tags, as a resolved duplicate's are
+    (decided 2026-12-14).
   - **A suggestion for it** (`GET /missing/{id}/successors`,
     `duplicates.Successors`): the songs first scanned since a day before
     it went missing (the new file and the old one's leaving are often
@@ -1536,7 +1542,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     the fingerprint cache still holds the missing file's (kept across
     searches for missing songs now, gone with a restart; nothing is
     computed for a file that is not there, and only the 20 new songs
-    closest in length are fingerprinted). Best first, by reason and then
+    closest in length are fingerprinted; the fingerprint only decides
+    within 2 s of length, unlike in the search, where it decides the
+    pairs further apart: a file re-encoded keeps its length, and a
+    different edit is a different file, not this one's). Best first, by reason and then
     the duplicates' "better copy"; the dialog picks the first. With words
     it searches every present song instead and picks nothing. Each song
     names the accounts that see the missing song's library but not its:

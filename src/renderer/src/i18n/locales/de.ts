@@ -2417,7 +2417,7 @@ export default {
       successorTake: 'Zuordnen',
       successorTaken: '{title} hat die Hördaten übernommen.',
       successorBusy:
-        'Gerade läuft ein Scan, eine Messung oder eine andere Entscheidung. Bitte gleich noch einmal versuchen.',
+        'Gerade läuft ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung. Bitte gleich noch einmal versuchen.',
       successorGone: 'Der gewählte Song ist nicht mehr da.',
       successorFailed: 'Zuordnen fehlgeschlagen: {error}',
       successorLoadFailed: 'Die Vorschläge ließen sich nicht laden: {error}',

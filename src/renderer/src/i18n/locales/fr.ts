@@ -2430,7 +2430,7 @@ export default {
       successorTake: 'Attribuer',
       successorTaken: "{title} a repris l'historique.",
       successorBusy:
-        'Un scan, une mesure ou une autre décision est en cours. Réessayez dans un instant.',
+        'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
       successorGone: "Le morceau choisi n'est plus là.",
       successorFailed: "Échec de l'attribution : {error}",
       successorLoadFailed: 'Impossible de charger les suggestions : {error}',

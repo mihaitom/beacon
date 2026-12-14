@@ -62,10 +62,14 @@ func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit i
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(`+waitingPlay+`), 0),
 		COALESCE(sum(`+fmt.Sprintf(removable, songFavourites)+`), 0),
 		COALESCE(sum(`+fmt.Sprintf(removable, songRatings)+`), 0),
-		COALESCE(sum(`+fmt.Sprintf(removable, songPlays)+`), 0),
-		COALESCE(sum(`+fmt.Sprintf(removable, songPlaylists)+`), 0)
+		COALESCE(sum(`+fmt.Sprintf(removable, songPlays)+`), 0)
 		FROM song s WHERE `+where, args...).
-		Scan(&page.Total, &page.Waiting, &r.Favourites, &r.Ratings, &r.Plays, &r.Playlists); err != nil {
+		Scan(&page.Total, &page.Waiting, &r.Favourites, &r.Ratings, &r.Plays); err != nil {
+		return page, err
+	}
+	// A playlist holding several of them is one playlist.
+	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT ps.playlist_id) FROM playlist_song ps
+		JOIN song s ON s.id = ps.song_id WHERE `+where+` AND NOT `+waitingPlay, args...).Scan(&r.Playlists); err != nil {
 		return page, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.path, s.title, s.artist, COALESCE(al.name, s.album),

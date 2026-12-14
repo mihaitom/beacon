@@ -265,4 +265,22 @@ describe('MissingSection', () => {
     await flushPromises()
     expect(listSuccessors).toHaveBeenCalledWith('a', '')
   })
+
+  it('shows the library picked last, whichever answer comes last', async () => {
+    vi.mocked(listLibraries).mockResolvedValue([library(1, 'Music'), library(2, 'Import')])
+    const wrapper = mountIt()
+    await flushPromises()
+    let slow: (list: MissingList) => void = () => {}
+    vi.mocked(listMissing)
+      .mockReturnValueOnce(new Promise((resolve) => (slow = resolve)))
+      .mockResolvedValueOnce(listing(1, 0, [song('import')]))
+    const select = wrapper.findComponent({ name: 'VSelect' })
+    select.vm.$emit('update:modelValue', 1)
+    await flushPromises()
+    select.vm.$emit('update:modelValue', 2)
+    await flushPromises()
+    slow(listing(1, 0, [song('music')]))
+    await flushPromises()
+    expect(wrapper.find('li').text()).toContain('Title import')
+  })
 })

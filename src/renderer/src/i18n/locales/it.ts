@@ -2418,7 +2418,7 @@ export default {
       successorTake: 'Assegna',
       successorTaken: '{title} ha ripreso la cronologia.',
       successorBusy:
-        "È in corso una scansione, una misurazione o un'altra decisione. Riprova tra un momento.",
+        "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
       successorGone: "Il brano scelto non c'è più.",
       successorFailed: 'Assegnazione non riuscita: {error}',
       successorLoadFailed: 'Impossibile caricare i suggerimenti: {error}',

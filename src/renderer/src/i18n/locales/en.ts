@@ -2392,7 +2392,7 @@ export default {
       successorTake: 'Assign',
       successorTaken: '{title} took over the history.',
       successorBusy:
-        'A scan, a measuring run or another decision is running. Please try again in a moment.',
+        'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
       successorGone: 'The song picked is no longer there.',
       successorFailed: 'Could not assign: {error}',
       successorLoadFailed: 'Could not load the suggestions: {error}',

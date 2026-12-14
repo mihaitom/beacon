@@ -185,6 +185,8 @@ export default {
       library: 0,
       /** The song whose new file is being picked. */
       successorOf: null as MissingSong | null,
+      /** Lists of another library, or from before a change, are dropped. */
+      asked: 0,
       ALL,
     }
   },
@@ -242,11 +244,15 @@ export default {
       }
     },
     async load(): Promise<void> {
+      const asked = ++this.asked
       try {
-        this.list = await listMissing(0, this.library)
-        this.songs = this.list.songs
+        const list = await listMissing(0, this.library)
+        if (asked !== this.asked) return
+        this.list = list
+        this.songs = list.songs
         this.loadError = ''
       } catch (error) {
+        if (asked !== this.asked) return
         this.loadError = this.$t('tools.missing.loadFailed', { error: String(error) })
       }
     },
@@ -254,8 +260,10 @@ export default {
       // A page read past a removal would be offset by it.
       if (this.removing !== null) return
       this.loadingMore = true
+      const asked = this.asked
       try {
         const page = await listMissing(this.songs.length, this.library)
+        if (asked !== this.asked) return
         this.list = page
         this.songs = [...this.songs, ...page.songs]
       } catch (error) {

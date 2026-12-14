@@ -16,6 +16,7 @@
           variant="outlined"
           hide-details
           clearable
+          @update:model-value="searchSoon"
         />
         <p v-if="loadError" class="text-body-small text-error">{{ loadError }}</p>
         <p v-else-if="loading" class="text-body-small text-medium-emphasis">
@@ -142,10 +143,6 @@ export default {
         if (song) this.load()
       },
     },
-    words() {
-      clearTimeout(this.searchTimer)
-      this.searchTimer = setTimeout(() => this.load(), SEARCH_DELAY_MS)
-    },
   },
   beforeUnmount() {
     clearTimeout(this.searchTimer)
@@ -171,11 +168,19 @@ export default {
     heldOf(song: Successor): string {
       return describeHeld(song, this.$t)
     },
+    /** Typed, not set: opening another song empties the words without
+     * a second search behind the first. */
+    searchSoon(): void {
+      clearTimeout(this.searchTimer)
+      this.searchTimer = setTimeout(() => this.load(), SEARCH_DELAY_MS)
+    },
     async load(): Promise<void> {
       if (!this.song) return
       const asked = ++this.asked
       this.loading = true
       this.loadError = ''
+      // Only ever one of the songs listed, so never one of the last list.
+      this.picked = null
       try {
         const { songs } = await listSuccessors(this.song.id, this.words ?? '')
         if (asked !== this.asked) return

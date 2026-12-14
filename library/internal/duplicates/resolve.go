@@ -46,62 +46,72 @@ type Resolved struct {
 // transaction that carries the history removes that record: a crash in
 // between leaves it, and Recover puts the files back at the next start.
 func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(func() error) error) (Resolved, error) {
-	if !j.beginResolving() {
-		return Resolved{}, ErrRunning
-	}
-	defer j.endResolving()
 	var out Resolved
-	err := whileIdle(func() error {
-		g, err := j.store.DuplicateGroupByID(ctx, groupID)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && len(g.Songs) < 2) {
-			return ErrGone
-		}
-		if err != nil {
-			return err
-		}
-		var kept *store.DuplicateSong
-		var others []store.DuplicateSong
-		for i, s := range g.Songs {
-			if s.ID == keep {
-				kept = &g.Songs[i]
-			} else {
-				others = append(others, s)
+	err := j.Decide(func() error {
+		return whileIdle(func() error {
+			g, err := j.store.DuplicateGroupByID(ctx, groupID)
+			if errors.Is(err, store.ErrNotFound) || (err == nil && len(g.Songs) < 2) {
+				return ErrGone
 			}
-		}
-		if kept == nil {
-			return ErrNotInGroup
-		}
-		for _, s := range g.Songs {
-			fi, err := os.Lstat(ondisk.Path(s.LibraryPath, s.Path))
-			if err != nil || fi.ModTime().Unix() != s.Mtime || fi.Size() != s.Size {
-				return fmt.Errorf("%w: %s", ErrChanged, s.Path)
+			if err != nil {
+				return err
 			}
-		}
-		moves, err := planMoves(others)
-		if err != nil {
-			return err
-		}
-		if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
-			return err
-		}
-		if err := j.moveAll(ctx, moves); err != nil {
-			return err
-		}
-		ids := make([]string, len(others))
-		for i, s := range others {
-			ids[i] = s.ID
-		}
-		if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, ids); err != nil {
-			j.undo(ctx, moves)
-			return err
-		}
-		out = Resolved{Kept: *kept, Moved: ids}
-		for _, m := range moves {
-			j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
-		}
-		return nil
+			var kept *store.DuplicateSong
+			var others []store.DuplicateSong
+			for i, s := range g.Songs {
+				if s.ID == keep {
+					kept = &g.Songs[i]
+				} else {
+					others = append(others, s)
+				}
+			}
+			if kept == nil {
+				return ErrNotInGroup
+			}
+			for _, s := range g.Songs {
+				fi, err := os.Lstat(ondisk.Path(s.LibraryPath, s.Path))
+				if err != nil || fi.ModTime().Unix() != s.Mtime || fi.Size() != s.Size {
+					return fmt.Errorf("%w: %s", ErrChanged, s.Path)
+				}
+			}
+			moves, err := planMoves(others)
+			if err != nil {
+				return err
+			}
+			if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
+				return err
+			}
+			if err := j.moveAll(ctx, moves); err != nil {
+				return err
+			}
+			ids := make([]string, len(others))
+			for i, s := range others {
+				ids[i] = s.ID
+			}
+			if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, ids); err != nil {
+				j.undo(ctx, moves)
+				return err
+			}
+			out = Resolved{Kept: *kept, Moved: ids}
+			for _, m := range moves {
+				j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
+			}
+			return nil
+		})
 	})
 	return out, err
+}
+
+// Decide runs f as a decision on the songs: one at a time, and none
+// while a search runs, which would store groups from before it. Refused
+// with ErrRunning. Handing a missing song's history to a new file is one
+// too: a decision running beside it could move the new file away.
+func (j *Job) Decide(f func() error) error {
+	if !j.beginResolving() {
+		return ErrRunning
+	}
+	defer j.endResolving()
+	return f()
 }
 
 func (j *Job) beginResolving() bool {

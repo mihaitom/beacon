@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
@@ -185,7 +186,7 @@ const KeySuccessorGone = "successor_gone"
 
 // missingTakeOver hands a missing song's history to a present song and
 // removes it: refused, as resolving duplicates is, while a scan, a
-// measuring or a decision runs. It answers as a resolve does, so connect
+// measuring, a duplicate search or another decision runs. It answers as a resolve does, so connect
 // carries its plays the same way.
 func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
 	var req TakeOverRequest
@@ -211,14 +212,18 @@ func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
 		kept = found[0]
 		return s.store.TakeOver(r.Context(), missingID, kept)
 	}
-	var err error
+	whileIdle := take
 	if s.setup.WhileIdle != nil {
-		err = s.setup.WhileIdle(take)
+		whileIdle = func() error { return s.setup.WhileIdle(take) }
+	}
+	var err error
+	if s.duplicates != nil {
+		err = s.duplicates.Decide(whileIdle)
 	} else {
-		err = take()
+		err = whileIdle()
 	}
 	switch {
-	case errors.Is(err, scanner.ErrBusy) || errors.Is(err, store.ErrMoving):
+	case errors.Is(err, scanner.ErrBusy) || errors.Is(err, store.ErrMoving) || errors.Is(err, duplicates.ErrRunning):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, store.ErrNotFound):
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}

@@ -121,7 +121,9 @@ func (s *Store) LosingReach(ctx context.Context, from, to int64) ([]string, erro
 // account's favourites, ratings, plays, bookmarks, playlist and queue
 // places go to it, the marks of an album left with no song there go to
 // its album, the missing song is removed, and the decision is kept for
-// connect to carry its own plays.
+// connect to carry its own plays. Unlike RemoveMissing it does not wait for
+// plays still to be sent: they go over too, and are sent as plays of the
+// new file, with its tags, as a resolved duplicate's are.
 func (s *Store) TakeOver(ctx context.Context, missingID string, successor DuplicateSong) error {
 	// Read before the transaction, which holds the writer.
 	shown, err := s.resolutionTags(ctx, successor.ID)

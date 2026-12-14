@@ -135,11 +135,91 @@ func TestLosingReachNamesWhoSeesOnlyTheMissingSongsLibrary(t *testing.T) {
 
 func TestSongsAddedSinceAreThoseFirstScannedThen(t *testing.T) {
 	e := newSmartEnv(t)
-	if _, err := e.st.db.Exec(`UPDATE song SET created_at = 100 WHERE id = 'paranoid'`); err != nil {
+	// gone: missing, never offered however new.
+	if _, err := e.st.db.Exec(`UPDATE song SET created_at = CASE id WHEN 'paranoid' THEN 100
+		WHEN 'sowhat' THEN 99 WHEN 'gone' THEN 200 ELSE 0 END`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.st.SongsAddedSince(context.Background(), 50)
+	got, err := e.st.SongsAddedSince(context.Background(), 100)
 	if err != nil || len(got) != 1 || got[0].ID != "paranoid" {
 		t.Errorf("%+v %v", got, err)
+	}
+}
+
+func TestAPlaylistHoldingSeveralMissingSongsCountsOnce(t *testing.T) {
+	e := newSmartEnv(t)
+	st, ctx := e.st, context.Background()
+	var lib int64
+	st.db.QueryRow(`SELECT library_id FROM song LIMIT 1`).Scan(&lib)
+	if _, err := st.db.Exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title,
+		order_title, created_at, updated_at) VALUES ('also', ?, 'also.flac', 1, 5, 0, 1, 'also', 'also', 0, 0)`, lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreatePlaylist(ctx, e.me, "both", []string{"gone", "also"}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.MissingSongs(ctx, 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Removable.Playlists != 1 || page.Songs[0].Held.Playlists != 1 || page.Songs[1].Held.Playlists != 1 {
+		t.Errorf("all %d, each %d %d", page.Removable.Playlists, page.Songs[0].Held.Playlists, page.Songs[1].Held.Playlists)
+	}
+}
+
+func TestAMissingCandidateIsOnlyAMissingSong(t *testing.T) {
+	e := newSmartEnv(t)
+	ctx := context.Background()
+	if _, err := e.st.db.Exec(`UPDATE song SET missing_since = 77, mbz_recording_id = 'rec' WHERE id = 'gone'`); err != nil {
+		t.Fatal(err)
+	}
+	c, since, err := e.st.MissingCandidate(ctx, "gone")
+	if err != nil || c.Title != "All Blues" || c.Recording != "rec" || c.LibraryPath == "" || since != 77 {
+		t.Errorf("%+v since %d: %v", c, since, err)
+	}
+	for _, id := range []string{"blue", "nothing"} {
+		if _, _, err := e.st.MissingCandidate(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+func TestAnUnknownSuccessorIsRefused(t *testing.T) {
+	e := newSmartEnv(t)
+	if err := e.st.TakeOver(context.Background(), "gone", DuplicateSong{ID: "nothing"}); !errors.Is(err, ErrSuccessorGone) {
+		t.Errorf("%v", err)
+	}
+	var n int
+	e.st.db.QueryRow(`SELECT count(*) FROM song WHERE id = 'gone'`).Scan(&n)
+	if n != 1 {
+		t.Error("the missing song went anyway")
+	}
+}
+
+func TestPresentSongsAreFoundByEveryWord(t *testing.T) {
+	e := newSmartEnv(t) // blue, sowhat, paranoid there; gone missing
+	ctx := context.Background()
+	if _, err := e.st.db.Exec(`UPDATE song SET artist = CASE id WHEN 'paranoid' THEN 'Black Sabbath' ELSE 'Miles Davis' END`); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(songs []DuplicateSong) []string {
+		var out []string
+		for _, s := range songs {
+			out = append(out, s.ID)
+		}
+		return out
+	}
+	// "All Blues" is missing: never offered.
+	if got, err := e.st.FindPresentSongs(ctx, []string{"miles", "blue"}, 10); err != nil || !slices.Equal(ids(got), []string{"blue"}) {
+		t.Errorf("miles blue: %v %v", ids(got), err)
+	}
+	if got, _ := e.st.FindPresentSongs(ctx, []string{"100%"}, 10); len(got) != 0 {
+		t.Errorf("a percent sign matched as a wildcard: %v", ids(got))
+	}
+	if got, _ := e.st.FindPresentSongs(ctx, []string{"flac"}, 2); len(got) != 2 {
+		t.Errorf("limit: %v", ids(got))
+	}
+	if got, _ := e.st.PresentSongs(ctx, []string{"paranoid", "gone", "blue"}); !slices.Equal(ids(got), []string{"paranoid", "blue"}) {
+		t.Errorf("present, in the order asked: %v", ids(got))
 	}
 }

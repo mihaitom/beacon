@@ -2425,7 +2425,7 @@ export default {
       successorTake: 'Asignar',
       successorTaken: '{title} ha asumido el historial.',
       successorBusy:
-        'Hay un escaneo, una medición u otra decisión en curso. Inténtalo de nuevo en un momento.',
+        'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
       successorGone: 'La canción elegida ya no está.',
       successorFailed: 'No se pudo asignar: {error}',
       successorLoadFailed: 'No se pudieron cargar las sugerencias: {error}',

@@ -166,4 +166,31 @@ describe('MissingSuccessorDialog', () => {
     await flushPromises()
     expect(wrapper.emitted('gone')).toHaveLength(1)
   })
+
+  it('keeps nothing picked when a new list fails to load', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    expect(picked()).toBe('best')
+    vi.mocked(listSuccessors).mockRejectedValue(new Error('offline'))
+    await (wrapper.vm as unknown as { load(): Promise<void> }).load()
+    await flushPromises()
+    expect(takeButton().disabled).toBe(true)
+  })
+
+  it('asks once for another song, without a search behind it', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountIt()
+    await flushPromises()
+    const field = document.body.querySelector('.v-overlay input[type="text"]') as HTMLInputElement
+    field.value = 'words'
+    field.dispatchEvent(new Event('input'))
+    await vi.advanceTimersByTimeAsync(400)
+    vi.mocked(listSuccessors).mockClear()
+    await wrapper.setProps({ song: { ...MISSING, id: 'other' } })
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(listSuccessors).toHaveBeenCalledOnce()
+    expect(listSuccessors).toHaveBeenCalledWith('other', '')
+    expect(picked()).toBe('best')
+  })
 })
