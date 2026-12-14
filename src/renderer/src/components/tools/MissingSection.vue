@@ -27,43 +27,54 @@
           {{ $t('tools.missing.removeAll') }}
         </v-btn>
       </div>
+    </div>
 
-      <ul v-if="songs.length" class="missing__list">
-        <li v-for="song in songs" :key="song.id" class="missing__row">
-          <div class="missing__text">
-            <span class="text-body-medium missing__title">
-              {{ song.title }}<template v-if="song.artist"> - {{ song.artist }}</template>
-            </span>
-            <span class="text-body-small text-medium-emphasis missing__path">{{ song.path }}</span>
-            <span class="text-body-small text-medium-emphasis">
-              {{ since(song) }}
-              <template v-if="song.waiting"> · {{ $t('tools.missing.waiting') }}</template>
-            </span>
-          </div>
+    <!-- The songs: beside the controls when the page has room
+       - (ToolsView.vue), so removing one keeps the count in view. -->
+    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
+      <div v-if="songs.length" class="missing__output">
+        <h3 v-if="outputTo" class="eyebrow-label panel-title">{{ $t('tools.missing.title') }}</h3>
+        <div class="beacon-panel missing__songs">
+          <ul class="missing__list">
+            <li v-for="song in songs" :key="song.id" class="missing__row">
+              <div class="missing__text">
+                <span class="text-body-medium missing__title">
+                  {{ song.title }}<template v-if="song.artist"> - {{ song.artist }}</template>
+                </span>
+                <span class="text-body-small text-medium-emphasis missing__path">{{
+                  song.path
+                }}</span>
+                <span class="text-body-small text-medium-emphasis">
+                  {{ since(song) }}
+                  <template v-if="song.waiting"> · {{ $t('tools.missing.waiting') }}</template>
+                </span>
+              </div>
+              <v-btn
+                icon="mdi-delete-outline"
+                variant="text"
+                size="small"
+                :aria-label="$t('tools.missing.remove')"
+                :title="song.waiting ? $t('tools.missing.waitingHint') : $t('tools.missing.remove')"
+                :disabled="song.waiting || removing !== null"
+                :loading="removing === song.id"
+                @click="remove(song)"
+              />
+            </li>
+          </ul>
           <v-btn
-            icon="mdi-delete-outline"
+            v-if="hasMore"
             variant="text"
             size="small"
-            :aria-label="$t('tools.missing.remove')"
-            :title="song.waiting ? $t('tools.missing.waitingHint') : $t('tools.missing.remove')"
-            :disabled="song.waiting || removing !== null"
-            :loading="removing === song.id"
-            @click="remove(song)"
-          />
-        </li>
-      </ul>
-      <v-btn
-        v-if="hasMore"
-        variant="text"
-        size="small"
-        :loading="loadingMore"
-        :disabled="removing !== null"
-        class="missing__more"
-        @click="more"
-      >
-        {{ $t('tools.missing.more') }}
-      </v-btn>
-    </div>
+            :loading="loadingMore"
+            :disabled="removing !== null"
+            class="missing__more"
+            @click="more"
+          >
+            {{ $t('tools.missing.more') }}
+          </v-btn>
+        </div>
+      </div>
+    </Teleport>
 
     <v-dialog v-model="confirmingAll" max-width="420">
       <v-card>
@@ -110,6 +121,11 @@ const ALL = '*'
  */
 export default {
   name: 'MissingSection',
+  props: {
+    /** Where the songs go; left out, they stay here. */
+    outputTo: { type: String, default: null },
+  },
+  emits: ['count'],
   data() {
     return {
       list: null as MissingList | null,
@@ -134,6 +150,11 @@ export default {
   },
   mounted() {
     this.load()
+  },
+  watch: {
+    'list.total'(total: number | undefined) {
+      this.$emit('count', total ?? 0)
+    },
   },
   methods: {
     number(value: number): string {
@@ -208,6 +229,16 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.missing__songs {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Under the controls when it was not sent beside them. */
+.missing__panel + .missing__output {
+  margin-top: 16px;
 }
 
 .missing__actions {

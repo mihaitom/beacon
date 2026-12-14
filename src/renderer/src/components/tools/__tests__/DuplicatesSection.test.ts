@@ -232,6 +232,20 @@ describe('DuplicatesSection', () => {
     expect(facts(mp3, g).map((f) => f.key)).toEqual(['format', 'bitrate', 'sampleRate', 'duration'])
   })
 
+  it('tells the page how many groups wait, unfiltered only', async () => {
+    vi.useFakeTimers()
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1'), group('g2')], 7))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([7])
+
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')], 1))
+    await wrapper.find('.dupes__words input').setValue('blue')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([7])
+  })
+
   it('asks for one kind, or for words after a pause, from the first page', async () => {
     vi.useFakeTimers()
     const { wrapper } = mountIt()

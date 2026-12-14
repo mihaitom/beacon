@@ -2316,8 +2316,14 @@ export default {
     notAllowed: 'Per gli amministratori della libreria di Beacon',
     notAllowedText:
       'Misurare e risolvere i duplicati modificano i file musicali stessi, quindi solo un amministratore può avviarli.',
+    tabs: {
+      measure: 'Misura',
+      duplicates: 'Duplicati',
+      missing: 'File mancanti',
+    },
     measure: {
       title: 'ReplayGain e BPM',
+      coverage: 'Misurato finora',
       intro:
         'Misura volume e tempo e li scrive nei tag dei file, così ogni app e ogni lettore li vede. Cambiano solo i tag, mai il suono.',
       songs: '{n} brano | {n} brani',

@@ -2291,8 +2291,14 @@ export default {
     notAllowed: "For administrators of Beacon's own library",
     notAllowedText:
       'Measuring and resolving duplicates change the music files themselves, so only an administrator can start them.',
+    tabs: {
+      measure: 'Measure',
+      duplicates: 'Duplicates',
+      missing: 'Missing files',
+    },
     measure: {
       title: 'ReplayGain and BPM',
+      coverage: 'Measured so far',
       intro:
         "Measures loudness and tempo and writes them into the files' tags, so every app and player sees them. Only the tags change, never the sound.",
       songs: '{n} song | {n} songs',

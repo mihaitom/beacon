@@ -309,6 +309,14 @@ different button systems - which is how one section ended up with a pill Add
 beside a square Revoke. Icon-only buttons are circles already. A dialog opened
 from the page keeps the app-wide footer (text buttons, see Dialogs).
 
+The tools page (`views/ToolsView.vue`) borrows the same bar, horizontal at
+the top of its left column: one tool at a time, its controls under the
+tabs and what it shows (the libraries measured, the duplicates, the
+missing files) in the right column, which scrolls on its own. The tool is
+part of the address (`/tools/missing`), every tool stays mounted, and a
+tab carries a count of what waits on its tool, so there is a reason to
+open it without opening it first.
+
 ## Surfaces
 
 ```html

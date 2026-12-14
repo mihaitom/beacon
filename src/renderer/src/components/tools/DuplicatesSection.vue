@@ -246,6 +246,7 @@ export default {
     /** Where the groups go; left out, they stay here. */
     outputTo: { type: String, default: null },
   },
+  emits: ['count'],
   data() {
     return {
       search: null as DuplicateSearch | null,
@@ -337,6 +338,11 @@ export default {
     },
   },
   watch: {
+    // The groups waiting, for the tool's tab: unfiltered only, a filtered
+    // count says nothing about what waits.
+    'list.total'(total: number | undefined) {
+      if (!this.kind && !this.words) this.$emit('count', total ?? 0)
+    },
     kind() {
       this.firstPage()
     },

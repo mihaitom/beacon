@@ -2328,8 +2328,14 @@ export default {
     notAllowed: 'Pour les administrateurs de la bibliothèque de Beacon',
     notAllowedText:
       'Mesurer et résoudre les doublons modifient les fichiers musicaux eux-mêmes : seul un administrateur peut les lancer.',
+    tabs: {
+      measure: 'Mesurer',
+      duplicates: 'Doublons',
+      missing: 'Fichiers manquants',
+    },
     measure: {
       title: 'ReplayGain et BPM',
+      coverage: "Mesuré jusqu'ici",
       intro:
         'Mesure le volume et le tempo et les écrit dans les tags des fichiers, pour que chaque app et chaque lecteur les voie. Seuls les tags changent, jamais le son.',
       songs: '{n} titre | {n} titres',

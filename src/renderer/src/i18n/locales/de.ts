@@ -2316,8 +2316,14 @@ export default {
     notAllowed: 'Für Administratoren von Beacons eigener Bibliothek',
     notAllowedText:
       'Messen und Duplikate auflösen verändern die Musikdateien selbst, deshalb kann nur ein Administrator sie starten.',
+    tabs: {
+      measure: 'Messen',
+      duplicates: 'Duplikate',
+      missing: 'Fehlende Dateien',
+    },
     measure: {
       title: 'ReplayGain und BPM',
+      coverage: 'Bisher gemessen',
       intro:
         'Misst Lautheit und Tempo und schreibt sie in die Tags der Dateien, damit jede App und jeder Player sie sieht. Es ändern sich nur die Tags, nie der Ton.',
       songs: '{n} Song | {n} Songs',

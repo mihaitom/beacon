@@ -2322,8 +2322,14 @@ export default {
     notAllowed: 'Para administradores de la biblioteca propia de Beacon',
     notAllowedText:
       'Medir y resolver duplicados cambian los propios archivos de música, así que solo un administrador puede iniciarlos.',
+    tabs: {
+      measure: 'Medir',
+      duplicates: 'Duplicados',
+      missing: 'Archivos que faltan',
+    },
     measure: {
       title: 'ReplayGain y BPM',
+      coverage: 'Medido hasta ahora',
       intro:
         'Mide el volumen y el tempo y los escribe en las etiquetas de los archivos, para que cualquier app y reproductor los vea. Solo cambian las etiquetas, nunca el sonido.',
       songs: '{n} canción | {n} canciones',

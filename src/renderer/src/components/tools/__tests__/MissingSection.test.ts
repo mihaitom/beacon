@@ -72,6 +72,13 @@ describe('MissingSection', () => {
     mounted.splice(0).forEach((wrapper) => wrapper.unmount())
   })
 
+  it('tells the page how many are missing', async () => {
+    vi.mocked(listMissing).mockResolvedValue({ total: 3, waiting: 0, songs: [song('a')] })
+    const wrapper = mountIt()
+    await flushPromises()
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([3])
+  })
+
   it('says when nothing is missing', async () => {
     vi.mocked(listMissing).mockResolvedValue({ total: 0, waiting: 0, songs: [] })
     const wrapper = mountIt()
