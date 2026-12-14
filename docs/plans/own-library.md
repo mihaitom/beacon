@@ -1819,8 +1819,15 @@ quirks become Beacon's bug reports.
     the account password, asked for in the dialog and never kept. Runs in
     the background per session and is asked after (`/move-in/state`):
     reading and matching a large server takes longer than nginx and a
-    proxy in front (Cloudflare, 100 seconds) wait. A confirmation sends
-    what the check read (kept 15 minutes) without reading again.
+    proxy in front (Cloudflare, 100 seconds) wait; reading is given up
+    after 10 minutes. A confirmation sends exactly what the check showed,
+    kept 15 minutes; later, or for another server, it is refused and the
+    dialog checks again. Only the account's own playlists (Jellyfin's
+    bridge names no owner: the ones the account may not delete stay); one
+    that cannot be read is left out. Jellyfin gives songs, albums and
+    artists their MusicBrainz ids since search3 asks for `ProviderIds`
+    (the recording from `MusicBrainzRecording`, 10.9 on), has no star
+    ratings, and dates no favourite (they get the day of the move).
   - Renderer: "Move into the library" in a linked server's menu, while
     signed in to the library (`MoveInDialog.vue`).
 

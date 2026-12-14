@@ -7,7 +7,10 @@ playlist, bookmark or the queue names, the account's own playlists, its
 bookmarks and queue, and the radio stations. Everything goes through
 Subsonic, which connect speaks to Navidrome directly and to Jellyfin and
 Plex through their bridges, so one reader serves them all. A call a server
-does not answer (a bridge without bookmarks) leaves that part out.
+does not answer (a bridge without bookmarks) leaves that part out; so does a
+playlist that cannot be read. What a server does not know is not sent:
+Jellyfin has no star ratings and gives favourites no date (they get the day
+of the move).
 
 The songs are described by what identifies them, never matched here: the
 library holds the tags to match against.
@@ -78,7 +81,6 @@ def song_of(entry: dict, now: int) -> dict:
         "title": entry.get("title") or "",
         "artist": entry.get("displayArtist") or entry.get("artist") or "",
         "album": entry.get("album") or "",
-        "albumArtist": entry.get("displayAlbumArtist") or "",
         "disc": _int(entry.get("discNumber")),
         "track": _int(entry.get("track")),
         "duration": float(entry.get("duration") or 0),
@@ -90,9 +92,12 @@ def song_of(entry: dict, now: int) -> dict:
 
 
 async def _pages(linked, kind: str) -> list[dict]:
-    """Every song, album or artist search3 lists, a page at a time."""
+    """Every song, album or artist search3 lists, a page at a time: until
+    an empty page, since a server may answer fewer than asked for on every
+    page, and until a page brings nothing new, for one that ignores the
+    offset."""
     counts = {"songCount": "0", "albumCount": "0", "artistCount": "0"}
-    found, offset = [], 0
+    found, seen, offset = [], set(), 0
     while True:
         params = [
             ("query", ""),
@@ -101,10 +106,12 @@ async def _pages(linked, kind: str) -> list[dict]:
         ]
         answer = await linked_bridge.ask(linked, "search3", params)
         page = (answer.get("searchResult3") or {}).get(kind) or []
-        found.extend(page)
-        if len(page) < PAGE:
+        new = [e for e in page if str(e.get("id", "")) not in seen]
+        if not new:
             return found
-        offset += PAGE
+        seen.update(str(e.get("id", "")) for e in new)
+        found.extend(new)
+        offset += len(page)
 
 
 async def _optional(linked, endpoint: str, params=None) -> dict:
@@ -134,6 +141,17 @@ def _navidrome_rules(linked, password: str, ids: list[str]) -> dict[str, object]
             if found:
                 rules[playlist_id] = found
     return rules
+
+
+def _own(playlist: dict, username: str) -> bool:
+    """Only the account's own playlists move: another's shared or public
+    one stays theirs. Subsonic names the owner; Jellyfin's bridge names
+    none and says whether the account may delete it (which an
+    administrator may, so for one a shared playlist counts as its own)."""
+    if playlist.get("readonly") or playlist.get("owned") is False:
+        return False
+    owner = playlist.get("owner")
+    return not (owner and username and owner.lower() != username.lower())
 
 
 class WrongPassword(Exception):
@@ -180,13 +198,11 @@ async def read(linked, username: str, password: str = "", now: int | None = None
         "playlist"
     ) or []
     for p in listed:
-        # Only its own: another account's public playlist stays theirs.
-        owner = p.get("owner")
-        if owner and username and owner.lower() != username.lower():
+        if not _own(p, username):
             continue
-        full = (await linked_bridge.ask(linked, "getPlaylist", [("id", str(p["id"]))])).get(
-            "playlist"
-        ) or {}
+        full = (await _optional(linked, "getPlaylist", [("id", str(p["id"]))])).get("playlist")
+        if not isinstance(full, dict):
+            continue
         playlists.append(
             {
                 "ref": str(p["id"]),

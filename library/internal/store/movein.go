@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"math"
 	"path"
-	"sort"
 	"strings"
 	"time"
 
@@ -22,16 +21,15 @@ import (
 // MoveInSong is a song as the other server describes it. Ref is its id
 // there, by which playlists, bookmarks and the queue name it.
 type MoveInSong struct {
-	Ref         string   `json:"ref"`
-	Title       string   `json:"title"`
-	Artist      string   `json:"artist"`
-	Album       string   `json:"album"`
-	AlbumArtist string   `json:"albumArtist"`
-	Disc        int      `json:"disc"`
-	Track       int      `json:"track"`
-	Duration    float64  `json:"duration"` // seconds; 0 when not known
-	Recording   string   `json:"musicBrainzId"`
-	ISRC        []string `json:"isrc"`
+	Ref       string   `json:"ref"`
+	Title     string   `json:"title"`
+	Artist    string   `json:"artist"`
+	Album     string   `json:"album"`
+	Disc      int      `json:"disc"`
+	Track     int      `json:"track"`
+	Duration  float64  `json:"duration"` // seconds; 0 when not known
+	Recording string   `json:"musicBrainzId"`
+	ISRC      []string `json:"isrc"`
 	// Path as the server sent it: the real one, or one made up from the
 	// tags (Navidrome unless "Report Real Path" is on).
 	Path string `json:"path"`
@@ -266,6 +264,8 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 	rep.Bookmarks = MoveInCount{Sent: len(in.Bookmarks), Matched: len(bookmarks)}
 
 	var queue []string
+	// The song playing, at its position; when it was not found (or none was
+	// named), the start of the first song rather than someone else's place.
 	current, position, found := 0, int64(0), false
 	if in.Queue != nil {
 		for _, ref := range in.Queue.Songs {
@@ -279,39 +279,27 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 		rep.QueueSongs = MoveInCount{Sent: len(in.Queue.Songs), Matched: len(queue)}
 	}
 
-	var stations []RadioStation
-	if admin && len(in.RadioStations) > 0 {
-		have, err := s.RadioStations(ctx)
-		if err != nil {
-			return nil, err
-		}
-		known := map[string]bool{}
-		for _, r := range have {
-			known[strings.TrimSpace(r.StreamURL)] = true
-		}
-		for _, r := range in.RadioStations {
-			url := strings.TrimSpace(r.StreamURL)
-			if url == "" || known[url] {
-				continue
-			}
-			known[url] = true
-			stations = append(stations, RadioStation{Name: r.Name, StreamURL: url, HomepageURL: r.HomepageURL})
-		}
-	}
-	rep.RadioStations = len(stations)
-
-	if rep.Replaced, err = s.heldBy(ctx, userID); err != nil {
-		return nil, err
-	}
-	if dryRun {
-		return rep, nil
-	}
-
+	// What is there now is read in the transaction that replaces it, so a
+	// second move at the same time cannot add the same station twice or
+	// make the report count what it no longer replaced.
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	var stations []RadioStation
+	if admin && len(in.RadioStations) > 0 {
+		if stations, err = newStations(ctx, tx, in.RadioStations); err != nil {
+			return nil, err
+		}
+	}
+	rep.RadioStations = len(stations)
+	if rep.Replaced, err = heldBy(ctx, tx, userID); err != nil {
+		return nil, err
+	}
+	if dryRun {
+		return rep, nil
+	}
 	for _, q := range []string{
 		`DELETE FROM annotation WHERE user_id = ?`,
 		`DELETE FROM playlist WHERE owner_id = ?`,
@@ -352,7 +340,9 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 			changed = created
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO bookmark (user_id, song_id, position, comment, changed_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, '', ?, ?) ON CONFLICT DO UPDATE SET position = excluded.position`,
+			VALUES (?, ?, ?, ?, '', ?, ?) ON CONFLICT DO UPDATE SET position = excluded.position,
+			comment = excluded.comment, created_at = min(created_at, excluded.created_at),
+			updated_at = excluded.updated_at`,
 			userID, b.Song, max(b.Position, 0), b.Comment, created, changed); err != nil {
 			return nil, err
 		}
@@ -389,10 +379,11 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 	}
 	rep.SongIDs = songs
 	// Worked out once the favourites and plays they read are in. One that
-	// fails keeps no songs until its next refresh, and says so then.
+	// fails keeps the songs it came with and is worked out when opened (it
+	// has never been evaluated); the move itself is done either way.
 	for _, p := range lists {
 		if p.rules != nil {
-			s.RefreshSmartPlaylist(context.WithoutCancel(ctx), p.id, true)
+			_ = s.RefreshSmartPlaylist(context.WithoutCancel(ctx), p.id, true)
 		}
 	}
 	return rep, nil
@@ -412,9 +403,39 @@ func (s *Store) LastMoveIn(ctx context.Context, userID string) (*MoveInReport, e
 	return &rep, json.Unmarshal([]byte(raw), &rep)
 }
 
-func (s *Store) heldBy(ctx context.Context, userID string) (MoveInHeld, error) {
+// newStations are the stations sent whose address is not here yet.
+func newStations(ctx context.Context, q querier, sent []RadioStation) ([]RadioStation, error) {
+	rows, err := q.QueryContext(ctx, `SELECT stream_url FROM radio_station`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	known := map[string]bool{}
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			return nil, err
+		}
+		known[strings.TrimSpace(url)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []RadioStation
+	for _, r := range sent {
+		url := strings.TrimSpace(r.StreamURL)
+		if url == "" || known[url] {
+			continue
+		}
+		known[url] = true
+		out = append(out, RadioStation{Name: r.Name, StreamURL: url, HomepageURL: r.HomepageURL})
+	}
+	return out, nil
+}
+
+func heldBy(ctx context.Context, tx *sql.Tx, userID string) (MoveInHeld, error) {
 	var h MoveInHeld
-	err := s.db.QueryRowContext(ctx, `SELECT
+	err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND starred_at IS NOT NULL),
 		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND rating > 0),
 		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND item_type = 'song' AND play_count > 0),
@@ -497,7 +518,7 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 		}
 		i := len(m.songs)
 		m.songs = append(m.songs, c)
-		if recording != "" {
+		if recording = normMBID(recording); recording != "" {
 			m.recording[recording] = append(m.recording[recording], i)
 		}
 		var codes []string
@@ -526,7 +547,7 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 		if err := rows.Scan(&id, &name, &artist, &mbid); err != nil {
 			return nil, err
 		}
-		if mbid != "" {
+		if mbid = normMBID(mbid); mbid != "" {
 			if _, ok := m.albumByMB[mbid]; !ok {
 				m.albumByMB[mbid] = id
 			}
@@ -553,7 +574,7 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 		if err := rows.Scan(&id, &name, &mbid); err != nil {
 			return nil, err
 		}
-		if mbid != "" {
+		if mbid = normMBID(mbid); mbid != "" {
 			if _, ok := m.artistByMB[mbid]; !ok {
 				m.artistByMB[mbid] = id
 			}
@@ -563,14 +584,17 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 	return m, rows.Err()
 }
 
+// normMBID is a MusicBrainz id as both sides compare it.
+func normMBID(id string) string { return strings.ToLower(strings.TrimSpace(id)) }
+
 func pair(a, b string) string { return tags.Fold(a) + "\x00" + tags.Fold(b) }
 
 // song finds the song here, "" when there is none or no telling which.
 // The strongest evidence first: a MusicBrainz recording or an ISRC, then
 // the file itself, then the tags; each narrowed by length and album.
 func (m *moveInMatcher) song(x MoveInSong) string {
-	if x.Recording != "" {
-		if id := m.pick(x, m.recording[x.Recording], false); id != "" {
+	if r := normMBID(x.Recording); r != "" {
+		if id := m.pick(x, m.recording[r], false); id != "" {
 			return id
 		}
 	}
@@ -582,10 +606,11 @@ func (m *moveInMatcher) song(x MoveInSong) string {
 	if x.Path != "" {
 		// A real path ends in the path here; a made-up one rarely does,
 		// and then by the same tags.
-		src := tags.NFC(strings.ReplaceAll(x.Path, `\`, "/"))
+		// Without case: the same file read off a case-insensitive disk.
+		src := strings.ToLower(tags.NFC(strings.ReplaceAll(x.Path, `\`, "/")))
 		var byPath []int
 		for _, i := range m.file[tags.Fold(path.Base(src))] {
-			p := tags.NFC(m.songs[i].path)
+			p := strings.ToLower(tags.NFC(m.songs[i].path))
 			if src == p || strings.HasSuffix(src, "/"+p) {
 				byPath = append(byPath, i)
 			}
@@ -653,7 +678,7 @@ func filter(in []int, keep func(int) bool) []int {
 }
 
 func (m *moveInMatcher) album(x MoveInAlbum) string {
-	if id, ok := m.albumByMB[x.MBID]; ok && x.MBID != "" {
+	if id, ok := m.albumByMB[normMBID(x.MBID)]; ok && x.MBID != "" {
 		return id
 	}
 	if ids := m.albumByKey[pair(x.Artist, x.Name)]; len(ids) > 0 {
@@ -666,11 +691,11 @@ func (m *moveInMatcher) album(x MoveInAlbum) string {
 }
 
 func (m *moveInMatcher) artist(x MoveInArtist) string {
-	if id, ok := m.artistByMB[x.MBID]; ok && x.MBID != "" {
+	if id, ok := m.artistByMB[normMBID(x.MBID)]; ok && x.MBID != "" {
 		return id
 	}
+	// Read in id order: the first is the same on every move.
 	if ids := m.artistBy[tags.Fold(x.Name)]; len(ids) > 0 {
-		sort.Strings(ids)
 		return ids[0]
 	}
 	return ""

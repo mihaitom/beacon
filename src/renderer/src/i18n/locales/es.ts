@@ -1088,6 +1088,8 @@ export default {
         passwordRejected: 'Navidrome no aceptó esta contraseña.',
         notLinked: 'Este servidor ya no está vinculado.',
         running: 'El traslado ya está en marcha.',
+        checkAgain:
+          'La comprobación es demasiado antigua o era de otro servidor. Vuelve a comprobar antes de trasladar.',
         failed: 'No ha funcionado.',
       },
     },

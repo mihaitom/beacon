@@ -1085,6 +1085,8 @@ export default {
         passwordRejected: 'Navidrome hat dieses Passwort nicht angenommen.',
         notLinked: 'Dieser Server ist nicht mehr verknüpft.',
         running: 'Der Umzug läuft bereits.',
+        checkAgain:
+          'Die Prüfung ist zu alt oder galt einem anderen Server. Prüfe noch einmal, bevor du umziehst.',
         failed: 'Das hat nicht geklappt.',
       },
     },

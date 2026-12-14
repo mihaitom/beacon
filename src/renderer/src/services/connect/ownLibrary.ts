@@ -761,11 +761,12 @@ export function startMoveInCheck(server: string, password = ''): Promise<MoveInJ
 }
 
 /** Starts replacing the account's marks in the library with what the
- * check read. */
-export function startMoveIn(server: string, password = ''): Promise<MoveInJob> {
+ * session's last check of this server read; refused (move_in_check_again)
+ * once that is a quarter of an hour old, or for another server. */
+export function startMoveIn(server: string): Promise<MoveInJob> {
   return fetchConnect<MoveInJob>('/own-library/move-in', {
     method: 'POST',
-    body: { server, password },
+    body: { server },
   })
 }
 

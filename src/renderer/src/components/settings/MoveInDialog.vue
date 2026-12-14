@@ -75,11 +75,17 @@
           v-if="job.state === 'idle' || job.state === 'failed'"
           color="primary"
           :disabled="!server"
+          :loading="starting"
           @click="check"
         >
           {{ $t('settings.moveIn.check') }}
         </v-btn>
-        <v-btn v-else-if="job.state === 'checked'" color="error" @click="confirm">
+        <v-btn
+          v-else-if="job.state === 'checked'"
+          color="error"
+          :loading="starting"
+          @click="confirm"
+        >
           {{ $t('settings.moveIn.confirm') }}
         </v-btn>
       </v-card-actions>
@@ -122,6 +128,9 @@ export default {
       password: '',
       error: '',
       timer: null as ReturnType<typeof setTimeout> | null,
+      // Between the click and connect's answer: a second click would only
+      // be refused as already running.
+      starting: false,
     }
   },
   computed: {
@@ -225,15 +234,33 @@ export default {
     },
     async confirm() {
       if (!this.server) return
-      await this.start(() => startMoveIn(this.server!.key, this.password))
+      await this.start(() => startMoveIn(this.server!.key))
     },
     async start(begin: () => Promise<MoveInJob>) {
+      if (this.starting) return
+      this.starting = true
       this.error = ''
       try {
         this.job = await begin()
         this.poll()
       } catch (error) {
-        this.failed(ownLibraryErrorKey(error), error)
+        const key = ownLibraryErrorKey(error)
+        // Already under way (another window of this session): follow it.
+        if (key !== 'move_in_running' || !(await this.follow())) this.failed(key, error)
+      } finally {
+        this.starting = false
+      }
+    },
+    /** Takes up the session's running job when it is this server's. */
+    async follow(): Promise<boolean> {
+      try {
+        const job = await moveInState()
+        if (job.server !== this.server?.key || !RUNNING.includes(job.state)) return false
+        this.job = job
+        this.poll()
+        return true
+      } catch {
+        return false
       }
     },
     poll() {
@@ -259,6 +286,7 @@ export default {
         navidrome_password_rejected: 'settings.moveIn.errors.passwordRejected',
         move_in_not_linked: 'settings.moveIn.errors.notLinked',
         move_in_running: 'settings.moveIn.errors.running',
+        move_in_check_again: 'settings.moveIn.errors.checkAgain',
       }
       this.job = { ...this.job, state: 'failed' }
       this.error = this.$t(known[key ?? ''] ?? 'settings.moveIn.errors.failed')

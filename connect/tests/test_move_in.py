@@ -25,7 +25,6 @@ NOW = 1_700_000_000_000
 def no_jobs_left():
     yield
     own_library_route._jobs.clear()
-    own_library_route._read_for_move_in.clear()
 
 
 def song(id, **extra):
@@ -36,8 +35,10 @@ class FakeServer:
     """Answers search3 page by page and the rest from `answers`; a missing
     endpoint fails as a bridge without it does."""
 
-    def __init__(self, songs=(), albums=(), artists=(), **answers):
+    def __init__(self, songs=(), albums=(), artists=(), cap=None, no_offset=False, **answers):
         self.lists = {"song": list(songs), "album": list(albums), "artist": list(artists)}
+        # A server answering at most `cap` a page; one ignoring the offset.
+        self.cap, self.no_offset = cap, no_offset
         self.answers = answers
         self.asked: list[tuple[str, dict]] = []
 
@@ -47,8 +48,8 @@ class FakeServer:
         if endpoint == "search3":
             for kind, items in self.lists.items():
                 if params[f"{kind}Count"] != "0":
-                    offset = int(params[f"{kind}Offset"])
-                    count = int(params[f"{kind}Count"])
+                    offset = 0 if self.no_offset else int(params[f"{kind}Offset"])
+                    count = min(int(params[f"{kind}Count"]), self.cap or 10**9)
                     return {"searchResult3": {kind: items[offset : offset + count]}}
         if endpoint == "getPlaylist":
             return self.answers["playlist:" + params["id"]]
@@ -98,10 +99,18 @@ async def test_only_songs_with_marks_or_named_somewhere_are_sent(server, monkeyp
                 "playlist": [
                     {"id": "p1", "name": "Mine", "owner": "Thomas", "public": True, "comment": "c"},
                     {"id": "p2", "name": "Theirs", "owner": "other"},
+                    # Jellyfin's bridge: no owner, but not the account's to change.
+                    {"id": "p3", "name": "Shared", "owned": False, "readonly": True},
+                    # Cannot be read: left out, the rest still moves.
+                    {"id": "p4", "name": "Broken", "owner": "thomas"},
                 ]
             }
         },
-        **{"playlist:p1": {"playlist": {"entry": [song("inlist"), song("fav")]}}},
+        **{
+            "playlist:p1": {"playlist": {"entry": [song("inlist"), song("fav")]}},
+            "playlist:p2": {"playlist": {"entry": [song("theirs")]}},
+            "playlist:p3": {"playlist": {"entry": [song("shared")]}},
+        },
         getPlayQueue={
             "playQueue": {"entry": [song("queued")], "current": "queued", "position": 99}
         },
@@ -142,11 +151,23 @@ async def test_only_songs_with_marks_or_named_somewhere_are_sent(server, monkeyp
     assert got["radioStations"] == [
         {"name": "R", "streamUrl": "http://r", "homepageUrl": "http://h"}
     ]
-    # Paged until a short page, every kind on its own.
+    # Paged until an empty page, every kind on its own.
     song_pages = [
         p["songOffset"] for e, p in fake.asked if e == "search3" and p["songCount"] != "0"
     ]
-    assert song_pages == ["0", "2", "4"]
+    assert song_pages == ["0", "2", "4", "5"]
+
+
+async def test_every_page_is_read_from_a_server_that_answers_fewer(server):
+    songs = [song(str(i), starred="true") for i in range(7)]
+    server(songs=songs, cap=3)
+    got = await move_in.read(object(), "thomas", now=NOW)
+    assert len(got["songs"]) == 7
+
+    # One ignoring the offset sends the same page again: read once.
+    server(songs=songs, no_offset=True)
+    got = await move_in.read(object(), "thomas", now=NOW)
+    assert len(got["songs"]) == 7
 
 
 async def test_a_navidromes_smart_playlists_come_with_their_rules(server):
@@ -221,21 +242,50 @@ def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_a
     assert calls[1]["content"] == calls[0]["content"]
     assert len(fake.asked) == searched
 
-    # Once done, a second confirmation reads afresh.
-    answers.append(httpx.Response(200, json={"doneAt": 6}))
-    finished(client, client.post("/own-library/move-in", json={"server": "old"}))
-    assert len(fake.asked) > searched
+    # Once done, confirming again needs a check first.
+    r = client.post("/own-library/move-in", json={"server": "old"})
+    assert (r.status_code, r.json()["detail"]) == (409, own_library_route.MOVE_IN_CHECK_AGAIN)
 
 
-def test_another_server_is_read_afresh(client, linked, library_api, server):  # noqa: F811
-    _, answers = library_api
-    linked.media.linked["other"] = MagicMock(username="thomas")
-    fake = server()
-    answers.extend([httpx.Response(200, json={}), httpx.Response(200, json={})])
+def test_only_what_was_shown_is_moved_in(client, linked, library_api, server):  # noqa: F811
+    calls, answers = library_api
+    server()
+
+    def confirm(target):
+        r = client.post("/own-library/move-in", json={"server": target})
+        return r.status_code, r.json().get("detail")
+
+    check_again = (409, own_library_route.MOVE_IN_CHECK_AGAIN)
+    assert confirm("old") == check_again  # never checked
+
+    answers.append(httpx.Response(200, json={}))
     finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
-    asked = len(fake.asked)
-    finished(client, client.post("/own-library/move-in", json={"server": "other"}))
-    assert len(fake.asked) > asked
+    assert confirm("other") == check_again  # another server than checked
+
+    # Kept a quarter of an hour, then forgotten: the dialog starts over.
+    job = own_library_route._jobs[next(iter(own_library_route._jobs))]
+    job["finished"] -= own_library_route._MOVE_IN_KEPT_SECONDS
+    assert client.get("/own-library/move-in/state").json()["state"] == "idle"
+    assert confirm("old") == check_again
+    assert len(calls) == 1  # the library was never asked to move
+
+
+def test_a_server_that_never_answers_is_given_up(
+    client,
+    linked,
+    library_api,  # noqa: F811
+    server,
+    monkeypatch,
+):
+    server()
+
+    async def hangs(*_args, **_kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(move_in, "read", hangs)
+    monkeypatch.setattr(own_library_route, "_MOVE_IN_READ_SECONDS", 0.05)
+    state = finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
+    assert (state["state"], state["error"]) == ("failed", own_library_route.MOVE_IN_UNREADABLE)
 
 
 def test_one_job_at_a_time(client, linked, library_api, server, monkeypatch):  # noqa: F811

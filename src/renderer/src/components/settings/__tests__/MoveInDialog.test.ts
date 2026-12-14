@@ -127,7 +127,7 @@ describe('MoveInDialog', () => {
     vi.mocked(startMoveIn).mockResolvedValue(job('moving'))
     vi.mocked(moveInState).mockResolvedValue(job('done', { report: { ...REPORT, doneAt: 1 } }))
     await vm.confirm()
-    expect(startMoveIn).toHaveBeenCalledWith('old', 'pw')
+    expect(startMoveIn).toHaveBeenCalledWith('old')
     await tick()
     expect(vm.job.state).toBe('done')
     // Done: nothing asked after any more.
@@ -207,5 +207,51 @@ describe('MoveInDialog', () => {
     mountIt({ ...OLD, server_type: 'jellyfin', software: null })
     await flushPromises()
     expect(document.querySelector('input[type="password"]')).toBeNull()
+  })
+})
+
+describe('MoveInDialog, starting', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(moveInState)
+      .mockReset()
+      .mockResolvedValue(job('idle', { server: '' }))
+    vi.mocked(startMoveInCheck).mockReset()
+    vi.mocked(startMoveIn).mockReset()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('starts once however often it is clicked', async () => {
+    const { vm, wrapper } = mountIt()
+    await flushPromises()
+    vi.mocked(startMoveInCheck).mockResolvedValue(job('reading'))
+    await Promise.all([vm.check(), vm.check()])
+    expect(startMoveInCheck).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('follows a job of this server already running instead of failing', async () => {
+    const { vm, wrapper } = mountIt()
+    await flushPromises()
+    vi.mocked(startMoveInCheck).mockRejectedValue(
+      new ConnectApiError('x', { detail: 'move_in_running' }),
+    )
+    vi.mocked(moveInState).mockResolvedValue(job('matching'))
+    await vm.check()
+    expect(vm.job.state).toBe('matching')
+    expect(vm.error).toBe('')
+    wrapper.unmount()
+  })
+
+  it('asks for a new check when the old one is gone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { vm } = mountIt()
+    vm.job = job('checked', { report: REPORT })
+    vi.mocked(startMoveIn).mockRejectedValue(
+      new ConnectApiError('x', { detail: 'move_in_check_again' }),
+    )
+    await vm.confirm()
+    expect(vm.job.state).toBe('failed')
+    expect(vm.error).toBe(i18n.global.t('settings.moveIn.errors.checkAgain'))
   })
 })

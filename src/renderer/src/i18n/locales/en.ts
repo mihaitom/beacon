@@ -1073,6 +1073,7 @@ export default {
         passwordRejected: 'Navidrome did not accept this password.',
         notLinked: 'This server is no longer linked.',
         running: 'Moving in is already under way.',
+        checkAgain: 'The check is too old or was of another server. Check again before moving in.',
         failed: 'That did not work.',
       },
     },

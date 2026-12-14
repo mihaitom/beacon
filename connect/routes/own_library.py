@@ -345,30 +345,42 @@ class MoveInRequest(BaseModel):
 
 # Reading a large server and matching it takes minutes, past what nginx
 # and a proxy in front (Cloudflare: 100 seconds) wait for one answer: the
-# work runs on its own, per session, and the page asks how far it is.
+# work runs on its own, one job per session, and the page asks how far it
+# is. A check keeps what it read, so confirming sends exactly what was shown
+# without reading the server again.
 _jobs: dict[str, dict] = {}
-# What a check read, kept so confirming sends the same without reading the
-# server again; read again when older.
+_tasks: set[asyncio.Task] = set()
+# How long a finished job is kept: a check's read stays confirmable, a done
+# move stays showable to a dialog opened again. Then forgotten, so a check
+# never confirmed (or a session gone) leaves nothing behind.
 _MOVE_IN_KEPT_SECONDS = 15 * 60
-_read_for_move_in: dict[str, tuple[float, str, dict]] = {}
+# Reading the server is given up after this, so a server that never answers
+# does not hold the session's one job forever.
+_MOVE_IN_READ_SECONDS = 10 * 60
 # The library matches and writes a whole account's marks at once.
 _MOVE_IN_SECONDS = 300
+_RUNNING = ("reading", "matching", "moving")
 
 MOVE_IN_UNREADABLE = "move_in_unreadable"
 MOVE_IN_NOT_LINKED = "move_in_not_linked"
 MOVE_IN_RUNNING = "move_in_running"
 MOVE_IN_FAILED = "move_in_failed"
+# Confirmed without a check of that server still kept: what would be
+# replaced has to be shown again first.
+MOVE_IN_CHECK_AGAIN = "move_in_check_again"
 
 
-async def _move_in_payload(session: SessionState, req: MoveInRequest, fresh: bool) -> dict:
-    kept = _read_for_move_in.get(session.session_id)
-    if (
-        not fresh
-        and kept
-        and kept[1] == req.server
-        and time.monotonic() - kept[0] < _MOVE_IN_KEPT_SECONDS
-    ):
-        return kept[2]
+def _forget_old_jobs() -> None:
+    now = time.monotonic()
+    for key in [
+        k
+        for k, job in _jobs.items()
+        if job["state"] not in _RUNNING and now - job["finished"] >= _MOVE_IN_KEPT_SECONDS
+    ]:
+        del _jobs[key]
+
+
+async def _read(session: SessionState, req: MoveInRequest) -> dict:
     try:
         linked = linked_client(session.media, req.server) if req.server else None
     except UnknownServer:
@@ -376,25 +388,18 @@ async def _move_in_payload(session: SessionState, req: MoveInRequest, fresh: boo
     if linked is None:
         raise HTTPException(status_code=404, detail=MOVE_IN_NOT_LINKED)
     try:
-        payload = await move_in.read(linked, getattr(linked, "username", ""), req.password)
+        return await asyncio.wait_for(
+            move_in.read(linked, getattr(linked, "username", ""), req.password),
+            _MOVE_IN_READ_SECONDS,
+        )
     except move_in.WrongPassword as e:
         raise HTTPException(status_code=403, detail="navidrome_password_rejected") from e
     except Exception as e:
-        logger.warning(f"[own-library] moving in: {req.server} not read: {e}")
+        logger.warning(f"[own-library] moving in: {req.server} not read: {e!r}")
         raise HTTPException(status_code=502, detail=MOVE_IN_UNREADABLE) from e
-    now = time.monotonic()
-    # A check never confirmed is not kept beyond its time.
-    for stale in [k for k, v in _read_for_move_in.items() if now - v[0] >= _MOVE_IN_KEPT_SECONDS]:
-        del _read_for_move_in[stale]
-    _read_for_move_in[session.session_id] = (now, req.server, payload)
-    return payload
 
 
-async def _move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> dict:
-    media = _library(session)
-    payload = await _move_in_payload(session, req, fresh)
-    job = _jobs[session.session_id]
-    job["state"] = "matching" if fresh else "moving"
+async def _ask_library(media, path: str, payload: dict) -> dict:
     try:
         response = await asyncio.to_thread(
             media.own_library_request,
@@ -414,37 +419,55 @@ async def _move_in(session: SessionState, req: MoveInRequest, path: str, fresh: 
     return report
 
 
-async def _run_move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> None:
-    job = _jobs[session.session_id]
+async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> None:
+    media = _library(session)
     try:
-        job["report"] = await _move_in(session, req, path, fresh)
-        job["state"] = "checked" if fresh else "done"
-        if not fresh:
-            _read_for_move_in.pop(session.session_id, None)
+        if job["state"] == "reading":
+            job["payload"] = await _read(session, req)
+            job["state"] = "matching"
+            job["report"] = await _ask_library(media, "account/move-in/check", job["payload"])
+            job["state"] = "checked"
+        else:
+            job["report"] = await _ask_library(media, "account/move-in", job["payload"])
+            job.update(state="done", payload=None)
     except HTTPException as e:
-        job.update(state="failed", error=e.detail)
+        job.update(state="failed", error=e.detail, payload=None)
     except Exception:
         logger.exception("[own-library] moving in failed")
-        job.update(state="failed", error=MOVE_IN_FAILED)
+        job.update(state="failed", error=MOVE_IN_FAILED, payload=None)
+    job["finished"] = time.monotonic()
 
 
-def _start_move_in(session: SessionState, req: MoveInRequest, path: str, fresh: bool) -> dict:
+def _start_move_in(session: SessionState, req: MoveInRequest, fresh: bool) -> dict:
     _library(session)
-    running = _jobs.get(session.session_id)
-    if running and running["state"] in ("reading", "matching", "moving"):
+    _forget_old_jobs()
+    held = _jobs.get(session.session_id)
+    if held and held["state"] in _RUNNING:
         raise HTTPException(status_code=409, detail=MOVE_IN_RUNNING)
+    if fresh:
+        payload = None
+    elif held and held["state"] == "checked" and held["server"] == req.server:
+        payload = held["payload"]
+    else:
+        raise HTTPException(status_code=409, detail=MOVE_IN_CHECK_AGAIN)
     job = {
         "state": "reading" if fresh else "moving",
         "server": req.server,
         "report": None,
         "error": "",
+        "payload": payload,
+        "finished": 0.0,
     }
     _jobs[session.session_id] = job
-    job["task"] = asyncio.create_task(_run_move_in(session, req, path, fresh))
+    task = asyncio.create_task(_run_move_in(session, job, req))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
     return _job_answer(job)
 
 
-def _job_answer(job: dict) -> dict:
+def _job_answer(job: dict | None) -> dict:
+    if job is None:
+        return {"state": "idle", "server": "", "report": None, "error": ""}
     return {k: job[k] for k in ("state", "server", "report", "error")}
 
 
@@ -454,23 +477,24 @@ async def move_in_check(
 ):
     """Starts reading the server afresh and asking the library what moving
     in would take and replace."""
-    return _start_move_in(session, req, "account/move-in/check", fresh=True)
+    return _start_move_in(session, req, fresh=True)
 
 
 @router.post("/move-in")
 async def move_in_do(
     req: MoveInRequest, session: SessionState = Depends(require_authenticated_session)
 ):
-    """Starts replacing the account's marks with what the check read."""
-    return _start_move_in(session, req, "account/move-in", fresh=False)
+    """Starts replacing the account's marks with what the session's last
+    check of that server read, while it is kept."""
+    return _start_move_in(session, req, fresh=False)
 
 
 @router.get("/move-in/state")
 async def move_in_state(session: SessionState = Depends(require_authenticated_session)):
     """How far the session's check or move is; "idle" before the first."""
     _library(session)
-    job = _jobs.get(session.session_id)
-    return _job_answer(job) if job else {"state": "idle", "server": "", "report": None, "error": ""}
+    _forget_old_jobs()
+    return _job_answer(_jobs.get(session.session_id))
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])

@@ -88,8 +88,10 @@ func TestMovingInFindsTheSongsByWhatIdentifiesThem(t *testing.T) {
 		want string
 	}{
 		{"recording", MoveInSong{Title: "renamed", Recording: "rec-1", Duration: 200}, "mb"},
+		{"recording written otherwise", MoveInSong{Title: "renamed", Recording: " REC-1 "}, "mb"},
 		{"isrc", MoveInSong{Title: "renamed", ISRC: []string{"gbaaa0000001"}}, "isrc"},
 		{"real path", MoveInSong{Title: "other", Path: "/data/music/B/Y/03 Odd Name.mp3"}, "file"},
+		{"real path, other case", MoveInSong{Title: "other", Path: `D:\Music\b\y\03 odd name.MP3`}, "file"},
 		{"tags, folded", MoveInSong{Title: "cafe", Artist: "u-band", Album: "z", Duration: 241, Path: "Ü-Band/Z/01-01 - Café.flac"}, "tags"},
 		{"another length", MoveInSong{Title: "Long", Artist: "C", Album: "Z", Duration: 200}, ""},
 		{"artist written otherwise", MoveInSong{Title: "Duet", Artist: "D", Album: "W", Duration: 210}, "feat"},
@@ -308,5 +310,35 @@ func TestMovingInFindsAlbumsAndArtists(t *testing.T) {
 		if got := m.artist(in); got != want {
 			t.Errorf("%+v: %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestTwoOfTheOtherServersSongsFoundAsOneKeepTheLaterBookmark(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.song(testSong{id: "s1", path: "a.flac", title: "One", artist: "A", album: "X", duration: 100})
+	e.move(MoveIn{
+		Songs: []MoveInSong{
+			{Ref: "a", Title: "One", Artist: "A", Album: "X"},
+			{Ref: "b", Title: "One", Artist: "A", Album: "X"},
+		},
+		Bookmarks: []MoveInBookmark{
+			{Song: "a", Position: 10, Comment: "first", Created: 1000, Changed: 1000},
+			{Song: "b", Position: 20, Comment: "later", Created: 2000, Changed: 3000},
+		},
+		// The song playing there was not found: the start of the queue.
+		Queue: &MoveInQueue{Songs: []string{"a"}, Current: "elsewhere", Position: 500},
+	}, false)
+	marks, _ := e.st.Bookmarks(e.ctx, e.user.ID, e.libs())
+	if len(marks) != 1 || marks[0].Position != 20 || marks[0].Comment != "later" {
+		t.Errorf("%+v", marks)
+	}
+	var created, changed int64
+	e.st.DB().QueryRow(`SELECT created_at, updated_at FROM bookmark`).Scan(&created, &changed)
+	if created != 1000 || changed != 3000 {
+		t.Errorf("created %d, changed %d", created, changed)
+	}
+	q, err := e.st.GetPlayQueue(e.ctx, e.user.ID, e.libs())
+	if err != nil || q.Current != 0 || q.Position != 0 {
+		t.Errorf("queue %+v %v", q, err)
 	}
 }

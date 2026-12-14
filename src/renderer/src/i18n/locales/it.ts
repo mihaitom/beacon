@@ -1085,6 +1085,8 @@ export default {
         passwordRejected: 'Navidrome non ha accettato questa password.',
         notLinked: 'Questo server non è più collegato.',
         running: 'Il trasferimento è già in corso.',
+        checkAgain:
+          'Il controllo è troppo vecchio o riguardava un altro server. Controlla di nuovo prima di trasferire.',
         failed: 'Non ha funzionato.',
       },
     },

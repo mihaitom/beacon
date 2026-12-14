@@ -2207,3 +2207,14 @@ def test_folder_ids_reads_query_params_and_plain_dicts():
     assert bridge.folder_ids({"musicFolderId": "3"}) == ["3"]
     assert bridge.folder_ids({"musicFolderId": ""}) == []
     assert bridge.folder_ids({}) == []
+
+
+def test_the_musicbrainz_ids_are_the_recordings_and_the_artists():
+    # Since 10.9 MusicBrainzTrack is the release track; the recording, which
+    # Subsonic's musicBrainzId means, is MusicBrainzRecording.
+    ids = {"MusicBrainzRecording": "rec-1", "MusicBrainzTrack": "track-1"}
+    song = jellyfin_bridge._map_song({"Id": "s", "ProviderIds": ids})
+    assert song["musicBrainzId"] == "rec-1"
+    artist = jellyfin_bridge._map_artist({"Id": "a", "ProviderIds": {"MusicBrainzArtist": "art-1"}})
+    assert artist["musicBrainzId"] == "art-1"
+    assert "ProviderIds" in jellyfin_bridge._SONG_LIST_FIELDS.split(",")

@@ -104,8 +104,10 @@ async def close() -> None:
 # untouched (see plan() in services/streamQuality.ts) - and because it also
 # fills the size, sample rate and path columns. Overview, People and the like
 # stay out. Last played needs nothing at all: UserData comes with every
-# user-scoped item response anyway.
-_SONG_LIST_FIELDS = "Genres,ArtistItems,DateCreated,MediaSources"
+# user-scoped item response anyway. ProviderIds is a few ids per item and
+# carries the MusicBrainz ones, by which a song is recognised on another
+# server (moving into Beacon's own library, core/move_in.py).
+_SONG_LIST_FIELDS = "Genres,ArtistItems,DateCreated,MediaSources,ProviderIds"
 
 
 def _is_favorite(item: dict) -> bool:
@@ -159,6 +161,11 @@ def _map_song(item: dict) -> dict:
     container = source.get("Container") or item.get("Container")
     if container:
         song["suffix"] = container
+    # On the list too (ProviderIds is in _SONG_LIST_FIELDS). Subsonic's musicBrainzId is the recording. Jellyfin keeps it as
+    # MusicBrainzRecording since 10.9; before, MusicBrainzTrack held it (read
+    # from the tag Picard names "Track Id"), and since, the release track.
+    ids = item.get("ProviderIds") or {}
+    set_field(song, "musicBrainzId", ids.get("MusicBrainzRecording") or ids.get("MusicBrainzTrack"))
     if source.get("Bitrate"):
         song["bitRate"] = int(source["Bitrate"] / 1000)
     streams = source.get("MediaStreams") or item.get("MediaStreams") or []
@@ -205,7 +212,6 @@ def _map_song_detail(item: dict) -> dict:
     # mapping above.
     set_field(song, "channelCount", audio.get("Channels"))
     set_field(song, "sortName", item.get("SortName"))
-    set_field(song, "musicBrainzId", (item.get("ProviderIds") or {}).get("MusicBrainzTrack"))
     set_field(song, "genres", [{"name": genre} for genre in (item.get("Genres") or [])])
     set_field(
         song,
@@ -281,8 +287,9 @@ def _map_artist(item: dict) -> dict:
         "name": item.get("Name", "Unknown"),
         "coverArt": _cover_art_id(item),
     }
-    # Only there when the listing asked for it (Fields=SortName).
+    # Only there when the listing asked for it (Fields=SortName, ProviderIds).
     set_field(artist, "sortName", item.get("SortName"))
+    set_field(artist, "musicBrainzId", (item.get("ProviderIds") or {}).get("MusicBrainzArtist"))
     if _is_favorite(item):
         artist["starred"] = "true"
     return artist
