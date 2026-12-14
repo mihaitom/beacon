@@ -774,6 +774,11 @@ def _sync_sources(link: dict, scopes: list[str]) -> None:
 _SERVER_FIELDS = ("key", "name", "server_type", "url", "username")
 
 
+def _moved_in(entry: dict) -> int:
+    value = entry.get("moved_in")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def _remote_linked_servers(url: str, key: str) -> list[dict]:
     """The media servers linked on the server; none for one from before
     that could be."""
@@ -788,6 +793,7 @@ def _remote_linked_servers(url: str, key: str) -> list[dict]:
         {
             **{field: entry[field] for field in _SERVER_FIELDS},
             "has_access": entry.get("has_access") is True,
+            "moved_in": _moved_in(entry),
         }
         for entry in (entries if isinstance(entries, list) else [])
         if isinstance(entry, dict) and all(isinstance(entry.get(f), str) for f in _SERVER_FIELDS)

@@ -4010,6 +4010,7 @@ ATTIC = {
     "url": "https://attic.example",
     "username": "alice",
     "has_access": True,
+    "moved_in": 0,
 }
 
 
@@ -4027,9 +4028,12 @@ def test_the_servers_list_comes_with_pairing_and_every_pass(server):
     server.linked = {"servers": [ATTIC]}
     server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     assert server_link.linked_servers_of(ALICE) == [ATTIC]
-    server.linked = {"servers": [{**ATTIC, "name": "Cellar", "credential": "never"}, {"key": 1}]}
+    server.linked = {
+        "servers": [{**ATTIC, "name": "Cellar", "credential": "never", "moved_in": 7}, {"key": 1}]
+    }
     assert server_link.send_once(now=NOW) is True
-    assert server_link.linked_servers_of(ALICE) == [{**ATTIC, "name": "Cellar"}]
+    # A move into the server's own library comes along.
+    assert server_link.linked_servers_of(ALICE) == [{**ATTIC, "name": "Cellar", "moved_in": 7}]
     assert server_link.linked_servers_of(ALICE._replace(username="bob")) == []
     server_link.unpair()
     assert server_link.linked_servers_of(ALICE) == []

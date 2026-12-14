@@ -172,19 +172,20 @@ describe('StatsView with several libraries', () => {
 })
 
 describe('StatsView after moving into the own library', () => {
+  const linked = (key: string, moved_in: number) => ({
+    key,
+    name: key,
+    server_type: 'subsonic' as const,
+    url: `https://${key}.example`,
+    username: 'thomas',
+    is_admin: true,
+    software: 'navidrome',
+    has_access: false,
+    moved_in,
+    state: 'ok' as const,
+  })
+
   it('leaves out the server moved from: its plays came along', () => {
-    const linked = (key: string, moved_in: number) => ({
-      key,
-      name: key,
-      server_type: 'subsonic' as const,
-      url: `https://${key}.example`,
-      username: 'thomas',
-      is_admin: true,
-      software: 'navidrome',
-      has_access: false,
-      moved_in,
-      state: 'ok' as const,
-    })
     useLinkedServersStore().servers = [linked('old', 1000), linked('other', 0)]
     const vm = mountStats([
       makeSong('here', { playCount: 5, duration: 100 }),
@@ -194,6 +195,21 @@ describe('StatsView after moving into the own library', () => {
 
     expect(vm.totalPlays).toBe(7)
     expect(vm.listeningTime).toBe(700)
+    // The collection and the favourites too, so a share never passes 100 %.
+    expect(vm.totalSongs).toBe(2)
+    expect(vm.formatBreakdown.reduce((sum, item) => sum + item.value, 0)).toBe(2)
+  })
+
+  it('counts a favourite moved along once', () => {
+    useLinkedServersStore().servers = [linked('old', 1000)]
+    const store = useLibraryStore()
+    store.starred = {
+      ...store.starred,
+      songs: [makeSong('here'), makeSong('srv:old:same')],
+    }
+    const vm = mountStats([makeSong('here'), makeSong('srv:old:same')])
+    expect(vm.collectionFacts.map((fact) => fact.value)).toContain('1')
+    expect(vm.collectionFacts.map((fact) => fact.value)).not.toContain('2')
   })
 })
 

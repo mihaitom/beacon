@@ -291,12 +291,10 @@ export default {
         plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
     },
     // Every server's songs, but one moved from into the own library: its
-    // plays came along and would count twice.
+    // plays and favourites came along and would count twice. Left out of
+    // everything here, so shares never mix the two.
     songs(): Song[] {
-      if (!this.catalogueHeld) return []
-      const moved = useLinkedServersStore().movedFrom
-      const songs = this.libraryStore.allSongs
-      return moved.size ? songs.filter((song) => !moved.has(serverOf(song.id))) : songs
+      return this.catalogueHeld ? this.withoutMovedFrom(this.libraryStore.allSongs) : []
     },
     artists(): Artist[] {
       return this.catalogueHeld ? this.libraryStore.artists : []
@@ -304,7 +302,7 @@ export default {
     /** "Your collection" is what is in the libraries chosen in the sidebar;
      * everything about listening stays with every library. */
     collectionSongs(): Song[] {
-      return this.libraryStore.visibleSongs
+      return this.withoutMovedFrom(this.libraryStore.visibleSongs)
     },
     collectionScope(): string | null {
       const folders = useLibraryFoldersStore()
@@ -404,7 +402,10 @@ export default {
     collectionFacts(): CollectionFact[] {
       // Favourites and ratings are the signed-in account's, not the viewed one's.
       const own = this.isOwnView
-        ? { favourites: this.libraryStore.starred.songs.length, ratings: this.ratings }
+        ? {
+            favourites: this.withoutMovedFrom(this.libraryStore.starred.songs).length,
+            ratings: this.ratings,
+          }
         : null
       return collectionFacts(this.collectionTotals, own, this.locale, this.translate)
     },
@@ -602,6 +603,10 @@ export default {
     clearTimeout(this.importTimer)
   },
   methods: {
+    withoutMovedFrom<T extends { id: string }>(items: T[]): T[] {
+      const moved = useLinkedServersStore().movedFrom
+      return moved.size ? items.filter((item) => !moved.has(serverOf(item.id))) : items
+    },
     async loadOwn(): Promise<void> {
       try {
         this.ownHistory = await getPlayHistorySummary()

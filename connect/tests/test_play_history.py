@@ -987,6 +987,12 @@ def test_an_import_holds_a_play_once_however_often_the_service_does():
     assert play_history.summary(ALICE, now=NOW)["total"] == 3
 
 
+def test_twins_are_spelled_as_the_charts_group_names():
+    nfc, nfd = "Caf\u00e9", "Cafe\u0301"
+    twice = [imported(NOW - 10, title=nfc), imported(NOW - 10, title=f" {nfd}  ")]
+    assert play_history.replace_imported(ALICE, "listenbrainz", twice) == 1
+
+
 def test_what_an_earlier_import_held_twice_is_joined_once(tmp_path):
     # A log from before the join: twins of an import, and Beacon's own
     # plays, which are never joined (each is one real play).
@@ -1013,3 +1019,25 @@ def test_what_an_earlier_import_held_twice_is_joined_once(tmp_path):
 
     assert summary["total"] == 3  # one import, two own
     assert summary["timestamps"] == [NOW - 50, NOW, NOW]
+
+
+def test_joining_earlier_twins_keeps_accounts_apart_and_copes_with_many(tmp_path):
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(NOW - 50)])
+    play_history.replace_imported(BOB, "listenbrainz", [imported(NOW - 50)])
+    conn = sqlite3.connect(tmp_path / play_history._DATABASE)
+    with conn:
+        alice = conn.execute("SELECT id FROM accounts WHERE username = 'alice'").fetchone()[0]
+        rows = [
+            (f"t{i}", alice, NOW - 1000 - i // 2, f"Song {i // 2}", "Artist") for i in range(1400)
+        ]
+        conn.executemany(
+            "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+            " VALUES (?, ?, ?, 'listenbrainz', ?, 'Artist')",
+            [row[:4] for row in rows],
+        )
+        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+    conn.close()
+
+    assert play_history.summary(ALICE, now=NOW)["total"] == 1 + 700
+    # Bob's play is the same second and song, but his own.
+    assert play_history.summary(BOB, now=NOW)["total"] == 1

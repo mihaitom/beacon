@@ -23,6 +23,7 @@ const library = vi.hoisted(() => ({
   refreshLibrary: vi.fn(async () => {}),
   fetchPlaylists: vi.fn(async () => {}),
   fetchStarred: vi.fn(async () => {}),
+  fetchRadioStations: vi.fn(async () => {}),
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
 const linkedServers = vi.hoisted(() => ({ load: vi.fn(async () => {}) }))
@@ -103,6 +104,7 @@ async function tick() {
 describe('MoveInDialog', () => {
   beforeEach(() => {
     Object.values(library).forEach((f) => f.mockClear())
+    linkedServers.load.mockClear()
     vi.useFakeTimers()
     vi.mocked(moveInState)
       .mockReset()
@@ -157,6 +159,7 @@ describe('MoveInDialog', () => {
     expect(library.refreshLibrary).toHaveBeenCalledTimes(1)
     expect(library.fetchPlaylists).toHaveBeenCalledWith(true)
     expect(library.fetchStarred).toHaveBeenCalled()
+    expect(library.fetchRadioStations).toHaveBeenCalled()
     // The server now marked as moved from, which the Stats page leaves out.
     expect(linkedServers.load).toHaveBeenCalled()
     // Done: nothing asked after any more.
@@ -239,6 +242,21 @@ describe('MoveInDialog', () => {
     await flushPromises()
     expect(second.vm.job.state).toBe('idle')
     second.wrapper.unmount()
+  })
+
+  it('fetches the library when a move finished while it was closed', async () => {
+    vi.mocked(moveInState).mockResolvedValue(job('checked', { report: REPORT }))
+    const checked = mountIt()
+    await flushPromises()
+    expect(library.refreshLibrary).not.toHaveBeenCalled()
+    checked.wrapper.unmount()
+
+    vi.mocked(moveInState).mockResolvedValue(job('done', { report: REPORT }))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(library.refreshLibrary).toHaveBeenCalledTimes(1)
+    expect(linkedServers.load).toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it('asks for a password only for a Navidrome', async () => {

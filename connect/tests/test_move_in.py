@@ -266,6 +266,28 @@ def test_a_check_reads_the_server_and_asks_the_library(
     assert (r.status_code, r.json()["detail"]) == (409, own_library_route.MOVE_IN_CHECK_AGAIN)
 
 
+@pytest.mark.parametrize("where", ["mark_moved_in", "account_of"])
+def test_a_move_not_noted_on_the_server_is_still_done(
+    client,
+    linked,
+    library_api,  # noqa: F811
+    server,
+    monkeypatch,
+    where,
+):
+    _calls, answers = library_api
+    server()
+
+    def broken(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(own_library_route.linked_servers, where, broken)
+    answers += [httpx.Response(200, json={}), httpx.Response(200, json={"doneAt": 5})]
+    finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
+    state = finished(client, client.post("/own-library/move-in", json={"server": "old"}))
+    assert (state["state"], state["failure"]) == ("done", "")
+
+
 def test_only_what_was_shown_is_moved_in(client, linked, library_api, server):  # noqa: F811
     calls, answers = library_api
     server()

@@ -617,6 +617,16 @@ def test_signing_in_again_keeps_key_and_name(browser, key, other_server):
         moved.served.stop()
 
 
+def test_signing_in_again_keeps_a_move_into_the_own_library(browser, key, session):
+    linked_servers.mark_moved_in(linked_servers.account_of(session), key, 1234)
+    moved = FakeNavidrome("moved", "linkedtoken")
+    try:
+        (server,) = _link(browser, moved.url, replaces=key).json()["servers"]
+        assert server["moved_in"] == 1234
+    finally:
+        moved.served.stop()
+
+
 # ── behind a login page ──────────────────────────────────────────────────────
 
 APP_PASSWORD = {"kind": "basic", "username": "bob", "password": "apppassword"}
@@ -990,8 +1000,18 @@ def test_signing_in_takes_over_key_and_name_at_another_address(browser, offer, o
     stay, the shared history is full of it."""
     answer = _link(browser, other_server.url, replaces="k3f9a0").json()
     assert (answer["key"], answer["servers"][0]["name"]) == ("k3f9a0", "Attic")
+    assert answer["servers"][0]["moved_in"] == 0
     assert answer["offered"] == []
     assert _rest(browser, "getSong", id="srv:k3f9a0:42").status_code == 200
+
+
+def test_a_move_made_on_the_paired_server_counts_here(browser, offer, other_server):
+    offer[0]["moved_in"] = 4321
+    _link(browser, other_server.url, replaces="k3f9a0")
+    assert browser.get("/linked-servers").json()["servers"][0]["moved_in"] == 4321
+    # Also when it was moved there after signing in here.
+    offer[0]["moved_in"] = 9999
+    assert browser.get("/linked-servers").json()["servers"][0]["moved_in"] == 9999
 
 
 def test_only_what_can_be_linked_is_offered(browser, offer, main_server, monkeypatch):

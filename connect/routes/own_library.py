@@ -429,8 +429,8 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
             job["state"] = "checked"
         else:
             job["report"] = await _ask_library(media, "account/move-in", job["payload"])
+            await _note_moved(session, req.server)
             job.update(state="done", payload=None)
-            _note_moved(session, req.server)
     except HTTPException as e:
         job.update(state="failed", failure=e.detail, payload=None)
     except Exception:
@@ -439,14 +439,15 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
     job["finished"] = time.monotonic()
 
 
-def _note_moved(session: SessionState, server: str) -> None:
+async def _note_moved(session: SessionState, server: str) -> None:
     """The server's plays are the library's now: the stats stop counting
-    them twice. The move is done either way."""
-    account = linked_servers.account_of(session)
-    if account is None:
-        return
+    them twice. The move is done either way. Before the job says done, so
+    the server list the app fetches then has it."""
     try:
-        linked_servers.mark_moved_in(account, server, int(time.time() * 1000))
+        account = linked_servers.account_of(session)
+        if account is not None:
+            at = int(time.time() * 1000)
+            await asyncio.to_thread(linked_servers.mark_moved_in, account, server, at)
     except Exception as e:
         logger.warning(f"[own-library] moving in: {server} not marked as moved: {e}")
 

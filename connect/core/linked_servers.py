@@ -232,6 +232,7 @@ def shared_list(account: Account) -> list[dict]:
             "url": server.url,
             "username": server.username,
             "has_access": bool(server.access),
+            "moved_in": server.moved_in,
         }
         for server in stored_for(account)
         if _address_allowed(server.url)
@@ -546,6 +547,8 @@ async def link(
         logger.info(f"[linked-servers] The server does not say who signed in: {e}")
     server.key = key
     server.software = getattr(client, "server_software", "")
+    # Signing in again, or here to one the paired server has, keeps it.
+    server.moved_in = old.moved_in if old else 0
     server.name = server.name.strip()[:MAX_NAME] or (
         old.name if old else urlsplit(server.url).hostname or server.server_type
     )
@@ -598,4 +601,13 @@ def listed(session: SessionState) -> list[dict]:
     """The session's linked servers, those the operator no longer allows
     left out."""
     linked = getattr(session.media, "linked", {})
-    return [client.link.public() for client in linked.values()]
+    account = account_of(session)
+    # A move made on the paired server counts here too.
+    paired = {
+        entry["key"]: entry.get("moved_in", 0)
+        for entry in (server_link.linked_servers_of(account) if account else [])
+    }
+    return [
+        {**public, "moved_in": max(public["moved_in"], paired.get(public["key"], 0))}
+        for public in (client.link.public() for client in linked.values())
+    ]

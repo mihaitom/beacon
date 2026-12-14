@@ -344,7 +344,8 @@ def _add_milkdrop_presets(conn: sqlite3.Connection) -> None:
 
 
 def _twin_key(entry) -> tuple:
-    return (entry["ts"], entry["title"].strip().casefold(), entry["artist"].strip().casefold())
+    """Spelled as the charts group names (_name_key)."""
+    return (entry["ts"], _name_key(entry["title"] or ""), _name_key(entry["artist"] or ""))
 
 
 def _without_twins(listens: list[dict]) -> list[dict]:
@@ -362,22 +363,19 @@ def _without_twins(listens: list[dict]) -> list[dict]:
 
 
 def _join_imported_twins(conn: sqlite3.Connection) -> None:
-    """What earlier imports stored twice, joined once (see _without_twins)."""
-    seen: set[tuple] = set()
-    twins: dict[int, list[str]] = {}
-    for listen_id, account_id, ts, title, artist in conn.execute(
-        "SELECT id, account_id, ts, title, artist FROM listens WHERE source != ? ORDER BY rowid",
-        (_OWN_SOURCE,),
-    ):
-        key = (account_id, *_twin_key({"ts": ts, "title": title, "artist": artist}))
-        if key in seen:
-            twins.setdefault(account_id, []).append(listen_id)
-        else:
-            seen.add(key)
-    for account_id, ids in twins.items():
-        for start in range(0, len(ids), 500):
-            part = ids[start : start + 500]
-            _delete_listens(conn, account_id, f"id IN ({', '.join('?' * len(part))})", tuple(part))
+    """What earlier imports stored twice, joined once (see _without_twins).
+    Grouped by SQLite, which spills to disk: an export holds millions."""
+    conn.create_function("name_key", 1, lambda value: _name_key(value or ""), deterministic=True)
+    accounts = [row[0] for row in conn.execute("SELECT id FROM accounts")]
+    for account_id in accounts:
+        _delete_listens(
+            conn,
+            account_id,
+            "source != ? AND rowid NOT IN (SELECT MIN(rowid) FROM listens"
+            " WHERE account_id = ? AND source != ?"
+            " GROUP BY ts, name_key(title), name_key(artist))",
+            (_OWN_SOURCE, account_id, _OWN_SOURCE),
+        )
 
 
 # PRAGMA user_version counts how many of these have run. Append only.

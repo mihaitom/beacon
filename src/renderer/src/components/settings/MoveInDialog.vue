@@ -385,6 +385,8 @@ export default {
         if (this.server && job.server === this.server.key && job.state !== 'failed') {
           this.job = job
           if (this.running) this.poll()
+          // Finished while the dialog was closed: nobody fetched anything.
+          else if (job.state === 'done') this.reloadLibrary()
         }
       } catch (error) {
         console.error('[settings] Asking how far moving in is failed:', error)
@@ -455,6 +457,7 @@ export default {
         library.refreshLibrary(),
         library.fetchPlaylists(true),
         library.fetchStarred(),
+        library.fetchRadioStations(),
         // Marked as moved from, which the Stats page leaves out.
         useLinkedServersStore().load(),
       ]).catch((error) => console.error('[settings] Reloading after moving in failed:', error))
