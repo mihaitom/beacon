@@ -2383,11 +2383,13 @@ export default {
       removeAllTitle: '¿Quitar las canciones que faltan?',
       removeAllText:
         'La canción que falta se olvida para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas. | Las {n} canciones que faltan se olvidan para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas.',
+      removeAllKept:
+        'Una canción espera a que se envíen sus reproducciones y se queda hasta entonces. | {n} canciones esperan a que se envíen sus reproducciones y se quedan hasta entonces.',
       removed: 'Una canción quitada. | {n} canciones quitadas.',
       removedWaiting:
         'Una canción quitada. Aún no, sus reproducciones están por enviar: {waiting} | {n} canciones quitadas. Aún no, sus reproducciones están por enviar: {waiting}',
       more: 'Cargar más',
-      busy: 'Hay un escaneo en curso. Inténtalo de nuevo en un momento.',
+      busy: 'Hay un escaneo en curso o se está moviendo un duplicado. Inténtalo de nuevo en un momento.',
       loadFailed: 'No se pudo cargar la lista: {error}',
       removeFailed: 'No se pudo quitar: {error}',
     },

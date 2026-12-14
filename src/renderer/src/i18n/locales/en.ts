@@ -2351,11 +2351,13 @@ export default {
       removeAllTitle: 'Remove missing songs?',
       removeAllText:
         'The missing song is forgotten for good, with its favourites, ratings, plays and places in playlists. | All {n} missing songs are forgotten for good, with their favourites, ratings, plays and places in playlists.',
+      removeAllKept:
+        'One song waits for its plays to be sent on and stays until then. | {n} songs wait for their plays to be sent on and stay until then.',
       removed: 'One song removed. | {n} songs removed.',
       removedWaiting:
         'One song removed. Not yet, their plays still to be sent on: {waiting} | {n} songs removed. Not yet, their plays still to be sent on: {waiting}',
       more: 'Load more',
-      busy: 'A scan is running. Please try again in a moment.',
+      busy: 'A scan is running or a duplicate is being moved. Please try again in a moment.',
       loadFailed: 'The list could not be loaded: {error}',
       removeFailed: 'Removing failed: {error}',
     },

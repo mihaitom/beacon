@@ -2388,11 +2388,13 @@ export default {
       removeAllTitle: 'Retirer les morceaux manquants ?',
       removeAllText:
         'Le morceau manquant est oublié définitivement, avec ses favoris, notes, écoutes et sa place dans les playlists. | Les {n} morceaux manquants sont oubliés définitivement, avec leurs favoris, notes, écoutes et leur place dans les playlists.',
+      removeAllKept:
+        'Un morceau attend la transmission de ses écoutes et reste jusque-là. | {n} morceaux attendent la transmission de leurs écoutes et restent jusque-là.',
       removed: 'Un morceau retiré. | {n} morceaux retirés.',
       removedWaiting:
         'Un morceau retiré. Pas encore, leurs écoutes restent à transmettre : {waiting} | {n} morceaux retirés. Pas encore, leurs écoutes restent à transmettre : {waiting}',
       more: 'Charger plus',
-      busy: 'Un scan est en cours. Réessaie dans un instant.',
+      busy: 'Un scan est en cours ou un doublon est en train d’être déplacé. Réessaie dans un instant.',
       loadFailed: 'Impossible de charger la liste : {error}',
       removeFailed: 'Échec du retrait : {error}',
     },

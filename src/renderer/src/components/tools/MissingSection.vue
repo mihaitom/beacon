@@ -20,7 +20,7 @@
           variant="text"
           rounded="pill"
           prepend-icon="mdi-delete-sweep-outline"
-          :disabled="removing !== null"
+          :disabled="removing !== null || removable === 0"
           :loading="removing === ALL"
           @click="confirmingAll = true"
         >
@@ -57,6 +57,7 @@
         variant="text"
         size="small"
         :loading="loadingMore"
+        :disabled="removing !== null"
         class="missing__more"
         @click="more"
       >
@@ -68,7 +69,10 @@
       <v-card>
         <v-card-title>{{ $t('tools.missing.removeAllTitle') }}</v-card-title>
         <v-card-text>
-          {{ $t('tools.missing.removeAllText', { n: number(list?.total ?? 0) }, list?.total ?? 0) }}
+          <p>{{ $t('tools.missing.removeAllText', { n: number(removable) }, removable) }}</p>
+          <p v-if="list?.waiting" class="missing__kept">
+            {{ $t('tools.missing.removeAllKept', { n: number(list.waiting) }, list.waiting) }}
+          </p>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -120,6 +124,10 @@ export default {
     }
   },
   computed: {
+    /** What "remove all" takes: the waiting songs stay. */
+    removable(): number {
+      return this.list ? this.list.total - this.list.waiting : 0
+    },
     hasMore(): boolean {
       return !!this.list && this.songs.length < this.list.total
     },
@@ -145,6 +153,8 @@ export default {
       }
     },
     async more(): Promise<void> {
+      // A page read past a removal would be offset by it.
+      if (this.removing !== null) return
       this.loadingMore = true
       try {
         const page = await listMissing(this.songs.length)
@@ -235,6 +245,10 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.missing__kept {
+  margin-top: 8px;
 }
 
 .missing__more {

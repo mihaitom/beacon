@@ -512,6 +512,8 @@ export interface MissingSong {
 
 export interface MissingList {
   total: number
+  /** Of total, the songs that wait for their plays to be sent on. */
+  waiting: number
   songs: MissingSong[]
 }
 
@@ -527,7 +529,8 @@ export interface MissingRemoved {
 }
 
 /** Forgets the given missing songs for good, with their marks, plays and
- * places. Refused with `busy` while a scan runs. */
+ * places. Refused with `busy` while a scan runs or the duplicates
+ * resolver moves one of them. */
 export function removeMissing(ids: string[]): Promise<MissingRemoved> {
   return fetchConnect('/own-library/missing/remove', { method: 'POST', body: { ids } })
 }

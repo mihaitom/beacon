@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -25,43 +27,48 @@ const waitingPlay = `EXISTS (SELECT 1 FROM play p WHERE p.song_id = s.id
 	AND (p.for_connect = 1 OR p.id IN (SELECT play_id FROM scrobble_queue)))`
 
 // MissingSongs lists the missing songs, longest gone first, at most limit
-// from offset, and how many there are in all. library 0 is every one.
-func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) ([]MissingSong, int, error) {
+// from offset, how many there are in all and how many of those wait.
+// library 0 is every one.
+func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) (songs []MissingSong, total, waiting int, err error) {
 	where, args := `s.missing = 1`, []any{}
 	if library != 0 {
 		where += ` AND s.library_id = ?`
 		args = append(args, library)
 	}
-	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM song s WHERE `+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(`+waitingPlay+`), 0) FROM song s WHERE `+where,
+		args...).Scan(&total, &waiting); err != nil {
+		return nil, 0, 0, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.path, s.title, s.artist, COALESCE(al.name, s.album),
 		s.library_id, l.name, s.missing_since, `+waitingPlay+`
 		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN album al ON al.id = s.album_id
-		WHERE `+where+` ORDER BY s.missing_since, s.path LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+		WHERE `+where+` ORDER BY s.missing_since, s.path, s.id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	defer rows.Close()
-	out := []MissingSong{}
+	songs = []MissingSong{}
 	for rows.Next() {
 		var m MissingSong
 		if err := rows.Scan(&m.ID, &m.Path, &m.Title, &m.Artist, &m.Album, &m.LibraryID, &m.Library,
 			&m.MissingSince, &m.Waiting); err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
-		out = append(out, m)
+		songs = append(songs, m)
 	}
-	return out, total, rows.Err()
+	return songs, total, waiting, rows.Err()
 }
 
+// ErrMoving refuses a removal while the duplicates resolver moves one of
+// the songs: it is about to carry their history over.
+var ErrMoving = errors.New("store: a song is being moved")
+
 // RemoveMissing forgets missing songs for good: the given ones, or with
-// all every one (of library, unless 0); no ids without all is none. Their favourites, ratings
-// and plays go, they leave playlists and queues, and an album or artist
-// left with no song at all goes too, with its marks. A song that is there
-// again, or that has plays still to be sent, is left alone. It answers
-// how many went and how many wait.
+// all every one (of library, unless 0); no ids without all is none.
+// Their favourites, ratings and plays go, they leave playlists and
+// queues, and an album or artist left with no song at all goes too, with
+// its marks. A song that is there again, or that has plays still to be
+// sent, is left alone. It answers how many went and how many wait.
 func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, library int64) (removed, waiting int, err error) {
 	if len(ids) == 0 && !all {
 		return 0, 0, nil
@@ -71,16 +78,27 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	where, args := `s.missing = 1 AND s.id NOT IN (SELECT song_id FROM duplicate_move)`, []any{}
+	where, args := `s.missing = 1`, []any{}
 	if !all {
-		where += ` AND s.id IN (` + placeholders(len(ids)) + `)`
-		for _, id := range ids {
-			args = append(args, id)
+		// One JSON value rather than a placeholder each: any number of ids.
+		list, err := json.Marshal(ids)
+		if err != nil {
+			return 0, 0, err
 		}
+		where += ` AND s.id IN (SELECT value FROM json_each(?))`
+		args = append(args, string(list))
 	}
 	if library != 0 {
 		where += ` AND s.library_id = ?`
 		args = append(args, library)
+	}
+	var moving bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM song s WHERE `+where+`
+		AND s.id IN (SELECT song_id FROM duplicate_move))`, args...).Scan(&moving); err != nil {
+		return 0, 0, err
+	}
+	if moving {
+		return 0, 0, ErrMoving
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM song s WHERE `+where+` AND `+waitingPlay, args...).Scan(&waiting); err != nil {
 		return 0, 0, err
@@ -105,6 +123,11 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 	}
 	albums, err := stringColumn(ctx, tx, `SELECT DISTINCT album_id FROM song WHERE id IN (SELECT id FROM removed_song) AND album_id != ''`)
 	if err != nil {
+		return 0, 0, err
+	}
+	// Clients cache a playlist by when it changed.
+	if _, err := tx.ExecContext(ctx, `UPDATE playlist SET updated_at = ? WHERE id IN
+		(SELECT playlist_id FROM playlist_song WHERE song_id IN (SELECT id FROM removed_song))`, time.Now().Unix()); err != nil {
 		return 0, 0, err
 	}
 	for _, q := range []string{
@@ -177,7 +200,7 @@ func dropFromQueues(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 		var kept []string
-		newCurrent := 0
+		newCurrent, currentGone := 0, false
 		for i := 0; rows.Next(); i++ {
 			var id string
 			var gone bool
@@ -187,6 +210,9 @@ func dropFromQueues(ctx context.Context, tx *sql.Tx) error {
 			}
 			if i < current && !gone {
 				newCurrent++
+			}
+			if i == current {
+				currentGone = gone
 			}
 			if !gone {
 				kept = append(kept, id)
@@ -213,8 +239,10 @@ func dropFromQueues(ctx context.Context, tx *sql.Tx) error {
 		// Past the end only when the songs after a removed last one are
 		// gone too: the last one then.
 		newCurrent = min(newCurrent, len(kept)-1)
-		if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET current = ?, changed_at = ? WHERE user_id = ?`,
-			newCurrent, time.Now().UnixMilli(), user); err != nil {
+		// The position is into the current song: a new one starts at 0.
+		if _, err := tx.ExecContext(ctx, `UPDATE play_queue SET current = ?,
+			position = CASE WHEN ? THEN 0 ELSE position END, changed_at = ? WHERE user_id = ?`,
+			newCurrent, currentGone, time.Now().UnixMilli(), user); err != nil {
 			return err
 		}
 	}

@@ -2376,11 +2376,13 @@ export default {
       removeAllTitle: 'Fehlende Songs entfernen?',
       removeAllText:
         'Der fehlende Song wird endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und seinen Plätzen in Playlists. | Alle {n} fehlenden Songs werden endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und ihren Plätzen in Playlists.',
+      removeAllKept:
+        'Ein Song wartet noch auf die Übertragung seiner Wiedergaben und bleibt bis dahin. | {n} Songs warten noch auf die Übertragung ihrer Wiedergaben und bleiben bis dahin.',
       removed: 'Ein Song entfernt. | {n} Songs entfernt.',
       removedWaiting:
         'Ein Song entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting} | {n} Songs entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting}',
       more: 'Mehr laden',
-      busy: 'Gerade läuft ein Scan. Bitte gleich noch einmal versuchen.',
+      busy: 'Gerade läuft ein Scan oder ein Duplikat wird verschoben. Bitte gleich noch einmal versuchen.',
       loadFailed: 'Die Liste ließ sich nicht laden: {error}',
       removeFailed: 'Entfernen fehlgeschlagen: {error}',
     },

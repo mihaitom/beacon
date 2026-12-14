@@ -63,7 +63,7 @@ describe('MissingSection', () => {
   beforeEach(() => {
     vi.mocked(listMissing)
       .mockReset()
-      .mockResolvedValue({ total: 2, songs: [song('a'), song('b', { waiting: true })] })
+      .mockResolvedValue({ total: 2, waiting: 1, songs: [song('a'), song('b', { waiting: true })] })
     vi.mocked(removeMissing).mockReset().mockResolvedValue({ removed: 1, waiting: 0 })
     vi.mocked(removeAllMissing).mockReset().mockResolvedValue({ removed: 1, waiting: 1 })
   })
@@ -73,7 +73,7 @@ describe('MissingSection', () => {
   })
 
   it('says when nothing is missing', async () => {
-    vi.mocked(listMissing).mockResolvedValue({ total: 0, songs: [] })
+    vi.mocked(listMissing).mockResolvedValue({ total: 0, waiting: 0, songs: [] })
     const wrapper = mountIt()
     await flushPromises()
     expect(wrapper.text()).toContain('No missing files.')
@@ -123,6 +123,9 @@ describe('MissingSection', () => {
     confirm.click()
     await flushPromises()
     expect(removeAllMissing).toHaveBeenCalledOnce()
+    // Counted without the waiting one, which the dialog says stays.
+    expect(document.body.textContent).toContain('The missing song is forgotten for good')
+    expect(document.body.textContent).toContain('One song waits for its plays')
     expect(wrapper.findComponent({ name: 'VDialog' }).props('modelValue')).toBe(false)
     expect(wrapper.text()).toContain('Not yet, their plays still to be sent on: 1')
   })
@@ -133,6 +136,41 @@ describe('MissingSection', () => {
     await flushPromises()
     await wrapper.findAll('li')[0]!.find('button').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('A scan is running.')
+    expect(wrapper.text()).toContain('A scan is running or a duplicate is being moved.')
+  })
+
+  it('loads the next page after the ones there, not while removing', async () => {
+    vi.mocked(listMissing).mockResolvedValue({
+      total: 3,
+      waiting: 0,
+      songs: [song('a'), song('b')],
+    })
+    const wrapper = mountIt()
+    await flushPromises()
+    const more = () => wrapper.findAll('button').find((b) => b.text() === 'Load more')
+    let finish: (value: { removed: number; waiting: number }) => void = () => {}
+    vi.mocked(removeMissing).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await wrapper.findAll('li')[0]!.find('button').trigger('click')
+    expect(more()!.attributes('disabled')).toBeDefined()
+    finish({ removed: 0, waiting: 0 })
+    await flushPromises()
+
+    vi.mocked(listMissing)
+      .mockReset()
+      .mockResolvedValue({ total: 3, waiting: 0, songs: [song('c')] })
+    await more()!.trigger('click')
+    await flushPromises()
+    expect(listMissing).toHaveBeenLastCalledWith(2)
+    expect(wrapper.findAll('li').map((li) => li.text())).toHaveLength(3)
+    expect(more()).toBeUndefined()
+  })
+
+  it('says why a removal failed', async () => {
+    vi.mocked(removeMissing).mockRejectedValue(new Error('offline'))
+    const wrapper = mountIt()
+    await flushPromises()
+    await wrapper.findAll('li')[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Removing failed: Error: offline')
   })
 })

@@ -2376,11 +2376,13 @@ export default {
       removeAllTitle: 'Rimuovere i brani mancanti?',
       removeAllText:
         'Il brano mancante viene dimenticato per sempre, con preferiti, valutazioni, ascolti e il suo posto nelle playlist. | Tutti i {n} brani mancanti vengono dimenticati per sempre, con preferiti, valutazioni, ascolti e il loro posto nelle playlist.',
+      removeAllKept:
+        'Un brano attende l’invio dei suoi ascolti e resta fino ad allora. | {n} brani attendono l’invio dei loro ascolti e restano fino ad allora.',
       removed: 'Un brano rimosso. | {n} brani rimossi.',
       removedWaiting:
         'Un brano rimosso. Non ancora, i loro ascolti sono da inviare: {waiting} | {n} brani rimossi. Non ancora, i loro ascolti sono da inviare: {waiting}',
       more: 'Carica altri',
-      busy: 'È in corso una scansione. Riprova tra poco.',
+      busy: 'È in corso una scansione o si sta spostando un duplicato. Riprova tra poco.',
       loadFailed: 'Impossibile caricare l’elenco: {error}',
       removeFailed: 'Rimozione non riuscita: {error}',
     },

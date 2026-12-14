@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -43,17 +45,22 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	untouched, err := st.CreatePlaylist(ctx, e.me, "other", []string{"blue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE playlist SET updated_at = 1`)
 	// The current song is the missing one: the next takes its place.
 	if err := st.SavePlayQueue(ctx, e.me, []string{"blue", "gone", "sowhat", "waits"}, 1, 0, "test"); err != nil {
 		t.Fatal(err)
 	}
 
-	list, total, err := st.MissingSongs(ctx, 0, 0, 10)
+	list, total, waitingAll, err := st.MissingSongs(ctx, 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 3 || len(list) != 3 || list[0].ID != "gone" || !list[2].Waiting {
-		t.Fatalf("listed %d: %+v", total, list)
+	if total != 3 || waitingAll != 1 || len(list) != 3 || list[0].ID != "gone" || !list[2].Waiting {
+		t.Fatalf("listed %d (%d waiting): %+v", total, waitingAll, list)
 	}
 	if removed, waiting, err := st.RemoveMissing(ctx, []string{"blue"}, false, 0); err != nil || removed != 0 || waiting != 0 {
 		t.Errorf("a song that is there: %d %d %v", removed, waiting, err)
@@ -64,14 +71,17 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 	if removed, _, err := st.RemoveMissing(ctx, nil, true, lib+1); err != nil || removed != 0 {
 		t.Errorf("another library's removed %d: %v", removed, err)
 	}
-	// lost is being moved by the duplicates resolver: not now.
+	// lost is being moved by the duplicates resolver: not now, and says so.
 	exec(`INSERT INTO duplicate_move (song_id, from_path, to_path) VALUES ('lost', 'a', 'b')`)
-	if removed, _, err := st.RemoveMissing(ctx, []string{"lost"}, false, 0); err != nil || removed != 0 {
-		t.Errorf("a copy being moved removed %d: %v", removed, err)
+	if _, _, err := st.RemoveMissing(ctx, []string{"lost"}, false, 0); !errors.Is(err, ErrMoving) {
+		t.Errorf("a copy being moved: %v", err)
+	}
+	if _, _, err := st.RemoveMissing(ctx, []string{"gone"}, false, 0); err != nil {
+		t.Errorf("another song than the one moved: %v", err)
 	}
 	exec(`DELETE FROM duplicate_move`)
 	removed, waiting, err := st.RemoveMissing(ctx, nil, true, 0)
-	if err != nil || removed != 2 || waiting != 1 {
+	if err != nil || removed != 1 || waiting != 1 {
 		t.Fatalf("removed %d, waiting %d, %v", removed, waiting, err)
 	}
 
@@ -106,13 +116,18 @@ func TestMissingSongsAreRemovedWithWhatHangsOnThem(t *testing.T) {
 	if ids, _ := playlistSongIDs(ctx, st.db, playlist); !slices.Equal(ids, []string{"blue", "sowhat"}) {
 		t.Errorf("playlist: %v", ids)
 	}
+	// Clients cache a playlist by when it changed.
+	if count(`SELECT updated_at FROM playlist WHERE id = ?`, playlist) <= 1 ||
+		count(`SELECT updated_at FROM playlist WHERE id = ?`, untouched) != 1 {
+		t.Error("the changed playlist's time not moved, or the other's moved")
+	}
 	var current int
 	st.db.QueryRow(`SELECT current FROM play_queue WHERE user_id = ?`, e.me).Scan(&current)
 	queue, _ := stringColumnDB(st, `SELECT song_id FROM play_queue_song WHERE user_id = ? ORDER BY position`, e.me)
 	if !slices.Equal(queue, []string{"blue", "sowhat", "waits"}) || current != 1 {
 		t.Errorf("queue %v, current %d", queue, current)
 	}
-	if list, total, _ := st.MissingSongs(ctx, 0, 0, 10); total != 1 || list[0].ID != "waits" || !list[0].Waiting {
+	if list, total, _, _ := st.MissingSongs(ctx, 0, 0, 10); total != 1 || list[0].ID != "waits" || !list[0].Waiting {
 		t.Errorf("still missing: %+v", list)
 	}
 }
@@ -159,7 +174,7 @@ func stringColumnDB(st *Store, q string, args ...any) ([]string, error) {
 func TestAQueuesCurrentSongStaysWhenSongsBeforeItGo(t *testing.T) {
 	e := newSmartEnv(t)
 	ctx := context.Background()
-	if err := e.st.SavePlayQueue(ctx, e.me, []string{"gone", "blue", "sowhat", "paranoid"}, 2, 0, "test"); err != nil {
+	if err := e.st.SavePlayQueue(ctx, e.me, []string{"gone", "blue", "sowhat", "paranoid"}, 2, 42_000, "test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.st.RemoveMissing(ctx, nil, true, 0); err != nil {
@@ -170,7 +185,99 @@ func TestAQueuesCurrentSongStaysWhenSongsBeforeItGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Current != 1 || q.Songs[q.Current].ID != "sowhat" {
-		t.Errorf("current %d", q.Current)
+	if q.Current != 1 || q.Songs[q.Current].ID != "sowhat" || q.Position != 42_000 {
+		t.Errorf("current %d at %d ms", q.Current, q.Position)
+	}
+}
+
+func TestAQueuesNewCurrentSongStartsAtItsBeginning(t *testing.T) {
+	e := newSmartEnv(t)
+	ctx := context.Background()
+	if err := e.st.SavePlayQueue(ctx, e.me, []string{"blue", "gone", "sowhat"}, 1, 42_000, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.RemoveMissing(ctx, []string{"gone"}, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	libs, _ := e.st.UserLibraries(ctx, e.me)
+	q, err := e.st.GetPlayQueue(ctx, e.me, libs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Songs[q.Current].ID != "sowhat" || q.Position != 0 {
+		t.Errorf("current %d at %d ms", q.Current, q.Position)
+	}
+}
+
+func TestAPlayWaitingForAScrobblingServiceKeepsItsSong(t *testing.T) {
+	e := newSmartEnv(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO scrobble_target (id, user_id, kind, url, sealed_token, created_at) VALUES ('lb', ?, 'listenbrainz', 'u', 't', 0)`,
+		`INSERT INTO play (id, user_id, song_id, played_at, for_connect) VALUES ('p', ?, 'gone', 1, 0)`,
+	} {
+		if _, err := e.st.db.Exec(q, e.me); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.st.db.Exec(`INSERT INTO scrobble_queue (target_id, play_id) VALUES ('lb', 'p')`); err != nil {
+		t.Fatal(err)
+	}
+	if removed, waiting, err := e.st.RemoveMissing(ctx, nil, true, 0); err != nil || removed != 0 || waiting != 1 {
+		t.Errorf("removed %d, waiting %d: %v", removed, waiting, err)
+	}
+}
+
+func TestMissingSongsArePagedAndFilteredByLibrary(t *testing.T) {
+	e := newSmartEnv(t)
+	st, ctx := e.st, context.Background()
+	other, err := st.EnsureLibrary(ctx, "Other", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lib int64
+	st.db.QueryRow(`SELECT library_id FROM song WHERE id = 'gone'`).Scan(&lib)
+	// The same path at the same time in both libraries: the id decides.
+	for _, row := range []struct {
+		id      string
+		library int64
+	}{{"z", lib}, {"y", other.ID}, {"x", other.ID}} {
+		if _, err := st.db.Exec(`INSERT INTO song (id, library_id, path, missing, missing_since, mtime, size, title,
+			order_title, created_at, updated_at) VALUES (?, ?, ?, 1, 9, 0, 1, 't', 't', 0, 0)`,
+			row.id, row.library, map[string]string{"x": "b.flac", "y": "a.flac", "z": "a.flac"}[row.id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []string
+	for offset := 0; ; offset += 2 {
+		page, total, _, err := st.MissingSongs(ctx, 0, offset, 2)
+		if err != nil || total != 4 {
+			t.Fatalf("total %d: %v", total, err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		for _, m := range page {
+			seen = append(seen, m.ID)
+		}
+	}
+	if !slices.Equal(seen, []string{"gone", "y", "z", "x"}) {
+		t.Errorf("paged: %v", seen)
+	}
+	page, total, _, _ := st.MissingSongs(ctx, other.ID, 0, 10)
+	if total != 2 || len(page) != 2 || page[0].Library != "Other" {
+		t.Errorf("one library: %d %+v", total, page)
+	}
+}
+
+func TestAnyNumberOfIDsCanBeRemoved(t *testing.T) {
+	e := newSmartEnv(t)
+	ids := make([]string, 40_000)
+	for i := range ids {
+		ids[i] = fmt.Sprint("nothing", i)
+	}
+	ids[len(ids)-1] = "gone"
+	if removed, _, err := e.st.RemoveMissing(context.Background(), ids, false, 0); err != nil || removed != 1 {
+		t.Errorf("removed %d: %v", removed, err)
 	}
 }

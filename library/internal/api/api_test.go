@@ -637,6 +637,15 @@ func TestMissingSongsAreListedAndRemovedOnlyWhenAsked(t *testing.T) {
 	if code != http.StatusOK || out["total"] != float64(2) || len(songs) != 1 {
 		t.Fatalf("two missing, one asked for: %d %v", code, out)
 	}
+	if _, err := e.store.DB().Exec(`INSERT INTO duplicate_move (song_id, from_path, to_path) VALUES ('m1', 'a', 'b')`); err != nil {
+		t.Fatal(err)
+	}
+	if code, out = e.do("POST", "/missing/remove", as, `{"ids": ["m1"]}`); code != http.StatusConflict || out["error"] != KeyBusy {
+		t.Errorf("a song being moved: %d %v", code, out)
+	}
+	if _, err := e.store.DB().Exec(`DELETE FROM duplicate_move`); err != nil {
+		t.Fatal(err)
+	}
 	if _, out = e.do("POST", "/missing/remove", as, `{"ids": []}`); out["removed"] != float64(0) {
 		t.Errorf("no ids removed some: %v", out)
 	}

@@ -1344,14 +1344,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   `POST /missing/remove`, admins only): a section on the tools page lists
   the songs a scan no longer found, longest gone first, with path,
   library and since when. Removing one, or all after a confirmation,
-  forgets them for good: marks, plays, playlist places and queue places
-  (the current song stays the same, or the next one takes its place), an
+  forgets them for good: marks, plays, playlist places (the playlist
+  counts as changed, which other apps cache by) and queue places (the
+  current song stays the same, or the next one takes its place from its
+  start), an
   album or artist left with no song at all, and duplicate groups that
   fall below two copies or lose the suggested one. All is asked for by
   name; an empty list removes nothing. It waits for a running scan, and
   leaves a song whose plays are still to go to connect or a scrobbling
-  service: removed, they would arrive without a title. A copy the
-  duplicates resolver is in the middle of moving is left alone too.
+  service: removed, they would arrive without a title; the confirmation
+  counts them out. A removal that takes in a copy the duplicates resolver
+  is in the middle of moving is refused like one during a scan.
 - **Frontend:** the Stats page, its entry and Home's shelves built on
   plays are on for the own library, and so are song radio and the smart
   playlist editor, whose wording no longer names Navidrome.
