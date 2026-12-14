@@ -1753,6 +1753,14 @@ extra. The bigger cost
 comes after the release: unusual tags, odd file systems and other apps'
 quirks become Beacon's bug reports.
 
+### Phase 7 so far
+
+- **Downloads per account** (2026-12-14, migration `0024`): built as
+  described under "Downloads per account", the share links and the import
+  aside, which come with them. The account's menu entry "Edit account"
+  holds its libraries and the switch; `download` in `POST`/`PATCH
+  /users`, allowed when left out of a `POST`.
+
 ## Around it
 
 - **Repository:** `CLAUDE.md` gets the third half (`library/`), its

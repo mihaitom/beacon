@@ -439,8 +439,8 @@ var ErrLastAdmin = errors.New("the last administrator")
 // UserByID finds an account.
 func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, password_hash FROM user WHERE id = ?`, id).
-		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.hash)
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, can_download, password_hash FROM user WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CanDownload, &u.hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -449,13 +449,22 @@ func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
 
 // CreateUser makes an account. It sees no library until it is given one.
 func (s *Store) CreateUser(ctx context.Context, username, password string, admin bool) (*User, error) {
-	return s.CreateUserSeeing(ctx, username, password, admin, nil)
+	return s.CreateAccount(ctx, NewAccount{Username: username, Password: password, Admin: admin, Download: true})
 }
 
-// CreateUserSeeing is CreateUser with the libraries the account sees, all
-// or nothing: an unknown library makes no account.
-func (s *Store) CreateUserSeeing(ctx context.Context, username, password string, admin bool, libs []int64) (*User, error) {
-	hash, err := HashPassword(password)
+// NewAccount is what CreateAccount makes.
+type NewAccount struct {
+	Username, Password string
+	Admin, Download    bool
+	// The libraries it sees.
+	Libraries []int64
+}
+
+// CreateAccount is CreateUser with everything an account form sets, all or
+// nothing: an unknown library makes no account.
+func (s *Store) CreateAccount(ctx context.Context, a NewAccount) (*User, error) {
+	username := a.Username
+	hash, err := HashPassword(a.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -465,16 +474,16 @@ func (s *Store) CreateUserSeeing(ctx context.Context, username, password string,
 	}
 	defer tx.Rollback()
 	id := NewID()
-	res, err := tx.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, created_at)
-		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = ?)`,
-		id, username, hash, admin, time.Now().Unix(), username)
+	res, err := tx.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, is_admin, can_download, created_at)
+		SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = ?)`,
+		id, username, hash, a.Admin, a.Download, time.Now().Unix(), username)
 	if err != nil {
 		return nil, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrUserExists
 	}
-	if err := setUserLibraries(ctx, tx, id, libs); err != nil {
+	if err := setUserLibraries(ctx, tx, id, a.Libraries); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -495,6 +504,7 @@ type UserChange struct {
 	Admin *bool
 	// Exactly the libraries the account sees.
 	Libraries *[]int64
+	Download  *bool
 }
 
 // ChangeUser changes an account all at once or not at all: a refused field
@@ -548,6 +558,11 @@ func (s *Store) ChangeUser(ctx context.Context, id string, c UserChange) error {
 	}
 	if c.Libraries != nil {
 		if err := setUserLibraries(ctx, tx, id, *c.Libraries); err != nil {
+			return err
+		}
+	}
+	if c.Download != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET can_download = ? WHERE id = ?`, *c.Download, id); err != nil {
 			return err
 		}
 	}

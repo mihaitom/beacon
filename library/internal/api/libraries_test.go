@@ -258,6 +258,19 @@ func TestAnAccountIsGivenItsLibraries(t *testing.T) {
 	if got := e.sees("guest"); !slices.Equal([]int64(got), both) {
 		t.Errorf("after the refused change guest sees %v", got)
 	}
+	// Downloads: allowed unless said, and changed on their own.
+	if out["download"] != true {
+		t.Errorf("a new account may not download: %v", out)
+	}
+	if _, out := e.do("POST", "/users", creds, `{"username": "listener", "password": "pw", "download": false}`); out["download"] != false {
+		t.Errorf("made allowed to download: %v", out)
+	}
+	if _, out := e.do("PATCH", "/users/"+guest, creds, `{"download": false}`); out["download"] != false || len(ids(out["libraries"])) != 2 {
+		t.Errorf("after forbidding downloads: %v", out)
+	}
+	if u, _ := e.store.UserByName(context.Background(), "guest"); u.CanDownload {
+		t.Error("not stored")
+	}
 	e.do("PATCH", "/users/"+guest, creds, `{"libraries": []}`)
 	if got := e.sees("guest"); len(got) != 0 {
 		t.Errorf("after taking all away guest sees %v", got)

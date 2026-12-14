@@ -34,8 +34,20 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 }))
 
 const vuetify = createVuetify({ components, directives })
-const ME: LibraryUser = { id: 'me', username: 'Thomas', admin: true, libraries: [1, 2] }
-const GUEST: LibraryUser = { id: 'guest', username: 'guest', admin: false, libraries: [] }
+const ME: LibraryUser = {
+  id: 'me',
+  username: 'Thomas',
+  admin: true,
+  libraries: [1, 2],
+  download: true,
+}
+const GUEST: LibraryUser = {
+  id: 'guest',
+  username: 'guest',
+  admin: false,
+  libraries: [],
+  download: true,
+}
 function library(id: number, name: string): OwnLibrary {
   return { id, name, folder: name, songs: 1, read: true, unavailable: false, users: [] }
 }
@@ -164,6 +176,16 @@ describe('LibraryUsersSection', () => {
     expect(rows[2]).not.toContain('Rock')
   })
 
+  it('says which accounts may not download', async () => {
+    vi.mocked(listUsers).mockResolvedValue([ME, { ...GUEST, download: false }])
+    const { wrapper } = mountIt(LibraryUsersSection)
+    await flushPromises()
+
+    const rows = wrapper.findAll('.library-users__row').map((row) => row.text())
+    expect(rows[0]).not.toContain(i18n.global.t('settings.ownLibrary.noDownloads'))
+    expect(rows[1]).toContain(i18n.global.t('settings.ownLibrary.noDownloads'))
+  })
+
   it('tells the libraries section when an account sees other libraries, and listens to it', async () => {
     const { wrapper, emit } = mountIt(LibraryUsersSection)
     await flushPromises()
@@ -254,6 +276,7 @@ describe('LibraryUserDialog', () => {
       password: 'pw',
       admin: false,
       libraries: [],
+      download: true,
     })
     expect(wrapper.emitted('created')).toEqual([[GUEST]])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
@@ -291,10 +314,39 @@ describe('LibraryUserDialog', () => {
     vm.seeing = [1]
     await vm.save()
 
-    expect(updateUser).toHaveBeenCalledWith('guest', { libraries: [1] })
+    expect(updateUser).toHaveBeenCalledWith('guest', { libraries: [1], download: true })
     expect(createUser).not.toHaveBeenCalled()
     expect(wrapper.emitted('saved')).toEqual([[{ ...GUEST, libraries: [1] }]])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it("starts from the account's downloads and saves the change", async () => {
+    vi.mocked(updateUser).mockResolvedValue({ ...GUEST, download: true })
+    const { wrapper } = mountIt(LibraryUserDialog, {
+      modelValue: false,
+      user: { ...GUEST, download: false },
+      libraries: LIBRARIES,
+    })
+    await wrapper.setProps({ modelValue: true } as never)
+    const vm = wrapper.vm as unknown as DialogVm & { download: boolean }
+    expect(vm.download).toBe(false)
+
+    vm.download = true
+    await vm.save()
+    expect(updateUser).toHaveBeenCalledWith('guest', { libraries: [], download: true })
+  })
+
+  it('lets a new account download unless switched off', async () => {
+    vi.mocked(createUser).mockResolvedValue(GUEST)
+    const { wrapper } = mountIt(LibraryUserDialog, { modelValue: true, libraries: LIBRARIES })
+    const vm = wrapper.vm as unknown as DialogVm & { download: boolean }
+    expect(vm.download).toBe(true)
+
+    vm.download = false
+    vm.username = 'kid'
+    vm.password = 'pw'
+    await vm.save()
+    expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ download: false }))
   })
 
   function checkbox(id: number): HTMLInputElement {

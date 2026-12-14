@@ -137,7 +137,7 @@ func TestAnAccountsLibrariesChangeWithItAllAtOnceOrNotAtAll(t *testing.T) {
 	}
 
 	// Twice the same library is seen once; no id below 1 is a library.
-	u, err := st.CreateUserSeeing(ctx, "someone", "pw", true, []int64{b.ID, a.ID, b.ID})
+	u, err := st.CreateAccount(ctx, NewAccount{Username: "someone", Password: "pw", Admin: true, Libraries: []int64{b.ID, a.ID, b.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,13 +145,13 @@ func TestAnAccountsLibrariesChangeWithItAllAtOnceOrNotAtAll(t *testing.T) {
 		t.Errorf("sees %v", got)
 	}
 	for _, bad := range []int64{0, -1} {
-		if _, err := st.CreateUserSeeing(ctx, "nobody", "pw", false, []int64{bad}); !errors.Is(err, ErrUnknownLibrary) {
+		if _, err := st.CreateAccount(ctx, NewAccount{Username: "nobody", Password: "pw", Libraries: []int64{bad}}); !errors.Is(err, ErrUnknownLibrary) {
 			t.Errorf("library %d: %v", bad, err)
 		}
 	}
 
 	// A taken name makes no account and leaves the one holding it as it was.
-	if _, err := st.CreateUserSeeing(ctx, "someone", "pw", false, []int64{}); !errors.Is(err, ErrUserExists) {
+	if _, err := st.CreateAccount(ctx, NewAccount{Username: "someone", Password: "pw"}); !errors.Is(err, ErrUserExists) {
 		t.Fatalf("%v", err)
 	}
 	if got := sees(u.ID); !slices.Equal(got, Libraries{a.ID, b.ID}) {

@@ -789,6 +789,47 @@ func TestAnyoneMayAskAboutTheirOwnAccount(t *testing.T) {
 	}
 }
 
+// downloadRole per account: refused, said so in getUser, and stream still
+// sends the file, so it is no lock on the files.
+func TestAnAccountMayBeKeptFromDownloading(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	song := e.ids["Opening"]
+	answer := func(method string) (*http.Response, map[string]any) {
+		t.Helper()
+		resp := e.raw(method, auth(owner, ownerPw, "id", song))
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		var body map[string]map[string]any
+		json.Unmarshal(raw, &body)
+		return resp, body["subsonic-response"]
+	}
+	role := func() any {
+		return e.ok("getUser", "username", owner)["user"].(map[string]any)["downloadRole"]
+	}
+	if resp, _ := answer("download"); !strings.HasPrefix(resp.Header.Get("Content-Type"), "audio/") || role() != true {
+		t.Fatalf("allowed: %s, role %v", resp.Header.Get("Content-Type"), role())
+	}
+
+	u, _ := e.store.UserByName(ctx, owner)
+	no := false
+	if err := e.store.ChangeUser(ctx, u.ID, store.UserChange{Download: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if _, r := answer("download"); errorCode(r) != ErrNotAuthorized {
+		t.Errorf("download: %v", r)
+	}
+	if _, r := answer("download.view"); errorCode(r) != ErrNotAuthorized {
+		t.Errorf("download.view: %v", r)
+	}
+	if role() != false {
+		t.Errorf("downloadRole %v", role())
+	}
+	if resp, _ := answer("stream"); !strings.HasPrefix(resp.Header.Get("Content-Type"), "audio/") {
+		t.Errorf("stream: %s", resp.Header.Get("Content-Type"))
+	}
+}
+
 // Beacon pages through the catalogue 3000 songs at a time and takes a short
 // page for its end: a cap below that stopped it at the cap.
 func TestAnEmptySearchGivesAsManySongsAsAsked(t *testing.T) {

@@ -35,8 +35,8 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 
 const vuetify = createVuetify({ components, directives })
 const USERS: LibraryUser[] = [
-  { id: 'u1', username: 'Thomas', admin: true, libraries: [1] },
-  { id: 'u2', username: 'kids', admin: false, libraries: [] },
+  { id: 'u1', username: 'Thomas', admin: true, libraries: [1], download: true },
+  { id: 'u2', username: 'kids', admin: false, libraries: [], download: true },
 ]
 const ROCK: OwnLibrary = {
   id: 1,

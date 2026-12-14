@@ -10,7 +10,7 @@
       <v-card-title class="library-user-dialog__title">
         {{
           user
-            ? $t('settings.ownLibrary.userLibrariesOf', { name: user.username })
+            ? $t('settings.ownLibrary.userEditOf', { name: user.username })
             : $t('settings.ownLibrary.usersAdd')
         }}
       </v-card-title>
@@ -36,8 +36,8 @@
           hide-details
           @keyup.enter="save"
         />
-        <div v-if="!user" class="beacon-panel beacon-panel--flush">
-          <label class="library-user-dialog__row">
+        <div class="beacon-panel beacon-panel--flush">
+          <label v-if="!user" class="library-user-dialog__row">
             <span class="library-user-dialog__row-text">
               <span class="text-body-medium">{{ $t('settings.ownLibrary.roleAdmin') }}</span>
               <span class="text-body-small text-medium-emphasis">
@@ -46,6 +46,21 @@
             </span>
             <v-switch
               v-model="admin"
+              color="primary"
+              density="compact"
+              hide-details
+              class="library-user-dialog__switch"
+            />
+          </label>
+          <label class="library-user-dialog__row">
+            <span class="library-user-dialog__row-text">
+              <span class="text-body-medium">{{ $t('settings.ownLibrary.downloads') }}</span>
+              <span class="text-body-small text-medium-emphasis">
+                {{ $t('settings.ownLibrary.downloadsHint') }}
+              </span>
+            </span>
+            <v-switch
+              v-model="download"
               color="primary"
               density="compact"
               hide-details
@@ -98,9 +113,10 @@ import {
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 
-/** A new account for Beacon's own library, or the libraries an existing
- * one sees (LibraryUsersSection.vue); the libraries' own dialog has the
- * same choice the other way round. */
+/** A new account for Beacon's own library, or what an existing one sees
+ * and may do (LibraryUsersSection.vue); the libraries' own dialog has the
+ * choice of libraries the other way round. Administrator and password
+ * stay in the account's menu, where the last administrator is guarded. */
 export default {
   name: 'LibraryUserDialog',
   props: {
@@ -121,6 +137,7 @@ export default {
       username: '',
       password: '',
       admin: false,
+      download: true,
       seeing: [] as number[],
       /** Ticked or unticked by hand since opening. */
       picked: false,
@@ -141,6 +158,7 @@ export default {
         if (!open) return
         this.picked = false
         this.seeing = this.startingChoice()
+        this.download = this.user?.download ?? true
       },
       immediate: true,
     },
@@ -183,13 +201,17 @@ export default {
       this.error = ''
       try {
         if (this.user) {
-          this.$emit('saved', await updateUser(this.user.id, { libraries: this.seeing }))
+          this.$emit(
+            'saved',
+            await updateUser(this.user.id, { libraries: this.seeing, download: this.download }),
+          )
         } else {
           const user = await createUser({
             username: this.username.trim(),
             password: this.password,
             admin: this.admin,
             libraries: this.seeing,
+            download: this.download,
           })
           this.$emit('created', user)
         }

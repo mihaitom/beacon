@@ -240,6 +240,8 @@ export interface LibraryUser {
   admin: boolean
   /** The ids of the libraries it sees, an administrator's too. */
   libraries: number[]
+  /** Other apps may download (Subsonic's downloadRole). */
+  download: boolean
 }
 
 export function listUsers(): Promise<LibraryUser[]> {
@@ -251,13 +253,14 @@ export function createUser(user: {
   password: string
   admin: boolean
   libraries: number[]
+  download: boolean
 }): Promise<LibraryUser> {
   return fetchConnect<LibraryUser>('/own-library/users', { method: 'POST', body: user })
 }
 
 export function updateUser(
   id: string,
-  change: { password?: string; admin?: boolean; libraries?: number[] },
+  change: { password?: string; admin?: boolean; libraries?: number[]; download?: boolean },
 ): Promise<LibraryUser> {
   return fetchConnect<LibraryUser>(`/own-library/users/${encodeURIComponent(id)}`, {
     method: 'PATCH',

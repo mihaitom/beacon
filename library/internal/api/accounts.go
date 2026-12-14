@@ -284,6 +284,8 @@ type User struct {
 	Admin    bool   `json:"admin"`
 	// The libraries it sees, by id; an administrator only those too.
 	Libraries []int64 `json:"libraries"`
+	// Subsonic's downloadRole.
+	Download bool `json:"download"`
 }
 
 func (s *Server) users(r *http.Request, _ *caller) (any, error) {
@@ -303,7 +305,7 @@ func (s *Server) users(r *http.Request, _ *caller) (any, error) {
 }
 
 func userOf(u *store.User, libs []int64) User {
-	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin, Libraries: append([]int64{}, libs...)}
+	return User{ID: u.ID, Username: u.Username, Admin: u.IsAdmin, Libraries: append([]int64{}, libs...), Download: u.CanDownload}
 }
 
 // userAnswer is one account as the list has it, after a change.
@@ -327,6 +329,8 @@ type NewUser struct {
 	// The libraries it sees. Left out, none: Beacon's form sends every
 	// library ticked unless unticked, the API itself gives nothing unasked.
 	Libraries []int64 `json:"libraries"`
+	// Left out, allowed, as for every account before there was a choice.
+	Download *bool `json:"download"`
 }
 
 func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
@@ -341,7 +345,10 @@ func (s *Server) createUser(r *http.Request, _ *caller) (any, error) {
 	if req.Password == "" {
 		return nil, badBody("the password is empty")
 	}
-	u, err := s.store.CreateUserSeeing(r.Context(), name, req.Password, req.Admin, req.Libraries)
+	u, err := s.store.CreateAccount(r.Context(), store.NewAccount{
+		Username: name, Password: req.Password, Admin: req.Admin,
+		Download: req.Download == nil || *req.Download, Libraries: req.Libraries,
+	})
 	if err != nil {
 		return nil, storeError(err)
 	}
@@ -355,6 +362,7 @@ type UserChange struct {
 	Password  *string  `json:"password"`
 	Admin     *bool    `json:"admin"`
 	Libraries *[]int64 `json:"libraries"`
+	Download  *bool    `json:"download"`
 }
 
 func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
@@ -366,7 +374,7 @@ func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
 	if req.Password != nil && *req.Password == "" {
 		return nil, badBody("the password is empty")
 	}
-	change := store.UserChange{Password: req.Password, Admin: req.Admin, Libraries: req.Libraries}
+	change := store.UserChange{Password: req.Password, Admin: req.Admin, Libraries: req.Libraries, Download: req.Download}
 	if err := storeError(s.store.ChangeUser(r.Context(), id, change)); err != nil {
 		return nil, err
 	}

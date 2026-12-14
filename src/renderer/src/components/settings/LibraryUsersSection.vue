@@ -42,10 +42,9 @@
             </template>
             <v-list density="compact">
               <v-list-item
-                v-if="libraries.length"
-                prepend-icon="mdi-bookshelf"
-                :title="$t('settings.ownLibrary.userLibrariesEdit')"
-                @click="openLibraries(user)"
+                prepend-icon="mdi-account-edit-outline"
+                :title="$t('settings.ownLibrary.userEdit')"
+                @click="openEdit(user)"
               />
               <v-list-item
                 prepend-icon="mdi-form-textbox-password"
@@ -88,8 +87,8 @@
     <!-- Its own instance, and the account kept after closing, so the title
        - does not turn into the new account's while it fades out. -->
     <library-user-dialog
-      v-model="choosingLibraries"
-      :user="librariesOf"
+      v-model="editingOpen"
+      :user="editing"
       :libraries="libraries"
       @saved="onChanged"
       @stale="load"
@@ -147,8 +146,8 @@ export default {
       users: [] as LibraryUser[],
       libraries: [] as OwnLibrary[],
       adding: false,
-      choosingLibraries: false,
-      librariesOf: null as LibraryUser | null,
+      editingOpen: false,
+      editing: null as LibraryUser | null,
       busy: false,
       settingPasswordOf: null as LibraryUser | null,
       deleting: null as LibraryUser | null,
@@ -205,12 +204,14 @@ export default {
       return seen.map((l) => l.name).join(', ')
     },
     detailsOf(user: LibraryUser): string {
-      const role = this.roleOf(user)
-      return this.libraries.length ? `${role} · ${this.seenOf(user)}` : role
+      const parts = [this.roleOf(user)]
+      if (this.libraries.length) parts.push(this.seenOf(user))
+      if (!user.download) parts.push(this.$t('settings.ownLibrary.noDownloads'))
+      return parts.join(' · ')
     },
-    openLibraries(user: LibraryUser) {
-      this.librariesOf = user
-      this.choosingLibraries = true
+    openEdit(user: LibraryUser) {
+      this.editing = user
+      this.editingOpen = true
     },
     onCreated(user: LibraryUser) {
       this.users = [...this.users, user].sort((a, b) => a.username.localeCompare(b.username))

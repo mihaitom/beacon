@@ -18,7 +18,10 @@ type User struct {
 	ID       string
 	Username string
 	IsAdmin  bool
-	hash     string
+	// Subsonic's downloadRole. Not a lock on the files: stream sends
+	// the same file untranscoded.
+	CanDownload bool
+	hash        string
 }
 
 // scrypt's recommended interactive parameters.
@@ -87,8 +90,8 @@ func (s *Store) EnsureUser(ctx context.Context, username, password string, admin
 // UserByName finds an account, case-insensitively.
 func (s *Store) UserByName(ctx context.Context, username string) (*User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, password_hash FROM user WHERE username = ?`, username).
-		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.hash)
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, can_download, password_hash FROM user WHERE username = ?`, username).
+		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CanDownload, &u.hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -97,7 +100,7 @@ func (s *Store) UserByName(ctx context.Context, username string) (*User, error) 
 
 // Users lists every account.
 func (s *Store) Users(ctx context.Context) ([]*User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, username, is_admin FROM user ORDER BY username`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, username, is_admin, can_download FROM user ORDER BY username`)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +108,7 @@ func (s *Store) Users(ctx context.Context) ([]*User, error) {
 	var out []*User
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CanDownload); err != nil {
 			return nil, err
 		}
 		out = append(out, &u)

@@ -255,7 +255,8 @@ func (s *Server) search(ctx context.Context, r *request) ([]*store.Artist, []*st
 
 // stream sends the file as it is, with Range, or a transcode where the
 // app asks for one or its setting says so (transcode.Decide). download
-// always sends the file. Beacon transcodes in connect and asks for none.
+// always sends the file, to an account allowed to download. Beacon
+// transcodes in connect and asks for none.
 func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 	id, err := r.required("id")
 	if err != nil {
@@ -266,6 +267,9 @@ func (s *Server) stream(ctx context.Context, r *request) (*Response, error) {
 		return nil, err
 	}
 	download := strings.HasSuffix(r.URL.Path, "download") || strings.HasSuffix(r.URL.Path, "download.view")
+	if download && !r.user.CanDownload {
+		return nil, fail(ErrNotAuthorized, "this account may not download")
+	}
 	if !download {
 		q := transcode.Request{
 			Format: r.str("format"), MaxKbps: max(r.intOr("maxBitRate", 0), 0),
@@ -452,7 +456,7 @@ func userInfo(u *store.User, libs store.Libraries) User {
 		Username:          u.Username,
 		AdminRole:         u.IsAdmin,
 		ScrobblingEnabled: true,
-		DownloadRole:      true,
+		DownloadRole:      u.CanDownload,
 		StreamRole:        true,
 		CoverArtRole:      true,
 		Folder:            libs,

@@ -87,10 +87,14 @@ Settings > Library:
   songs out of Beacon, with the favourites, ratings and playlist entries kept
   for them; the files stay where they are.
 - **An account** sees the libraries it is given, chosen either with the
-  account (all of them ticked for a new one, or "Choose libraries" in its
+  account (all of them ticked for a new one, or "Edit account" in its
   menu) or with the library. An administrator manages the rest, and sees
   only the libraries ticked for them too. Everyone can change their own
   password under Settings > General.
+- **Downloads** are allowed for every account unless switched off in its
+  form. Switched off, other apps cannot save songs for listening offline.
+  This is no lock on the files: an app that plays a song untranscoded gets
+  the same file.
 
 Within Beacon, the library picker switches between libraries as it does for
 any other server. New and changed files are noticed by themselves; Settings >
