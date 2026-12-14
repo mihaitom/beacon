@@ -65,7 +65,20 @@ type Scanner struct {
 
 // New makes a scanner that reads with this many files at once.
 func New(s *store.Store, workers int, log *slog.Logger) *Scanner {
-	return &Scanner{store: s, workers: max(workers, 1), log: log}
+	sc := &Scanner{store: s, workers: max(workers, 1), log: log}
+	// The last scan before a restart, until the next one ends: an app
+	// asking whether anything changed since its copy must not be told
+	// "nothing, and nothing is there" while the first scan runs.
+	libs, err := s.Libraries(context.Background())
+	if err != nil {
+		log.Warn("reading when the libraries were last scanned", "err", err)
+	}
+	for _, l := range libs {
+		if l.LastScanAt > sc.lastScan.Load() {
+			sc.lastScan.Store(l.LastScanAt)
+		}
+	}
+	return sc
 }
 
 // Unavailable reports whether the last scan of a library found its folder

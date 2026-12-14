@@ -180,3 +180,27 @@ func TestPasswordsSealedWithAnotherKeyAreCounted(t *testing.T) {
 		t.Errorf("%d", n)
 	}
 }
+
+func TestHashKeysSkipsAPasswordTheKeyDoesNotOpen(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, bytes.Repeat([]byte{1}, 32))
+	u, _ := st.CreateUser(ctx, "someone", "pw", false)
+	_, secret, _ := st.CreateAppPassword(ctx, u.ID, KindApp, "a")
+	st.db.Exec(`UPDATE app_password SET key_hash = NULL`)
+	st.UseKey(bytes.Repeat([]byte{2}, 32))
+	if err := st.HashKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var hashed int
+	st.db.QueryRow(`SELECT count(*) FROM app_password WHERE key_hash IS NOT NULL`).Scan(&hashed)
+	if hashed != 0 {
+		t.Error("a password the key does not open got a hash")
+	}
+	st.UseKey(bytes.Repeat([]byte{1}, 32))
+	if err := st.HashKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := st.AppPasswordByKey(ctx, secret); err != nil || p.UserID != u.ID {
+		t.Errorf("with the right key again: %v %v", p, err)
+	}
+}

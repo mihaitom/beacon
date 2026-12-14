@@ -199,7 +199,9 @@ const wrongLogin = "wrong username or password - Beacon's library takes an app p
 // answered as fast as a wrong password.
 func (s *Server) authenticate(ctx context.Context, r *request) error {
 	username := r.Form.Get("u")
-	if r.Form.Has("apiKey") {
+	// An empty apiKey is no key, as in Navidrome: some apps send every
+	// optional field.
+	if r.Form.Get("apiKey") != "" {
 		return s.authenticateKey(ctx, r)
 	}
 	if username == "" {

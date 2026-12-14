@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -44,8 +45,11 @@ func (s *Server) getMusicDirectory(ctx context.Context, r *request) (*Response, 
 		return nil, err
 	}
 	kind, err := s.store.ItemType(ctx, id, r.libs)
-	if err != nil || kind == store.ItemSong {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && kind == store.ItemSong) {
 		return nil, fail(ErrNotFound, "Directory not found")
+	}
+	if err != nil {
+		return nil, err
 	}
 	resp := s.envelope()
 	if kind == store.ItemArtist {

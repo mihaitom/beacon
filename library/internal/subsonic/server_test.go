@@ -340,8 +340,12 @@ func TestAnAPIKeyIsAGeneratedPasswordOnItsOwn(t *testing.T) {
 			t.Errorf("apiKey with %s: %v", other, r)
 		}
 	}
-	if r := e.call("ping", key("")); errorCode(r) != ErrInvalidAPIKey {
-		t.Errorf("an empty key: %v", r)
+	// An empty key is no key: the usual login decides.
+	if r := e.call("ping", key("")); errorCode(r) != ErrMissingParam {
+		t.Errorf("an empty key alone: %v", r)
+	}
+	if r := e.call("ping", auth(owner, ownerPw, "apiKey", "")); r["status"] != "ok" {
+		t.Errorf("an empty key beside a password: %v", r)
 	}
 	if r := e.call("ping", key(strings.ToUpper(ownerPw))); errorCode(r) != ErrInvalidAPIKey {
 		t.Errorf("a key not quite right: %v", r)
@@ -831,6 +835,9 @@ func TestBrowsingByFolderGoesThroughArtistsAndAlbums(t *testing.T) {
 	if r := e.call("getMusicDirectory", auth(owner, ownerPw, "id", song)); errorCode(r) != ErrNotFound {
 		t.Errorf("a song as a directory: %v", r)
 	}
+	if r := e.call("getMusicDirectory", auth(owner, ownerPw, "id", "nothing")); errorCode(r) != ErrNotFound {
+		t.Errorf("an unknown directory: %v", r)
+	}
 
 	list := e.ok("getAlbumList", "type", "starred")["albumList"].(map[string]any)["album"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["isDir"] != true || list[0].(map[string]any)["userRating"] != float64(4) {
@@ -901,6 +908,27 @@ func TestABookmarkIsAPlaceInASongPerAccount(t *testing.T) {
 		t.Errorf("without a position: %v", r)
 	}
 
+	// The v1 answers carry the place too.
+	album := e.albums["Third"]
+	inDir := func(dir map[string]any) any {
+		for _, c := range dir["child"].([]any) {
+			if c.(map[string]any)["id"] == other {
+				return c.(map[string]any)["bookmarkPosition"]
+			}
+		}
+		return nil
+	}
+	if got := inDir(e.ok("getMusicDirectory", "id", album)["directory"].(map[string]any)); got != float64(5000) {
+		t.Errorf("getMusicDirectory: %v", got)
+	}
+	if got := e.ok("search2", "query", "Closing")["searchResult2"].(map[string]any)["song"].([]any)[0].(map[string]any); got["bookmarkPosition"] != float64(5000) {
+		t.Errorf("search2: %v", got["bookmarkPosition"])
+	}
+	e.ok("star", "id", other)
+	if got := e.ok("getStarred")["starred"].(map[string]any)["song"].([]any)[0].(map[string]any); got["bookmarkPosition"] != float64(5000) {
+		t.Errorf("getStarred: %v", got["bookmarkPosition"])
+	}
+
 	// With the same library, still only its own.
 	if _, err := e.store.DB().Exec(`INSERT INTO user_library SELECT u.id, l.id FROM user u, library l WHERE u.username = ?`, stranger); err != nil {
 		t.Fatal(err)
@@ -919,5 +947,27 @@ func TestABookmarkIsAPlaceInASongPerAccount(t *testing.T) {
 	}
 	if got := e.ok("getSong", "id", song)["song"].(map[string]any); got["bookmarkPosition"] != nil {
 		t.Errorf("a deleted bookmark's place: %v", got["bookmarkPosition"])
+	}
+}
+
+// After a restart the first scan takes a while: an app asking whether
+// anything changed since its copy is told by the last scan before it.
+func TestTheIndexKnowsTheLastScanBeforeARestart(t *testing.T) {
+	e := newEnv(t)
+	modified := int64(e.ok("getIndexes")["indexes"].(map[string]any)["lastModified"].(float64))
+	restarted := New(e.store, scanner.New(e.store, 1, slog.New(slog.NewTextHandler(io.Discard, nil))), artwork.New(e.store, t.TempDir()), "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := httptest.NewServer(restarted.Handler())
+	defer srv.Close()
+	v := auth(owner, ownerPw, "ifModifiedSince", strconv.FormatInt(modified-1000, 10))
+	resp, err := http.Get(srv.URL + "/rest/getIndexes?" + v.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body map[string]map[string]any
+	json.NewDecoder(resp.Body).Decode(&body)
+	idx := body["subsonic-response"]["indexes"].(map[string]any)
+	if idx["lastModified"] == float64(0) || idx["index"] == nil {
+		t.Errorf("after a restart: %v", idx)
 	}
 }

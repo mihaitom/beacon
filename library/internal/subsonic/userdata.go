@@ -84,10 +84,17 @@ func (s *Server) annotateChildren(ctx context.Context, r *request, entries []Chi
 		if err != nil {
 			return err
 		}
+		var positions map[string]int64
+		if kind == store.ItemSong {
+			if positions, err = s.store.BookmarkPositions(ctx, r.user.ID, ids); err != nil {
+				return err
+			}
+		}
 		for _, j := range at {
 			a := marks[entries[j].ID]
 			entries[j].Starred, entries[j].UserRating = starredTime(a.StarredAt), a.Rating
 			entries[j].PlayCount, entries[j].Played = a.PlayCount, starredTime(a.PlayedAt)
+			entries[j].BookmarkPosition = positions[entries[j].ID]
 		}
 	}
 	return nil
