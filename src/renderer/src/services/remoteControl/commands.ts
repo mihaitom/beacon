@@ -440,7 +440,7 @@ async function searchLibrary(payload: Record<string, unknown>) {
     artists: library.visibleArtists,
     albums: library.visibleAlbums,
     songs: library.visibleSongs,
-    playlists: library.playlists,
+    playlists: library.visiblePlaylists,
     stations: hasRadio ? library.radioStations : [],
   }
 
@@ -1106,7 +1106,7 @@ export async function resolveRemoteQuery(
         // me" itself, as the app's own Playlists page does - the owner
         // is only meaningful next to the signed-in account's name.
         username: useAuthStore().username,
-        items: library.playlists.map(toRemotePlaylist),
+        items: library.visiblePlaylists.map(toRemotePlaylist),
       }
     }
     case 'playlist-request': {

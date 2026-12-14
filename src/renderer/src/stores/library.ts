@@ -108,6 +108,15 @@ export const useLibraryStore = defineStore('library', {
         inScope ? state.artists.filter((artist) => inScope(artist.id)) : state.artists,
       )
     },
+    /** The playlists of the servers whose libraries are shown. A playlist
+     * belongs to a server, not to one of its libraries: picking some of a
+     * server's libraries keeps all of its playlists. */
+    visiblePlaylists(state): Playlist[] {
+      const folders = useLibraryFoldersStore()
+      if (!folders.active.length) return state.playlists
+      const shown = new Set(folders.sources.map((source) => source.server))
+      return state.playlists.filter((playlist) => shown.has(serverOf(playlist.id)))
+    },
     /** Every artist once, whatever libraries are selected. */
     mergedArtists(state): Artist[] {
       return this.asOneList(state.artists)

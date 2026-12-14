@@ -229,7 +229,7 @@ export default {
         sharedByMe: 'sharedByMe',
         sharedWithMe: 'sharedWithMe',
       } as const
-      return availableSegments(this.libraryStore.playlists, this.authStore.username).map(
+      return availableSegments(this.libraryStore.visiblePlaylists, this.authStore.username).map(
         (value) => ({ title: this.$t(`playlists.${titles[value]}`), value }),
       )
     },
@@ -251,7 +251,7 @@ export default {
     },
     filteredPlaylists(): Playlist[] {
       const query = this.debouncedQuery
-      const matching = this.libraryStore.playlists.filter(
+      const matching = this.libraryStore.visiblePlaylists.filter(
         (playlist: Playlist) =>
           inSegment(playlist, this.activeSegment, this.authStore.username) &&
           // Always exact: a playlist is found by its name, and the list is

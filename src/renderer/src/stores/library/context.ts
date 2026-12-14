@@ -28,6 +28,7 @@ export interface LibraryGetters {
   readonly visibleSongs: Song[]
   readonly visibleAlbums: Album[]
   readonly visibleArtists: Artist[]
+  readonly visiblePlaylists: Playlist[]
   readonly mergedArtists: Artist[]
   readonly starredArtists: Artist[]
   readonly asOneList: (artists: Artist[]) => Artist[]
