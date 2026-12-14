@@ -1644,8 +1644,13 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   what it passes in (`X-Beacon-Outside`), and only that is counted. What
   connect asks comes from one address for everyone and is limited in
   connect: counted here, one stale session would lock out every account.
+  Inside is only an unmarked request from loopback: anything reaching the
+  library's port from another machine (a `-listen` changed) is outside
+  too, so the trust does not rest on a header missing alone.
   - On `/rest/` 10 wrong passwords, tokens or `apiKey`s in 5 minutes per
-    address stop the next ones unchecked, the right password too, with
+    address stop the next ones unchecked (the own API's generated
+    passwords counted apart, and answered 429 `too_many_tries`, so a
+    desktop app's stale sign-in does not keep the address's apps out), the right password too, with
     error 40 "too many wrong passwords". Not per account: only generated
     passwords sign in there (100 bits), and an account's limit would let
     anyone keep its apps out. A request missing a password, or mixing ways
@@ -1653,7 +1658,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   - The sign-in with the account password (`/library/v1/sign-in`), chosen
     by a person, 10 in 5 minutes per address and per account (any case of
     its name), answered 429 `too_many_tries`; connect says "too many
-    tries".
+    tries". The current password asked when changing it counts the same,
+    through connect too by the account, since connect limits only its
+    sign-in.
   - The refusals do not count, or a guesser would never be let go; they
     are logged as failed logins all the same. In memory: a restart forgets
     them, and at most 10,000 keys are kept, the one hit longest ago going
@@ -1667,7 +1674,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   the account's settings, app passwords, scrobbling and smart playlists
   (`fromOutside` in `internal/api`, each written down in a test); the
   setup, the administration and the tools 404, and the desktop app does
-  not offer them (`administersOwnLibrary`). It is also how the desktop
+  not offer them (`administersOwnLibrary`). Rescanning and radio
+  stations are Subsonic's, on `/rest/`, and stay, as with a Navidrome. It is also how the desktop
   app gets signed in before it is paired with the server.
 - **`getAvatar`:** the same placeholder for everyone, as Navidrome without
   Gravatar; Beacon keeps no pictures of people.

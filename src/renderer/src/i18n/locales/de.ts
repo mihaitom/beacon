@@ -1284,6 +1284,7 @@ export default {
       passwordChanged: 'Passwort geändert',
       passwordChangeHint:
         'Für die Anmeldung bei Beacon. Bestehende Anmeldungen und App-Passwörter bleiben gültig.',
+      tooManyTries: 'Zu viele falsche Passwörter. Versuch es in ein paar Minuten noch einmal.',
       wrongPassword: 'Das aktuelle Passwort stimmt nicht',
       failed: 'Das hat nicht geklappt',
       passwordsTitle: 'Anmeldungen und App-Passwörter',

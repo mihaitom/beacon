@@ -181,7 +181,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		if _, open := withoutLogin[method]; !open {
-			if err := s.limitedLogin(hr.Context(), r); err != nil {
+			if err := s.limitedLogin(hr.Context(), r, "rest"); err != nil {
 				s.write(w, hr, nil, err)
 				return
 			}
@@ -215,8 +215,13 @@ func (s *Server) Authenticate(hr *http.Request) (*store.User, *store.AppPassword
 		return nil, nil, ErrLogin
 	}
 	r := &request{Request: hr}
-	if err := s.limitedLogin(hr.Context(), r); err != nil {
+	// Counted apart from /rest/: a desktop app's stale sign-in asking the
+	// API must not keep the address's other apps out of their music.
+	if err := s.limitedLogin(hr.Context(), r, "library"); err != nil {
 		var ae *apiError
+		if errors.As(err, &ae) && ae.msg == tooManyLogins {
+			return nil, nil, loginlimit.ErrTooMany
+		}
 		if errors.As(err, &ae) {
 			return nil, nil, fmt.Errorf("%w: %s", ErrLogin, ae.msg)
 		}
@@ -324,14 +329,14 @@ func (s *Server) authenticateKey(ctx context.Context, r *request) error {
 }
 
 // limitedLogin is authenticate behind the limit on wrong passwords from
-// outside. Past it, nothing is checked, a right password neither, until
+// outside, counted in bucket. Past it, nothing is checked, a right password neither, until
 // the window has room again; those refusals are not counted, or a guesser
 // would never be let go.
-func (s *Server) limitedLogin(ctx context.Context, r *request) error {
+func (s *Server) limitedLogin(ctx context.Context, r *request, bucket string) error {
 	if !loginlimit.FromOutside(r.Request) {
 		return s.authenticate(ctx, r)
 	}
-	keys := []string{"address:" + clientAddress(r.Request)}
+	keys := []string{bucket + " address:" + clientAddress(r.Request)}
 	if s.logins.Exceeded(keys...) {
 		s.loginFailed(r, r.Form.Get("u"))
 		return fail(ErrWrongLogin, tooManyLogins)

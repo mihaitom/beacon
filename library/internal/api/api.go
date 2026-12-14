@@ -241,6 +241,10 @@ func (s *Server) serve(rt route, outside bool) http.Handler {
 		var c *caller
 		if rt.access != anyone {
 			user, login, err := s.auth.Authenticate(r)
+			if errors.Is(err, loginlimit.ErrTooMany) {
+				s.write(w, nil, &Error{Status: http.StatusTooManyRequests, Key: KeyTooMany})
+				return
+			}
 			if err != nil {
 				s.write(w, nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin})
 				return

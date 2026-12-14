@@ -135,3 +135,29 @@ func TestOnlyAWrongPasswordCounts(t *testing.T) {
 		t.Errorf("stopped by an open method: %v", r)
 	}
 }
+
+// The service's own API counts its wrong passwords apart from /rest/: a
+// desktop app's stale sign-in must not keep the address's apps out.
+func TestTheOwnAPICountsApartFromRest(t *testing.T) {
+	e := newEnv(t)
+	e.clocked()
+	for range loginFailures {
+		req, _ := http.NewRequest("GET", "/library/v1/account?"+auth(owner, "wrong").Encode(), nil)
+		req.Header.Set("X-Real-IP", "192.0.2.1")
+		req.Header.Set(loginlimit.OutsideHeader, "1")
+		req.RemoteAddr = "127.0.0.1:5000"
+		if _, _, err := e.api.Authenticate(req); err == nil {
+			t.Fatal("a wrong password let in")
+		}
+	}
+	req, _ := http.NewRequest("GET", "/library/v1/account?"+auth(owner, ownerPw).Encode(), nil)
+	req.Header.Set("X-Real-IP", "192.0.2.1")
+	req.Header.Set(loginlimit.OutsideHeader, "1")
+	req.RemoteAddr = "127.0.0.1:5000"
+	if _, _, err := e.api.Authenticate(req); err != loginlimit.ErrTooMany {
+		t.Errorf("the API past its limit: %v", err)
+	}
+	if r := e.from("192.0.2.1", "ping", auth(owner, ownerPw)); r["status"] != "ok" {
+		t.Errorf("/rest/ kept out by the API's count: %v", r)
+	}
+}

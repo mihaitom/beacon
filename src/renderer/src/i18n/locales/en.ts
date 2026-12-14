@@ -1266,6 +1266,7 @@ export default {
       passwordChanged: 'Password changed',
       passwordChangeHint:
         'For signing in to Beacon. Existing sign-ins and app passwords keep working.',
+      tooManyTries: 'Too many wrong passwords. Try again in a few minutes.',
       wrongPassword: 'The current password is not right',
       failed: 'That did not work',
       passwordsTitle: 'Sign-ins and app passwords',

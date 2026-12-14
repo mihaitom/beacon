@@ -246,6 +246,22 @@ def test_a_wrong_password_is_a_refused_login(client, sign_in_server):
     assert r.json()["reason"] == "rejected"
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, text="<html>Sign in</html>"),
+        httpx.Response(200, json={"something": "else"}),
+    ],
+)
+def test_a_page_in_front_of_a_library_elsewhere_is_no_sign_in(client, sign_in_server, answer):
+    _, state = sign_in_server
+    state["answer"] = answer
+
+    r = client.post("/own-library/sign-in", json=_SIGN_IN)
+
+    assert r.json()["reason"] == "unexpected_response"
+
+
 def test_a_library_elsewhere_limiting_tries_says_so(client, sign_in_server):
     """A desktop app signing in from afar: the library there limits wrong
     passwords from outside itself."""

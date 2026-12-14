@@ -2,6 +2,7 @@ package loginlimit
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -62,5 +63,30 @@ func TestManyKeysDoNotGrowTheMapWithoutEnd(t *testing.T) {
 	}
 	if _, kept := l.hits[fmt.Sprintf("k%d", maxKeys+49)]; !kept {
 		t.Error("the newest key pushed out")
+	}
+}
+
+func TestOnlyAnUnmarkedRequestFromThisMachineIsInside(t *testing.T) {
+	for _, c := range []struct {
+		remote string
+		marked bool
+		want   bool
+	}{
+		{"127.0.0.1:5000", false, false},
+		{"[::1]:5000", false, false},
+		{"127.0.0.1:5000", true, true},
+		// Another machine reaching the library's port itself.
+		{"192.0.2.1:5000", false, true},
+		{"[2001:db8::1]:5000", false, true},
+		{"garbage", false, true},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.remote
+		if c.marked {
+			r.Header.Set(OutsideHeader, "1")
+		}
+		if got := FromOutside(r); got != c.want {
+			t.Errorf("%s marked %v: outside %v", c.remote, c.marked, got)
+		}
 	}
 }

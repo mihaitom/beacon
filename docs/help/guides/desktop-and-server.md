@@ -64,8 +64,10 @@ has to be set up for it on the server first, so this is also the sign-in to
 use before connecting the two as below.
 
 In the desktop app you get the music, smart playlists, your account's
-passwords for other apps and its scrobbling. Managing the library - its
-users, its folders and the tools page - stays in the browser on the server.
+passwords for other apps and its scrobbling, and an administrator can rescan
+and manage radio stations as with a Navidrome. Managing the library itself -
+its users, its folders and the tools page - stays in the browser on the
+server.
 
 Ten wrong passwords in five minutes, from one address or for one account,
 make the server stop checking for a few minutes.

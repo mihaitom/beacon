@@ -141,11 +141,17 @@ export const useAuthStore = defineStore('auth', {
     isOwnLibrary(state): boolean {
       return state.health?.session_server_software === 'beacon'
     },
+    /** Signed in to the own library beside this connect, at 127.0.0.1. The
+     * desktop app only ever reaches a library from afar, at the address
+     * entered. */
+    ownLibraryBeside(state): boolean {
+      return state.health?.session_server_software === 'beacon' && !window.api
+    },
     /** An administrator of Beacon's own library, signed in beside it. The
      * library lets its administration and tools in only through the connect
-     * next to it (library/internal/api, fromOutside): the desktop app, which
-     * only ever reaches a library from afar, has its account and smart
-     * playlists, not those. */
+     * next to it (library/internal/api, fromOutside): the desktop app has
+     * its account and smart playlists, not those. Rescanning and radio
+     * stations are Subsonic's and stay, as with a Navidrome. */
     administersOwnLibrary(state): boolean {
       return (
         state.health?.session_server_software === 'beacon' && state.isAdmin === true && !window.api

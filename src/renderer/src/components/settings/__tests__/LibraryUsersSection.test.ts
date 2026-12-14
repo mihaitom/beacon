@@ -210,9 +210,12 @@ describe('LibraryPasswordDialog', () => {
     expect(vm.canSave).toBe(false)
   })
 
-  it('marks a wrong current password at its own field', async () => {
+  it.each([
+    ['wrong_password', 'settings.ownLibrary.wrongPassword'],
+    ['too_many_tries', 'settings.ownLibrary.tooManyTries'],
+  ])('marks %s at the current password', async (key, message) => {
     const save = vi.fn(async () => {
-      throw refusal('wrong_password')
+      throw refusal(key)
     })
     const { wrapper } = mountIt(LibraryPasswordDialog, {
       modelValue: true,
@@ -228,7 +231,7 @@ describe('LibraryPasswordDialog', () => {
     await vm.submit()
 
     expect(save).toHaveBeenCalledWith('old', 'new')
-    expect(vm.currentError).toBe(i18n.global.t('settings.ownLibrary.wrongPassword'))
+    expect(vm.currentError).toBe(i18n.global.t(message))
     expect(wrapper.emitted('saved')).toBeUndefined()
   })
 })

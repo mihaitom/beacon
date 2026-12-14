@@ -115,3 +115,50 @@ func TestWrongAccountPasswordsFromOutsideStopTheAddressAndTheAccount(t *testing.
 		t.Errorf("still refused after the window: %d", code)
 	}
 }
+
+// The routes let in answer a wrong password like any other, and a second
+// app at the address is let go of by /rest/'s count: the API counts apart.
+func TestARouteLetInRefusesWrongPasswordsAndThenTooMany(t *testing.T) {
+	e := newEnv(t)
+	wrong := credentials(admin, "wrong")
+	for range 10 {
+		if code, out := e.fromOutside("192.0.2.1", "GET", "/account", wrong, ""); code != http.StatusUnauthorized {
+			t.Fatalf("a wrong password: %d %v", code, out)
+		}
+	}
+	if code, out := e.fromOutside("192.0.2.1", "GET", "/account", credentials(admin, adminPw), ""); code != http.StatusTooManyRequests || out["error"] != KeyTooMany {
+		t.Errorf("past the limit: %d %v", code, out)
+	}
+	// Through connect nothing was counted.
+	if code, out := e.do("GET", "/account", credentials(admin, adminPw), ""); code != http.StatusOK {
+		t.Errorf("through connect: %d %v", code, out)
+	}
+}
+
+// Changing the password asks for the current one: tried again and again,
+// it is limited like the sign-in, through connect too.
+func TestTheCurrentPasswordIsNotTriedWithoutEnd(t *testing.T) {
+	for _, outside := range []bool{true, false} {
+		e := newEnv(t)
+		change := func(current string) (int, map[string]any) {
+			body := `{"currentPassword": "` + current + `", "password": "` + adminAccountPw + `"}`
+			if outside {
+				return e.fromOutside("192.0.2.1", "PATCH", "/account", credentials(admin, adminPw), body)
+			}
+			return e.do("PATCH", "/account", credentials(admin, adminPw), body)
+		}
+		for range signInFailures {
+			if code, out := change("wrong"); code != http.StatusForbidden {
+				t.Fatalf("outside %v, a wrong password: %d %v", outside, code, out)
+			}
+		}
+		if code, out := change(adminAccountPw); code != http.StatusTooManyRequests {
+			t.Errorf("outside %v, past the limit: %d %v", outside, code, out)
+		}
+		// The account's sign-in counts the same tries.
+		if code, _ := e.fromOutside("198.51.100.7", "POST", "/sign-in", nil,
+			`{"username": "`+admin+`", "password": "`+adminAccountPw+`"}`); code != http.StatusTooManyRequests {
+			t.Errorf("outside %v, the sign-in after: %d", outside, code)
+		}
+	}
+}

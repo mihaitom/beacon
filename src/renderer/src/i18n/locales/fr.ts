@@ -1288,6 +1288,7 @@ export default {
       passwordChanged: 'Mot de passe changé',
       passwordChangeHint:
         'Pour se connecter à Beacon. Les connexions existantes et les mots de passe d’application restent valides.',
+      tooManyTries: 'Trop de mots de passe erronés. Réessayez dans quelques minutes.',
       wrongPassword: 'Le mot de passe actuel est incorrect',
       failed: 'Cela n’a pas fonctionné',
       passwordsTitle: 'Connexions et mots de passe d’application',

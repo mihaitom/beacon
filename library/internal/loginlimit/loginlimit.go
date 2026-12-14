@@ -4,6 +4,8 @@
 package loginlimit
 
 import (
+	"errors"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -16,8 +18,24 @@ import (
 // counting it here would let one stale session lock everyone out.
 const OutsideHeader = "X-Beacon-Outside"
 
-// FromOutside says whether nginx passed the request in from outside.
-func FromOutside(r *http.Request) bool { return r.Header.Get(OutsideHeader) != "" }
+// ErrTooMany is a sign-in past its limit, not checked at all.
+var ErrTooMany = errors.New("too many wrong passwords")
+
+// FromOutside says whether a request came from outside: marked by nginx,
+// or from anywhere but this machine. Only connect beside the library,
+// on loopback and unmarked, counts as inside, so a library made to listen
+// on another address (-listen) does not hand out what only connect gets.
+func FromOutside(r *http.Request) bool {
+	if r.Header.Get(OutsideHeader) != "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
+}
 
 // Keys kept at most: past it, a new key pushes out the one least recently
 // hit, so guessing from many addresses cannot grow the map without end.

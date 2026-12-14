@@ -152,7 +152,14 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
         raise LoginFailed(REASON_RATE_LIMITED, "Beacon's library")
     if response.status_code != 200:
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, f"HTTP {response.status_code}")
-    return response.json()
+    # A login page in front of a library elsewhere answers 200 too.
+    try:
+        answer = response.json()
+    except ValueError as e:
+        raise LoginFailed(REASON_UNEXPECTED_RESPONSE, "not the library's answer") from e
+    if not isinstance(answer, dict) or not answer.get("password"):
+        raise LoginFailed(REASON_UNEXPECTED_RESPONSE, "not the library's answer")
+    return answer
 
 
 @router.post("/sign-in")

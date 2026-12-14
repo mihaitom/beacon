@@ -40,4 +40,14 @@ describe('AccountSection', () => {
   it('shows any other server by its address', () => {
     expect(mountIt('navidrome').find('.account-info__url').text()).toBe('http://127.0.0.1:7072')
   })
+
+  it('shows a Beacon server reached from the desktop app by its address', () => {
+    const w = window as unknown as { api?: unknown }
+    w.api = {}
+    try {
+      expect(mountIt('beacon').find('.account-info__url').text()).toBe('http://127.0.0.1:7072')
+    } finally {
+      delete w.api
+    }
+  })
 })

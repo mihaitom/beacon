@@ -41,22 +41,13 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 	if req.Username == "" || req.Password == "" {
 		return nil, badBody("username and password are needed")
 	}
-	// From outside only: connect limits what comes through it itself.
-	var keys []string
-	if loginlimit.FromOutside(r) {
-		keys = []string{"address:" + s.auth.ClientAddress(r), "account:" + strings.ToLower(req.Username)}
-	}
-	// Past the limit nothing is checked, and the refusal is not counted,
-	// or a guesser would never be let go.
-	if len(keys) > 0 && s.signIns.Exceeded(keys...) {
-		s.auth.LoginFailed(r, req.Username)
-		return nil, &Error{Status: http.StatusTooManyRequests, Key: KeyTooMany}
+	// connect limits the sign-ins that come through it itself.
+	keys := s.passwordKeys(r, req.Username, false)
+	if err := s.pastLimit(r, req.Username, keys); err != nil {
+		return nil, err
 	}
 	refused := func() error {
-		s.auth.LoginFailed(r, req.Username)
-		if len(keys) > 0 {
-			s.signIns.Hit(keys...)
-		}
+		s.wrongPassword(r, req.Username, keys)
 		return &Error{Status: http.StatusUnauthorized, Key: KeyLogin}
 	}
 	user, err := s.store.UserByName(r.Context(), req.Username)
@@ -73,6 +64,37 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 		return nil, refused()
 	}
 	return s.newSignIn(r, user, req.Name)
+}
+
+// passwordKeys are what a wrong account password counts against: from
+// outside its address and the account, from connect the account alone
+// when inside counts, nothing otherwise.
+func (s *Server) passwordKeys(r *http.Request, username string, inside bool) []string {
+	account := "account:" + strings.ToLower(username)
+	switch {
+	case loginlimit.FromOutside(r):
+		return []string{"address:" + s.auth.ClientAddress(r), account}
+	case inside:
+		return []string{account}
+	}
+	return nil
+}
+
+// pastLimit refuses unchecked once any key is past its wrong passwords.
+// The refusal is not counted, or a guesser would never be let go.
+func (s *Server) pastLimit(r *http.Request, username string, keys []string) error {
+	if len(keys) == 0 || !s.signIns.Exceeded(keys...) {
+		return nil
+	}
+	s.auth.LoginFailed(r, username)
+	return &Error{Status: http.StatusTooManyRequests, Key: KeyTooMany}
+}
+
+func (s *Server) wrongPassword(r *http.Request, username string, keys []string) {
+	s.auth.LoginFailed(r, username)
+	if len(keys) > 0 {
+		s.signIns.Hit(keys...)
+	}
 }
 
 // newSignIn makes the password of one sign-in to Beacon.
@@ -124,8 +146,15 @@ func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
+	// Counted through connect too, by the account: connect limits only
+	// its sign-in, and a session could otherwise try one password after
+	// another here.
+	keys := s.passwordKeys(r, c.user.Username, true)
+	if err := s.pastLimit(r, c.user.Username, keys); err != nil {
+		return nil, err
+	}
 	if !c.user.CheckPassword(req.CurrentPassword) {
-		s.auth.LoginFailed(r, c.user.Username)
+		s.wrongPassword(r, c.user.Username, keys)
 		return nil, &Error{Status: http.StatusForbidden, Key: KeyWrongPassword}
 	}
 	if err := s.applyChange(r, c.user.ID, &req.Password, nil); err != nil {

@@ -1283,6 +1283,7 @@ export default {
       passwordChanged: 'Contraseña cambiada',
       passwordChangeHint:
         'Para iniciar sesión en Beacon. Las sesiones existentes y las contraseñas de aplicación siguen funcionando.',
+      tooManyTries: 'Demasiadas contraseñas incorrectas. Inténtalo de nuevo en unos minutos.',
       wrongPassword: 'La contraseña actual no es correcta',
       failed: 'No ha funcionado',
       passwordsTitle: 'Sesiones y contraseñas de aplicación',

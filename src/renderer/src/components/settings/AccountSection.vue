@@ -10,9 +10,9 @@
           <JellyfinIcon v-else />
         </div>
         <div class="account-info">
-          <!-- The own library's address is 127.0.0.1 beside connect. -->
+          <!-- The own library's address beside connect is 127.0.0.1. -->
           <p class="account-info__url">
-            {{ authStore.isOwnLibrary ? $t('settings.ownLibrary.accountServer') : serverUrl }}
+            {{ authStore.ownLibraryBeside ? $t('settings.ownLibrary.accountServer') : serverUrl }}
           </p>
           <p class="account-info__user text-medium-emphasis">{{ username }}</p>
         </div>

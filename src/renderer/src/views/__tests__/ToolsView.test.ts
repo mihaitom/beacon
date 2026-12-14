@@ -84,4 +84,17 @@ describe('ToolsView', () => {
     expect(wrapper.text()).toContain(i18n.global.t('tools.notAllowed'))
     wrapper.unmount()
   })
+
+  // The library lets its tools in only beside it, never from afar.
+  it("offers nothing to the own library's administrator in the desktop app", () => {
+    const w = window as unknown as { api?: unknown }
+    w.api = {}
+    try {
+      const { wrapper } = mountAs('beacon', true)
+      for (const name of SECTIONS) expect(wrapper.findComponent({ name }).exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      delete w.api
+    }
+  })
 })

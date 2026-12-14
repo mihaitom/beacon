@@ -115,8 +115,11 @@ export default {
         this.$emit('saved')
         this.$emit('update:modelValue', false)
       } catch (error) {
-        if (ownLibraryErrorKey(error) === 'wrong_password') {
+        const key = ownLibraryErrorKey(error)
+        if (key === 'wrong_password') {
           this.currentError = this.$t('settings.ownLibrary.wrongPassword')
+        } else if (key === 'too_many_tries') {
+          this.currentError = this.$t('settings.ownLibrary.tooManyTries')
         } else {
           this.error = this.$t('settings.ownLibrary.failed')
           console.error('[settings] Setting a password failed:', error)
