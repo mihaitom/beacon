@@ -177,6 +177,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import {
   moveInState,
+  offeredKinds,
   ownLibraryErrorKey,
   startMoveIn,
   startMoveInCheck,
@@ -271,22 +272,19 @@ export default {
         { key: 'match', status: reading ? 'waiting' : 'active' },
       ]
     },
-    /** Whether there is anything to choose from: the list's own rows. */
+    offered(): (keyof MoveInChoice)[] {
+      return this.report ? offeredKinds(this.report) : []
+    },
     hasNew(): boolean {
-      const r = this.report
-      if (!r) return false
-      const b = r.beacon
-      return (
-        r.favourites + r.ratings + r.plays + r.playlists.length > 0 ||
-        r.bookmarks + r.queue + r.radioStations > 0 ||
-        (!!b && (b.castRules || b.plays + b.settings + b.lyrics + b.presets > 0))
-      )
+      return this.offered.length > 0
     },
     canConfirm(): boolean {
       // Confirming sets where plays count from, even with nothing to take.
       if (this.report?.playsFromNow) return true
-      if (!this.hasNew) return false
-      return Object.values(this.choice).some((part) => (Array.isArray(part) ? part.length : part))
+      return this.offered.some((kind) => {
+        const part = this.choice[kind]
+        return Array.isArray(part) ? part.length > 0 : part
+      })
     },
     summary(): string {
       const name = this.server?.name ?? ''

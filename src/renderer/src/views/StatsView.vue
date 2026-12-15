@@ -295,6 +295,11 @@ export default {
       return (key, params = {}, plural) =>
         plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
     },
+    /** Not moved_in alone: the library's own note outlives a server removed
+     * and added again. Either may only be known once the page is open. */
+    mayHaveMoved(): boolean {
+      return this.authStore.isOwnLibrary || useLinkedServersStore().movedFrom.size > 0
+    },
     /** Every server's songs, one on several of them counted once. */
     joined(): JoinedSongs {
       const songs = this.catalogueHeld ? this.countable(this.libraryStore.allSongs) : []
@@ -578,6 +583,12 @@ export default {
     'authStore.isAdmin'(): void {
       void this.loadAccounts()
     },
+    mayHaveMoved: {
+      handler(): void {
+        void this.loadMovedPlays()
+      },
+      immediate: true,
+    },
     viewedAccount(name: string | null): void {
       this.otherHistory = null
       this.selectedDay = this.startOfToday()
@@ -607,7 +618,6 @@ export default {
     // For the album chart's right-click menu, see albumsById.
     void this.libraryStore.fetchAlbums()
     void this.loadOwn()
-    void this.loadMovedPlays()
     void this.loadAccounts()
     void this.prepareImport()
   },
@@ -628,7 +638,7 @@ export default {
     },
     async loadMovedPlays(): Promise<void> {
       try {
-        if (useLinkedServersStore().movedFrom.size) this.movedPlays = await movedInPlays()
+        if (this.mayHaveMoved) this.movedPlays = await movedInPlays()
       } catch (error) {
         console.error('[stats] What was moved in is not known:', error)
       } finally {

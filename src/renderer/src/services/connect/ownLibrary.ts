@@ -792,6 +792,25 @@ export interface MoveInReport {
   doneAt: number
 }
 
+/** The kinds a report has anything of, the only ones to choose from. The
+ * others stay chosen: the library then notes what both have already, so a
+ * favourite on both, removed here later, does not come back. */
+export function offeredKinds(r: MoveInReport): (keyof MoveInChoice)[] {
+  const b = r.beacon
+  const found: Record<keyof MoveInChoice, number | boolean> = {
+    favourites: r.favourites,
+    ratings: r.ratings,
+    plays: r.plays || (b?.plays ?? 0),
+    playlists: r.playlists.length,
+    bookmarks: r.bookmarks,
+    queue: r.queue,
+    radioStations: r.radioStations,
+    settings: b ? b.settings + b.lyrics + b.presets : 0,
+    castRules: b?.castRules ?? false,
+  }
+  return (Object.keys(found) as (keyof MoveInChoice)[]).filter((kind) => found[kind])
+}
+
 /** A check or a move running in connect, which takes minutes on a large
  * server: started, then asked after until it is no longer running. */
 export interface MoveInJob {

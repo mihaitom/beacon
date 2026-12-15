@@ -213,8 +213,9 @@ describe('StatsView after moving into the own library', () => {
     state: 'ok' as const,
   })
 
-  it('counts only the plays the library did not take over', async () => {
-    useLinkedServersStore().servers = [linked('old', 1000)]
+  // 0: the server was removed and added again since.
+  it.each([1000, 0])('counts only the plays the library did not take over', async (movedIn) => {
+    useLinkedServersStore().servers = [linked('old', movedIn)]
     vi.mocked(movedInPlays).mockResolvedValue({ old: { same: 5 } })
     const vm = mountStats([
       makeSong('here', { title: 'Same', playCount: 6 }),
@@ -222,6 +223,8 @@ describe('StatsView after moving into the own library', () => {
       makeSong('srv:old:same', { title: 'Same', playCount: 7 }),
       makeSong('srv:old:only', { title: 'Only there', playCount: 1 }),
     ])
+    // Known only once the page is open.
+    useAuthStore().health = { session_server_software: 'beacon' } as never
     await flushPromises()
 
     expect(vm.totalPlays).toBe(9)

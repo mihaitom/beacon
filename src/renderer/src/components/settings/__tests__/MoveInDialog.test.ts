@@ -35,8 +35,7 @@ const syncWithAccount = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/services/accountScopedStores', () => ({ syncWithAccount }))
 
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
-  ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
-    .ownLibraryErrorKey,
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
   startMoveInCheck: vi.fn(),
   startMoveIn: vi.fn(),
   moveInState: vi.fn(),
@@ -195,17 +194,8 @@ describe('MoveInDialog', () => {
     vm.job = job('checked', { report: REPORT })
     expect(vm.canConfirm).toBe(true)
     expect(vm.summary).toBe(t('settings.moveIn.choose', { name: OLD.name }))
-    vm.choice = {
-      favourites: false,
-      ratings: false,
-      plays: false,
-      playlists: [],
-      bookmarks: false,
-      queue: false,
-      radioStations: false,
-      settings: false,
-      castRules: false,
-    }
+    // Every kind shown unticked; those not shown do not count.
+    vm.choice = { ...vm.choice, favourites: false, plays: false, playlists: [] }
     expect(vm.canConfirm).toBe(false)
 
     vm.job = job('idle')

@@ -463,6 +463,24 @@ func TestASongWithANewIDThereIsNotTakenTwice(t *testing.T) {
 	}
 }
 
+func TestTwoSongsWithNewIDsThereThatAreOneHereAreNotTakenTwice(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	e.move(MoveIn{Server: "old", Songs: []MoveInSong{
+		there("a", "One", MoveInMarks{PlayCount: 10}), there("b", "One", MoveInMarks{PlayCount: 3}),
+	}}, false)
+	// Named in the other order, one of them played once more.
+	rep := e.move(MoveIn{Server: "old", Songs: []MoveInSong{
+		there("y", "One", MoveInMarks{PlayCount: 4}), there("x", "One", MoveInMarks{PlayCount: 10}),
+	}}, false)
+	if rep.Plays != 1 || e.marks("s1").PlayCount != 14 {
+		t.Errorf("%+v %+v", rep, e.marks("s1"))
+	}
+	if plays, _ := e.st.MovedInPlays(e.ctx, e.user.ID); len(plays["old"]) != 2 || plays["old"]["x"] != 10 || plays["old"]["y"] != 4 {
+		t.Errorf("%v", plays)
+	}
+}
+
 func TestOnlyWhatIsChosenComes(t *testing.T) {
 	e := newMoveInEnv(t)
 	e.threeSongs()
@@ -503,12 +521,13 @@ func TestOnlyWhatIsChosenComes(t *testing.T) {
 func TestAPlaylistTakenStaysAsItIsHere(t *testing.T) {
 	e := newMoveInEnv(t)
 	e.threeSongs()
-	e.st.CreatePlaylist(e.ctx, e.user.ID, "Same", []string{"s1"})
+	e.st.CreatePlaylist(e.ctx, e.user.ID, "Same", []string{"s1", "s2"})
 	in := MoveIn{Server: "old",
 		Songs: []MoveInSong{there("n1", "One", MoveInMarks{}), there("n2", "Two", MoveInMarks{})},
 		Playlists: []MoveInPlaylist{
 			{Ref: "p1", Name: "Mine", Songs: []string{"n1"}},
-			{Ref: "p2", Name: "Same", Songs: []string{"n1"}},
+			// Sorted otherwise there: the one here stays.
+			{Ref: "p2", Name: "Same", Songs: []string{"n2", "n1"}},
 		},
 		Bookmarks: []MoveInBookmark{{Song: "n1", Position: 5}},
 	}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -103,18 +104,42 @@ func (t *moveInTaken) set(kind, ref string, row moveInRow) {
 	}
 }
 
-// renamed are the rows whose id that server no longer names, by what they
-// became here: a server that reads its library in anew may give the same
-// song another id, and its plays must not come a second time.
+// renamed are the items whose id is new there but stands for something taken
+// before under an id no longer sent, with that older id: a server that reads
+// its library in anew may give the same song another id, and its plays must
+// not come a second time.
+//
+// Where several became one song here, which is which is not known: the most
+// played go together, so that a count never looks risen when it has not.
 func (t *moveInTaken) renamed(items []moveInItem) map[[2]string]string {
 	sent := map[[2]string]bool{}
+	unknown := map[[2]string][]moveInItem{} // by kind and id here
 	for _, x := range items {
-		sent[[2]string{x.kind, x.ref}] = true
+		key := [2]string{x.kind, x.ref}
+		if _, ok := t.rows[key]; !ok && !sent[key] {
+			here := [2]string{x.kind, x.id}
+			unknown[here] = append(unknown[here], x)
+		}
+		sent[key] = true
 	}
-	out := map[[2]string]string{}
+	old := map[[2]string][]string{}
 	for key, row := range t.rows {
 		if !sent[key] && key[0] != takenPlaylist && key[0] != takenBookmark {
-			out[[2]string{key[0], row.id}] = key[1]
+			here := [2]string{key[0], row.id}
+			old[here] = append(old[here], key[1])
+		}
+	}
+	out := map[[2]string]string{}
+	for here, xs := range unknown {
+		refs := old[here]
+		slices.SortFunc(refs, func(a, b string) int {
+			return cmp.Or(t.rows[[2]string{here[0], b}].plays-t.rows[[2]string{here[0], a}].plays, strings.Compare(a, b))
+		})
+		slices.SortFunc(xs, func(a, b moveInItem) int {
+			return cmp.Or(b.marks.PlayCount-a.marks.PlayCount, strings.Compare(a.ref, b.ref))
+		})
+		for i := range min(len(refs), len(xs)) {
+			out[[2]string{here[0], xs[i].ref}] = refs[i]
 		}
 	}
 	return out
@@ -160,11 +185,10 @@ func newMarks(ctx context.Context, tx *sql.Tx, userID string, items []moveInItem
 	fresh := map[[2]string]found{}
 	for _, x := range items {
 		was, known := taken.rows[[2]string{x.kind, x.ref}]
-		if old, ok := renamed[[2]string{x.kind, x.id}]; ok && !known {
+		if old, ok := renamed[[2]string{x.kind, x.ref}]; ok && !known {
 			key := [2]string{x.kind, old}
 			was = taken.rows[key]
 			taken.gone[key] = true
-			delete(renamed, [2]string{x.kind, x.id})
 		}
 		key := [2]string{x.kind, x.id}
 		f := fresh[key]
@@ -255,7 +279,7 @@ type moveInList struct {
 
 // newPlaylists are the chosen playlists not taken before. One taken stays as
 // it is here, or gone; so does one the account already has here under that
-// name with the same songs.
+// name with the same songs, in whatever order.
 func newPlaylists(ctx context.Context, tx *sql.Tx, userID string, sent []MoveInPlaylist, songs map[string]string, taken *moveInTaken, take *MoveInChoice, rep *MoveInReport) ([]moveInList, error) {
 	here, err := playlistsByName(ctx, tx, userID)
 	if err != nil {
@@ -275,9 +299,10 @@ func newPlaylists(ctx context.Context, tx *sql.Tx, userID string, sent []MoveInP
 				list.songs = append(list.songs, id)
 			}
 		}
+		sorted := slices.Sorted(slices.Values(list.songs))
 		same := slices.IndexFunc(here[p.Name], func(h moveInList) bool {
 			// An earlier move that kept no note of it brought it by this name.
-			return rep.PlaysFromNow || slices.Equal(h.songs, list.songs)
+			return rep.PlaysFromNow || slices.Equal(slices.Sorted(slices.Values(h.songs)), sorted)
 		})
 		if same >= 0 {
 			ids[p.Ref] = here[p.Name][same].id

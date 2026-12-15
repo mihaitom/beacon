@@ -63,7 +63,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import type { MoveInChoice, MoveInReport } from '@/services/connect/ownLibrary'
+import { offeredKinds, type MoveInChoice, type MoveInReport } from '@/services/connect/ownLibrary'
 
 type Key = keyof MoveInChoice
 
@@ -111,20 +111,16 @@ export default {
           what: this.$t('settings.moveIn.queueHint'),
         },
         { key: 'radioStations', icon: 'mdi-radio', value: r.radioStations },
-      ]
-      const found = rows.filter((row) => row.value > 0)
-      if (this.settings) {
-        found.push({ key: 'settings', icon: 'mdi-tune', value: 0, what: this.settings })
-      }
-      if (b?.castRules) {
-        found.push({
+        { key: 'settings', icon: 'mdi-tune', value: 0, what: this.settings },
+        {
           key: 'castRules',
           icon: 'mdi-cast',
           value: 0,
           what: this.$t('settings.moveIn.castRulesHint'),
-        })
-      }
-      return found
+        },
+      ]
+      const offered = offeredKinds(r)
+      return rows.filter((row) => offered.includes(row.key))
     },
     plays(): string {
       const { plays, playedSongs, beacon } = this.report

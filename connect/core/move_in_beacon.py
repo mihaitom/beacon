@@ -133,7 +133,7 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
 def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str, float]:
     """The lyrics timing by the library's song. One the account corrected in
     the library itself stays."""
-    have = lyrics_offsets.load(own)
+    have = set(lyrics_offsets.load(own))
     offsets: dict[str, float] = {}
     for account in (own, *held.accounts):
         for ref, seconds in lyrics_offsets.load(account).items():
@@ -144,8 +144,14 @@ def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str
             if (account == own) != (server == held.key):
                 continue
             song = song_ids.get(plain)
-            if seconds and song and song not in have:
+            if not song or song in have:
+                continue
+            if seconds:
                 offsets.setdefault(song, seconds)
+            elif account == own:
+                # Put back through the linked server: newer than what the
+                # old account still has.
+                have.add(song)
     return offsets
 
 
@@ -259,30 +265,38 @@ def _take_rules(session: SessionState, source: tuple[str, str]) -> bool:
     return True
 
 
-def _new_presets(own: Account, sources: list[Account]) -> set[str]:
-    """What merge() would take, short of deletions."""
-    have = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(own)}
-    return {
-        entry["id"]
-        for account in sources
-        for entry in milkdrop_presets.index(account)
-        if not entry["deleted"] and entry["updated_at"] > have.get(entry["id"], 0)
-    }
+def _new_presets(own: Account, sources: list[Account]) -> dict[str, tuple[Account, int]]:
+    """The presets to bring, each with who has its newest version and that
+    version's stamp. A deletion on the old server stays there: moving in only
+    adds. No more than the account has room for."""
+    here = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(own)}
+    newest: dict[str, tuple[Account, int]] = {}
+    for account in sources:
+        for entry in milkdrop_presets.index(account):
+            preset, stamp = entry["id"], entry["updated_at"]
+            known = newest[preset][1] if preset in newest else here.get(preset, 0)
+            if not entry["deleted"] and stamp > known:
+                newest[preset] = (account, stamp)
+    room = max(milkdrop_presets.MAX_PER_ACCOUNT - len(here), 0)
+    left_out = [preset for preset in newest if preset not in here][room:]
+    for preset in left_out:
+        del newest[preset]
+    return newest
 
 
 def _take_presets(own: Account, sources: list[Account]) -> int:
     """How many came."""
     count = 0
+    new = _new_presets(own, sources)
     for account in sources:
-        stamps = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(account)}
-        ids = list(stamps)
+        ids = [preset for preset, (owner, _) in new.items() if owner == account]
         # SQLite takes so many values in one query.
         for start in range(0, len(ids), 500):
             rows = milkdrop_presets.rows(account, ids[start : start + 500])
-            taken = milkdrop_presets.merge(own, rows)
+            taken = milkdrop_presets.merge(own, [row for row in rows if row["preset"] is not None])
             count += len(taken)
             if taken:
-                server_link.note_milkdrop_presets(own, {i: stamps[i] for i in taken})
+                server_link.note_milkdrop_presets(own, {i: new[i][1] for i in taken})
     return count
 
 

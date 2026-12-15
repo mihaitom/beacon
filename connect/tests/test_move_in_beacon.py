@@ -181,10 +181,46 @@ async def test_lyrics_timing_follows_the_song(session, linked):
     assert report["lyrics"] == 2
 
 
+async def test_timing_put_back_through_the_linked_server_stays_back(session, linked):
+    lyrics_offsets.save(OLD, {"o1": 0.4})
+    lyrics_offsets.save(NEW, {"srv:old1:o1": 0.0})
+    held = await move_in_beacon.find(session, linked, "old1")
+    await move_in_beacon.matched(held, {"o1": "s1"})
+    report = await move(session, linked)
+    assert (held.lyrics, report["lyrics"]) == (0, 0)
+    assert "s1" not in lyrics_offsets.load(NEW)
+
+
 async def test_presets_come_along(session, linked):
     milkdrop_presets.put(OLD, "p1", "Mine", {"a": 1})
     await move(session, linked)
     assert milkdrop_presets.get(NEW, "p1")["preset"] == {"a": 1}
+
+
+async def test_a_preset_deleted_there_is_not_deleted_here(session, linked):
+    milkdrop_presets.put(NEW, "p1", "Mine", {"a": 1})
+    milkdrop_presets.put(OLD, "p1", "Mine", {"a": 1})
+    milkdrop_presets.put(OLD, "p1", "Mine", None)
+    held = await move_in_beacon.find(session, linked, "old1")
+    report = await move(session, linked)
+    assert (held.presets, report["presets"]) == (0, 0)
+    assert milkdrop_presets.get(NEW, "p1")["preset"] == {"a": 1}
+
+
+async def test_the_check_promises_no_more_presets_than_fit(session, linked, monkeypatch):
+    monkeypatch.setattr(milkdrop_presets, "MAX_PER_ACCOUNT", 2)
+    milkdrop_presets.put(NEW, "here", "Here", {"a": 1})
+    # A change to the one already here needs no room.
+    newer = {"name": "Newer", "preset": {"a": 2}, "updated_at": 2**50}
+    for preset in ("p1", "here"):
+        milkdrop_presets.merge(OLD, [{**newer, "id": preset}])
+    monkeypatch.setattr(milkdrop_presets, "MAX_PER_ACCOUNT", 3)
+    milkdrop_presets.merge(OLD, [{**newer, "id": "p2"}])
+    monkeypatch.setattr(milkdrop_presets, "MAX_PER_ACCOUNT", 2)
+    held = await move_in_beacon.find(session, linked, "old1")
+    report = await move(session, linked)
+    assert (held.presets, report["presets"]) == (2, 2)
+    assert milkdrop_presets.get(NEW, "here")["preset"] == {"a": 2}
 
 
 async def test_settings_fill_what_is_not_set_here(session, linked):
