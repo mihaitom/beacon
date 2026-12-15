@@ -1101,6 +1101,7 @@ export default {
         favourites: 'Favoriten',
         ratings: 'Bewertungen',
         plays: 'Wiedergabezahlen',
+        history: 'Hörverlauf',
         playlists: 'Deine Playlists',
         bookmarks: 'Lesezeichen',
         queue: 'Warteschlange',
@@ -1125,6 +1126,7 @@ export default {
         songs: 'Songs',
         albums: 'Alben',
         artists: 'Künstler',
+        history: 'Hörverlauf',
         playlists: 'Playlists',
         bookmarks: 'Lesezeichen',
         queue: 'Warteschlange',
@@ -1135,6 +1137,7 @@ export default {
         songs: 'gespielt, Favorit, bewertet oder in einer Playlist',
         albums: 'gespielt, Favorit oder bewertet',
         artists: 'Favorit oder bewertet',
+        history: 'Wiedergaben mit Datum, für die Statistik',
         playlists: 'deine eigenen',
         playlistsAsSongs: 'davon {count} als feste Songliste | davon {count} als feste Songlisten',
         bookmarks: 'gemerkte Stellen in Songs',
@@ -1143,6 +1146,16 @@ export default {
       },
       smartAsSongs:
         'Diese Smart Playlists haben Regeln, die die Bibliothek nicht ausführen kann, und kommen als die Songs, die sie gerade haben: {names}',
+      alongside: 'Außerdem kommt mit: {what}.',
+      alongsideParts: {
+        settings: 'deine Einstellungen',
+        lyrics: 'das Songtext-Timing von {count} Song | das Songtext-Timing von {count} Songs',
+        castRules: 'wer casten darf',
+      },
+      historyNone:
+        'Beacon hat für {name} unter {url} keinen Hörverlauf von dir. Falls du dich dort früher unter einer anderen Adresse angemeldet hast, füge den Server mit dieser Adresse hinzu und zieh von dort um.',
+      historyFailed:
+        'Deine Favoriten und Playlists sind umgezogen, aber nicht der Hörverlauf und die Einstellungen, die Beacon für {name} hat. Verloren ist nichts: Prüfe noch einmal und zieh erneut um, dann kommen sie mit.',
       replacedTitle: 'Wird in der Bibliothek ersetzt',
       held: {
         favourites: '{count} Favorit | {count} Favoriten',

@@ -1101,6 +1101,7 @@ export default {
         favourites: 'Favoritos',
         ratings: 'Valoraciones',
         plays: 'Reproducciones',
+        history: 'Historial de escucha',
         playlists: 'Tus listas',
         bookmarks: 'Marcadores',
         queue: 'Cola',
@@ -1124,6 +1125,7 @@ export default {
         songs: 'Canciones',
         albums: 'Álbumes',
         artists: 'Artistas',
+        history: 'Historial de escucha',
         playlists: 'Listas',
         bookmarks: 'Marcadores',
         queue: 'Cola',
@@ -1134,6 +1136,7 @@ export default {
         songs: 'escuchada, favorita, valorada o en una lista',
         albums: 'escuchado, favorito o valorado',
         artists: 'favorito o valorado',
+        history: 'reproducciones con su fecha, para las estadísticas',
         playlists: 'las tuyas',
         playlistsAsSongs:
           '{count} como lista fija de canciones | {count} como listas fijas de canciones',
@@ -1143,6 +1146,17 @@ export default {
       },
       smartAsSongs:
         'Estas listas inteligentes tienen reglas que la biblioteca no puede ejecutar y llegan como las canciones que tienen ahora: {names}',
+      alongside: 'También llega: {what}.',
+      alongsideParts: {
+        settings: 'tus ajustes',
+        lyrics:
+          'la sincronización de la letra de {count} canción | la sincronización de las letras de {count} canciones',
+        castRules: 'quién puede transmitir',
+      },
+      historyNone:
+        'Beacon no tiene un historial de escucha tuyo para {name} en {url}. Si antes iniciabas sesión con otra dirección, añade el servidor con esa dirección y haz el traslado desde ahí.',
+      historyFailed:
+        'Tus favoritos y listas se han trasladado, pero no el historial de escucha ni los ajustes que Beacon guarda para {name}. No se ha perdido nada: comprueba otra vez y repite el traslado para traerlos.',
       replacedTitle: 'Se reemplaza en la biblioteca',
       held: {
         favourites: '{count} favorito | {count} favoritos',

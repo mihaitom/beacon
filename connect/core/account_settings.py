@@ -112,6 +112,19 @@ def load_all() -> dict[str, dict]:
     return {key: value for key, value in _load_all().items() if isinstance(value, dict)}
 
 
+def identities() -> list[tuple[str, str, str]]:
+    """Who has settings here: (server type, address, user name), as each
+    device that saved them spells it."""
+    found = []
+    for entry in load_all().values():
+        who = entry.get("identity")
+        if isinstance(who, dict):
+            parts = tuple(who.get(k) for k in ("server_type", "server_url", "username"))
+            if all(isinstance(part, str) for part in parts):
+                found.append(parts)
+    return found
+
+
 def _save_all(data: dict[str, dict]) -> None:
     """Write-to-temp + os.replace(), never a truncate-in-place: this file
     holds *every* account's settings, so a write interrupted halfway

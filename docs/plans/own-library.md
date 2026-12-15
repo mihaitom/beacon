@@ -742,7 +742,7 @@ transaction; the songs not found stay listed afterwards.
 | A Navidrome smart playlist's rules           | Navidrome's own API, as the smart playlist editor reaches it |
 | Bookmarks, play queue                        | `getBookmarks`, `getPlayQueue`                             |
 | Radio stations (an administrator moving)     | `getInternetRadioStations`                                 |
-| Beacon's own data (play history, settings, cast permissions) | connect itself: filed under server type, address and user name, moved from the old server's to the library's |
+| Beacon's own data (play history, lyrics timing, Milkdrop presets, settings, cast permissions) | connect itself: filed under server type, address and user name, copied from the old server's to the library's |
 
 What a bridge does not deliver (a Jellyfin has no star ratings) is left
 as the library has it, and the question says what will not come along.
@@ -1811,8 +1811,8 @@ quirks become Beacon's bug reports.
   that does not exist counts as `/rest/` with its HTTP status (anyone can
   make up paths), and `client` is only filled in once a request signed in.
 - **Moving over, the marks** (2026-12-14, migration `0025`): built as
-  described under "Moving over from another server", Beacon's own data in
-  connect aside (next step).
+  described under "Moving over from another server"; Beacon's own data in
+  connect came a day later (next entry).
   - Library: `POST /library/v1/account/move-in/check` and `.../move-in`
     take what connect read (only songs with a mark or named by a playlist,
     bookmark or the queue; up to 64 MiB), match and, for the second,
@@ -1829,7 +1829,8 @@ quirks become Beacon's bug reports.
     only from an administrator, only new addresses. The plays log (`play`)
     is left alone: it is what other apps reported here. The report of the
     last move is kept (`GET .../move-in`), the mapping of the other
-    server's song ids only answered, for connect's own data.
+    server's song ids, with the songs they became, only answered, for
+    connect's own data.
   - connect (`core/move_in.py`, `/own-library/move-in`): reads through
     Subsonic, Jellyfin and Plex through their bridges; search3 walked page
     by page per kind, the account's own playlists, bookmarks, queue and
@@ -1848,6 +1849,39 @@ quirks become Beacon's bug reports.
     ratings, and dates no favourite (they get the day of the move).
   - Renderer: "Move into the library" in a linked server's menu, while
     signed in to the library (`MoveInDialog.vue`).
+- **Moving over, Beacon's own data** (2026-12-15,
+  `connect/core/move_in_beacon.py`): after the library has moved the
+  marks, connect copies what it keeps for the account on the old server.
+  - **Copied, not moved**: the old account keeps everything, so going back
+    stays possible. A copied play's id is made from the original's, so a
+    second move doubles nothing and only fills in songs found since.
+  - **Whose it is, the old server says.** A play history is private, and
+    the name typed when linking proves nothing: Subsonic is asked about the
+    name in the login itself (an administrator may ask about anyone),
+    Jellyfin names the token's account, and a Plex token is known from its
+    login at plex.tv. Without an answer nothing is taken. Nor is it when the
+    session belongs to someone else by the time of the confirmation.
+  - **Found by address.** Type, address (without scheme, as the cast rules
+    compare it) and user name have to match. A server linked at another
+    address than it was signed in to has no history; the check says so and
+    how to get it.
+  - **Play history:** every song the history names is sent to the library
+    for matching, marked or not. A play takes on what the library shows of
+    its song, so the charts see one song; one not found keeps its names and
+    loses its ids. Plays made through the linked server while signed in to
+    the library are the library's from then on. Imports keep to the time
+    before Beacon's first own play, and milestones are not celebrated again.
+  - **Lyrics timing** follows the song; one set in the library stays.
+    **Milkdrop presets**: the newer one wins. **Settings** only fill what
+    the account has not set in the library, speakers' equalizers and
+    formats, themes and presets joined one by one; left out are the choice
+    of libraries (folders of the old server) and the release notes seen.
+  - **Cast permissions** belong to everyone: taken only by an administrator
+    of both servers, and only while the library has no rules.
+  - **Not taken:** device keys, since a paired device holds a login for the
+    old server, and the old account's own linked servers.
+  - Should this part fail, the marks have moved all the same; the dialog
+    says so, and moving in again brings it.
 
 ### Phase 8 so far
 

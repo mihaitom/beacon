@@ -29,6 +29,9 @@ vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
 const linkedServers = vi.hoisted(() => ({ load: vi.fn(async () => {}) }))
 vi.mock('@/stores/linkedServers', () => ({ useLinkedServersStore: () => linkedServers }))
 
+const syncWithAccount = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/services/accountScopedStores', () => ({ syncWithAccount }))
+
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
     .ownLibraryErrorKey,
@@ -63,6 +66,7 @@ const REPORT: MoveInReport = {
   replaced: { favourites: 3, ratings: 0, played: 0, playlists: 1, bookmarks: 0, queue: 0 },
   missing: [{ kind: 'song', title: 'Gone', artist: 'Nobody' }],
   missingMore: 0,
+  beacon: { plays: 0, lyrics: 0, settings: 0, castRules: false },
   doneAt: 0,
 }
 const job = (state: MoveInJob['state'], extra: Partial<MoveInJob> = {}): MoveInJob => ({
@@ -79,6 +83,8 @@ type Vm = {
   error: string
   running: boolean
   replaced: { key: string; text: string }[]
+  alongside: string
+  historyNote: { type: string; text: string } | null
   tiles: { key: string; value: number; sent?: number; what: string }[]
   missingShown: unknown[]
   hiddenMissing: number
@@ -105,6 +111,7 @@ describe('MoveInDialog', () => {
   beforeEach(() => {
     Object.values(library).forEach((f) => f.mockClear())
     linkedServers.load.mockClear()
+    syncWithAccount.mockClear()
     vi.useFakeTimers()
     vi.mocked(moveInState)
       .mockReset()
@@ -162,6 +169,8 @@ describe('MoveInDialog', () => {
     expect(library.fetchRadioStations).toHaveBeenCalled()
     // The server now marked as moved from, which the Stats page leaves out.
     expect(linkedServers.load).toHaveBeenCalled()
+    // And the settings that came along are taken up.
+    expect(syncWithAccount).toHaveBeenCalled()
     // Done: nothing asked after any more.
     vi.mocked(moveInState).mockClear()
     await tick()
@@ -180,6 +189,29 @@ describe('MoveInDialog', () => {
     expect(vm.replaced).toEqual([])
     await flushPromises()
     expect(document.body.textContent).toContain(i18n.global.t('settings.moveIn.replacesNothing'))
+  })
+
+  it("says what comes along of Beacon's own, and why there is no history", () => {
+    const { vm } = mountIt()
+    const t = i18n.global.t
+    const note = (key: string) => t(`settings.moveIn.${key}`, { name: OLD.name, url: OLD.url })
+    const show = (beacon: MoveInReport['beacon']) => {
+      vm.job = job('checked', { report: { ...REPORT, beacon } })
+    }
+
+    show({ plays: 42, lyrics: 2, settings: 3, castRules: false })
+    expect(vm.tiles.find((tile) => tile.key === 'history')).toMatchObject({ value: 42 })
+    expect(vm.alongside).toContain(t('settings.moveIn.alongsideParts.settings'))
+    expect(vm.alongside).not.toContain(t('settings.moveIn.alongsideParts.castRules'))
+    expect(vm.historyNote).toBeNull()
+
+    // None under this address: the server may have been used at another.
+    show({ plays: 0, lyrics: 0, settings: 0, castRules: false })
+    expect(vm.alongside).toBe('')
+    expect(vm.historyNote).toEqual({ type: 'info', text: note('historyNone') })
+
+    show(null)
+    expect(vm.historyNote).toEqual({ type: 'warning', text: note('historyFailed') })
   })
 
   it('shows a few of what was not found, the rest on asking', async () => {

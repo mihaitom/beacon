@@ -10,7 +10,8 @@
   POST /own-library/move-in[/check], GET /own-library/move-in/state
                                   the account's marks read from a server it
                                   linked, checked and moved into the library,
-                                  in the background
+                                  with what Beacon itself keeps for it, in
+                                  the background
   GET, POST, PATCH, DELETE
        /own-library/{path}        the library's /library/v1/{path}
 
@@ -33,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from core import linked_servers, media_login, move_in, play_history
+from core import linked_servers, media_login, move_in, move_in_beacon, play_history
 from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
@@ -380,18 +381,21 @@ def _forget_old_jobs() -> None:
         del _jobs[key]
 
 
-async def _read(session: SessionState, req: MoveInRequest) -> dict:
+async def _read(session: SessionState, req: MoveInRequest) -> tuple[dict, move_in_beacon.Held]:
     try:
         linked = linked_client(session.media, req.server) if req.server else None
     except UnknownServer:
         linked = None
     if linked is None:
         raise HTTPException(status_code=404, detail=MOVE_IN_NOT_LINKED)
+
+    async def read() -> tuple[dict, move_in_beacon.Held]:
+        held = await move_in_beacon.find(session, linked, req.server)
+        username = getattr(linked, "username", "")
+        return await move_in.read(linked, username, req.password, also=held.songs), held
+
     try:
-        return await asyncio.wait_for(
-            move_in.read(linked, getattr(linked, "username", ""), req.password),
-            _MOVE_IN_READ_SECONDS,
-        )
+        return await asyncio.wait_for(read(), _MOVE_IN_READ_SECONDS)
     except move_in.WrongPassword as e:
         raise HTTPException(status_code=403, detail="navidrome_password_rejected") from e
     except Exception as e:
@@ -414,28 +418,33 @@ async def _ask_library(media, path: str, payload: dict) -> dict:
         raise HTTPException(status_code=502, detail=UNREACHABLE) from e
     if response.status_code != 200:
         raise HTTPException(status_code=response.status_code, detail=_error_key(response))
-    report = response.json()
-    report.pop("songIds", None)
-    return report
+    return response.json()
 
 
 async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> None:
     media = _library(session)
     try:
         if job["state"] == "reading":
-            job["payload"] = await _read(session, req)
+            job["payload"], held = await _read(session, req)
+            job["held"] = held
             job["state"] = "matching"
-            job["report"] = await _ask_library(media, "account/move-in/check", job["payload"])
+            report = await _ask_library(media, "account/move-in/check", job["payload"])
+            job["report"] = {**report, "beacon": held.report()}
             job["state"] = "checked"
         else:
-            job["report"] = await _ask_library(media, "account/move-in", job["payload"])
+            report = await _ask_library(media, "account/move-in", job["payload"])
+            # Only for what follows: too much for a page asking every second.
+            song_ids = report.pop("songIds", None) or {}
+            here = report.pop("songsHere", None) or {}
+            taken = await move_in_beacon.take(session, job["held"], song_ids, here)
+            job["report"] = {**report, "beacon": taken}
             await _note_moved(session, req.server)
-            job.update(state="done", payload=None)
+            job.update(state="done", payload=None, held=None)
     except HTTPException as e:
-        job.update(state="failed", failure=e.detail, payload=None)
+        job.update(state="failed", failure=e.detail, payload=None, held=None)
     except Exception:
         logger.exception("[own-library] moving in failed")
-        job.update(state="failed", failure=MOVE_IN_FAILED, payload=None)
+        job.update(state="failed", failure=MOVE_IN_FAILED, payload=None, held=None)
     job["finished"] = time.monotonic()
 
 
@@ -458,18 +467,20 @@ def _start_move_in(session: SessionState, req: MoveInRequest, fresh: bool) -> di
     held = _jobs.get(session.session_id)
     if held and held["state"] in _RUNNING:
         raise HTTPException(status_code=409, detail=MOVE_IN_RUNNING)
-    if fresh:
-        payload = None
-    elif held and held["state"] == "checked" and held["server"] == req.server:
-        payload = held["payload"]
-    else:
-        raise HTTPException(status_code=409, detail=MOVE_IN_CHECK_AGAIN)
+    payload = beacon = None
+    if not fresh:
+        checked = held and held["state"] == "checked" and held["server"] == req.server
+        if not checked:
+            raise HTTPException(status_code=409, detail=MOVE_IN_CHECK_AGAIN)
+        payload, beacon = held["payload"], held["held"]
     job = {
         "state": "reading" if fresh else "moving",
         "server": req.server,
         "report": None,
         "failure": "",
         "payload": payload,
+        # What Beacon keeps for the account on the old server.
+        "held": beacon,
         "finished": 0.0,
     }
     _jobs[session.session_id] = job

@@ -231,11 +231,25 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	if stations, _ := e.st.RadioStations(ctx); len(stations) != 0 {
 		t.Errorf("an account that is not an administrator brought stations: %v", stations)
 	}
-	if last, err := e.st.LastMoveIn(ctx, e.user.ID); err != nil || last.DoneAt != rep.DoneAt || last.Songs.Matched != 3 || last.SongIDs != nil {
+	if last, err := e.st.LastMoveIn(ctx, e.user.ID); err != nil || last.DoneAt != rep.DoneAt || last.Songs.Matched != 3 || last.SongIDs != nil || last.SongsHere != nil {
 		t.Errorf("last %+v %v", last, err)
 	}
 	if rep.SongIDs["n1"] != "s1" || rep.SongIDs["n1b"] != "s1" || rep.SongIDs["n2"] != "s2" || len(rep.SongIDs) != 3 || dry.SongIDs != nil {
 		t.Errorf("song ids %v, dry run %v", rep.SongIDs, dry.SongIDs)
+	}
+	// Each as the library itself shows it, for connect's play history.
+	if len(rep.SongsHere) != 2 || dry.SongsHere != nil {
+		t.Errorf("songs here %v, dry run %v", rep.SongsHere, dry.SongsHere)
+	}
+	for id, got := range rep.SongsHere {
+		songs, err := e.st.songs(ctx, `s.id = ?`, id)
+		if err != nil || len(songs) != 1 {
+			t.Fatalf("song %s: %v %v", id, songs, err)
+		}
+		if sg := songs[0]; got.Title == "" || got.Title != sg.Title || got.Artist != sg.Artist || got.Album != sg.Album ||
+			got.AlbumID != sg.AlbumID || got.CoverArtID != sg.CoverArt || got.Duration != sg.Duration {
+			t.Errorf("%s described as %+v, shown as %+v", id, got, sg)
+		}
 	}
 }
 

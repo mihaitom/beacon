@@ -254,8 +254,22 @@ its favourites, ratings, play counts and playlists along when it is ready:
    your smart playlists along; without it they come as the songs they have
    now. An administrator brings the radio stations too.
 
-Beacon's play history and statistics are kept per server, so for the own
-library they begin empty; bringing them along is planned. AudioMuse-AI does not have
+What Beacon itself keeps for you on the old server is copied too: the play
+history behind the statistics, lyrics timing, uploaded Milkdrop presets and
+your settings (a setting you already made in the library stays). An
+administrator of both also brings the rules for who may cast, unless the
+library has its own. Three things to know:
+
+- Beacon keeps all this by the server's address. Add the old server with the
+  address you used to sign in to it, or Beacon finds no history; the check
+  says so.
+- Move in on the Beacon that has the history: in the browser for what you
+  played there, in the desktop app for a desktop app never connected to a
+  Beacon server.
+- Paired desktop apps and apps with a key from Beacon's settings have to be
+  connected to the library again.
+
+Your old account keeps everything. AudioMuse-AI does not have
 to analyse everything again, see [its FAQ](../faq/audiomuse.md).
 
 ## AudioMuse-AI

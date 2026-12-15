@@ -18,6 +18,7 @@ library holds the tags to match against.
 
 import asyncio
 import logging
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from media import linked_bridge
@@ -158,9 +159,17 @@ class WrongPassword(Exception):
     """The Navidrome refused the password given for its smart playlists."""
 
 
-async def read(linked, username: str, password: str = "", now: int | None = None) -> dict:
+async def read(
+    linked,
+    username: str,
+    password: str = "",
+    now: int | None = None,
+    also: Collection[str] = (),
+) -> dict:
     """What the account `username` has on the linked server, in the shape
-    the library's POST /account/move-in takes."""
+    the library's POST /account/move-in takes. `also` are songs to send
+    without a mark: those Beacon's own play history names
+    (core/move_in_beacon.py)."""
     now = now or int(datetime.now(UTC).timestamp() * 1000)
     songs: dict[str, dict] = {}
 
@@ -172,7 +181,7 @@ async def read(linked, username: str, password: str = "", now: int | None = None
         return ref
 
     for entry in await _pages(linked, "song"):
-        keep(entry, False)
+        keep(entry, str(entry.get("id", "")) in also)
     albums = [
         {
             "ref": str(a.get("id", "")),

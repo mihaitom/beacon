@@ -118,6 +118,17 @@
             :text="$t('settings.moveIn.smartAsSongs', { names: report.smartAsSongs.join(', ') })"
           />
 
+          <p v-if="alongside" class="text-body-medium">
+            {{ $t('settings.moveIn.alongside', { what: alongside }) }}
+          </p>
+          <v-alert
+            v-if="historyNote"
+            :type="historyNote.type"
+            variant="tonal"
+            density="compact"
+            :text="historyNote.text"
+          />
+
           <section v-if="missingCount" class="move-in__section">
             <div class="panel-title">
               {{ $t('settings.moveIn.missingTitle', { count: $n(missingCount) }) }}
@@ -198,6 +209,7 @@
 import type { Component, PropType } from 'vue'
 import { serverIcon } from '@/components/auth/serverIcon'
 import type { LinkedServer } from '@/services/connect/linkedServers'
+import { syncWithAccount } from '@/services/accountScopedStores'
 import { useLibraryStore } from '@/stores/library'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import {
@@ -220,6 +232,7 @@ const TAKES = [
   { key: 'favourites', icon: 'mdi-heart-outline' },
   { key: 'ratings', icon: 'mdi-star-outline' },
   { key: 'plays', icon: 'mdi-counter' },
+  { key: 'history', icon: 'mdi-history' },
   { key: 'playlists', icon: 'mdi-playlist-music' },
   { key: 'bookmarks', icon: 'mdi-bookmark-outline' },
   { key: 'queue', icon: 'mdi-playlist-play' },
@@ -305,6 +318,14 @@ export default {
       const tiles = [counted('songs', 'mdi-music-note', r.songs)]
       if (r.albums.sent) tiles.push(counted('albums', 'mdi-album', r.albums))
       if (r.artists.sent) tiles.push(counted('artists', 'mdi-account-music', r.artists))
+      if (r.beacon?.plays) {
+        tiles.push({
+          key: 'history',
+          icon: 'mdi-history',
+          value: r.beacon.plays,
+          what: what('history'),
+        })
+      }
       if (r.playlists) {
         const smart = r.smartAsSongs.length
         tiles.push({
@@ -327,6 +348,34 @@ export default {
         })
       }
       return tiles
+    },
+    /** The smaller things Beacon keeps itself, in one sentence. */
+    alongside(): string {
+      const b = this.report?.beacon
+      if (!b) return ''
+      const parts: string[] = []
+      if (b.settings) parts.push(this.$t('settings.moveIn.alongsideParts.settings'))
+      if (b.lyrics) {
+        const count = this.$n(b.lyrics)
+        parts.push(this.$t('settings.moveIn.alongsideParts.lyrics', { count }, b.lyrics))
+      }
+      if (b.castRules) parts.push(this.$t('settings.moveIn.alongsideParts.castRules'))
+      return new Intl.ListFormat(this.$i18n.locale, { type: 'conjunction' }).format(parts)
+    },
+    /** Why the stats stay empty: it failed, or there is none under this
+     * address, which is how a server reached two ways looks. */
+    historyNote(): { type: 'info' | 'warning'; text: string } | null {
+      const r = this.report
+      if (!r) return null
+      const name = this.server?.name ?? ''
+      if (!r.beacon) {
+        return { type: 'warning', text: this.$t('settings.moveIn.historyFailed', { name }) }
+      }
+      if (r.beacon.plays) return null
+      return {
+        type: 'info',
+        text: this.$t('settings.moveIn.historyNone', { name, url: this.server?.url ?? '' }),
+      }
     },
     replaced(): { key: string; icon: string; text: string }[] {
       const held = this.report?.replaced
@@ -450,7 +499,8 @@ export default {
     /** The app's copy of the library still has the plays, favourites and
      * playlists from before: Home's most played, the hearts and the
      * playlist list read from it. Fetched again in the background, as the
-     * manual rescan does. */
+     * manual rescan does. The settings and lyrics timing that came along
+     * are taken up the same way. */
     reloadLibrary() {
       const library = useLibraryStore()
       Promise.all([
@@ -460,6 +510,7 @@ export default {
         library.fetchRadioStations(),
         // Marked as moved from, which the Stats page leaves out.
         useLinkedServersStore().load(),
+        syncWithAccount(),
       ]).catch((error) => console.error('[settings] Reloading after moving in failed:', error))
     },
     stopPolling() {

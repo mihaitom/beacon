@@ -254,7 +254,9 @@ def test_a_check_reads_the_server_and_asks_the_library(
     # Confirmed, the same read goes to the library, the server not asked again.
     answers.append(httpx.Response(200, json={"doneAt": 5, "songIds": {"fav": "s1"}}))
     state = finished(client, client.post("/own-library/move-in", json={"server": "old"}))
-    assert state == {"state": "done", "server": "old", "report": {"doneAt": 5}, "failure": ""}
+    assert (state["state"], state["server"], state["failure"]) == ("done", "old", "")
+    # The mapping is connect's own business, not the page's.
+    assert set(state["report"]) == {"doneAt", "beacon"}
     assert calls[1]["url"].endswith("/library/v1/account/move-in")
     assert calls[1]["content"] == calls[0]["content"]
     assert len(fake.asked) == searched

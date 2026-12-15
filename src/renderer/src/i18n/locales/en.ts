@@ -1085,6 +1085,7 @@ export default {
         favourites: 'Favourites',
         ratings: 'Ratings',
         plays: 'Play counts',
+        history: 'Play history',
         playlists: 'Your playlists',
         bookmarks: 'Bookmarks',
         queue: 'Play queue',
@@ -1109,6 +1110,7 @@ export default {
         songs: 'Songs',
         albums: 'Albums',
         artists: 'Artists',
+        history: 'Play history',
         playlists: 'Playlists',
         bookmarks: 'Bookmarks',
         queue: 'Play queue',
@@ -1119,6 +1121,7 @@ export default {
         songs: 'played, favourite, rated or in a playlist',
         albums: 'played, favourite or rated',
         artists: 'favourite or rated',
+        history: 'plays with their date, for the stats',
         playlists: 'your own',
         playlistsAsSongs:
           '{count} of them as a fixed song list | {count} of them as fixed song lists',
@@ -1128,6 +1131,16 @@ export default {
       },
       smartAsSongs:
         'These smart playlists have rules the library cannot run and come as the songs they have now: {names}',
+      alongside: 'Also coming along: {what}.',
+      alongsideParts: {
+        settings: 'your settings',
+        lyrics: 'the lyrics timing of {count} song | the lyrics timing of {count} songs',
+        castRules: 'who may cast',
+      },
+      historyNone:
+        'Beacon has no play history of yours for {name} at {url}. If you used to sign in to it at another address, add the server with that address and move in from there.',
+      historyFailed:
+        'Your favourites and playlists have moved, but not the play history and settings Beacon keeps for {name}. Nothing is lost: check again and move in once more to bring them along.',
       replacedTitle: 'Replaced in the library',
       held: {
         favourites: '{count} favourite | {count} favourites',

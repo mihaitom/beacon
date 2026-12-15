@@ -1,0 +1,266 @@
+"""core/move_in_beacon.py - what Beacon itself keeps of an account, taken
+along when that account moves into Beacon's own library.
+
+core/move_in.py reads what the old server holds. The play history, lyrics
+timing, uploaded Milkdrop presets, settings and casting rules are connect's
+own, filed under server type, address and user name. Here they are copied
+from the old server's account to the library's: the old account keeps all of
+it, so going back stays possible, and moving again adds only what is new.
+
+A play history is a dated record of what somebody listened to, so it is only
+taken where the old server itself says whose login the linked one is. The
+name typed when linking is not enough.
+
+Not taken: device keys (a paired device holds a login for the old server)
+and the choice of libraries, which names folders of the old server.
+"""
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+
+from core import (
+    account_settings,
+    cast_permissions,
+    lyrics_offsets,
+    milkdrop_presets,
+    play_history,
+    server_link,
+)
+from core.cast_permissions import normalize_server_url
+from core.device_keys import settings_identity_of
+from core.play_history import Account
+from core.session import SessionState, session_account
+from media import resolve_account, server_ids, server_type_name
+
+logger = logging.getLogger("connect.move_in")
+
+Identity = tuple[str, str, str]
+
+
+@dataclass
+class Held:
+    """What Beacon keeps for the account on the old server."""
+
+    key: str
+    #: Who asked. Nobody else gets it, should the session have changed hands
+    #: between the check and its confirmation.
+    owner: Account | None = None
+    accounts: list[Account] = field(default_factory=list)
+    identities: list[Identity] = field(default_factory=list)
+    #: (server type, address) whose casting rules may come along.
+    cast_rules: tuple[str, str] | None = None
+    #: The old server's ids of the songs its history and timings name.
+    songs: set[str] = field(default_factory=set)
+    plays: int = 0
+    lyrics: int = 0
+    settings: int = 0
+
+    def report(self) -> dict:
+        return {
+            "plays": self.plays,
+            "lyrics": self.lyrics,
+            "settings": self.settings,
+            "castRules": self.cast_rules is not None,
+        }
+
+
+async def _confirmed(linked) -> tuple[str, set[str]]:
+    """The name the old server gives for this login, "" when it does not
+    say, and the addresses its accounts may be filed under."""
+    addresses = {linked.base_url}
+    kind = server_type_name(linked)
+    hint = ""
+    if kind == "subsonic":
+        # An administrator may ask getUser about anybody: only the name the
+        # login itself carries is the account's own.
+        hint = linked.username
+        if not hint:
+            return "", addresses
+    who = await resolve_account(linked, hint)
+    name = who.username if who.verified else ""
+    if hint and name.casefold() != hint.casefold():
+        return "", addresses
+    if kind == "plex" and who.server_id:
+        # A server token does not name its account; the login at plex.tv did.
+        addresses.add(who.server_id)
+        name = await asyncio.to_thread(
+            cast_permissions.known_plex_account, linked.token, who.server_id
+        )
+    return name, addresses
+
+
+def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[str]) -> Held:
+    own = session_account(session)
+    held = Held(key, own)
+    if own is None:
+        return held
+    places = {normalize_server_url(address) for address in addresses}
+
+    def same(identity: Identity) -> bool:
+        server_type, url, username = identity
+        return (
+            server_type.lower() == kind
+            and normalize_server_url(url) in places
+            and username.casefold() == name.casefold()
+        )
+
+    held.accounts = [a for a in play_history.accounts() if a != own and same(a)]
+    held.identities = [i for i in account_settings.identities() if same(i)]
+    for account in held.accounts:
+        held.plays += play_history.count(account)
+        held.songs |= play_history.song_ids(account)
+        offsets = {song for song, seconds in lyrics_offsets.load(account).items() if seconds}
+        held.lyrics += len(offsets)
+        held.songs |= offsets
+    # Played through the linked server, while signed in to the library.
+    for song in play_history.song_ids(own) | set(lyrics_offsets.load(own)):
+        server, ref = server_ids.split(song)
+        if server == key:
+            held.songs.add(ref)
+    target = settings_identity_of(session)
+    if target:
+        held.settings = len(_missing_settings(held.identities, target))
+    return held
+
+
+async def find(session: SessionState, linked, key: str) -> Held:
+    """What there is to take. Never raises: the marks move without it."""
+    try:
+        name, addresses = await _confirmed(linked)
+        if not name:
+            logger.info(f"[move-in] {key} does not say whose login it is: Beacon's own data stays")
+            return Held(key)
+        kind = server_type_name(linked)
+        held = await asyncio.to_thread(_find, session, key, kind, name, addresses)
+        held.cast_rules = await asyncio.to_thread(_rules_to_take, session, linked, kind, addresses)
+        return held
+    except Exception as e:
+        logger.warning(f"[move-in] {key}: Beacon's own data not looked up: {e!r}")
+        return Held(key)
+
+
+# ── settings ─────────────────────────────────────────────────────────────────
+
+_LEFT = frozenset({"libraryFolders", "partyLibraryFolders", "releaseNotesSeen"})
+# Collections, joined entry by entry: what names one in each.
+_PER_SPEAKER = ("speakerEqualizers", "speakerFormats")
+_NAMED = {"customThemes": "id", "equalizerPresets": "name"}
+
+
+def _joined(name: str, have, old):
+    """A collection with what only the old account had added."""
+    if name in _PER_SPEAKER and isinstance(have, dict) and isinstance(old, dict):
+        return {**old, **have}
+    if name in _NAMED and isinstance(have, list) and isinstance(old, list):
+        by = _NAMED[name]
+        known = {entry.get(by) for entry in have if isinstance(entry, dict)}
+        return have + [e for e in old if isinstance(e, dict) and e.get(by) not in known]
+    return have
+
+
+def _missing_settings(identities: list[Identity], target: Identity) -> dict:
+    """What the account has not set in the library itself: a choice made
+    there since is the newer one."""
+    have = account_settings.load(*target)
+    new = dict(have)
+    for identity in identities:
+        for name, value in account_settings.load(*identity).items():
+            if name in _LEFT:
+                continue
+            new[name] = _joined(name, new[name], value) if name in new else value
+    return {name: value for name, value in new.items() if name not in have or have[name] != value}
+
+
+# ── casting rules ────────────────────────────────────────────────────────────
+
+
+def _rules_to_take(
+    session: SessionState, linked, kind: str, addresses: set[str]
+) -> tuple[str, str] | None:
+    """They are everyone's, so only from and to a server the account
+    administers, and never over rules the library already has."""
+    server = getattr(linked, "link", None)
+    if not session.account_is_admin or not getattr(server, "is_admin", False):
+        return None
+    if cast_permissions.is_restricted(session.account_server_type, session.account_server_url):
+        return None
+    for address in sorted(addresses):
+        if cast_permissions.is_restricted(kind, address):
+            return (kind, address)
+    return None
+
+
+def _take_rules(session: SessionState, source: tuple[str, str]) -> None:
+    target = (session.account_server_type, session.account_server_url)
+    if cast_permissions.is_restricted(*target):
+        return
+    mode, default_allow = cast_permissions.policy(*source)
+    outside_mode, outside_accounts = cast_permissions.outside_policy(*source)
+    cast_permissions.set_policy(
+        *target,
+        cast_permissions.allowed_accounts(*source),
+        mode,
+        default_allow,
+        outside_mode,
+        outside_accounts,
+        cast_permissions.home_networks(*source),
+    )
+
+
+# ── taking it ────────────────────────────────────────────────────────────────
+
+
+def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dict) -> dict:
+    own = session_account(session)
+    if own is None or own != held.owner:
+        return Held(held.key).report()
+    songs = {}
+    for ref, song_id in song_ids.items():
+        song = {"song_id": song_id, **here.get(song_id, {})}
+        songs[ref] = songs[server_ids.join(held.key, ref)] = song
+
+    report = held.report()
+    report["plays"] = play_history.adopt(own, held.accounts, songs)
+
+    # One the account corrected in the library itself stays.
+    have = lyrics_offsets.load(own)
+    offsets: dict[str, float] = {}
+    for account in (own, *held.accounts):
+        for ref, seconds in lyrics_offsets.load(account).items():
+            if seconds and ref in songs and songs[ref]["song_id"] not in have:
+                offsets.setdefault(songs[ref]["song_id"], seconds)
+    if offsets:
+        lyrics_offsets.save(own, offsets)
+        server_link.note_lyrics_offsets(own, offsets)
+    report["lyrics"] = len(offsets)
+
+    for account in held.accounts:
+        ids = [entry["id"] for entry in milkdrop_presets.index(account)]
+        # SQLite takes so many values in one query.
+        for start in range(0, len(ids), 500):
+            milkdrop_presets.merge(own, milkdrop_presets.rows(account, ids[start : start + 500]))
+
+    target = settings_identity_of(session)
+    settings = _missing_settings(held.identities, target) if target else {}
+    if settings:
+        account_settings.save(*target, settings)
+        server_link.note_settings_changed(target, settings)
+    report["settings"] = len(settings)
+
+    if held.cast_rules:
+        _take_rules(session, held.cast_rules)
+    if server_link.is_linked(own):
+        server_link.wake()
+    return report
+
+
+async def take(session: SessionState, held: Held, song_ids: dict[str, str], here: dict):
+    """Copies it, `song_ids` being the old server's songs and what the
+    library found them as, `here` those songs as the library shows them.
+    What came, or None when it failed: the marks have moved by then."""
+    try:
+        return await asyncio.to_thread(_take, session, held, song_ids, here)
+    except Exception:
+        logger.exception("[move-in] Beacon's own data not taken")
+        return None

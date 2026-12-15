@@ -365,17 +365,20 @@ def _without_twins(listens: list[dict]) -> list[dict]:
 def _join_imported_twins(conn: sqlite3.Connection) -> None:
     """What earlier imports stored twice, joined once (see _without_twins).
     Grouped by SQLite, which spills to disk: an export holds millions."""
+    for account_id in [row[0] for row in conn.execute("SELECT id FROM accounts")]:
+        _join_twins_of(conn, account_id)
+
+
+def _join_twins_of(conn: sqlite3.Connection, account_id: int) -> None:
     conn.create_function("name_key", 1, lambda value: _name_key(value or ""), deterministic=True)
-    accounts = [row[0] for row in conn.execute("SELECT id FROM accounts")]
-    for account_id in accounts:
-        _delete_listens(
-            conn,
-            account_id,
-            "source != ? AND rowid NOT IN (SELECT MIN(rowid) FROM listens"
-            " WHERE account_id = ? AND source != ?"
-            " GROUP BY ts, name_key(title), name_key(artist))",
-            (_OWN_SOURCE, account_id, _OWN_SOURCE),
-        )
+    _delete_listens(
+        conn,
+        account_id,
+        "source != ? AND rowid NOT IN (SELECT MIN(rowid) FROM listens"
+        " WHERE account_id = ? AND source != ?"
+        " GROUP BY ts, name_key(title), name_key(artist))",
+        (_OWN_SOURCE, account_id, _OWN_SOURCE),
+    )
 
 
 # PRAGMA user_version counts how many of these have run. Append only.
@@ -460,6 +463,140 @@ def carry_songs(server_type: str, server_url: str, moved: list[str], kept: dict)
                 server_url,
             ),
         ).rowcount
+
+
+def accounts() -> list[Account]:
+    with transaction() as conn:
+        rows = conn.execute("SELECT server_type, server_url, username FROM accounts").fetchall()
+    return [Account(*row) for row in rows]
+
+
+def count(account: Account) -> int:
+    with transaction() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM listens JOIN accounts ON accounts.id = account_id"
+            f" WHERE {_FIND_ACCOUNT}",
+            account,
+        ).fetchone()[0]
+
+
+def song_ids(account: Account) -> set[str]:
+    """Every song the account's plays name by id."""
+    with transaction() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT song_id FROM listens JOIN accounts ON accounts.id = account_id"
+            f" WHERE {_FIND_ACCOUNT} AND song_id != ''",
+            account,
+        ).fetchall()
+    return {row[0] for row in rows}
+
+
+# What a play shows of its song, and where the library's answer has it.
+_SHOWN = {
+    "title": "title",
+    "artist": "artist",
+    "artist_id": "artistId",
+    "album": "album",
+    "album_id": "albumId",
+    "cover_art_id": "coverArtId",
+    "genre": "genre",
+    "duration": "duration",
+}
+
+
+def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> int:
+    """Copies the sources' plays to `account`, which moved from there into
+    Beacon's own library. `songs` says what a song became: its old id -> its
+    song_id here and, where known, what the library shows of it, so that the
+    charts see one song. A play of one not found keeps its names and loses
+    its ids, which mean nothing here. Plays `account` made of those songs
+    through the linked server become the library's too.
+
+    A copy's id is made from the original's: copying again changes nothing
+    but the songs found since. Answers how many plays were copied."""
+    columns = ("song_id", *_SHOWN)
+    with _lock, _database() as conn:
+        target = _account_id(conn, account)
+        ids = [_account_id(conn, source) for source in sources if source != account]
+        conn.create_function(
+            "copy_id",
+            1,
+            lambda listen: uuid.uuid5(uuid.NAMESPACE_OID, f"{account.username}|{listen}").hex,
+            deterministic=True,
+        )
+        conn.execute(
+            f"CREATE TEMP TABLE moved (ref TEXT PRIMARY KEY, {', '.join(columns)}) WITHOUT ROWID"
+        )
+        conn.executemany(
+            f"INSERT INTO moved VALUES (?{', ?' * len(columns)})",
+            (
+                (ref, song["song_id"], *(song.get(there) for there in _SHOWN.values()))
+                for ref, song in songs.items()
+            ),
+        )
+        shown = ", ".join(f"COALESCE(moved.{c}, listens.{c})" for c in _SHOWN)
+        conn.execute(
+            f"UPDATE listens SET ({', '.join(columns)}) ="
+            f" (SELECT moved.song_id, {shown} FROM moved WHERE moved.ref = listens.song_id)"
+            " WHERE account_id = ? AND song_id IN (SELECT ref FROM moved)",
+            (target,),
+        )
+        if not ids:
+            return 0
+        marks = ", ".join("?" * len(ids))
+        dead = ("artist_id", "album_id", "cover_art_id")
+        copied = ", ".join(
+            f"CASE WHEN moved.ref IS NULL THEN '' ELSE COALESCE(moved.{c}, '') END"
+            if c in dead
+            else f"COALESCE(moved.{c}, l.{c})"
+            for c in _SHOWN
+        )
+        conn.execute(
+            f"INSERT INTO listens (id, account_id, ts, source, {', '.join(columns)})"
+            f" SELECT copy_id(l.id), ?, l.ts, l.source, COALESCE(moved.song_id, ''), {copied}"
+            " FROM listens l LEFT JOIN moved ON moved.ref = l.song_id"
+            f" WHERE l.account_id IN ({marks}) ORDER BY l.ts"
+            " ON CONFLICT (id) DO UPDATE SET "
+            + ", ".join(f"{c} = excluded.{c}" for c in columns)
+            + " WHERE listens.account_id = excluded.account_id AND excluded.song_id != ''",
+            (target, *ids),
+        )
+        first = _first_own_play(conn, target)
+        if first is not None:
+            # replace_imported()'s rule: an import only covers what is older
+            # than Beacon's first own play, which may just have moved.
+            _delete_listens(conn, target, "source != ? AND ts >= ?", (_OWN_SOURCE, first))
+        _join_twins_of(conn, target)
+        _adopt_notes(conn, target, ids)
+        return conn.execute(
+            "SELECT COUNT(*) FROM listens WHERE account_id = ? AND id IN"
+            f" (SELECT copy_id(id) FROM listens WHERE account_id IN ({marks}))",
+            (target, *ids),
+        ).fetchone()[0]
+
+
+def _adopt_notes(conn: sqlite3.Connection, target: int, sources: list[int]) -> None:
+    """The last import's outcome, and what was celebrated already, so that a
+    history moved along brings no moment back."""
+
+    def read(account_id: int, field: str) -> dict | None:
+        row = conn.execute(f"SELECT {field} FROM accounts WHERE id = ?", (account_id,)).fetchone()
+        return None if row[0] is None else json.loads(row[0])
+
+    if read(target, "import_state") is None:
+        for source in sources:
+            state = read(source, "import_state")
+            if state:
+                _write_account_field(conn, target, "import_state", state)
+                break
+    # A streak nobody celebrated yet came in bulk: nothing to celebrate.
+    _forget_streak(conn, target)
+    seen = read(target, "milestones") or {}
+    for source in sources:
+        for name, value in (read(source, "milestones") or {}).items():
+            seen[name] = max(value, seen.get(name, 0))
+    if seen:
+        _write_account_field(conn, target, "milestones", seen)
 
 
 def account_row(conn: sqlite3.Connection, account: Account) -> int:

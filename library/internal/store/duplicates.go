@@ -619,14 +619,18 @@ func (s *Store) resolutionTags(ctx context.Context, id string) (shownTags, error
 	if err != nil || len(kept) != 1 {
 		return out, err
 	}
-	out.cover = kept[0].CoverArt
-	if len(kept[0].Artists) > 0 {
-		out.artistID = kept[0].Artists[0].ID
+	return shownOf(kept[0]), nil
+}
+
+func shownOf(song *Song) shownTags {
+	out := shownTags{cover: song.CoverArt}
+	if len(song.Artists) > 0 {
+		out.artistID = song.Artists[0].ID
 	}
-	if len(kept[0].Genres) > 0 {
-		out.genre = kept[0].Genres[0]
+	if len(song.Genres) > 0 {
+		out.genre = song.Genres[0]
 	}
-	return out, nil
+	return out
 }
 
 // recordResolution keeps a decision for connect, which carries the plays

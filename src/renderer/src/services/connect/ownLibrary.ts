@@ -736,6 +736,16 @@ export interface MoveInReport {
   }
   missing: { kind: 'song' | 'album' | 'artist'; title: string; artist?: string; album?: string }[]
   missingMore: number
+  /** What Beacon itself keeps for the account on that server and copies to
+   * the library's; null when that failed (the rest has moved by then). */
+  beacon: {
+    /** Dated plays, for the stats. */
+    plays: number
+    /** Lyrics timing corrections. */
+    lyrics: number
+    settings: number
+    castRules: boolean
+  } | null
   /** Unix milliseconds; 0 for a check. */
   doneAt: number
 }

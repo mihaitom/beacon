@@ -1097,6 +1097,7 @@ export default {
         favourites: 'Preferiti',
         ratings: 'Voti',
         plays: 'Ascolti',
+        history: 'Cronologia di ascolto',
         playlists: 'Le tue playlist',
         bookmarks: 'Segnalibri',
         queue: 'Coda',
@@ -1121,6 +1122,7 @@ export default {
         songs: 'Brani',
         albums: 'Album',
         artists: 'Artisti',
+        history: 'Cronologia di ascolto',
         playlists: 'Playlist',
         bookmarks: 'Segnalibri',
         queue: 'Coda',
@@ -1131,6 +1133,7 @@ export default {
         songs: 'ascoltato, preferito, votato o in una playlist',
         albums: 'ascoltato, preferito o votato',
         artists: 'preferito o votato',
+        history: 'ascolti con la loro data, per le statistiche',
         playlists: 'le tue',
         playlistsAsSongs:
           'di cui {count} come elenco fisso di brani | di cui {count} come elenchi fissi di brani',
@@ -1140,6 +1143,17 @@ export default {
       },
       smartAsSongs:
         'Queste playlist intelligenti hanno regole che la libreria non può eseguire e arrivano come i brani che hanno ora: {names}',
+      alongside: 'Arrivano anche: {what}.',
+      alongsideParts: {
+        settings: 'le tue impostazioni',
+        lyrics:
+          'la sincronizzazione del testo di {count} brano | la sincronizzazione dei testi di {count} brani',
+        castRules: 'chi può trasmettere',
+      },
+      historyNone:
+        'Beacon non ha una tua cronologia di ascolto per {name} a {url}. Se prima accedevi con un altro indirizzo, aggiungi il server con quello ed esegui il trasferimento da lì.',
+      historyFailed:
+        'I tuoi preferiti e le playlist sono stati trasferiti, ma non la cronologia di ascolto e le impostazioni che Beacon conserva per {name}. Non è andato perso nulla: controlla di nuovo e ripeti il trasferimento per portarle con te.',
       replacedTitle: 'Sostituito nella libreria',
       held: {
         favourites: '{count} preferito | {count} preferiti',

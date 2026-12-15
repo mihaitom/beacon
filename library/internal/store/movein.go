@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,6 +143,20 @@ type MoveInReport struct {
 	// what connect keeps by song; only in the answer to the move itself,
 	// never kept.
 	SongIDs map[string]string `json:"songIds,omitempty"`
+	// Those songs by their id here, as connect's play history shows them.
+	SongsHere map[string]MoveInSongHere `json:"songsHere,omitempty"`
+}
+
+// MoveInSongHere is what a play in connect's history carries of a song.
+type MoveInSongHere struct {
+	AlbumID    string  `json:"albumId"`
+	Title      string  `json:"title"`
+	Artist     string  `json:"artist"`
+	Album      string  `json:"album"`
+	Duration   float64 `json:"duration"`
+	CoverArtID string  `json:"coverArtId"`
+	ArtistID   string  `json:"artistId"`
+	Genre      string  `json:"genre"`
 }
 
 // MoveInHeld is what an account has in the library.
@@ -279,6 +294,14 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 		rep.QueueSongs = MoveInCount{Sent: len(in.Queue.Songs), Matched: len(queue)}
 	}
 
+	// Before anything is written: a move done must not fail on it.
+	var here map[string]MoveInSongHere
+	if !dryRun {
+		if here, err = s.songsHere(ctx, songs); err != nil {
+			return nil, err
+		}
+	}
+
 	// What is there now is read in the transaction that replaces it, so a
 	// second move at the same time cannot add the same station twice or
 	// make the report count what it no longer replaced.
@@ -377,7 +400,7 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	rep.SongIDs = songs
+	rep.SongIDs, rep.SongsHere = songs, here
 	// Worked out once the favourites and plays they read are in. One that
 	// fails keeps the songs it came with and is worked out when opened (it
 	// has never been evaluated); the move itself is done either way.
@@ -387,6 +410,31 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 		}
 	}
 	return rep, nil
+}
+
+// songsHere describes the songs matched, by their id here.
+func (s *Store) songsHere(ctx context.Context, matched map[string]string) (map[string]MoveInSongHere, error) {
+	out := make(map[string]MoveInSongHere, len(matched))
+	seen := map[string]bool{}
+	var ids []any
+	for _, id := range matched {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for part := range slices.Chunk(ids, 500) {
+		songs, err := s.songs(ctx, `s.id IN (?`+strings.Repeat(`, ?`, len(part)-1)+`)`, part...)
+		if err != nil {
+			return nil, err
+		}
+		for _, sg := range songs {
+			shown := shownOf(sg)
+			out[sg.ID] = MoveInSongHere{AlbumID: sg.AlbumID, Title: sg.Title, Artist: sg.Artist, Album: sg.Album,
+				Duration: sg.Duration, CoverArtID: shown.cover, ArtistID: shown.artistID, Genre: shown.genre}
+		}
+	}
+	return out, nil
 }
 
 // LastMoveIn is the report of the account's last moving in, or ErrNotFound.

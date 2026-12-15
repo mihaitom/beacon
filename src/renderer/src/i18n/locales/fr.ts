@@ -1105,6 +1105,7 @@ export default {
         favourites: 'Favoris',
         ratings: 'Notes',
         plays: "Nombres d'écoutes",
+        history: "Historique d'écoute",
         playlists: 'Vos playlists',
         bookmarks: 'Signets',
         queue: "File d'attente",
@@ -1129,6 +1130,7 @@ export default {
         songs: 'Morceaux',
         albums: 'Albums',
         artists: 'Artistes',
+        history: "Historique d'écoute",
         playlists: 'Playlists',
         bookmarks: 'Signets',
         queue: "File d'attente",
@@ -1139,6 +1141,7 @@ export default {
         songs: 'écouté, favori, noté ou dans une playlist',
         albums: 'écouté, favori ou noté',
         artists: 'favori ou noté',
+        history: 'écoutes avec leur date, pour les statistiques',
         playlists: 'les vôtres',
         playlistsAsSongs:
           'dont {count} en liste fixe de morceaux | dont {count} en listes fixes de morceaux',
@@ -1148,6 +1151,17 @@ export default {
       },
       smartAsSongs:
         "Ces playlists intelligentes ont des règles que la bibliothèque ne peut pas appliquer et arrivent avec les morceaux qu'elles ont maintenant : {names}",
+      alongside: 'Viennent aussi : {what}.',
+      alongsideParts: {
+        settings: 'vos réglages',
+        lyrics:
+          'le calage des paroles de {count} morceau | le calage des paroles de {count} morceaux',
+        castRules: 'qui peut diffuser',
+      },
+      historyNone:
+        "Beacon n'a pas d'historique d'écoute de votre part pour {name} à l'adresse {url}. Si vous vous y connectiez avec une autre adresse, ajoutez le serveur avec celle-ci et faites le transfert depuis là.",
+      historyFailed:
+        "Vos favoris et playlists ont été transférés, mais pas l'historique d'écoute ni les réglages que Beacon garde pour {name}. Rien n'est perdu : vérifiez à nouveau et refaites le transfert pour les récupérer.",
       replacedTitle: 'Remplacé dans la bibliothèque',
       held: {
         favourites: '{count} favori | {count} favoris',
