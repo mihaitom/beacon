@@ -28,6 +28,8 @@ from fastapi.responses import JSONResponse
 load_dotenv()
 
 from core import (
+    account_settings,
+    api_keys,
     client_cert,
     data_migration,
     local_mixes,
@@ -237,6 +239,9 @@ except data_migration.MigrationFailed as e:
     logger.critical(f"The data directory could not be moved to its new layout: {e}")
     logger.critical("Nothing is lost: the files are where they were. Connect stops here.")
     raise SystemExit(1) from e
+# What features Beacon dropped left behind (Last.fm's key and name).
+api_keys.forget_retired()
+account_settings.forget_retired()
 
 # The level Settings' log-level dropdown last persisted, falling back to
 # the LOG_LEVEL env var only when nothing's been persisted yet — see

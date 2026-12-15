@@ -446,10 +446,10 @@ def recent(seconds: int) -> int:
 async def test_a_finished_import_is_stored_and_not_run_again():
     fetch = AsyncMock(return_value=[imported(recent(5))])
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "listenbrainz", "x", saved)
+        play_history_import.start(ALICE, "x", saved)
         await _finish(ALICE)
     assert saved == {"status": "done", "source": "listenbrainz"}
     assert fetch.await_count == 1
@@ -461,10 +461,10 @@ async def test_a_finished_import_runs_again_when_asked_and_replaces_the_year():
         side_effect=[[imported(recent(5))], [imported(recent(7)), imported(recent(9))]]
     )
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "listenbrainz", "x", saved, again=True)
+        play_history_import.start(ALICE, "x", saved, again=True)
         await _finish(ALICE)
     assert play_history.summary(ALICE, now=NOW)["timestamps"] == [recent(7), recent(9)]
 
@@ -472,10 +472,10 @@ async def test_a_finished_import_runs_again_when_asked_and_replaces_the_year():
 async def test_a_failed_second_import_keeps_the_year_there_was():
     fetch = AsyncMock(side_effect=[[imported(recent(5))], listenbrainz.ListenbrainzError("down")])
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "listenbrainz", "x", saved, again=True)
+        play_history_import.start(ALICE, "x", saved, again=True)
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["status"] == "failed"
     assert play_history.summary(ALICE, now=NOW)["timestamps"] == [recent(5)]
@@ -490,8 +490,8 @@ async def test_an_import_already_running_is_not_started_twice_even_when_asked():
 
     fetch = AsyncMock(side_effect=slow)
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "done"}, again=True)
+        play_history_import.start(ALICE, "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "done"}, again=True)
         await asyncio.sleep(0)
         release.set()
         await _finish(ALICE)
@@ -506,26 +506,37 @@ async def test_a_second_start_while_running_does_nothing():
         return []
 
     with patch.object(listenbrainz, "get_listens", side_effect=slow) as fetch:
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await asyncio.sleep(0)
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         assert play_history_import.status(ALICE, {"status": "none"})["status"] == "running"
         release.set()
         await _finish(ALICE)
     assert fetch.call_count == 1
 
 
+def test_a_failed_import_from_a_retired_source_is_no_import():
+    """It can never be tried again, so nothing is left to report."""
+    play_history.mark_import_failed(ALICE, "lastfm", "pro_required")
+    assert play_history.import_state(ALICE) == {"status": "none"}
+
+
+def test_a_finished_import_from_a_retired_source_stays():
+    play_history.replace_imported(ALICE, "lastfm", [imported(1)])
+    assert play_history.import_state(ALICE) == {"status": "done", "source": "lastfm"}
+
+
 async def test_a_failed_import_leaves_nothing_and_may_run_again():
     failing = AsyncMock(side_effect=listenbrainz.ListenbrainzError("nope", not_found=True))
     with patch.object(listenbrainz, "get_listens", failing):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     state = play_history.import_state(ALICE)
     assert state == {"status": "failed", "source": "listenbrainz", "error": "not_found"}
     assert play_history.summary(ALICE, now=NOW)["total"] == 0
 
     with patch.object(listenbrainz, "get_listens", AsyncMock(return_value=[imported(recent(5))])):
-        play_history_import.start(ALICE, "listenbrainz", "x", state)
+        play_history_import.start(ALICE, "x", state)
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["status"] == "done"
 
@@ -533,7 +544,7 @@ async def test_a_failed_import_leaves_nothing_and_may_run_again():
 async def test_an_upstream_failure_is_reported_as_unavailable():
     failing = AsyncMock(side_effect=listenbrainz.ListenbrainzError("down"))
     with patch.object(listenbrainz, "get_listens", failing):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["error"] == "unavailable"
 
@@ -749,7 +760,7 @@ async def test_a_listenbrainz_name_import_fetches_a_year_and_keeps_what_is_older
     play_history.replace_imported(ALICE, "listenbrainz", [imported(old), imported(now - DAY)])
     fetch = AsyncMock(return_value=[imported(now - 2 * DAY)])
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     since = fetch.call_args.args[1]
     assert old < since < now - 365 * DAY

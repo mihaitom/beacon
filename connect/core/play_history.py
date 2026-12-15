@@ -701,10 +701,17 @@ def mark_import_failed(account: Account, source: str, error: str) -> None:
         _write_account_field(conn, _account_id(conn, account), "import_state", state)
 
 
+# Sources Beacon no longer imports from. What came from them stays; a failed
+# attempt with one is no import at all, since it cannot be tried again.
+_RETIRED_SOURCES = ("lastfm",)
+
+
 def import_state(account: Account) -> dict:
     with _lock, _database() as conn:
         state = _read_account_field(conn, account, "import_state")
-    return state or {"status": "none"}
+    if not state or (state.get("status") == "failed" and state.get("source") in _RETIRED_SOURCES):
+        return {"status": "none"}
+    return state
 
 
 def _forget_streak(conn: sqlite3.Connection, account_id: int) -> None:

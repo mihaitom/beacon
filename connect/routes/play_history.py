@@ -205,7 +205,7 @@ async def local_import_status(account: Account) -> dict:
 
 async def local_start_import(account: Account, req: ImportRequest) -> dict:
     saved = await asyncio.to_thread(play_history.import_state, account)
-    play_history_import.start(account, req.source, req.username, saved, again=req.again)
+    play_history_import.start(account, req.username, saved, again=req.again)
     return play_history_import.status(account, saved)
 
 

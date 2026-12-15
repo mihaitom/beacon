@@ -126,6 +126,20 @@ def test_each_service_has_its_own_file(no_key):
     assert api_keys.get("audiomuse") == "two"
 
 
+def test_keys_of_a_retired_service_are_forgotten(no_key):
+    """Entered before Beacon dropped Last.fm, or lent by a server then."""
+    installation_secrets().update(
+        lambda data: data.update(
+            api_keys={"lastfm": "own", "fanart": "kept"},
+            shared_api_keys={"lastfm": "lent"},
+        )
+    )
+    api_keys.forget_retired()
+    data = installation_secrets().read()
+    assert data["api_keys"] == {"fanart": "kept"}
+    assert data["shared_api_keys"] == {}
+
+
 # ── routes/api_keys.py ───────────────────────────────────────────────────────
 
 

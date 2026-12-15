@@ -153,7 +153,7 @@ export default {
       type: Object as PropType<PlayHistoryImportStatus | null>,
       default: null,
     },
-    /** Profiles to offer: two to choose from, or the ones to try again. */
+    /** The ListenBrainz name to fetch by, when there is one. */
     options: { type: Array as PropType<ImportOption[]>, default: () => [] },
     /** The day whose plays the page lists, marked in the calendar. */
     selectedDay: { type: Date as PropType<Date | null>, default: null },

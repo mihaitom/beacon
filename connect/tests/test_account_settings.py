@@ -60,6 +60,14 @@ def test_save_overwrites_only_the_given_field():
     }
 
 
+def test_retired_settings_are_forgotten_and_the_rest_kept():
+    alice = ("subsonic", "https://music.example.com", "alice")
+    account_settings.save(*alice, {"locale": "de", "lastfmUsername": "tom"})
+    account_settings.forget_retired()
+
+    assert account_settings.load(*alice) == {"locale": "de"}
+
+
 def test_saving_what_is_already_stored_writes_and_logs_nothing(caplog):
     account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
     caplog.clear()

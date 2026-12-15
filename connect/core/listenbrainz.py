@@ -47,9 +47,8 @@ _TIMEOUT = 15.0
 # metadata endpoints answer instantly, so only the LB Radio calls get this.
 _RADIO_TIMEOUT = 45.0
 
-# A page ceiling, not the builder's own limit — same role as
-# core/lastfm.py's _MAX_LIMIT, stopping a hand-crafted request from asking
-# for a page the API would reject.
+# A page ceiling, not the builder's own limit: stops a hand-crafted request
+# from asking for a page the API would reject.
 _MAX_LIMIT = 1000
 
 # How many recordings a sitewide chart may contribute per artist. Measured
@@ -72,7 +71,7 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 class ListenbrainzError(Exception):
     """A failure the caller can report on. `not_found` separates "no such
     user or artist" (worth showing the listener) from an upstream problem
-    they can do nothing about — same split as core/lastfm.py's LastfmError."""
+    they can do nothing about, as core/deezer.py splits them too."""
 
     def __init__(self, message: str, not_found: bool = False) -> None:
         super().__init__(message)
@@ -101,7 +100,7 @@ def _track(
     duration: int = 0,
 ) -> dict:
     """One normalized result. The playlist builder only ever reads
-    title/artist/mbid (the same shape core/lastfm.py returns); the display
+    title/artist/mbid (the same shape core/deezer.py returns); the display
     fields are what Home's recommendation shelf needs and are simply empty
     where a query has no way to know them."""
     return {

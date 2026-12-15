@@ -50,6 +50,24 @@ LINKED_FIELDS = frozenset(
 )
 
 
+# Settings of features Beacon no longer has: forget_retired() takes them away.
+RETIRED_FIELDS = ("lastfmUsername",)
+
+
+def forget_retired() -> None:
+    """Drops retired settings from every account. Writes only where there
+    was one, and leaves a damaged file as it is."""
+
+    def drop(data: dict) -> None:
+        settings = data.get("settings")
+        if isinstance(settings, dict):
+            for field in RETIRED_FIELDS:
+                settings.pop(field, None)
+
+    for document in accounts.all_settings():
+        document.update(drop, keep_damaged=True)
+
+
 def load_all() -> list[dict]:
     """Every account's settings, for a question about the installation."""
     return [section(document.read(), "settings") for document in accounts.all_settings()]

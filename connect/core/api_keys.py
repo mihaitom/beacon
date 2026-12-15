@@ -28,6 +28,8 @@ logger = logging.getLogger("connect.api_keys")
 
 # Every service a key may be stored for. The route only accepts these.
 SERVICES = ("fanart", "audiomuse")
+# Services Beacon no longer uses: forget_retired() takes their keys away.
+RETIRED = ("lastfm",)
 
 # Never read at import time: Settings can change a key while the process
 # runs, and an import-time constant would keep serving the old one until a
@@ -86,6 +88,20 @@ def get(service: str) -> str:
                 or _load_shared(service)
             )
         return _cache[service]
+
+
+def forget_retired() -> None:
+    """Drops the keys of retired services, entered here or lent by a server.
+    Writes only when there was one."""
+
+    def drop(data: dict) -> None:
+        for kind in (_OWN, _SHARED):
+            keys = data.get(kind)
+            if isinstance(keys, dict):
+                for service in RETIRED:
+                    keys.pop(service, None)
+
+    installation_secrets().update(drop, keep_damaged=True)
 
 
 def stored(service: str) -> str:
