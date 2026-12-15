@@ -8,8 +8,10 @@ import (
 
 // albumColumn is a column of the album table and the field that holds it.
 type albumColumn struct {
-	name  string
-	field any // a pointer into the albumRow
+	name string
+	// field points into the albumRow, at a string, number or bool:
+	// sameAlbum compares with ==, which panics on a slice or map.
+	field any
 }
 
 // columns are the columns a regroup works out: what is read, compared and

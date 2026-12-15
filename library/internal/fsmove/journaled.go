@@ -80,7 +80,9 @@ func (j Journaled) Recover(ctx context.Context, pending []Move) error {
 	for _, m := range pending {
 		if _, err := os.Lstat(m.From); err == nil {
 			// Never moved, unless something new took its place since: then
-			// the moved file stays where it is, overwriting nothing.
+			// the moved file stays where it is, overwriting nothing. It
+			// leaves the journal on purpose: which of the two is wanted is
+			// not for Beacon to say, and off the record it is never emptied.
 			if _, err := os.Lstat(m.To); err == nil {
 				j.Log.Warn("a file to put back has a new file in its place; left where it is",
 					"path", m.From, "moved to", m.To)
@@ -111,7 +113,8 @@ func (j Journaled) Recover(ctx context.Context, pending []Move) error {
 	return errors.Join(errs...)
 }
 
-// libraryOf is the library folder a move is in, whichever way it goes.
+// libraryOf is the library folder a move is in, whichever way it goes. The
+// paths are absolute and Linux's, as the library runs in the image only.
 func (j Journaled) libraryOf(m Move) (string, bool) {
 	sep := string(filepath.Separator)
 	for _, p := range []string{m.To, m.From} {

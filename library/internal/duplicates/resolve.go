@@ -140,7 +140,7 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 		}
 		rel, err := filepath.Rel(s.LibraryPath, from)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %s: %w", ErrMove, s.Path, err)
 		}
 		to, err := fsmove.FreeName(filepath.Join(s.LibraryPath, Folder, rel), taken)
 		if err != nil {
