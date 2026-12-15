@@ -154,12 +154,12 @@ Taken from Navidrome's documentation for 0.65.
 | Similar songs, artist and album info            | artist data from several sources     | map onto the library                  | 5     |
 | Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 6     |
 | Bookmarks                                       | -                                    | storage and API                       | 6     |
-| Public share links                              | -                                    | page and API                          | 7     |
 | Downloads allowed or not (`EnableDownloads`)    | -                                    | per account, a switch in its form     | 7     |
 | External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 7     |
 | Prometheus metrics                              | -                                    | endpoint                              | 7     |
 | Scrobbling to Last.fm                           | only reads it                        | left out                              | -     |
 | Jukebox (sound card of the server)              | casting covers most of it            | left out                              | -     |
+| Public share links                              | -                                    | left out, see "Decided"               | -     |
 | Plugins, Jellyfin-compatible API (experimental) | -                                    | left out                              | -     |
 
 Podcasts are not a gap: Navidrome does not have them either.
@@ -233,8 +233,6 @@ Navidrome allows or forbids downloads for the whole server
 - **Not a lock on the files:** `stream` with `format=raw` sends the same
   file and stays open, or playing would break, as in Navidrome. The
   help page says so, so nobody takes it for more.
-- **Share links** have their own "download allowed", and only an account
-  allowed to download can make a link that allows it.
 
 On the login page the library is the "Beacon" tile, first where it runs
 and chosen unless the last sign-in on that device was elsewhere: only user
@@ -288,7 +286,7 @@ servers), and it has to stay out of the way of the public one.
 - **Reverse proxy:** a forward auth in front of Beacon has to let `/rest/`
   through (and `/library/v1/` for the desktop app), while `/api/` stays
   behind it. So the service has to be safe
-  alone, as `/party/` is. Share links in phase 7 add `/share/`.
+  alone, as `/party/` is.
 
 **Nothing outside the UI used Beacon's `/rest/`** (checked 2026-12-11):
 speakers get `/stream` from connect's own port and their own cover route,
@@ -854,7 +852,7 @@ Each one ends in something usable and a decision whether to go on.
      entered a second time (decided 2026-12-14). Built the same day, see
      "Phase 6 so far".
 7. **Replacing Navidrome.** Moving over from another server (see "Moving
-   over from another server"), share links, downloads allowed
+   over from another server"), downloads allowed
    per account (see "Downloads per account"), external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
@@ -1798,8 +1796,7 @@ quirks become Beacon's bug reports.
 ### Phase 7 so far
 
 - **Downloads per account** (2026-12-14, migration `0024`): built as
-  described under "Downloads per account", the share links and the import
-  aside, which come with them. The account's menu entry "Edit account"
+  described under "Downloads per account". The account's menu entry "Edit account"
   holds its libraries and the switch; `download` in `POST`/`PATCH
   /users`, allowed when left out of a `POST`.
 - **Prometheus metrics** (2026-12-15, `internal/metrics`): Navidrome's
@@ -2037,7 +2034,7 @@ and licence.
   had not had: album info's notes, Last.fm address and pictures, a song's
   `contributors`, `groupings`, `works`, `movements`, `transcoded*`,
   `replayGain` base and fallback gain, an album's `discTitles`, a user's
-  `email`. Share snapshots wait for phase 7.
+  `email`. Share snapshots are skipped: share links are not built.
 - **Legacy and minimal apps** (`clients.go`), found through layer 2:
   Navidrome answers DSub without the OpenSubsonic fields and SubMusic (a
   watch) with songs and playlists cut to what it needs, by the name sent
@@ -2106,7 +2103,7 @@ everyday suite holds it:
 Kept on purpose: search and `getSongsByGenre` are ordered by name
 (Navidrome's order is its internal ids), `getSong` without an id is a
 missing parameter, an administrator may ask `getUser` about any account,
-no `shareRole` before phase 7, `bitDepth` 0 for AAC (Navidrome's TagLib
+no `shareRole` (share links are not built), `bitDepth` 0 for AAC (Navidrome's TagLib
 fork says 16). Not compared yet: the AudioMuse and recorded-app parts of
 the corpus.
 
@@ -2228,6 +2225,9 @@ fields the library refuses; see
   `.ndignore` files, contributor roles beyond the composer (lyricist,
   conductor, arranger, ...) and lyrics as TTML or SRT (`.lrc` and the
   tags cover what people keep).
+- **No public share links.** Navidrome has them, but a page open to anyone
+  on the internet, with its own expiry, download rule and address to keep
+  safe, is more than the feature is worth here.
 - **`.m3u` import is not built for now**, but not ruled out: of these it
   is the one someone might miss, when playlists are kept as files in the
   music folder.

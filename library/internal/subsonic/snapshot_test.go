@@ -27,9 +27,9 @@ import (
 // notSnapshotted are the snapshots of what the library deliberately does
 // not answer, with why.
 var notSnapshotted = map[string]string{
-	"Shares with data":                 "share links come in phase 7",
-	"Shares with only required fields": "share links come in phase 7",
-	"Shares without data":              "share links come in phase 7",
+	"Shares with data":                 "share links are not built",
+	"Shares with only required fields": "share links are not built",
+	"Shares without data":              "share links are not built",
 }
 
 // snapshotDeviations are differences kept on purpose, by snapshot and

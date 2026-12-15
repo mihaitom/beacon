@@ -73,7 +73,7 @@ var deliberate = []rule{
 	{"getSongsByGenre", "*/*/(order)", "Navidrome lists by internal id, the library by name"},
 	{"getSong", "error/code", "no id is a missing parameter (10); Navidrome answers 70"},
 	{"getUser", "error/code", "an administrator may ask about any account, an unknown one is not found (70)"},
-	{"getUser", "user/shareRole", "no shares before phase 7"},
+	{"getUser", "user/shareRole", "share links are not built"},
 	{"createPlaylist", "error/code", "no name is a missing parameter (10); Navidrome answers 0"},
 	{"getNowPlaying", "nowPlaying/entry/*/positionMs", "goes on with the clock between the two requests"},
 	{"getBookmarks", "bookmarks/bookmark/(order)", "Navidrome lists by internal id, the library by when they were made"},
