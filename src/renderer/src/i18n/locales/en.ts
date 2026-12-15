@@ -403,6 +403,7 @@ export default {
         read_only: 'The library is mounted read-only.',
         no_space: 'There is not enough space left on its disk.',
         unavailable: 'Not available: the library runs without Beacon beside it.',
+        not_of_this_server: 'Not all of it is on this server. Take in from one server at a time.',
       },
     },
     showArtwork: 'Show image',

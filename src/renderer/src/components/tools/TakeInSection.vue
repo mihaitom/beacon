@@ -88,21 +88,14 @@
 </template>
 
 <script lang="ts">
-import { emitter } from '@/emitter'
 import {
-  clearTakeIn,
-  getTakeInStatus,
-  stopTakeIn,
   takeInRunning,
   type TakeInItem,
   type TakeInStatus,
   type TakeInWhy,
 } from '@/services/connect/takeIn'
 import { formatNumber } from '@/services/library/statsFormat'
-import { useLibraryStore } from '@/stores/library'
-
-/** How often the state is asked while songs are coming. */
-const POLL_MS = 2000
+import { useTakeInStore } from '@/stores/takeIn'
 
 /** The reasons the section words; anything else is shown as it came. */
 const WHYS = [
@@ -124,7 +117,8 @@ const WHYS = [
  * Songs taken in from linked servers as files (docs/plans/own-library.md,
  * "Taking music in from other servers"): what is still waiting, the song
  * coming now, and what came, was there already or failed. The library works
- * through the queue on its own; stopping drops what is still waiting.
+ * through the queue on its own; stopping drops what is still waiting. The
+ * store follows it, this page open or not (stores/takeIn.ts).
  */
 export default {
   name: 'TakeInSection',
@@ -135,14 +129,18 @@ export default {
   emits: ['count'],
   data() {
     return {
-      status: null as TakeInStatus | null,
-      loadError: '',
       result: '',
       busy: false,
-      timer: null as ReturnType<typeof setTimeout> | null,
     }
   },
   computed: {
+    status(): TakeInStatus | null {
+      return useTakeInStore().status
+    },
+    loadError(): string {
+      const error = useTakeInStore().statusError
+      return error ? this.$t('tools.takeIn.loadFailed', { error: String(error) }) : ''
+    },
     running(): boolean {
       return takeInRunning(this.status)
     },
@@ -153,8 +151,10 @@ export default {
     total(): number {
       return Object.values(this.status?.counts ?? {}).reduce((sum, n) => sum + (n ?? 0), 0)
     },
+    /** Something to clear, and nothing still coming: a file no scan has
+     * read yet is kept anyway (store.ClearTakeIn). */
     finished(): boolean {
-      return this.total > this.waiting
+      return this.total > this.waiting && !this.running
     },
     summary(): string {
       const counts = this.status?.counts ?? {}
@@ -169,20 +169,15 @@ export default {
     },
   },
   watch: {
-    waiting(now: number) {
-      this.$emit('count', now)
-    },
-    running(now: boolean, before: boolean) {
-      if (before && !now) void this.followScan()
+    waiting: {
+      handler(now: number) {
+        this.$emit('count', now)
+      },
+      immediate: true,
     },
   },
   mounted() {
-    void this.load()
-    emitter.on('takeInStarted', this.load)
-  },
-  beforeUnmount() {
-    emitter.off('takeInStarted', this.load)
-    if (this.timer) clearTimeout(this.timer)
+    void useTakeInStore().loadStatus()
   },
   methods: {
     number(value: number): string {
@@ -196,30 +191,11 @@ export default {
         ? this.$t(`tools.takeIn.why.${item.detail}`)
         : (item.detail ?? '')
     },
-    /** The last songs arrived and their scan was started: the app's lists
-     * follow once it is through, as after any scan. */
-    async followScan(): Promise<void> {
-      const library = useLibraryStore()
-      await library.resumeScanIfRunning()
-      // Through already: what it read is there to fetch.
-      if (!library.scanning) await library.reloadAfterScan()
-    },
-    async load(): Promise<void> {
-      if (this.timer) clearTimeout(this.timer)
-      this.timer = null
-      try {
-        this.status = await getTakeInStatus()
-        this.loadError = ''
-      } catch (error) {
-        this.loadError = this.$t('tools.takeIn.loadFailed', { error: String(error) })
-      }
-      if (this.running) this.timer = setTimeout(() => void this.load(), POLL_MS)
-    },
-    async act(action: () => Promise<TakeInStatus>): Promise<void> {
+    async act(action: () => Promise<void>): Promise<void> {
       this.busy = true
       this.result = ''
       try {
-        this.status = await action()
+        await action()
       } catch (error) {
         this.result = this.$t('tools.takeIn.actionFailed', { error: String(error) })
       } finally {
@@ -227,10 +203,10 @@ export default {
       }
     },
     stop(): Promise<void> {
-      return this.act(stopTakeIn)
+      return this.act(() => useTakeInStore().stop())
     },
     clear(): Promise<void> {
-      return this.act(clearTakeIn)
+      return this.act(() => useTakeInStore().clear())
     },
   },
 }

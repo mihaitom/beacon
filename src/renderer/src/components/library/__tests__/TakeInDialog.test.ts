@@ -13,7 +13,12 @@ import TakeInDialog from '../TakeInDialog.vue'
 import type { AppEvents } from '@/types/events'
 import { ConnectApiError } from '@/services/connect/http'
 import { listMeasureLibraries, type MeasureLibrary } from '@/services/connect/ownLibrary'
-import { checkTakeIn, startTakeIn, type TakeInCheck } from '@/services/connect/takeIn'
+import {
+  checkTakeIn,
+  getTakeInStatus,
+  startTakeIn,
+  type TakeInCheck,
+} from '@/services/connect/takeIn'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 
@@ -26,6 +31,8 @@ vi.mock('@/services/connect/takeIn', () => ({
   checkTakeIn: vi.fn(),
   startTakeIn: vi.fn(),
   getTakeInSources: vi.fn().mockResolvedValue({}),
+  getTakeInStatus: vi.fn().mockResolvedValue({ counts: {} }),
+  takeInRunning: () => false,
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -113,9 +120,7 @@ describe('TakeInDialog', () => {
 
   it('queues once confirmed and points to the tools page', async () => {
     const toasts = vi.fn()
-    const started = vi.fn()
     emitter.on('toast', toasts)
-    emitter.on('takeInStarted', started)
     const wrapper = await ask(album)
 
     button(confirmLabel())?.click()
@@ -125,7 +130,8 @@ describe('TakeInDialog', () => {
       expect.objectContaining({ albums: ['srv:friend:al'] }),
       2,
     )
-    expect(started).toHaveBeenCalled()
+    // Followed from here on, to the scan after.
+    expect(getTakeInStatus).toHaveBeenCalled()
     expect(toasts.mock.calls[0]?.[0].title).toBe('Taking in 10 songs')
     expect((wrapper.vm as unknown as { open: boolean }).open).toBe(false)
   })

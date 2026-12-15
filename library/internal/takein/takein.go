@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
@@ -68,6 +69,10 @@ const maxCover = 32 << 20
 // While connect cannot be reached, the queue waits this long and asks again.
 // A song tried again waits as long since its last try.
 const unreachableWait = 30 * time.Second
+
+// A scan that cannot start yet (while measuring) is asked for again after
+// this long.
+const scanRetry = time.Minute
 
 // MaxFile bounds a song's file: hours of 24-bit, 192 kHz audio stay below.
 const MaxFile = 8 << 30
@@ -115,18 +120,21 @@ type Job struct {
 	now   func() time.Time
 	// free is the space left where root lies.
 	free func(root string) (uint64, error)
-	// stall is how long a download may bring nothing.
-	stall time.Duration
-	// Written runs once songs were put in place: after every scanEvery,
-	// and when the queue is through.
-	written func()
+	// stall is how long a download may bring nothing; retry how long a
+	// song tried again waits; rescan when a scan that could not start is
+	// asked for again.
+	stall, retry, rescan time.Duration
+	// Written asks for a scan once songs were put in place: after every
+	// scanEvery, and when the queue is through. False when it cannot start
+	// now.
+	written func() bool
 	wake    chan struct{}
 
 	mu      sync.Mutex
 	current *store.TakeInItem
 	cancel  context.CancelFunc
 	stopped bool
-	// Songs put in place since the last scan was asked for.
+	// Songs put in place since a scan was last started.
 	unscanned int
 
 	// What each library has, kept while the queue runs (only Run uses it).
@@ -138,10 +146,11 @@ type libraryIndex struct {
 	built time.Time
 }
 
-// New builds the job; written runs when new files want a scan.
-func New(s *store.Store, f Fetcher, written func(), log *slog.Logger) *Job {
+// New builds the job; written asks for a scan of new files, and says
+// whether it started.
+func New(s *store.Store, f Fetcher, written func() bool, log *slog.Logger) *Job {
 	return &Job{store: s, fetch: f, log: log, now: time.Now, free: freeSpace, stall: stallWait,
-		written: written, wake: make(chan struct{}, 1), index: map[int64]*libraryIndex{}}
+		retry: unreachableWait, rescan: scanRetry, written: written, wake: make(chan struct{}, 1), index: map[int64]*libraryIndex{}}
 }
 
 // Available is whether songs can be fetched at all: there is a connect to
@@ -174,8 +183,8 @@ func (j *Job) Current() *store.TakeInItem {
 	return &c
 }
 
-// Unscanned is whether songs were put in place that no scan was asked for
-// yet: the queue is through, the scan is still to come.
+// Unscanned is whether songs were put in place that no scan was started
+// for yet: the scan is still to come.
 func (j *Job) Unscanned() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -251,7 +260,8 @@ func (j *Job) settle(ctx context.Context, it store.TakeInItem, requeue bool) err
 	if it.Path != "" && fsmove.Inside(filepath.Join(it.LibraryPath, Folder), filepath.Join(it.LibraryPath, it.Path)) {
 		tmp = filepath.Join(it.LibraryPath, it.Path)
 	}
-	if it.Target != "" && (tmp == "" || !exists(tmp)) && exists(filepath.Join(it.LibraryPath, filepath.FromSlash(it.Target))) {
+	// Stored composed; the disk may hold the name otherwise.
+	if it.Target != "" && (tmp == "" || !exists(tmp)) && exists(ondisk.Path(it.LibraryPath, it.Target)) {
 		return j.store.FinishTakeIn(ctx, it.ID, store.TakeInDone, it.Target, "", j.now())
 	}
 	if tmp != "" {
@@ -287,17 +297,12 @@ func (j *Job) indexOf(ctx context.Context, libraryID int64) (*store.TakeInIndex,
 func (j *Job) Run(ctx context.Context) {
 	wrote := 0
 	for {
-		it, err := j.store.NextTakeIn(ctx)
+		it, err := j.store.NextTakeIn(ctx, j.now(), j.retry)
 		if errors.Is(err, store.ErrNotFound) {
 			j.index = map[int64]*libraryIndex{}
-			if wrote > 0 {
-				wrote = 0
-				j.scan()
-			}
-			select {
-			case <-ctx.Done():
+			wrote = 0
+			if !j.idle(ctx) {
 				return
-			case <-j.wake:
 			}
 			continue
 		}
@@ -311,15 +316,6 @@ func (j *Job) Run(ctx context.Context) {
 			}
 			continue
 		}
-		// Only the songs tried again are left: their server gets a moment.
-		if it.Tries > 0 {
-			if wait := time.UnixMilli(it.AddedAt).Add(unreachableWait).Sub(j.now()); wait > 0 {
-				if !sleep(ctx, wait) {
-					return
-				}
-				continue
-			}
-		}
 		done, err := j.one(ctx, it)
 		if errors.Is(err, ErrUnreachable) {
 			j.log.Warn("connect cannot be reached, waiting", "err", err)
@@ -330,14 +326,13 @@ func (j *Job) Run(ctx context.Context) {
 		}
 		if err != nil && ctx.Err() == nil {
 			j.log.Error("taking a song in", "ref", it.Song.Ref, "err", err)
+			// Not left writing, where nothing picks it up.
+			j.settleLeft(ctx)
 			if !sleep(ctx, unreachableWait) {
 				return
 			}
 		}
 		if done {
-			j.mu.Lock()
-			j.unscanned++
-			j.mu.Unlock()
 			if wrote++; wrote%scanEvery == 0 {
 				j.scan()
 			}
@@ -345,11 +340,67 @@ func (j *Job) Run(ctx context.Context) {
 	}
 }
 
-func (j *Job) scan() {
-	j.written()
+// idle has the songs put in place scanned, then waits for a new song, a
+// song tried again to be due, or the scan to be possible. False when ctx
+// ended.
+func (j *Job) idle(ctx context.Context) bool {
+	next := time.Duration(-1)
+	if !j.scan() {
+		next = j.rescan
+	}
+	if due, ok, err := j.store.TakeInRetryDue(ctx, j.retry); err != nil {
+		j.log.Error("reading the queue", "err", err)
+		next = unreachableWait
+	} else if ok {
+		// A millisecond on: the queue counts in those.
+		if d := max(due.Sub(j.now()), 0) + time.Millisecond; next < 0 || d < next {
+			next = d
+		}
+	}
+	var timer <-chan time.Time
+	if next >= 0 {
+		t := time.NewTimer(next)
+		defer t.Stop()
+		timer = t.C
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-j.wake:
+	case <-timer:
+	}
+	return true
+}
+
+// scan asks for the scan of the songs put in place, if there are any.
+// False when the scan cannot start yet (measuring): asked again later, and
+// the status still says it is to come.
+func (j *Job) scan() bool {
+	if !j.Unscanned() {
+		return true
+	}
+	if !j.written() {
+		return false
+	}
 	j.mu.Lock()
 	j.unscanned = 0
 	j.mu.Unlock()
+	return true
+}
+
+// settleLeft settles the songs a failure left writing; called with no song
+// being written.
+func (j *Job) settleLeft(ctx context.Context) {
+	items, err := j.store.TakeInBeingWritten(ctx)
+	if err != nil {
+		j.log.Error("reading the queue", "err", err)
+		return
+	}
+	for _, it := range items {
+		if err := j.settle(ctx, it, true); err != nil {
+			j.log.Error("a song left halfway not settled", "ref", it.Song.Ref, "err", err)
+		}
+	}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -419,13 +470,20 @@ func (j *Job) one(ctx context.Context, it *store.TakeInItem) (bool, error) {
 
 	why, err := j.download(songCtx, user.Username, it, tmp, room)
 	if err == nil && why == "" {
-		var there string
+		var there, final string
 		var placed bool
-		there, placed, why, err = j.place(ctx, index, it, root, tmp, suffix, user.Username)
+		there, final, placed, why, err = j.place(ctx, index, it, root, tmp, suffix)
 		if placed {
 			// In place: whatever went wrong after, the file is not fetched
-			// again (Stop or the next start settle the song).
+			// again (settleLeft, Stop or the next start settle the song).
+			if err == nil {
+				j.cover(songCtx, it, root, filepath.Dir(filepath.Join(root, filepath.FromSlash(final))), user.Username)
+			}
 			return err == nil, err
+		}
+		if errors.Is(err, errNotWriting) {
+			_ = os.Remove(tmp)
+			return false, nil
 		}
 		if err == nil && why == "" {
 			return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInThere, there, "", j.now())
@@ -494,6 +552,9 @@ func (j *Job) download(ctx context.Context, username string, it *store.TakeInIte
 	}
 	body := &stallReader{r: io.LimitReader(f.Body, limit+1), stall: stall, after: j.stall}
 	n, err := io.Copy(out, body)
+	// Read whole: writing it out on a slow share is no stall.
+	stalled := err != nil && errors.Is(context.Cause(ctx), errStalled)
+	stall.Stop()
 	if err == nil {
 		err = out.Sync()
 	}
@@ -501,7 +562,7 @@ func (j *Job) download(ctx context.Context, username string, it *store.TakeInIte
 		err = cerr
 	}
 	switch {
-	case errors.Is(context.Cause(ctx), errStalled):
+	case stalled:
 		return WhyStalled, errStalled
 	case err != nil && ctx.Err() != nil:
 		return "", ctx.Err()
@@ -530,52 +591,61 @@ func (s *stallReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// errNotWriting: the song stopped being written meanwhile, so its file is
+// not put in place.
+var errNotWriting = errors.New("no longer being written")
+
 // place reads the file written to tmp, checks it, and puts it where its
-// tags say. there is the path of the song the library turned out to have
-// already, by the file's own tags; placed says the file was moved in place,
-// whatever err says after.
-func (j *Job) place(ctx context.Context, index *store.TakeInIndex, it *store.TakeInItem, root, tmp, suffix, username string) (there string, placed bool, why string, err error) {
+// tags say, at final. there is the path of the song the library turned
+// out to have already, by the file's own tags; placed says the file was
+// moved in place, whatever err says after.
+func (j *Job) place(ctx context.Context, index *store.TakeInIndex, it *store.TakeInItem, root, tmp, suffix string) (there, final string, placed bool, why string, err error) {
 	rel, err := filepath.Rel(root, tmp)
 	if err != nil {
-		return "", false, WhyWrite, err
+		return "", "", false, WhyWrite, err
 	}
 	read, err := scanner.ReadFile(root, filepath.ToSlash(rel))
 	if err != nil {
-		return "", false, WhyUnreadable, err
+		return "", "", false, WhyUnreadable, err
 	}
 	if want, got := it.Song.Duration, read.Props.Duration; want > 0 && math.Abs(want-got) > lengthSlack {
-		return "", false, WhyLength, fmt.Errorf("%.0f s, %.0f s announced", got, want)
+		return "", "", false, WhyLength, fmt.Errorf("%.0f s, %.0f s announced", got, want)
 	}
 	t := read.Track
 	own := store.MoveInSong{Title: t.Title, Artist: t.DisplayArtist, Album: t.Album, Disc: t.Disc,
 		Track: t.Track, Duration: read.Props.Duration, Recording: t.MBRecordingID, ISRC: t.ISRC}
 	if matched := index.Match("", own); matched != "" {
-		return matched, false, "", os.Remove(tmp)
+		return matched, "", false, "", os.Remove(tmp)
 	}
 	dst, err := fsmove.FreeName(filepath.Join(root, filepath.FromSlash(Target(t, it.Song, suffix))), nil)
 	if err != nil {
-		return "", false, WhyWrite, err
+		return "", "", false, WhyWrite, err
 	}
-	final, err := filepath.Rel(root, dst)
-	if err != nil {
-		return "", false, WhyWrite, err
+	if final, err = filepath.Rel(root, dst); err != nil {
+		return "", "", false, WhyWrite, err
 	}
 	final = filepath.ToSlash(final)
 	// Noted first: a library stopped right after the move finds the file
 	// there (settle) instead of fetching it again.
-	if err := j.store.TakeInPlacing(ctx, it.ID, final, own); err != nil {
-		return "", false, "", err
+	if writing, err := j.store.TakeInPlacing(ctx, it.ID, final, own); err != nil {
+		return "", "", false, "", err
+	} else if !writing {
+		return "", "", false, "", errNotWriting
 	}
 	if err := fsmove.NoReplace(tmp, dst); err != nil {
-		return "", false, WhyWrite, err
+		return "", "", false, WhyWrite, err
 	}
+	// Before the song counts as done: whoever sees it done sees its scan
+	// still to come.
+	j.mu.Lock()
+	j.unscanned++
+	j.mu.Unlock()
 	index.Add(it.Server, it.Song.Ref, own, final)
 	if err := j.store.FinishTakeIn(ctx, it.ID, store.TakeInDone, final, "", j.now()); err != nil {
-		return "", true, "", err
+		return "", final, true, "", err
 	}
 	j.log.Info("song taken in", "path", final, "server", it.ServerName)
-	j.cover(ctx, it, root, filepath.Dir(dst), username)
-	return "", true, "", nil
+	return "", final, true, "", nil
 }
 
 // cover brings the album's picture along when its folder has none.

@@ -93,6 +93,7 @@ const REFUSALS = [
   'read_only',
   'no_space',
   'unavailable',
+  'not_of_this_server',
 ] as const
 
 /**
@@ -227,7 +228,8 @@ export default {
         const done = await startTakeIn(target, this.library)
         const n = done.songs - done.there - done.queued
         this.open = false
-        emitter.emit('takeInStarted')
+        // Followed to its scan from here on, wherever the person goes.
+        void useTakeInStore().loadStatus()
         emitter.emit('toast', {
           level: 'success',
           title: this.$t('library.takeIn.started', { n: this.number(n) }, n),

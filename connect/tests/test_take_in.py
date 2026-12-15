@@ -389,11 +389,26 @@ def test_a_song_queued_before_downloads_were_switched_off_is_refused(client, fil
     )
     assert fetch(client).status_code == 200
     files.allowed["friend"] = False
-    # Held a minute, then asked again.
+    # A yes is held a minute, then asked again.
+    assert fetch(client).status_code == 200
     monkeypatch.setattr(library_take_in, "_ALLOWED_SECONDS", -1)
     assert fetch(client).status_code == 403
     assert fetch(client, kind="cover", id="al-1").status_code == 403
-    assert len(seen) == 1
+    assert len(seen) == 2
+
+
+def test_a_no_is_not_held(client, files):
+    """The library takes a refusal as final: switched on a moment later,
+    the next song is not refused from memory."""
+    upstream, _, _ = files
+    upstream["https://gate/download/s1"] = httpx.Response(
+        200, content=b"fLaC", headers={"content-type": "audio/flac"}
+    )
+    files.allowed["friend"] = False
+    assert fetch(client).status_code == 403
+    assert fetch(client).status_code == 403
+    files.allowed["friend"] = True
+    assert fetch(client).status_code == 200
 
 
 @pytest.mark.parametrize(

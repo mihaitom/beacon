@@ -507,7 +507,7 @@ func newMoveInMatcher() *moveInMatcher {
 
 func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatcher, error) {
 	m := newMoveInMatcher()
-	if err := s.loadMoveInSongs(ctx, m, libs); err != nil {
+	if err := s.loadMoveInSongs(ctx, m, libs, false); err != nil {
 		return nil, err
 	}
 	where, args := libs.clause("library_id")
@@ -675,10 +675,14 @@ func (m *moveInMatcher) artist(x MoveInArtist) string {
 	return ""
 }
 
-// loadMoveInSongs adds the libraries' songs. Present songs first, so a
-// match among equals lands on one that plays.
-func (s *Store) loadMoveInSongs(ctx context.Context, m *moveInMatcher, libs Libraries) error {
+// loadMoveInSongs adds the libraries' songs, the missing ones too unless
+// presentOnly. Present songs first, so a match among equals lands on one
+// that plays.
+func (s *Store) loadMoveInSongs(ctx context.Context, m *moveInMatcher, libs Libraries, presentOnly bool) error {
 	where, args := libs.clause("library_id")
+	if presentOnly {
+		where += " AND missing = 0"
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, path, title, artist, album, disc, track, duration,
 		mbz_recording_id, isrc, missing FROM song WHERE deleted_at = 0 AND `+where+` ORDER BY missing, id`, args...)
 	if err != nil {

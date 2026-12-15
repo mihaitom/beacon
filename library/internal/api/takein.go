@@ -138,7 +138,7 @@ func (s *Server) takeInStop(r *http.Request, c *caller) (any, error) {
 }
 
 func (s *Server) takeInClear(r *http.Request, c *caller) (any, error) {
-	if err := s.store.ClearTakeIn(r.Context()); err != nil {
+	if err := s.store.ClearTakeIn(r.Context(), time.Now()); err != nil {
 		return nil, err
 	}
 	return s.takeInStatus(r, c)

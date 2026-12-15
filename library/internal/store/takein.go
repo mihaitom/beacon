@@ -6,8 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 )
 
 // Songs taken in from a linked server as files: a queue the take-in job
@@ -66,24 +67,29 @@ type TakeInIndex struct {
 	refs map[string]string
 }
 
+// unscanned: a take_in row whose file no scan has read as a present song
+// (an old song missing at that path is not it).
+const unscanned = `NOT EXISTS (SELECT 1 FROM song s WHERE s.library_id = t.library_id AND s.path = t.path
+	AND s.missing = 0 AND s.deleted_at = 0)`
+
 func takeInRef(server, ref string) string { return server + "\x00" + ref }
 
 // TakeInIndex builds the index of a library.
 func (s *Store) TakeInIndex(ctx context.Context, libraryID int64) (*TakeInIndex, error) {
+	// A missing song is no copy, and would stand before a file taken in
+	// as a candidate.
 	x := &TakeInIndex{m: newMoveInMatcher(), refs: map[string]string{}}
-	if err := s.loadMoveInSongs(ctx, x.m, Libraries{libraryID}); err != nil {
+	if err := s.loadMoveInSongs(ctx, x.m, Libraries{libraryID}, true); err != nil {
 		return nil, err
 	}
-	// Taken in, and no song at that path yet: the scan has not been there.
-	items, err := s.takeInList(ctx, `t.library_id = ? AND t.state = ? AND t.placed != ''
-		AND NOT EXISTS (SELECT 1 FROM song s WHERE s.library_id = t.library_id AND s.path = t.path)`,
+	items, err := s.takeInList(ctx, `t.library_id = ? AND t.state = ? AND t.placed != '' AND `+unscanned,
 		libraryID, TakeInDone)
 	if err != nil {
 		return nil, err
 	}
 	for _, it := range items {
 		// Gone again before a scan read it.
-		if _, err := os.Stat(filepath.Join(it.LibraryPath, filepath.FromSlash(it.Path))); err != nil {
+		if _, err := os.Stat(ondisk.Path(it.LibraryPath, it.Path)); err != nil {
 			continue
 		}
 		x.Add(it.Server, it.Song.Ref, it.Placed, it.Path)
@@ -189,11 +195,14 @@ func scanTakeIn(row interface{ Scan(...any) error }) (TakeInItem, error) {
 	return it, json.Unmarshal([]byte(song), &it.Song)
 }
 
-// NextTakeIn is the oldest waiting song, or ErrNotFound.
-func (s *Store) NextTakeIn(ctx context.Context) (*TakeInItem, error) {
+// NextTakeIn is the oldest waiting song, those tried again after the
+// others, or ErrNotFound. A song tried again waits until retryAfter has
+// passed since (TakeInRetryDue).
+func (s *Store) NextTakeIn(ctx context.Context, now time.Time, retryAfter time.Duration) (*TakeInItem, error) {
 	it, err := scanTakeIn(s.db.QueryRowContext(ctx, `SELECT `+takeInColumns+`
 		FROM take_in t JOIN library l ON l.id = t.library_id
-		WHERE t.state = ? ORDER BY t.added_at, t.id LIMIT 1`, TakeInWaiting))
+		WHERE t.state = ? AND (t.tries = 0 OR t.added_at <= ?) ORDER BY t.tries > 0, t.added_at, t.id LIMIT 1`,
+		TakeInWaiting, now.Add(-retryAfter).UnixMilli()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -217,15 +226,20 @@ func (s *Store) TakeInWritingAt(ctx context.Context, id, tmp string) (bool, erro
 }
 
 // TakeInPlacing notes where a song's file is about to be moved, and by
-// which tags it was matched, right before the move.
-func (s *Store) TakeInPlacing(ctx context.Context, id, target string, placed MoveInSong) error {
+// which tags it was matched, right before the move. False when the song is
+// no longer being written: then it is not moved.
+func (s *Store) TakeInPlacing(ctx context.Context, id, target string, placed MoveInSong) (bool, error) {
 	b, err := json.Marshal(placed)
 	if err != nil {
-		return err
+		return false, err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE take_in SET target = ?, placed = ? WHERE id = ? AND state = ?`,
+	res, err := s.db.ExecContext(ctx, `UPDATE take_in SET target = ?, placed = ? WHERE id = ? AND state = ?`,
 		target, string(b), id, TakeInWriting)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // FinishTakeIn ends a song still in the queue: done or there with its path,
@@ -236,14 +250,25 @@ func (s *Store) FinishTakeIn(ctx context.Context, id, state, path, detail string
 	return err
 }
 
-// RetryTakeIn counts a failed try and puts the song back at the end of the
-// queue, so the others go first.
+// RetryTakeIn counts a failed try and puts the song back in the queue,
+// behind what was asked for before now: added_at is when it was tried.
 func (s *Store) RetryTakeIn(ctx context.Context, id, detail string, now time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = '', target = '', placed = '',
-		detail = ?, tries = tries + 1, added_at = MAX(?, (SELECT MAX(added_at) + 1 FROM take_in))
-		WHERE id = ? AND state = ?`,
+		detail = ?, tries = tries + 1, added_at = ? WHERE id = ? AND state = ?`,
 		TakeInWaiting, detail, now.UnixMilli(), id, TakeInWriting)
 	return err
+}
+
+// TakeInRetryDue is when the first song tried again may be tried once
+// more, retryAfter after its try; false when none waits.
+func (s *Store) TakeInRetryDue(ctx context.Context, retryAfter time.Duration) (time.Time, bool, error) {
+	var at sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MIN(added_at) FROM take_in WHERE state = ? AND tries > 0`,
+		TakeInWaiting).Scan(&at)
+	if err != nil || !at.Valid {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(at.Int64).Add(retryAfter), true, nil
 }
 
 // TakeInBeingWritten are the songs a stopped library left halfway, with
@@ -271,10 +296,12 @@ func (s *Store) StopTakeIn(ctx context.Context, now time.Time) (int, error) {
 	return int(n), err
 }
 
-// ClearTakeIn forgets every song that is through, done or not.
-func (s *Store) ClearTakeIn(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM take_in WHERE state NOT IN (?, ?)`,
-		TakeInWaiting, TakeInWriting)
+// ClearTakeIn forgets every song that is through, done or not; but not,
+// for a day, a file no scan has read yet, which only its row says is there.
+func (s *Store) ClearTakeIn(ctx context.Context, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM take_in AS t WHERE t.state NOT IN (?, ?)
+		AND NOT (t.state = ? AND t.done_at > ? AND `+unscanned+`)`,
+		TakeInWaiting, TakeInWriting, TakeInDone, now.Add(-24*time.Hour).UnixMilli())
 	return err
 }
 

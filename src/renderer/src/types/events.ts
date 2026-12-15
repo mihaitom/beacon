@@ -61,8 +61,6 @@ export type AppEvents = {
   // own library as files (TakeInDialog.vue, mounted once in App.vue), from
   // their menus. name says what in the question.
   takeIn: { server: string; artists?: string[]; albums?: string[]; songs?: string[]; name?: string }
-  // Songs were queued for taking in: the tools page's list reloads.
-  takeInStarted: void
   // Songs went into the trash, these and all of these albums': song
   // tables take them out at once, the tools page's list reloads.
   songsDeleted: { songs: string[]; albums: string[] }

@@ -123,7 +123,7 @@ func TestTakingInRefusesWhatCannotWork(t *testing.T) {
 	}
 
 	// Without connect to fetch through.
-	e.own.WithTakeIn(takein.New(e.store, nil, func() {}, nil))
+	e.own.WithTakeIn(takein.New(e.store, nil, func() bool { return true }, nil))
 	if code, out := e.do("POST", "/take-in/check", as, e.takeInBody("x")); code != http.StatusServiceUnavailable || out["error"] != KeyUnavailable {
 		t.Errorf("unavailable: %d %v", code, out)
 	}

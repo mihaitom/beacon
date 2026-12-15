@@ -407,6 +407,7 @@ export default {
         read_only: 'La biblioteca está montada solo para lectura.',
         no_space: 'No queda espacio suficiente en su disco.',
         unavailable: 'No disponible: la biblioteca funciona sin Beacon a su lado.',
+        not_of_this_server: 'No todo está en este servidor. Pasa desde un servidor cada vez.',
       },
     },
     showArtwork: 'Ver imagen',

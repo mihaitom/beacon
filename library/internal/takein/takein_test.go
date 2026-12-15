@@ -28,17 +28,31 @@ type fakeServer struct {
 	// Lengths announced other than the file's own.
 	lengths map[string]int64
 	covers  map[string][]byte
-	// block holds a song's answer until the request ends.
+	// block holds a song's answer until the request ends; hang never
+	// answers at all.
 	block map[string]chan struct{}
-	asked []string
+	hang  map[string]bool
+	// hangCover holds a cover's answer until the request ends; onSong runs
+	// when a song is asked for.
+	hangCover bool
+	onSong    func(ref string)
+	asked     []string
 }
 
 func (f *fakeServer) Song(ctx context.Context, username, server, ref string) (File, error) {
 	f.mu.Lock()
 	f.asked = append(f.asked, username+"@"+server+":"+ref)
-	err, body, block := f.errs[ref], f.files[ref], f.block[ref]
+	err, body, block, hang := f.errs[ref], f.files[ref], f.block[ref], f.hang[ref]
 	length, ok := f.lengths[ref]
+	onSong := f.onSong
 	f.mu.Unlock()
+	if onSong != nil {
+		onSong(ref)
+	}
+	if hang {
+		<-ctx.Done()
+		return File{}, ctx.Err()
+	}
 	if err != nil {
 		return File{}, err
 	}
@@ -61,6 +75,10 @@ func (f *fakeServer) Song(ctx context.Context, username, server, ref string) (Fi
 }
 
 func (f *fakeServer) Cover(ctx context.Context, username, server, coverArt string) (File, error) {
+	if f.hangCover {
+		<-ctx.Done()
+		return File{}, ctx.Err()
+	}
 	body := f.covers[coverArt]
 	if body == nil {
 		return File{}, &Refusal{Why: WhyNotFound}
@@ -119,8 +137,8 @@ func newEnv(t *testing.T) *env {
 	}
 	e := &env{t: t, ctx: ctx, st: st, root: root, lib: lib.ID, user: u.ID, src: t.TempDir(), free: 1 << 40,
 		server: &fakeServer{files: map[string][]byte{}, errs: map[string]error{}, lengths: map[string]int64{},
-			covers: map[string][]byte{}, block: map[string]chan struct{}{}}}
-	e.job = New(st, e.server, func() { e.scans++ }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			covers: map[string][]byte{}, block: map[string]chan struct{}{}, hang: map[string]bool{}}}
+	e.job = New(st, e.server, func() bool { e.scans++; return true }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.job.free = func(string) (uint64, error) { return e.free, nil }
 	return e
 }
@@ -159,7 +177,7 @@ func (e *env) queue(songs ...store.TakeInSong) {
 func (e *env) work() {
 	e.t.Helper()
 	for {
-		it, err := e.st.NextTakeIn(e.ctx)
+		it, err := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 		if errors.Is(err, store.ErrNotFound) {
 			return
 		}
@@ -348,7 +366,7 @@ func TestRefusalsUnreachableAndAFullDisk(t *testing.T) {
 	away := e.offer("away", tagsOf("Away", "A", "B", 2))
 	e.server.errs["away"] = ErrUnreachable
 	e.queue(away)
-	it, _ := e.st.NextTakeIn(e.ctx)
+	it, _ := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 	if _, err := e.job.one(e.ctx, it); !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("%v", err)
 	}
@@ -394,7 +412,7 @@ func TestStoppingAndARestartLeaveNothingHalf(t *testing.T) {
 
 	// A library that stopped while writing.
 	e.queue(e.offer("third", tagsOf("Three", "A", "B", 3)))
-	it, _ := e.st.NextTakeIn(e.ctx)
+	it, _ := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 	half := filepath.Join(e.root, Folder, it.ID+".flac")
 	if err := os.MkdirAll(filepath.Dir(half), 0o755); err != nil {
 		t.Fatal(err)
@@ -532,7 +550,7 @@ func TestASongTakenInIsThereBeforeTheScan(t *testing.T) {
 func TestAStopBeforeWritingHolds(t *testing.T) {
 	e := newEnv(t)
 	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
-	it, err := e.st.NextTakeIn(e.ctx)
+	it, err := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +580,7 @@ func TestAStopBeforeWritingHolds(t *testing.T) {
 func (e *env) halfWritten(ref string, tmp bool, target string) store.TakeInItem {
 	e.t.Helper()
 	e.queue(e.offer(ref, tagsOf(ref, "A", "B", 1)))
-	it, err := e.st.NextTakeIn(e.ctx)
+	it, err := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -572,8 +590,8 @@ func (e *env) halfWritten(ref string, tmp bool, target string) store.TakeInItem 
 	}
 	file := filepath.Join(e.root, filepath.FromSlash(rel))
 	if target != "" {
-		if err := e.st.TakeInPlacing(e.ctx, it.ID, target, store.MoveInSong{Title: ref}); err != nil {
-			e.t.Fatal(err)
+		if ok, err := e.st.TakeInPlacing(e.ctx, it.ID, target, store.MoveInSong{Title: ref}); err != nil || !ok {
+			e.t.Fatal(ok, err)
 		}
 		file = filepath.Join(e.root, filepath.FromSlash(target))
 	}
@@ -652,7 +670,15 @@ func TestStopSettlesASongLeftWriting(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.root, Folder, half.ID+".flac")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("half a file left: %v", err)
 	}
-	if err := e.st.ClearTakeIn(e.ctx); err != nil {
+	// The moved file only its row says is there, until a scan read it.
+	if err := e.st.ClearTakeIn(e.ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if left := e.items(); len(left) != 1 || left[0].Song.Ref != "moved" {
+		t.Errorf("cleared: %+v", left)
+	}
+	e.scan()
+	if err := e.st.ClearTakeIn(e.ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if left := e.items(); len(left) != 0 {
@@ -671,10 +697,12 @@ func TestADownloadIsBounded(t *testing.T) {
 	big := e.offer("big", tagsOf("Big", "A", "B", 2))
 	stalls := e.offer("stalls", tagsOf("Stalls", "A", "B", 3))
 	e.server.block["stalls"] = make(chan struct{})
+	silent := e.offer("silent", tagsOf("Silent", "A", "B", 4))
+	e.server.hang["silent"] = true
 	e.server.lengths["stalls"] = -1
 	// Their size not known beforehand; room for less than one file.
-	more.Size, big.Size, stalls.Size = 0, 0, 0
-	e.queue(more, big, stalls)
+	more.Size, big.Size, stalls.Size, silent.Size = 0, 0, 0, 0
+	e.queue(more, big, stalls, silent)
 	e.free = spareBytes + uint64(min(len(e.server.files["more"]), len(e.server.files["big"]))) - 1
 	e.work()
 
@@ -682,7 +710,8 @@ func TestADownloadIsBounded(t *testing.T) {
 	for _, it := range e.items(store.TakeInFailed) {
 		why[it.Song.Ref] = it.Detail
 	}
-	if why["more"] != WhyTooLarge || why["big"] != WhyTooLarge || why["stalls"] != WhyStalled {
+	if why["more"] != WhyTooLarge || why["big"] != WhyTooLarge || why["stalls"] != WhyStalled ||
+		why["silent"] != WhyStalled {
 		t.Errorf("%v", why)
 	}
 	if left := e.leftovers(); len(left) != 0 {
@@ -696,26 +725,79 @@ func TestASongTriedAgainWaitsItsTurn(t *testing.T) {
 	e := newEnv(t)
 	e.queue(e.offer("flaky", tagsOf("Flaky", "A", "B", 1)), e.offer("fine", tagsOf("Fine", "A", "B", 2)))
 	e.server.errs["flaky"] = errors.New("502")
+	// Tried again in the very millisecond the others were asked for: still
+	// after them.
+	e.job.now = func() time.Time { return time.UnixMilli(0) }
 	e.work()
+	e.job.now = time.Now
 	if got := strings.Join(e.server.asked, " "); got != "admin@friend:flaky admin@friend:fine admin@friend:flaky" {
 		t.Errorf("asked %s", got)
 	}
 
+	// Tried again, it does not hold up a song asked for after it, and is
+	// tried once more when its time comes.
 	e.queue(e.offer("later", tagsOf("Later", "A", "B", 3)))
 	e.server.errs["later"] = errors.New("502")
-	it, _ := e.st.NextTakeIn(e.ctx)
+	it, _ := e.st.NextTakeIn(e.ctx, time.Now(), 0)
 	if _, err := e.job.one(e.ctx, it); err != nil {
 		t.Fatal(err)
 	}
 	if waiting := e.items(store.TakeInWaiting); len(waiting) != 1 || waiting[0].Tries != 1 {
 		t.Fatalf("%+v", waiting)
 	}
-	ctx, cancel := context.WithTimeout(e.ctx, 300*time.Millisecond)
-	defer cancel()
+	e.queue(e.offer("fresh", tagsOf("Fresh", "A", "B", 4)))
+	e.job.retry = 400 * time.Millisecond
 	asked := len(e.server.asked)
-	e.job.Run(ctx)
-	if len(e.server.asked) != asked {
-		t.Errorf("asked again at once: %v", e.server.asked)
+	ctx, cancel := context.WithCancel(e.ctx)
+	ran := make(chan struct{})
+	go func() {
+		e.job.Run(ctx)
+		close(ran)
+	}()
+	waitFor(t, func() bool { return len(e.items(store.TakeInDone)) == 2 })
+	e.server.mu.Lock()
+	since := append([]string(nil), e.server.asked[asked:]...)
+	e.server.mu.Unlock()
+	if strings.Join(since, " ") != "admin@friend:fresh" {
+		t.Errorf("asked %v", since)
+	}
+	waitFor(t, func() bool {
+		failed := e.items(store.TakeInFailed)
+		return len(failed) == 2
+	})
+	cancel()
+	<-ran
+}
+
+// A scan that cannot start yet (measuring) is asked for again, and the
+// status says it is still to come meanwhile.
+func TestAScanThatCannotStartIsAskedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.job.rescan = 50 * time.Millisecond
+	var mu sync.Mutex
+	tries := 0
+	e.job.written = func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		tries++
+		return tries > 2
+	}
+	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
+	ctx, cancel := context.WithCancel(e.ctx)
+	ran := make(chan struct{})
+	go func() {
+		e.job.Run(ctx)
+		close(ran)
+	}()
+	waitFor(t, func() bool { return len(e.items(store.TakeInDone)) == 1 })
+	if !e.job.Unscanned() {
+		t.Error("its scan not said to be coming")
+	}
+	waitFor(t, func() bool { return !e.job.Unscanned() })
+	cancel()
+	<-ran
+	if tries != 3 {
+		t.Errorf("asked %d times", tries)
 	}
 }
 
@@ -724,7 +806,7 @@ func TestASongTriedAgainWaitsItsTurn(t *testing.T) {
 func TestTheScanIsAskedForWhenTheQueueIsThrough(t *testing.T) {
 	e := newEnv(t)
 	asked := make(chan bool, 1)
-	e.job.written = func() { asked <- e.job.Unscanned() }
+	e.job.written = func() bool { asked <- e.job.Unscanned(); return true }
 	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
 	ctx, cancel := context.WithCancel(e.ctx)
 	ran := make(chan struct{})
@@ -745,5 +827,149 @@ func TestTheScanIsAskedForWhenTheQueueIsThrough(t *testing.T) {
 	<-ran
 	if done := e.items(store.TakeInDone); len(done) != 1 {
 		t.Errorf("%+v", done)
+	}
+}
+
+// A missing song at the very path the new file takes does not hide that
+// file before a scan read it.
+func TestAMissingSongAtThePathHidesNothing(t *testing.T) {
+	e := newEnv(t)
+	gone := filepath.Join(e.root, "A", "B", "01 Gone.flac")
+	testmusic.Write(t, e.root, "A/B/01 Gone.flac", tagsOf("Gone", "A", "B", 1))
+	testmusic.Write(t, e.root, "Other/x.flac", tagsOf("Other", "O", "X", 1))
+	e.scan()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+
+	song := e.offer("gone", tagsOf("Gone", "A", "B", 1))
+	e.queue(song)
+	e.work()
+	done := e.items(store.TakeInDone)
+	if len(done) != 1 || done[0].Path != "A/B/01 Gone.flac" {
+		t.Fatalf("%+v", done)
+	}
+	// Built afresh, the old missing song at that path still stored.
+	e.job.index = map[int64]*libraryIndex{}
+	again := e.offer("again", tagsOf("Gone", "A", "B", 1))
+	again.Artist, again.Title = "Somebody", "Else"
+	e.queue(again)
+	e.work()
+	if there := e.items(store.TakeInThere); len(there) != 1 || there[0].Path != done[0].Path {
+		t.Errorf("%+v", there)
+	}
+}
+
+// A share that holds names decomposed: a file moved in place is found
+// there by its stored, composed name.
+func TestAMovedFileIsFoundUnderADecomposedName(t *testing.T) {
+	e := newEnv(t)
+	composed, decomposed := "A/B/01 Mo\u0308we.flac", "A/B/01 Mo\u0308we.flac"
+	composed = tags.NFC(composed)
+	it := e.halfWritten("mowe", false, "")
+	if ok, err := e.st.TakeInPlacing(e.ctx, it.ID, composed, store.MoveInSong{Title: "Möwe"}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	file := filepath.Join(e.root, filepath.FromSlash(decomposed))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, e.server.files["mowe"], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if done := e.items(store.TakeInDone); len(done) != 1 || done[0].Path != composed {
+		t.Fatalf("%+v", e.items())
+	}
+	index, err := e.st.TakeInIndex(e.ctx, e.lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if there := index.Match("friend", store.MoveInSong{Ref: "mowe"}); there != composed {
+		t.Errorf("there %q", there)
+	}
+}
+
+// A song no longer being written is not moved in place.
+func TestASongStoppedMeanwhileIsNotPlaced(t *testing.T) {
+	e := newEnv(t)
+	it := e.halfWritten("s", true, "")
+	if _, err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.st.TakeInPlacing(e.ctx, it.ID, "A/B/s.flac", store.MoveInSong{}); err != nil || ok {
+		t.Errorf("placing a stopped song: %v %v", ok, err)
+	}
+}
+
+// A song whose row went (its library removed) while its file came is not
+// put in place.
+func TestASongGoneMeanwhileIsNotPlaced(t *testing.T) {
+	e := newEnv(t)
+	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
+	e.server.onSong = func(string) {
+		if _, err := e.st.DB().Exec(`DELETE FROM take_in`); err != nil {
+			t.Error(err)
+		}
+	}
+	e.work()
+	if _, err := os.Stat(filepath.Join(e.root, "A")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("placed anyway: %v", err)
+	}
+	if left := e.leftovers(); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Stop ends a cover still coming, so the song being written is through
+// at once.
+func TestStopEndsACoverComing(t *testing.T) {
+	e := newEnv(t)
+	e.server.hangCover = true
+	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
+	ctx, cancel := context.WithCancel(e.ctx)
+	defer cancel()
+	ran := make(chan struct{})
+	go func() {
+		e.job.Run(ctx)
+		close(ran)
+	}()
+	waitFor(t, func() bool { return len(e.items(store.TakeInDone)) == 1 })
+	if _, err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return e.job.Current() == nil })
+	cancel()
+	<-ran
+}
+
+// A song whose file was moved in place but not written down as done is
+// settled after the failure, not left writing where nothing picks it up.
+func TestASongLeftWritingByAFailureIsSettled(t *testing.T) {
+	e := newEnv(t)
+	// The first "done" fails, the next goes through.
+	if _, err := e.st.DB().Exec(`CREATE TABLE fail_once (n INTEGER);
+		INSERT INTO fail_once VALUES (1);
+		CREATE TRIGGER fail_done BEFORE UPDATE OF state ON take_in
+		WHEN NEW.state = 'done' AND (SELECT n FROM fail_once) > 0
+		BEGIN UPDATE fail_once SET n = 0; SELECT RAISE(FAIL, 'not now'); END`); err != nil {
+		t.Fatal(err)
+	}
+	e.queue(e.offer("s", tagsOf("S", "A", "B", 1)))
+	ctx, cancel := context.WithCancel(e.ctx)
+	defer cancel()
+	ran := make(chan struct{})
+	go func() {
+		e.job.Run(ctx)
+		close(ran)
+	}()
+	waitFor(t, func() bool { return len(e.items(store.TakeInDone)) == 1 })
+	cancel()
+	<-ran
+	if n := len(e.server.asked); n != 1 {
+		t.Errorf("fetched %d times", n)
 	}
 }

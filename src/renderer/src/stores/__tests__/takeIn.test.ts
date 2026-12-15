@@ -78,6 +78,31 @@ describe('take-in sources', () => {
     expect(store.serverFor(['srv:friend:al'])).toBe('')
   })
 
+  it('waits for the answer about the servers linked now, not one asked before', async () => {
+    admin()
+    linked('friend')
+    const answers: ((sources: Record<string, boolean>) => void)[] = []
+    vi.mocked(getTakeInSources).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    )
+    const store = useTakeInStore()
+    const first = store.load()
+    linked('friend', 'other')
+    void store.load()
+    answers[0]?.({ friend: true })
+    await first
+
+    let answered = false
+    const again = store.load().then(() => (answered = true))
+    // Past pinia's own promise chain around the action.
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(answered).toBe(false)
+    answers[1]?.({ friend: true, other: true })
+    await again
+    expect(store.serverFor(['srv:other:al'])).toBe('other')
+    expect(getTakeInSources).toHaveBeenCalledTimes(2)
+  })
+
   it('asks nothing for anyone but the library administrator', async () => {
     admin(false)
     linked('friend')

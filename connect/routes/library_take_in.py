@@ -11,8 +11,9 @@ looked up as for any of its sessions; no session needs to be open.
 
 Behind the library's own token, as /library-plays: the route hands out
 files with anybody's login. Whether the server still hands this account its
-files is asked again for every song (held a minute): a song queued before
-downloads were switched off there is refused. What the library makes of an
+files is asked again for every song: a song queued before downloads were
+switched off there is refused. A yes is held a minute; a no is not, since
+the library takes a refusal as final. What the library makes of an
 answer: 403 the server does not hand the file out, 404 no such song or
 server, 503 try again later, anything else a failure.
 """
@@ -46,10 +47,10 @@ _COVER_SIZE = 1200
 _NOT_AUTHORIZED, _NOT_FOUND = 50, 70
 # Enough of an error document to find its code in.
 _ERROR_BYTES = 2048
-# How long a server's answer whether it hands out files holds: a queue asks
-# for song after song.
+# How long a server's yes to handing out files holds: a queue asks for song
+# after song.
 _ALLOWED_SECONDS = 60
-_allowed: dict[tuple[str, str], tuple[float, bool]] = {}
+_allowed: dict[tuple[str, str], float] = {}
 
 
 def _linked(user: str, key: str):
@@ -64,16 +65,18 @@ def _linked(user: str, key: str):
 
 async def _check_allowed(user: str, key: str, linked) -> None:
     now = time.monotonic()
-    held = _allowed.get((user, key))
-    if held is None or now - held[0] > _ALLOWED_SECONDS:
-        try:
-            held = (now, await take_in.may_download(linked))
-        except Exception as e:
-            logger.warning(f"[take-in] whether {key} hands out files is not known: {e!r}")
-            raise HTTPException(status_code=502, detail="server") from e
-        _allowed[(user, key)] = held
-    if not held[1]:
+    for held in [k for k, at in _allowed.items() if now - at > _ALLOWED_SECONDS]:
+        del _allowed[held]
+    if (user, key) in _allowed:
+        return
+    try:
+        allowed = await take_in.may_download(linked)
+    except Exception as e:
+        logger.warning(f"[take-in] whether {key} hands out files is not known: {e!r}")
+        raise HTTPException(status_code=502, detail="server") from e
+    if not allowed:
         raise HTTPException(status_code=403, detail="refused")
+    _allowed[(user, key)] = now
 
 
 def _code_in(start: bytes) -> int | None:

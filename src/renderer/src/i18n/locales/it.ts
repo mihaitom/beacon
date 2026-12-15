@@ -404,6 +404,7 @@ export default {
         read_only: 'La libreria è montata in sola lettura.',
         no_space: 'Non c’è abbastanza spazio sul suo disco.',
         unavailable: 'Non disponibile: la libreria gira senza Beacon accanto.',
+        not_of_this_server: 'Non tutto è su questo server. Porta da un server alla volta.',
       },
     },
     showArtwork: 'Mostra immagine',

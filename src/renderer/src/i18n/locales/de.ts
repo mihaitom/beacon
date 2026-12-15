@@ -405,6 +405,8 @@ export default {
         read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
         no_space: 'Auf ihrem Laufwerk ist nicht genug Platz.',
         unavailable: 'Nicht verfügbar: Die Bibliothek läuft ohne Beacon daneben.',
+        not_of_this_server:
+          'Nicht alles davon liegt auf diesem Server. Bitte von einem Server nach dem anderen übernehmen.',
       },
     },
     showArtwork: 'Bild anzeigen',

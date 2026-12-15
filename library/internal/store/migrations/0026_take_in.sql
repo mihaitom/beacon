@@ -26,7 +26,7 @@ CREATE TABLE take_in (
     -- the file's own tags as matched (store.MoveInSong, JSON): a file taken
     -- in counts as there before a scan has read it
     placed      TEXT    NOT NULL DEFAULT '',
-    -- Unix milliseconds; a song tried again goes to the end of the queue
+    -- Unix milliseconds; for a song tried again, when it was tried
     added_at    INTEGER NOT NULL,
     done_at     INTEGER NOT NULL DEFAULT 0
 );

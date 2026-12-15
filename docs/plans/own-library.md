@@ -1850,21 +1850,25 @@ yet tried against a live Jellyfin or Plex.
   a try). connect passes on only audio (images for covers), follows no
   redirect (the login headers would go along), and turns the server's
   refusal into 403 and a missing song into 404, which end that song at
-  once; anything else is tried once more, at the end of the queue and
-  30 seconds on at the earliest, then listed.
+  once; anything else is tried once more, after the songs not tried yet
+  and 30 seconds on at the earliest (the others go on meanwhile), then
+  listed.
 - **Whether a server hands out files** is asked with `getUser`'s
   `downloadRole`, which the bridges now answer too: Jellyfin from the
   policy's `EnableContentDownloading`, Plex for the owner always and for a
   shared user from `allowSync` on the server's root. The menus offer it
   only for those (`/own-library/take-in/sources`, asked again after five
-  minutes); the check asks again, and connect before every file (held a
-  minute), since Plex hands a shared user the part's file whether
-  downloads are allowed or not. Their `download` is `/Items/{id}/Download`
+  minutes); the check asks again, and connect before every file, since
+  Plex hands a shared user the part's file whether downloads are allowed
+  or not. A yes is held a minute; a no is not, as the library takes a
+  refusal as final. Their `download` is `/Items/{id}/Download`
   and the part's file, the originals the stream already used.
 - **"Already there"** is the move-in matcher (MusicBrainz id, ISRC, path,
   artist and title, album and title, with the length), over the songs
-  present and the files taken in that no scan has read yet (by the tags
-  they were matched with, `take_in.placed`, and by the server's id). The
+  present (a missing one is no copy) and the files taken in that no scan
+  has read yet (by the tags they were matched with, `take_in.placed`, and
+  by the server's id); clearing the list keeps those rows for a day until
+  a scan has read them. The
   job keeps it while the queue runs and adds each file it places,
   building it again after ten minutes; building it reads the whole
   library. Asked before fetching from the server's values, and again
@@ -1881,12 +1885,16 @@ yet tried against a live Jellyfin or Plex.
   transcoded), and moved to its free name, never over a file. Where it
   goes is noted right before the move (`take_in.target`): a library
   stopped right after finds it there and counts it done instead of
-  fetching it again. The next start empties the folder. The cover comes
+  fetching it again (found by its stored, composed name, `ondisk`). A song
+  a failure left writing is settled after it, by Stop, or at the next
+  start, which also empties the folder. The cover comes
   along as `cover.jpg` where the folder has none; lyrics do not (no
   bridge hands out a lyrics file). The scan follows every 100 songs and
-  is started at once when the queue is through (after measuring, while
-  it runs); the tools page waits for it before the app reads the library
-  again.
+  is started at once when the queue is through; while measuring, the job
+  asks again every minute, and the status says a scan is still to come
+  until one started. The app follows the queue from the moment it asked
+  (`stores/takeIn.ts`, the tools page open or not) and reads the library
+  again after that scan.
 - **Stopping** stops what waits and the song being written; a song
   stopped between being picked and being written stays stopped, and a
   song a failure left writing is settled.

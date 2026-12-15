@@ -406,6 +406,7 @@ export default {
         read_only: 'La bibliothèque est montée en lecture seule.',
         no_space: 'Il ne reste pas assez de place sur son disque.',
         unavailable: 'Indisponible : la bibliothèque tourne sans Beacon à côté.',
+        not_of_this_server: 'Tout n’est pas sur ce serveur. Reprenez depuis un serveur à la fois.',
       },
     },
     showArtwork: "Afficher l'image",

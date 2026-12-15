@@ -266,14 +266,15 @@ func run() error {
 		fetcher = takein.NewConnect(cfg.connect, cfg.playsToken)
 	}
 	// Scanned at once, so the app can follow the scan the tools page sees
-	// coming; while measuring, after it like every other change.
-	scanTakenIn := func() {
+	// coming; not while measuring, which would wait for it album by album:
+	// the job asks again.
+	scanTakenIn := func() bool {
 		if measuring.Status().Running {
-			scanSoon()
-			return
+			return false
 		}
 		sc.StartAgain(ctx)
 		rewatch()
+		return true
 	}
 	taking := takein.New(st, fetcher, scanTakenIn, logfmt.Named(log, "lib.takein"))
 	if err := taking.Recover(ctx); err != nil {

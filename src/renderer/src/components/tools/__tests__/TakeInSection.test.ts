@@ -2,11 +2,11 @@
 // and cleared on request, and why a song failed in words.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import { emitter } from '@/emitter'
 import TakeInSection from '../TakeInSection.vue'
 import {
   clearTakeIn,
@@ -69,6 +69,7 @@ function button(text: string): HTMLButtonElement | undefined {
 
 describe('TakeInSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.useFakeTimers()
     vi.mocked(getTakeInStatus).mockReset().mockResolvedValue(status())
     vi.mocked(stopTakeIn)
@@ -82,6 +83,7 @@ describe('TakeInSection', () => {
 
   afterEach(() => {
     mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+    vi.clearAllTimers()
     vi.useRealTimers()
     document.body.innerHTML = ''
   })
@@ -132,11 +134,38 @@ describe('TakeInSection', () => {
     expect(library.reloadAfterScan).not.toHaveBeenCalled()
   })
 
-  it('reloads when songs were queued elsewhere', async () => {
+  it('follows the queue to its scan with the page gone', async () => {
+    vi.mocked(getTakeInStatus)
+      .mockResolvedValueOnce(status({ counts: { waiting: 1 } }))
+      .mockResolvedValueOnce(status({ counts: { done: 1 } }))
     await mountSection()
-    emitter.emit('takeInStarted')
-    await flushPromises()
-    expect(getTakeInStatus).toHaveBeenCalledTimes(2)
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(library.reloadAfterScan).toHaveBeenCalled()
+  })
+
+  it('keeps following through a poll that failed, not through three', async () => {
+    vi.mocked(getTakeInStatus)
+      .mockResolvedValueOnce(status({ counts: { waiting: 1 } }))
+      .mockRejectedValueOnce(new Error('blip'))
+      .mockResolvedValueOnce(status({ counts: { done: 1 } }))
+    await mountSection()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(library.reloadAfterScan).toHaveBeenCalled()
+
+    vi.mocked(getTakeInStatus)
+      .mockReset()
+      .mockResolvedValueOnce(status({ counts: { waiting: 1 } }))
+      .mockRejectedValue(new Error('gone'))
+    await mountSection()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(getTakeInStatus).toHaveBeenCalledTimes(4)
+  })
+
+  it('clears nothing while songs are coming or their scan is', async () => {
+    vi.mocked(getTakeInStatus).mockResolvedValue(status({ counts: { done: 2 }, unscanned: true }))
+    await mountSection()
+    expect(button(i18n.global.t('tools.takeIn.clear'))).toBeUndefined()
   })
 
   it('stops what is waiting and clears what is through', async () => {
