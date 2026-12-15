@@ -142,7 +142,7 @@ Jellyfin, Beacon's requests end up at the login page. There are three ways
 around that, the simplest first:
 
 1. **A direct address.** Where Beacon can reach the server past the login page,
-   sign in with that address or set the variable above.
+   sign in with that address or enter it as the internal address above.
 2. **Let Navidrome's `/rest/` path past the login.** That is the Subsonic API,
    which has its own login, and every Subsonic app needs it open the same way.
    Navidrome's documentation shows how, with examples for Traefik and Caddy:

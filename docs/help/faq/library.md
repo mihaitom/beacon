@@ -1,6 +1,6 @@
 ---
 group: listening
-order: 6
+order: 7
 ---
 
 # What the library shows
@@ -17,6 +17,16 @@ They are on another media server than the song. A playlist is kept by the server
 
 Beacon reports each play to the server the song is on, and it is that server that passes it on. Set up Last.fm or ListenBrainz on the added server as well. Beacon's own Stats page counts plays from all of them.
 
+## Why is there no "Download to this device"?
+
+Because the media server does not let your account download, and Beacon asks it before offering the menu entry. On Navidrome, downloads have to be switched on; on Jellyfin, "Allow media downloading" in your user's settings; on Plex, an account the server is shared with needs "Allow Downloads", while the owner always may. In [Beacon's own library](../guides/own-library.md#libraries-and-accounts) it is a switch in the account's form. Songs from an external source cannot be downloaded.
+
+Where it is offered, one song comes as its original file and an album, an artist or several songs as a ZIP, never converted.
+
+## What is the difference between "Download to this device" and "Add to library"?
+
+"Download to this device" saves the files on the computer or phone you are using. "Add to library" only appears with [Beacon's own library](../guides/own-library.md#adding-music-from-another-server): it copies music from another media server you added into the library's folder, so it is there for every app afterwards.
+
 ## Why does the path column show a path that does not exist on disk?
 
 Because that is what the server sent. Navidrome hands Subsonic clients a synthesised path, in the shape `Artist/Album/01-03 - Title.mp3`, rather than the real one, unless "Report Real Path" is switched on for that player in Navidrome's own settings. Beacon shows the value it was given rather than guessing at a nicer one.
@@ -29,7 +39,7 @@ It cannot happen anywhere else. Jellyfin 10.9 and Plex will not hold the same so
 
 ## Why does Beacon ask for my Navidrome password to edit a smart playlist?
 
-Because Navidrome keeps a smart playlist's rules only in its own API, not in the Subsonic one Beacon uses for everything else, and that API logs in with a password rather than with the token Beacon signed in with. Beacon sends the password it stored at sign-in to its own backend once per session; the backend logs into Navidrome with it, keeps only the session token Navidrome hands back, and uses that token for the playlist endpoints and nothing else. Only when no password is stored (a login taken over from Remote Control, say) or Navidrome no longer accepts it does the editor ask.
+Only Navidrome needs it; Beacon's own library edits smart playlists with your normal sign-in. On Navidrome, because Navidrome keeps a smart playlist's rules only in its own API, not in the Subsonic one Beacon uses for everything else, and that API logs in with a password rather than with the token Beacon signed in with. Beacon sends the password it stored at sign-in to its own backend once per session; the backend logs into Navidrome with it, keeps only the session token Navidrome hands back, and uses that token for the playlist endpoints and nothing else. Only when no password is stored (a login taken over from Remote Control, say) or Navidrome no longer accepts it does the editor ask.
 
 ## Why are the rules of some smart playlists read-only?
 

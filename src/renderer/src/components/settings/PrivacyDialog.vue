@@ -179,6 +179,16 @@ const SERVICES = {
     { key: 'wikidata', host: 'www.wikidata.org', url: 'https://www.wikidata.org/' },
     { key: 'wikipedia', host: 'wikipedia.org', url: 'https://www.wikipedia.org/' },
     { key: 'plexAuth', host: 'plex.tv', url: 'https://www.plex.tv/' },
+    // Beacon's own library asks these for other apps as much as for Beacon,
+    // so they are listed apart from Beacon's own Deezer and ListenBrainz.
+    {
+      key: 'libraryExternal',
+      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org',
+      url: 'https://www.deezer.com/',
+      optOut: 'libraryExternal',
+    },
+    // Only once an account adds a service: not adding one is the opt-out.
+    { key: 'libraryScrobbling', host: 'api.listenbrainz.org', url: 'https://listenbrainz.org/' },
     // Only when someone presses "Test setup" for an online party, so no
     // chip either: not pressing it is the opt-out.
     { key: 'publicDns', host: 'cloudflare-dns.com', url: 'https://one.one.one.one/' },

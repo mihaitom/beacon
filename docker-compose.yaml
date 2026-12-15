@@ -23,9 +23,14 @@ services:
             # Own library: who owns the music mounted at /music.
             # - PUID=1000
             # - PGID=1000
-        # Keeps AirPlay 2 pairings and (Jellyfin/Plex only) internet radio
-        # stations across container recreations/updates.
+            # - LIBRARY_PORT=7072
+        # Everything Beacon keeps (listening history, settings, pairings,
+        # added servers, the own library's database) across container
+        # recreations/updates. See README.md for what to back up.
         volumes:
             - ./data:/data
+            # Beacon's own library: mount your music here to switch it on
+            # (append :ro to keep Beacon from ever writing into it).
+            # - /srv/music:/music
         # Required for Sonos/AirPlay/Chromecast mDNS discovery on the LAN.
         network_mode: host

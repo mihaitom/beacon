@@ -2070,6 +2070,7 @@ export default {
       recommendations: 'Désactivable dans Paramètres > Services',
       recommendationsPartial: 'Partiellement désactivable dans Paramètres > Services',
       fanart: 'Désactivable dans Paramètres > Services',
+      libraryExternal: 'Désactivable dans Paramètres > Bibliothèque',
     },
     disabled: 'Désactivé pour le moment, jamais contacté',
     services: {
@@ -2117,6 +2118,20 @@ export default {
           'Choisir les titres selon leur son et le sujet de leurs paroles, une fois son adresse saisie dans Paramètres > Services.',
         sends:
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
+      },
+      libraryExternal: {
+        name: 'Deezer et ListenBrainz, pour la bibliothèque de Beacon',
+        purpose:
+          "Radio d'un titre, titres phares, artistes similaires et photos d'artistes de la bibliothèque de Beacon, pour Beacon et pour les autres applis. Uniquement avec de la musique montée dans l'image Docker.",
+        sends:
+          "Les noms d'artistes et leurs identifiants MusicBrainz. Les photos sont récupérées sur le serveur d'images de Deezer et conservées sur votre serveur Beacon.",
+      },
+      libraryScrobbling: {
+        name: 'Scrobbling depuis la bibliothèque de Beacon',
+        purpose:
+          "Transmettre ce que vous écoutez, dans Beacon et dans d'autres applis, à ListenBrainz ou à un service à vous doté de son API, comme Maloja, une fois que vous en avez ajouté un dans Paramètres > Services.",
+        sends:
+          "L'artiste, le titre, l'album, le numéro de piste et les identifiants MusicBrainz de chaque titre, quand vous l'avez écouté et quelle appli l'a joué, avec votre jeton pour ce service. Uniquement ce qui est joué après l'ajout.",
       },
       lrclib: {
         name: 'LRCLIB',

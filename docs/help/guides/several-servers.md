@@ -5,8 +5,8 @@ order: 2
 
 # Several media servers
 
-The server you sign in to is your main server. Under **Settings**, below your
-account, **Add server** adds further ones: Navidrome or another Subsonic
+The server you sign in to is your main server. Under **Settings > General >
+More media servers**, **Add server** adds further ones: Navidrome or another Subsonic
 server, Jellyfin and Plex, in any mix. Their music then shows up next to your
 own, in browsing, search, Home and the queue, and plays on the same speakers.
 
@@ -79,6 +79,18 @@ there as you entered it.
 If somebody else runs this Beacon, create a separate account without
 administrator rights on the server you add, and use that one here. Removing the
 server in Settings deletes its login from Beacon.
+
+## Into Beacon's own library
+
+If you use [Beacon's own library](own-library.md), an added server can also be
+where music comes from:
+
+- **Add to library** in the menu of a song, album or artist copies the files
+  into the library, see
+  [Adding music from another server](own-library.md#adding-music-from-another-server).
+- **Move into the library** in the server's menu under Settings brings your
+  favourites, ratings, plays and playlists over, see
+  [Moving over](own-library.md#moving-over-from-navidrome-jellyfin-or-plex).
 
 ## Party mode
 

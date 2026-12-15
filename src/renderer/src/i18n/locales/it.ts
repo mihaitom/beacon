@@ -2056,6 +2056,7 @@ export default {
       recommendations: 'Disattivabile in Impostazioni > Servizi',
       recommendationsPartial: 'Disattivabile in parte in Impostazioni > Servizi',
       fanart: 'Disattivabile in Impostazioni > Servizi',
+      libraryExternal: 'Disattivabile in Impostazioni > Libreria',
     },
     disabled: 'Al momento disattivato, non viene contattato',
     services: {
@@ -2102,6 +2103,20 @@ export default {
           "Scegliere i brani in base al suono e a ciò di cui parlano i testi, dopo averne inserito l'indirizzo in Impostazioni > Servizi.",
         sends:
           "Gli ID di brani e artisti (i brani di partenza di un mix, la coda, i brani saltati), ciò che cerchi e l'atmosfera o il tema scelto. Solo all'indirizzo inserito.",
+      },
+      libraryExternal: {
+        name: 'Deezer e ListenBrainz, per la libreria di Beacon',
+        purpose:
+          "Radio del brano, brani più ascoltati, artisti simili e immagini degli artisti dalla libreria di Beacon, per Beacon e per le altre app. Solo con la musica montata nell'immagine Docker.",
+        sends:
+          'Nomi degli artisti e ID MusicBrainz. Le immagini vengono scaricate dal server di immagini di Deezer e conservate sul tuo server Beacon.',
+      },
+      libraryScrobbling: {
+        name: 'Scrobbling dalla libreria di Beacon',
+        purpose:
+          'Inoltrare ciò che ascolti, in Beacon e nelle altre app, a ListenBrainz o a un tuo servizio con la sua API, come Maloja, dopo averne aggiunto uno in Impostazioni > Servizi.',
+        sends:
+          "Artista, titolo, album, numero di traccia e ID MusicBrainz di ogni brano, quando l'hai ascoltato e quale app l'ha riprodotto, con il tuo token per quel servizio. Solo ciò che viene riprodotto dopo averlo aggiunto.",
       },
       lrclib: {
         name: 'LRCLIB',

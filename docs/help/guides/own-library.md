@@ -256,16 +256,16 @@ deleted for good. Lyrics, covers, cue sheets and rip logs beside a song go
 with it, and its folder goes too once nothing else is left. Anything else
 stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
 
-## Moving over from Navidrome
+## Moving over from Navidrome, Jellyfin or Plex
 
 Both can run side by side for as long as you like, and each account brings
 its favourites, ratings, play counts and playlists along when it is ready:
 
-1. Mount the same music folder Navidrome uses at `/music`. Navidrome keeps
-   working, and only reads the files; what Beacon measures into the tags it
-   picks up at its next scan.
+1. Mount the same music folder the old server uses at `/music`. The old
+   server keeps working; what Beacon measures into the tags it picks up at
+   its next scan.
 2. Create the account and libraries as above, then try the Beacon tile while
-   Navidrome is still there.
+   the old server is still there.
 3. Move your other apps one by one: new server address if it differs, your
    Beacon user name and an app password.
 4. Signed in to the library, add the old server under Settings > General >
@@ -310,6 +310,58 @@ library has its own. Three things to know:
 
 Your old account keeps everything. AudioMuse-AI does not have
 to analyse everything again, see [its FAQ](../faq/audiomuse.md).
+
+## Adding music from another server
+
+Songs, albums and artists of a server you added under Settings > General >
+More media servers can be copied into the library as files: **Add to
+library** in their menu, then pick the library they go into. Beacon fetches
+the original files and files them into that library's folder as
+`Album Artist/Album (Year)/Disc-Track Title`. Songs the library already has
+are left out, and a message says how many came, how many were there already
+and which failed.
+
+It needs a library that is not mounted read-only, and an added server that
+allows your account downloads (on Navidrome downloads switched on, on
+Jellyfin "Allow media downloading", on Plex "Allow Downloads" for a shared
+account). Up to 5,000 songs go in one go, enough for an artist's whole work.
+**Download to this device**, in the same menu, saves the files on the device
+you are using instead.
+
+## Backups
+
+Everything the library knows beyond the files lies in `/data/library`:
+accounts, favourites, ratings, playlists, plays and the ids other apps know
+songs by. Back up the whole data folder; `library/cache/` and
+`beacon-cache/` can be left out. Beacon copies the database once a day into
+`library/backups/` and keeps a week of copies, which help against a mistake or
+a broken update but not against losing the data folder itself.
+
+The music is not in the data folder. What Beacon writes into it (measured
+tags) is in the files, and deleted songs and resolved duplicates wait in
+`.beacon-deleted` and `.beacon-duplicates` beside them for 30 days.
+
+## Compared with Navidrome
+
+The library speaks the same API to other apps, takes over Navidrome's smart
+playlist rules and reports to Prometheus under the same names, but it is
+Beacon's own and does some things differently:
+
+- **Other apps sign in with app passwords**, not the account password (see
+  [Other apps](#other-apps)).
+- **Downloads are allowed per account**, and format and bit rate are set per
+  app password.
+- **Albums are grouped a little differently.** Without an album artist tag,
+  "Artist" and "Artist feat. Guest" stay one album. When an album's songs
+  disagree on its name, artist or version, most of them win, where Navidrome
+  takes the last file. One MusicBrainz id is one artist, named as most of its
+  credits spell it.
+
+Not part of it: scrobbling to Last.fm, public share links, the jukebox,
+plugins, the Jellyfin API and Navidrome's own web API, signing in through a
+login proxy's header, `.m3u` and `.ndignore` files, credits other than artist
+and album artist, lyrics as TTML or SRT or word by word, and a few rarely
+used smart playlist fields.
 
 ## AudioMuse-AI
 

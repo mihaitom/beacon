@@ -2061,6 +2061,7 @@ export default {
       recommendations: 'Abschaltbar unter Einstellungen > Dienste',
       recommendationsPartial: 'Teilweise abschaltbar unter Einstellungen > Dienste',
       fanart: 'Abschaltbar unter Einstellungen > Dienste',
+      libraryExternal: 'Abschaltbar unter Einstellungen > Bibliothek',
     },
     disabled: 'Derzeit abgeschaltet, wird nicht kontaktiert',
     services: {
@@ -2106,6 +2107,20 @@ export default {
           'Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln, sobald du seine Adresse unter Einstellungen > Dienste eingetragen hast.',
         sends:
           'IDs von Songs und Künstlern (die Ausgangssongs eines Mixes, die Warteschlange, übersprungene Songs), deine Suchbegriffe und die gewählte Stimmung oder das Thema. Nur an die eingetragene Adresse.',
+      },
+      libraryExternal: {
+        name: 'Deezer und ListenBrainz, für Beacons eigene Bibliothek',
+        purpose:
+          'Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder aus Beacons eigener Bibliothek, für Beacon und für andere Apps. Nur mit Musik, die im Docker-Image eingebunden ist.',
+        sends:
+          'Künstlernamen und MusicBrainz-IDs. Die Bilder kommen vom Bildserver von Deezer und werden auf deinem Beacon-Server aufbewahrt.',
+      },
+      libraryScrobbling: {
+        name: 'Scrobbeln aus Beacons eigener Bibliothek',
+        purpose:
+          'Weitergeben, was du hörst, in Beacon und in anderen Apps, an ListenBrainz oder einen eigenen Dienst mit dessen API wie Maloja, sobald du unter Einstellungen > Dienste einen hinzugefügt hast.',
+        sends:
+          'Künstler, Titel, Album, Tracknummer und MusicBrainz-IDs jedes Songs, wann du ihn gehört hast und welche App ihn gespielt hat, mit deinem Token für diesen Dienst. Nur was nach dem Hinzufügen gespielt wird.',
       },
       lrclib: {
         name: 'LRCLIB',

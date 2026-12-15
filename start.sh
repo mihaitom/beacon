@@ -44,9 +44,9 @@ if [ -n "$LIBRARY_ON" ]; then
     export BEACON_LIBRARY_TOKEN
 fi
 
-# Persistent backend files (currently just paired AirPlay 2 credentials) land
-# here by default — mount a volume at /data to keep them across container
-# recreations/updates. No compose changes needed beyond that volume mount.
+# Everything Beacon keeps lands here by default: mount a volume at /data to
+# keep it across container recreations/updates. No compose changes needed
+# beyond that volume mount.
 export CONNECT_DATA_DIR="${CONNECT_DATA_DIR:-/data}"
 
 # The library writes into the music as PUID/PGID, the music's owner, when

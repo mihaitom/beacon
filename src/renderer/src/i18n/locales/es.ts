@@ -2059,6 +2059,7 @@ export default {
       recommendations: 'Se puede desactivar en Ajustes > Servicios',
       recommendationsPartial: 'Se puede desactivar en parte en Ajustes > Servicios',
       fanart: 'Se puede desactivar en Ajustes > Servicios',
+      libraryExternal: 'Se puede desactivar en Ajustes > Biblioteca',
     },
     disabled: 'Desactivado por ahora, no se contacta',
     services: {
@@ -2105,6 +2106,20 @@ export default {
           'Elegir canciones por cómo suenan y de qué tratan sus letras, una vez que has introducido su dirección en Ajustes > Servicios.',
         sends:
           'Identificadores de canciones y artistas (las canciones de partida de una mezcla, la cola, las canciones saltadas), lo que buscas y el estado de ánimo o tema elegido. Solo a la dirección introducida.',
+      },
+      libraryExternal: {
+        name: 'Deezer y ListenBrainz, para la biblioteca propia de Beacon',
+        purpose:
+          'Radio de canción, canciones más populares, artistas similares e imágenes de artistas de la biblioteca propia de Beacon, para Beacon y para otras apps. Solo con música montada en la imagen de Docker.',
+        sends:
+          'Nombres de artistas e identificadores de MusicBrainz. Las imágenes se descargan del servidor de imágenes de Deezer y se guardan en tu servidor de Beacon.',
+      },
+      libraryScrobbling: {
+        name: 'Scrobbling desde la biblioteca propia de Beacon',
+        purpose:
+          'Enviar lo que escuchas, en Beacon y en otras apps, a ListenBrainz o a un servicio propio con su API, como Maloja, una vez que has añadido uno en Ajustes > Servicios.',
+        sends:
+          'Artista, título, álbum, número de pista e identificadores de MusicBrainz de cada canción, cuándo la escuchaste y qué app la reprodujo, con tu token para ese servicio. Solo lo que se reproduce después de añadirlo.',
       },
       lrclib: {
         name: 'LRCLIB',

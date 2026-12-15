@@ -1,6 +1,6 @@
 ---
 group: connecting
-order: 2
+order: 4
 ---
 
 # Your own apps

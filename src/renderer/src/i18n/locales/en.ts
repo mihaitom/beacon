@@ -2032,6 +2032,7 @@ export default {
       recommendations: 'Can be switched off under Settings > Services',
       recommendationsPartial: 'Partly switchable under Settings > Services',
       fanart: 'Can be switched off under Settings > Services',
+      libraryExternal: 'Can be switched off under Settings > Library',
     },
     disabled: 'Currently switched off, not contacted',
     services: {
@@ -2077,6 +2078,20 @@ export default {
           'Picking songs by how they sound and what their lyrics are about, once you have entered its address in Settings > Services.',
         sends:
           "Ids of songs and artists (a mix's starting songs, the queue, the songs you skipped), what you search for, and the mood or theme you picked. Only to the address you entered.",
+      },
+      libraryExternal: {
+        name: "Deezer and ListenBrainz, for Beacon's own library",
+        purpose:
+          "Song radio, top songs, similar artists and artist pictures from Beacon's own library, for Beacon and for other apps. Only with music mounted in the Docker image.",
+        sends:
+          "Artist names and MusicBrainz ids. The pictures are fetched from Deezer's image server and kept on your Beacon server.",
+      },
+      libraryScrobbling: {
+        name: "Scrobbling from Beacon's own library",
+        purpose:
+          'Passing on what you play, in Beacon and in other apps, to ListenBrainz or to a service of your own with its API, such as Maloja, once you have added one under Settings > Services.',
+        sends:
+          'Artist, title, album, track number and MusicBrainz ids of each song, when you played it and which app played it, with your token for that service. Only what is played after adding it.',
       },
       lrclib: {
         name: 'LRCLIB',
