@@ -214,6 +214,9 @@ func (s *Scanner) finish() {
 }
 
 func (s *Scanner) scanAll(ctx context.Context) error {
+	// The start, as each library stores it: the time a restart reads back
+	// must not lie before the one clients were given.
+	started := time.Now()
 	s.count.Store(0)
 	libs, err := s.store.Libraries(ctx)
 	if err != nil {
@@ -231,7 +234,7 @@ func (s *Scanner) scanAll(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: %w", lib.Name, err))
 		}
 	}
-	s.lastScan.Store(time.Now().Unix())
+	s.lastScan.Store(started.Unix())
 	return errors.Join(errs...)
 }
 

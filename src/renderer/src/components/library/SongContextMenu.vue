@@ -42,6 +42,10 @@
         <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
         <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
       </v-list-item>
+      <v-list-item v-if="takeInFrom" @click="askToTakeIn">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+      </v-list-item>
     </template>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="song.albumId" :to="`/albums/${song.albumId}`">
@@ -80,6 +84,7 @@ import { emitter } from '@/emitter'
 import type { Song } from '@/types/library'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
+import { useTakeInStore } from '@/stores/takeIn'
 
 export default {
   name: 'SongContextMenu',
@@ -106,6 +111,9 @@ export default {
     },
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.song.id])
+    },
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.song.id])
     },
   },
   methods: {
@@ -168,6 +176,13 @@ export default {
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { songs: [this.song.id], name: this.song.title })
+    },
+    askToTakeIn(): void {
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        songs: [this.song.id],
+        name: this.song.title,
+      })
     },
   },
 }

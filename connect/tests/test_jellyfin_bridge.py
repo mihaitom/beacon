@@ -1590,12 +1590,21 @@ def test_get_user_reports_whether_the_account_may_scan(client, jellyfin_session,
     getUser.view is the one bit deciding whether Settings offers a library
     rescan, and Jellyfin keeps that in the user's policy."""
     fake_client, calls = _fake_jf_client(
-        {"/Users/Me": {"Name": "thomas", "Policy": {"IsAdministrator": True}}}
+        {
+            "/Users/Me": {
+                "Name": "thomas",
+                "Policy": {"IsAdministrator": True, "EnableContentDownloading": True},
+            }
+        }
     )
     monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
 
     r = client.get("/rest/getUser.view?username=thomas")
-    assert r.json()["subsonic-response"]["user"] == {"username": "thomas", "adminRole": True}
+    assert r.json()["subsonic-response"]["user"] == {
+        "username": "thomas",
+        "adminRole": True,
+        "downloadRole": True,
+    }
     # /Users/Me, not /Users/{id}: it answers for whoever the token belongs
     # to and needs no elevation.
     assert calls[0][1].endswith("/Users/Me")
@@ -1606,7 +1615,9 @@ def test_get_user_reports_an_ordinary_listener_as_such(client, jellyfin_session,
     monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
 
     r = client.get("/rest/getUser.view?username=rita")
-    assert r.json()["subsonic-response"]["user"]["adminRole"] is False
+    user = r.json()["subsonic-response"]["user"]
+    # Downloading is a policy of its own, off unless granted.
+    assert user["adminRole"] is False and user["downloadRole"] is False
 
 
 def test_get_users_lists_the_servers_accounts(client, jellyfin_session, monkeypatch):

@@ -136,6 +136,19 @@
           :aria-label="$t(song.starred ? 'library.unstar' : 'library.star')"
           @click.stop="$emit('toggle-star', song)"
         />
+        <!-- A song of a linked server that hands out its files, into
+         - Beacon's own library (stores/takeIn.ts). -->
+        <v-btn
+          v-if="takeInFrom"
+          icon="mdi-download"
+          variant="text"
+          density="comfortable"
+          size="small"
+          :loading="takeInRunning"
+          :title="$t('library.takeIn.hint')"
+          :aria-label="$t('library.takeIn.hint')"
+          @click.stop="download"
+        />
         <v-btn
           icon="mdi-dots-vertical"
           variant="text"
@@ -295,6 +308,7 @@ import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { useTakeInStore } from '@/stores/takeIn'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
@@ -425,6 +439,13 @@ export default {
     }
   },
   computed: {
+    /** The linked server this song can be downloaded from, '' for none. */
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.song.id])
+    },
+    takeInRunning(): boolean {
+      return useTakeInStore().downloadingAny([this.song.id])
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -463,6 +484,13 @@ export default {
     },
   },
   methods: {
+    download(): void {
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        songs: [this.song.id],
+        name: this.song.title,
+      })
+    },
     canPathTo,
     pathTo() {
       void playPathTo(this.song as Song)

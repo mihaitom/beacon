@@ -56,6 +56,17 @@
              - the next, and one without previews must not leave it off. -->
             <preview-button :key="artist.id" :load="loadPreview" tracks />
             <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
+            <v-btn
+              v-if="takeInId"
+              variant="tonal"
+              rounded="pill"
+              prepend-icon="mdi-download"
+              :loading="takeInRunning"
+              :title="$t('library.takeIn.hint')"
+              @click="download"
+            >
+              {{ $t('library.takeIn.button') }}
+            </v-btn>
           </div>
         </template>
       </detail-hero>
@@ -161,6 +172,9 @@ import {
 } from '@/services/connect/fanart'
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
+import { useTakeInStore } from '@/stores/takeIn'
+import { artistIds } from '@/services/library/mergeArtists'
+import { serverOf } from '@/services/serverIds'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import type { Album, Song } from '@/types/library'
 
@@ -227,6 +241,16 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    /** The artist's id on a server it can be downloaded from: an artist
+     * merged across servers has one on each. */
+    takeInId(): string {
+      if (!this.artist) return ''
+      const takeIn = useTakeInStore()
+      return artistIds(this.artist).find((id) => takeIn.serverFor([id])) ?? ''
+    },
+    takeInRunning(): boolean {
+      return !!this.takeInId && useTakeInStore().downloadingAny([this.takeInId])
     },
     linkedServers() {
       return useLinkedServersStore()
@@ -319,6 +343,14 @@ export default {
     },
   },
   methods: {
+    download(): void {
+      if (!this.artist || !this.takeInId) return
+      void useTakeInStore().download({
+        server: serverOf(this.takeInId),
+        artists: [this.takeInId],
+        name: this.artist.name,
+      })
+    },
     setAlbumGridView(value: boolean) {
       this.albumGridView = value
       writeCardGridView(ALBUM_GRID_VIEW_KEY, value)

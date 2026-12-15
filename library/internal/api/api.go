@@ -20,6 +20,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/trash"
 )
 
@@ -43,7 +44,9 @@ type Server struct {
 	// duplicates is nil until WithDuplicates.
 	duplicates *duplicates.Job
 	// trash is nil until WithTrash.
-	trash   *trash.Job
+	trash *trash.Job
+	// takeIn is nil until WithTakeIn.
+	takeIn  *takein.Job
 	version string
 	log     *slog.Logger
 	setup   Setup
@@ -188,6 +191,9 @@ func (s *Server) routes() map[string]route {
 		"DELETE /duplicates/apart":            {adminOnly, s.duplicateApartForget},
 		"GET /duplicates/resolutions":         {adminOnly, s.duplicateResolutions},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, s.duplicateResolutionDone},
+
+		"POST /take-in":     {adminOnly, s.takeInStart},
+		"GET /take-in/{id}": {adminOnly, s.takeInDownload},
 	}
 }
 

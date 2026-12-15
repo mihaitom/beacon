@@ -72,6 +72,7 @@ from routes.join import router as join_router
 from routes.lastfm import router as lastfm_router
 from routes.library_audiomuse import router as library_audiomuse_router
 from routes.library_plays import router as library_plays_router
+from routes.library_take_in import router as library_take_in_router
 from routes.lights import router as lights_router
 from routes.linked_servers import router as linked_servers_router
 from routes.listenbrainz import router as listenbrainz_router
@@ -102,6 +103,7 @@ from routes.recommendations import router as recommendations_router
 from routes.remote import router as remote_router
 from routes.server_link import router as server_link_router
 from routes.stream import router as stream_router
+from routes.take_in import router as take_in_router
 from routes.upnp import router as upnp_router
 from routes.volume import router as volume_router
 from routes.waveform import router as waveform_router
@@ -576,9 +578,12 @@ app.include_router(recommendations_router)
 app.include_router(fanart_router)
 app.include_router(lastfm_router)
 app.include_router(navidrome_router)
+# Before own_library_router: its last route passes every other path on.
+app.include_router(take_in_router)
 app.include_router(own_library_router)
 app.include_router(library_plays_router)
 app.include_router(library_audiomuse_router)
+app.include_router(library_take_in_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)
 app.include_router(device_keys_router)

@@ -258,6 +258,10 @@ class JellyfinClient:
             f"?{urlencode({'api_key': self.token, 'ApiKey': self.token})}"
         )
 
+    def get_download_url(self, track_id: str) -> str:
+        # The stream already is the download (see above).
+        return self.get_stream_url(track_id)
+
     @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300

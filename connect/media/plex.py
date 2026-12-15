@@ -329,6 +329,10 @@ class PlexClient:
             raise RuntimeError(f"Plex track {track_id} has no playable Part")
         return f"{self.internal_url}{part_key}?X-Plex-Token={quote(self.token, safe='')}"
 
+    def get_download_url(self, track_id: str) -> str:
+        # The stream already is the media part's original file (see above).
+        return self.get_stream_url(track_id)
+
     @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300

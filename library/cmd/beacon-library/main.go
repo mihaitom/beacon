@@ -35,6 +35,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/trash"
 	"github.com/mihaitom/beacon/library/internal/watch"
 )
@@ -262,7 +263,25 @@ func run() error {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	// Songs downloaded from linked servers: connect fetches, so only beside
+	// one. What a stop left halfway is cleaned up either way.
+	var fetcher takein.Fetcher
+	if cfg.connect != "" && cfg.playsToken != "" {
+		fetcher = takein.NewConnect(cfg.connect, cfg.playsToken)
+	}
+	// Scanned at once, so the app reads the songs when the download is
+	// through; measuring waits for that one scan.
+	taking := takein.New(st, fetcher, func() {
+		sc.StartAgain(ctx)
+		rewatch()
+	}, logfmt.Named(log, "lib.takein"))
+	if err := taking.Clean(ctx); err != nil {
+		log.Error("files downloaded halfway not cleaned up", "err", err)
+	}
+	if taking.Available() {
+		go taking.Run(ctx)
+	}
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

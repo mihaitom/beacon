@@ -77,6 +77,18 @@
             >
               {{ $t(showMissing ? 'library.hideMissingTracks' : 'library.showMissingTracks') }}
             </v-btn>
+            <v-btn
+              v-if="takeInFrom"
+              variant="tonal"
+              rounded="pill"
+              size="large"
+              prepend-icon="mdi-download"
+              :loading="takeInRunning"
+              :title="$t('library.takeIn.hint')"
+              @click="download"
+            >
+              {{ $t('library.takeIn.button') }}
+            </v-btn>
           </div>
         </template>
       </detail-hero>
@@ -131,6 +143,7 @@ import {
   type EditionComparison,
 } from '@/services/library/missingTracks'
 import { useFanartStore } from '@/stores/fanart'
+import { useTakeInStore } from '@/stores/takeIn'
 
 // Beyond this many the meta line stops being one line; the first ones are
 // the ones the server ranks first.
@@ -162,6 +175,13 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    /** The linked server this album can be downloaded from, '' for none. */
+    takeInFrom(): string {
+      return this.album ? useTakeInStore().serverFor([this.album.id]) : ''
+    },
+    takeInRunning(): boolean {
+      return !!this.album && useTakeInStore().downloadingAny([this.album.id])
     },
     linkedServers() {
       return useLinkedServersStore()
@@ -257,6 +277,14 @@ export default {
     },
   },
   methods: {
+    download(): void {
+      if (!this.album) return
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        albums: [this.album.id],
+        name: this.album.name,
+      })
+    },
     async loadAlbum() {
       const id = this.$route.params.id as string
       this.artistArt = null

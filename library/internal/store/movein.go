@@ -475,6 +475,7 @@ func clampRating(r int) int { return min(max(r, 0), 5) }
 // indexed by what another server can name them by.
 type moveInMatcher struct {
 	songs      []moveInCandidate
+	byID       map[string]int
 	recording  map[string][]int
 	isrc       map[string][]int
 	file       map[string][]int // by file name, folded
@@ -494,49 +495,23 @@ type moveInCandidate struct {
 	missing         bool
 }
 
-func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatcher, error) {
-	m := &moveInMatcher{
+func newMoveInMatcher() *moveInMatcher {
+	return &moveInMatcher{
+		byID:      map[string]int{},
 		recording: map[string][]int{}, isrc: map[string][]int{}, file: map[string][]int{},
 		artistSong: map[string][]int{}, albumSong: map[string][]int{},
 		albumByMB: map[string]string{}, albumByKey: map[string][]string{}, albumByNam: map[string][]string{},
 		artistByMB: map[string]string{}, artistBy: map[string][]string{},
 	}
-	where, args := libs.clause("library_id")
-	// Present songs first, so a match among equals lands on one that plays.
-	rows, err := s.db.QueryContext(ctx, `SELECT id, path, title, artist, album, disc, track, duration,
-		mbz_recording_id, isrc, missing FROM song WHERE deleted_at = 0 AND `+where+` ORDER BY missing, id`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var c moveInCandidate
-		var title, artist, recording, isrc string
-		if err := rows.Scan(&c.id, &c.path, &title, &artist, &c.album, &c.disc, &c.track, &c.duration,
-			&recording, &isrc, &c.missing); err != nil {
-			return nil, err
-		}
-		i := len(m.songs)
-		m.songs = append(m.songs, c)
-		if recording = normMBID(recording); recording != "" {
-			m.recording[recording] = append(m.recording[recording], i)
-		}
-		var codes []string
-		json.Unmarshal([]byte(isrc), &codes)
-		for _, code := range codes {
-			if code = strings.ToUpper(strings.TrimSpace(code)); code != "" {
-				m.isrc[code] = append(m.isrc[code], i)
-			}
-		}
-		m.file[tags.Fold(path.Base(c.path))] = append(m.file[tags.Fold(path.Base(c.path))], i)
-		m.artistSong[pair(artist, title)] = append(m.artistSong[pair(artist, title)], i)
-		m.albumSong[pair(c.album, title)] = append(m.albumSong[pair(c.album, title)], i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+}
 
-	rows, err = s.db.QueryContext(ctx, `SELECT id, name, album_artist, mbz_album_id FROM album
+func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatcher, error) {
+	m := newMoveInMatcher()
+	if err := s.loadMoveInSongs(ctx, m, libs, false); err != nil {
+		return nil, err
+	}
+	where, args := libs.clause("library_id")
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, album_artist, mbz_album_id FROM album
 		WHERE `+where+` ORDER BY missing, id`, args...)
 	if err != nil {
 		return nil, err
@@ -558,7 +533,6 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-
 	songWhere, songArgs := libs.clause("s.library_id")
 	albumWhere, albumArgs := libs.clause("al.library_id")
 	rows, err = s.db.QueryContext(ctx, `SELECT id, name, mbz_artist_id FROM artist WHERE id IN (
@@ -699,4 +673,50 @@ func (m *moveInMatcher) artist(x MoveInArtist) string {
 		return ids[0]
 	}
 	return ""
+}
+
+// loadMoveInSongs adds the libraries' songs, the missing ones too unless
+// presentOnly. Present songs first, so a match among equals lands on one
+// that plays.
+func (s *Store) loadMoveInSongs(ctx context.Context, m *moveInMatcher, libs Libraries, presentOnly bool) error {
+	where, args := libs.clause("library_id")
+	if presentOnly {
+		where += " AND missing = 0"
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, path, title, artist, album, disc, track, duration,
+		mbz_recording_id, isrc, missing FROM song WHERE deleted_at = 0 AND `+where+` ORDER BY missing, id`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c moveInCandidate
+		var title, artist, recording, isrc string
+		if err := rows.Scan(&c.id, &c.path, &title, &artist, &c.album, &c.disc, &c.track, &c.duration,
+			&recording, &isrc, &c.missing); err != nil {
+			return err
+		}
+		var codes []string
+		json.Unmarshal([]byte(isrc), &codes)
+		m.addSong(c, title, artist, recording, codes)
+	}
+	return rows.Err()
+}
+
+// addSong makes a song findable by everything song() looks at.
+func (m *moveInMatcher) addSong(c moveInCandidate, title, artist, recording string, codes []string) {
+	i := len(m.songs)
+	m.songs = append(m.songs, c)
+	m.byID[c.id] = i
+	if recording = normMBID(recording); recording != "" {
+		m.recording[recording] = append(m.recording[recording], i)
+	}
+	for _, code := range codes {
+		if code = strings.ToUpper(strings.TrimSpace(code)); code != "" {
+			m.isrc[code] = append(m.isrc[code], i)
+		}
+	}
+	m.file[tags.Fold(path.Base(c.path))] = append(m.file[tags.Fold(path.Base(c.path))], i)
+	m.artistSong[pair(artist, title)] = append(m.artistSong[pair(artist, title)], i)
+	m.albumSong[pair(c.album, title)] = append(m.albumSong[pair(c.album, title)], i)
 }

@@ -654,14 +654,15 @@ only later.
   folder by hand. The duplicates page shows how many files wait
   there and when the next go.
 
-## Taking music in from other servers
+## Downloading from other servers
 
 Asked for 2026-12-14. Friends who share their music servers with each
 other get a simple way to take music from a friend's server into their
 own library. With several servers in Beacon (`multi-server.md`),
-music that sits on a linked Navidrome, Jellyfin or Plex can be taken into
-the own library as files: an artist (all its albums), an album, or single
-songs, from the same menus that play them. What arrives is the server's
+music that sits on a linked Navidrome, Jellyfin or Plex can be downloaded
+into the own library as files: an artist (all its albums), an album, or
+a song, with a download button where they are shown. Not a whole server:
+that is moving over (see "Moving over from another server"). What arrives is the server's
 original file, never a transcode, and from then on it is the library's
 like any other.
 
@@ -696,12 +697,16 @@ like any other.
   recording id, the same artist, title and length, or after the download
   the same audio. Such a song is reported as there, not written. An album
   partly there gets only its missing songs.
-- **A job, not a request.** An artist can be hundreds of files: the work
-  runs in the library as a queue with progress on the tools page, can be
-  stopped, and carries on after a restart from its journal. Space is
-  checked before it starts. Every file is checked when it arrives (its
-  length as announced, its tags readable); one that fails is fetched
-  again once, then listed.
+- **In the background, kept simple** (decided 2026-12-15, after a first
+  version with a queue in `library.db`, a tools tab, stopping and carrying
+  on after a restart had grown far beyond what a song, an album or an
+  artist needs). The library fetches one download after the other, held
+  in memory; a restart drops what was still to come, and downloading the
+  same again fetches only what is not there yet. Nothing on the tools
+  page or in the settings: a toast says when a download starts and what
+  came of it. Space is checked before it starts. Every file is checked
+  when it arrives (its length as announced, its tags readable); one that
+  fails is fetched again once, then named in the toast.
 - **The scan follows** for the folders written, as after any change on
   disk; the songs show up with new ids of the own library.
 - **A missing song fetched back** (maybe, asked for 2026-12-14): the
@@ -853,8 +858,8 @@ Each one ends in something usable and a decision whether to go on.
    per account (see "Downloads per account"), external auth, metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
-   server, taken into the own library as a file, where that server allows
-   downloads (see "Taking music in from other servers", asked for
+   server, downloaded into the own library as files, where that server
+   allows downloads (see "Downloading from other servers", asked for
    2026-12-14).
 9. **Tags from MusicBrainz.** Proposals per album, written into the files.
 
@@ -1846,6 +1851,72 @@ quirks become Beacon's bug reports.
     ratings, and dates no favourite (they get the day of the move).
   - Renderer: "Move into the library" in a linked server's menu, while
     signed in to the library (`MoveInDialog.vue`).
+
+### Phase 8 so far
+
+Built 2026-12-15 on `feature/library-take-in`, made lean the same day.
+Not yet tried against a live Jellyfin or Plex.
+
+- **The library pulls, connect hands out**, unlike the plan above, where
+  connect streamed to the library. connect reads what was asked for on the
+  linked server and hands its songs to the library
+  (`POST /own-library/take-in`); the library fetches each file itself
+  from connect's `/library-take-in/song` (and `/cover`), with the token
+  it already lends connect (`X-Library-Token`). connect passes on only
+  audio (images for covers), follows no redirect (the login headers would
+  go along), and turns the server's refusal into 403 and a missing song
+  into 404, which end that song at once; anything else is tried once
+  more ten seconds on.
+- **Whether a server hands out files** is asked with `getUser`'s
+  `downloadRole`, which the bridges now answer too: Jellyfin from the
+  policy's `EnableContentDownloading`, Plex for the owner always and for a
+  shared user from `allowSync` on the server's root. The buttons and
+  menus are offered only for those (`/own-library/take-in/sources`, asked
+  again after five minutes); connect asks again before a download and
+  before every file, since Plex hands a shared user the part's file
+  whether downloads are allowed or not. A yes is held a minute; a no is
+  not, as the library takes a refusal as final. Their `download` is
+  `/Items/{id}/Download` and the part's file, the originals the stream
+  already used.
+- **Downloads in memory** (`internal/takein`): one after the other, each
+  answered by id (`GET /own-library/take-in/{id}`: waiting, running,
+  finished, with how many came, were there and failed, and why) until 50
+  newer ones are through. A restart drops what was still to come; the
+  next start empties `.beacon-take-in/`, and a file already moved in
+  place is read by the first scan.
+- **"Already there"** is the move-in matcher (MusicBrainz id, ISRC, path,
+  artist and title, album and title, with the length), over the songs
+  present (a missing one is no copy) and the files downloaded since the
+  library started (by their own tags and the server's id), while the file
+  is still there (found by its composed name, `ondisk`). Asked when the
+  download is asked for, from the server's values, and again after the
+  file came, from its own tags. A song on its way in an earlier download
+  is not asked for twice. Plex lists an album's songs without MusicBrainz
+  id or path, so for Plex the first check has the names and lengths
+  only. The comparison by audio is not built: the second match catches
+  what a server named differently, and a fingerprint would have to be
+  computed for the whole library first.
+- **Each file** goes into `.beacon-take-in/` of its library, at most as
+  large as announced, as the disk has room for and 8 GiB, and given up
+  when no byte comes for two minutes. It is read back with the scanner's
+  reader (its length within 3 seconds of the server's, else it was likely
+  transcoded), and moved to its free name, never over a file. The cover
+  comes along as `cover.jpg` where the folder has none; lyrics do not (no
+  bridge hands out a lyrics file). A scan is started when a download is
+  through, before it says so (measuring waits for it), and the app reads
+  the library again after it.
+- **Limits:** 5000 songs at a time, space for all songs on their way plus
+  256 MiB, a library mounted writable.
+- **Renderer:** a download button on a linked server's album and artist
+  page (its entry on a server that allows it, for a merged artist) and in
+  its song rows, and "Download to library" in their menus
+  (`stores/takeIn.ts`). With one writable library it starts at once,
+  with several `TakeInDialog.vue` asks which. A toast says how many songs
+  come, or that the library has them; another when the download is
+  through, with how many came, were there and failed (the first with
+  why). The button spins while its download runs.
+- **Not built:** a missing song fetched back from a linked server (the
+  "maybe" above), stopping a download.
 
 ## Around it
 

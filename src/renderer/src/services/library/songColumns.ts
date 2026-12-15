@@ -516,11 +516,15 @@ export function resolveSongColumns(
  * services/capabilities.ts, which is where this comes from. */
 export interface SongActionCapabilities {
   favorites: boolean
+  /** Some of the table's songs can be downloaded into Beacon's own
+   * library (stores/takeIn.ts): a button more. */
+  download?: boolean
 }
 
 // Measured in a real browser (see the layout test): each icon button comes
 // to 28px, the sums below with a little room for a focus ring.
 const ACTIONS_WIDTH = { withFavorites: 80, menuOnly: 52 }
+const ICON_BUTTON = 28
 
 /**
  * The trailing cell, sized for what this server actually puts in it: Plex's
@@ -529,7 +533,9 @@ const ACTIONS_WIDTH = { withFavorites: 80, menuOnly: 52 }
  * the title and album columns are squeezed out of.
  */
 function actionsColumnFor(column: SongColumn, capabilities: SongActionCapabilities): SongColumn {
-  const width = capabilities.favorites ? ACTIONS_WIDTH.withFavorites : ACTIONS_WIDTH.menuOnly
+  const width =
+    (capabilities.favorites ? ACTIONS_WIDTH.withFavorites : ACTIONS_WIDTH.menuOnly) +
+    (capabilities.download ? ICON_BUTTON : 0)
   return { ...column, flex: `0 0 ${width}px`, minWidth: `${width}px` }
 }
 

@@ -145,6 +145,12 @@ class SubsonicClient:
         params = {"id": track_id, **self._auth_params()}
         return f"{self.internal_url}/rest/stream.view?{urlencode(params)}"
 
+    def get_download_url(self, track_id: str) -> str:
+        # download, not stream: a server may transcode a stream for this
+        # player, and refuses download where downloads are not allowed.
+        params = {"id": track_id, **self._auth_params()}
+        return f"{self.internal_url}/rest/download.view?{urlencode(params)}"
+
     @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300

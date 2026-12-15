@@ -1086,10 +1086,11 @@ async def delete_playlist(params: dict, media: JellyfinClient) -> dict:
 
 
 async def get_user(params: dict, media: JellyfinClient) -> dict:
-    """Subsonic's getUser.view, bridged for the one thing Beacon asks it:
-    whether this account may run a library scan (see capabilities.ts's
-    libraryScan). Jellyfin keeps that in the user's policy rather than as a
-    role of its own.
+    """Subsonic's getUser.view, bridged for what Beacon asks it: whether
+    this account may run a library scan (see capabilities.ts's
+    libraryScan), and whether it may download, which taking music into
+    Beacon's own library needs (core/take_in.py). Jellyfin keeps both in
+    the user's policy rather than as roles of their own.
 
     /Users/Me rather than /Users/{id}: it answers for whoever the token
     belongs to, which is exactly who is asking, and unlike the by-id form
@@ -1100,6 +1101,7 @@ async def get_user(params: dict, media: JellyfinClient) -> dict:
         "user": {
             "username": params.get("username") or me.get("Name", ""),
             "adminRole": bool(policy.get("IsAdministrator")),
+            "downloadRole": bool(policy.get("EnableContentDownloading")),
         }
     }
 
