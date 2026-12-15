@@ -51,6 +51,7 @@ scan.
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
 | `library/internal/datadir`   | Where its files lie: `library/` in the data folder, and moving them in from beside it          |
 | `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
+| `library/internal/fsmove`    | Moving files aside without overwriting any, and taking unfinished moves back at the start: shared by the trash and the duplicates |
 | `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |

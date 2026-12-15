@@ -329,7 +329,11 @@ func (s *Scanner) scanLibrary(ctx context.Context, lib store.Library) error {
 	progress := time.NewTicker(30 * time.Second)
 	defer progress.Stop()
 	read := 0
-	for r := range s.readAll(ctx, toRead) {
+	// Returning early stops the readers, which would wait forever to hand
+	// on what nobody takes any more.
+	reading, stopReading := context.WithCancel(ctx)
+	defer stopReading()
+	for r := range s.readAll(reading, toRead) {
 		read++
 		r.write.LibraryID = lib.ID
 		if k := knownByPath[r.write.Path]; k != nil {
@@ -506,8 +510,8 @@ type readFile struct {
 }
 
 // readAll reads tags and properties with the configured number of readers,
-// handing each file on as it is read. A file TagLib cannot read is skipped
-// and logged; it is not a song.
+// handing each file on as it is read, until ctx ends. A file TagLib cannot
+// read is skipped and logged; it is not a song.
 func (s *Scanner) readAll(ctx context.Context, files []found) <-chan *readFile {
 	jobs := make(chan found)
 	results := make(chan *readFile, s.workers)
@@ -521,7 +525,11 @@ func (s *Scanner) readAll(ctx context.Context, files []found) <-chan *readFile {
 					s.log.Warn("file not readable, skipped", "path", f.rel, "err", err)
 					continue
 				}
-				results <- r
+				select {
+				case results <- r:
+				case <-ctx.Done():
+					return
+				}
 			}
 		})
 	}

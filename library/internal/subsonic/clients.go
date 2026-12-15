@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -20,20 +21,11 @@ func forClient(resp *Response, client string) {
 	client = strings.TrimSpace(client)
 	switch {
 	case client == "":
-	case contains(minimalClients, client):
+	case slices.Contains(minimalClients, client):
 		trim(reflect.ValueOf(resp), true)
-	case contains(legacyClients, client):
+	case slices.Contains(legacyClients, client):
 		trim(reflect.ValueOf(resp), false)
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 var (

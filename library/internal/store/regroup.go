@@ -130,8 +130,10 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		inTrackOrder(byKey[k])
 	}
 	oldAlbumByKey := map[string]*albumRow{}
+	oldAlbumByID := map[string]*albumRow{}
 	for _, a := range oldAlbums {
 		oldAlbumByKey[a.key] = a
+		oldAlbumByID[a.id] = a
 	}
 	albumIDFor := carryID(keys, func(k string) (string, bool) {
 		if a, ok := oldAlbumByKey[k]; ok {
@@ -145,13 +147,12 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		}
 		return prev
 	}, func(id string) bool {
-		for _, a := range oldAlbums {
-			if a.id == id {
-				_, stillUsed := byKey[a.key]
-				return !stillUsed
-			}
+		a, ok := oldAlbumByID[id]
+		if !ok {
+			return false
 		}
-		return false
+		_, stillUsed := byKey[a.key]
+		return !stillUsed
 	})
 
 	// Artists, across the songs' own credits and their album artists.
@@ -213,7 +214,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	for _, sg := range songs {
 		for _, c := range sg.artists {
 			k := use(c)
-			if !contains(songArtistKeys[sg.id], k) {
+			if !slices.Contains(songArtistKeys[sg.id], k) {
 				songArtistKeys[sg.id] = append(songArtistKeys[sg.id], k)
 				artistUses[k].songIDs = append(artistUses[k].songIDs, sg.id)
 			}
@@ -223,7 +224,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	for _, k := range keys {
 		for _, c := range albumArtistSong(byKey[k]).albumArtists {
 			ak := use(c)
-			if !contains(albumArtistKeys[k], ak) {
+			if !slices.Contains(albumArtistKeys[k], ak) {
 				albumArtistKeys[k] = append(albumArtistKeys[k], ak)
 				artistUses[ak].albumKey = append(artistUses[ak].albumKey, k)
 			}
@@ -296,15 +297,6 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		songArtists:    songArtists,
 		oldSongArtists: oldSongArtists,
 	})
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // carryID gives every key an id: the one it already had; otherwise the one
@@ -480,7 +472,7 @@ func mostCommon(songs []*groupSong, value func(*groupSong) string) string {
 
 func appendNew(list []string, values ...string) []string {
 	for _, v := range values {
-		if !contains(list, v) {
+		if !slices.Contains(list, v) {
 			list = append(list, v)
 		}
 	}
@@ -529,11 +521,7 @@ func (s *Store) groupSongs(ctx context.Context, libraryID int64) ([]*groupSong, 
 }
 
 func (s *Store) loadAlbums(ctx context.Context, libraryID int64) ([]*albumRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, key, name, sort_name, order_name, album_artist,
-		order_album_artist, version, compilation, mbz_album_id, mbz_release_group_id, year, original_year,
-		release_year, original_date, release_date, genre, release_types, labels, moods, explicit_status,
-		song_count, duration, size, cover_path, cover_song_id, cover_version, missing, search_text
-		FROM album WHERE library_id = ?`, libraryID)
+	rows, err := s.db.QueryContext(ctx, selectAlbums, libraryID)
 	if err != nil {
 		return nil, err
 	}
@@ -541,11 +529,11 @@ func (s *Store) loadAlbums(ctx context.Context, libraryID int64) ([]*albumRow, e
 	var out []*albumRow
 	for rows.Next() {
 		var a albumRow
-		if err := rows.Scan(&a.id, &a.key, &a.name, &a.sortName, &a.orderName, &a.albumArtist,
-			&a.orderAlbumArtist, &a.version, &a.compilation, &a.mbzAlbumID, &a.mbzReleaseGroupID, &a.year,
-			&a.originalYear, &a.releaseYear, &a.originalDate, &a.releaseDate, &a.genre, &a.releaseTypes,
-			&a.labels, &a.moods, &a.explicitStatus, &a.songCount, &a.duration, &a.size, &a.coverPath,
-			&a.coverSongID, &a.coverVersion, &a.missing, &a.searchText); err != nil {
+		into := []any{&a.id, &a.searchText}
+		for _, c := range a.columns() {
+			into = append(into, c.field)
+		}
+		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}
 		out = append(out, &a)

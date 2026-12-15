@@ -87,7 +87,6 @@ func (s *Store) EnsureUser(ctx context.Context, username, password string, admin
 	return s.UserByName(ctx, username)
 }
 
-// UserByName finds an account, case-insensitively.
 // FoldName is a user name as the database compares it (NOCASE): ASCII
 // letters folded, nothing else, so "Ärger" and "ärger" stay two accounts.
 func FoldName(name string) string {
@@ -99,6 +98,7 @@ func FoldName(name string) string {
 	}, name)
 }
 
+// UserByName finds an account, case-insensitively.
 func (s *Store) UserByName(ctx context.Context, username string) (*User, error) {
 	var u User
 	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, can_download, password_hash FROM user WHERE username = ?`, username).

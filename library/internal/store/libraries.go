@@ -58,6 +58,9 @@ func (s *Store) CreateLibrary(ctx context.Context, name, path string, users []st
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return Library{}, err
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO library (name, path, created_at) VALUES (?, ?, ?)`,
 		name, path, time.Now().Unix())
 	if err != nil {
@@ -248,6 +251,9 @@ func (s *Store) LibraryInfos(ctx context.Context) ([]LibraryInfo, error) {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	rows, err = s.db.QueryContext(ctx, `SELECT library_id, count(*) FROM song WHERE missing = 0 GROUP BY library_id`)
 	if err != nil {
 		return nil, err

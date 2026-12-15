@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
@@ -80,15 +79,15 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 			if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
 				return err
 			}
-			if err := j.moveAll(ctx, moves); err != nil {
-				return err
+			if err := j.moves().Make(ctx, journaled(moves)); err != nil {
+				return fmt.Errorf("%w: %w", ErrMove, err)
 			}
 			ids := make([]string, len(others))
 			for i, s := range others {
 				ids[i] = s.ID
 			}
 			if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, moves); err != nil {
-				j.undo(ctx, moves)
+				j.moves().Undo(ctx, journaled(moves))
 				return err
 			}
 			out = Resolved{Kept: *kept, Moved: ids}
@@ -136,9 +135,12 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 	taken := map[string]bool{}
 	for _, s := range songs {
 		from := ondisk.Path(s.LibraryPath, s.Path)
-		rel, err := filepath.Rel(s.LibraryPath, from)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if !fsmove.Inside(s.LibraryPath, from) {
 			return nil, fmt.Errorf("%w: %s is not inside its library", ErrMove, s.Path)
+		}
+		rel, err := filepath.Rel(s.LibraryPath, from)
+		if err != nil {
+			return nil, err
 		}
 		to, err := fsmove.FreeName(filepath.Join(s.LibraryPath, Folder, rel), taken)
 		if err != nil {
@@ -150,102 +152,26 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 	return out, nil
 }
 
-// moveAll makes the planned moves; if one fails, those made go back.
-func (j *Job) moveAll(ctx context.Context, moves []store.DuplicateMove) error {
-	for i, m := range moves {
-		if err := fsmove.NoReplace(m.From, m.To); err != nil {
-			j.undo(ctx, moves[:i])
-			if forgetErr := j.store.ForgetDuplicateMoves(ctx, songIDs(moves[i:])); forgetErr != nil {
-				j.log.Error("journal not cleared", "err", forgetErr)
-			}
-			return fmt.Errorf("%w: %s: %w", ErrMove, m.From, err)
-		}
-		if j.afterMove != nil {
-			j.afterMove()
-		}
-	}
-	return nil
-}
-
-// undo puts moved files back and clears their journal rows. A file that
-// cannot go back keeps its row, so the next start tries again.
-func (j *Job) undo(ctx context.Context, moves []store.DuplicateMove) {
-	var back []string
-	for i := len(moves) - 1; i >= 0; i-- {
-		m := moves[i]
-		// Not onto a name: over SMB a refused replace deletes the target.
-		if err := fsmove.NoReplace(m.To, m.From); err != nil {
-			j.log.Error("a moved duplicate did not go back", "from", m.To, "to", m.From, "err", err)
-			continue
-		}
-		back = append(back, m.SongID)
-	}
-	if err := j.store.ForgetDuplicateMoves(ctx, back); err != nil {
-		j.log.Error("journal not cleared", "err", err)
-	}
+// moves are the files moved into the duplicates folder, journaled by their
+// song.
+func (j *Job) moves() fsmove.Journaled {
+	return fsmove.Journaled{Folder: Folder, Forget: j.store.ForgetDuplicateMoves, Log: j.log, After: j.afterMove}
 }
 
 // Recover puts back the files of decisions that never committed, at the
-// start: their history stayed where it was, so must they. A file still at
-// its old place was never moved.
+// start: their history stayed where it was, so must they.
 func (j *Job) Recover(ctx context.Context) error {
 	moves, err := j.store.PendingDuplicateMoves(ctx)
 	if err != nil {
 		return err
 	}
-	var done []string
-	var errs []error
-	for _, m := range moves {
-		if _, err := os.Lstat(m.From); err == nil {
-			// Never moved, unless something new took its place since: then
-			// the moved file stays where it is, overwriting nothing.
-			if _, err := os.Lstat(m.To); err == nil {
-				j.log.Warn("a duplicate to put back has a new file in its place; left in the duplicates folder",
-					"path", m.From, "moved to", m.To)
-			}
-			done = append(done, m.SongID)
-			continue
-		}
-		if _, err := os.Lstat(m.To); errors.Is(err, os.ErrNotExist) {
-			if root, ok := libraryOf(m.To); ok && !ondisk.Reachable(root) {
-				// The share not mounted: kept for a later try.
-				errs = append(errs, fmt.Errorf("%s: %w", m.From, ondisk.ErrOutOfReach))
-				continue
-			}
-			j.log.Warn("a duplicate to put back is in neither place", "path", m.From, "moved to", m.To)
-			done = append(done, m.SongID)
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(m.From), 0o755); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if err := fsmove.NoReplace(m.To, m.From); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", m.To, err))
-			continue
-		}
-		j.log.Warn("an unfinished duplicate decision undone", "path", m.From)
-		done = append(done, m.SongID)
-	}
-	if err := j.store.ForgetDuplicateMoves(ctx, done); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return j.moves().Recover(ctx, journaled(moves))
 }
 
-// libraryOf is the library folder a path in its duplicates folder is in.
-func libraryOf(path string) (string, bool) {
-	i := strings.Index(path, string(filepath.Separator)+Folder+string(filepath.Separator))
-	if i < 0 {
-		return "", false
-	}
-	return filepath.Clean(string(filepath.Separator) + path[:i]), true
-}
-
-func songIDs(moves []store.DuplicateMove) []string {
-	out := make([]string, len(moves))
+func journaled(moves []store.DuplicateMove) []fsmove.Move {
+	out := make([]fsmove.Move, len(moves))
 	for i, m := range moves {
-		out[i] = m.SongID
+		out[i] = fsmove.Move{Key: m.SongID, From: m.From, To: m.To}
 	}
 	return out
 }

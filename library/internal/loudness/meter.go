@@ -134,9 +134,6 @@ func (m *Meter) endStep() {
 // what an album's loudness is gated over together.
 func (m *Meter) Blocks() []float64 { return m.blocks }
 
-// SamplePeak is the largest sample, 1 at full scale.
-func (m *Meter) SamplePeak() float64 { return m.peak }
-
 // TruePeak is the largest value between the samples as well, found by
 // oversampling (BS.1770 annex 2); never below the sample peak.
 func (m *Meter) TruePeak() float64 {

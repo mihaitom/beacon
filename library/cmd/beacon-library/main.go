@@ -477,7 +477,6 @@ func setupBanner(code string, colour bool) string {
 const setupMessage = "no account yet: open Beacon and set it up with this code " +
 	"(a new one: docker exec <container> beacon-library setup-code)"
 
-// every runs f every d until ctx ends.
 // unlessMeasuring runs f only while no measuring runs. Its own writes
 // would start scan after scan, each of which it waits for; and a scan
 // passing between the two renames of a write by copy takes the song for
@@ -490,6 +489,7 @@ func unlessMeasuring(measuring func() bool, f func()) func() {
 	}
 }
 
+// every runs f every d until ctx ends.
 func every(ctx context.Context, d time.Duration, f func()) {
 	t := time.NewTicker(d)
 	defer t.Stop()

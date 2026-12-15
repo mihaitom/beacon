@@ -69,23 +69,12 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 	for id, a := range c.newAlbums {
 		old, ok := oldAlbumByID[id]
 		if !ok {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO album (id, library_id, key, name, sort_name,
-				order_name, album_artist, order_album_artist, version, compilation, mbz_album_id,
-				mbz_release_group_id, year, original_year, release_year, original_date, release_date, genre,
-				release_types, labels, moods, explicit_status, song_count, duration, size, cover_path,
-				cover_song_id, cover_version, missing, created_at, updated_at)
-				VALUES (?, ?, `+placeholders(29)+`)`,
-				append([]any{a.id, c.libraryID}, albumValues(a, addedAt(a.created, now), now)...)...); err != nil {
+			args := append([]any{a.id, c.libraryID}, albumValues(a)...)
+			if _, err := tx.ExecContext(ctx, insertAlbum, append(args, addedAt(a.created, now), now)...); err != nil {
 				return err
 			}
 		} else if !sameAlbum(old, a) {
-			if _, err := tx.ExecContext(ctx, `UPDATE album SET key = ?, name = ?, sort_name = ?,
-				order_name = ?, album_artist = ?, order_album_artist = ?, version = ?, compilation = ?,
-				mbz_album_id = ?, mbz_release_group_id = ?, year = ?, original_year = ?, release_year = ?,
-				original_date = ?, release_date = ?, genre = ?, release_types = ?, labels = ?, moods = ?,
-				explicit_status = ?, song_count = ?, duration = ?, size = ?, cover_path = ?,
-				cover_song_id = ?, cover_version = ?, missing = ?, updated_at = ?
-				WHERE id = ?`, append(albumValues(a, now, 0)[:27], now, a.id)...); err != nil {
+			if _, err := tx.ExecContext(ctx, updateAlbum, append(albumValues(a), now, a.id)...); err != nil {
 				return err
 			}
 		}
@@ -169,30 +158,6 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 	return err
 }
 
-// albumValues are an album's columns from key to updated_at, in the order
-// both statements above list them.
-func albumValues(a *albumRow, created, updated int64) []any {
-	return []any{
-		a.key, a.name, a.sortName, a.orderName, a.albumArtist, a.orderAlbumArtist, a.version,
-		a.compilation, a.mbzAlbumID, a.mbzReleaseGroupID, a.year, a.originalYear, a.releaseYear,
-		a.originalDate, a.releaseDate, a.genre, a.releaseTypes, a.labels, a.moods, a.explicitStatus,
-		a.songCount, a.duration, a.size, a.coverPath, a.coverSongID, a.coverVersion, a.missing,
-		created, updated,
-	}
-}
-
-func sameAlbum(x, y *albumRow) bool {
-	return x.key == y.key && x.name == y.name && x.sortName == y.sortName && x.orderName == y.orderName &&
-		x.albumArtist == y.albumArtist && x.orderAlbumArtist == y.orderAlbumArtist && x.version == y.version &&
-		x.compilation == y.compilation && x.mbzAlbumID == y.mbzAlbumID &&
-		x.mbzReleaseGroupID == y.mbzReleaseGroupID && x.year == y.year && x.originalYear == y.originalYear &&
-		x.releaseYear == y.releaseYear && x.originalDate == y.originalDate && x.releaseDate == y.releaseDate &&
-		x.genre == y.genre && x.releaseTypes == y.releaseTypes && x.labels == y.labels && x.moods == y.moods &&
-		x.explicitStatus == y.explicitStatus && x.songCount == y.songCount && x.duration == y.duration &&
-		x.size == y.size && x.coverPath == y.coverPath && x.coverSongID == y.coverSongID &&
-		x.coverVersion == y.coverVersion && x.missing == y.missing
-}
-
 // writeFTS replaces a row's search entry; table is "album" or "artist".
 func writeFTS(ctx context.Context, tx *sql.Tx, table, id, insert string, values ...any) error {
 	if err := deleteFTS(ctx, tx, table, id); err != nil {
@@ -245,6 +210,9 @@ func deleteOrphanArtists(ctx context.Context, tx *sql.Tx) error {
 		orphans = append(orphans, rowid)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, rowid := range orphans {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM artist_fts WHERE rowid = ?`, rowid); err != nil {
 			return err

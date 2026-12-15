@@ -101,7 +101,7 @@ func (j *Job) Delete(ctx context.Context, songs []store.TrashSong) (Deleted, err
 		ids[i] = s.ID
 	}
 	if err := j.store.RecordDeletion(ctx, ids, files, j.now()); err != nil {
-		j.undo(ctx, moves)
+		j.moves().Undo(ctx, journaled(moves))
 		return Deleted{}, err
 	}
 	for _, dir := range folders {
@@ -293,7 +293,7 @@ func (j *Job) Restore(ctx context.Context, songID string) error {
 		return err
 	}
 	if err := j.store.RecordRestore(ctx, songID, restored); err != nil {
-		j.undo(ctx, moves)
+		j.moves().Undo(ctx, journaled(moves))
 		return err
 	}
 	for _, m := range moves {
@@ -420,96 +420,34 @@ func (j *Job) EmptyDaily(ctx context.Context, guard func(func() error) error) {
 	}
 }
 
+// moves are the files moved into the trash and out of it, journaled by
+// where they come from.
+func (j *Job) moves() fsmove.Journaled {
+	return fsmove.Journaled{Folder: Folder, Forget: j.store.ForgetTrashMoves, Log: j.log, After: j.afterMove}
+}
+
 // moveAll makes the planned moves; if one fails, those made go back.
 func (j *Job) moveAll(ctx context.Context, moves []store.TrashMove) error {
-	for i, m := range moves {
-		if err := fsmove.NoReplace(m.From, m.To); err != nil {
-			j.undo(ctx, moves[:i])
-			if forgetErr := j.store.ForgetTrashMoves(ctx, froms(moves[i:])); forgetErr != nil {
-				j.log.Error("trash journal not cleared", "err", forgetErr)
-			}
-			return fmt.Errorf("%w: %s: %w", ErrMove, m.From, err)
-		}
-		if j.afterMove != nil {
-			j.afterMove()
-		}
+	if err := j.moves().Make(ctx, journaled(moves)); err != nil {
+		return fmt.Errorf("%w: %w", ErrMove, err)
 	}
 	return nil
 }
 
-// undo puts moved files back and clears their journal rows. A file that
-// cannot go back keeps its row, so the next start tries again.
-func (j *Job) undo(ctx context.Context, moves []store.TrashMove) {
-	var back []string
-	for i := len(moves) - 1; i >= 0; i-- {
-		m := moves[i]
-		if err := fsmove.NoReplace(m.To, m.From); err != nil {
-			j.log.Error("a moved file did not go back", "from", m.To, "to", m.From, "err", err)
-			continue
-		}
-		back = append(back, m.From)
-	}
-	if err := j.store.ForgetTrashMoves(ctx, back); err != nil {
-		j.log.Error("trash journal not cleared", "err", err)
-	}
-}
-
 // Recover puts back the files of changes that never committed, at the
-// start: a file still at its old place was never moved.
+// start.
 func (j *Job) Recover(ctx context.Context) error {
 	moves, err := j.store.PendingTrashMoves(ctx)
 	if err != nil {
 		return err
 	}
-	var done []string
-	var errs []error
-	for _, m := range moves {
-		if _, err := os.Lstat(m.From); err == nil {
-			if _, err := os.Lstat(m.To); err == nil {
-				j.log.Warn("a file to put back has a new file in its place; left where it is",
-					"path", m.From, "moved to", m.To)
-			}
-			done = append(done, m.From)
-			continue
-		}
-		if _, err := os.Lstat(m.To); errors.Is(err, os.ErrNotExist) {
-			if root, ok := libraryOf(m); ok && !ondisk.Reachable(root) {
-				// The share not mounted: kept for a later try.
-				errs = append(errs, fmt.Errorf("%s: %w", m.From, ondisk.ErrOutOfReach))
-				continue
-			}
-			j.log.Warn("a file to put back is in neither place", "path", m.From, "moved to", m.To)
-			done = append(done, m.From)
-			continue
-		}
-		if err := fsmove.NoReplace(m.To, m.From); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", m.To, err))
-			continue
-		}
-		j.log.Warn("an unfinished move into or out of the trash undone", "path", m.From)
-		done = append(done, m.From)
-	}
-	if err := j.store.ForgetTrashMoves(ctx, done); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return j.moves().Recover(ctx, journaled(moves))
 }
 
-// libraryOf is the library folder a move into or out of the trash is in.
-func libraryOf(m store.TrashMove) (string, bool) {
-	inside := string(filepath.Separator) + Folder + string(filepath.Separator)
-	for _, p := range []string{m.To, m.From} {
-		if i := strings.Index(p, inside); i >= 0 {
-			return filepath.Clean(string(filepath.Separator) + p[:i]), true
-		}
-	}
-	return "", false
-}
-
-func froms(moves []store.TrashMove) []string {
-	out := make([]string, len(moves))
+func journaled(moves []store.TrashMove) []fsmove.Move {
+	out := make([]fsmove.Move, len(moves))
 	for i, m := range moves {
-		out[i] = m.From
+		out[i] = fsmove.Move{Key: m.From, From: m.From, To: m.To}
 	}
 	return out
 }

@@ -114,7 +114,8 @@ func (s *Store) ArtistRoles(ctx context.Context, ids []string, libs Libraries) (
 			}
 			out[id] = roles
 		}
-		if err := rows.Close(); err != nil {
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 	}
