@@ -143,7 +143,8 @@ Taken from Navidrome's documentation for 0.65.
 | Watching for changes, scheduled scans           | -                                    | watcher and schedule                  | 3     |
 | Users, admin, login limits                      | verifies against the media server    | own accounts                          | 3     |
 | Favourites, ratings, play counts, queue         | UI                                   | storage                               | 3, 5  |
-| Playlists, `.m3u` import and sync               | UI                                   | storage, import                       | 3     |
+| Playlists                                       | UI                                   | storage                               | 3     |
+| `.m3u` import and sync                          | -                                    | not yet, see "Decided"                | -     |
 | Internet radio stations for other apps          | connect's radio, for Beacon itself   | stations in the Subsonic API          | 3     |
 | Several libraries with access per user          | UI (`multi-library.md`)              | storage, checks in every query        | 3     |
 | Automated backup                                | -                                    | SQLite backup on a schedule           | 3     |
@@ -2137,3 +2138,14 @@ fields the library refuses; see
 - **Song ids are not taken over.** AudioMuse moves its analysis itself;
   Beacon's FAQ says how.
 - **Downloads are allowed or not per account**, not for the whole server.
+
+2026-12-15:
+
+- **The library is Beacon's own, not a copy of Navidrome.** Compared with
+  Navidrome's code, the rest of what it has is niche: left out are
+  `.ndignore` files, contributor roles beyond the composer (lyricist,
+  conductor, arranger, ...) and lyrics as TTML or SRT (`.lrc` and the
+  tags cover what people keep).
+- **`.m3u` import is not built for now**, but not ruled out: of these it
+  is the one someone might miss, when playlists are kept as files in the
+  music folder.
