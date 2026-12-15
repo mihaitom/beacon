@@ -40,6 +40,7 @@ type Server struct {
 
 	onPlays      func(fromBeacon bool)
 	onNowPlaying func(userID, songID string)
+	onRequest    func(Answered)
 	// ffmpeg transcodes for other apps (FFMPEG_PATH).
 	ffmpeg           string
 	firstByteTimeout time.Duration
@@ -169,11 +170,22 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		started := time.Now()
 		method := strings.TrimSuffix(strings.TrimPrefix(hr.URL.Path, "/rest/"), ".view")
+		rec := &recorder{ResponseWriter: w, subsonic: -1}
+		w = rec
+		r := &request{Request: hr, w: w}
+		if s.onRequest != nil {
+			defer func() {
+				endpoint := method
+				if _, known := routes[method]; !known {
+					endpoint = ""
+				}
+				s.onRequest(rec.answered(endpoint, r, time.Since(started)))
+			}()
+		}
 		if err := hr.ParseForm(); err != nil {
 			s.write(w, hr, nil, fail(ErrGeneric, "malformed request"))
 			return
 		}
-		r := &request{Request: hr, w: w}
 		h, ok := routes[method]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -412,6 +424,12 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, resp *Response, e
 		resp.Status = "failed"
 		resp.Error = &Error{Code: ErrGeneric, Message: "callback is not a JavaScript name"}
 		format = "json"
+	}
+	if rec, ok := w.(*recorder); ok {
+		rec.subsonic = 0
+		if resp.Error != nil {
+			rec.subsonic = resp.Error.Code
+		}
 	}
 	switch format {
 	case "json", "jsonp":

@@ -159,6 +159,30 @@ labels:
   - traefik.http.routers.beacon-library.service=beacon
 ```
 
+## Prometheus metrics
+
+With `LIBRARY_METRICS_PASSWORD` set in the compose file, the library answers
+Prometheus at `/metrics` on Beacon's address. The metrics have the names
+Navidrome gives them: the version, how many songs, albums, artists and
+accounts there are, the scans and when the last one finished, and each
+request from other apps by method, app and result. A Grafana dashboard made
+for Navidrome shows them unchanged. Prometheus signs in with user `beacon`
+and that password:
+
+```yaml
+scrape_configs:
+  - job_name: beacon
+    scheme: https
+    static_configs:
+      - targets: ["beacon.example.com"]
+    basic_auth:
+      username: beacon
+      password: your-metrics-password
+```
+
+Behind a forward-auth, let `/metrics` through as `/rest/` above. Without the
+password there is no `/metrics`.
+
 ## Tools
 
 Administrators get a **Tools** page in the browser. It is not in the phone app

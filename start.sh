@@ -77,6 +77,16 @@ if [ -n "$LIBRARY_ON" ]; then
         < /etc/nginx/templates/library.conf.template \
         > /etc/nginx/library.d/rest.conf
 fi
+# Prometheus metrics, only with a password: the library refuses them without.
+rm -f /etc/nginx/library.d/metrics.conf
+if [ -n "$LIBRARY_ON" ] && [ -n "$LIBRARY_METRICS_PASSWORD" ]; then
+    cat > /etc/nginx/library.d/metrics.conf <<EOF
+location = /metrics {
+  proxy_pass http://127.0.0.1:${LIBRARY_PORT}/metrics;
+  proxy_set_header X-Connect-Token "";
+}
+EOF
+fi
 
 # settings.js is served via alias /etc/nginx/conf.d/settings.js (see ng.conf.template).
 mkdir -p /etc/nginx/conf.d

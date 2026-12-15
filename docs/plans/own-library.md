@@ -1797,6 +1797,17 @@ quirks become Beacon's bug reports.
   aside, which come with them. The account's menu entry "Edit account"
   holds its libraries and the switch; `download` in `POST`/`PATCH
   /users`, allowed when left out of a `POST`.
+- **Prometheus metrics** (2026-12-15, `internal/metrics`): Navidrome's
+  names and labels, with the client library at Navidrome's version, so its
+  dashboards read them unchanged: `navidrome_info`, `db_model_totals`
+  (counted at each scrape), `media_scans`, `media_scan_last`,
+  `http_request_count`, `http_request_latency` (ms), and the Go and process
+  metrics. Plugin metrics left out. Only with `LIBRARY_METRICS_PASSWORD`,
+  behind basic auth as `beacon`, where Navidrome's also runs without a
+  password: Beacon is often reachable from outside. nginx passes
+  `/metrics` only then. Two deliberate differences in the labels: a method
+  that does not exist counts as `/rest/` with its HTTP status (anyone can
+  make up paths), and `client` is only filled in once a request signed in.
 - **Moving over, the marks** (2026-12-14, migration `0025`): built as
   described under "Moving over from another server", Beacon's own data in
   connect aside (next step).

@@ -20,6 +20,7 @@ services:
             # - AUDIOMUSE_URL=http://audiomuse:8000
             # - AUDIOMUSE_API_KEY=
             # - TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+            # - LIBRARY_METRICS_PASSWORD=
         # Keeps AirPlay 2 pairings and (Jellyfin/Plex only) internet radio
         # stations across container recreations/updates.
         volumes:

@@ -61,6 +61,19 @@ type Scanner struct {
 	// unavailable holds the libraries whose folder the last scan could not
 	// read, so the settings can say so instead of "being read" forever.
 	unavailable sync.Map // library id -> struct{}
+	onScanned   func(success bool)
+}
+
+// OnScanned is called after each scan that ran to its end, set before the
+// first one starts.
+func (s *Scanner) OnScanned(f func(success bool)) { s.onScanned = f }
+
+// scanned reports a scan unless it was stopped.
+func (s *Scanner) scanned(err error) error {
+	if s.onScanned != nil && !errors.Is(err, context.Canceled) {
+		s.onScanned(err == nil)
+	}
+	return err
 }
 
 // New makes a scanner that reads with this many files at once.
@@ -163,7 +176,7 @@ func (s *Scanner) WhileIdle(ctx context.Context, f func() error) error {
 func (s *Scanner) loop(ctx context.Context) {
 	for {
 		s.runs.Add(1)
-		if err := s.scanAll(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := s.scanned(s.scanAll(ctx)); err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Error("scan failed", "err", err)
 		}
 		// Deciding and stopping under one lock, or a StartAgain in between
@@ -191,7 +204,7 @@ func (s *Scanner) Run(ctx context.Context) error {
 	s.running = true
 	s.mu.Unlock()
 	defer s.finish()
-	return s.scanAll(ctx)
+	return s.scanned(s.scanAll(ctx))
 }
 
 func (s *Scanner) finish() {

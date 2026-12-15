@@ -667,3 +667,28 @@ func TestAnAlbumIsFoundByItsSongsArtists(t *testing.T) {
 		t.Errorf("after the retag: guest %d, visitor %d", found("guest"), found("visitor"))
 	}
 }
+
+// Each scan is reported, the failed ones too; a stopped one is not.
+func TestOnScannedReportsEachScan(t *testing.T) {
+	f := newFixture(t)
+	var got []bool
+	f.scan.OnScanned(func(success bool) { got = append(got, success) })
+	f.write("A/01.mp3", testmusic.Song("Song", "Alpha", "One", 1))
+	f.mustRun()
+
+	entries, _ := os.ReadDir(f.root)
+	for _, e := range entries {
+		os.RemoveAll(filepath.Join(f.root, e.Name()))
+	}
+	if err := f.run(); !errors.Is(err, ErrRootUnavailable) {
+		t.Fatalf("empty root: %v", err)
+	}
+
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.scan.Run(stopped)
+
+	if len(got) != 2 || !got[0] || got[1] {
+		t.Fatalf("reported %v, want [true false]", got)
+	}
+}

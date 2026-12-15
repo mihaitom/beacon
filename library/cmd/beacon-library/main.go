@@ -27,6 +27,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/logfmt"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
+	"github.com/mihaitom/beacon/library/internal/metrics"
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
@@ -61,6 +62,8 @@ type config struct {
 	// other apps' plays; without both, they are only counted here.
 	connect    string
 	playsToken string
+	// metricsPassword switches /metrics on, behind basic auth.
+	metricsPassword string
 }
 
 // scanWorkers is how many files are read at once. Reading tags costs half
@@ -99,6 +102,7 @@ func loadConfig(args []string) (config, error) {
 	}
 	// Not a flag: a command line is readable by every process.
 	c.playsToken = os.Getenv("BEACON_LIBRARY_TOKEN")
+	c.metricsPassword = os.Getenv("LIBRARY_METRICS_PASSWORD")
 	switch strings.ToLower(os.Getenv("DEBUG")) {
 	case "1", "true", "yes", "on":
 		c.debug = true
@@ -276,6 +280,12 @@ func run() error {
 	mux.Handle("/rest/", api.Handler())
 	mux.Handle(ownapi.Prefix, own.Handler())
 	mux.Handle(ownapi.Prefix+"/", own.Handler())
+	if cfg.metricsPassword != "" {
+		m := metrics.New(version, cfg.metricsPassword, modelTotals(st), logfmt.Named(log, "lib.metrics"))
+		api.OnRequest(func(a subsonic.Answered) { m.Request(a.Endpoint, a.HTTPMethod, a.Client, a.Status, a.Took) })
+		sc.OnScanned(m.Scanned)
+		mux.Handle("GET /metrics", m.Handler())
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
@@ -495,5 +505,20 @@ func debounce(d time.Duration, ready func() bool, f func()) func() {
 			t.Stop()
 		}
 		t = time.AfterFunc(d, fire)
+	}
+}
+
+// modelTotals counts what the metrics report, by Navidrome's model names.
+func modelTotals(st *store.Store) metrics.Totals {
+	return func(ctx context.Context) (map[string]int, error) {
+		songs, albums, artists, err := st.Counts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		users, err := st.Users(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]int{"media": songs, "album": albums, "artist": artists, "user": len(users)}, nil
 	}
 }
