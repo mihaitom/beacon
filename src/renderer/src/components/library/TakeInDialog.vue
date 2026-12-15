@@ -36,8 +36,8 @@ import { SOURCES_RETRY_MS, useTakeInStore } from '@/stores/takeIn'
  * there is more than one (stores/takeIn.ts, docs/plans/own-library.md,
  * "Downloading from other servers").
  *
- * Mounted once in App.vue, it also asks which linked servers hand out their
- * files, so the buttons and menus know where to offer downloading.
+ * Mounted once in App.vue, it also asks which servers hand out their files,
+ * so the buttons and menus know where to offer this and saving to the device.
  */
 export default {
   name: 'TakeInDialog',
@@ -59,10 +59,10 @@ export default {
         if (!open) useTakeInStore().picking = null
       },
     },
-    /** What decides which linked servers are asked about. */
+    /** What decides which servers are asked about. */
     sourcesKey(): string {
       const servers = useLinkedServersStore().servers.map((s) => s.key)
-      return `${useAuthStore().administersOwnLibrary}|${servers.join(',')}`
+      return `${useAuthStore().authenticated}|${useAuthStore().sessionId}|${servers.join(',')}`
     },
   },
   watch: {

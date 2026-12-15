@@ -313,9 +313,16 @@ async def _ask(media, endpoint: str, params: Params) -> dict:
 
 
 async def ask(linked, endpoint: str, params: Params) -> dict:
-    """A linked server's own answer, ids as it gives them: for connect's
-    own reading (core/move_in.py), not for the browser's requests, which
-    go through call() and its list of what passes."""
+    """A server's own answer, ids as it gives them: for connect's own
+    reading (core/move_in.py), not for the browser's requests, which go
+    through call() and its list of what passes. The main server may be asked
+    too (routes/downloads.py)."""
+    from .dispatch import bridge_for
+
+    if not hasattr(linked, "link") and bridge_for(linked) is None:
+        # The main server is not behind a gate that has its certificates, as
+        # the pool here expects; its own client knows them.
+        return await asyncio.to_thread(linked._get, f"{endpoint}.view", **dict(params))
     return await _ask(linked, endpoint, params)
 
 

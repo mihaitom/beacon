@@ -71,6 +71,7 @@ from routes.devices import router as devices_router
 from routes.diagnostics import router as diagnostics_router
 from routes.discovery import discover_all
 from routes.discovery import router as discovery_router
+from routes.downloads import router as downloads_router
 from routes.external_source import close as close_external_source_client
 from routes.external_source import router as external_source_router
 from routes.external_source import ui_router as external_ui_router
@@ -596,6 +597,7 @@ app.include_router(lastfm_router)
 app.include_router(navidrome_router)
 # Before own_library_router: its last route passes every other path on.
 app.include_router(take_in_router)
+app.include_router(downloads_router)
 app.include_router(own_library_router)
 app.include_router(library_plays_router)
 app.include_router(library_audiomuse_router)

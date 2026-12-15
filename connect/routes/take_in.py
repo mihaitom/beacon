@@ -1,7 +1,6 @@
 """routes/take_in.py - music from a linked server downloaded into Beacon's
 own library as files.
 
-  GET  /own-library/take-in/sources   which linked servers hand out files
   POST /own-library/take-in           download an artist, album or song
 
 How far a download got (GET /own-library/take-in/{id}) is the library's
@@ -44,13 +43,6 @@ class TakeInRequest(BaseModel):
     artists: list[str] = Field(default_factory=list, max_length=100)
     albums: list[str] = Field(default_factory=list, max_length=500)
     songs: list[str] = Field(default_factory=list, max_length=take_in.MAX_SONGS)
-
-
-@router.get("/sources")
-async def sources(session: SessionState = Depends(require_authenticated_session)):
-    """For each linked server, whether it hands this account its files: the
-    menus offer taking music in only from those."""
-    return {"servers": await take_in.sources(_library(session))}
 
 
 async def _songs(session: SessionState, req: TakeInRequest) -> tuple[object, list[dict]]:

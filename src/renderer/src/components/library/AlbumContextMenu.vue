@@ -37,8 +37,12 @@
     <!-- From a linked server that hands out its files, into Beacon's own
        - library (stores/takeIn.ts): its administrator only. -->
     <v-list-item v-if="takeInFrom" @click="askToTakeIn">
-      <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+      <template #prepend><v-icon icon="mdi-import" size="small" /></template>
       <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+    </v-list-item>
+    <v-list-item v-if="savable" @click="saveFiles">
+      <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+      <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
     </v-list-item>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="goToAlbum" :to="`/albums/${album.id}`">
@@ -72,6 +76,7 @@ import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
 import { serverOf } from '@/services/serverIds'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useLibraryStore } from '@/stores/library'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
@@ -94,6 +99,9 @@ export default {
   computed: {
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.album.id])
+    },
+    savable(): boolean {
+      return canSaveToDevice([this.album.id])
     },
     takeInFrom(): string {
       return useTakeInStore().serverFor([this.album.id])
@@ -154,6 +162,12 @@ export default {
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })
+    },
+    saveFiles(): void {
+      void saveToDevice({
+        albums: [this.album.id],
+        name: `${this.album.artist} - ${this.album.name}`,
+      })
     },
     askToTakeIn(): void {
       void useTakeInStore().download({

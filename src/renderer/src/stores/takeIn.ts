@@ -8,11 +8,11 @@ import { getAccountKey } from '@/services/accountKey'
 import { listMeasureLibraries, ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   getTakeInDownload,
-  getTakeInSources,
   startTakeIn,
   type TakeInDownload,
   type TakeInTarget,
 } from '@/services/connect/takeIn'
+import { getDownloadSources } from '@/services/connect/downloads'
 import { formatNumber } from '@/services/library/statsFormat'
 import { serverOf } from '@/services/serverIds'
 import { EXTERNAL_ID_PREFIX } from '@/services/connect/externalSource'
@@ -108,8 +108,10 @@ function result(d: TakeInDownload): string {
  * (docs/plans/own-library.md, "Downloading from other servers").
  *
  * Which servers it can come from: only those that hand this account their
- * files, as each says itself. Asked per account and set of linked servers,
- * and again after a while, so a server that allows downloads since shows
+ * files, as each says itself. The same answer, the main server's included,
+ * decides where saving to this device is offered, to any account
+ * (services/library/saveToDevice.ts). Asked per account and set of linked
+ * servers, and again after a while, so a server that allows downloads since shows
  * up without a restart (TakeInDialog.vue, which is always mounted, asks).
  * connect asks the server again before a download, and before every file.
  *
@@ -118,6 +120,7 @@ function result(d: TakeInDownload): string {
  */
 export const useTakeInStore = defineStore('takeIn', {
   state: () => ({
+    /** By server key, '' for the main server. */
     sources: {} as Record<string, boolean>,
     /** The account and servers the answer is for; null before one. */
     askedFor: null as string | null,
@@ -151,7 +154,7 @@ export const useTakeInStore = defineStore('takeIn', {
      * servers still holds. Until a failure is asked again, the menus
      * simply do not offer it. */
     load(): Promise<void> {
-      if (!useAuthStore().administersOwnLibrary) {
+      if (!useAuthStore().authenticated) {
         this.sources = {}
         this.askedFor = null
         return Promise.resolve()
@@ -166,11 +169,7 @@ export const useTakeInStore = defineStore('takeIn', {
       if (this.askedFor !== key) this.sources = {}
       this.askedFor = key
       this.freshUntil = Date.now() + SOURCES_FRESH_MS
-      if (!servers.length) {
-        this.sources = {}
-        return Promise.resolve()
-      }
-      const loading = getTakeInSources()
+      const loading = getDownloadSources()
         .then((sources) => {
           if (this.askedFor === key) this.sources = sources
         })

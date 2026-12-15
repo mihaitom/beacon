@@ -93,16 +93,24 @@ def _is_one_of(kind: str, kinds: tuple[str, ...]) -> bool:
     return any(media_type.startswith(k) if k.endswith("/") else media_type == k for k in kinds)
 
 
-async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length: bool):
+async def _open(
+    url: str,
+    headers: dict,
+    kinds: tuple[str, ...],
+    client: httpx.AsyncClient | None = None,
+    follow_redirects: bool = False,
+) -> httpx.Response:
+    """The server's answer, once it is known to be a file of `kinds`; the
+    caller reads and closes it. HTTPException for anything else."""
     # The linked servers' pool: only ever the gates on this machine, and a
     # timeout per read, never for the whole file. No redirect followed: the
     # login headers would go along to wherever it points.
-    client = linked_bridge._get_client()
+    client = client or linked_bridge._get_client()
     try:
         upstream = await client.send(
             client.build_request("GET", url, headers={**headers, "accept-encoding": "identity"}),
             stream=True,
-            follow_redirects=False,
+            follow_redirects=follow_redirects,
         )
     except httpx.HTTPError as e:
         logger.warning(f"[take-in] the linked server cannot be reached: {e!r}")
@@ -120,8 +128,21 @@ async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length:
             raise HTTPException(status_code=403, detail="refused")
         if upstream.status_code == 404 or code == _NOT_FOUND:
             raise HTTPException(status_code=404, detail="not_found")
-        logger.warning(f"[take-in] the linked server answered {upstream.status_code} {kind}")
+        logger.warning(f"[take-in] the server answered {upstream.status_code} {kind}")
         raise HTTPException(status_code=502, detail="server")
+    return upstream
+
+
+def length_of(upstream: httpx.Response) -> str | None:
+    """The file's length as announced; not a compressed answer's, whose
+    bytes go on unpacked."""
+    if "content-encoding" in upstream.headers:
+        return None
+    return upstream.headers.get("content-length")
+
+
+async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length: bool):
+    upstream = await _open(url, headers, kinds)
 
     async def chunks():
         try:
@@ -131,31 +152,20 @@ async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length:
             await upstream.aclose()
 
     answer = {"x-content-type-options": "nosniff"}
-    # The length, which the library checks the bytes it got against; not a
-    # compressed answer's, whose bytes go on unpacked.
-    if (
-        keep_length
-        and "content-length" in upstream.headers
-        and "content-encoding" not in upstream.headers
-    ):
-        answer["content-length"] = upstream.headers["content-length"]
-    return StreamingResponse(chunks(), headers=answer, media_type=kind)
+    # The length, which the library checks the bytes it got against.
+    length = length_of(upstream)
+    if keep_length and length is not None:
+        answer["content-length"] = length
+    return StreamingResponse(
+        chunks(), headers=answer, media_type=upstream.headers["content-type"].lower()
+    )
 
 
 def _auth(linked) -> dict:
     return linked.auth_headers() if hasattr(linked, "auth_headers") else {}
 
 
-@router.get("/song")
-async def song(
-    user: str = Query(min_length=1, max_length=200),
-    server: str = Query(min_length=1, max_length=64),
-    item: str = Query(alias="id", min_length=1, max_length=500),
-    x_library_token: str | None = Header(default=None),
-):
-    check_library_token(x_library_token)
-    linked = _linked(user, server)
-    await _check_allowed(user, server, linked)
+async def _song_url(linked, item: str) -> str:
     try:
         url = await asyncio.to_thread(linked.get_download_url, item)
     except (SubsonicError, RuntimeError) as e:
@@ -169,8 +179,30 @@ async def song(
             raise HTTPException(status_code=403, detail="refused") from e
         raise HTTPException(status_code=502, detail="server") from e
     except httpx.HTTPError as e:
-        logger.warning(f"[take-in] the linked server cannot be reached: {e!r}")
+        logger.warning(f"[take-in] the server cannot be reached: {e!r}")
         raise HTTPException(status_code=502, detail="unreachable") from e
+    return url
+
+
+async def open_song(
+    media, item: str, client: httpx.AsyncClient | None = None, follow_redirects: bool = False
+) -> httpx.Response:
+    """A song's original file on the server of `media`, as _open() has it."""
+    url = await _song_url(media, item)
+    return await _open(url, _auth(media), _SONG_TYPES, client, follow_redirects)
+
+
+@router.get("/song")
+async def song(
+    user: str = Query(min_length=1, max_length=200),
+    server: str = Query(min_length=1, max_length=64),
+    item: str = Query(alias="id", min_length=1, max_length=500),
+    x_library_token: str | None = Header(default=None),
+):
+    check_library_token(x_library_token)
+    linked = _linked(user, server)
+    await _check_allowed(user, server, linked)
+    url = await _song_url(linked, item)
     return await _pass_on(url, _auth(linked), _SONG_TYPES, keep_length=True)
 
 

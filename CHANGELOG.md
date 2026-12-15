@@ -10,8 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Beacon's own library (beta, Docker image): mount your music folder at `/music` and Beacon plays it itself, without Navidrome, Jellyfin or Plex. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings, which open only the music. A new account password signs the account out everywhere else
 - The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
-- Songs, albums and artists of an added server can be downloaded into the own library as files with a download button, where that server allows downloads. Songs already in the library are left out, and a message says what came
+- Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads. Songs already in the library are left out, and a message says what came
 - Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. Favourites, ratings, play counts, playlists and bookmarks come along, as do your listening history for the stats, lyrics timing and settings. A check first shows what is found and what would be replaced, and the old server is only read
+- Songs, albums and artists can be downloaded to your device, where the media server allows your account downloads: one song as its original file, several as a ZIP
 - The own library writes into your music as the user and group set in `PUID` and `PGID`, so files keep their owner
 - The desktop app can sign in to the own library of a Beacon server
 - The own library can report to Prometheus under the same names as Navidrome, so existing Grafana dashboards keep working (`LIBRARY_METRICS_PASSWORD`)

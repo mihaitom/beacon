@@ -209,25 +209,6 @@ def test_only_a_session_on_the_own_library_takes_music_in(client, default_sessio
     assert r.status_code == 404 and r.json()["detail"] == "not_own_library"
 
 
-def test_sources_say_which_servers_hand_out_files(client, own_library, monkeypatch):  # noqa: F811
-    own_library.media.linked = {
-        "yes": MagicMock(username="a"),
-        "no": MagicMock(username="b"),
-        "dead": MagicMock(username="c"),
-    }
-
-    async def ask(linked, endpoint, params):
-        if linked.username == "c":
-            raise httpx.ConnectError("down")
-        return {"user": {"downloadRole": linked.username == "a"}}
-
-    monkeypatch.setattr(linked_bridge, "ask", ask)
-
-    r = client.get("/own-library/take-in/sources")
-
-    assert r.json() == {"servers": {"yes": True, "no": False, "dead": False}}
-
-
 def test_how_far_a_download_got_is_the_librarys_own_api(client, own_library, library_api):  # noqa: F811
     calls, _ = library_api
     client.get("/own-library/take-in/d1")

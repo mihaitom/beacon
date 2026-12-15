@@ -77,6 +77,7 @@
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
             :selection-deletable="selectionDeletable"
+            :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -87,6 +88,7 @@
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
             @delete="askToDelete"
+            @save="saveFiles"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -175,6 +177,7 @@
           :selected="selectedRowKeys.has(item.index)"
           :selected-count="selectedRowKeys.size"
           :selection-deletable="selectionDeletable"
+          :selection-savable="selectionSavable"
           @play="playSong"
           @play-next="playNextSong"
           @song-radio="startSongRadio"
@@ -185,6 +188,7 @@
           @create-playlist="openCreatePlaylistDialog"
           @remove="onRemoveRequested"
           @delete="askToDelete"
+          @save="saveFiles"
           @toggle-select="toggleSelect"
           @dragstart="onRowDragStart"
           @dragover="onRowDragOver"
@@ -220,6 +224,7 @@
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
             :selection-deletable="selectionDeletable"
+            :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -230,6 +235,7 @@
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
             @delete="askToDelete"
+            @save="saveFiles"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -280,6 +286,7 @@ import AlphabetIndexBar from './AlphabetIndexBar.vue'
 import SongCard from './SongCard.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
@@ -590,6 +597,9 @@ export default {
      * it, which a song of a linked server among them rules out. */
     selectionDeletable(): boolean {
       return canDeleteFromOwnLibrary(this.selectedSongs.map((song) => song.id))
+    },
+    selectionSavable(): boolean {
+      return canSaveToDevice(this.selectedSongs.map((song) => song.id))
     },
     /** The filter field whose ranges this order's sections are, if any. */
     rangeField(): FilterField | null {
@@ -1112,6 +1122,13 @@ export default {
       this.$emitter.emit('deleteSongs', {
         songs: songs.map((track) => track.id),
         name: songs.length === 1 ? songs[0]!.title : undefined,
+      })
+    },
+    saveFiles(song: Song, index?: number) {
+      const songs = this.selectedOrSingle(song, index)
+      void saveToDevice({
+        songs: songs.map((track) => track.id),
+        name: songs.length === 1 ? songs[0]!.title : 'Beacon',
       })
     },
     // A row's own actions (play-next/add-to-queue/add-to-playlist, all via

@@ -43,8 +43,12 @@
         <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
       </v-list-item>
       <v-list-item v-if="takeInFrom" @click="askToTakeIn">
-        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <template #prepend><v-icon icon="mdi-import" size="small" /></template>
         <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+      </v-list-item>
+      <v-list-item v-if="savable" @click="saveFiles">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
       </v-list-item>
     </template>
     <context-menu-section :label="$t('library.menuNavigation')" />
@@ -84,6 +88,7 @@ import { emitter } from '@/emitter'
 import type { Song } from '@/types/library'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 
 export default {
@@ -111,6 +116,9 @@ export default {
     },
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.song.id])
+    },
+    savable(): boolean {
+      return canSaveToDevice([this.song.id])
     },
     takeInFrom(): string {
       return useTakeInStore().serverFor([this.song.id])
@@ -176,6 +184,9 @@ export default {
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { songs: [this.song.id], name: this.song.title })
+    },
+    saveFiles(): void {
+      void saveToDevice({ songs: [this.song.id], name: this.song.title })
     },
     askToTakeIn(): void {
       void useTakeInStore().download({

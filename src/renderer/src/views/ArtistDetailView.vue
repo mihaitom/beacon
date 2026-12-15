@@ -60,13 +60,22 @@
               v-if="takeInId"
               variant="tonal"
               rounded="pill"
-              prepend-icon="mdi-download"
+              prepend-icon="mdi-import"
               :loading="takeInRunning"
               :title="$t('library.takeIn.hint')"
               @click="download"
             >
               {{ $t('library.takeIn.button') }}
             </v-btn>
+            <v-btn
+              v-if="savableId"
+              icon="mdi-download"
+              variant="tonal"
+              size="small"
+              :title="$t('library.saveToDevice.menu')"
+              :aria-label="$t('library.saveToDevice.menu')"
+              @click="saveFiles"
+            />
           </div>
         </template>
       </detail-hero>
@@ -172,6 +181,7 @@ import {
 } from '@/services/connect/fanart'
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 import { artistIds } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
@@ -248,6 +258,11 @@ export default {
       if (!this.artist) return ''
       const takeIn = useTakeInStore()
       return artistIds(this.artist).find((id) => takeIn.serverFor([id])) ?? ''
+    },
+    /** The same for saving to this device, from any server. */
+    savableId(): string {
+      if (!this.artist) return ''
+      return artistIds(this.artist).find((id) => canSaveToDevice([id])) ?? ''
     },
     takeInRunning(): boolean {
       return !!this.takeInId && useTakeInStore().downloadingAny([this.takeInId])
@@ -343,6 +358,10 @@ export default {
     },
   },
   methods: {
+    saveFiles(): void {
+      if (!this.artist || !this.savableId) return
+      void saveToDevice({ artists: [this.savableId], name: this.artist.name })
+    },
     download(): void {
       if (!this.artist || !this.takeInId) return
       void useTakeInStore().download({

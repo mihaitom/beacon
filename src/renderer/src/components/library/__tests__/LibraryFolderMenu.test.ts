@@ -127,6 +127,26 @@ describe('the library menu', () => {
       expect(document.querySelector('.v-overlay-container .beacon-library-icon')).not.toBeNull()
     })
 
+    it("shows a server's logo on the button, but not Beacon's a second time", () => {
+      const auth = useAuthStore()
+      auth.serverUrl = 'http://127.0.0.1:7072'
+      auth.health = { session_server_software: 'beacon' } as typeof auth.health
+      const folders = useLibraryFoldersStore()
+      const icon = () =>
+        (
+          mount(LibraryFolderMenu, { global: { plugins: [vuetify, i18n] } }).vm as unknown as {
+            icon: unknown
+          }
+        ).icon
+      const all = icon()
+      folders.adopt(['srv:k:*'])
+      expect(icon()).toBeTypeOf('object')
+      folders.adopt(['1', '2'])
+      // Told apart from all libraries being shown, all the same.
+      expect(icon()).toBeTypeOf('string')
+      expect(icon()).not.toBe(all)
+    })
+
     it('says what is wrong with a server that is off', async () => {
       useLinkedServersStore().servers[0]!.state = 'unreachable'
       await openMenu()

@@ -1968,13 +1968,17 @@ Not yet tried against a live Jellyfin or Plex.
   `downloadRole`, which the bridges now answer too: Jellyfin from the
   policy's `EnableContentDownloading`, Plex for the owner always and for a
   shared user from `allowSync` on the server's root. The buttons and
-  menus are offered only for those (`/own-library/take-in/sources`, asked
+  menus are offered only for those (`/downloads/sources`, asked
   again after five minutes); connect asks again before a download and
   before every file, since Plex hands a shared user the part's file
   whether downloads are allowed or not. A yes is held a minute; a no is
   not, as the library takes a refusal as final. Their `download` is
   `/Items/{id}/Download` and the part's file, the originals the stream
   already used.
+- **Called "Add to library" in the app**, since "Download" reads as the
+  browser's. That one exists too, for any server that allows downloads and
+  any account (`routes/downloads.py`): one song as its file, several as a
+  ZIP written while it is sent, the originals either way.
 - **Downloads in memory** (`internal/takein`): one after the other, each
   answered by id (`GET /own-library/take-in/{id}`: waiting, running,
   finished, with how many came, were there and failed, and why) until 50

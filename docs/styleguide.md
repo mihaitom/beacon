@@ -384,7 +384,7 @@ not already spending on a separator.
 | Section    | What belongs in it                              | Entries today                                                       |
 | ---------- | ----------------------------------------------- | ------------------------------------------------------------------- |
 | Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Add to queue, Song Radio / Artist Radio |
-| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete                                     |
+| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download           |
 | Navigation | Somewhere else in the app                       | Go to album, Go to artist                                           |
 | Dialogs    | Opens something over the page instead of acting | Show image, Info                                                    |
 
@@ -401,6 +401,11 @@ The split that keeps getting redrawn by hand is Add to queue vs. Add to
 playlist. They sound alike and belong in different sections: the queue is
 undone by playing something else, a playlist is not.
 
+Two actions fetch files and must not look alike. "Add to library"
+(`mdi-import`) brings an added server's music into Beacon's own library;
+"Download to this device" (`mdi-download`) is the browser's download, and the
+only one with that word and arrow.
+
 A menu that a control opens is not a context menu, even with the same
 section heading inside: it drops from the control (`v-menu` with an
 activator, as `LibraryFilterMenu.vue` and `LibraryFolderMenu.vue` do), not
@@ -414,7 +419,9 @@ In the library picker a media server is known by its logo
 on the entry itself when the server has a single library. The logo is grey
 while nothing of that server is shown. All names start in one line, ticks sit
 at the end of the row, and the row is what is clicked. The button shows the
-logo too when only one of several servers is picked.
+logo too when only one of several servers is picked - except Beacon's own
+library, which is a music folder there: in the sidebar its lighthouse would
+stand right below the app's.
 
 ## The artwork backdrop
 

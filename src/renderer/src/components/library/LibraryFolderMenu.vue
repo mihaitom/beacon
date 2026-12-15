@@ -107,11 +107,14 @@ export default {
       return this.folders.active.length === 0
     },
     /** For the button: the logo of the one server that is shown, out of
-     * several. */
+     * several. Not Beacon's: in the sidebar it would stand right below the
+     * app's own mark, the same lighthouse twice. */
     icon(): string | Component {
       const { groups, sources } = this.folders
       const only = sources.length === 1 ? sources[0] : undefined
-      return only && groups.length > 1 ? this.logoOf(only.server) : 'mdi-bookshelf'
+      if (!only || groups.length < 2) return 'mdi-bookshelf'
+      const logo = this.logoOf(only.server)
+      return logo === BeaconLibraryIcon ? 'mdi-folder-music' : logo
     },
   },
   methods: {

@@ -82,13 +82,22 @@
               variant="tonal"
               rounded="pill"
               size="large"
-              prepend-icon="mdi-download"
+              prepend-icon="mdi-import"
               :loading="takeInRunning"
               :title="$t('library.takeIn.hint')"
               @click="download"
             >
               {{ $t('library.takeIn.button') }}
             </v-btn>
+            <v-btn
+              v-if="savable"
+              icon="mdi-download"
+              variant="tonal"
+              size="default"
+              :title="$t('library.saveToDevice.menu')"
+              :aria-label="$t('library.saveToDevice.menu')"
+              @click="saveFiles"
+            />
           </div>
         </template>
       </detail-hero>
@@ -143,6 +152,7 @@ import {
   type EditionComparison,
 } from '@/services/library/missingTracks'
 import { useFanartStore } from '@/stores/fanart'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 
 // Beyond this many the meta line stops being one line; the first ones are
@@ -179,6 +189,9 @@ export default {
     /** The linked server this album can be downloaded from, '' for none. */
     takeInFrom(): string {
       return this.album ? useTakeInStore().serverFor([this.album.id]) : ''
+    },
+    savable(): boolean {
+      return !!this.album && canSaveToDevice([this.album.id])
     },
     takeInRunning(): boolean {
       return !!this.album && useTakeInStore().downloadingAny([this.album.id])
@@ -277,6 +290,13 @@ export default {
     },
   },
   methods: {
+    saveFiles(): void {
+      if (!this.album) return
+      void saveToDevice({
+        albums: [this.album.id],
+        name: `${this.album.artist} - ${this.album.name}`,
+      })
+    },
     download(): void {
       if (!this.album) return
       void useTakeInStore().download({

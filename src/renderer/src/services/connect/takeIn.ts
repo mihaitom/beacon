@@ -52,13 +52,6 @@ export interface TakeInDownload {
   failed: { title: string; artist: string; why: TakeInWhy | string }[]
 }
 
-/** Which of the account's linked servers hand out their files, by key. */
-export function getTakeInSources(): Promise<Record<string, boolean>> {
-  return fetchConnect<{ servers: Record<string, boolean> }>('/own-library/take-in/sources').then(
-    (a) => a.servers,
-  )
-}
-
 export function startTakeIn(target: TakeInTarget, library: number): Promise<TakeInAsked> {
   return fetchConnect<TakeInAsked>('/own-library/take-in', {
     method: 'POST',

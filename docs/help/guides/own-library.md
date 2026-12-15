@@ -66,11 +66,12 @@ each started by hand, never by itself:
 - **Resolving duplicates** moves the copies you did not keep into a
   `.beacon-duplicates` folder.
 - **Deleting songs** moves them into a `.beacon-deleted` folder.
-- **Downloading** from an added server writes the songs into a library.
+- **Add to library** on an added server's music writes the songs into a
+  library.
 
 Moved files stay there for 30 days and can be restored until then. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
-same; measuring, deleting, resolving duplicates and downloading are then
+same; measuring, deleting, resolving duplicates and adding to it are then
 refused for it.
 
 ## The first account
@@ -112,7 +113,8 @@ Settings > Library:
   music. If someone else knew the old password, also revoke the app
   passwords you did not make.
 - **Downloads** are allowed for every account unless switched off in its
-  form. Switched off, other apps cannot save songs for listening offline.
+  form. Switched off, songs cannot be saved to a device, neither from Beacon
+  nor by other apps for listening offline.
   This is no lock on the files: an app that plays a song untranscoded gets
   the same file.
 

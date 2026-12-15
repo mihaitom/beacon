@@ -27,11 +27,15 @@
     </v-list-item>
     <!-- Every album the artist has on a linked server that hands out its
        - files, into Beacon's own library (stores/takeIn.ts). -->
-    <template v-if="takeInId">
+    <template v-if="takeInId || savableId">
       <context-menu-section :label="$t('library.menuLibrary')" />
-      <v-list-item @click="askToTakeIn">
-        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+      <v-list-item v-if="takeInId" @click="askToTakeIn">
+        <template #prepend><v-icon icon="mdi-import" size="small" /></template>
         <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+      </v-list-item>
+      <v-list-item v-if="savableId" @click="saveFiles">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
       </v-list-item>
     </template>
     <template v-if="goToArtist">
@@ -60,6 +64,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 import { artistIds } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
@@ -83,6 +88,10 @@ export default {
     takeInId(): string {
       const takeIn = useTakeInStore()
       return artistIds(this.artist).find((id) => takeIn.serverFor([id])) ?? ''
+    },
+    /** The same for saving to this device, from any server. */
+    savableId(): string {
+      return artistIds(this.artist).find((id) => canSaveToDevice([id])) ?? ''
     },
     hasArtwork(): boolean {
       return Boolean(this.artist.coverArtId || this.artist.imageUrl)
@@ -133,6 +142,9 @@ export default {
         })
         console.error('[artist-menu] Failed to start artist radio:', error)
       }
+    },
+    saveFiles(): void {
+      void saveToDevice({ artists: [this.savableId], name: this.artist.name })
     },
     askToTakeIn(): void {
       void useTakeInStore().download({

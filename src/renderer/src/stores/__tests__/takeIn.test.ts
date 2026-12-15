@@ -13,22 +13,18 @@ import {
   SOURCES_RETRY_MS,
   useTakeInStore,
 } from '@/stores/takeIn'
-import {
-  getTakeInDownload,
-  getTakeInSources,
-  startTakeIn,
-  type TakeInDownload,
-} from '@/services/connect/takeIn'
+import { getDownloadSources } from '@/services/connect/downloads'
+import { getTakeInDownload, startTakeIn, type TakeInDownload } from '@/services/connect/takeIn'
 import { listMeasureLibraries } from '@/services/connect/ownLibrary'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 
 vi.mock('@/services/connect/takeIn', () => ({
-  getTakeInSources: vi.fn(),
   startTakeIn: vi.fn(),
   getTakeInDownload: vi.fn(),
 }))
+vi.mock('@/services/connect/downloads', () => ({ getDownloadSources: vi.fn() }))
 vi.mock('@/services/connect/ownLibrary', () => ({
   listMeasureLibraries: vi.fn(),
   ownLibraryErrorKey: (error: unknown) => (error as { key?: string }).key ?? null,
@@ -43,6 +39,7 @@ vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
 
 function admin(yes = true): void {
   useAuthStore().$patch({
+    authenticated: true,
     isAdmin: yes,
     serverUrl: 'http://127.0.0.1:7072',
     username: 'thomas',
@@ -62,7 +59,7 @@ describe('take-in sources', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useLinkedServersStore()
-    vi.mocked(getTakeInSources).mockReset().mockResolvedValue({ friend: true, stingy: false })
+    vi.mocked(getDownloadSources).mockReset().mockResolvedValue({ friend: true, stingy: false })
   })
 
   it('knows the one linked server items are all on', () => {
@@ -95,16 +92,17 @@ describe('take-in sources', () => {
     const store = useTakeInStore()
     await store.load()
     await store.load()
-    expect(getTakeInSources).toHaveBeenCalledTimes(1)
+    expect(getDownloadSources).toHaveBeenCalledTimes(1)
 
     linked('friend', 'stingy')
     await store.load()
-    expect(getTakeInSources).toHaveBeenCalledTimes(2)
+    expect(getDownloadSources).toHaveBeenCalledTimes(2)
 
-    // Without linked servers there is nothing to ask.
+    // Without linked servers the main one is still asked.
+    vi.mocked(getDownloadSources).mockResolvedValue({ '': true })
     linked()
     await store.load()
-    expect(getTakeInSources).toHaveBeenCalledTimes(2)
+    expect(getDownloadSources).toHaveBeenCalledTimes(3)
     expect(store.serverFor(['srv:friend:al'])).toBe('')
   })
 
@@ -112,7 +110,7 @@ describe('take-in sources', () => {
     admin()
     linked('friend')
     const answers: ((sources: Record<string, boolean>) => void)[] = []
-    vi.mocked(getTakeInSources).mockImplementation(
+    vi.mocked(getDownloadSources).mockImplementation(
       () => new Promise((resolve) => answers.push(resolve)),
     )
     const store = useTakeInStore()
@@ -130,26 +128,25 @@ describe('take-in sources', () => {
     answers[1]?.({ friend: true, other: true })
     await again
     expect(store.serverFor(['srv:other:al'])).toBe('other')
-    expect(getTakeInSources).toHaveBeenCalledTimes(2)
+    expect(getDownloadSources).toHaveBeenCalledTimes(2)
   })
 
-  it('asks nothing for anyone but the library administrator', async () => {
-    admin(false)
+  it('asks nothing before signing in', async () => {
     linked('friend')
     await useTakeInStore().load()
-    expect(getTakeInSources).not.toHaveBeenCalled()
+    expect(getDownloadSources).not.toHaveBeenCalled()
   })
 
   it('offers nothing when connect could not say, and asks again a minute on', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.mocked(getTakeInSources).mockRejectedValueOnce(new Error('down'))
+    vi.mocked(getDownloadSources).mockRejectedValueOnce(new Error('down'))
     admin()
     linked('friend')
     const store = useTakeInStore()
     await store.load()
     await store.load()
     expect(store.serverFor(['srv:friend:al'])).toBe('')
-    expect(getTakeInSources).toHaveBeenCalledTimes(1)
+    expect(getDownloadSources).toHaveBeenCalledTimes(1)
 
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SOURCES_RETRY_MS + 1)
     await store.load()
@@ -163,11 +160,11 @@ describe('take-in sources', () => {
     await store.load()
     expect(store.serverFor(['srv:stingy:al'])).toBe('')
 
-    vi.mocked(getTakeInSources).mockResolvedValue({ friend: true, stingy: true })
+    vi.mocked(getDownloadSources).mockResolvedValue({ friend: true, stingy: true })
     const start = Date.now()
     vi.spyOn(Date, 'now').mockReturnValue(start + SOURCES_FRESH_MS - 1000)
     await store.load()
-    expect(getTakeInSources).toHaveBeenCalledTimes(1)
+    expect(getDownloadSources).toHaveBeenCalledTimes(1)
     vi.spyOn(Date, 'now').mockReturnValue(start + SOURCES_FRESH_MS + 1000)
     await store.load()
     expect(store.serverFor(['srv:stingy:al'])).toBe('stingy')
@@ -227,14 +224,14 @@ describe('a download', () => {
     await store.download(album)
 
     expect(startTakeIn).toHaveBeenCalledWith({ server: 'friend', albums: ['srv:friend:al'] }, 1)
-    expect(toasts[0]).toEqual(['success', 'Downloading 3 songs', 'First'])
+    expect(toasts[0]).toEqual(['success', 'Adding 3 songs to the library', 'First'])
     expect(store.downloadingAny(['srv:friend:al'])).toBe(true)
     expect(store.downloadingAny(['srv:friend:other'])).toBe(false)
 
     await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS)
     expect(library.reloadAfterScan).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS)
-    expect(toasts[1]).toEqual(['success', 'Downloaded: First', '2 new · 1 already there'])
+    expect(toasts[1]).toEqual(['success', 'Added to the library: First', '2 new · 1 already there'])
     expect(library.resumeScanIfRunning).toHaveBeenCalled()
     expect(library.reloadAfterScan).toHaveBeenCalled()
     expect(store.downloadingAny(['srv:friend:al'])).toBe(false)
@@ -297,7 +294,7 @@ describe('a download', () => {
       .mockResolvedValueOnce(progress({ state: 'finished', done: 1 }))
     await useTakeInStore().download(album)
     await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS * 2)
-    expect(toasts[1]?.[1]).toBe('Downloaded: First')
+    expect(toasts[1]?.[1]).toBe('Added to the library: First')
 
     vi.mocked(getTakeInDownload).mockReset().mockRejectedValue(new Error('gone'))
     const store = useTakeInStore()

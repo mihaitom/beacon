@@ -12,7 +12,6 @@ import { useTakeInStore } from '@/stores/takeIn'
 
 vi.mock('@/services/connect/takeIn', () => ({
   startTakeIn: vi.fn(),
-  getTakeInSources: vi.fn().mockResolvedValue({}),
   getTakeInDownload: vi.fn(),
 }))
 

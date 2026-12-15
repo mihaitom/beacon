@@ -122,8 +122,9 @@ async def read(linked, artists: list[str], albums: list[str], songs: list[str]) 
 
 
 async def sources(media, seconds: float = 5) -> dict[str, bool]:
-    """Which of the session's linked servers hand out their files, asked of
-    each at once. One that does not answer in time counts as no."""
+    """Which of the session's servers hand out their files, the main one
+    under "", asked of each at once. One that does not answer in time counts
+    as no."""
 
     async def one(linked) -> bool:
         try:
@@ -133,6 +134,6 @@ async def sources(media, seconds: float = 5) -> dict[str, bool]:
             logger.debug(f"[take-in] downloads not known: {e}")
             return False
 
-    linked = dict(getattr(media, "linked", {}))
-    answers = await asyncio.gather(*(one(client) for client in linked.values()))
-    return dict(zip(linked, answers, strict=True))
+    servers = {"": media, **getattr(media, "linked", {})}
+    answers = await asyncio.gather(*(one(client) for client in servers.values()))
+    return dict(zip(servers, answers, strict=True))

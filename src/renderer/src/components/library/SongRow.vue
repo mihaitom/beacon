@@ -140,7 +140,7 @@
          - Beacon's own library (stores/takeIn.ts). -->
         <v-btn
           v-if="takeInFrom"
-          icon="mdi-download"
+          icon="mdi-import"
           variant="text"
           density="comfortable"
           size="small"
@@ -260,6 +260,11 @@
         <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
         <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
       </v-list-item>
+      <!-- The original files onto this device, the selection's as a ZIP. -->
+      <v-list-item v-if="savable" @click="$emit('save', song, index)">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
+      </v-list-item>
       <!-- The row's own columns already link to both, but the album column
          - can be switched off (or vetoed by the page, as on an album's own
          - tracklist) and the player-bar-sized rows show neither — so this is
@@ -308,6 +313,7 @@ import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { canSaveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useAudioMuseStore } from '@/stores/audiomuse'
@@ -414,6 +420,8 @@ export default {
     },
     /** Whether the selection this row is in may be deleted as a whole. */
     selectionDeletable: { type: Boolean, default: false },
+    /** Whether all of it can be saved to this device. */
+    selectionSavable: { type: Boolean, default: false },
   },
   emits: [
     'play',
@@ -426,6 +434,7 @@ export default {
     'create-playlist',
     'remove',
     'delete',
+    'save',
     'toggle-select',
     'dragstart',
     'dragover',
@@ -461,6 +470,9 @@ export default {
       return this.showSelectionSubheader
         ? this.selectionDeletable
         : canDeleteFromOwnLibrary([this.song.id])
+    },
+    savable(): boolean {
+      return this.showSelectionSubheader ? this.selectionSavable : canSaveToDevice([this.song.id])
     },
     audiomuse() {
       return useAudioMuseStore()
