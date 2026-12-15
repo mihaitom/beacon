@@ -876,3 +876,67 @@ func TestWithinASingleLibraryIsNoChoice(t *testing.T) {
 		t.Errorf("all, within: %+v", scope)
 	}
 }
+
+// Each state a crash can leave a decision's move in, settled at the start
+// without overwriting anything; only a move that could not be undone stays
+// in the journal for the next start.
+func TestEveryStateACrashLeavesADuplicateInIsSettledAtTheStart(t *testing.T) {
+	cases := map[string]struct {
+		setup     func(t *testing.T, from, to string)
+		fromHolds string // "" for no file
+		toHolds   string
+		kept      bool
+	}{
+		"never moved": {
+			setup:     func(*testing.T, string, string) {},
+			fromHolds: "B/Song.mp3",
+		},
+		"a new file where it was": {
+			setup: func(t *testing.T, from, to string) {
+				fsmove.NoReplace(from, to)
+				os.WriteFile(from, []byte("new"), 0o644)
+			},
+			fromHolds: "new", toHolds: "B/Song.mp3",
+		},
+		"in neither place": {
+			setup: func(_ *testing.T, from, _ string) { os.Remove(from) },
+		},
+		"cannot go back": {
+			setup: func(t *testing.T, from, to string) {
+				fsmove.NoReplace(from, to)
+				os.Chmod(filepath.Dir(from), 0o555)
+				t.Cleanup(func() { os.Chmod(filepath.Dir(from), 0o755) })
+			},
+			toHolds: "B/Song.mp3", kept: true,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if c.kept && os.Geteuid() == 0 {
+				t.Skip("root renames out of a read-only folder")
+			}
+			e := newResolveEnv(t)
+			id := e.add("B/Song.mp3", "b")
+			from := filepath.Join(e.root, "B/Song.mp3")
+			to := filepath.Join(e.root, Folder, "B/Song.mp3")
+			if err := e.st.PlanDuplicateMoves(e.ctx, []store.DuplicateMove{{SongID: id, From: from, To: to}}); err != nil {
+				t.Fatal(err)
+			}
+			c.setup(t, from, to)
+
+			err := e.job.Recover(e.ctx)
+			if (err != nil) != c.kept {
+				t.Errorf("err = %v", err)
+			}
+			for path, want := range map[string]string{from: c.fromHolds, to: c.toHolds} {
+				got, _ := os.ReadFile(path)
+				if string(got) != want {
+					t.Errorf("%s holds %q, want %q", path, got, want)
+				}
+			}
+			if v := e.one(`SELECT count(*) FROM duplicate_move`); (v == int64(1)) != c.kept {
+				t.Errorf("%v journal rows", v)
+			}
+		})
+	}
+}

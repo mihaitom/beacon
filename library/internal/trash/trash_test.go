@@ -508,3 +508,68 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 		t.Errorf("after: %+v %v", done, err)
 	}
 }
+
+// Each state a crash can leave a move in, settled at the start without
+// overwriting anything; only a move that could not be undone stays in the
+// journal for the next start.
+func TestEveryStateACrashLeavesIsSettledAtTheStart(t *testing.T) {
+	cases := map[string]struct {
+		setup     func(e *env, from, to string)
+		fromHolds string // "" for no file
+		toHolds   string
+		kept      bool
+	}{
+		"never moved": {
+			setup:     func(*env, string, string) {},
+			fromHolds: "A/Song.mp3",
+		},
+		"a new file where it was": {
+			setup: func(e *env, from, to string) {
+				os.MkdirAll(filepath.Dir(to), 0o755)
+				os.Rename(from, to)
+				os.WriteFile(from, []byte("new"), 0o644)
+			},
+			fromHolds: "new", toHolds: "A/Song.mp3",
+		},
+		"in neither place": {
+			setup: func(_ *env, from, _ string) { os.Remove(from) },
+		},
+		"cannot go back": {
+			setup: func(e *env, from, to string) {
+				os.MkdirAll(filepath.Dir(to), 0o755)
+				os.Rename(from, to)
+				os.Chmod(filepath.Dir(from), 0o555)
+				e.t.Cleanup(func() { os.Chmod(filepath.Dir(from), 0o755) })
+			},
+			toHolds: "A/Song.mp3", kept: true,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if c.kept && os.Geteuid() == 0 {
+				t.Skip("root renames out of a read-only folder")
+			}
+			e := newEnv(t)
+			from := e.file("A/Song.mp3")
+			to := e.at(".beacon-deleted/A/Song.mp3")
+			if err := e.st.PlanTrashMoves(e.ctx, []store.TrashMove{{From: from, To: to}}); err != nil {
+				t.Fatal(err)
+			}
+			c.setup(e, from, to)
+
+			err := e.job.Recover(e.ctx)
+			if (err != nil) != c.kept {
+				t.Errorf("err = %v", err)
+			}
+			for path, want := range map[string]string{from: c.fromHolds, to: c.toHolds} {
+				got, _ := os.ReadFile(path)
+				if string(got) != want {
+					t.Errorf("%s holds %q, want %q", path, got, want)
+				}
+			}
+			if moves, _ := e.st.PendingTrashMoves(e.ctx); (len(moves) == 1) != c.kept {
+				t.Errorf("journal %v", moves)
+			}
+		})
+	}
+}

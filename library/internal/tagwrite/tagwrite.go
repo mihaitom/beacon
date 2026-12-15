@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"golang.org/x/sys/unix"
 )
 
@@ -305,25 +306,9 @@ func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expec
 	return j.Done(ctx, id)
 }
 
-// rename moves a file to a free name and refuses a taken one: something
-// else may have taken the name in the moment it was free. A test puts a
-// stand-in for a file system that behaves differently here.
-var rename = renameNoReplace
-
-func renameNoReplace(from, to string) error {
-	err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
-	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
-		// Without RENAME_NOREPLACE (SMB among them): look first.
-		if _, err := os.Lstat(to); err == nil {
-			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrExist}
-		}
-		return os.Rename(from, to)
-	}
-	if err != nil {
-		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
-	}
-	return nil
-}
+// rename moves a file to a free name and refuses a taken one. A test puts
+// a stand-in for a file system that behaves differently here.
+var rename = fsmove.Rename
 
 // backupOf is where the original waits while its copy takes its name:
 // beside the copy, so the journal's entry names both.
