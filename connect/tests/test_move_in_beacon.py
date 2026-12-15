@@ -136,6 +136,20 @@ async def test_moving_again_adds_only_what_is_new(session, linked):
     ]
 
 
+async def test_an_import_the_library_has_of_its_own_is_not_offered_again(session, linked):
+    """Both accounts fetched the same ListenBrainz history, each with its
+    own ids: moving would join the twins, so there is nothing to offer."""
+    play(OLD, 50, title="Imported", source="listenbrainz")
+    play(OLD, 60, title="Only there", source="listenbrainz")
+    play(OLD, 100, "o1")
+    play(NEW, 50, title="IMPORTED", source="listenbrainz")
+
+    held = await move_in_beacon.find(session, linked, "old1")
+    assert held.plays == 2
+    assert (await move(session, linked))["plays"] == 2
+    assert (await move_in_beacon.find(session, linked, "old1")).plays == 0
+
+
 async def test_plays_made_through_the_linked_server_become_the_librarys(session, linked):
     play(NEW, 100, "srv:old1:o1")
     play(NEW, 200, "srv:else:o1")

@@ -371,8 +371,13 @@ def _join_imported_twins(conn: sqlite3.Connection) -> None:
         _join_twins_of(conn, account_id)
 
 
-def _join_twins_of(conn: sqlite3.Connection, account_id: int) -> None:
+def _add_name_key(conn: sqlite3.Connection) -> None:
+    """name_key(text) in SQL: what makes two imported plays twins."""
     conn.create_function("name_key", 1, lambda value: _name_key(value or ""), deterministic=True)
+
+
+def _join_twins_of(conn: sqlite3.Connection, account_id: int) -> None:
+    _add_name_key(conn)
     _delete_listens(
         conn,
         account_id,
@@ -487,8 +492,9 @@ def _add_copy_id(conn: sqlite3.Connection, account: Account) -> None:
 
 
 def count_to_adopt(account: Account, sources: list[Account]) -> int:
-    """How many plays adopt() would copy that are not here yet, short of
-    imported ones `account` has from an import of its own."""
+    """How many plays adopt() would add. An imported play `account` already
+    has, as a copy or from an import of its own, is joined with its twin
+    there (_join_twins_of), so it adds nothing."""
     if not sources:
         return 0
     with transaction() as conn:
@@ -496,16 +502,26 @@ def count_to_adopt(account: Account, sources: list[Account]) -> int:
         ids = [_account_id(conn, source) for source in sources]
         marks = ", ".join("?" * len(ids))
         _add_copy_id(conn, account)
+        _add_name_key(conn)
         first = conn.execute(
             f"SELECT MIN(ts) FROM listens WHERE account_id IN (?, {marks}) AND source = ?",
             (target, *ids, _OWN_SOURCE),
         ).fetchone()[0]
-        return conn.execute(
-            f"SELECT COUNT(*) FROM listens WHERE account_id IN ({marks})"
-            " AND (source = ? OR ? IS NULL OR ts < ?)"
+        own = conn.execute(
+            f"SELECT COUNT(*) FROM listens WHERE account_id IN ({marks}) AND source = ?"
             " AND copy_id(id) NOT IN (SELECT id FROM listens WHERE account_id = ?)",
-            (*ids, _OWN_SOURCE, first, first, target),
+            (*ids, _OWN_SOURCE, target),
         ).fetchone()[0]
+        imported = conn.execute(
+            "SELECT COUNT(*) FROM (SELECT DISTINCT ts, name_key(title), name_key(artist)"
+            f" FROM listens l WHERE account_id IN ({marks}) AND source != ?"
+            " AND (? IS NULL OR ts < ?)"
+            " AND NOT EXISTS (SELECT 1 FROM listens t WHERE t.account_id = ? AND t.ts = l.ts"
+            " AND t.source != ? AND name_key(t.title) = name_key(l.title)"
+            " AND name_key(t.artist) = name_key(l.artist)))",
+            (*ids, _OWN_SOURCE, first, first, target, _OWN_SOURCE),
+        ).fetchone()[0]
+        return own + imported
 
 
 def song_ids(account: Account) -> set[str]:
