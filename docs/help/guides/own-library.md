@@ -51,7 +51,10 @@ It does not start while the login is locked to another server
 as: set them to whoever owns the music folder (`id -u` and `id -g` on the
 host, as that user), so measured tags, downloads and moved files keep their
 owner and a file you made read-only stays unwritten. Without them the
-library writes as root.
+library writes as root. At start, Beacon hands the data folder and the
+library's files in it (`library.db`, its key, backups and cover cache) to
+this user, and the `logs` folder to its group; Beacon's other files there
+stay as they are.
 
 ### What Beacon writes into your music
 
