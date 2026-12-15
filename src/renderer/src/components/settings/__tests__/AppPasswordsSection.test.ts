@@ -7,6 +7,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { ConnectApiError } from '@/services/connect/http'
 import AppPasswordsSection from '../AppPasswordsSection.vue'
 import AppPasswordDialog from '../AppPasswordDialog.vue'
 import {
@@ -17,7 +18,9 @@ import {
   type AppPassword,
 } from '@/services/connect/ownLibrary'
 
-vi.mock('@/services/connect/ownLibrary', () => ({
+vi.mock('@/services/connect/ownLibrary', async (importOriginal) => ({
+  ownLibraryErrorKey: (await importOriginal<typeof import('@/services/connect/ownLibrary')>())
+    .ownLibraryErrorKey,
   listAppPasswords: vi.fn(),
   revokeAppPassword: vi.fn(),
   createAppPassword: vi.fn(),
@@ -170,6 +173,26 @@ describe('AppPasswordDialog', () => {
     expect(document.body.textContent).toContain('abcde-fghij')
     const [created] = wrapper.emitted('created')![0] as [Record<string, unknown>]
     expect(created).not.toHaveProperty('password')
+    wrapper.unmount()
+  })
+
+  it('says why when the account has as many as it may keep', async () => {
+    vi.mocked(createAppPassword).mockRejectedValue(
+      new ConnectApiError('409', { detail: 'too_many_passwords' }),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper, emit } = mountIt(AppPasswordDialog, { modelValue: true })
+    const vm = wrapper.vm as unknown as { name: string; create(): Promise<void> }
+    vm.name = 'Phone'
+    await vm.create()
+
+    expect(emit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ message: i18n.global.t('settings.ownLibrary.tooManyPasswords') }),
+    )
+    expect(i18n.global.t('settings.ownLibrary.tooManyPasswords')).not.toBe(
+      i18n.global.t('settings.ownLibrary.failed'),
+    )
     wrapper.unmount()
   })
 })

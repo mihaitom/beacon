@@ -39,7 +39,8 @@ router = APIRouter(prefix="/library-take-in")
 
 # What a file may be: never a page, whatever a server sends.
 _SONG_TYPES = ("audio/", "video/", "application/octet-stream", "application/ogg")
-_COVER_TYPES = ("image/",)
+# Pictures the library takes as a cover; SVG, which can carry script, is none.
+_COVER_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
 # A cover as large as is useful in a folder; Plex has one size anyway.
 _COVER_SIZE = 1200
 # Subsonic's "not authorized" and "not found", answered as a document

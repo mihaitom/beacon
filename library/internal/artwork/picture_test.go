@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.senan.xyz/taglib"
+
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
 // A cover file is sent as the picture it is, or not at all: /rest/ is
@@ -98,5 +101,45 @@ func TestAHugeCoverFileIsNotRead(t *testing.T) {
 	_, err = readSource(store.CoverSource{LibraryPath: dir, ImagePath: "cover.jpg"})
 	if !errors.Is(err, ErrNoCover) {
 		t.Errorf("read: %v", err)
+	}
+}
+
+// A picture in the tags is held to the same bound once TagLib has read it.
+func TestAHugeEmbeddedPictureIsRefused(t *testing.T) {
+	testmusic.Require(t)
+	dir := t.TempDir()
+	testmusic.Write(t, dir, "song.mp3", testmusic.Song("Opening", "A", "B", 1))
+	path := filepath.Join(dir, "song.mp3")
+	huge := append(withOrientation(t, 1), make([]byte, maxSource)...)
+	if err := taglib.WriteImage(path, huge); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSource(store.CoverSource{LibraryPath: dir, SongPath: "song.mp3"}); !errors.Is(err, ErrNoCover) {
+		t.Errorf("read: %v", err)
+	}
+	if err := taglib.WriteImage(path, withOrientation(t, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSource(store.CoverSource{LibraryPath: dir, SongPath: "song.mp3"}); err != nil {
+		t.Errorf("a picture of its size: %v", err)
+	}
+}
+
+// A fetched picture kept before pictures were checked is fetched again
+// rather than leaving the artist without one for good.
+func TestAFetchedPictureThatIsNoneIsFetchedAgain(t *testing.T) {
+	s := New(nil, t.TempDir())
+	url := "https://pictures.example/a.jpg"
+	if err := writeAtomic(s.cachePath(pictureKey(url, 0)), []byte("<html>")); err != nil {
+		t.Fatal(err)
+	}
+	cover, fetched := withOrientation(t, 1), 0
+	s.Fetch = func(context.Context, string) ([]byte, error) { fetched++; return cover, nil }
+	data, err := s.fetchPicture(context.Background(), url)
+	if err != nil || !bytes.Equal(data, cover) || fetched != 1 {
+		t.Errorf("%v, fetched %d times", err, fetched)
+	}
+	if data, _ := s.fetchPicture(context.Background(), url); !bytes.Equal(data, cover) || fetched != 1 {
+		t.Errorf("not kept: fetched %d times", fetched)
 	}
 }

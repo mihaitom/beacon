@@ -55,7 +55,9 @@ var errLocal = errors.New("link-local addresses and this machine are not asked")
 
 // refuseLocal checks the address actually dialled, after the name was
 // looked up, so a name that resolves there is refused too. 0.0.0.0 and ::
-// reach this machine as well.
+// reach this machine as well, and so do its own addresses in the network:
+// connect listens on all of them. The rest of the network is allowed, a
+// Maloja on another machine at home.
 func refuseLocal(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -66,7 +68,27 @@ func refuseLocal(_, address string, _ syscall.RawConn) error {
 		ip.IsUnspecified() || slices.ContainsFunc(metadata, ip.Equal) {
 		return errLocal
 	}
+	own, err := ownAddresses()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(own, ip.Equal) {
+		return errLocal
+	}
 	return nil
+}
+
+// ownAddresses are this machine's, asked at every dial: they change with
+// the network, and a scrobble is rare.
+var ownAddresses = func() ([]net.IP, error) {
+	addrs, err := net.InterfaceAddrs()
+	ips := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips, err
 }
 
 var metadata = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("100.100.100.200")}

@@ -236,3 +236,24 @@ func TestWrongSetupCodesDoNotHoldUpTheRightOne(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Names count as the database tells accounts apart: wrong passwords for
+// "Ärger" do not keep "ärger", another account, out.
+func TestAccountsTheDatabaseTellsApartCountApart(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for _, name := range []string{"Ärger", "ärger"} {
+		if _, err := e.store.CreateUser(ctx, name, "pw "+name, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range signInFailures {
+		e.fromOutside("192.0.2.1", "POST", "/sign-in", nil, `{"username": "Ärger", "password": "wrong"}`)
+	}
+	if code, out := e.fromOutside("198.51.100.7", "POST", "/sign-in", nil, `{"username": "ärger", "password": "pw ärger"}`); code != http.StatusOK {
+		t.Errorf("the other account: %d %v", code, out)
+	}
+	if code, _ := e.fromOutside("198.51.100.7", "POST", "/sign-in", nil, `{"username": "ÄRGER", "password": "pw Ärger"}`); code != http.StatusTooManyRequests {
+		t.Errorf("the same account by another case: %d", code)
+	}
+}

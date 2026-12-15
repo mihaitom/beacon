@@ -458,6 +458,31 @@ func TestLinkLocalAddressesAndThisMachineAreNeverAsked(t *testing.T) {
 	}
 }
 
+// The machine's own addresses in the network reach connect as 127.0.0.1
+// does: connect listens on all of them.
+func TestThisMachinesOwnAddressesAreNeverAsked(t *testing.T) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if err := refuseLocal("tcp", net.JoinHostPort(n.IP.String(), "7071"), nil); err == nil {
+				t.Errorf("%s let through", n.IP)
+			}
+		}
+	}
+	machine := ownAddresses
+	t.Cleanup(func() { ownAddresses = machine })
+	ownAddresses = func() ([]net.IP, error) { return []net.IP{net.ParseIP("192.168.1.20")}, nil }
+	if err := refuseLocal("tcp", "192.168.1.20:7071", nil); err == nil {
+		t.Error("an own LAN address let through")
+	}
+	if err := refuseLocal("tcp", "192.168.1.21:7071", nil); err != nil {
+		t.Errorf("another machine at home: %v", err)
+	}
+}
+
 func TestATokenThatNoLongerOpensIsAskedForAgain(t *testing.T) {
 	f := newFixture(t)
 	s := &service{token: "secret"}

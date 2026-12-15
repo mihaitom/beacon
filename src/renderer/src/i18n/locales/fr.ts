@@ -1434,6 +1434,8 @@ export default {
       wrongPassword: 'Le mot de passe actuel est incorrect',
       failed: 'Cela n’a pas fonctionné',
       passwordsTitle: 'Applications musicales',
+      tooManyPasswords:
+        "Un compte a au plus 100 mots de passe d'app. Révoquez d'abord celui que vous n'utilisez plus.",
       passwordsWhat:
         'Les lecteurs comme Amperfy ou Symfonium et les outils comme AudioMuse accèdent à ta musique comme à un Navidrome, chacun avec son propre mot de passe d’application, révocable à tout moment. Le mot de passe de ton compte ne fonctionne que dans Beacon.',
       passwordsEmpty: 'Aucune application musicale connectée pour le moment.',

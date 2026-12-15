@@ -284,6 +284,17 @@ def test_the_internal_address_is_asked_instead(client, sign_in_server):
     ]
 
 
+@pytest.mark.parametrize(
+    "address", ["file:///etc/passwd", "gopher://lib:70", "http://lib:7072/?x=1", "lib:7072"]
+)
+def test_an_internal_address_is_checked_as_at_the_login(client, sign_in_server, address):
+    seen, _ = sign_in_server
+
+    r = client.post("/own-library/sign-in", json={**_SIGN_IN, "internal_url": address})
+
+    assert r.json()["reason"] == "invalid_url" and seen == []
+
+
 def test_the_own_library_is_signed_in_to_where_it_runs(client, sign_in_server, monkeypatch):
     """Whatever internal address the browser names."""
     seen, _ = sign_in_server
@@ -483,6 +494,23 @@ def test_wrong_codes_are_limited(client, setup_server):
     assert r.status_code == 429
     assert len(seen) == asked
     assert state["headers"]["X-Real-IP"] == "testclient"
+
+
+def test_a_code_counts_while_the_library_still_weighs_it(client, setup_server, monkeypatch):
+    """The library holds a wrong code a second: tries sent side by side
+    count before any answer comes back."""
+    seen, _ = setup_server
+    in_flight = []
+
+    def post(url, content=None, headers=None, timeout=None):
+        seen.append((url, content))
+        in_flight.append(own_library_route.limiter.exceeded("setup:testclient", 1, 300.0))
+        return httpx.Response(403, json={"error": "wrong_code"})
+
+    monkeypatch.setattr(http_client, "post", post)
+    client.post("/own-library/setup", json={"code": "x"})
+
+    assert in_flight == [True]
 
 
 def test_a_refused_setup_says_why(client, setup_server):

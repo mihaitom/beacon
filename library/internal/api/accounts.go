@@ -78,7 +78,7 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 // network reaches the library on loopback just as connect does, and a
 // session could otherwise try one current password after another.
 func (s *Server) passwordKeys(r *http.Request, username string) []string {
-	account := "account:" + strings.ToLower(username)
+	account := "account:" + store.FoldName(username)
 	if loginlimit.FromOutside(r) {
 		return []string{"address:" + s.auth.ClientAddress(r), account}
 	}

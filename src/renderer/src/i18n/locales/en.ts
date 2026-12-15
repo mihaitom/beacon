@@ -1408,6 +1408,8 @@ export default {
       wrongPassword: 'The current password is not right',
       failed: 'That did not work',
       passwordsTitle: 'Music apps',
+      tooManyPasswords:
+        'An account keeps at most 100 app passwords. Revoke one you no longer use first.',
       passwordsWhat:
         'Players such as Amperfy or Symfonium and tools such as AudioMuse reach your music the way they reach a Navidrome, each with an app password of its own that you can revoke at any time. Your account password only works in Beacon itself.',
       passwordsEmpty: 'No music app connected yet.',

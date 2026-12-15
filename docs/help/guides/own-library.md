@@ -90,7 +90,9 @@ docker exec beacon beacon-library setup-code
 exists, writes a reset code that lasts an hour. While it waits, the login page
 offers to reset the administrator's password with it. Nobody without access to
 the container can do this. A reset signs every browser out of that account, so
-whoever knew the old password is out too.
+whoever knew the old password is out too. App passwords stay: if someone else
+knew the password, revoke the ones you did not make under Settings >
+Connections.
 
 ## Libraries and accounts
 
@@ -107,7 +109,8 @@ Settings > Library:
   only the libraries ticked for them too. Everyone can change their own
   password under Settings > General. A new password signs the account out
   everywhere else; app passwords keep working, since they open only the
-  music.
+  music. If someone else knew the old password, also revoke the app
+  passwords you did not make.
 - **Downloads** are allowed for every account unless switched off in its
   form. Switched off, other apps cannot save songs for listening offline.
   This is no lock on the files: an app that plays a song untranscoded gets

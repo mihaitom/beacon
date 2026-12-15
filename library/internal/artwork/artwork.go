@@ -192,8 +192,12 @@ func (s *Service) artistPicture(ctx context.Context, id string, libs store.Libra
 // from the one download.
 func (s *Service) fetchPicture(ctx context.Context, url string) ([]byte, error) {
 	original := s.cachePath(pictureKey(url, 0))
-	if data, err := os.ReadFile(original); err == nil {
-		return data, nil
+	if data, err := readAtMost(original, maxSource); err == nil {
+		if _, err := pictureType(data); err == nil {
+			return data, nil
+		}
+		// Kept before pictures were checked: fetched again.
+		os.Remove(original)
 	}
 	data, err := s.Fetch(ctx, url)
 	if err != nil {
@@ -241,7 +245,7 @@ func (s *Service) albumFor(ctx context.Context, id string, libs store.Libraries)
 
 func (s *Service) load(ctx context.Context, key string, size int, read func() ([]byte, error)) (Image, error) {
 	cached := s.cachePath(key)
-	if data, err := os.ReadFile(cached); err == nil {
+	if data, err := readAtMost(cached, maxSource); err == nil {
 		if kind, err := pictureType(data); err == nil {
 			return Image{Data: data, ContentType: kind}, nil
 		}
@@ -291,12 +295,17 @@ func readSource(src store.CoverSource) ([]byte, error) {
 			return nil, err
 		}
 	}
+	// TagLib reads the picture whole; what it read is held to the same
+	// bound as a folder's before going further.
 	data, err := taglib.ReadImage(ondisk.Path(src.LibraryPath, src.SongPath))
 	if err != nil {
 		return nil, err
 	}
 	if len(data) == 0 {
 		return nil, ErrNoCover
+	}
+	if len(data) > maxSource {
+		return nil, fmt.Errorf("%w: %d bytes", errNotAPicture, len(data))
 	}
 	return data, nil
 }

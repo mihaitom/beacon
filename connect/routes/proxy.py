@@ -12,6 +12,7 @@ The Docker image's nginx serves it under /api/ and strips the prefix before
 forwarding here; the bare /rest/ is kept for the own library.
 """
 
+import re
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.parse import parse_qsl
 
@@ -65,6 +66,9 @@ _CONNECT_PARAMS = {"token", "session", linked_bridge.SERVER_PARAM}
 _SKIP_RESP = {"transfer-encoding", "connection", "content-encoding", "date"}
 
 _ALL_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"]
+# A Subsonic method's name, the only thing a /rest/ path is: anything else
+# would be joined onto the server's address unchecked.
+_METHOD_NAME = re.compile(r"[A-Za-z0-9]+(\.view)?")
 
 # Shared across every proxied request — created lazily (see get_client())
 # and closed once at app shutdown (see close(), called from main.py's
@@ -275,6 +279,8 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     # media.ping() check now, no separate client-side pre-flight — see its
     # comment) — kept as get_session anyway so a stray pre-/config request
     # 503s cleanly below instead of 401ing confusingly.
+    if not _METHOD_NAME.fullmatch(path):
+        return subsonic_error(70, "no such method")
     item_id = external_bridge.external_id(path, request)
     if item_id:
         return external_bridge.answer(path, item_id) or await _from_external_source(

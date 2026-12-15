@@ -51,6 +51,8 @@ from media.login_errors import (
 )
 from media.subsonic import SubsonicClient
 
+from .devices import _clean_internal_url
+
 logger = logging.getLogger("connect.own_library")
 
 router = APIRouter(prefix="/own-library", dependencies=[Depends(require_token)])
@@ -94,7 +96,7 @@ def _sign_in_address(req: SignInRequest) -> str:
             raise HTTPException(status_code=403, detail="not_the_locked_server")
         chosen = ""
     else:
-        chosen = req.internal_url.strip()
+        chosen = _clean_internal_url(req.internal_url, req.url)
     return (
         chosen or media_login.internal_url_for("subsonic", req.url, req.username) or req.url
     ).rstrip("/")
@@ -225,6 +227,10 @@ def _setup(path: str, body: bytes, client: str):
     if limiter.exceeded(key, *_WRONG_CODES):
         logger.warning(f"[own-library] setup refused, too many wrong codes from {client}")
         raise HTTPException(status_code=429, detail="rate_limited")
+    # Counted before it is asked: the library holds a wrong code a second,
+    # and a burst would otherwise all be on its way before the first counts.
+    limiter.hit(key, *_WRONG_CODES)
+    limiter.prune(_WRONG_CODES[1])
     try:
         response = http_client.post(
             f"{address}/library/v1/{path}",
@@ -235,10 +241,7 @@ def _setup(path: str, body: bytes, client: str):
     except Exception as e:
         logger.warning(f"[own-library] setup at {address} failed: {e}")
         raise HTTPException(status_code=502, detail=UNREACHABLE) from e
-    if response.status_code == 403:
-        limiter.hit(key, *_WRONG_CODES)
-        limiter.prune(_WRONG_CODES[1])
-    elif response.status_code == 200:
+    if response.status_code == 200:
         # Whoever has the right code is not guessing it.
         limiter.forget(key)
     if response.status_code >= 500 or response.status_code == 404:
