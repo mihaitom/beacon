@@ -1,5 +1,5 @@
 /** The general search, and finding one song in the library. */
-import { resolveTracks } from '@/services/library/lastfmMatcher'
+import { resolveTracks } from '@/services/library/trackMatcher'
 import { interleave } from '@/services/library/mergeServers'
 import { rankByMatch, setExactMatching, type MatchOptions } from '@/services/textSearch'
 import type { Song } from '@/types/library'

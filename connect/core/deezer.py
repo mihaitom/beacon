@@ -4,10 +4,10 @@ the album page's missing tracks; and 30-second previews of either.
 
 Deezer's public API needs no key and no login, and its charts are the most
 current of the builder's sources: they follow what is being streamed right
-now, where Last.fm and ListenBrainz follow what their own (much smaller)
-userbases scrobble. Like core/lastfm.py and core/listenbrainz.py this only
-returns names; finding the ones the library holds is the renderer's job
-(services/library/lastfmMatcher.ts).
+now, where ListenBrainz follows what its own (much smaller) userbase
+scrobbles. Like core/listenbrainz.py this only returns names; finding the
+ones the library holds is the renderer's job
+(services/library/trackMatcher.ts).
 
 Deezer has no country parameter: a chart is the one for the country the
 request comes from, which here is the connect server's. For a server at home

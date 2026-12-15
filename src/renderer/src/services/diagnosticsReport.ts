@@ -128,7 +128,7 @@ function setup(connect: ConnectDiagnostics | null): string[] {
   return [
     `Backend: ${where}, ${install.os}, Python ${install.python}, ffmpeg ${install.ffmpeg || 'missing'}`,
     `Log level: ${install.log_level}, TRUSTED_PROXIES ${install.trusted_proxies_custom ? 'set' : 'default'}`,
-    `AudioMuse: ${onOff(install.audiomuse)}, Last.fm key: ${onOff(install.lastfm)}, own Fanart.tv key: ${onOff(install.fanart_key)}`,
+    `AudioMuse: ${onOff(install.audiomuse)}, own Fanart.tv key: ${onOff(install.fanart_key)}`,
     ...extras,
   ]
 }

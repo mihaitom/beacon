@@ -13,7 +13,6 @@ import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
 import { movedInPlays } from '@/services/connect/ownLibrary'
 import * as playHistory from '@/services/connect/playHistory'
 import { useAuthStore } from '@/stores/auth'
-import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
@@ -135,7 +134,6 @@ beforeEach(() => {
   vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'done' })
   vi.mocked(playHistory.saveMilestones).mockResolvedValue({})
   vi.mocked(playHistory.getPlayHistoryPlays).mockResolvedValue({ items: [], more: false })
-  useLastfmStore().configured = true
 })
 
 describe('StatsView and the libraries not shown', () => {
@@ -1053,7 +1051,6 @@ describe('StatsView import', () => {
 
   it('starts by itself with a single profile', async () => {
     useListenbrainzStore().username = 'me-lb'
-    useLastfmStore().username = ''
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
     mountView([])
     await flushPromises()
@@ -1063,7 +1060,6 @@ describe('StatsView import', () => {
 
   it('offers a finished import again and says so when starting it', async () => {
     useListenbrainzStore().username = 'me-lb'
-    useLastfmStore().username = ''
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({
       status: 'done',
       source: 'listenbrainz',
@@ -1079,20 +1075,8 @@ describe('StatsView import', () => {
     expect(playHistory.startImport).toHaveBeenCalledWith('listenbrainz', 'me-lb', true)
   })
 
-  it('waits for a choice with two profiles', async () => {
-    useListenbrainzStore().username = 'me-lb'
-    useLastfmStore().username = 'me-fm'
-    vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
-    const wrapper = mountView([])
-    await flushPromises()
-
-    expect(playHistory.startImport).not.toHaveBeenCalled()
-    expect(offered(wrapper)).toHaveLength(2)
-  })
-
   it('does nothing without a profile', async () => {
     useListenbrainzStore().username = ''
-    useLastfmStore().username = ''
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
     const wrapper = mountView([])
     await flushPromises()
@@ -1106,13 +1090,11 @@ describe('StatsView import', () => {
     const toasts: unknown[] = []
     const listen = (toast: unknown): void => void toasts.push(toast)
     emitter.on('toast', listen)
-    useListenbrainzStore().username = ''
-    useLastfmStore().username = 'me-fm'
-    vi.spyOn(useLastfmStore(), 'checkConfigured').mockResolvedValue(true)
+    useListenbrainzStore().username = 'me-lb'
     vi.mocked(playHistory.getImportStatus).mockResolvedValueOnce({ status: 'none' })
     vi.mocked(playHistory.startImport).mockResolvedValue({
       status: 'running',
-      source: 'lastfm',
+      source: 'listenbrainz',
       fetched: 0,
     })
     mountView([])
@@ -1121,8 +1103,8 @@ describe('StatsView import', () => {
 
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({
       status: 'failed',
-      source: 'lastfm',
-      error: 'pro_required',
+      source: 'listenbrainz',
+      error: 'not_found',
     })
     vi.advanceTimersByTime(2100)
     await flushPromises()
@@ -1130,13 +1112,15 @@ describe('StatsView import', () => {
     emitter.off('toast', listen)
     vi.useRealTimers()
     expect(toasts).toEqual([
-      expect.objectContaining({ level: 'error', message: i18n.global.t('lastfm.proRequired') }),
+      expect.objectContaining({
+        level: 'error',
+        message: i18n.global.t('stats.importNotFound', { source: 'ListenBrainz' }),
+      }),
     ])
   })
 
   it('does not ask a failed profile again on its own', async () => {
     useListenbrainzStore().username = 'me-lb'
-    useLastfmStore().username = ''
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({
       status: 'failed',
       source: 'listenbrainz',
@@ -1157,7 +1141,6 @@ describe('StatsView export upload', () => {
 
   it('offers the upload even without a profile, and hands the file to connect', async () => {
     useListenbrainzStore().username = ''
-    useLastfmStore().username = ''
     vi.mocked(playHistory.getImportStatus).mockResolvedValue({ status: 'none' })
     vi.mocked(playHistory.uploadListenbrainzExport).mockResolvedValue({
       status: 'running',

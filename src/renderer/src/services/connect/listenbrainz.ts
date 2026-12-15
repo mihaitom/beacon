@@ -2,15 +2,14 @@ import { fetchConnect } from './http'
 import type { SimilarArtist } from './recommendations'
 
 /** One recording as ListenBrainz knows it. The playlist builder only reads
- * title/artist (see services/library/lastfmMatcher.ts, which is source
+ * title/artist (see services/library/trackMatcher.ts, which is source
  * agnostic); the display fields are what Home's recommendation shelf uses
  * and are empty wherever a query has no way to know them. */
 export interface ListenbrainzTrack {
   title: string
   artist: string
-  /** MusicBrainz recording id where ListenBrainz has one. Unlike Last.fm's,
-   * this is a real MBID, but the matcher still only ever uses it as a
-   * confirmation — Beacon's library tracks carry no MBIDs to meet it with. */
+  /** MusicBrainz recording id where ListenBrainz has one. The matcher only
+   * ever uses it as a confirmation — Beacon's library tracks carry no MBIDs to meet it with. */
   mbid: string
   album: string
   /** A Cover Art Archive URL for the release, or '' when there is none. */

@@ -82,7 +82,6 @@
 </template>
 
 <script lang="ts">
-import { useLastfmStore } from '@/stores/lastfm'
 import {
   getApiKeyStatuses,
   setApiKey,
@@ -94,7 +93,6 @@ import QualityTips from './QualityTips.vue'
 
 // Where a key is requested, per service. Opened from the button next to the
 // field, so nobody has to copy the address out of a tooltip by hand.
-const LASTFM_API_ACCOUNT_URL = 'https://www.last.fm/api/account/create'
 const FANART_API_KEY_URL = 'https://fanart.tv/get-an-api-key/'
 
 interface ApiKeyServiceEntry {
@@ -108,7 +106,6 @@ interface ApiKeyServiceEntry {
 
 function emptyStatuses(): ApiKeyStatuses {
   return {
-    lastfm: { configured: false, fromEnvironment: false, fromServer: false },
     fanart: { configured: false, fromEnvironment: false, fromServer: false },
   }
 }
@@ -128,28 +125,13 @@ export default {
   data() {
     return {
       statuses: emptyStatuses(),
-      keyInput: { lastfm: '', fanart: '' } as Record<ApiKeyService, string>,
-      busy: { lastfm: false, fanart: false } as Record<ApiKeyService, boolean>,
+      keyInput: { fanart: '' } as Record<ApiKeyService, string>,
+      busy: { fanart: false } as Record<ApiKeyService, boolean>,
     }
   },
   computed: {
-    lastfmStore() {
-      return useLastfmStore()
-    },
     services(): ApiKeyServiceEntry[] {
       return [
-        {
-          id: 'lastfm',
-          name: this.$t('settings.lastfmTitle'),
-          what: this.$t('settings.lastfmWhat'),
-          steps: [
-            this.$t('settings.lastfmStep1'),
-            this.$t('settings.lastfmStep2'),
-            this.$t('settings.lastfmStep3'),
-            this.$t('settings.lastfmStep4'),
-          ],
-          getUrl: LASTFM_API_ACCOUNT_URL,
-        },
         {
           id: 'fanart',
           name: this.$t('settings.fanartTitle'),
@@ -192,9 +174,6 @@ export default {
     },
     applyStatuses(statuses: ApiKeyStatuses) {
       this.statuses = statuses
-      // The Last.fm builder is offered from its own store, so a key entered
-      // here has to take effect without a reload.
-      this.lastfmStore.configured = statuses.lastfm.configured
     },
     async saveKey(id: ApiKeyService) {
       const key = this.keyInput[id].trim()

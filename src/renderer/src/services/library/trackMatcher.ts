@@ -1,8 +1,9 @@
 /**
- * Finding the songs a library actually owns for a list of Last.fm
- * title/artist names (see services/connect/lastfm.ts).
+ * Finding the songs a library actually owns for a list of title/artist
+ * names from a service: Deezer's or ListenBrainz' charts, a radio station's
+ * history, a search.
  *
- * Last.fm names a recording the way its scrobblers spelled it, which is
+ * A service names a recording the way its listeners spelled it, which is
  * rarely the way a local file is tagged: "Song - Radio Edit" against
  * "Song", "A feat. B" against "A", a remix suffix in brackets on one side
  * only. A plain title+artist equality check finds a fraction of a chart
@@ -23,9 +24,18 @@
  */
 
 import { creditedNames } from '@/services/artistCredits'
-import type { LastfmTrack } from '@/services/connect/lastfm'
 import { normalize, similarity } from '@/services/stringMatch'
 import type { Song } from '@/types/library'
+
+/** One track as a service names it: plain text, not yet anything this
+ * library owns. `mbid` is the recording's MusicBrainz id where the service
+ * has one, only ever a confirmation: library songs carry none to meet it
+ * with. */
+export interface NamedTrack {
+  title: string
+  artist: string
+  mbid: string
+}
 
 /** How a song came to be chosen, kept so the dialog can show the user
  * which rows are solid and which were a judgement call. */
@@ -58,7 +68,7 @@ export function coreTitle(title: string): string {
 
 /** Whether a song's credit names this artist, using the same rules as an
  * artist page (whole credit first, then each performer in it) so that
- * "Calvin Harris & Dua Lipa" matches a Last.fm credit of either. */
+ * "Calvin Harris & Dua Lipa" matches a service credit of either. */
 function creditNames(song: Song): string[] {
   return creditedNames(song.artist).map(normalize)
 }
@@ -68,7 +78,7 @@ function artistMatchesExactly(song: Song, artist: string): boolean {
   if (!wanted) return false
   const names = creditNames(song)
   if (names.includes(wanted)) return true
-  // The other direction: Last.fm credits the collaboration ("A feat. B")
+  // The other direction: the service credits the collaboration ("A feat. B")
   // where the file is tagged with the lead alone.
   return creditedNames(artist).some((name) => names.includes(normalize(name)))
 }
@@ -105,7 +115,7 @@ const TITLE_ALONE = 0.85
 // Enough of an artist resemblance to accept a merely good title.
 const ARTIST_FLOOR = 0.5
 
-/** The best song in `candidates` for one Last.fm name, or null when none
+/** The best song in `candidates` for one name, or null when none
  * of them is close enough to be worth putting in a playlist.
  *
  * `exact` means the credit really names this artist and the title is a
@@ -146,11 +156,11 @@ export function bestMatch(candidates: Song[], title: string, artist: string): Tr
   return best
 }
 
-/** One Last.fm name and what became of it. `match` is null for a track
+/** One name and what became of it. `match` is null for a track
  * this library does not have - reported rather than dropped, since "37 of
  * 50 found" is the useful answer and a silently shorter playlist is not. */
 export interface ResolvedTrack {
-  track: LastfmTrack
+  track: NamedTrack
   match: TrackMatch | null
 }
 
@@ -169,7 +179,7 @@ const CANDIDATES_PER_SEARCH = 20
 
 /**
  * Looks up every track against the library and reports what was found, in
- * the order Last.fm returned them (a chart is ranked, and a playlist that
+ * the order the service returned them (a chart is ranked, and a playlist that
  * loses that ordering loses the point of importing a chart).
  *
  * `search` is passed in rather than imported so this can be exercised
@@ -186,7 +196,7 @@ const CANDIDATES_PER_SEARCH = 20
  * are skipped entirely for an empty name.
  */
 export async function resolveTracks(
-  tracks: LastfmTrack[],
+  tracks: NamedTrack[],
   search: (query: string, limit: number) => Promise<Song[]>,
   onProgress?: (done: number, total: number) => void,
   signal?: { aborted: boolean },
@@ -235,7 +245,7 @@ export async function resolveTracks(
 }
 
 /** The songs a result amounts to: found tracks only, in chart order, each
- * song at most once. Last.fm lists the same recording twice often enough
+ * song at most once. A chart lists the same recording twice often enough
  * (a single and its album version both charting), and two near-identical
  * names can land on one file - the same track twice looks like a bug,
  * whether it ends up in a playlist or in the queue. */

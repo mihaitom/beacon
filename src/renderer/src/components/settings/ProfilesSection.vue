@@ -20,32 +20,16 @@
           @keyup.enter="saveListenbrainzUsername"
         />
       </div>
-
-      <!-- Only with an application key: without one nothing can read it. -->
-      <div v-if="lastfmStore.configured" class="setting">
-        <p class="setting__description">{{ $t('settings.lastfmUsernameHint') }}</p>
-        <v-text-field
-          v-model="lastfmUsername"
-          :label="$t('settings.lastfmUsername')"
-          variant="solo-filled"
-          autocomplete="off"
-          spellcheck="false"
-          hide-details
-          @change="saveLastfmUsername"
-          @keyup.enter="saveLastfmUsername"
-        />
-      </div>
     </div>
   </section>
 </template>
 
 <script lang="ts">
-import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 
 /**
- * This account's public names on ListenBrainz and Last.fm, which Home's
- * shelves, the playlist builder and the Stats import read. Names, not
+ * This account's public name on ListenBrainz, which Home's shelves, the
+ * playlist builder and the Stats import read. Names, not
  * logins: nothing here is a credential.
  */
 export default {
@@ -55,18 +39,12 @@ export default {
       // Draft of the store's value, saved on blur/enter rather than on
       // every keystroke — the store syncs to the account on each set.
       listenbrainzUsername: '',
-      lastfmUsername: '',
     }
   },
   created() {
     this.listenbrainzUsername = this.listenbrainzStore.username
-    this.lastfmUsername = this.lastfmStore.username
-    void this.lastfmStore.checkConfigured()
   },
   computed: {
-    lastfmStore() {
-      return useLastfmStore()
-    },
     listenbrainzStore() {
       return useListenbrainzStore()
     },
@@ -77,9 +55,6 @@ export default {
      * shelf again. */
     saveListenbrainzUsername(): void {
       this.listenbrainzStore.setUsername(this.listenbrainzUsername ?? '')
-    },
-    saveLastfmUsername(): void {
-      this.lastfmStore.setUsername(this.lastfmUsername ?? '')
     },
   },
 }

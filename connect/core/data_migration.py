@@ -64,6 +64,8 @@ _KEY_FILES = {
     for service in api_keys.SERVICES
     for suffix, section_name in ((".txt", "api_keys"), (".shared.txt", "shared_api_keys"))
 }
+# Keys of services Beacon no longer uses: only into the backup.
+_RETIRED_KEY_FILES = ("lastfm_api_key.txt", "lastfm_api_key.shared.txt")
 _URL_FILES = {
     "audiomuse_url.txt": "audiomuse_url",
     "audiomuse_url.shared.txt": "shared_audiomuse_url",
@@ -81,6 +83,7 @@ _MERGED = (
     "log_level.txt",
     *client_id.OLD_FILES.values(),
     *_KEY_FILES,
+    *_RETIRED_KEY_FILES,
     *_URL_FILES,
 )
 # What goes into the backup; in beacon.json while files are still to be moved.

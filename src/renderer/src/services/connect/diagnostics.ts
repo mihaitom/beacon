@@ -20,7 +20,6 @@ export interface ConnectDiagnostics {
     log_level: string
     trusted_proxies_custom: boolean
     audiomuse: boolean
-    lastfm: boolean
     fanart_key: boolean
   }
 }

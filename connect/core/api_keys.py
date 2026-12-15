@@ -1,8 +1,8 @@
 """core/api_keys.py — installation-wide API keys for external services.
 
 One place for the credentials Beacon stores on behalf of a whole
-installation rather than one account: Last.fm's application key,
-Fanart.tv's personal key and AudioMuse-AI's API token. They lie in
+installation rather than one account: Fanart.tv's personal key and
+AudioMuse-AI's API token. They lie in
 secrets.json in the data directory (core/store.py, mode 0600), which survives
 an Electron app update and a Docker container recreation. An environment variable
 (`<SERVICE>_API_KEY`) overrides it, so a deployment can set the key without
@@ -27,7 +27,7 @@ from core.store import installation_secrets, put, section
 logger = logging.getLogger("connect.api_keys")
 
 # Every service a key may be stored for. The route only accepts these.
-SERVICES = ("lastfm", "fanart", "audiomuse")
+SERVICES = ("fanart", "audiomuse")
 
 # Never read at import time: Settings can change a key while the process
 # runs, and an import-time constant would keep serving the old one until a

@@ -1,4 +1,4 @@
-// The installation-wide API keys (Last.fm, Fanart.tv) sit in the Library &
+// The installation-wide API keys (Fanart.tv) sit in the Library &
 // sources tab, for an account that may change them. There is no separate
 // "show advanced features" switch to find first — this holds down that the
 // section is still wired into the page.
@@ -19,7 +19,6 @@ vi.mock('@/services/connect/apiKeys', () => ({
 }))
 
 const NONE_SET = {
-  lastfm: { configured: false, fromEnvironment: false, fromServer: false },
   fanart: { configured: false, fromEnvironment: false, fromServer: false },
 }
 
@@ -50,7 +49,7 @@ describe('SettingsView API keys', () => {
   it('offers the API key section without a switch to find first', async () => {
     const wrapper = await mountSettings()
     const label = wrapper.vm.$t('settings.apiKeyLabel', {
-      service: wrapper.vm.$t('settings.lastfmTitle'),
+      service: wrapper.vm.$t('settings.fanartTitle'),
     })
 
     const field = wrapper

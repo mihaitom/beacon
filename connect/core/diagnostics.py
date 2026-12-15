@@ -14,7 +14,7 @@ import platform
 import re
 import subprocess
 
-from core import api_keys, audiomuse, lastfm
+from core import api_keys, audiomuse
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
 from core.log_level import current_level
 from core.state import ctx
@@ -127,7 +127,6 @@ def install() -> dict:
         )
         != DEFAULT_TRUSTED_PROXIES,
         "audiomuse": audiomuse.is_configured(),
-        "lastfm": lastfm.is_configured(),
         "fanart_key": api_keys.is_configured("fanart"),
     }
 

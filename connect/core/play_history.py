@@ -4,7 +4,8 @@ The media servers only report a total per song, so anything dated (the Stats
 page's listening year, streaks, chart movement) needs a log of our own.
 
 One SQLite file holds every account: `listens` is Beacon's own plays and a
-year read once from Last.fm or ListenBrainz, told apart by `source`, and
+history imported from ListenBrainz (or from Last.fm, before Beacon dropped
+it), told apart by `source`, and
 `accounts` is who they belong to, the import's outcome and the milestones
 already celebrated. A listen's id is random rather than a counter, so it still
 names the same play on another machine.

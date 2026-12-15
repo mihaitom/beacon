@@ -6,8 +6,8 @@ import {
   playlistSongIds,
   resolveTracks,
   type ResolvedTrack,
-} from '../lastfmMatcher'
-import type { LastfmTrack } from '@/services/connect/lastfm'
+  type NamedTrack,
+} from '../trackMatcher'
 import type { Song } from '@/types/library'
 
 function song(title: string, artist: string, id = `${artist}:${title}`): Song {
@@ -33,7 +33,7 @@ function song(title: string, artist: string, id = `${artist}:${title}`): Song {
   } as Song
 }
 
-function lastfm(title: string, artist: string): LastfmTrack {
+function named(title: string, artist: string): NamedTrack {
   return { title, artist, mbid: '' }
 }
 
@@ -69,7 +69,7 @@ describe('bestMatch', () => {
     expect(match?.song.artist).toBe('Elton John')
   })
 
-  it('matches when Last.fm credits only the lead artist', () => {
+  it('matches when the service credits only the lead artist', () => {
     const candidates = [song('Cold Heart', 'Elton John & Dua Lipa')]
     expect(bestMatch(candidates, 'Cold Heart', 'Elton John')).not.toBeNull()
   })
@@ -120,7 +120,7 @@ describe('bestMatch', () => {
     const exact = bestMatch([song('Believe', 'Cher')], 'Believe', 'Cher')
     expect(exact?.confidence).toBe('exact')
 
-    // Right title, artist Last.fm spells differently enough to be unsure.
+    // Right title, artist the service spells differently enough to be unsure.
     const close = bestMatch([song('Africa', 'TOTO')], 'Africa', 'Toto (Band)')
     expect(close?.confidence).toBe('close')
   })
@@ -131,8 +131,8 @@ describe('bestMatch', () => {
 })
 
 describe('resolveTracks', () => {
-  it('keeps the order Last.fm returned, not the order lookups finish in', async () => {
-    const tracks = [lastfm('One', 'A'), lastfm('Two', 'B'), lastfm('Three', 'C')]
+  it('keeps the order the service returned, not the order lookups finish in', async () => {
+    const tracks = [named('One', 'A'), named('Two', 'B'), named('Three', 'C')]
     const search = vi.fn(async (query: string) => {
       // Make the first lookup the slowest, so a naive implementation that
       // pushes results as they arrive would reorder the chart.
@@ -150,7 +150,7 @@ describe('resolveTracks', () => {
       query === 'Roads' ? [song('Roads', 'Portishead')] : [],
     )
 
-    const resolved = await resolveTracks([lastfm('Roads', 'Portishead')], search)
+    const resolved = await resolveTracks([named('Roads', 'Portishead')], search)
     expect(search).toHaveBeenCalledWith('Portishead Roads', expect.any(Number))
     expect(search).toHaveBeenCalledWith('Roads', expect.any(Number))
     expect(resolved[0]?.match?.song.artist).toBe('Portishead')
@@ -164,7 +164,7 @@ describe('resolveTracks', () => {
       query === 'Europe The Final Countdown' ? [song('The Final Countdown', 'Europe')] : [],
     )
 
-    const resolved = await resolveTracks([lastfm('The Final Countdown (1986)', 'Europe')], search)
+    const resolved = await resolveTracks([named('The Final Countdown (1986)', 'Europe')], search)
 
     expect(search).toHaveBeenCalledWith('Europe The Final Countdown', expect.any(Number))
     expect(resolved[0]?.match?.song.title).toBe('The Final Countdown')
@@ -172,13 +172,13 @@ describe('resolveTracks', () => {
 
   it('does not run the title-only search when the first one already matched', async () => {
     const search = vi.fn(async () => [song('Roads', 'Portishead')])
-    await resolveTracks([lastfm('Roads', 'Portishead')], search)
+    await resolveTracks([named('Roads', 'Portishead')], search)
     expect(search).toHaveBeenCalledTimes(1)
   })
 
   it('reports a track the library does not have instead of dropping it', async () => {
     const search = vi.fn(async () => [])
-    const resolved = await resolveTracks([lastfm('Obscurity', 'Nobody')], search)
+    const resolved = await resolveTracks([named('Obscurity', 'Nobody')], search)
     expect(resolved).toHaveLength(1)
     expect(resolved[0]?.match).toBeNull()
   })
@@ -190,7 +190,7 @@ describe('resolveTracks', () => {
       return [song(rest.join(' '), artist)]
     })
 
-    const resolved = await resolveTracks([lastfm('One', 'A'), lastfm('Two', 'B')], search)
+    const resolved = await resolveTracks([named('One', 'A'), named('Two', 'B')], search)
     expect(resolved[0]?.match).not.toBeNull()
     expect(resolved[1]?.match).toBeNull()
   })
@@ -198,7 +198,7 @@ describe('resolveTracks', () => {
   it('reports progress once per track', async () => {
     const search = vi.fn(async () => [])
     const onProgress = vi.fn()
-    await resolveTracks([lastfm('A', 'X'), lastfm('B', 'Y')], search, onProgress)
+    await resolveTracks([named('A', 'X'), named('B', 'Y')], search, onProgress)
     expect(onProgress).toHaveBeenCalledTimes(2)
     expect(onProgress).toHaveBeenLastCalledWith(2, 2)
   })
@@ -209,7 +209,7 @@ describe('resolveTracks', () => {
       signal.aborted = true
       return []
     })
-    const tracks = Array.from({ length: 20 }, (_, i) => lastfm(`T${i}`, 'A'))
+    const tracks = Array.from({ length: 20 }, (_, i) => named(`T${i}`, 'A'))
 
     const resolved = await resolveTracks(tracks, search, undefined, signal)
     expect(resolved.length).toBeLessThan(tracks.length)
@@ -218,7 +218,7 @@ describe('resolveTracks', () => {
 
 describe('matchedSongs / playlistSongIds', () => {
   const found = (id: string): ResolvedTrack => ({
-    track: lastfm('t', 'a'),
+    track: named('t', 'a'),
     match: { song: song('t', 'a', id), confidence: 'exact' },
   })
 
@@ -230,7 +230,7 @@ describe('matchedSongs / playlistSongIds', () => {
   it('keeps found tracks in order and skips the missing ones', () => {
     const resolved: ResolvedTrack[] = [
       found('1'),
-      { track: lastfm('gone', 'nobody'), match: null },
+      { track: named('gone', 'nobody'), match: null },
       found('2'),
     ]
     expect(playlistSongIds(resolved)).toEqual(['1', '2'])

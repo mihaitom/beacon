@@ -78,7 +78,6 @@ from routes.external_source import ui_router as external_ui_router
 from routes.fanart import router as fanart_router
 from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
-from routes.lastfm import router as lastfm_router
 from routes.library_audiomuse import router as library_audiomuse_router
 from routes.library_plays import router as library_plays_router
 from routes.library_take_in import router as library_take_in_router
@@ -354,17 +353,19 @@ async def _periodic_discovery() -> None:
             logger.exception("[discover] Periodic scan failed")
 
 
-# Read no more: each account enters its internal address on the login page.
-_RETIRED_SETTINGS = ("NAVIDROME_INTERNAL_URL", "JELLYFIN_INTERNAL_URL")
+_INTERNAL_ADDRESS = "enter the internal address on the login page, under Advanced"
+# Read no more, with what to do instead.
+_RETIRED_SETTINGS = {
+    "NAVIDROME_INTERNAL_URL": _INTERNAL_ADDRESS,
+    "JELLYFIN_INTERNAL_URL": _INTERNAL_ADDRESS,
+    "LASTFM_API_KEY": "Beacon no longer uses Last.fm, the line can go",
+}
 
 
 def _warn_about_retired_settings() -> None:
-    for name in _RETIRED_SETTINGS:
+    for name, instead in _RETIRED_SETTINGS.items():
         if os.getenv(name):
-            logger.warning(
-                f"⚠️  {name} is no longer read: enter the internal address "
-                "on the login page, under Advanced"
-            )
+            logger.warning(f"⚠️  {name} is no longer read: {instead}")
 
 
 @asynccontextmanager
@@ -593,7 +594,6 @@ app.include_router(loudness_router)
 app.include_router(radio_router)
 app.include_router(recommendations_router)
 app.include_router(fanart_router)
-app.include_router(lastfm_router)
 app.include_router(navidrome_router)
 # Before own_library_router: its last route passes every other path on.
 app.include_router(take_in_router)

@@ -20,7 +20,7 @@ the computer and sent when it can be reached again.
   the charts when a time window is picked.
 - **Settings that belong to you:** language, equalizer presets and each
   speaker's equalizer and format, gapless and crossfade, table columns, lyrics providers,
-  your Last.fm and ListenBrainz names and the like.
+  your ListenBrainz name and the like.
 - **Your own themes,** though which theme is on stays with each device.
 - **Lyrics timing you corrected,** song by song.
 - **Which speakers are in use.** A speaker the server or another connected
@@ -36,7 +36,7 @@ the computer and sent when it can be reached again.
   front of it, or a client certificate, has to be entered again too, under
   Advanced. Servers added in the desktop app stay on
   the computer.
-- **The Last.fm and Fanart keys,** if you confirmed that when creating the
+- **The Fanart and AudioMuse keys,** if you confirmed that when creating the
   key for this device. A key you entered in the desktop app stays in charge, and the
   server's keys stop being used when you disconnect.
 - **External sources.** The server's sources show up in the desktop app as
@@ -77,7 +77,7 @@ make the server stop checking for a few minutes.
 1. Open Beacon on the server in a browser, signed in with your account, and
    go to Settings > Connections > Beacon apps and automation.
 2. Choose **New key**, give it a name, decide whether this device also gets the server's
-   Last.fm and Fanart keys and the external sources' tokens, and create it. The
+   Fanart and AudioMuse keys and the external sources' tokens, and create it. The
    key is shown once, and changing those decisions takes a new key.
 3. In the desktop app, signed in with the same account, go to Settings >
    Connections > Beacon server and enter the server's address and the key.
@@ -133,6 +133,6 @@ and settings, themes and lyrics corrections last changed there. Revoking the key
 the server stops the desktop app from sending, and it says so in Settings.
 
 While connected, an import started on the desktop's Stats page runs on the
-server, since that is the history being shown: fetching from Last.fm or
-ListenBrainz, and a ListenBrainz export uploaded there, which the desktop
+server, since that is the history being shown: fetching from ListenBrainz,
+and a ListenBrainz export uploaded there, which the desktop
 app hands on.

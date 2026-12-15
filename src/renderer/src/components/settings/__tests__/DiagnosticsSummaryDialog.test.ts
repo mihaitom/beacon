@@ -51,7 +51,6 @@ describe('DiagnosticsSummaryDialog', () => {
         log_level: 'INFO',
         trusted_proxies_custom: false,
         audiomuse: false,
-        lastfm: false,
         fanart_key: false,
       },
     })

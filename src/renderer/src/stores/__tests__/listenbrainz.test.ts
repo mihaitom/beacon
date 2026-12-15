@@ -24,7 +24,7 @@ describe('listenbrainz store', () => {
     store.setUsername('listener')
 
     expect(store.username).toBe('listener')
-    // Dynamic import, same circular-import reason stores/lastfm.ts documents.
+    // Dynamic import, same circular-import reason stores/radioSettings.ts documents.
     await vi.waitFor(() =>
       expect(pushAccountSettings).toHaveBeenCalledWith({ listenbrainzUsername: 'listener' }),
     )

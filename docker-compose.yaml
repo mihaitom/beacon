@@ -16,7 +16,6 @@ services:
             # - PORT=7071
             # - LOG_LEVEL=debug
             # - COVER_CACHE_MB=128
-            # - LASTFM_API_KEY=
             # - AUDIOMUSE_URL=http://audiomuse:8000
             # - AUDIOMUSE_API_KEY=
             # - TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12

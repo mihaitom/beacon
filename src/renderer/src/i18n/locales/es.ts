@@ -1279,15 +1279,6 @@ export default {
       'Descarta lo que este navegador guarda en local: datos de biblioteca, carátulas, fotos de artistas, logotipos de emisoras y letras. Todo se vuelve a cargar la próxima vez que se necesite. Solo afecta a este dispositivo: el backend de Connect conserva su propia caché, así que otros dispositivos y cuentas no se tocan. No provoca un escaneo de biblioteca.',
     clearCache: 'Borrar caché',
     cacheCleared: 'Caché borrada.',
-    lastfmTitle: 'Last.fm',
-    lastfmWhat:
-      'Permite a cualquiera que use este Beacon crear listas a partir de las listas de éxitos de Last.fm, de un género, un artista o su propio historial. Desde el 1 de diciembre de 2026, Last.fm solo responde a estas peticiones con una clave cuya cuenta tenga una suscripción a Last.fm Pro.',
-    lastfmStep1: 'Abre last.fm/api/account/create e inicia sesión.',
-    lastfmStep2:
-      'Rellena un nombre de aplicación y una descripción: vale cualquier cosa razonable, nadie lo revisa.',
-    lastfmStep3:
-      'Deja vacío el campo «Callback URL»: solo sirve para aplicaciones que inician sesión de usuarios a través de Last.fm, cosa que Beacon no hace. Si el formulario lo exige, sirve cualquier dirección; nunca se usa.',
-    lastfmStep4: 'Copia la «API key» que te muestra y pégala aquí. El shared secret no hace falta.',
     fanartTitle: 'Fanart.tv',
     fanartWhat:
       'Añade fondos y logos de artista a las páginas de artista y a «Sonando ahora», de Fanart.tv. Funciona sin configurar nada — Beacon se identifica con su propia clave de proyecto —, pero se recomienda una clave personal gratuita: mantiene las imágenes más frescas y las peticiones en tu propio límite.',
@@ -1564,10 +1555,10 @@ export default {
     deviceKeysLibraryHint:
       'La clave lleva entonces tu inicio de sesión del servidor multimedia, así que funciona aunque hayas cerrado sesión. Si cambias la contraseña, crea una clave nueva.',
     deviceKeysShareApi:
-      'Dar también a este dispositivo las claves de Last.fm y Fanart del servidor',
+      'Dar también a este dispositivo las claves de Fanart y AudioMuse del servidor',
     deviceKeysShareApiHint:
       'Quedarán guardadas en ese ordenador. Solo se aplica a este dispositivo.',
-    deviceKeysSharesApi: 'Tiene las claves de Last.fm y Fanart',
+    deviceKeysSharesApi: 'Tiene las claves de Fanart y AudioMuse',
     deviceKeysShareSourceTokens:
       'Dar también a este dispositivo los tokens de las fuentes externas',
     deviceKeysShareSourceTokensHint:
@@ -1657,9 +1648,6 @@ export default {
     fanartEnabledHint:
       'Muestra los fondos y logos de artista de Fanart.tv en las páginas de artista y en «Sonando ahora». Beacon se identifica con su propia clave de proyecto, así que funciona sin configurar nada; una clave personal mantiene las peticiones en tu propio límite.',
     listenbrainzUsername: 'Usuario de ListenBrainz',
-    lastfmUsername: 'Nombre de usuario de Last.fm',
-    lastfmUsernameHint:
-      'Tu nombre público de Last.fm. La página de estadísticas puede completar tu historial de escucha con él, y el generador de listas parte de él. No hace falta contraseña.',
     listenbrainzHint:
       'Tu nombre público de ListenBrainz. Rellena la estantería «Recomendado para ti» en Inicio y se ofrece como valor predeterminado en el generador de listas. No hace falta contraseña.',
     lyricsProvidersTitle: 'Proveedores de letras',
@@ -1779,19 +1767,7 @@ export default {
     nameSimilar: 'Suena como {title}',
     nameDiscovery: 'Más allá de {title}',
     namePath: '{from} → {to}',
-  },
-  lastfm: {
     source: 'Rellenar con',
-    sourceCharts: 'Listas de éxitos',
-    sourceGenre: 'Top de un género',
-    sourceArtist: 'Top de un artista',
-    sourceSimilar: 'Pistas similares',
-    sourceMyTop: 'Lo que más escucho',
-    chartScope: 'Lista',
-    chartCountry: 'Un país',
-    chartGlobal: 'Mundial',
-    country: 'País',
-    countryPlaceholder: 'Elige un país',
     genre: 'Género',
     genrePlaceholder: 'rock, jazz, techno…',
     artist: 'Artista',
@@ -1799,15 +1775,7 @@ export default {
     seedTrackPlaceholder: 'Buscar en tu biblioteca…',
     seedHint: 'Escribe para buscar en tu biblioteca',
     seedNoResults: 'Sin coincidencias',
-    username: 'Usuario de Last.fm',
-    usernameHint: 'Tu nombre público de Last.fm. No hace falta contraseña.',
     period: 'Periodo',
-    period7day: 'Últimos 7 días',
-    period1month: 'Último mes',
-    period3month: 'Últimos 3 meses',
-    period6month: 'Últimos 6 meses',
-    period12month: 'Último año',
-    periodOverall: 'Desde siempre',
     limit: 'Canciones',
     search: 'Buscar en la biblioteca',
     back: 'Atrás',
@@ -1824,18 +1792,10 @@ export default {
     missing: 'no está en la biblioteca',
     copyTrack: 'Copiar pista',
     createFailed: 'No se ha podido crear la lista.',
-    proRequired:
-      'Last.fm ya solo responde a esto si la clave de API pertenece a una cuenta con Last.fm Pro, y la clave configurada aquí no.',
     playFailed: 'No se ha podido iniciar la reproducción.',
     queueMenu: 'Cola',
     newQueue: 'Sustituir la cola',
     appendQueue: 'Añadir a la cola',
-    nameGlobalCharts: 'Last.fm éxitos mundiales',
-    nameCountryCharts: 'Last.fm éxitos {country}',
-    nameGenre: 'Last.fm {tag}',
-    nameArtist: 'Last.fm {artist}',
-    nameSimilar: 'Similar a {title}',
-    nameMyTop: 'Lo que más escucho ({period})',
   },
   listenbrainz: {
     sourceCharts: 'Listas de éxitos',
@@ -2187,13 +2147,6 @@ export default {
         sends:
           'Nada sobre ti. Lee la imagen de portada de un identificador de edición que ha devuelto ListenBrainz.',
       },
-      lastfm: {
-        name: 'Last.fm',
-        purpose:
-          'Obtener listas de éxitos, el top de un género o artista, o tu propio historial de escucha, para el generador de listas en la página Listas.',
-        sends:
-          'Lo que has pedido: un país, un género, un nombre de artista y, para tus más escuchadas, el usuario de Last.fm que has introducido. No se envía nada de tu biblioteca; la comparación ocurre en tu dispositivo. Para completar el historial de la página de estadísticas, también se lee una vez todo tu historial público.',
-      },
       fanart: {
         name: 'Fanart.tv',
         purpose:
@@ -2432,7 +2385,6 @@ export default {
       'Trae lo que escuchaste antes de Beacon. Lo que Beacon registra por sí mismo se queda siempre.',
     importIntroDone:
       'Tu historial viene de {source}. Una nueva importación lo sustituye; lo que Beacon registró por sí mismo se queda.',
-    importLastfmHint: 'Todo el historial de «{name}»',
     importListenbrainzHint: 'El último año de «{name}»',
     importExportName: 'Exportación de ListenBrainz',
     importExportHint: 'Todo el historial, del archivo ZIP que ListenBrainz crea para ti.',

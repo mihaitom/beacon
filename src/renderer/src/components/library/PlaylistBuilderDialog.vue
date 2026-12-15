@@ -27,7 +27,7 @@
           <v-select
             v-model="op"
             :items="sourceOptions"
-            :label="$t('lastfm.source')"
+            :label="$t('builder.source')"
             variant="solo-filled"
             hide-details
           />
@@ -47,53 +47,27 @@
               persistent-hint
               variant="solo-filled"
             />
-            <template v-else-if="source === 'lastfm'">
-              <v-select
-                v-model="chartScope"
-                :items="chartScopeOptions"
-                :label="$t('lastfm.chartScope')"
-                variant="solo-filled"
-                hide-details
-              />
-              <!-- Its own country list, not the station directory's - the
-               - two disagree on names, and Last.fm rejects most of the
-               - directory's. See services/lastfmCountries.ts.
-               - v-autocomplete rather than a select because the list runs
-               - to roughly 250 entries. -->
-              <v-autocomplete
-                v-if="chartScope === 'country'"
-                v-model="countryValue"
-                :items="countryItems"
-                item-title="name"
-                item-value="value"
-                :label="$t('lastfm.country')"
-                :placeholder="$t('lastfm.countryPlaceholder')"
-                variant="solo-filled"
-                hide-details
-                clearable
-              />
-            </template>
             <!-- ListenBrainz has sitewide charts but no per-country ones,
              - so a range is the only thing to pick. -->
             <v-select
               v-else
-              v-model="periodValue"
+              v-model="lbPeriod"
               :items="periodOptions"
-              :label="periodLabel"
+              :label="$t('listenbrainz.period')"
               variant="solo-filled"
               hide-details
             />
           </template>
 
           <!-- A combobox, not a select: these are only the common tags,
-           - and both services have a tag for nearly anything. Typing
+           - and ListenBrainz has a tag for nearly anything. Typing
            - something that isn't in the list is a normal way to use this. -->
           <v-combobox
             v-if="op === 'genre'"
             v-model="genreTag"
             :items="GENRE_SUGGESTIONS"
-            :label="$t('lastfm.genre')"
-            :placeholder="$t('lastfm.genrePlaceholder')"
+            :label="$t('builder.genre')"
+            :placeholder="$t('builder.genrePlaceholder')"
             variant="solo-filled"
             hide-details
           />
@@ -101,7 +75,7 @@
           <v-text-field
             v-if="op === 'artist' || op === 'radio'"
             v-model="artist"
-            :label="$t('lastfm.artist')"
+            :label="$t('builder.artist')"
             variant="solo-filled"
             hide-details
           />
@@ -152,7 +126,7 @@
           <library-song-picker
             v-if="op === 'similar' || op === 'discovery' || op === 'path'"
             v-model="seedSong"
-            :label="op === 'path' ? $t('builder.pathFrom') : $t('lastfm.seedTrack')"
+            :label="op === 'path' ? $t('builder.pathFrom') : $t('builder.seedTrack')"
           />
           <library-song-picker
             v-if="op === 'path'"
@@ -195,8 +169,8 @@
           <template v-if="op === 'mytop' || op === 'recommended'">
             <v-text-field
               v-model="username"
-              :label="usernameLabel"
-              :hint="usernameHint"
+              :label="$t('listenbrainz.username')"
+              :hint="$t('listenbrainz.usernameHint')"
               persistent-hint
               variant="solo-filled"
             />
@@ -204,9 +178,9 @@
              - recommended list has nothing to pick here. -->
             <v-select
               v-if="op === 'mytop'"
-              v-model="periodValue"
+              v-model="lbPeriod"
               :items="periodOptions"
-              :label="periodLabel"
+              :label="$t('listenbrainz.period')"
               variant="solo-filled"
               hide-details
             />
@@ -216,7 +190,7 @@
            - would not be that list any more. -->
           <div v-if="showLimit" class="limit">
             <div class="limit__head">
-              <span class="eyebrow-label">{{ $t('lastfm.limit') }}</span>
+              <span class="eyebrow-label">{{ $t('builder.limit') }}</span>
               <span class="limit__value">{{ limit }}</span>
             </div>
             <v-slider
@@ -256,10 +230,10 @@
               </div>
               <div class="summary__text">
                 <p class="summary__label">
-                  {{ fromLibrary ? $t('builder.fromLibrary') : $t('lastfm.summaryFound') }}
+                  {{ fromLibrary ? $t('builder.fromLibrary') : $t('builder.summaryFound') }}
                 </p>
                 <p class="text-body-small text-medium-emphasis">
-                  {{ fromLibrary ? $t('builder.fromLibraryHint') : $t('lastfm.summaryHint') }}
+                  {{ fromLibrary ? $t('builder.fromLibraryHint') : $t('builder.summaryHint') }}
                 </p>
               </div>
             </div>
@@ -282,11 +256,11 @@
              - never the silent default: the choice is made here. -->
             <div v-if="existingPlaylist" class="existing">
               <p class="setting-note text-body-small">
-                {{ $t('lastfm.existingPlaylist', { name: existingPlaylist.name }) }}
+                {{ $t('builder.existingPlaylist', { name: existingPlaylist.name }) }}
               </p>
               <v-radio-group v-model="updateMode" hide-details density="compact">
-                <v-radio value="append" :label="$t('lastfm.modeAppend')" />
-                <v-radio value="replace" :label="$t('lastfm.modeReplace')" />
+                <v-radio value="append" :label="$t('builder.modeAppend')" />
+                <v-radio value="replace" :label="$t('builder.modeReplace')" />
               </v-radio-group>
             </div>
 
@@ -302,7 +276,7 @@
                 <span />
                 <span class="column-label">{{ providerName }}</span>
                 <span class="tracks-head__gap" />
-                <span class="column-label">{{ $t('lastfm.columnLibrary') }}</span>
+                <span class="column-label">{{ $t('builder.columnLibrary') }}</span>
               </div>
 
               <ul class="tracks">
@@ -315,7 +289,7 @@
                   <!-- The chart position, so it counts every entry rather
                  - than only the found ones: number 5 is number 5 whether
                  - this library has it or not, and renumbering around the
-                 - gaps would claim a ranking Last.fm never gave. -->
+                 - gaps would claim a ranking the service never gave. -->
                   <span class="track__rank">{{ index + 1 }}</span>
 
                   <!-- A song AudioMuse picked is already the library's own:
@@ -355,7 +329,7 @@
                       variant="text"
                       size="small"
                       density="comfortable"
-                      :aria-label="$t('lastfm.copyTrack')"
+                      :aria-label="$t('builder.copyTrack')"
                       @click="copyTrack(entry, index)"
                     />
                   </div>
@@ -395,12 +369,12 @@
                       v-if="entry.match.confidence === 'close'"
                       class="track__note text-body-small text-medium-emphasis"
                     >
-                      {{ $t('lastfm.closeMatch') }}
+                      {{ $t('builder.closeMatch') }}
                     </span>
                   </div>
                   <div v-else class="track__side track__side--missing">
                     <span class="text-body-small text-medium-emphasis">
-                      {{ $t('lastfm.missing') }}
+                      {{ $t('builder.missing') }}
                     </span>
                   </div>
                 </li>
@@ -414,7 +388,7 @@
 
       <v-card-actions>
         <v-btn v-if="step === 'result' && !busy" variant="text" @click="step = 'form'">
-          {{ $t('lastfm.back') }}
+          {{ $t('builder.back') }}
         </v-btn>
         <v-spacer />
         <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
@@ -433,17 +407,17 @@
               :disabled="foundCount === 0"
               :loading="queueing"
             >
-              {{ $t('lastfm.queueMenu') }}
+              {{ $t('builder.queueMenu') }}
             </v-btn>
           </template>
           <v-list density="compact">
             <v-list-item @click="play">
               <template #prepend><v-icon icon="mdi-play" size="small" /></template>
-              <v-list-item-title>{{ $t('lastfm.newQueue') }}</v-list-item-title>
+              <v-list-item-title>{{ $t('builder.newQueue') }}</v-list-item-title>
             </v-list-item>
             <v-list-item @click="appendQueue">
               <template #prepend><v-icon icon="mdi-playlist-plus" size="small" /></template>
-              <v-list-item-title>{{ $t('lastfm.appendQueue') }}</v-list-item-title>
+              <v-list-item-title>{{ $t('builder.appendQueue') }}</v-list-item-title>
             </v-list-item>
           </v-list>
         </v-menu>
@@ -454,7 +428,7 @@
           :loading="busy"
           @click="search"
         >
-          {{ $t('lastfm.search') }}
+          {{ $t('builder.search') }}
         </v-btn>
         <v-btn
           v-else
@@ -477,7 +451,6 @@ import SongContextMenu from './SongContextMenu.vue'
 import LibrarySongPicker from './LibrarySongPicker.vue'
 import { serverOf } from '@/services/serverIds'
 import { ConnectApiError } from '@/services/connect/http'
-import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { getSonicMoods, getSonicThemes } from '@/services/connect/audiomuse'
@@ -493,41 +466,31 @@ import {
 import { getLocale } from '@/i18n'
 import { deezerPreviewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
-import type { LastfmPeriod } from '@/services/connect/lastfm'
 import type { ListenbrainzPeriod } from '@/services/connect/listenbrainz'
-import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/lastfmMatcher'
+import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/trackMatcher'
 import {
   GENRE_SUGGESTIONS,
+  LISTENBRAINZ_PERIODS,
   PROVIDER_NAMES,
   canSearch,
   defaultName,
   loadProvider,
   opsFor,
-  periodsFor,
   runBuilderSearch,
   saveProvider,
   type BuilderOp,
-  type BuilderPeriod,
   type BuilderQuery,
   type BuilderSource,
 } from '@/services/library/playlistBuilder'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Playlist, Song } from '@/types/library'
-import { LASTFM_COUNTRIES, type LastfmCountry } from '@/services/lastfmCountries'
-import {
-  loadRecentCountries,
-  pinRecentCountries,
-  saveRecentCountries,
-  withRecentCountry,
-  type CountryDividerItem,
-} from '@/services/recentCountries'
 import { copyToClipboard } from '@/services/clipboard'
 
 /**
- * Filling a new playlist from Deezer, Last.fm or ListenBrainz: a chart, a
+ * Filling a new playlist from Deezer, ListenBrainz or AudioMuse: a chart, a
  * genre's top tracks, one artist's top tracks, or a listening history,
  * matched against what this library actually holds
- * (services/library/lastfmMatcher.ts).
+ * (services/library/trackMatcher.ts).
  *
  * Two steps in one dialog rather than a wizard, because the result is only
  * worth showing as something to approve: a chart import is a guess about
@@ -554,11 +517,9 @@ export default {
       deezerGenre: 0,
       deezerGenres: [] as DeezerGenre[],
       deezerGenresLoading: false,
-      chartScope: 'country' as 'country' | 'global',
-      country: '',
       tag: '',
       artist: '',
-      // The seed of a "similar tracks" run, or where an AudioMuse path
+      // The seed of an AudioMuse "similar" run, or where a path
       // starts: a song picked out of the library.
       seedSong: null as Song | null,
       pathEnd: null as Song | null,
@@ -584,13 +545,8 @@ export default {
       /** Rows Deezer has no preview for, so their button says so. */
       noPreview: [] as number[],
       username: '',
-      period: '1month' as LastfmPeriod,
       lbPeriod: 'month' as ListenbrainzPeriod,
       limit: 50,
-      // Shared with the radio station directory (services/recentCountries)
-      // - a country picked there is offered here too. Keyed by ISO code,
-      // which is the one thing the two country lists agree on.
-      recentCountryCodes: loadRecentCountries(),
 
       resolved: [] as ResolvedTrack[],
       playlistName: '',
@@ -614,16 +570,6 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
-    /** The autocomplete's clear button sets the model to null, the same
-     * as the two comboboxes below. */
-    countryValue: {
-      get(): string {
-        return this.country
-      },
-      set(value: string | null) {
-        this.country = value ?? ''
-      },
-    },
     /** v-combobox hands back `null` when its field is cleared, which every
      * `.trim()` on the way out would throw on. Normalised here, once. */
     genreTag: {
@@ -633,9 +579,6 @@ export default {
       set(value: string | null) {
         this.tag = value ?? ''
       },
-    },
-    lastfmStore() {
-      return useLastfmStore()
     },
     audiomuseStore() {
       return useAudioMuseStore()
@@ -691,12 +634,10 @@ export default {
     providerName(): string {
       return PROVIDER_NAMES[this.source]
     },
-    /** Last.fm only once connect has a key for it, AudioMuse only while it
-     * answers - without either every query could only fail. */
+    /** AudioMuse only while it answers - without it every query could only
+     * fail. */
     providerOptions(): SegmentedOption[] {
-      const sources: BuilderSource[] = ['deezer']
-      if (this.lastfmStore.configured) sources.push('lastfm')
-      sources.push('listenbrainz')
+      const sources: BuilderSource[] = ['deezer', 'listenbrainz']
       if (this.audiomuseStore.available) sources.push('audiomuse')
       return sources.map((value) => ({ title: PROVIDER_NAMES[value], value }))
     },
@@ -707,44 +648,11 @@ export default {
         ? this.deezerGenres
         : [{ id: 0, name: this.$t('deezer.allGenres') }]
     },
-    usernameLabel(): string {
-      return this.source === 'listenbrainz'
-        ? this.$t('listenbrainz.username')
-        : this.$t('lastfm.username')
-    },
-    usernameHint(): string {
-      return this.source === 'listenbrainz'
-        ? this.$t('listenbrainz.usernameHint')
-        : this.$t('lastfm.usernameHint')
-    },
-    periodLabel(): string {
-      return this.source === 'listenbrainz'
-        ? this.$t('listenbrainz.period')
-        : this.$t('lastfm.period')
-    },
     sourceOptions(): { title: string; value: BuilderOp }[] {
       return opsFor(this.source).map(({ value, key }) => ({ title: this.$t(key), value }))
     },
-    chartScopeOptions(): { title: string; value: string }[] {
-      return [
-        { title: this.$t('lastfm.chartCountry'), value: 'country' },
-        { title: this.$t('lastfm.chartGlobal'), value: 'global' },
-      ]
-    },
-    periodOptions(): { title: string; value: BuilderPeriod }[] {
-      return periodsFor(this.source).map(({ value, key }) => ({ title: this.$t(key), value }))
-    },
-    /** One v-model for the range picker, whichever service is active — the
-     * template shows a single select and should not have to know which
-     * field it writes to. */
-    periodValue: {
-      get(): LastfmPeriod | ListenbrainzPeriod {
-        return this.source === 'listenbrainz' ? this.lbPeriod : this.period
-      },
-      set(value: LastfmPeriod | ListenbrainzPeriod) {
-        if (this.source === 'listenbrainz') this.lbPeriod = value as ListenbrainzPeriod
-        else this.period = value as LastfmPeriod
-      },
+    periodOptions(): { title: string; value: ListenbrainzPeriod }[] {
+      return LISTENBRAINZ_PERIODS.map(({ value, key }) => ({ title: this.$t(key), value }))
     },
     /** The form as the search service takes it. */
     query(): BuilderQuery {
@@ -754,12 +662,9 @@ export default {
         limit: this.limit,
         deezerGenre: this.deezerGenre,
         deezerPlaylist: this.deezerPlaylist,
-        chartScope: this.chartScope,
-        country: this.country,
         tag: this.tag,
         artist: this.artist,
         username: this.username,
-        period: this.period,
         lbPeriod: this.lbPeriod,
         seedSong: this.seedSong,
         pathEnd: this.pathEnd,
@@ -773,16 +678,6 @@ export default {
     },
     foundCount(): number {
       return this.resolved.filter((entry) => entry.match).length
-    },
-    countryOptions(): LastfmCountry[] {
-      return LASTFM_COUNTRIES
-    },
-    /** The recently picked countries first, then the rest alphabetically.
-     * The shared list holds ISO codes, while this picker's value is the
-     * name Last.fm wants - the mapping happens through the options, which
-     * carry both. */
-    countryItems(): (LastfmCountry | CountryDividerItem)[] {
-      return pinRecentCountries(this.countryOptions, this.recentCountryCodes)
     },
     /** What it builds is the main server's, so are the ones it can update. */
     ownPlaylists(): Playlist[] {
@@ -802,8 +697,8 @@ export default {
       },
     },
     /** The playlist this name already belongs to, if any. Compared
-     * case-insensitively on the trimmed name, because "Last.fm Charts" and
-     * "last.fm charts" are the same playlist to anyone reading the list -
+     * case-insensitively on the trimmed name, because "Deezer Charts" and
+     * "deezer charts" are the same playlist to anyone reading the list -
      * and creating a second one differing only in case is never what was
      * meant. Two playlists really sharing a name (which Subsonic permits)
      * resolve to the first; there is nothing here to tell them apart by.
@@ -819,8 +714,8 @@ export default {
     createLabel(): string {
       if (!this.existingPlaylist) return this.$t('common.create')
       return this.updateMode === 'replace'
-        ? this.$t('lastfm.replaceAction')
-        : this.$t('lastfm.appendAction')
+        ? this.$t('builder.replaceAction')
+        : this.$t('builder.appendAction')
     },
     progressPercent(): number {
       if (!this.progressTotal) return 0
@@ -828,7 +723,7 @@ export default {
     },
     progressLabel(): string {
       if (!this.progressTotal) return this.$t('builder.fetching', { provider: this.providerName })
-      return this.$t('lastfm.matching', {
+      return this.$t('builder.matching', {
         done: this.$n(this.progressDone),
         total: this.$n(this.progressTotal),
       })
@@ -848,7 +743,6 @@ export default {
         this.op = this.sourceOptions[0]!.value
       }
       if (source === 'listenbrainz') this.username = this.listenbrainzStore.username
-      else if (source === 'lastfm') this.username = this.lastfmStore.username
       if (source === 'deezer') void this.loadDeezerGenres()
       if (source === 'audiomuse') void this.loadSonicLists()
       saveProvider(source)
@@ -883,19 +777,9 @@ export default {
       this.deezerPlaylist = null
       this.playlistQuery = ''
       this.updateMode = 'append'
-      this.username =
-        this.source === 'listenbrainz'
-          ? this.listenbrainzStore.username
-          : this.source === 'lastfm'
-            ? this.lastfmStore.username
-            : ''
+      this.username = this.source === 'listenbrainz' ? this.listenbrainzStore.username : ''
       if (this.source === 'deezer') void this.loadDeezerGenres()
       if (this.source === 'audiomuse') void this.loadSonicLists()
-      // Cached per session. A remembered Last.fm whose key has since gone
-      // falls back to Deezer rather than opening on a service that fails.
-      void this.lastfmStore.checkConfigured().then((configured) => {
-        if (!configured && this.source === 'lastfm') this.source = 'deezer'
-      })
       void this.audiomuseStore.ensure().then((available) => {
         if (!available && this.source === 'audiomuse') this.source = 'deezer'
       })
@@ -969,18 +853,6 @@ export default {
       }
     },
 
-    /** Stores the country just searched with, so it sits at the top of
-     * the picker next time - here and in the radio station directory.
-     * Recorded on use rather than on selection: a country clicked through
-     * while browsing the list is not one that was meant. */
-    rememberCountry(): void {
-      if (this.source !== 'lastfm' || this.op !== 'charts' || this.chartScope !== 'country') return
-      const picked = this.countryOptions.find((option) => option.value === this.country)
-      if (!picked) return
-      this.recentCountryCodes = withRecentCountry(this.recentCountryCodes, picked.code)
-      saveRecentCountries(this.recentCountryCodes)
-    },
-
     /** Puts one track on the clipboard as "Artist - Title", the shape a
      * search box or a download program expects. Per track rather than in
      * bulk: a missing track is looked up on its own. The button flips to a
@@ -994,13 +866,12 @@ export default {
       }, 2000)
     },
 
-    /** The backend's own reason when it sent one (an unknown Last.fm
+    /** The backend's own reason when it sent one (an unknown ListenBrainz
      * username is the common case, and "User not found" says far more than
      * a generic failure would), otherwise the caller's fallback. */
     messageFor(error: unknown, fallback: string): string {
       if (error instanceof ConnectApiError) {
         const detail = (error.body as { detail?: unknown })?.detail
-        if (detail === 'lastfm_pro_required') return this.$t('lastfm.proRequired')
         if (typeof detail === 'string' && detail) return detail
       }
       return fallback
@@ -1082,10 +953,6 @@ export default {
           },
           signal: this.abortSignal,
         })
-        // The usernames are only read from Settings: typing one here to look
-        // at someone else's charts must not repoint Home's shelf or the
-        // Stats import.
-        this.rememberCountry()
         if (this.abortSignal.aborted) return
         if (!resolved.length) {
           this.error = this.$t('builder.noTracks', { provider: this.providerName })
@@ -1122,7 +989,7 @@ export default {
         }
         this.visible = false
       } catch (error) {
-        this.error = this.messageFor(error, this.$t('lastfm.createFailed'))
+        this.error = this.messageFor(error, this.$t('builder.createFailed'))
       } finally {
         this.creating = false
       }
@@ -1141,7 +1008,7 @@ export default {
         await usePlaybackStore().playSongList(songs, 0, false, songs.length > 1)
         this.visible = false
       } catch (error) {
-        this.error = this.messageFor(error, this.$t('lastfm.playFailed'))
+        this.error = this.messageFor(error, this.$t('builder.playFailed'))
       } finally {
         this.queueing = false
       }
@@ -1288,7 +1155,7 @@ export default {
   display: grid;
   /* Rank, then the two sides either side of the arrow. The sides share
    * the remaining width evenly (1fr each, min-width 0 below) so neither
-   * a long Last.fm title nor a long album name can squeeze the other
+   * a long chart title nor a long album name can squeeze the other
    * out of view. */
   grid-template-columns: 1.75rem 1fr auto 1fr;
   align-items: center;

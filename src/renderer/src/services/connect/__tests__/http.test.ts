@@ -90,12 +90,12 @@ describe('fetchConnect', () => {
     // The body used to be the raw response text, which left callers that
     // read a structured reason (PlaylistBuilderDialog's messageFor) with
     // nothing and made them show a generic "unreachable" instead.
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { detail: 'country param invalid' }))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { detail: 'User not found' }))
 
-    const error: unknown = await fetchConnect('/lastfm/songs').catch((e: unknown) => e)
+    const error: unknown = await fetchConnect('/listenbrainz/songs').catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(ConnectApiError)
-    expect((error as ConnectApiError).body).toEqual({ detail: 'country param invalid' })
+    expect((error as ConnectApiError).body).toEqual({ detail: 'User not found' })
   })
 
   it('falls back to status/URL when a non-ok response has no `detail`', async () => {

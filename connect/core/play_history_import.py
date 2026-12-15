@@ -1,9 +1,8 @@
 """core/play_history_import.py - fills the Stats page's history from elsewhere.
 
-Three ways in, all in the background, once per account unless the listener
+Two ways in, both in the background, once per account unless the listener
 asks again:
 
-- Last.fm by username: the whole public history, page by page.
 - ListenBrainz by username: the past year only. ListenBrainz asks clients not
   to page through a whole history with its listens endpoint and points to
   its export instead, which needs the account's own token.
@@ -23,7 +22,7 @@ import time
 import zipfile
 from typing import NamedTuple
 
-from core import lastfm, listenbrainz, play_history
+from core import listenbrainz, play_history
 from core.play_history import Account
 
 logger = logging.getLogger("connect.play_history")
@@ -113,31 +112,21 @@ def _lines(stream):
             pass
 
 
-async def _fetch(source: str, username: str, since: int, until: int, on_page) -> list[dict]:
-    fetch = lastfm.get_recent_listens if source == "lastfm" else listenbrainz.get_listens
-    return await fetch(username, since, until, on_page)
-
-
 async def _run(account: Account, source: str, username: str, fetched: list[int]) -> None:
     now = int(time.time())
-    # Last.fm has no objection to being read whole.
-    since = 0 if source == "lastfm" else now - _WINDOW_SECONDS
+    since = now - _WINDOW_SECONDS
 
     def on_page(count: int) -> None:
         fetched[0] = count
 
     try:
-        listens = await _fetch(source, username, since, now, on_page)
-    except (lastfm.LastfmError, listenbrainz.ListenbrainzError) as e:
+        listens = await listenbrainz.get_listens(username, since, now, on_page)
+    except listenbrainz.ListenbrainzError as e:
         logger.warning(f"[play-history] import from {source} failed: {e}")
-        if isinstance(e, lastfm.LastfmError) and e.pro_required:
-            code = "pro_required"
-        else:
-            code = "not_found" if e.not_found else "unavailable"
+        code = "not_found" if e.not_found else "unavailable"
         await asyncio.to_thread(play_history.mark_import_failed, account, source, code)
         return
-    window = None if source == "lastfm" else since
-    kept = await asyncio.to_thread(play_history.replace_imported, account, source, listens, window)
+    kept = await asyncio.to_thread(play_history.replace_imported, account, source, listens, since)
     logger.info(f"[play-history] imported {kept} listens from {source}")
 
 

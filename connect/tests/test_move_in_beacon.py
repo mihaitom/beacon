@@ -228,7 +228,7 @@ async def test_settings_fill_what_is_not_set_here(session, linked):
         *OLD,
         {
             "locale": "de",
-            "lastfmUsername": "tom",
+            "listenbrainzUsername": "tom",
             "libraryFolders": ["7"],
             "releaseNotesSeen": "1.0.0",
             "speakerEqualizers": {"sonos:a": {"gains": [1]}, "sonos:b": {"gains": [2]}},
@@ -248,7 +248,7 @@ async def test_settings_fill_what_is_not_set_here(session, linked):
     await move(session, linked)
     assert account_settings.load(*NEW) == {
         "locale": "en",
-        "lastfmUsername": "tom",
+        "listenbrainzUsername": "tom",
         "speakerEqualizers": {"sonos:a": {"gains": [1]}, "sonos:b": {"gains": [9]}},
         "customThemes": [{"id": "t2", "name": "Both, new"}, {"id": "t1", "name": "Old"}],
     }

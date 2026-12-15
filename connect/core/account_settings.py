@@ -33,7 +33,6 @@ LINKED_FIELDS = frozenset(
         "recommendationsEnabled",
         "lyricsProviders",
         "castRadioDirectly",
-        "lastfmUsername",
         "listenbrainzUsername",
         "songColumns",
         "albumColumns",

@@ -5,8 +5,8 @@ frontend's Settings section drives every one of them through here, so a new
 keyed service is a registry entry plus its own module, not another pair of
 routes.
 
-Machine-to-machine (CONNECT_TOKEN), not session-scoped: like routes/lastfm.py
-and routes/recommendations.py, nothing here touches session.media. The key
+Machine-to-machine (CONNECT_TOKEN), not session-scoped: like
+routes/listenbrainz.py and routes/recommendations.py, nothing here touches session.media. The key
 itself is never sent back — only whether one is set, and whether it came
 from the environment.
 """

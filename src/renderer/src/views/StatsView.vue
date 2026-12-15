@@ -111,7 +111,6 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import { useLastfmStore } from '@/stores/lastfm'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
@@ -259,7 +258,6 @@ export default {
       accounts: [] as string[],
       importStatus: null as PlayHistoryImportStatus | null,
       uploadingExport: false,
-      lastfmConfigured: false,
       moment: null as Moment | null,
       /** What the moment on screen will have made seen, once it has landed. */
       momentReached: null as MilestoneValues | null,
@@ -557,11 +555,7 @@ export default {
       return momentSubtitle(this.moment, this.ownStreak, this.locale, this.translate)
     },
     importChoices(): ImportOption[] {
-      return importOptions({
-        lastfmName: useLastfmStore().username,
-        lastfmConfigured: this.lastfmConfigured,
-        listenbrainzName: useListenbrainzStore().username,
-      })
+      return importOptions(useListenbrainzStore().username)
     },
     canUploadExport(): boolean {
       return this.isOwnView && !!this.importStatus
@@ -570,9 +564,7 @@ export default {
       // A paired desktop's connect passes the import on to the server.
       if (!this.isOwnView || !this.importStatus) return []
       const action = importAction(this.importStatus.status, this.importChoices)
-      return action === 'choose' || action === 'retry' || action === 'again'
-        ? this.importChoices
-        : []
+      return action === 'retry' || action === 'again' ? this.importChoices : []
     },
   },
   watch: {
@@ -791,11 +783,7 @@ export default {
     },
     async prepareImport(): Promise<void> {
       try {
-        const [status, configured] = await Promise.all([
-          getImportStatus(),
-          useLastfmStore().checkConfigured(),
-        ])
-        this.lastfmConfigured = configured
+        const status = await getImportStatus()
         this.importStatus = status
         if (status.status === 'running') this.pollImport()
         const [only] = this.importChoices
@@ -812,7 +800,7 @@ export default {
         this.importStatus = await startImport(option.source, option.username, again)
         if (this.importStatus.status === 'running') this.pollImport()
       } catch {
-        // connect refused it (no key any more): the offer stays as it was.
+        // connect refused it or is away: the offer stays as it was.
       }
     },
     async uploadExport(file: File): Promise<void> {

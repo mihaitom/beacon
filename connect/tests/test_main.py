@@ -264,8 +264,11 @@ def test_error_response_has_no_cors_headers_without_an_origin():
 
 def test_retired_settings_are_named_in_the_log(monkeypatch, caplog):
     monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside:4533")
+    monkeypatch.setenv("LASTFM_API_KEY", "key")
     monkeypatch.delenv("JELLYFIN_INTERNAL_URL", raising=False)
     with caplog.at_level("WARNING"):
         main._warn_about_retired_settings()
     warned = [r.getMessage() for r in caplog.records]
-    assert len(warned) == 1 and "NAVIDROME_INTERNAL_URL" in warned[0]
+    assert len(warned) == 2
+    assert "NAVIDROME_INTERNAL_URL" in warned[0] and "login page" in warned[0]
+    assert "LASTFM_API_KEY" in warned[1] and "Last.fm" in warned[1]

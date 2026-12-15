@@ -56,7 +56,7 @@ notice it is.
 
 Request paths are read by the same lists. A `/tracks` segment is treated as a
 tracker endpoint and had the playlist builder's calls blocked before they
-reached connect, so those routes are `/lastfm/songs` and
+reached connect, so those routes are `/deezer/songs` and
 `/listenbrainz/songs`. A path is named against those lists the way a class
 name is.
 

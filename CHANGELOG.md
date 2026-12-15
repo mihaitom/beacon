@@ -61,6 +61,7 @@ It was built so that Beacon needs no server beside it, and to measure loudness a
 
 ### Removed
 
+- Last.fm is gone from the playlist builder, the Stats import and Settings, since Last.fm only answers Beacon's requests for a key with Last.fm Pro since 1 December. Plays already imported from Last.fm stay, ListenBrainz can take over your Last.fm history for the next import, and your media server's own scrobbling to Last.fm is not affected. Beacon names `LASTFM_API_KEY` in its log at start while it is still set
 - `NAVIDROME_INTERNAL_URL` and `JELLYFIN_INTERNAL_URL` are no longer read: enter the internal address under Advanced on the login page instead. Beacon names them in its log at start while they are still set
 
 ### Fixed

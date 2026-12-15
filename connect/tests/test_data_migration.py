@@ -102,7 +102,8 @@ def old(data):
         (data / name).write_text(json.dumps(content))
     for name, text in {
         "log_level.txt": "DEBUG",
-        "lastfm_api_key.txt": "own-key\n",
+        "fanart_api_key.txt": "own-key\n",
+        "lastfm_api_key.txt": "dropped-key",
         "fanart_api_key.shared.txt": "lent-key",
         "audiomuse_url.txt": "http://muse.lan",
         ".beacon-instance-id": "instance",
@@ -141,7 +142,8 @@ def _everything_arrived(data, device_key):
     assert radio_stations.list_stations() == [STATION]
     assert external_source.get_source("s1")["token"] == "t0k"
     assert log_level.initial_level() == "DEBUG"
-    assert api_keys.stored("lastfm") == "own-key"
+    assert api_keys.stored("fanart") == "own-key"
+    assert api_keys._read("api_keys", "lastfm") == ""
     assert api_keys._load_shared("fanart") == "lent-key"
     assert audiomuse.stored_url() == "http://muse.lan"
     assert client_id.stable_id(client_id.INSTANCE) == "instance"

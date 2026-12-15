@@ -14,7 +14,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from core import cast_permissions, lastfm, play_history, play_history_import, server_link
+from core import cast_permissions, play_history, play_history_import, server_link
 from core.auth import require_token
 from core.play_history import Account
 from core.session import SessionState, require_authenticated_session, session_account
@@ -44,7 +44,7 @@ class Listen(BaseModel):
 
 
 class ImportRequest(BaseModel):
-    source: Literal["lastfm", "listenbrainz"]
+    source: Literal["listenbrainz"]
     username: str = Field(min_length=1, max_length=200)
     again: bool = False
 
@@ -204,8 +204,6 @@ async def local_import_status(account: Account) -> dict:
 
 
 async def local_start_import(account: Account, req: ImportRequest) -> dict:
-    if req.source == "lastfm" and not lastfm.is_configured():
-        raise HTTPException(status_code=409, detail="No Last.fm API key configured")
     saved = await asyncio.to_thread(play_history.import_state, account)
     play_history_import.start(account, req.source, req.username, saved, again=req.again)
     return play_history_import.status(account, saved)

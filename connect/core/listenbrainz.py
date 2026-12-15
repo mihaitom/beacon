@@ -5,22 +5,20 @@ Two kinds of query live here, both read-only and both keyed on a plain
 public ListenBrainz username:
 
 1. **Track lists** — sitewide top recordings, one artist's most-listened
-   recordings, and a person's own top recordings. These are the same five
-   queries core/lastfm.py offers, minus the two ListenBrainz has no
-   equivalent for (country charts, genre tags). Turning the returned names
-   into songs this library owns happens in the renderer, exactly as it does
-   for Last.fm — see services/library/lastfmMatcher.ts, which neither knows
-   nor cares which service a name came from.
+   recordings, and a person's own top recordings. Turning the returned names
+   into songs this library owns happens in the renderer — see
+   services/library/trackMatcher.ts, which neither knows nor cares which
+   service a name came from.
 
 2. **Collaborative-filtering recommendations** — the listener's own
    ListenBrainz history, fed through ListenBrainz's recommendation model.
-   This is the one thing Last.fm cannot offer. The endpoint returns only
+   The endpoint returns only
    recording MBIDs, so a second call resolves them into something worth
    showing (title, artist, release, cover art) via /1/metadata/recording.
 
 No API key and no token are needed for either: the stats, popularity and
 CF endpoints are public, and a username is passed as a plain parameter the
-same way Last.fm's user.getTopTracks takes one. A ListenBrainz *user token*
+same way. A ListenBrainz *user token*
 would be a different thing entirely — it is a write credential (it can
 submit and delete listens), which is why it is deliberately not part of
 this module.

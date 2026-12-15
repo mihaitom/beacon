@@ -9,8 +9,7 @@
       </template>
       <template v-if="authStore.capabilities.emptyPlaylistCreation" #actions>
         <div class="detail-header__actions-row">
-          <!-- Always offered: Deezer and ListenBrainz need no setup, and the
-           - builder only lists Last.fm once connect has a key for it. -->
+          <!-- Always offered: Deezer and ListenBrainz need no setup. -->
           <v-btn
             prepend-icon="mdi-playlist-music"
             color="primary"

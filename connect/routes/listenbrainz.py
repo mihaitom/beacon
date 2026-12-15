@@ -1,7 +1,7 @@
 """routes/listenbrainz.py — GET /listenbrainz/songs
 
 Machine-to-machine (CONNECT_TOKEN), not session-scoped: like
-routes/lastfm.py and routes/recommendations.py, nothing here touches
+routes/recommendations.py, nothing here touches
 session.media. The answer is a list of title/artist names (plus display
 fields where ListenBrainz knows them) straight from ListenBrainz — finding
 the ones that exist in the library is the renderer's job (see
@@ -9,8 +9,7 @@ core/listenbrainz.py's docstring for why).
 
 No API key and no configuration: ListenBrainz's stats, popularity and
 collaborative-filtering endpoints are public, so a username is all a query
-needs. There is deliberately no /status or /api-key counterpart to
-routes/lastfm.py's.
+needs.
 """
 
 import logging
@@ -30,8 +29,9 @@ router = APIRouter(prefix="/listenbrainz", dependencies=[Depends(require_token)]
 Period = Literal["week", "month", "quarter", "half_yearly", "year", "all_time"]
 
 
-# "songs" rather than "tracks" in the path for the reason routes/lastfm.py
-# gives: ad-blocker filter lists block a /tracks segment.
+# The path says "songs" while everything else here says "tracks": ad-blocker
+# filter lists flag a /tracks segment as a tracker endpoint, which had the
+# web build's requests blocked before they reached connect.
 @router.get("/songs")
 async def tracks(
     op: Literal["charts", "genre", "artist", "mytop", "recommended"],

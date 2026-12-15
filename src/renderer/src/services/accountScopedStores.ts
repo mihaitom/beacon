@@ -38,7 +38,6 @@ import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore, type TransitionSettings } from '@/stores/transitions'
 import { useEqualizerStore } from '@/stores/equalizer'
 import { useDeviceFormatsStore } from '@/stores/deviceFormats'
-import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
 import { useMilkdropStore } from '@/stores/milkdrop'
@@ -131,10 +130,6 @@ async function pullAccountSettings(): Promise<void> {
       useAppearanceStore().adoptCustomThemes(remote.customThemes)
     } else {
       useAppearanceStore().shareCustomThemes()
-    }
-
-    if (typeof remote.lastfmUsername === 'string') {
-      useLastfmStore().setUsername(remote.lastfmUsername)
     }
 
     if (typeof remote.listenbrainzUsername === 'string') {
@@ -247,7 +242,6 @@ export function initAccountScopedStores(): void {
     useLinkedServersStore().reloadForAccount()
     useLibraryFoldersStore().reloadForAccount()
     useLibraryColumnsStore().reloadForAccount()
-    useLastfmStore().reloadForAccount()
     useListenbrainzStore().reloadForAccount()
     useFanartStore().reloadForAccount()
     useMilkdropStore().reloadForAccount()

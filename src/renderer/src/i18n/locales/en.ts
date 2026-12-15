@@ -1262,15 +1262,6 @@ export default {
       "Discard what this browser has stored locally - library data, cover art, artist photos, station logos and lyrics. Everything reloads fresh the next time it's needed. Only this device is affected: the Connect backend keeps its own cache, so other devices and accounts are left alone. Doesn't trigger a library scan.",
     clearCache: 'Clear cache',
     cacheCleared: 'Cache cleared.',
-    lastfmTitle: 'Last.fm',
-    lastfmWhat:
-      'Lets anyone using this Beacon build playlists from Last.fm charts, a genre, an artist, or their own listening history. Since 1 December 2026 Last.fm only answers these requests for a key whose account has a Last.fm Pro subscription.',
-    lastfmStep1: 'Open last.fm/api/account/create and sign in.',
-    lastfmStep2:
-      'Fill in an application name and a description - anything sensible will do, nobody reviews it.',
-    lastfmStep3:
-      "Leave 'Callback URL' empty - it is only for apps that log people in through Last.fm, which Beacon does not. If the form insists on one, any address will do; it is never called.",
-    lastfmStep4: 'Copy the "API key" it shows you and paste it here. Ignore the shared secret.',
     fanartTitle: 'Fanart.tv',
     fanartWhat:
       'Adds artist backgrounds and logos to artist pages and Now Playing, from Fanart.tv. It works with no setup at all - Beacon identifies itself with its own project key - but a free personal key of your own is recommended: it keeps the artwork fresher and the requests on your own limit.',
@@ -1540,10 +1531,10 @@ export default {
     deviceKeysScope_library: 'Browse the library and start music',
     deviceKeysLibraryHint:
       'The key then carries your media server login, so it works while you are signed out. After changing your password, make a new key.',
-    deviceKeysShareApi: "Also give this device the server's Last.fm and Fanart keys",
+    deviceKeysShareApi: "Also give this device the server's Fanart and AudioMuse keys",
     deviceKeysShareApiHint:
       'They are then stored on that computer. This applies to this device only.',
-    deviceKeysSharesApi: 'Has the Last.fm and Fanart keys',
+    deviceKeysSharesApi: 'Has the Fanart and AudioMuse keys',
     deviceKeysShareSourceTokens: 'Also give this device the tokens of the external sources',
     deviceKeysShareSourceTokensHint:
       "They are then stored on that computer. This applies to this device only. Without them, a source's token can be entered there.",
@@ -1631,9 +1622,6 @@ export default {
     fanartEnabledHint:
       "Shows Fanart.tv's artist backgrounds and logos on artist pages and in Now Playing. Beacon identifies itself with its own project key, so this works with no setup; a personal key keeps the requests on your own limit.",
     listenbrainzUsername: 'ListenBrainz username',
-    lastfmUsername: 'Last.fm username',
-    lastfmUsernameHint:
-      'Your public Last.fm name. The Stats page can fill in your listening history from it, and the playlist builder starts from it. No password needed.',
     listenbrainzHint:
       'Your public ListenBrainz name. It fills the "Recommended for you" shelf on Home and is offered as the default in the playlist builder. No password needed.',
     lyricsProvidersTitle: 'Lyrics providers',
@@ -1752,19 +1740,7 @@ export default {
     nameSimilar: 'Sounds like {title}',
     nameDiscovery: 'Further out from {title}',
     namePath: '{from} → {to}',
-  },
-  lastfm: {
     source: 'Fill it with',
-    sourceCharts: 'Charts',
-    sourceGenre: 'Top tracks of a genre',
-    sourceArtist: 'Top tracks of an artist',
-    sourceSimilar: 'Similar tracks',
-    sourceMyTop: 'My most played',
-    chartScope: 'Chart',
-    chartCountry: 'A country',
-    chartGlobal: 'Worldwide',
-    country: 'Country',
-    countryPlaceholder: 'Pick a country',
     genre: 'Genre',
     genrePlaceholder: 'rock, jazz, techno…',
     artist: 'Artist',
@@ -1772,15 +1748,7 @@ export default {
     seedTrackPlaceholder: 'Search your library…',
     seedHint: 'Type to search your library',
     seedNoResults: 'No matches',
-    username: 'Last.fm username',
-    usernameHint: 'Your public Last.fm name. No password needed.',
     period: 'Period',
-    period7day: 'Last 7 days',
-    period1month: 'Last month',
-    period3month: 'Last 3 months',
-    period6month: 'Last 6 months',
-    period12month: 'Last year',
-    periodOverall: 'All time',
     limit: 'Tracks',
     search: 'Search library',
     back: 'Back',
@@ -1797,18 +1765,10 @@ export default {
     missing: 'not in library',
     copyTrack: 'Copy track',
     createFailed: 'Could not create the playlist.',
-    proRequired:
-      "Last.fm now only answers this when the API key belongs to an account with Last.fm Pro. The key set up here doesn't.",
     playFailed: 'Could not start playback.',
     queueMenu: 'Queue',
     newQueue: 'Replace the queue',
     appendQueue: 'Add to the queue',
-    nameGlobalCharts: 'Last.fm worldwide charts',
-    nameCountryCharts: 'Last.fm charts {country}',
-    nameGenre: 'Last.fm {tag}',
-    nameArtist: 'Last.fm {artist}',
-    nameSimilar: 'Similar to {title}',
-    nameMyTop: 'My most played ({period})',
   },
   listenbrainz: {
     sourceCharts: 'Charts',
@@ -2159,13 +2119,6 @@ export default {
         sends:
           'Nothing about you. It reads the cover image for a release id that ListenBrainz returned.',
       },
-      lastfm: {
-        name: 'Last.fm',
-        purpose:
-          "Fetching charts, a genre's or artist's top tracks, or your own listening history, for the playlist builder on the Playlists page.",
-        sends:
-          'What you asked for - a country, a genre, an artist name - and, for your own most played, the Last.fm username you entered. Nothing about your library is sent; the matching happens on your own device. To fill in the listening history on the Stats page, your whole public history is also read once.',
-      },
       fanart: {
         name: 'Fanart.tv',
         purpose:
@@ -2400,7 +2353,6 @@ export default {
       'Bring in what you listened to before Beacon. The plays Beacon records itself always stay.',
     importIntroDone:
       'Your history came from {source}. A new import replaces it; the plays Beacon recorded itself stay.',
-    importLastfmHint: 'The whole history of “{name}”',
     importListenbrainzHint: 'The past year of “{name}”',
     importExportName: 'ListenBrainz export',
     importExportHint: 'The whole history, from the ZIP file ListenBrainz makes for you.',

@@ -73,10 +73,10 @@ describe('StatsYear import button', () => {
   it('shows the progress instead while an import runs', () => {
     const wrapper = mountYear({
       canUpload: true,
-      importStatus: { status: 'running', source: 'lastfm', fetched: 1200 },
+      importStatus: { status: 'running', source: 'listenbrainz', fetched: 1200 },
     })
     expect(wrapper.find('.stats-year__controls .v-btn').exists()).toBe(false)
-    expect(wrapper.find('.stats-year__progress').text()).toContain('Last.fm')
+    expect(wrapper.find('.stats-year__progress').text()).toContain('ListenBrainz')
   })
 
   it('offers nothing where there is nothing to import from', () => {
@@ -89,8 +89,10 @@ describe('StatsYear import button', () => {
     const dialog = wrapper.findComponent({ name: 'StatsImportDialog' })
     const file = new File(['zip'], 'export.zip')
     dialog.vm.$emit('upload-export', file)
-    dialog.vm.$emit('start-import', { source: 'lastfm', username: 'a' })
+    dialog.vm.$emit('start-import', { source: 'listenbrainz', username: 'a' })
     expect(wrapper.emitted('upload-export')?.[0]).toEqual([file])
-    expect(wrapper.emitted('start-import')?.[0]).toEqual([{ source: 'lastfm', username: 'a' }])
+    expect(wrapper.emitted('start-import')?.[0]).toEqual([
+      { source: 'listenbrainz', username: 'a' },
+    ])
   })
 })

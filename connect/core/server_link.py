@@ -525,7 +525,7 @@ def import_status_on_server() -> dict:
 
 
 def start_import_on_server(request: dict) -> dict:
-    """Has the server fetch from Last.fm or ListenBrainz. Raises LinkError."""
+    """Has the server fetch from ListenBrainz. Raises LinkError."""
     link = _linked()
     return _call(link["url"], link["key"], "POST", "/import", request)
 

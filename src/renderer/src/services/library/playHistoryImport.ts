@@ -1,35 +1,23 @@
 import type { PlayHistoryImportStatus } from '@/services/connect/playHistory'
 
+/** Where an imported history came from. Last.fm only for one imported
+ * before Beacon dropped it. */
 export type ImportSource = 'lastfm' | 'listenbrainz'
 
 export interface ImportOption {
-  source: ImportSource
+  source: 'listenbrainz'
   username: string
 }
 
-/** The profiles this account could fill its listening year from. Last.fm
- * also needs the installation's application key. */
-export function importOptions(accounts: {
-  lastfmName: string
-  lastfmConfigured: boolean
-  listenbrainzName: string
-}): ImportOption[] {
-  const options: ImportOption[] = []
-  if (accounts.lastfmName && accounts.lastfmConfigured) {
-    options.push({ source: 'lastfm', username: accounts.lastfmName })
-  }
-  if (accounts.listenbrainzName) {
-    options.push({ source: 'listenbrainz', username: accounts.listenbrainzName })
-  }
-  return options
+/** The profile this account could fill its listening year from. */
+export function importOptions(listenbrainzName: string): ImportOption[] {
+  return listenbrainzName ? [{ source: 'listenbrainz', username: listenbrainzName }] : []
 }
 
-export type ImportAction = 'nothing' | 'start' | 'choose' | 'retry' | 'again'
+export type ImportAction = 'nothing' | 'start' | 'retry' | 'again'
 
-/** One profile starts by itself. With two, which history is the right one is
- * the listener's call, and they are never mixed: the same plays would count
- * twice. A failed import waits for a button, or a private profile would be
- * asked again on every visit. */
+/** A profile starts by itself. A failed import waits for a button, or a
+ * private profile would be asked again on every visit. */
 export function importAction(
   status: PlayHistoryImportStatus['status'],
   options: ImportOption[],
@@ -37,8 +25,7 @@ export function importAction(
   if (options.length === 0) return 'nothing'
   if (status === 'failed') return 'retry'
   if (status === 'done') return 'again'
-  if (status !== 'none') return 'nothing'
-  return options.length === 1 ? 'start' : 'choose'
+  return status === 'none' ? 'start' : 'nothing'
 }
 
 export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
@@ -54,7 +41,6 @@ export function importFailure(
   if (status?.status !== 'failed') return null
   const params = { source: status.source ? IMPORT_SOURCE_NAMES[status.source] : '' }
   if (status.error === 'not_an_export') return { key: 'stats.exportWrong', params }
-  if (status.error === 'pro_required') return { key: 'lastfm.proRequired', params }
   if (status.error === 'not_found') return { key: 'stats.importNotFound', params }
   return { key: 'stats.importFailed', params }
 }

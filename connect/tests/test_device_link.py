@@ -46,7 +46,7 @@ from core.play_history import Account
 from core.remote import remote
 from core.session import SessionState
 from core.state import TEST_TONE_TRACK_ID
-from core.store import installation_secrets
+from core.store import installation_secrets, section
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
@@ -70,7 +70,6 @@ def _isolated(tmp_path, monkeypatch):
     device_link.limiter.clear()
     now_playing._reports.clear()
     api_keys._cache.clear()
-    monkeypatch.delenv("LASTFM_API_KEY", raising=False)
     monkeypatch.delenv("FANART_API_KEY", raising=False)
     monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
@@ -1414,10 +1413,10 @@ def sharing_key() -> str:
 
 
 def test_a_device_confirmed_for_it_gets_the_installations_keys(public):
-    api_keys.set("lastfm", "lastfm-secret")
+    api_keys.set("fanart", "fanart-secret")
     answer = public.get("/device-link/api-keys", headers=auth(sharing_key())).json()
     assert answer == {
-        "keys": {"lastfm": "lastfm-secret", "fanart": "", "audiomuse": ""},
+        "keys": {"fanart": "fanart-secret", "audiomuse": ""},
         "urls": {"audiomuse": ""},
     }
 
@@ -1431,7 +1430,7 @@ def test_audiomuse_is_lent_with_its_address(public):
 
 
 def test_a_device_without_that_confirmation_does_not(public):
-    api_keys.set("lastfm", "lastfm-secret")
+    api_keys.set("fanart", "fanart-secret")
     response = public.get("/device-link/api-keys", headers=auth(key_for()))
     assert response.json() == {"keys": {}}
 
@@ -1462,10 +1461,10 @@ def test_the_list_says_what_each_key_may_do(client, on_server):
 
 
 def test_the_desktop_uses_the_servers_key(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
-    assert api_keys.status("lastfm") == {
+    assert api_keys.get("fanart") == "from-server"
+    assert api_keys.status("fanart") == {
         "configured": True,
         "fromEnvironment": False,
         "fromServer": True,
@@ -1495,64 +1494,70 @@ def test_a_new_lent_audiomuse_token_is_checked_afresh(paired):
 
 
 def test_an_older_server_without_addresses_lends_no_audiomuse_address(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     paired.api_urls = None
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
+    assert api_keys.get("fanart") == "from-server"
     assert audiomuse.base_url() == ""
 
 
 def test_a_key_entered_here_stays_in_charge(paired):
-    api_keys.set("lastfm", "my-own")
-    paired.api_keys = {"lastfm": "from-server"}
+    api_keys.set("fanart", "my-own")
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "my-own"
-    assert api_keys.status("lastfm")["fromServer"] is False
+    assert api_keys.get("fanart") == "my-own"
+    assert api_keys.status("fanart")["fromServer"] is False
     server_link.unpair()
-    assert api_keys.get("lastfm") == "my-own"
+    assert api_keys.get("fanart") == "my-own"
 
 
 def test_the_environment_stays_ahead_of_the_server(paired, monkeypatch):
-    monkeypatch.setenv("LASTFM_API_KEY", "from-env")
-    paired.api_keys = {"lastfm": "from-server"}
+    monkeypatch.setenv("FANART_API_KEY", "from-env")
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-env"
-    assert api_keys.status("lastfm")["fromEnvironment"] is True
+    assert api_keys.get("fanart") == "from-env"
+    assert api_keys.status("fanart")["fromEnvironment"] is True
 
 
 def test_a_key_removed_on_the_server_goes_here_too(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.api_keys = {}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_disconnecting_returns_the_lent_keys(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     server_link.unpair()
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_a_revoked_device_loses_them(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.fail = httpx.Response(401, json={"detail": server_link.INVALID_KEY_DETAIL})
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_a_server_that_is_away_does_not_take_them(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.fail = httpx.ConnectError("down")
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
+    assert api_keys.get("fanart") == "from-server"
+
+
+def test_a_key_for_a_service_beacon_dropped_is_not_taken(paired):
+    paired.api_keys = {"lastfm": "from-an-older-server"}
+    server_link.send_once(now=NOW)
+    assert "lastfm" not in section(installation_secrets().read(), "shared_api_keys")
 
 
 def test_the_lent_key_is_not_world_readable(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     assert stat.S_IMODE(os.stat(installation_secrets().path).st_mode) == 0o600
 

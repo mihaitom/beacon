@@ -49,7 +49,6 @@ const CONNECT: ConnectDiagnostics = {
     log_level: 'INFO',
     trusted_proxies_custom: true,
     audiomuse: false,
-    lastfm: true,
     fanart_key: false,
   },
 }

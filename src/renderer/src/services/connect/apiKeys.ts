@@ -4,7 +4,7 @@ import { fetchConnect } from './http'
  * installation (connect/core/api_keys.py's registry). The Settings section
  * renders one row per entry, so a new keyed service is added here and
  * there, not as another route. */
-export type ApiKeyService = 'lastfm' | 'fanart'
+export type ApiKeyService = 'fanart'
 
 export interface ApiKeyStatus {
   /** Whether this installation has a key at all. */

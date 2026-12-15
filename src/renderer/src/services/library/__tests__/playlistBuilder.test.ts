@@ -3,7 +3,6 @@ import { i18n } from '@/i18n'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import * as audiomuseApi from '@/services/connect/audiomuse'
 import * as deezerApi from '@/services/connect/deezer'
-import * as lastfmApi from '@/services/connect/lastfm'
 import * as listenbrainzApi from '@/services/connect/listenbrainz'
 import {
   canSearch,
@@ -20,17 +19,14 @@ const t = i18n.global.t as (key: string, params?: Record<string, unknown>) => st
 
 function query(overrides: Partial<BuilderQuery> = {}): BuilderQuery {
   return {
-    source: 'lastfm',
+    source: 'listenbrainz',
     op: 'charts',
     limit: 50,
     deezerGenre: 0,
     deezerPlaylist: null,
-    chartScope: 'global',
-    country: '',
     tag: '',
     artist: '',
     username: '',
-    period: '1month',
     lbPeriod: 'month',
     seedSong: null,
     pathEnd: null,
@@ -46,7 +42,7 @@ const teardrop = makeSong('b', { title: 'Teardrop', artist: 'Massive Attack' })
 const angel = makeSong('c', { title: 'Angel', artist: 'Massive Attack' })
 
 function track(title: string, artist: string) {
-  return { title, artist, mbid: '' }
+  return { title, artist, mbid: '', album: '', coverArtUrl: '', duration: 0 }
 }
 
 afterEach(() => {
@@ -67,16 +63,10 @@ describe('canSearch', () => {
     expect(canSearch(query({ source: 'deezer', op: 'charts' }), 0)).toBe(true)
   })
 
-  it('cannot search for similar tracks until a seed song is picked', () => {
-    expect(canSearch(query({ op: 'similar' }), 0)).toBe(false)
-    expect(canSearch(query({ op: 'similar', seedSong: roads }), 0)).toBe(true)
-  })
-
-  it('needs a country only for a Last.fm country chart', () => {
-    expect(canSearch(query({ chartScope: 'country' }), 0)).toBe(false)
-    expect(canSearch(query({ chartScope: 'country', country: 'Spain' }), 0)).toBe(true)
-    expect(canSearch(query({ chartScope: 'global' }), 0)).toBe(true)
-    expect(canSearch(query({ source: 'listenbrainz', chartScope: 'country' }), 0)).toBe(true)
+  it('cannot search for similar songs until a seed song is picked', () => {
+    const similar = { source: 'audiomuse', op: 'similar' } as const
+    expect(canSearch(query(similar), 0)).toBe(false)
+    expect(canSearch(query({ ...similar, seedSong: roads }), 0)).toBe(true)
   })
 
   it('needs two different songs for a path', () => {
@@ -102,31 +92,6 @@ describe('canSearch', () => {
 })
 
 describe('fetchServiceTracks', () => {
-  it('asks for the global chart even with a country left in the field', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    await fetchServiceTracks(query({ country: 'Spain', chartScope: 'global' }))
-
-    expect(getTracks).toHaveBeenCalledWith(expect.objectContaining({ op: 'charts', country: '' }))
-  })
-
-  it('sends the country for a country chart', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    await fetchServiceTracks(query({ country: ' Spain ', chartScope: 'country' }))
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'charts', country: 'Spain' }),
-    )
-  })
-
-  it('sends the picked seed song for similar tracks, not the artist field', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    await fetchServiceTracks(query({ op: 'similar', seedSong: roads, artist: 'Cher' }))
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'similar', artist: 'Portishead', track: 'Roads' }),
-    )
-  })
-
   it('sends the username and ListenBrainz range for a listening history', async () => {
     const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
     await fetchServiceTracks(
@@ -168,7 +133,7 @@ describe('runBuilderSearch', () => {
   })
 
   it('matches what the service named against the library, reporting the count first', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
       track('Roads', 'Portishead'),
       track('Nowhere', 'Nobody'),
     ])
@@ -187,7 +152,7 @@ describe('runBuilderSearch', () => {
   })
 
   it('is empty when the service named nothing, without searching the library', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
     const resolved = await runBuilderSearch(query(), { searchLibrary, soundsLikeYouPool: [] })
 
     expect(resolved).toEqual([])
@@ -195,7 +160,9 @@ describe('runBuilderSearch', () => {
   })
 
   it('does not start matching once the dialog has gone', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([track('Roads', 'Portishead')])
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      track('Roads', 'Portishead'),
+    ])
     await runBuilderSearch(query(), {
       searchLibrary,
       soundsLikeYouPool: [],
@@ -265,20 +232,7 @@ describe('runBuilderSearch', () => {
 })
 
 describe('defaultName', () => {
-  it('names a chart after its country, as the picker spells it', () => {
-    const name = defaultName(
-      query({ chartScope: 'country', country: 'Libyan Arab Jamahiriya' }),
-      t,
-      [],
-    )
-    expect(name).toBe(t('lastfm.nameCountryCharts', { country: 'Libya' }))
-    expect(defaultName(query({ chartScope: 'global' }), t, [])).toBe(t('lastfm.nameGlobalCharts'))
-  })
-
-  it('names a listening history after its range, per service', () => {
-    expect(defaultName(query({ op: 'mytop', period: '7day' }), t, [])).toBe(
-      t('lastfm.nameMyTop', { period: t('lastfm.period7day') }),
-    )
+  it('names a listening history after its range', () => {
     expect(
       defaultName(query({ source: 'listenbrainz', op: 'mytop', lbPeriod: 'year' }), t, []),
     ).toBe(t('listenbrainz.nameMyTop', { period: t('listenbrainz.periodYear') }))
@@ -337,6 +291,9 @@ describe('the remembered service', () => {
     saveProvider('listenbrainz')
     expect(loadProvider()).toBe('listenbrainz')
     localStorage.setItem('beacon.playlist-builder-provider', 'spotify')
+    expect(loadProvider()).toBeNull()
+    // Offered until Beacon dropped it.
+    localStorage.setItem('beacon.playlist-builder-provider', 'lastfm')
     expect(loadProvider()).toBeNull()
   })
 })

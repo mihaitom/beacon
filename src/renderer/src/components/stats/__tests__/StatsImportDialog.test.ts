@@ -27,18 +27,15 @@ afterEach(() => {
 })
 
 describe('StatsImportDialog', () => {
-  it('offers each profile and hands the chosen one on', async () => {
-    const options = [
-      { source: 'lastfm', username: 'me-fm' },
-      { source: 'listenbrainz', username: 'me-lb' },
-    ]
+  it('offers the profile and hands it on', async () => {
+    const options = [{ source: 'listenbrainz', username: 'me-lb' }]
     const dialog = mountDialog({ options })
     await dialog.vm.$nextTick()
     const buttons = card().querySelectorAll<HTMLButtonElement>('.stats-import__row .v-btn')
-    buttons[1]!.click()
+    buttons[0]!.click()
 
-    expect(dialog.emitted('start-import')?.[0]).toEqual([options[1]])
-    expect(card().textContent).toContain('me-fm')
+    expect(dialog.emitted('start-import')?.[0]).toEqual([options[0]])
+    expect(card().textContent).toContain('me-lb')
   })
 
   it('hands a picked export on', async () => {
@@ -66,18 +63,10 @@ describe('StatsImportDialog', () => {
     expect(card().textContent).toContain(i18n.global.t('stats.exportWrong'))
   })
 
-  it('says a key without Last.fm Pro is the reason, not an outage', async () => {
-    const dialog = mountDialog({
-      importStatus: { status: 'failed', source: 'lastfm', error: 'pro_required' },
-    })
-    await dialog.vm.$nextTick()
-    expect(card().textContent).toContain(i18n.global.t('lastfm.proRequired'))
-  })
-
   it('shows the progress instead of the choices while one runs', async () => {
     const dialog = mountDialog({
       importStatus: { status: 'running', source: 'listenbrainz', fetched: 10 },
-      options: [{ source: 'lastfm', username: 'me-fm' }],
+      options: [{ source: 'listenbrainz', username: 'me-lb' }],
     })
     await dialog.vm.$nextTick()
     expect(card().querySelector('.stats-import__running')).not.toBeNull()
