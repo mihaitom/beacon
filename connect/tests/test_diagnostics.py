@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -397,12 +398,10 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
 ):
     import json
 
-    from core import account_settings, linked_servers, log_names
+    from core import account_settings, accounts, log_names
     from core.state import ctx
     from delivery import credentials
 
-    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
-    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
     monkeypatch.setattr(credentials, "_PATH", str(tmp_path / "airplay.json"))
     monkeypatch.setattr(
         ctx, "discovered", {"sonos": [{"name": "Kitchen"}], "airplay": [{"name": "Den"}]}
@@ -418,8 +417,9 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
         {"speakerEqualizers": {"sonos:Study": {}}, "speakerFormats": {"dlna:Hall": "flac"}},
     )
     (tmp_path / "airplay.json").write_text(json.dumps({"HomePod": "secret"}))
-    (tmp_path / "linked.json").write_text(
-        json.dumps({"x": [{"url": "https://plex.example/", "username": "carol", "name": "P"}]})
+    linked = {"url": "https://plex.example/", "username": "carol", "name": "P"}
+    accounts.secrets("jellyfin", "http://jelly.lan:8096", "bob").replace(
+        {"linked_servers": [linked]}
     )
 
     names = log_names.known_names()
@@ -434,14 +434,14 @@ def test_the_names_to_hide_come_from_everything_connect_knows(
 
 
 def test_the_names_skip_what_would_hide_the_log_itself(default_session, tmp_path, monkeypatch):
-    from core import account_settings, linked_servers, log_names
+    from core import accounts, log_names
     from core.state import ctx
     from delivery import credentials
 
-    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "settings.json"))
-    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
     monkeypatch.setattr(credentials, "_PATH", str(tmp_path / "airplay.json"))
-    (tmp_path / "linked.json").write_text("not json")
+    damaged = accounts.secrets("jellyfin", "http://jelly.lan:8096", "bob").path
+    os.makedirs(os.path.dirname(damaged))
+    Path(damaged).write_text("not json")
     monkeypatch.setattr(ctx, "discovered", {"sonos": [{"name": "A"}], "dlna": [{}]})
     default_session.account_server_url = "http://localhost:4533"
 

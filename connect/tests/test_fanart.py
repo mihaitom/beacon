@@ -17,7 +17,6 @@ from core import api_keys, fanart
 
 @pytest.fixture(autouse=True)
 def _clear_cache(tmp_path, monkeypatch):
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(fanart, "_CACHE_PATH", str(tmp_path / "fanart_cache.json"))
     monkeypatch.setattr(fanart, "_IMAGE_DIR", str(tmp_path / "fanart_images"))
     monkeypatch.setattr(fanart, "_PREFETCH_GAP", 0)

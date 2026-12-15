@@ -21,7 +21,7 @@ artwork caches: Fanart.tv is a third party on the far side of the internet,
 so an in-memory cache lost on every restart means re-asking it (and
 MusicBrainz) for the same artists again. The metadata (which images an
 artist has, keyed by MBID) is a small JSON file; the image bytes are files
-under fanart_images/, stored as WebP (see image()). The list is asked for again after _REFRESH; an image
+in a folder of their own, stored as WebP (see image()). The list is asked for again after _REFRESH; an image
 is deleted only once no cached artist lists it any more, and an artist is
 dropped once unused for _UNUSED - bar the _KEEP_RECENT latest, so an
 occasional user still has something to show - so neither grows without
@@ -49,7 +49,7 @@ import httpx
 from PIL import Image
 
 from core import api_keys
-from core.paths import data_dir
+from core.paths import cache_dir
 from core.recommendations import cached_mbids, first_artist, names_by_mbid, resolve_mbid
 from lyrics.shared import USER_AGENT
 
@@ -68,9 +68,8 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 # Fanart.tv's dashboard and update this constant.
 _PROJECT_KEY = "eb67b9a1286ff6d2f5598f3b2c63889c"
 
-_DATA_DIR = data_dir()
-_CACHE_PATH = os.path.join(_DATA_DIR, "fanart_cache.json")
-_IMAGE_DIR = os.path.join(_DATA_DIR, "fanart_images")
+_CACHE_PATH = os.path.join(cache_dir(), "fanart.json")
+_IMAGE_DIR = os.path.join(cache_dir(), "fanart")
 
 # Which images an artist has barely changes, and a miss (an artist Fanart.tv
 # does not have) is worth remembering too - unlike a MusicBrainz name miss,

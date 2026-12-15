@@ -11,7 +11,7 @@ session id is client-asserted and not a secret, so someone who holds the
 token can still act as any session. This file decides what an honest client
 is allowed to do, nothing stronger.
 
-Rules are server-wide and keyed by `server_type|normalized_server_url` -
+Rules are server-wide, in the server's server.json (core/accounts.py) -
 for Plex `plex://{machineIdentifier}` instead of a URL, since each client
 of one Plex server can be handed a different connection address.
 Each configured server has a `mode` (allowlist: the listed accounts may
@@ -29,60 +29,22 @@ core/client_origin.py for what counts as home): the same as at home, only
 listed accounts, only admins, or nobody. It can only narrow the home rule,
 never widen it. An entry without it treats outside like home.
 
-Stored as one JSON file under CONNECT_DATA_DIR, written only server-side
-(see routes/cast_permissions.py). It deliberately does not live in
-account_settings.json: that route takes the account identity as query
-parameters and is gated only by the shared token, so anyone could grant
-themselves permission there.
+Written only server-side (see routes/cast_permissions.py). They deliberately
+do not live in an account's settings: that route takes the account identity
+as query parameters and is gated only by the shared token, so anyone could
+grant themselves permission there.
 """
 
 import asyncio
 import hashlib
-import json
 import logging
-import os
-import re
-import threading
 
 from core import client_origin
-from core.paths import data_dir
+from core.accounts import normalize_server_url
+from core.accounts import server as server_file
+from core.store import section
 
 logger = logging.getLogger("connect.cast_permissions")
-
-_DATA_DIR = data_dir()
-_PATH = os.path.join(_DATA_DIR, "cast_permissions.json")
-
-# Same read-modify-write shape as core/account_settings.py, and the same
-# reason: one file holds every server's rules, and two admins (or two
-# requests from one admin's open settings page) can write at once. Routes
-# are sync `def`, so this is contended by threadpool workers, not
-# coroutines — a plain threading.Lock is the right primitive.
-_lock = threading.Lock()
-
-# Mirrors the renderer's normalizeServerUrl (services/connect/session-id.ts):
-# the rule for a server must be the same whether it was typed with a scheme,
-# a trailing slash, an upper-case host or an explicit default port. The
-# frontend adopts /config's resolved_url after a redirect, but a second
-# session logging in over the other scheme would otherwise miss the rules.
-_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
-_DEFAULT_PORT_RE = re.compile(r":(?:80|443)$")
-
-
-def normalize_server_url(url: str) -> str:
-    """The server part of a rule key: scheme, trailing slash, host case and
-    a default port all removed, so two ways of writing the same login land
-    on the same rules."""
-    rest = _SCHEME_RE.sub("", url.strip())
-    rest = rest.rstrip("/")
-    slash = rest.find("/")
-    authority = (rest if slash == -1 else rest[:slash]).lower()
-    path = "" if slash == -1 else rest[slash:]
-    return _DEFAULT_PORT_RE.sub("", authority) + path
-
-
-def _server_key(server_type: str, server_url: str) -> str:
-    return f"{server_type}|{normalize_server_url(server_url)}"
-
 
 #: The listed accounts may cast; everyone else gets `default_allow`.
 _DEFAULT_MODE = "allowlist"
@@ -95,67 +57,9 @@ _VALID_MODES = ("allowlist", "blocklist")
 OUTSIDE_MODES = ("same", "listed", "admins", "nobody")
 
 
-def _read_file() -> dict | None:
-    """Parsed contents, `{}` when there's no file yet, or `None` when the
-    file exists but can't be read back — three answers on purpose, since
-    set_accounts() must treat the last one very differently from the second
-    (see its own comment)."""
-    try:
-        with open(_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except Exception as e:
-        logger.warning(f"[cast-permissions] Load failed: {e}")
-        return None
-    if not isinstance(data, dict):
-        logger.warning("[cast-permissions] Load failed: not a JSON object")
-        return None
-    return data
-
-
-def _load_servers() -> dict:
-    data = _read_file()
-    if data is None:
-        return {}
-    servers = data.get("servers")
-    return servers if isinstance(servers, dict) else {}
-
-
-def _load_known() -> dict:
-    data = _read_file()
-    if data is None:
-        return {}
-    known = data.get("known")
-    return known if isinstance(known, dict) else {}
-
-
-def _save_document(document: dict) -> None:
-    """Write-to-temp + os.replace(), never a truncate-in-place: this file
-    holds every server's rules, so a write interrupted halfway would
-    otherwise leave a truncated file that reads back as unparseable."""
-    tmp = f"{_PATH}.tmp"
-    try:
-        os.makedirs(os.path.dirname(_PATH), exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(document, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, _PATH)
-    except Exception as e:
-        logger.error(f"[cast-permissions] Save failed: {e}")
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-
-
-def _move_unreadable_aside() -> None:
-    logger.error(f"[cast-permissions] Unreadable store, moving aside to {_PATH}.corrupt")
-    try:
-        os.replace(_PATH, f"{_PATH}.corrupt")
-    except OSError as e:
-        logger.error(f"[cast-permissions] Could not move it aside: {e}")
+def _name(data: dict, server_type: str, server_url: str) -> None:
+    """Notes in server.json which server it is about."""
+    data.update(server_type=server_type, server_url=server_url)
 
 
 def _clean_names(names) -> list[str]:
@@ -235,9 +139,7 @@ def home_networks(server_type: str, server_url: str) -> list[str]:
 
 
 def _server_entry(server_type: str, server_url: str) -> dict | None:
-    key = _server_key(server_type, server_url)
-    with _lock:
-        entry = _load_servers().get(key)
+    entry = server_file(server_type, server_url).read().get("cast")
     return entry if isinstance(entry, dict) else None
 
 
@@ -248,9 +150,7 @@ def known_accounts(server_type: str, server_url: str) -> list[str]:
     Subsonic getUsers.view answers with the caller alone; Plex has no
     server-side list at all). Persisted, so it survives a restart and
     outlives a session being reaped."""
-    key = _server_key(server_type, server_url)
-    with _lock:
-        names = _load_known().get(key)
+    names = server_file(server_type, server_url).read().get("known_accounts")
     if not isinstance(names, list):
         return []
     return [n for n in names if isinstance(n, str) and n]
@@ -267,21 +167,16 @@ def record_account(server_type: str, server_url: str, username: str) -> None:
     name = username.strip()
     if not name:
         return
-    key = _server_key(server_type, server_url)
-    with _lock:
-        document = _read_file()
-        if document is None:
-            return
-        known = document.get("known")
-        known = dict(known) if isinstance(known, dict) else {}
-        names = known.get(key)
+
+    def note(data: dict) -> None:
+        names = data.get("known_accounts")
         names = list(names) if isinstance(names, list) else []
         if any(isinstance(n, str) and n.casefold() == name.casefold() for n in names):
             return
-        names.append(name)
-        known[key] = names
-        document["known"] = known
-        _save_document(document)
+        _name(data, server_type, server_url)
+        data["known_accounts"] = [*names, name]
+
+    server_file(server_type, server_url).update(note, keep_damaged=True)
 
 
 def _token_key(server_token: str) -> str:
@@ -300,15 +195,15 @@ def remember_plex_account(server_token: str, server_id: str, username: str) -> N
     Best-effort, like record_account(): an unreadable store is left alone."""
     if not server_token or not username:
         return
-    with _lock:
-        document = _read_file()
-        if document is None:
-            return
-        tokens = document.get("plex_tokens")
-        tokens = dict(tokens) if isinstance(tokens, dict) else {}
-        tokens[_token_key(server_token)] = {"username": username, "server": server_id}
-        document["plex_tokens"] = tokens
-        _save_document(document)
+
+    def note(data: dict) -> None:
+        _name(data, "plex", server_id)
+        data["plex_tokens"] = {
+            **section(data, "plex_tokens"),
+            _token_key(server_token): username,
+        }
+
+    server_file("plex", server_id).update(note, keep_damaged=True)
 
 
 def known_plex_account(server_token: str, server_id: str) -> str:
@@ -316,13 +211,8 @@ def known_plex_account(server_token: str, server_id: str) -> str:
     server, or "" when it was never confirmed."""
     if not server_token:
         return ""
-    with _lock:
-        data = _read_file()
-    tokens = data.get("plex_tokens") if data else None
-    entry = tokens.get(_token_key(server_token)) if isinstance(tokens, dict) else None
-    if not isinstance(entry, dict) or entry.get("server") != server_id:
-        return ""
-    username = entry.get("username")
+    tokens = section(server_file("plex", server_id).read(), "plex_tokens")
+    username = tokens.get(_token_key(server_token))
     return username if isinstance(username, str) else ""
 
 
@@ -352,31 +242,21 @@ def set_policy(
         outside_mode = "same"
     cleaned = _clean_names(list(accounts))
 
-    key = _server_key(server_type, server_url)
-    with _lock:
-        document = _read_file()
-        if document is None:
-            # Existing file, unreadable. Starting from `{}` would hand the
-            # next save an empty document and wipe every *other* server's
-            # rules (and the known-account list) too, so keep the
-            # unreadable copy aside for recovery instead of overwriting it.
-            _move_unreadable_aside()
-            document = {}
-        servers = document.get("servers")
-        servers = dict(servers) if isinstance(servers, dict) else {}
-        servers[key] = {
+    def replace(data: dict) -> None:
+        _name(data, server_type, server_url)
+        data["cast"] = {
             "mode": mode,
             "default_allow": bool(default_allow),
             "accounts": cleaned,
             "outside": {"mode": outside_mode, "accounts": _clean_names(list(outside_accounts))},
             "home_networks": _clean_names(list(networks)),
         }
-        document["servers"] = servers
-        _save_document(document)
+
+    server_file(server_type, server_url).update(replace)
     logger.info(
         f"[cast-permissions] Set {mode} with {len(cleaned)} account(s), "
         f"unlisted {'allowed' if default_allow else 'blocked'}, "
-        f"outside {outside_mode} for {key}"
+        f"outside {outside_mode} for {server_type}|{normalize_server_url(server_url)}"
     )
     return cleaned, mode, bool(default_allow)
 

@@ -20,7 +20,6 @@ def _configured_key(tmp_path, monkeypatch):
     """A key, an isolated store for it, and a clean cache. Every test here
     assumes an installation that has one; the ones about a missing key use
     `no_key` below."""
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("LASTFM_API_KEY", "test-key")
     api_keys._cache.clear()
     yield

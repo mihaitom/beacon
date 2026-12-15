@@ -71,9 +71,9 @@ everything else.
   renderer and the party page never see AudioMuse, and connect owns the
   fallback. The same reasoning as for every other external service.
 - **Configuration** follows `core/api_keys.py`: `audiomuse` joins
-  `SERVICES` (the key file is `audiomuse_api_key.txt`, as for Last.fm and
+  `SERVICES` (the key is in `secrets.json`, as for Last.fm and
   Fanart, env `AUDIOMUSE_API_KEY`), plus the base URL (env `AUDIOMUSE_URL`,
-  otherwise `audiomuse_url.txt` next to it). Entered in a section of its own
+  otherwise `beacon.json`). Entered in a section of its own
   under Settings > Advanced (address, token, and whether connect reaches it
   and found this login's server there), admin-only on Docker/web like the
   other keys. Lent to a paired desktop with the address alongside the key

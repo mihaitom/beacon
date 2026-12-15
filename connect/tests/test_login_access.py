@@ -13,7 +13,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from core import login_access, media_gate, media_login
+from core import accounts, login_access, media_gate, media_login
 from core.log_redaction import redact
 from media import JellyfinClient, SubsonicClient
 from media.login_errors import LoginFailed
@@ -484,19 +484,22 @@ def test_nothing_else_does():
 
 def test_an_entry_moved_to_another_server_does_not_open():
     key = _store()
-    with open(login_access._PATH) as f:
-        stored = f.read()
-    with open(login_access._PATH, "w") as f:
-        f.write(stored.replace("music.example", "evil.example"))
+    stored = accounts.secrets("subsonic", SERVER, "alice").read()
+    accounts.secrets("subsonic", "https://evil.example", "alice").replace(stored)
     assert login_access.open_with_key("subsonic", "https://evil.example", key) is None
 
 
 def test_the_file_gives_nothing_away():
     _store()
-    with open(login_access._PATH) as f:
+    with open(accounts.secrets("subsonic", "https://music.example", "alice").path) as f:
         stored = f.read()
     assert "app-password" not in stored and "secret" not in stored
-    assert os.name == "nt" or os.stat(login_access._PATH).st_mode & 0o077 == 0
+    assert (
+        os.name == "nt"
+        or os.stat(accounts.secrets("subsonic", "https://music.example", "alice").path).st_mode
+        & 0o077
+        == 0
+    )
 
 
 def test_a_new_access_reaches_the_accounts_other_devices():

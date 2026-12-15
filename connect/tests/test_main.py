@@ -186,9 +186,6 @@ def test_lifespan_warns_when_ffmpeg_is_missing(caplog):
 def test_debug_router_registered_only_at_debug_log_level_or_louder(monkeypatch, tmp_path):
     import importlib
 
-    import core.log_level as log_level_mod
-
-    monkeypatch.setattr(log_level_mod, "_PATH", str(tmp_path / "log_level.txt"))
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     try:
         importlib.reload(main)
@@ -203,9 +200,6 @@ def test_debug_router_registered_only_at_debug_log_level_or_louder(monkeypatch, 
 def test_debug_router_absent_at_the_default_info_level(monkeypatch, tmp_path):
     import importlib
 
-    import core.log_level as log_level_mod
-
-    monkeypatch.setattr(log_level_mod, "_PATH", str(tmp_path / "log_level.txt"))
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     try:
         importlib.reload(main)

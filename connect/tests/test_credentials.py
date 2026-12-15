@@ -143,7 +143,7 @@ def test_connect_data_dir_env_var_overrides_default_path():
         with patch.dict(os.environ, {"CONNECT_DATA_DIR": d}):
             reloaded = importlib.reload(credentials)
             try:
-                assert reloaded._PATH == os.path.join(d, "airplay_credentials.json")
+                assert reloaded._PATH == os.path.join(d, "pairings", "airplay.json")
             finally:
                 importlib.reload(credentials)  # restore original module state
 

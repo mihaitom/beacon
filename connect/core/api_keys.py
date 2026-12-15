@@ -2,10 +2,9 @@
 
 One place for the credentials Beacon stores on behalf of a whole
 installation rather than one account: Last.fm's application key,
-Fanart.tv's personal key and AudioMuse-AI's API token. Each is a plain text file under
-CONNECT_DATA_DIR (`<service>_api_key.txt`, mode 0600) so it survives an
-Electron app update, whose packaged resources folder is replaced wholesale,
-and a Docker container recreation. An environment variable
+Fanart.tv's personal key and AudioMuse-AI's API token. They lie in
+secrets.json in the data directory (core/store.py, mode 0600), which survives
+an Electron app update and a Docker container recreation. An environment variable
 (`<SERVICE>_API_KEY`) overrides it, so a deployment can set the key without
 anyone typing it in.
 
@@ -16,22 +15,19 @@ process - which protects against nobody who can read the file in the first
 place. What the mode does buy is the other accounts on a shared machine.
 
 Which services exist is a fixed list below, not a free-form argument: a
-route that accepted any name would let a caller write files anywhere under
-CONNECT_DATA_DIR.
+route that accepted any name would let a caller fill secrets.json.
 """
 
 import logging
 import os
 import threading
 
-from core.paths import data_dir
+from core.store import installation_secrets, put, section
 
 logger = logging.getLogger("connect.api_keys")
 
 # Every service a key may be stored for. The route only accepts these.
 SERVICES = ("lastfm", "fanart", "audiomuse")
-
-_DATA_DIR = data_dir()
 
 # Never read at import time: Settings can change a key while the process
 # runs, and an import-time constant would keep serving the old one until a
@@ -40,59 +36,40 @@ _cache: dict[str, str | None] = {}
 _lock = threading.Lock()
 
 
-def _path(service: str) -> str:
-    return os.path.join(_DATA_DIR, f"{service}_api_key.txt")
+# Where in secrets.json a key lies: entered here, or lent by a paired server.
+_OWN = "api_keys"
+_SHARED = "shared_api_keys"
 
 
 def _env(service: str) -> str:
     return f"{service.upper()}_API_KEY"
 
 
-def _shared_path(service: str) -> str:
-    return os.path.join(_DATA_DIR, f"{service}_api_key.shared.txt")
+def _read(kind: str, service: str) -> str:
+    key = section(installation_secrets().read(), kind).get(service)
+    return key.strip() if isinstance(key, str) else ""
+
+
+def _store(kind: str, service: str, key: str) -> None:
+    installation_secrets().update(lambda data: put(data, kind, service, key))
 
 
 def _load_shared(service: str) -> str:
     """A key a paired Beacon server lent this desktop (core/server_link.py).
     Kept apart from the one entered here, which it must never replace and
     which outlives the pairing."""
-    try:
-        with open(_shared_path(service), encoding="utf-8") as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return ""
-    except OSError as e:
-        logger.warning(f"[api-keys] Could not read the shared {service} key: {e}")
-        return ""
+    return _read(_SHARED, service)
 
 
 def set_shared(service: str, key: str) -> None:
     """Remembers the server's key, or forgets it when given ''."""
     with _lock:
-        if _load_shared(service) == key:
-            return
-        try:
-            if key:
-                os.makedirs(_DATA_DIR, exist_ok=True)
-                fd = os.open(_shared_path(service), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(key)
-            else:
-                os.unlink(_shared_path(service))
-        except OSError as e:
-            logger.error(f"[api-keys] Could not store the shared {service} key: {e}")
+        _store(_SHARED, service, key)
         _cache[service] = None
 
 
 def _load_stored(service: str) -> str:
-    try:
-        with open(_path(service), encoding="utf-8") as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return ""
-    except Exception as e:
-        logger.warning(f"[api-keys] Could not read the stored {service} key: {e}")
-        return ""
+    return _read(_OWN, service)
 
 
 def get(service: str) -> str:
@@ -128,22 +105,7 @@ def set(service: str, key: str) -> None:
     environment's key instead of switching the feature off."""
     cleaned = key.strip()
     with _lock:
-        try:
-            os.makedirs(os.path.dirname(_path(service)), exist_ok=True)
-            if cleaned:
-                # 0600 before anything is written: the default umask leaves
-                # this world-readable, and on a NAS or a shared box that is
-                # every other account on the machine.
-                fd = os.open(_path(service), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(cleaned)
-            else:
-                try:
-                    os.unlink(_path(service))
-                except FileNotFoundError:
-                    pass
-        except Exception as e:
-            logger.error(f"[api-keys] Could not store the {service} key: {e}")
+        _store(_OWN, service, cleaned)
         # Re-resolved on the next get() rather than set straight to
         # `cleaned`, so clearing it picks the environment's key back up.
         _cache[service] = None

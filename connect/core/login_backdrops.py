@@ -19,11 +19,11 @@ import random
 import time
 
 from core import account_settings, deezer, fanart
-from core.paths import data_dir
+from core.paths import cache_dir
 
 logger = logging.getLogger("connect.login_backdrops")
 
-_PATH = os.path.join(data_dir(), "login_backdrops.json")
+_PATH = os.path.join(cache_dir(), "login-backdrops.json")
 
 _SHOWN = 12
 #: With this many artists of its own, an installation needs no charts.
@@ -76,7 +76,7 @@ def _may_ask() -> bool:
     """Whether anything may be fetched for this page. Not where somebody has
     switched Fanart.tv off: nobody is signed in here who could have it on."""
     settings = account_settings.load_all()
-    return all(account.get("fanartEnabled") is not False for account in settings.values())
+    return all(account.get("fanartEnabled") is not False for account in settings)
 
 
 def _own(may_ask: bool) -> list[dict]:

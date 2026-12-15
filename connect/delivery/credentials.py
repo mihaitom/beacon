@@ -5,12 +5,11 @@ import logging
 import os
 import threading
 
-from core.paths import data_dir
+from core.paths import pairings_dir
 
 logger = logging.getLogger("connect.credentials")
 
-_DATA_DIR = data_dir()
-_PATH = os.path.join(_DATA_DIR, "airplay_credentials.json")
+_PATH = os.path.join(pairings_dir(), "airplay.json")
 
 # save()/delete() are read-modify-write over a file shared by every paired
 # device, and nothing serializes their callers: routes/pairing.py finishes

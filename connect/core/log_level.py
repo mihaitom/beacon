@@ -1,6 +1,6 @@
 """core/log_level.py — runtime-adjustable backend log verbosity.
 
-Persisted in the data directory (see core/paths.py) — CONNECT_DATA_DIR survives Electron app updates
+Persisted in beacon.json (core/store.py) — CONNECT_DATA_DIR survives Electron app updates
 (the packaged binary's own folder gets replaced wholesale) and Docker
 container recreation (mounted volume). routes/log_level.py's GET/POST
 /log-level (driven by SettingsView.vue's log-level dropdown) reads/writes
@@ -20,7 +20,7 @@ much gets logged.
 import logging
 import os
 
-from core.paths import data_dir
+from core.store import installation
 
 logger = logging.getLogger("connect.log_level")
 
@@ -55,9 +55,6 @@ _NUMERIC = {
     "ERROR": logging.ERROR,
 }
 
-_DATA_DIR = data_dir()
-_PATH = os.path.join(_DATA_DIR, "log_level.txt")
-
 # Our own logger tree only (connect covers its children connect.streamer/
 # connect.playback/... via propagation; delivery covers delivery/*.py's own
 # "delivery" logger, e.g. sonos.py's transport-state lines). DEBUG here is
@@ -73,24 +70,12 @@ _THIRD_PARTY_LOGGERS = ("sonos", "pyatv", "soco", "httpx", "httpcore")
 
 
 def _load_persisted() -> str | None:
-    try:
-        with open(_PATH, encoding="utf-8") as f:
-            level = f.read().strip().upper()
-    except FileNotFoundError:
-        return None
-    except Exception as e:
-        logger.warning(f"[log-level] Load failed: {e}")
-        return None
+    level = installation().read().get("log_level")
     return level if level in LEVELS else None
 
 
 def _save_persisted(level: str) -> None:
-    try:
-        os.makedirs(os.path.dirname(_PATH), exist_ok=True)
-        with open(_PATH, "w", encoding="utf-8") as f:
-            f.write(level)
-    except Exception as e:
-        logger.error(f"[log-level] Save failed: {e}")
+    installation().update(lambda data: data.update(log_level=level))
 
 
 def initial_level() -> str:

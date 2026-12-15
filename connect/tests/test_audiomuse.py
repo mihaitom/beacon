@@ -155,8 +155,6 @@ async def _library_song(media, endpoint, **params):
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(audiomuse, "_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     api_keys._cache.clear()

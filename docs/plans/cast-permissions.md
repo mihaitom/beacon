@@ -137,11 +137,10 @@ the list says.
 
 ## The rules store
 
-`core/cast_permissions.py`, one JSON file (`cast_permissions.json`) under
-`CONNECT_DATA_DIR` next to `radio_stations.json` and
-`account_settings.json`.
+`core/cast_permissions.py`, in the server's `server.json` in the data
+directory (`docs/plans/data-directory.md`).
 
-**It does not live in `account_settings.json`, on purpose.** That route
+**They do not live in an account's `settings.json`, on purpose.** That route
 (`routes/account_settings.py`) takes `server_type`, `server_url` and
 `username` as query parameters and is gated only by `require_token`, so any
 client can read and write **any account's** settings. Authorization data
@@ -332,7 +331,7 @@ after listing the servers.
   account's servers and accepts the name only if the submitted server token
   is one of them - otherwise a client could pair its own server token with
   somebody else's account token and borrow the name.
-- The confirmed pair is remembered in `cast_permissions.json` under
+- The confirmed pair is remembered in the server's `server.json` under
   `plex_tokens`, keyed by the SHA-256 of the server token (the file never
   holds a working credential). A later `/config` with only the server token
   - a reload, a restart - finds the name there. The account token itself is

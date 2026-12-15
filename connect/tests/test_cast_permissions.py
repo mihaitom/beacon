@@ -6,15 +6,13 @@ cooperative users, not a security boundary)."""
 
 import json
 import os
-import tempfile
 import threading
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from core import auth, cast_permissions, client_origin
+from core import accounts, auth, cast_permissions, client_origin
 from core.cast_permissions import (
     allowed_accounts,
     authorize,
@@ -34,13 +32,8 @@ from media import SubsonicClient, Track
 URL = "http://nav:4533"
 
 
-@pytest.fixture(autouse=True)
-def _isolated_storage():
-    """Same isolation pattern as test_account_settings.py — the real
-    cast_permissions.json under CONNECT_DATA_DIR must never be touched."""
-    with tempfile.TemporaryDirectory() as d:
-        with patch.object(cast_permissions, "_PATH", str(Path(d) / "cast_permissions.json")):
-            yield
+def _path(url=URL, server_type="subsonic"):
+    return accounts.server(server_type, url).path
 
 
 def _configure(session, username, is_admin=False, url=URL):
@@ -200,27 +193,14 @@ def test_authorize_is_none_for_a_listed_account():
 
 def test_an_unreadable_store_is_kept_aside_not_overwritten():
     _allow(["alice"])
-    with open(cast_permissions._PATH, "w", encoding="utf-8") as f:
+    with open(_path(), "w", encoding="utf-8") as f:
         f.write("{not json")
 
     _allow(["bob"])
 
     assert allowed_accounts("subsonic", URL) == ["bob"]
-    with open(f"{cast_permissions._PATH}.corrupt", encoding="utf-8") as f:
+    with open(f"{_path()}.corrupt", encoding="utf-8") as f:
         assert f.read() == "{not json"
-
-
-def test_an_interrupted_write_leaves_the_previous_file_intact():
-    _allow(["alice"])
-
-    def boom(*args, **kwargs):
-        raise OSError("No space left on device")
-
-    with patch.object(cast_permissions.json, "dump", boom):
-        _allow(["bob"])
-
-    assert allowed_accounts("subsonic", URL) == ["alice"]
-    assert not os.path.exists(f"{cast_permissions._PATH}.tmp")
 
 
 def test_concurrent_writes_do_not_lose_each_other():
@@ -239,9 +219,7 @@ def test_concurrent_writes_do_not_lose_each_other():
     for t in threads:
         t.join()
 
-    with open(cast_permissions._PATH, encoding="utf-8") as f:
-        data = json.load(f)
-    assert len(data["servers"]) == len(servers)
+    assert all(allowed_accounts("subsonic", url) == ["alice"] for url in servers)
 
 
 # ── Known accounts (what the picker offers) ─────────────────────────────────
@@ -271,12 +249,11 @@ def test_set_policy_preserves_the_known_list():
 
 
 def test_record_account_does_not_clobber_an_unreadable_store():
-    with open(cast_permissions._PATH, "w", encoding="utf-8") as f:
-        f.write("{not json")
+    _write_store("{not json")
 
     record_account("subsonic", URL, "alice")
 
-    with open(cast_permissions._PATH, encoding="utf-8") as f:
+    with open(_path(), encoding="utf-8") as f:
         assert f.read() == "{not json"
 
 
@@ -528,7 +505,7 @@ def test_a_confirmed_plex_account_is_found_again_by_its_server_token():
 def test_the_plex_token_store_holds_no_usable_token():
     cast_permissions.remember_plex_account("server-token", PLEX_SERVER, "alice")
 
-    with open(cast_permissions._PATH, encoding="utf-8") as f:
+    with open(_path(PLEX_SERVER, "plex"), encoding="utf-8") as f:
         assert "server-token" not in f.read()
 
 
@@ -651,8 +628,8 @@ def test_discover_keeps_a_device_the_restricted_session_still_holds(
 
 
 def _write_store(content: str) -> None:
-    os.makedirs(os.path.dirname(cast_permissions._PATH), exist_ok=True)
-    with open(cast_permissions._PATH, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(_path()), exist_ok=True)
+    with open(_path(), "w", encoding="utf-8") as f:
         f.write(content)
 
 
@@ -661,33 +638,17 @@ def test_a_store_that_is_not_an_object_is_kept_aside_like_an_unreadable_one():
     assert policy("subsonic", URL) is None
     assert known_accounts("subsonic", URL) == []
     record_account("subsonic", URL, "alice")
-    cast_permissions.remember_plex_account("server-token", "plex://x", "alice")
-    with open(cast_permissions._PATH, encoding="utf-8") as f:
+    with open(_path(), encoding="utf-8") as f:
         assert f.read() == "[1, 2]"  # observation never overwrites it
 
     _allow(["bob"])
     assert allowed_accounts("subsonic", URL) == ["bob"]
-    with open(f"{cast_permissions._PATH}.corrupt", encoding="utf-8") as f:
+    with open(f"{_path()}.corrupt", encoding="utf-8") as f:
         assert f.read() == "[1, 2]"
 
 
-def test_a_store_that_cannot_be_moved_aside_is_still_replaced(monkeypatch):
-    _write_store("{not json")
-    real_replace = os.replace
-
-    def refuse_corrupt(src, dst):
-        if str(dst).endswith(".corrupt"):
-            raise PermissionError("read-only directory")
-        return real_replace(src, dst)
-
-    monkeypatch.setattr(cast_permissions.os, "replace", refuse_corrupt)
-    _allow(["bob"])
-    assert allowed_accounts("subsonic", URL) == ["bob"]
-
-
 def test_a_hand_edited_entry_falls_back_to_safe_values():
-    key = cast_permissions._server_key("subsonic", URL)
-    _write_store(json.dumps({"servers": {key: {"mode": "everyone", "accounts": "alice"}}}))
+    _write_store(json.dumps({"cast": {"mode": "everyone", "accounts": "alice"}}))
     assert policy("subsonic", URL) == ("allowlist", False)
     assert allowed_accounts("subsonic", URL) == []
 
@@ -699,7 +660,7 @@ def test_blank_names_and_tokens_are_not_remembered():
     assert known_accounts("subsonic", URL) == []
     assert cast_permissions.known_plex_account("server-token", "plex://x") == ""
     assert cast_permissions.known_plex_account("", "plex://x") == ""
-    assert not os.path.exists(cast_permissions._PATH)
+    assert not os.path.exists(_path())
 
 
 # ── Home network or outside ─────────────────────────────────────────────────

@@ -28,7 +28,6 @@ import logging
 import os
 import random
 import re
-import threading
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -36,7 +35,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from core import api_keys, media_gate
-from core.paths import data_dir
+from core.store import installation
 from lyrics.shared import USER_AGENT
 from media import server_ids, server_type_name
 from media.base import UnknownServer, linked_client
@@ -83,9 +82,6 @@ _COMPATIBLE_TYPES = {
     "plex": {"plex"},
 }
 
-_DATA_DIR = data_dir()
-_url_lock = threading.Lock()
-
 
 class AudioMuseError(Exception):
     """Anything that means "answer without AudioMuse". `reason` is what
@@ -101,42 +97,26 @@ class AudioMuseError(Exception):
 #
 # The key lives in core/api_keys.py like every other one (so it is lent to a
 # paired desktop the same way); the base URL is not a secret and has its own
-# small file, with the same three sources in the same order.
+# entry in beacon.json, with the same three sources in the same order.
 
 
-def _url_path() -> str:
-    return os.path.join(_DATA_DIR, "audiomuse_url.txt")
+_URL = "audiomuse_url"
+_SHARED_URL = "shared_audiomuse_url"
 
 
-def _shared_url_path() -> str:
-    return os.path.join(_DATA_DIR, "audiomuse_url.shared.txt")
+def _read(name: str) -> str:
+    url = installation().read().get(name)
+    return url.strip() if isinstance(url, str) else ""
 
 
-def _read(path: str) -> str:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return ""
-    except OSError as e:
-        logger.warning(f"[audiomuse] Could not read {os.path.basename(path)}: {e}")
-        return ""
+def _write(name: str, value: str) -> None:
+    def change(data: dict) -> None:
+        if value:
+            data[name] = value
+        else:
+            data.pop(name, None)
 
-
-def _write(path: str, value: str) -> None:
-    with _url_lock:
-        try:
-            if value:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(value)
-            else:
-                try:
-                    os.unlink(path)
-                except FileNotFoundError:
-                    pass
-        except OSError as e:
-            logger.error(f"[audiomuse] Could not store {os.path.basename(path)}: {e}")
+    installation().update(change)
     _forget_cached_state()
 
 
@@ -155,7 +135,7 @@ def normalise_url(value: str) -> str:
 
 
 def stored_url() -> str:
-    return _read(_url_path())
+    return _read(_URL)
 
 
 def base_url() -> str:
@@ -164,11 +144,11 @@ def base_url() -> str:
 
 
 def _shared_url() -> str:
-    return _read(_shared_url_path())
+    return _read(_SHARED_URL)
 
 
 def set_url(value: str) -> None:
-    _write(_url_path(), normalise_url(value))
+    _write(_URL, normalise_url(value))
     # What was checked at the old address says nothing about the new one.
     _forget_cached_state()
 
@@ -180,7 +160,7 @@ def set_shared_url(value: str) -> None:
     except ValueError:
         cleaned = ""
     if cleaned != _shared_url():
-        _write(_shared_url_path(), cleaned)
+        _write(_SHARED_URL, cleaned)
         _forget_cached_state()
 
 

@@ -194,13 +194,14 @@ def _clear_library_listing_caches():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_client_ids(monkeypatch, tmp_path):
-    """media/client_id.py caches the Jellyfin/Plex ids process-wide and saves
-    them to disk — point both at this test's own directory so no test writes
-    to the real data directory or sees another test's id."""
-    from core import client_id
+def _isolated_data_directory(monkeypatch, tmp_path):
+    """Every test its own, for everything that looks up its file when it
+    reads it (core/store.py, core/accounts.py). What core/client_id.py and
+    core/api_keys.py hold in memory goes with it."""
+    from core import api_keys, client_id
 
-    monkeypatch.setattr(client_id, "_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(api_keys, "_cache", {})
     monkeypatch.setattr(client_id, "_LEGACY_DIR", str(tmp_path / "legacy"))
     client_id.forget_cached_ids()
     yield
@@ -215,12 +216,6 @@ def _isolated_server_link(monkeypatch, tmp_path):
 
     monkeypatch.setattr(server_link, "_DATA_DIR", str(tmp_path / "link"))
     monkeypatch.setattr(server_link, "AVAILABLE", True)
-    # A sync pass reads and writes the external sources too.
-    from core import external_source
-
-    monkeypatch.setattr(
-        external_source, "_CONFIG_PATH", str(tmp_path / "link" / "external_sources.json")
-    )
 
     async def not_running() -> None:
         return None
@@ -294,25 +289,11 @@ def fake_zeroconf(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _own_login_addresses(monkeypatch, tmp_path):
-    """/config reads and writes the internal address an account chose."""
-    monkeypatch.setattr("core.login_addresses._PATH", str(tmp_path / "login_addresses.json"))
-
-
-@pytest.fixture(autouse=True)
-def _own_linked_servers(monkeypatch, tmp_path):
-    from core import linked_servers
-
-    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked_servers.json"))
-
-
-@pytest.fixture(autouse=True)
-def _own_login_access(monkeypatch, tmp_path):
+def _own_login_access():
     """/config and /jellyfin/login keep the access through a login page, and
     the gates it opens live as long as the process."""
     from core import login_access, media_gate
 
-    monkeypatch.setattr(login_access, "_PATH", str(tmp_path / "login_access.json"))
     login_access._limiter.clear()
     from routes import own_library
 

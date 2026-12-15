@@ -3,62 +3,65 @@
 The Jellyfin and Plex client ids, and the id this Beacon announces itself
 with over mDNS (core/mdns.py). Jellyfin and Plex register a new
 device/session for every client id they have not seen before, so an id has
-to be the same on every request and across restarts. It lives in the
-data directory (see core/paths.py) — next to the code is read-only in a
-Windows install under Program Files.
+to be the same on every request and across restarts. They live in
+beacon.json (core/store.py).
 """
 
-import logging
 import os
 import secrets
 import threading
 
-from core.paths import data_dir
+from core.store import installation, put, section
 
-logger = logging.getLogger("connect.client_id")
+# Beside the code, where the ids lay before there was a data directory.
+_LEGACY_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-_CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_DATA_DIR = data_dir()
-# Where the id was kept before it moved to the data directory.
-_LEGACY_DIR = _CODE_DIR
+INSTANCE = "instance"
+JELLYFIN = "jellyfin_device"
+PLEX = "plex_client"
+#: The file each had to itself before beacon.json.
+OLD_FILES = {
+    INSTANCE: ".beacon-instance-id",
+    JELLYFIN: ".jellyfin-device-id",
+    PLEX: ".plex-client-id",
+}
 
 _cache: dict[str, str] = {}
 _lock = threading.Lock()
 
 
-def stable_id(filename: str) -> str:
+def stable_id(name: str) -> str:
     """Held in memory once resolved, so an id that cannot be saved still stays
     the same until the next restart instead of changing on every request."""
     with _lock:
-        if filename not in _cache:
-            _cache[filename] = _load_or_create(filename)
-        return _cache[filename]
+        if name not in _cache:
+            _cache[name] = _load_or_create(name)
+        return _cache[name]
 
 
-def _read(path: str) -> str:
+def _read_legacy(name: str) -> str:
     try:
-        with open(path) as f:
+        with open(os.path.join(_LEGACY_DIR, OLD_FILES[name])) as f:
             return f.read().strip()
     except OSError:
         return ""
 
 
-def _load_or_create(filename: str) -> str:
-    path = os.path.join(_DATA_DIR, filename)
-    existing = _read(path)
+def stored_id(name: str) -> str:
+    value = section(installation().read(), "ids").get(name)
+    return value if isinstance(value, str) else ""
+
+
+def _load_or_create(name: str) -> str:
+    existing = stored_id(name)
     if existing:
         return existing
-    value = _read(os.path.join(_LEGACY_DIR, filename)) or secrets.token_hex(16)
-    try:
-        os.makedirs(_DATA_DIR, exist_ok=True)
-        with open(path, "w") as f:
-            f.write(value)
-    except OSError as e:
-        logger.warning("Could not save %s (%s) — it will change on the next restart", path, e)
+    value = _read_legacy(name) or secrets.token_hex(16)
+    installation().update(lambda data: put(data, "ids", name, value))
     return value
 
 
 def forget_cached_ids() -> None:
-    """For tests, which point _DATA_DIR somewhere else per test."""
+    """For tests, each with a data directory of its own."""
     with _lock:
         _cache.clear()

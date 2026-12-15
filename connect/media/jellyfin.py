@@ -7,7 +7,7 @@ transcoding) — robust for FFmpeg re-streaming to Sonos / AirPlay / Chromecast.
 import logging
 from urllib.parse import quote, urlencode
 
-from core.client_id import stable_id
+from core.client_id import JELLYFIN, stable_id
 from lyrics.shared import CONNECT_VERSION
 
 from . import http_client
@@ -24,7 +24,7 @@ def _device_id() -> str:
     """Jellyfin registers a new session per unique DeviceId, so a changing one
     piles up phantom "Beacon" sessions in its dashboard (and in anything
     mirroring them, like Home Assistant)."""
-    return stable_id(".jellyfin-device-id")
+    return stable_id(JELLYFIN)
 
 
 def _client_auth_header() -> dict:

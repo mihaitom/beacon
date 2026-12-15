@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
-from core import client_cert, login_access, media_gate, media_login
+from core import accounts, client_cert, login_access, media_gate, media_login
 from media.login_errors import LoginFailed, classify_login_error
 
 PEM = serialization.Encoding.PEM
@@ -329,7 +329,7 @@ async def test_a_login_page_behind_the_certificate_is_named():
 def test_it_is_kept_sealed_like_any_access():
     access = _access(MINE, MY_KEY)
     key = login_access.store("subsonic", "https://music.example", "alice", "secret", access)
-    with open(login_access._PATH) as f:
+    with open(accounts.secrets("subsonic", "https://music.example", "alice").path) as f:
         assert "PRIVATE" not in f.read()
     assert media_login.access_for(
         "subsonic", "https://music.example", "alice", password="secret"

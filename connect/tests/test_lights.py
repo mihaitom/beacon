@@ -918,7 +918,7 @@ def test_config_round_trip_and_file_mode():
     lights_config.reset_cache_for_tests()
     again = lights_config.get()
     assert again == cfg
-    path = os.path.join(lights_config._DATA_DIR, "hue_lights.json")
+    path = os.path.join(lights_config._DATA_DIR, lights_config._FILENAME)
     assert os.stat(path).st_mode & 0o777 == 0o600
 
 
@@ -937,14 +937,14 @@ def test_forget_drops_everything():
 
 def test_a_malformed_file_reads_as_unpaired():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write("[1, 2]")
     assert lights_config.get() == lights_config.LightsConfig()
 
 
 def test_unknown_keys_in_the_file_are_ignored():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write('{"bridge_host": "h", "from_the_future": 1, "style": "chase"}')
     cfg = lights_config.get()
     assert cfg.bridge_host == "h"
@@ -953,7 +953,7 @@ def test_unknown_keys_in_the_file_are_ignored():
 
 def test_a_style_this_version_no_longer_has_falls_back_to_the_default():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write('{"bridge_host": "h", "style": "wave", "colour_mode": "disco", "brightness": 40}')
     cfg = lights_config.get()
     assert (cfg.style, cfg.colour_mode) == ("pulse", "palette")

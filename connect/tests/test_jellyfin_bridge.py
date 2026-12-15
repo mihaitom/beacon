@@ -1,8 +1,6 @@
 """Tests for media/jellyfin_bridge.py and routes/proxy.py's dispatch to it."""
 
-import tempfile
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -1005,17 +1003,9 @@ def test_delete_playlist_hits_items_endpoint(client, jellyfin_session, monkeypat
 # ── Internet radio stations (self-hosted, not a Jellyfin API call) ──────────
 
 
-def _isolated_station_store():
-    d = tempfile.TemporaryDirectory()
-    path = str(Path(d.name) / "test_stations.json")
-    return d, patch.object(radio_stations, "_PATH", path)
-
-
 def test_get_internet_radio_stations_maps_stored_list(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        radio_stations.create("KEXP", "https://stream.kexp.org", "https://kexp.org")
-        r = client.get("/rest/getInternetRadioStations.view")
+    radio_stations.create("KEXP", "https://stream.kexp.org", "https://kexp.org")
+    r = client.get("/rest/getInternetRadioStations.view")
     assert r.status_code == 200
     stations = r.json()["subsonic-response"]["internetRadioStations"]["internetRadioStation"]
     assert len(stations) == 1
@@ -1025,61 +1015,51 @@ def test_get_internet_radio_stations_maps_stored_list(client, jellyfin_session):
 
 
 def test_create_internet_radio_station_persists(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get(
-            "/rest/createInternetRadioStation.view"
-            "?name=KEXP&streamUrl=https://stream.kexp.org&homepageUrl=https://kexp.org"
-        )
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        stored = radio_stations.list_stations()
+    r = client.get(
+        "/rest/createInternetRadioStation.view"
+        "?name=KEXP&streamUrl=https://stream.kexp.org&homepageUrl=https://kexp.org"
+    )
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    stored = radio_stations.list_stations()
     assert len(stored) == 1
     assert stored[0]["name"] == "KEXP"
     assert stored[0]["homePageUrl"] == "https://kexp.org"
 
 
 def test_update_internet_radio_station(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        station = radio_stations.create("Old", "https://old.example")
-        r = client.get(
-            f"/rest/updateInternetRadioStation.view?id={station['id']}"
-            "&name=New&streamUrl=https://new.example&homepageUrl=https://new.example/home"
-        )
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        stored = radio_stations.list_stations()
+    station = radio_stations.create("Old", "https://old.example")
+    r = client.get(
+        f"/rest/updateInternetRadioStation.view?id={station['id']}"
+        "&name=New&streamUrl=https://new.example&homepageUrl=https://new.example/home"
+    )
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    stored = radio_stations.list_stations()
     assert stored[0]["name"] == "New"
     assert stored[0]["streamUrl"] == "https://new.example"
 
 
 def test_update_unknown_radio_station_fails_cleanly(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get(
-            "/rest/updateInternetRadioStation.view?id=no-such&name=X&streamUrl=https://x.example"
-        )
+    r = client.get(
+        "/rest/updateInternetRadioStation.view?id=no-such&name=X&streamUrl=https://x.example"
+    )
     assert r.status_code == 200
     assert r.json()["subsonic-response"]["status"] == "failed"
 
 
 def test_delete_internet_radio_station(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        station = radio_stations.create("Gone Soon", "https://gone.example")
-        r = client.get(f"/rest/deleteInternetRadioStation.view?id={station['id']}")
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        assert radio_stations.list_stations() == []
+    station = radio_stations.create("Gone Soon", "https://gone.example")
+    r = client.get(f"/rest/deleteInternetRadioStation.view?id={station['id']}")
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    assert radio_stations.list_stations() == []
 
 
 def test_delete_unknown_radio_station_fails_cleanly(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get("/rest/deleteInternetRadioStation.view?id=does-not-exist")
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "failed"
+    r = client.get("/rest/deleteInternetRadioStation.view?id=does-not-exist")
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "failed"
 
 
 # ── Track/Artist Radio (InstantMix) ─────────────────────────────────────────

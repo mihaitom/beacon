@@ -11,6 +11,7 @@ import pytest
 
 from core import (
     account_settings,
+    accounts,
     cast_permissions,
     lyrics_offsets,
     milkdrop_presets,
@@ -49,8 +50,6 @@ HERE = {
 def stores(tmp_path, monkeypatch):
     monkeypatch.setattr(play_history, "_DIR", str(tmp_path / "play-history"))
     monkeypatch.setattr(play_history, "_last_recorded", {})
-    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "account_settings.json"))
-    monkeypatch.setattr(cast_permissions, "_PATH", str(tmp_path / "cast_permissions.json"))
 
 
 @pytest.fixture
@@ -267,7 +266,7 @@ async def test_rules_gone_or_made_since_the_check_do_not_stop_the_rest(session, 
     assert (report["plays"], report["castRules"]) == (1, False)
     assert cast_permissions.allowed_accounts(*NEW[:2]) == ["guest"]
 
-    os.remove(cast_permissions._PATH)
+    os.remove(accounts.server(*OLD[:2]).path)
     report = await move_in_beacon.take(session, held, {"o1": "s1"}, HERE)
     assert (report["plays"], report["castRules"]) == (1, False)
 

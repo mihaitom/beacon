@@ -45,10 +45,10 @@ def known_names() -> dict[str, list[str]]:
             accounts.add(username)
             hosts.add(_host(url))
 
-    for stored in account_settings.load_all().values():
-        identity = stored.get("identity") or {}
-        accounts.add(str(identity.get("username", "")))
-        hosts.add(_host(str(identity.get("server_url", ""))))
+    for _, url, username in account_settings.identities():
+        accounts.add(username)
+        hosts.add(_host(url))
+    for stored in account_settings.load_all():
         for field in _PER_SPEAKER:
             per_speaker = stored.get(field)
             if isinstance(per_speaker, dict):
@@ -56,7 +56,7 @@ def known_names() -> dict[str, list[str]]:
 
     speakers |= set(credentials.list_paired())
 
-    for servers in linked_servers.stored_all().values():
+    for servers in linked_servers.stored_all():
         for server in servers:
             accounts.add(str(server.get("username", "")))
             hosts.add(_host(str(server.get("url", ""))))

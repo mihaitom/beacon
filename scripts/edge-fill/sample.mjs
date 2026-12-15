@@ -33,14 +33,14 @@ function defaultDataDir() {
 const out = join(here, '.cache', 'samples.json')
 
 function backgrounds() {
-  const cache = JSON.parse(readFileSync(join(dataDir, 'fanart_cache.json'), 'utf8'))
+  const cache = JSON.parse(readFileSync(join(dataDir, 'beacon-cache', 'fanart.json'), 'utf8'))
   const urls = new Set()
   for (const entry of Object.values(cache)) {
     for (const url of entry?.art?.background ?? []) urls.add(url)
   }
   return [...urls]
     .map((url) => createHash('sha256').update(url).digest('hex'))
-    .filter((id) => existsSync(join(dataDir, 'fanart_images', id)))
+    .filter((id) => existsSync(join(dataDir, 'beacon-cache', 'fanart', id)))
     .sort()
 }
 
@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
   const ids = backgrounds()
   const samples = []
   for (const [n, id] of ids.entries()) {
-    const image = readFileSync(join(dataDir, 'fanart_images', id)).toString('base64')
+    const image = readFileSync(join(dataDir, 'beacon-cache', 'fanart', id)).toString('base64')
     const sampled = await window.webContents.executeJavaScript(`(async () => {
       const url = 'data:image/jpeg;base64,${image}'
       const result = []

@@ -2,19 +2,18 @@
 key store every external service uses, and the route Settings drives it
 through."""
 
-import logging
 import os
 import stat
 
 import pytest
 
 from core import api_keys
+from core.store import installation_secrets
 
 
 @pytest.fixture(autouse=True)
 def _isolated_store(tmp_path, monkeypatch):
     """An isolated store directory and a clean cache for every test."""
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
     api_keys._cache.clear()
     yield
     api_keys._cache.clear()
@@ -93,22 +92,11 @@ def test_stored_ignores_the_environment(env_key):
     assert api_keys.stored("lastfm") == "from-settings"
 
 
-def test_an_unreadable_store_does_not_take_the_environment_down(env_key, tmp_path, caplog):
+def test_an_unreadable_store_does_not_take_the_environment_down(env_key):
     """A directory where the file should be — get() still has to answer, so
     the feature keeps working off the environment's key."""
-    os.makedirs(tmp_path / "lastfm_api_key.txt")
-    with caplog.at_level(logging.WARNING, logger="connect.api_keys"):
-        assert api_keys.get("lastfm") == "test-key"
-
-
-def test_a_hand_written_key_file_may_end_in_a_newline():
-    """`echo key > lastfm_api_key.txt` is a plausible way to set this on a
-    server, and the trailing newline would otherwise go into every request."""
-    with open(api_keys._path("lastfm"), "w", encoding="utf-8") as f:
-        f.write("hand-written-key\n")
-    api_keys._cache.clear()
-
-    assert api_keys.get("lastfm") == "hand-written-key"
+    os.makedirs(installation_secrets().path)
+    assert api_keys.get("lastfm") == "test-key"
 
 
 def test_the_key_file_is_not_readable_by_other_accounts():
@@ -116,7 +104,7 @@ def test_the_key_file_is_not_readable_by_other_accounts():
     every other account on it - the default umask leaves a new file
     world-readable."""
     api_keys.set("lastfm", "from-settings")
-    mode = stat.S_IMODE(os.stat(api_keys._path("lastfm")).st_mode)
+    mode = stat.S_IMODE(os.stat(installation_secrets().path).st_mode)
 
     assert mode & (stat.S_IRGRP | stat.S_IROTH | stat.S_IWGRP | stat.S_IWOTH) == 0
     assert mode & stat.S_IRUSR
@@ -125,7 +113,7 @@ def test_the_key_file_is_not_readable_by_other_accounts():
 def test_replacing_a_key_keeps_the_restricted_mode():
     api_keys.set("lastfm", "first")
     api_keys.set("lastfm", "second")
-    mode = stat.S_IMODE(os.stat(api_keys._path("lastfm")).st_mode)
+    mode = stat.S_IMODE(os.stat(installation_secrets().path).st_mode)
 
     assert mode & (stat.S_IRGRP | stat.S_IROTH) == 0
     assert api_keys.get("lastfm") == "second"

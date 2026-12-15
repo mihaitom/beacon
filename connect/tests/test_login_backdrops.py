@@ -15,7 +15,6 @@ IMAGE = "https://assets.fanart.tv/{}.jpg"
 def _own_files(tmp_path, monkeypatch):
     monkeypatch.setattr(fanart, "_CACHE_PATH", str(tmp_path / "fanart_cache.json"))
     monkeypatch.setattr(fanart, "_IMAGE_DIR", str(tmp_path / "fanart_images"))
-    monkeypatch.setattr(account_settings, "_PATH", str(tmp_path / "account_settings.json"))
     monkeypatch.setattr(login_backdrops, "_PATH", str(tmp_path / "login_backdrops.json"))
     monkeypatch.setattr(login_backdrops, "_chart", None)
     monkeypatch.setattr(login_backdrops, "_task", None)

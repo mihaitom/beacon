@@ -27,7 +27,15 @@ from fastapi.responses import JSONResponse
 # or exported manually), never via a plain .env file alone.
 load_dotenv()
 
-from core import client_cert, local_mixes, mdns, media_gate, server_link, shared_claims
+from core import (
+    client_cert,
+    data_migration,
+    local_mixes,
+    mdns,
+    media_gate,
+    server_link,
+    shared_claims,
+)
 from core.client_origin import ClientOriginMiddleware
 from core.device_volume import capture_main_loop
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
@@ -221,6 +229,14 @@ logging.basicConfig(
 logger = logging.getLogger("connect")
 # First, so the log view can mark where connect started again.
 logger.info(START_MARKER)
+
+# Before anything below reads a file.
+try:
+    data_migration.run()
+except data_migration.MigrationFailed as e:
+    logger.critical(f"The data directory could not be moved to its new layout: {e}")
+    logger.critical("Nothing is lost: the files are where they were. Connect stops here.")
+    raise SystemExit(1) from e
 
 # The level Settings' log-level dropdown last persisted, falling back to
 # the LOG_LEVEL env var only when nothing's been persisted yet — see

@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 import httpx
 
-from core.client_id import stable_id
+from core.client_id import PLEX, stable_id
 
 from . import http_client
 from .base import Track, routes_by_id, split_artwork_id
@@ -35,7 +35,7 @@ def client_identifier() -> str:
     """Stable id Plex requires on every request (PIN linking, resource
     listing, and later the media server itself) to know which "app" is
     asking — a changing one would register a new device each time."""
-    return stable_id(".plex-client-id")
+    return stable_id(PLEX)
 
 
 def _headers(token: str = "") -> dict:

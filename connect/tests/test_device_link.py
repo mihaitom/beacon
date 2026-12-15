@@ -46,6 +46,7 @@ from core.play_history import Account
 from core.remote import remote
 from core.session import SessionState
 from core.state import TEST_TONE_TRACK_ID
+from core.store import installation_secrets
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
@@ -74,10 +75,7 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     with (
-        patch.object(api_keys, "_DATA_DIR", str(tmp_path / "keys")),
-        patch.object(audiomuse, "_DATA_DIR", str(tmp_path / "keys")),
         patch.object(play_history, "_DIR", str(tmp_path / "history")),
-        patch.object(account_settings, "_PATH", str(tmp_path / "settings.json")),
     ):
         yield
 
@@ -1556,7 +1554,7 @@ def test_a_server_that_is_away_does_not_take_them(paired):
 def test_the_lent_key_is_not_world_readable(paired):
     paired.api_keys = {"lastfm": "from-server"}
     server_link.send_once(now=NOW)
-    assert stat.S_IMODE(os.stat(api_keys._shared_path("lastfm")).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(installation_secrets().path).st_mode) == 0o600
 
 
 # ── the desktop's routes ─────────────────────────────────────────────────
@@ -4015,7 +4013,6 @@ ATTIC = {
 
 
 def test_a_desktop_gets_the_linked_servers_without_their_logins(public, monkeypatch, tmp_path):
-    monkeypatch.setattr(linked_servers, "_PATH", str(tmp_path / "linked.json"))
     where = {k: v for k, v in ATTIC.items() if k != "has_access"}
     stored = linked_servers.LinkedServer(**where, credential="secret", access={"a": 1})
     linked_servers._change(ALICE, lambda _: [stored])

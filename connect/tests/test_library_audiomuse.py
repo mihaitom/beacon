@@ -14,8 +14,6 @@ def _own_library(tmp_path, monkeypatch):
     monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
     monkeypatch.setenv("BEACON_LIBRARY_URL", LIBRARY)
     monkeypatch.setenv("BEACON_LIBRARY_TOKEN", TOKEN)
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(audiomuse, "_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     api_keys._cache.clear()

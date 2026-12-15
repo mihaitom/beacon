@@ -71,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/items":
             self.send(200, json.dumps(items()).encode(), "application/json")
         elif match := re.fullmatch(r"/img/([0-9a-f]{64})", path):
-            image = DATA_DIR / "fanart_images" / match[1]
+            image = DATA_DIR / "beacon-cache" / "fanart" / match[1]
             if image.exists():
                 self.send(200, image.read_bytes(), "image/jpeg")
             else:

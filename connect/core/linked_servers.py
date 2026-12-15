@@ -15,18 +15,15 @@ the ids of their songs (media/server_ids.py).
 
 import asyncio
 import hashlib
-import json
 import logging
 import os
-import threading
 from dataclasses import asdict, dataclass, field
 from urllib.parse import urlsplit
 
 import httpx
 
-from core import media_gate, media_login, server_link
-from core.cast_permissions import normalize_server_url
-from core.paths import data_dir
+from core import accounts, media_gate, media_login, server_link
+from core.accounts import normalize_server_url
 from core.session import SessionState, registry
 from media import (
     JellyfinClient,
@@ -54,9 +51,6 @@ from media.login_errors import (
 )
 
 logger = logging.getLogger("connect.linked_servers")
-
-_PATH = os.path.join(data_dir(), "linked_servers.json")
-_lock = threading.Lock()
 
 SERVER_TYPES = ("subsonic", "jellyfin", "plex")
 MAX_SERVERS = 10
@@ -124,35 +118,15 @@ def _account_key(account: Account) -> str:
     return f"{server_type}|{normalize_server_url(server_url)}|{username.casefold()}"
 
 
-def _read() -> dict[str, list[dict]]:
-    try:
-        with open(_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    if not isinstance(data, dict):
-        raise TypeError("not a JSON object")
-    return data
+def _entries(data: dict) -> list[dict]:
+    servers = data.get("linked_servers")
+    return [s for s in servers if isinstance(s, dict)] if isinstance(servers, list) else []
 
 
-def stored_all() -> dict[str, list[dict]]:
-    """Every account's added servers as stored, or none when the file cannot
-    be read: for a question about the installation, not one to act on."""
-    try:
-        return _read()
-    except (OSError, ValueError, TypeError):
-        return {}
-
-
-def _write(accounts: dict[str, list[dict]]) -> None:
-    tmp = f"{_PATH}.tmp"
-    os.makedirs(os.path.dirname(_PATH), exist_ok=True)
-    descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with open(descriptor, "w", encoding="utf-8") as f:
-        json.dump(accounts, f, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, _PATH)
+def stored_all() -> list[list[dict]]:
+    """Every account's added servers as stored: for a question about the
+    installation, not one to act on."""
+    return [_entries(document.read()) for document in accounts.all_secrets()]
 
 
 def _entry(stored: dict) -> LinkedServer:
@@ -160,27 +134,28 @@ def _entry(stored: dict) -> LinkedServer:
 
 
 def stored_for(account: Account) -> list[LinkedServer]:
-    with _lock:
-        try:
-            return [_entry(stored) for stored in _read().get(_account_key(account), [])]
-        except (OSError, ValueError, TypeError) as e:
-            logger.warning(f"[linked-servers] Load failed: {e}")
-            return []
+    try:
+        return [_entry(stored) for stored in _entries(accounts.secrets(*account).read())]
+    except TypeError as e:
+        logger.warning(f"[linked-servers] Load failed: {e}")
+        return []
 
 
 def _change(account: Account, change) -> None:
-    """Applies `change` to the account's list. A file that cannot be read
-    raises instead of being started over: it holds everybody's logins."""
-    with _lock:
-        accounts = _read()
-        key = _account_key(account)
-        servers = change([_entry(stored) for stored in accounts.get(key, [])])
-        accounts[key] = [
-            {k: v for k, v in asdict(server).items() if k != "state"} for server in servers
-        ]
-        if not servers:
-            del accounts[key]
-        _write(accounts)
+    """Applies `change` to the account's list. Raises when that cannot be
+    stored."""
+
+    def apply(data: dict) -> None:
+        servers = change([_entry(stored) for stored in _entries(data)])
+        if servers:
+            data["identity"] = accounts.identity(*account)
+            data["linked_servers"] = [
+                {k: v for k, v in asdict(server).items() if k != "state"} for server in servers
+            ]
+        else:
+            data.pop("linked_servers", None)
+
+    accounts.secrets(*account).update(apply, must_save=True)
 
 
 def mark_moved_in(account: Account, key: str, at: int) -> None:

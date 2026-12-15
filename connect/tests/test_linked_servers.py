@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.testclient import TestClient
 
 from core import (
+    accounts,
     app_library,
     audiomuse,
     auth,
@@ -573,8 +574,12 @@ def test_a_linked_server_cannot_serve_a_page_from_beacons_address(browser, key, 
 # ── linking ──────────────────────────────────────────────────────────────────
 
 
-def test_a_linked_login_is_stored_for_its_owner_alone_and_never_sent_back(browser, key):
-    assert stat.S_IMODE(os.stat(linked_servers._PATH).st_mode) == 0o600
+def _secrets_of(session):
+    return accounts.secrets(*linked_servers.account_of(session)).path
+
+
+def test_a_linked_login_is_stored_for_its_owner_alone_and_never_sent_back(browser, key, session):
+    assert stat.S_IMODE(os.stat(_secrets_of(session)).st_mode) == 0o600
     answer = browser.get("/linked-servers")
     assert "linkedtoken" not in answer.text
     (server,) = answer.json()["servers"]
@@ -815,11 +820,22 @@ def test_what_the_operator_no_longer_allows_is_not_attached(key, session, monkey
     assert session.media.linked == {}
 
 
-def test_a_damaged_file_is_not_started_over(browser, key, other_server):
-    Path(linked_servers._PATH).write_text("{broken", encoding="utf-8")
-    with pytest.raises(ValueError):
-        linked_servers._change(("subsonic", "http://x", "a"), lambda servers: servers)
-    assert Path(linked_servers._PATH).read_text(encoding="utf-8") == "{broken"
+def test_a_damaged_file_is_kept_aside(browser, key, other_server):
+    path = accounts.secrets("subsonic", "http://x", "a").path
+    os.makedirs(os.path.dirname(path))
+    Path(path).write_text("{broken", encoding="utf-8")
+    server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
+    linked_servers._change(("subsonic", "http://x", "a"), lambda servers: [*servers, server])
+    assert linked_servers.stored_for(("subsonic", "http://x", "a")) == [server]
+    assert Path(f"{path}.corrupt").read_text(encoding="utf-8") == "{broken"
+
+
+def test_a_server_that_cannot_be_stored_is_not_linked(monkeypatch, tmp_path):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "file" / "data"))
+    server = LinkedServer("k3f9", "B", "subsonic", "https://b.example", LINKED_LOGIN)
+    with pytest.raises(OSError):
+        linked_servers._change(("subsonic", "http://x", "a"), lambda servers: [server])
 
 
 async def test_a_dead_linked_server_does_not_hold_up_a_login(client, monkeypatch):

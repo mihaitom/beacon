@@ -1,9 +1,11 @@
 """Tests for an internal address chosen on the login page: core/login_addresses.py
 and what /config, /health, app keys and the shared caches make of it."""
 
+import os
+
 import pytest
 
-from core import audiomuse, login_addresses, media_login
+from core import accounts, audiomuse, login_addresses, media_login
 from media import JellyfinClient, ResolvedAccount, SubsonicClient
 from media.login_errors import LoginFailed
 
@@ -235,14 +237,16 @@ def test_the_oldest_logins_of_an_account_go_first():
 
 def test_no_login_is_written_to_disk(sign_in):
     sign_in(internal_url=INSIDE)
-    with open(login_addresses._PATH, encoding="utf-8") as f:
+    with open(accounts.secrets("subsonic", LOGIN, "alice").path, encoding="utf-8") as f:
         stored = f.read()
     assert INSIDE in stored
     assert "t=abc" not in stored
 
 
 def test_an_unreadable_file_does_not_stop_a_login(sign_in, default_session):
-    with open(login_addresses._PATH, "w", encoding="utf-8") as f:
+    path = accounts.secrets("subsonic", LOGIN, "alice").path
+    os.makedirs(os.path.dirname(path))
+    with open(path, "w", encoding="utf-8") as f:
         f.write("{")
     assert sign_in().status_code == 200
     assert sign_in(internal_url=INSIDE).status_code == 200

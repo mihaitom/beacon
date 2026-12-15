@@ -13,12 +13,12 @@ import os
 import threading
 from dataclasses import asdict, dataclass, replace
 
-from core.paths import data_dir
+from core.paths import pairings_dir
 
 logger = logging.getLogger("connect.lights")
 
-_DATA_DIR = data_dir()
-_FILENAME = "hue_lights.json"
+_DATA_DIR = pairings_dir()
+_FILENAME = "hue.json"
 
 # How far ahead of the music a colour is sent, so it lights when the beat
 # is heard rather than a bridge round trip later. A starting point to be

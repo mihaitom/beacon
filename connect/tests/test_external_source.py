@@ -3,12 +3,13 @@ the passthrough of its page (core/external_source.py, media/external_bridge.py,
 routes/external_source.py)."""
 
 import hashlib
-import json
+import os
 
 import httpx
 import pytest
 
 from core import external_source
+from core.store import installation, installation_secrets
 from media import JellyfinClient, PlexClient, SubsonicClient
 from routes import external_source as external_routes
 from routes import party as party_routes
@@ -19,8 +20,6 @@ BASE = "http://10.9.9.9:8800"
 
 @pytest.fixture(autouse=True)
 def _isolated_storage(tmp_path, monkeypatch):
-    monkeypatch.setattr(external_source, "_CONFIG_PATH", str(tmp_path / "external_sources.json"))
-    monkeypatch.setattr(external_source, "_OLD_CONFIG_PATH", str(tmp_path / "external_source.json"))
     monkeypatch.setattr(external_source, "_ITEMS_PATH", str(tmp_path / "external_items.sqlite"))
 
 
@@ -114,20 +113,6 @@ def test_there_is_a_limit(monkeypatch):
     external_source.save_source(None, "B", "", BASE, "")
     with pytest.raises(external_source.ExternalSourceError):
         external_source.save_source(None, "C", "", BASE, "")
-
-
-def test_the_single_source_of_before_becomes_the_first_of_the_list(tmp_path):
-    old = tmp_path / "external_source.json"
-    old.write_text(json.dumps({"name": "Imports", "base_url": BASE, "token": "t"}))
-    [source] = external_source.load_sources()
-    assert (source["name"], source["icon"], source["base_url"], source["token"]) == (
-        "Imports",
-        external_source.DEFAULT_ICON,
-        BASE,
-        "t",
-    )
-    assert not old.exists()
-    assert external_source.load_sources() == [source]
 
 
 def test_the_renderer_never_gets_a_token_back(client, default_session, configured):
@@ -772,8 +757,15 @@ def test_a_token_counts_as_sent_unless_changed_since(configured):
     assert _by_id()[configured["id"]]["token_pending"] is True
 
 
-def test_an_old_file_without_the_sync_fields_still_reads(tmp_path):
-    with open(external_source._CONFIG_PATH, "w") as f:
-        json.dump({"sources": [{"id": "x", "name": "N", "base_url": BASE, "token": "t"}]}, f)
+def test_an_entry_without_the_sync_fields_still_reads():
+    entry = {"id": "x", "name": "N", "base_url": BASE}
+    installation().update(lambda data: data.update(external_sources={"sources": [entry]}))
     [stored] = external_source.load_sources()
     assert (stored["updated_at"], stored["synced"], stored["token_lent"]) == (0.0, False, False)
+
+
+def test_tokens_lie_apart_where_only_the_owner_reads_them(configured):
+    with open(installation().path) as f:
+        assert "s3cret" not in f.read()
+    assert os.name == "nt" or os.stat(installation_secrets().path).st_mode & 0o077 == 0
+    assert external_source.get_source(configured["id"])["token"] == "s3cret"

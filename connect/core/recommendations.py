@@ -67,13 +67,12 @@ from urllib.parse import quote, unquote, urlparse
 
 import httpx
 
-from core.paths import data_dir
+from core.paths import cache_dir
 from lyrics.shared import USER_AGENT
 
 logger = logging.getLogger("connect.recommendations")
 
-_DATA_DIR = data_dir()
-_PATH = os.path.join(_DATA_DIR, "recommendations_cache.json")
+_PATH = os.path.join(cache_dir(), "recommendations.json")
 
 _MB_BASE_URL = "https://musicbrainz.org/ws/2/"
 _LB_SIMILAR_URL = "https://labs.api.listenbrainz.org/similar-artists/json"

@@ -38,15 +38,15 @@ from core import (
     play_history,
 )
 from core.account_settings import LINKED_FIELDS
-from core.paths import data_dir
+from core.paths import pairings_dir
 from core.play_history import Account
 
 logger = logging.getLogger("connect.server_link")
 
 AVAILABLE = not os.getenv("BEACON_HOSTED")
 
-_DATA_DIR = data_dir()
-_FILENAME = "server_link.json"
+_DATA_DIR = pairings_dir()
+_FILENAME = "server-link.json"
 
 KEY_HEADER = "X-Beacon-Device-Key"
 INVALID_KEY_DETAIL = "Invalid device key"
