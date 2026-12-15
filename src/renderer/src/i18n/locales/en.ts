@@ -2574,6 +2574,8 @@ export default {
       emptied: 'One file deleted for good. | {n} files deleted for good.',
       emptiedWaiting:
         'One file deleted for good; {waiting} songs wait for their plays to be sent on. | {n} files deleted for good; {waiting} songs wait for their plays to be sent on.',
+      keptOutOfReach:
+        "One file was kept: its library's folder is empty. Is its share mounted? | {n} files were kept: their library's folder is empty. Is its share mounted?",
       failed: 'That did not work: {error}',
       refused: {
         not_found: 'It was put back or removed meanwhile.',

@@ -2606,6 +2606,8 @@ export default {
       emptied: 'Eine Datei endgültig gelöscht. | {n} Dateien endgültig gelöscht.',
       emptiedWaiting:
         'Eine Datei endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind. | {n} Dateien endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind.',
+      keptOutOfReach:
+        'Eine Datei bleibt: Der Ordner ihrer Bibliothek ist leer. Ist die Freigabe eingebunden? | {n} Dateien bleiben: Der Ordner ihrer Bibliothek ist leer. Ist die Freigabe eingebunden?',
       failed: 'Das hat nicht geklappt: {error}',
       refused: {
         not_found: 'Er wurde inzwischen zurückgeholt oder entfernt.',

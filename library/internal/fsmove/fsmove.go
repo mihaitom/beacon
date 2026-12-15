@@ -23,8 +23,18 @@ func NoReplace(from, to string) error {
 
 // Rename renames from to to and refuses a taken name, as one error that
 // errors.Is os.ErrExist: something else may have taken the name in the
-// moment it was free.
+// moment it was free. A rename reported as failed but made all the same
+// (a timeout over SMB) is made: answered with nil, so no caller forgets a
+// file it moved.
 func Rename(from, to string) error {
+	err := rename(from, to)
+	if err != nil && !errors.Is(err, os.ErrExist) && !errors.Is(err, os.ErrNotExist) && madeAnyway(from, to) {
+		return nil
+	}
+	return err
+}
+
+func rename(from, to string) error {
 	err := renameat2(from, to)
 	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
 		// A file system without RENAME_NOREPLACE (SMB among them): look
@@ -32,13 +42,25 @@ func Rename(from, to string) error {
 		if _, err := os.Lstat(to); err == nil {
 			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrExist}
 		}
-		return os.Rename(from, to)
+		return osRename(from, to)
 	}
 	if err != nil {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}
 	return nil
 }
+
+// madeAnyway: from is gone and to is there. Not asked after a taken name
+// or a missing from, where to is somebody else's file.
+func madeAnyway(from, to string) bool {
+	_, fromErr := os.Lstat(from)
+	_, toErr := os.Lstat(to)
+	return errors.Is(fromErr, os.ErrNotExist) && toErr == nil
+}
+
+// osRename is the rename without RENAME_NOREPLACE; a test puts one in that
+// reports a failure after renaming.
+var osRename = os.Rename
 
 // renameat2 is the system call; a test puts a file system without
 // RENAME_NOREPLACE in its place.

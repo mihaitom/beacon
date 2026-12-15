@@ -75,7 +75,8 @@ func TestASongIsDeletedListedRestoredAndEmptied(t *testing.T) {
 		t.Fatal(code)
 	}
 	code, out = e.do("POST", "/deleted/empty", as, "")
-	if code != http.StatusOK || out["files"] != float64(1) || out["songs"] != float64(1) {
+	if code != http.StatusOK || out["files"] != float64(1) || out["songs"] != float64(1) ||
+		out["outOfReach"] != float64(0) {
 		t.Errorf("empty: %d %v", code, out)
 	}
 	if _, out = e.do("GET", "/deleted", as, ""); out["total"] != float64(0) {

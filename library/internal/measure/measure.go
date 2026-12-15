@@ -214,10 +214,9 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	if !req.Loudness && !req.Tempo {
 		return nil
 	}
-	// Writes a crash left, held back while their music was out of reach,
-	// are finished first: written over again, they could not be undone.
-	if err := j.recoverWrites(ctx); err != nil {
-		j.log.Warn("unfinished tag writes not finished yet", "err", err)
+	waiting, err := j.recoverWrites(ctx)
+	if err != nil {
+		return err
 	}
 	albums := req.AlbumIDs
 	if len(albums) == 0 {
@@ -235,7 +234,7 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 		if err := j.waitForScan(ctx); err != nil {
 			return err
 		}
-		if err := j.album(ctx, id, req, readOnly); err != nil {
+		if err := j.album(ctx, id, req, readOnly, waiting); err != nil {
 			return err
 		}
 		j.update(func(s *Status) { s.AlbumsDone++ })
@@ -243,16 +242,31 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	return nil
 }
 
-func (j *Job) recoverWrites(ctx context.Context) error {
+// recoverWrites finishes the writes a crash left, held back while their
+// music was out of reach, and answers the files whose write is still not
+// finished: written over again, it could not be undone, so they are left
+// alone.
+func (j *Job) recoverWrites(ctx context.Context) (map[string]bool, error) {
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	roots := make([]string, len(libs))
 	for i, l := range libs {
 		roots[i] = l.Path
 	}
-	return tagwrite.Recover(ctx, j.store.Journal(), roots)
+	if err := tagwrite.Recover(ctx, j.store.Journal(), roots); err != nil {
+		j.log.Warn("unfinished tag writes not finished yet", "err", err)
+	}
+	pending, err := j.store.Journal().Pending(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the journal of tag writes: %w", err)
+	}
+	waiting := map[string]bool{}
+	for _, e := range pending {
+		waiting[e.Path] = true
+	}
+	return waiting, nil
 }
 
 func (j *Job) update(f func(*Status)) {
@@ -313,7 +327,7 @@ type song struct {
 	failed          bool
 }
 
-func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly map[string]bool) error {
+func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly, waiting map[string]bool) error {
 	rows, err := j.store.MeasureSongs(ctx, albumID)
 	if err != nil {
 		return err
@@ -351,6 +365,9 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly m
 		switch {
 		case err != nil:
 			j.problem(r, ProblemFailed, err.Error())
+			s.failed = true
+		case waiting[s.abs]:
+			j.problem(r, ProblemFailed, "an earlier write into it is not finished")
 			s.failed = true
 		case fi.ModTime().Unix() != r.Mtime || fi.Size() != r.Size:
 			// The next scan reads it; measured after that.

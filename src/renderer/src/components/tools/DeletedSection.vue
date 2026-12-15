@@ -233,6 +233,9 @@ export default {
               done.files,
             )
           : this.$t('tools.deleted.emptied', { n: this.number(done.files) }, done.files)
+        if (done.outOfReach) {
+          this.result += ` ${this.$t('tools.deleted.keptOutOfReach', { n: this.number(done.outOfReach) }, done.outOfReach)}`
+        }
         await this.load()
       } catch (error) {
         this.result =

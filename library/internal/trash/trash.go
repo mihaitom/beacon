@@ -328,8 +328,9 @@ func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
 	for _, f := range due {
 		root := filepath.Join(f.LibraryPath, folderOf(f.Kind))
 		if !fsmove.Inside(root, f.Path) {
+			// Kept on record, so the song is not forgotten with its file
+			// still there.
 			j.log.Error("a file recorded in the trash is outside it; left alone", "path", f.Path)
-			done = append(done, f.Path)
 			continue
 		}
 		fi, err := os.Lstat(f.Path)

@@ -408,3 +408,45 @@ func TestAnUnfinishedWriteIsFinishedBeforeMeasuring(t *testing.T) {
 		t.Errorf("%d entries left", len(left))
 	}
 }
+
+// A write whose journal entry cannot be finished leaves its file alone:
+// written over, the entry could no longer put it back.
+func TestAFileWithAnUnfinishedWriteIsLeftAlone(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	before, _ := os.ReadFile(a)
+	// A copy's name taken by a folder with something in it: not cleared.
+	temp := filepath.Join(f.root, "A", ".beacon-write-1.tmp")
+	os.MkdirAll(filepath.Join(temp, "x"), 0o755)
+	if _, err := f.store.Journal().Begin(context.Background(), tagwrite.JournalEntry{Path: a, Temp: temp}); err != nil {
+		t.Fatal(err)
+	}
+
+	st := f.measure(everything)
+	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
+		t.Error("written over")
+	}
+	if st.ProblemCount != 1 || st.Problems[0].Kind != ProblemFailed {
+		t.Errorf("status %+v", st)
+	}
+}
+
+// A journal that cannot be read stops measuring before anything is
+// written.
+func TestAnUnreadableJournalStopsMeasuring(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	before, _ := os.ReadFile(a)
+	if _, err := f.store.DB().Exec(`INSERT INTO write_journal (path, runs, temp_path) VALUES (?, ?, '')`,
+		a, []byte("short")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.job.Run(context.Background(), everything); err == nil {
+		t.Error("measured")
+	}
+	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
+		t.Error("written")
+	}
+}

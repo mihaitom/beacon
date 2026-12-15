@@ -73,7 +73,9 @@ describe('DeletedSection', () => {
       .mockReset()
       .mockResolvedValue({ total: 2, songs: [song('a'), song('b')] })
     vi.mocked(restoreDeleted).mockReset().mockResolvedValue({ restored: true })
-    vi.mocked(emptyTrash).mockReset().mockResolvedValue({ files: 3, songs: 2, waiting: 0 })
+    vi.mocked(emptyTrash)
+      .mockReset()
+      .mockResolvedValue({ files: 3, songs: 2, waiting: 0, outOfReach: 0 })
   })
 
   afterEach(() => {
@@ -136,5 +138,18 @@ describe('DeletedSection', () => {
     emitter.emit('songsDeleted', { songs: ['x'], albums: [] })
     await flushPromises()
     expect(listDeleted).toHaveBeenCalledTimes(2)
+  })
+
+  it('says what was kept because its library is out of reach', async () => {
+    vi.mocked(emptyTrash).mockResolvedValue({ files: 1, songs: 1, waiting: 0, outOfReach: 2 })
+    const wrapper = mountIt()
+    await flushPromises()
+    buttonIn(wrapper.element, 'Empty the trash now').click()
+    await flushPromises()
+    buttonIn(document.querySelector('.v-overlay')!, 'Empty the trash now').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(
+      "2 files were kept: their library's folder is empty.",
+    )
   })
 })

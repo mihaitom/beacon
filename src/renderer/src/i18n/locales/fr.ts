@@ -2618,6 +2618,8 @@ export default {
       emptied: 'Un fichier supprimé définitivement. | {n} fichiers supprimés définitivement.',
       emptiedWaiting:
         'Un fichier supprimé définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises. | {n} fichiers supprimés définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises.',
+      keptOutOfReach:
+        'Un fichier est conservé : le dossier de sa bibliothèque est vide. Le partage est-il monté ? | {n} fichiers sont conservés : le dossier de leur bibliothèque est vide. Le partage est-il monté ?',
       failed: 'Cela n’a pas fonctionné : {error}',
       refused: {
         not_found: 'Il a été remis en place ou retiré entre-temps.',

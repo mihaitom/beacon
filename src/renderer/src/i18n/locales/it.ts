@@ -2603,6 +2603,8 @@ export default {
       emptied: 'Un file eliminato definitivamente. | {n} file eliminati definitivamente.',
       emptiedWaiting:
         'Un file eliminato definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati. | {n} file eliminati definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati.',
+      keptOutOfReach:
+        'Un file viene conservato: la cartella della sua libreria è vuota. La condivisione è montata? | {n} file vengono conservati: la cartella della loro libreria è vuota. La condivisione è montata?',
       failed: 'Non ha funzionato: {error}',
       refused: {
         not_found: 'Nel frattempo è stato rimesso a posto o rimosso.',

@@ -507,7 +507,9 @@ its own:
   when that second try failed, the old code cleared the copy away too, and
   a measuring run on a CIFS share lost ten Opus files that way. Moving
   duplicates back uses the no-replace rename as well. A rename the server
-  reports as failed although it was made (a timeout) counts as made.
+  reports as failed although it was made (a timeout) counts as made, for
+  every move (`internal/fsmove`): the trash, the duplicates and downloads
+  would otherwise forget a file in its new place.
 - **The journal waits for the music** (since 2026-12-15). A start right
   after a power cut often comes before the share is mounted, and finds
   the library's folder empty or gone. A file missing there is not known to
@@ -515,6 +517,8 @@ its own:
   the duplicates' alike) and is tried again: tag writes before the next
   measuring, moves at the day's emptying of the trash, ten minutes later
   while a folder is still out of reach, and every one at the next start.
+  Measuring leaves a file alone whose write is still not finished, and
+  does not start when the journal cannot be read.
   Before, such an entry was dropped: a file torn in place stayed torn, and
   an original stepped aside stayed hidden as `.beacon-write-*.old`.
 
@@ -660,7 +664,8 @@ only later.
   database, not from the file's dates: checked at start and once a day.
   Only files the database recorded as moved there are deleted, never
   whatever else lies in the folder. A file not found in a library whose
-  folder is empty or gone (not mounted) stays on record for a later try. The song is then removed for good as
+  folder is empty or gone (not mounted) stays on record for a later try,
+  and so does one recorded outside the trash, which is not deleted. The song is then removed for good as
   a missing one is, and like there a song whose plays still wait for
   connect or a scrobbling service waits too. "Empty now" on the list,
   after a confirmation, does it earlier.
@@ -698,11 +703,13 @@ like any other.
   Jellyfin and Plex bridges need a `download` that returns the original,
   checked against each server as for every Subsonic call they answer.
 - **Not into a folder out of reach** (since 2026-12-15): a library whose
-  folder is gone, or empty while it has songs, is a share not mounted.
+  folder is gone, or empty although it has known a song (missing and
+  deleted ones count), is a share not mounted.
   Written there, the files land on the disk beneath the mount point and
   disappear under the share once it is mounted, and the next scan, seeing
   them, takes every other song for gone. Refused when asked, and checked
-  again before each song.
+  again before each song, which is tried once more a little later, as a
+  share may be back.
 - **Who:** administrators of the own library only (decided 2026-12-14),
   into a library they choose that is mounted writable. Whether a friend
   allows it is the friend's setting on their own server.

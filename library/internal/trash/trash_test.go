@@ -655,3 +655,25 @@ func TestTheTrashWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
 		t.Error("the deleted song's file is left in the trash")
 	}
 }
+
+// A file recorded outside the trash is not deleted, and its song is not
+// forgotten for good while the file is still there.
+func TestAFileRecordedOutsideTheTrashIsLeftAndKeptOnRecord(t *testing.T) {
+	e := newEnv(t)
+	id := e.song("A/Song.mp3")
+	if _, err := e.delete(id); err != nil {
+		t.Fatal(err)
+	}
+	outside := e.file("Elsewhere/Song.mp3")
+	e.exec(`UPDATE trash_file SET path = ?`, outside)
+	e.now = e.now.Add(31 * 24 * time.Hour)
+	if _, err := e.job.Empty(e.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	var files, songs int
+	e.st.DB().QueryRow(`SELECT count(*) FROM trash_file`).Scan(&files)
+	e.st.DB().QueryRow(`SELECT count(*) FROM song WHERE id = ?`, id).Scan(&songs)
+	if !exists(outside) || files != 1 || songs != 1 {
+		t.Errorf("file there %v, on record %d, song known %d", exists(outside), files, songs)
+	}
+}

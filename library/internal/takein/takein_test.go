@@ -769,3 +769,45 @@ func TestNothingIsWrittenIntoAMusicFolderOutOfReach(t *testing.T) {
 		t.Errorf("written into the mount point: %v", entries)
 	}
 }
+
+// A library whose songs are all missing or deleted is no new one: its
+// empty folder is a share not mounted all the same.
+func TestALibraryOfMissingSongsIsNoNewOne(t *testing.T) {
+	e := newEnv(t)
+	p := testmusic.Write(t, e.root, "A/01.flac", tagsOf("One", "A", "B", 1))
+	e.scan()
+	os.Remove(p)
+	os.Remove(filepath.Dir(p))
+	if _, err := e.st.DB().Exec(`UPDATE song SET missing = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.askFrom("friend", e.offer("x", tagsOf("X", "A", "B", 2))); !errors.Is(err, ErrOutOfReach) {
+		t.Errorf("asked: %v", err)
+	}
+}
+
+// A share gone for a moment during a download is tried again, as a
+// download cut short is.
+func TestAShareBackAMomentLaterIsDownloadedInto(t *testing.T) {
+	e := newEnv(t)
+	e.ask(e.offer("first", tagsOf("First", "A", "B", 1)))
+	e.work()
+	e.scan()
+	e.ask(e.offer("second", tagsOf("Second", "A", "B", 2)))
+
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name()))
+	}
+	e.job.retry = 300 * time.Millisecond
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		for _, x := range entries {
+			os.Rename(filepath.Join(away, x.Name()), filepath.Join(e.root, x.Name()))
+		}
+	}()
+	if d := e.work(); d.Done != 1 {
+		t.Errorf("%+v", d)
+	}
+}

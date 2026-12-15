@@ -2610,6 +2610,8 @@ export default {
       emptied: 'Un archivo borrado definitivamente. | {n} archivos borrados definitivamente.',
       emptiedWaiting:
         'Un archivo borrado definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones. | {n} archivos borrados definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones.',
+      keptOutOfReach:
+        'Un archivo se conserva: la carpeta de su biblioteca está vacía. ¿Está montado el recurso compartido? | {n} archivos se conservan: la carpeta de su biblioteca está vacía. ¿Está montado el recurso compartido?',
       failed: 'No ha funcionado: {error}',
       refused: {
         not_found: 'Mientras tanto se recuperó o se eliminó.',

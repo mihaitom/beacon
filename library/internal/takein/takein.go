@@ -299,10 +299,11 @@ func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
 }
 
 // reachable says whether a library's folder is the music: there, and not
-// empty while the library has songs. A share not mounted leaves its mount
-// point empty; what is written there lands on another disk, hidden once
-// the share is mounted, and the scan takes the library for one that lost
-// every other song.
+// empty unless the library is new, without a song known, missing or
+// deleted ones included. A share not mounted leaves its mount point empty;
+// what is written there lands on another disk, hidden once the share is
+// mounted, and the scan takes the library for one that lost every other
+// song.
 func (j *Job) reachable(ctx context.Context, lib store.Library) bool {
 	if ondisk.Reachable(lib.Path) {
 		return true
@@ -310,7 +311,7 @@ func (j *Job) reachable(ctx context.Context, lib store.Library) bool {
 	if fi, err := os.Stat(lib.Path); err != nil || !fi.IsDir() {
 		return false
 	}
-	has, err := j.store.HasPresentSongs(ctx, lib.ID)
+	has, err := j.store.HasSongs(ctx, lib.ID)
 	return err == nil && !has
 }
 
@@ -462,9 +463,10 @@ func (j *Job) run(ctx context.Context, d *Download) {
 func (j *Job) song(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong) (string, string) {
 	for try := 1; ; try++ {
 		state, why := j.one(ctx, d, index, song)
-		// Asking again changes nothing about a refusal.
+		// Asking again changes nothing about a refusal. A folder out of
+		// reach may be a share back a moment later.
 		final := why == WhyRefused || why == WhyNotFound || why == WhyReadOnly ||
-			why == WhyNoSpace || why == WhyUnknownFormat || why == WhyUnreachable
+			why == WhyNoSpace || why == WhyUnknownFormat
 		if state != failed || final || try >= Tries || ctx.Err() != nil || !sleep(ctx, j.retry) {
 			if state == failed {
 				j.log.Info("song not downloaded", "title", song.Title, "server", d.ServerName, "why", why)

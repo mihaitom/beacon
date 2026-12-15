@@ -39,11 +39,11 @@ func (s *Store) TakeInIndex(ctx context.Context, libraryID int64) (*TakeInIndex,
 	return x, nil
 }
 
-// HasPresentSongs says whether a library has a song that is not missing.
-func (s *Store) HasPresentSongs(ctx context.Context, libraryID int64) (bool, error) {
+// HasSongs says whether a library has ever had a song it still knows,
+// missing and deleted ones included.
+func (s *Store) HasSongs(ctx context.Context, libraryID int64) (bool, error) {
 	var has bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM song WHERE library_id = ? AND missing = 0)`,
-		libraryID).Scan(&has)
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM song WHERE library_id = ?)`, libraryID).Scan(&has)
 	return has, err
 }
 
