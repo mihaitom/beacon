@@ -399,12 +399,14 @@ export default {
         server_unreadable: 'No se pudo leer el servidor. ¿Está accesible?',
         too_many_songs: 'Demasiadas canciones a la vez. Descarga un artista o un álbum cada vez.',
         read_only: 'La biblioteca está montada solo para lectura.',
+        unreachable: 'La carpeta de la biblioteca está vacía. ¿Está montado el recurso compartido?',
         no_space: 'No queda espacio suficiente en su disco.',
         unavailable: 'No disponible: la biblioteca funciona sin Beacon a su lado.',
         not_of_this_server: 'No todo está en este servidor. Descarga desde un servidor cada vez.',
       },
       why: {
         read_only: 'la biblioteca es de solo lectura',
+        unreachable: 'la carpeta de la biblioteca está vacía, ¿está montado el recurso compartido?',
         no_space: 'no hay espacio suficiente',
         unknown_format: 'el servidor no dice qué formato es',
         refused: 'el servidor no entrega el archivo',
@@ -2623,6 +2625,8 @@ export default {
       emptied: 'Un archivo borrado definitivamente. | {n} archivos borrados definitivamente.',
       emptiedWaiting:
         'Un archivo borrado definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones. | {n} archivos borrados definitivamente; {waiting} canciones esperan a que se envíen sus reproducciones.',
+      keptOutOfReach:
+        'Un archivo se conserva: la carpeta de su biblioteca está vacía. ¿Está montado el recurso compartido? | {n} archivos se conservan: la carpeta de su biblioteca está vacía. ¿Está montado el recurso compartido?',
       failed: 'No ha funcionado: {error}',
       refused: {
         not_found: 'Mientras tanto se recuperó o se eliminó.',

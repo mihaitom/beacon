@@ -27,6 +27,9 @@ services:
     image: ghcr.io/mihaitom/beacon:latest
     restart: unless-stopped
     network_mode: host
+    environment:
+      - PUID=1000 # who owns the music, see below
+      - PGID=1000
     volumes:
       - ./data:/data
       - /srv/music:/music
@@ -44,20 +47,31 @@ host reaches. If another program on the host already uses that port, set
 It does not start while the login is locked to another server
 (`SERVER_LOCK`); the log says so.
 
+`PUID` and `PGID` are the user and group the library writes into the music
+as: set them to whoever owns the music folder (`id -u` and `id -g` on the
+host, as that user), so measured tags, downloads and moved files keep their
+owner and a file you made read-only stays unwritten. Without them the
+library writes as root. At start, Beacon hands the data folder and the
+library's files in it (`library.db`, its key, backups and cover cache) to
+this user, and the `logs` folder to its group; Beacon's other files there
+stay as they are.
+
 ### What Beacon writes into your music
 
-Scanning only reads. Beacon changes the music folder in exactly three cases,
-each started by an administrator on the Tools page, never by itself:
+Scanning only reads. Beacon changes the music folder in exactly four cases,
+each started by hand, never by itself:
 
 - **Measuring** writes ReplayGain and BPM into a file's tags. The sound is
   not touched.
 - **Resolving duplicates** moves the copies you did not keep into a
   `.beacon-duplicates` folder.
 - **Deleting songs** moves them into a `.beacon-deleted` folder.
+- **Downloading** from an added server writes the songs into a library.
 
 Moved files stay there for 30 days and can be restored until then. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
-same; measuring, deleting and resolving duplicates are then refused for it.
+same; measuring, deleting, resolving duplicates and downloading are then
+refused for it.
 
 ## The first account
 
@@ -174,7 +188,7 @@ scrape_configs:
   - job_name: beacon
     scheme: https
     static_configs:
-      - targets: ["beacon.example.com"]
+      - targets: ['beacon.example.com']
     basic_auth:
       username: beacon
       password: your-metrics-password
@@ -229,7 +243,9 @@ remove it for good. Nothing is removed by itself.
 
 Songs and albums can be deleted from the song and album menus. They move into
 `.beacon-deleted` in their library, can be restored for 30 days, and are then
-deleted for good.
+deleted for good. Lyrics, covers, cue sheets and rip logs beside a song go
+with it, and its folder goes too once nothing else is left. Anything else
+stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
 
 ## Moving over from Navidrome
 

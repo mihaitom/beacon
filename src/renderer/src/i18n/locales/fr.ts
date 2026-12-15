@@ -398,6 +398,7 @@ export default {
         server_unreadable: 'Le serveur n’a pas pu être lu. Est-il joignable ?',
         too_many_songs: 'Trop de morceaux à la fois. Téléchargez un artiste ou un album à la fois.',
         read_only: 'La bibliothèque est montée en lecture seule.',
+        unreachable: 'Le dossier de la bibliothèque est vide. Le partage est-il monté ?',
         no_space: 'Il ne reste pas assez de place sur son disque.',
         unavailable: 'Indisponible : la bibliothèque tourne sans Beacon à côté.',
         not_of_this_server:
@@ -405,6 +406,7 @@ export default {
       },
       why: {
         read_only: 'la bibliothèque est en lecture seule',
+        unreachable: 'le dossier de la bibliothèque est vide, le partage est-il monté ?',
         no_space: 'pas assez de place',
         unknown_format: 'le serveur ne dit pas quel format c’est',
         refused: 'le serveur ne fournit pas le fichier',
@@ -2631,6 +2633,8 @@ export default {
       emptied: 'Un fichier supprimé définitivement. | {n} fichiers supprimés définitivement.',
       emptiedWaiting:
         'Un fichier supprimé définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises. | {n} fichiers supprimés définitivement ; {waiting} morceaux attendent que leurs écoutes soient transmises.',
+      keptOutOfReach:
+        'Un fichier est conservé : le dossier de sa bibliothèque est vide. Le partage est-il monté ? | {n} fichiers sont conservés : le dossier de leur bibliothèque est vide. Le partage est-il monté ?',
       failed: 'Cela n’a pas fonctionné : {error}',
       refused: {
         not_found: 'Il a été remis en place ou retiré entre-temps.',

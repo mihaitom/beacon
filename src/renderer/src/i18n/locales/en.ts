@@ -394,12 +394,14 @@ export default {
         server_unreadable: 'The server could not be read. Is it reachable?',
         too_many_songs: 'Too many songs at once. Download an artist or an album at a time.',
         read_only: 'The library is mounted read-only.',
+        unreachable: "The library's folder is empty. Is its share mounted?",
         no_space: 'There is not enough space left on its disk.',
         unavailable: 'Not available: the library runs without Beacon beside it.',
         not_of_this_server: 'Not all of it is on this server. Download from one server at a time.',
       },
       why: {
         read_only: 'the library is read-only',
+        unreachable: "the library's folder is empty, is its share mounted?",
         no_space: 'not enough space',
         unknown_format: 'the server does not say which format it is',
         refused: 'the server does not hand it out',
@@ -2586,6 +2588,8 @@ export default {
       emptied: 'One file deleted for good. | {n} files deleted for good.',
       emptiedWaiting:
         'One file deleted for good; {waiting} songs wait for their plays to be sent on. | {n} files deleted for good; {waiting} songs wait for their plays to be sent on.',
+      keptOutOfReach:
+        "One file was kept: its library's folder is empty. Is its share mounted? | {n} files were kept: their library's folder is empty. Is its share mounted?",
       failed: 'That did not work: {error}',
       refused: {
         not_found: 'It was put back or removed meanwhile.',

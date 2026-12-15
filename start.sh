@@ -49,6 +49,23 @@ fi
 # recreations/updates. No compose changes needed beyond that volume mount.
 export CONNECT_DATA_DIR="${CONNECT_DATA_DIR:-/data}"
 
+# The library writes into the music as PUID/PGID, the music's owner, when
+# they are set (start-library.sh). A value that is not a number stops the
+# container instead of writing as root after all.
+LIBRARY_RUN=""
+CONNECT_UMASK=""
+if [ -n "$LIBRARY_ON" ]; then
+    library_user=$(library_user) || exit 78
+    if [ -n "$library_user" ]; then
+        library_give_data "$library_user" "$CONNECT_DATA_DIR" || {
+            echo "Could not hand ${CONNECT_DATA_DIR}'s library files to ${library_user}" >&2
+            exit 78
+        }
+        LIBRARY_RUN="su-exec ${library_user}"
+        CONNECT_UMASK=002
+    fi
+fi
+
 # Pairing with another Beacon is for desktop apps (connect/core/server_link.py).
 export BEACON_HOSTED=1
 
@@ -95,7 +112,7 @@ envsubst \
     > /etc/nginx/conf.d/settings.js
 
 # Python backend
-(cd /app && .venv/bin/python main.py) &
+(cd /app && umask "${CONNECT_UMASK:-022}" && .venv/bin/python main.py) &
 API_PID=$!
 
 # The library restarts on its own when it crashes, instead of taking the
@@ -115,7 +132,7 @@ if [ -n "$LIBRARY_ON" ]; then
         pause=1
         while true; do
             started=$(date +%s)
-            /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" \
+            $LIBRARY_RUN /usr/local/bin/beacon-library -listen "127.0.0.1:${LIBRARY_PORT}" \
                 -connect "http://127.0.0.1:${PORT}" \
                 -log-file "${CONNECT_DATA_DIR}/logs/connect.log" &
             child=$!

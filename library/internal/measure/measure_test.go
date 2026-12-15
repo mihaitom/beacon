@@ -1,6 +1,7 @@
 package measure
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"io"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
@@ -372,6 +374,79 @@ func TestStoppingLeavesTheRestUntouched(t *testing.T) {
 		t.Error("a cancelled run reported no error")
 	}
 	if len(f.tags(a)["REPLAYGAIN_TRACK_GAIN"]) != 0 {
+		t.Error("written")
+	}
+}
+
+// A write a crash cut short while the music was out of reach waits in the
+// journal; measuring finishes it before writing the file again, which
+// would leave nothing to put back.
+func TestAnUnfinishedWriteIsFinishedBeforeMeasuring(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	before, _ := os.ReadFile(a)
+	torn := append([]byte(nil), before...)
+	copy(torn[3:], "\xff\xff\xff") // ID3 version and size: no tag a reader takes
+	os.WriteFile(a, torn, 0o644)
+	// The second run never got written.
+	second := []byte{before[20] ^ 0xff, before[21] ^ 0xff}
+	if _, err := f.store.Journal().Begin(context.Background(), tagwrite.JournalEntry{Path: a, Runs: []tagwrite.Run{
+		{Offset: 3, Old: before[3:6], New: []byte("\xff\xff\xff")},
+		{Offset: 20, Old: before[20:22], New: second},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Taken as changed since the scan, so measuring leaves it alone after.
+	f.store.DB().Exec(`UPDATE song SET mtime = 0`)
+	f.measure(everything)
+	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
+		t.Error("the torn write is not undone")
+	}
+	if left, _ := f.store.Journal().Pending(context.Background()); len(left) != 0 {
+		t.Errorf("%d entries left", len(left))
+	}
+}
+
+// A write whose journal entry cannot be finished leaves its file alone:
+// written over, the entry could no longer put it back.
+func TestAFileWithAnUnfinishedWriteIsLeftAlone(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	before, _ := os.ReadFile(a)
+	// A copy's name taken by a folder with something in it: not cleared.
+	temp := filepath.Join(f.root, "A", ".beacon-write-1.tmp")
+	os.MkdirAll(filepath.Join(temp, "x"), 0o755)
+	if _, err := f.store.Journal().Begin(context.Background(), tagwrite.JournalEntry{Path: a, Temp: temp}); err != nil {
+		t.Fatal(err)
+	}
+
+	st := f.measure(everything)
+	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
+		t.Error("written over")
+	}
+	if st.ProblemCount != 1 || st.Problems[0].Kind != ProblemFailed {
+		t.Errorf("status %+v", st)
+	}
+}
+
+// A journal that cannot be read stops measuring before anything is
+// written.
+func TestAnUnreadableJournalStopsMeasuring(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	before, _ := os.ReadFile(a)
+	if _, err := f.store.DB().Exec(`INSERT INTO write_journal (path, runs, temp_path) VALUES (?, ?, '')`,
+		a, []byte("short")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.job.Run(context.Background(), everything); err == nil {
+		t.Error("measured")
+	}
+	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
 		t.Error("written")
 	}
 }

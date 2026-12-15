@@ -130,3 +130,91 @@ func TestInsideIsStrictlyBelow(t *testing.T) {
 		}
 	}
 }
+
+// A server may report a rename as failed that it made all the same (a
+// timeout over SMB): the move counts as made, or its caller would forget
+// a file that is in its new place.
+func TestARenameMadeDespiteAnErrorIsMade(t *testing.T) {
+	timedOut := func(from, to string) error {
+		os.Rename(from, to)
+		return unix.ETIMEDOUT
+	}
+	for name, setup := range map[string]func(t *testing.T){
+		"RENAME_NOREPLACE": func(t *testing.T) {
+			old := renameat2
+			renameat2 = timedOut
+			t.Cleanup(func() { renameat2 = old })
+		},
+		"EINVAL (SMB)": func(t *testing.T) {
+			withoutNoReplace(t, unix.EINVAL)
+			osRename = timedOut
+			t.Cleanup(func() { osRename = os.Rename })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup(t)
+			dir := t.TempDir()
+			from := file(t, filepath.Join(dir, "from.flac"), "moving")
+			to := filepath.Join(dir, "A", "to.flac")
+			if err := NoReplace(from, to); err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if content(t, to) != "moving" {
+				t.Error("not moved")
+			}
+		})
+	}
+}
+
+// A failure that moved nothing stays one.
+func TestARenameThatFailedIsAFailure(t *testing.T) {
+	old := renameat2
+	renameat2 = func(string, string) error { return unix.ETIMEDOUT }
+	t.Cleanup(func() { renameat2 = old })
+	dir := t.TempDir()
+	from := file(t, filepath.Join(dir, "from.flac"), "moving")
+	if err := Rename(from, filepath.Join(dir, "to.flac")); !errors.Is(err, unix.ETIMEDOUT) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A server may answer a rename it made with "no such file" too: what
+// counts is that from was there, to was free, and the file is now at to.
+func TestARenameMadeDespiteNoSuchFileIsMade(t *testing.T) {
+	old := renameat2
+	renameat2 = func(from, to string) error {
+		os.Rename(from, to)
+		return unix.ENOENT
+	}
+	t.Cleanup(func() { renameat2 = old })
+	dir := t.TempDir()
+	from := file(t, filepath.Join(dir, "from.flac"), "moving")
+	if err := Rename(from, filepath.Join(dir, "to.flac")); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// With from gone before and to somebody else's file already there, a
+// failure is never taken for the move: to would be counted as ours, and
+// the trash would delete it.
+func TestAFailureIsNeverTakenForAMoveOfAFileNotThere(t *testing.T) {
+	old := renameat2
+	renameat2 = func(string, string) error { return unix.ETIMEDOUT }
+	t.Cleanup(func() { renameat2 = old })
+	dir := t.TempDir()
+	to := file(t, filepath.Join(dir, "to.flac"), "somebody else's")
+	if err := Rename(filepath.Join(dir, "gone.flac"), to); err == nil {
+		t.Fatal("taken for a move")
+	}
+	// A file that appears at to while the rename fails is not ours either.
+	from := file(t, filepath.Join(dir, "from.flac"), "moving")
+	free := filepath.Join(dir, "free.flac")
+	renameat2 = func(from, to string) error {
+		os.Remove(from)
+		os.WriteFile(to, []byte("another"), 0o644)
+		return unix.ETIMEDOUT
+	}
+	if err := Rename(from, free); err == nil {
+		t.Fatal("taken for a move")
+	}
+}

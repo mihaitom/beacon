@@ -396,12 +396,14 @@ export default {
         server_unreadable: 'Impossibile leggere il server. È raggiungibile?',
         too_many_songs: 'Troppi brani in una volta. Scarica un artista o un album alla volta.',
         read_only: 'La libreria è montata in sola lettura.',
+        unreachable: 'La cartella della libreria è vuota. La condivisione è montata?',
         no_space: 'Non c’è abbastanza spazio sul suo disco.',
         unavailable: 'Non disponibile: la libreria gira senza Beacon accanto.',
         not_of_this_server: 'Non tutto è su questo server. Scarica da un server alla volta.',
       },
       why: {
         read_only: 'la libreria è in sola lettura',
+        unreachable: 'la cartella della libreria è vuota, la condivisione è montata?',
         no_space: 'spazio insufficiente',
         unknown_format: 'il server non dice di che formato è',
         refused: 'il server non consegna il file',
@@ -2616,6 +2618,8 @@ export default {
       emptied: 'Un file eliminato definitivamente. | {n} file eliminati definitivamente.',
       emptiedWaiting:
         'Un file eliminato definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati. | {n} file eliminati definitivamente; {waiting} brani attendono che i loro ascolti vengano inoltrati.',
+      keptOutOfReach:
+        'Un file viene conservato: la cartella della sua libreria è vuota. La condivisione è montata? | {n} file vengono conservati: la cartella della loro libreria è vuota. La condivisione è montata?',
       failed: 'Non ha funzionato: {error}',
       refused: {
         not_found: 'Nel frattempo è stato rimesso a posto o rimosso.',

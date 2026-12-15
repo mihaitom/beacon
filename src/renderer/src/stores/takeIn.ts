@@ -38,6 +38,7 @@ const REFUSALS = [
   'server_unreadable',
   'too_many_songs',
   'read_only',
+  'unreachable',
   'no_space',
   'unavailable',
   'not_of_this_server',
@@ -46,6 +47,7 @@ const REFUSALS = [
 /** Reasons a song failed that are worded; others are shown as they came. */
 const WHYS = [
   'read_only',
+  'unreachable',
   'no_space',
   'unknown_format',
   'refused',

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 )
 
 // copyBound is an MP3 whose next write has to go by copy: a tag far
@@ -139,7 +141,7 @@ func TestAnOriginalThatCannotGoBackWaitsForTheNextStart(t *testing.T) {
 	}
 
 	rename = os.Rename
-	if err := Recover(context.Background(), j); err != nil {
+	if err := Recover(context.Background(), j, nil); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(p); string(after) != string(before) {
@@ -172,7 +174,7 @@ func TestRecoveryAfterAWriteByCopyKeepsAWholeFile(t *testing.T) {
 			}
 			j := newJournal()
 			j.Begin(context.Background(), JournalEntry{Path: filepath.Join(dir, at), Temp: filepath.Join(dir, temp)})
-			if err := Recover(context.Background(), j); err != nil {
+			if err := Recover(context.Background(), j, nil); err != nil {
 				t.Fatal(err)
 			}
 			if got, _ := os.ReadFile(filepath.Join(dir, at)); string(got) != c.want {
@@ -182,5 +184,81 @@ func TestRecoveryAfterAWriteByCopyKeepsAWholeFile(t *testing.T) {
 				t.Errorf("left %v", got)
 			}
 		})
+	}
+}
+
+// A start while the share is not mounted yet finds neither file: the
+// writes wait for the music, instead of being forgotten with a file torn
+// or the original left under its backup name.
+func TestAWriteWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	root := filepath.Join(base, "music")
+	dir := filepath.Join(root, "A")
+	os.MkdirAll(dir, 0o755)
+	const orig = "0123456789abcdefghij"
+	torn := filepath.Join(dir, "torn.flac")
+	os.WriteFile(torn, []byte("0123XYZW89abcdefghij"), 0o644) // one run of two through
+	os.WriteFile(filepath.Join(dir, ".beacon-write-1.old"), []byte("original"), 0o644)
+	j := newJournal()
+	j.Begin(ctx, JournalEntry{Path: torn, Runs: []Run{
+		{Offset: 4, Old: []byte("4567"), New: []byte("XYZW")},
+		{Offset: 15, Old: []byte("fghi"), New: []byte("FGHI")},
+	}})
+	aside := filepath.Join(dir, "aside.mp3")
+	j.Begin(ctx, JournalEntry{Path: aside, Temp: filepath.Join(dir, ".beacon-write-1.tmp")})
+
+	// The mount point there, empty.
+	if err := os.Rename(root, filepath.Join(base, "away")); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(root, 0o755)
+	if err := Recover(ctx, j, []string{root}); !errors.Is(err, ondisk.ErrOutOfReach) {
+		t.Errorf("err = %v", err)
+	}
+	if len(j.entries) != 2 {
+		t.Fatalf("%d entries left, want both", len(j.entries))
+	}
+
+	os.Remove(root)
+	os.Rename(filepath.Join(base, "away"), root)
+	if err := Recover(ctx, j, []string{root}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(torn); string(got) != orig {
+		t.Errorf("torn.flac holds %q", got)
+	}
+	if got, _ := os.ReadFile(aside); string(got) != "original" {
+		t.Errorf("aside.mp3 holds %q", got)
+	}
+	if len(j.entries) != 0 {
+		t.Errorf("%d entries left", len(j.entries))
+	}
+}
+
+// A server may report a rename as failed that it made all the same (a
+// timeout over SMB): the original must not stay behind its backup name.
+func TestAnOriginalMovedAsideDespiteAnErrorIsNotLost(t *testing.T) {
+	p := copyBound(t)
+	first := true
+	renameAs(t, func(from, to string) error {
+		err := os.Rename(from, to)
+		if first {
+			first = false
+			return errors.Join(err, errors.New("timed out"))
+		}
+		return err
+	})
+	j := newJournal()
+	Write(context.Background(), j, p, expectOf(t, p), []Field{{BPM, "128"}}, Options{Overwrite: true})
+	rename = os.Rename
+	if err := Recover(context.Background(), j, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("the song is gone: %v", err)
+	}
+	if got := leftovers(t, filepath.Dir(p)); !slices.Equal(got, []string{"a.mp3"}) {
+		t.Errorf("left %v", got)
 	}
 }

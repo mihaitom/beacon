@@ -28,6 +28,7 @@ export interface TakeInAsked {
 /** Why a song was not downloaded (library/internal/takein, Why*). */
 export type TakeInWhy =
   | 'read_only'
+  | 'unreachable'
   | 'no_space'
   | 'unknown_format'
   | 'refused'

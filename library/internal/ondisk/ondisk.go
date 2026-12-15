@@ -5,6 +5,7 @@
 package ondisk
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,4 +44,21 @@ func Path(root, rel string) string {
 		at = next
 	}
 	return at
+}
+
+// ErrOutOfReach: a file is missing because its library's folder cannot be
+// looked into, not because it is gone. What waits on it is kept for later.
+var ErrOutOfReach = errors.New("the library's folder is out of reach")
+
+// Reachable says whether a library's folder can be looked into: there,
+// readable, and not empty. A share that is not mounted (yet) leaves its
+// mount point empty, and a file missing below it then says nothing.
+func Reachable(root string) bool {
+	d, err := os.Open(root)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	names, err := d.Readdirnames(1)
+	return err == nil && len(names) > 0
 }

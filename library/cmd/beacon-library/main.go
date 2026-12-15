@@ -28,6 +28,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/metrics"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
@@ -197,8 +198,17 @@ func run() error {
 		return err
 	}
 
-	// Before the scan, so it reads the files as they are meant to be.
-	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {
+	// Before the scan, so it reads the files as they are meant to be. A
+	// write in a library out of reach waits for the next measuring.
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	roots := make([]string, len(libs))
+	for i, l := range libs {
+		roots[i] = l.Path
+	}
+	if err := tagwrite.Recover(ctx, st.Journal(), roots); err != nil {
 		log.Warn("finishing interrupted tag writes", "err", err)
 	}
 
@@ -233,14 +243,10 @@ func run() error {
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, logfmt.Named(log, "lib.measure"))
 	// Changes in local folders are scanned seconds after they settle; the
-	// hourly scan finds the rest, network shares above all. Not while
-	// measuring: its own writes would start scan after scan, each of which
-	// it waits for.
-	watcher := startWatcher(ctx, log, func() {
-		if !measuring.Status().Running {
-			sc.StartAgain(ctx)
-		}
-	})
+	// hourly scan finds the rest, network shares above all. Neither while
+	// measuring (unlessMeasuring).
+	measuringNow := func() bool { return measuring.Status().Running }
+	watcher := startWatcher(ctx, log, unlessMeasuring(measuringNow, func() { sc.StartAgain(ctx) }))
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
 	// Started by the admin only. Fingerprints come from the bundled
 	// ffmpeg's chromaprint muxer; without it, lengths seconds apart stay
@@ -319,13 +325,22 @@ func run() error {
 	// After the first scan has started: emptying first would have it
 	// refused, and the scan would wait for the next hour. Refused now
 	// by the scan, emptying tries again later.
+	// Moves a library out of reach held back are tried again with it, and
+	// soon again while one still waits.
 	go trashJob.EmptyDaily(ctx, func(f func() error) error {
 		return dupes.Decide(func() error {
 			defer rewatch()
-			return sc.WhileIdle(ctx, f)
+			return sc.WhileIdle(ctx, func() error {
+				held := errors.Join(dupes.Recover(ctx), trashJob.Recover(ctx))
+				if held != nil && !errors.Is(held, ondisk.ErrOutOfReach) {
+					log.Error("unfinished moves into or out of the trash not undone", "err", held)
+					held = nil
+				}
+				return errors.Join(f(), held)
+			})
 		})
 	})
-	go every(ctx, scanEvery, func() { sc.Start(ctx) })
+	go every(ctx, scanEvery, unlessMeasuring(measuringNow, func() { sc.Start(ctx) }))
 	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "lib.backup")}
 	go backups.Run(ctx)
 	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder)
@@ -455,6 +470,18 @@ const setupMessage = "no account yet: open Beacon and set it up with this code "
 	"(a new one: docker exec <container> beacon-library setup-code)"
 
 // every runs f every d until ctx ends.
+// unlessMeasuring runs f only while no measuring runs. Its own writes
+// would start scan after scan, each of which it waits for; and a scan
+// passing between the two renames of a write by copy takes the song for
+// gone until the next one.
+func unlessMeasuring(measuring func() bool, f func()) func() {
+	return func() {
+		if !measuring() {
+			f()
+		}
+	}
+}
+
 func every(ctx context.Context, d time.Duration, f func()) {
 	t := time.NewTicker(d)
 	defer t.Stop()

@@ -17,7 +17,6 @@ import (
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
-	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
@@ -65,8 +64,9 @@ type Deleted struct {
 }
 
 // Delete moves the songs' files into their library's trash and marks them
-// deleted. Files beside a song with its name (an .lrc) go with it, and a
-// folder left with nothing but non-music files (a cover) goes whole.
+// deleted. Side files beside a song with its name (an .lrc) go with it, and
+// a folder left with nothing but side files (a cover, a rip log) goes
+// whole.
 func (j *Job) Delete(ctx context.Context, songs []store.TrashSong) (Deleted, error) {
 	if len(songs) == 0 {
 		return Deleted{}, ErrNothing
@@ -149,8 +149,7 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 		stem := strings.TrimSuffix(filepath.Base(from), filepath.Ext(from))
 		for _, e := range entries {
 			name := e.Name()
-			if !e.Type().IsRegular() || scanner.AudioSuffixes[suffixOf(name)] ||
-				strings.TrimSuffix(name, filepath.Ext(name)) != stem {
+			if !e.Type().IsRegular() || !isSide(name) || strings.TrimSuffix(name, filepath.Ext(name)) != stem {
 				continue
 			}
 			if err := add(s, filepath.Join(dir, name), s.ID, false); err != nil {
@@ -186,7 +185,7 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 }
 
 // leftOver are the files dir keeps once moving is gone, and whether they
-// are only files that are not music, so the folder goes whole.
+// are only side files, so the folder goes whole.
 func leftOver(dir string, moving map[string]bool) ([]string, bool, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -198,7 +197,7 @@ func leftOver(dir string, moving map[string]bool) ([]string, bool, error) {
 		if moving[p] {
 			continue
 		}
-		if !e.Type().IsRegular() || scanner.AudioSuffixes[suffixOf(e.Name())] {
+		if !e.Type().IsRegular() || !isSide(e.Name()) {
 			return nil, false, nil
 		}
 		left = append(left, p)
@@ -216,6 +215,32 @@ func trashPath(libraryPath, from string, taken map[string]bool) (string, error) 
 		return "", fmt.Errorf("%w: %s: %w", ErrMove, from, err)
 	}
 	return to, nil
+}
+
+// sideSuffixes are what an album folder holds beside its music, and goes
+// with it. Anything else keeps a folder where it is: music in a format the
+// scanner does not read (.dff, .tak), a video, whatever it is.
+var sideSuffixes = map[string]bool{
+	// Covers and scans.
+	"jpg": true, "jpeg": true, "png": true, "webp": true, "gif": true, "bmp": true, "tif": true, "tiff": true,
+	// Lyrics, notes, booklets.
+	"lrc": true, "txt": true, "nfo": true, "pdf": true,
+	// What a rip leaves: cue sheets, logs, checksums, playlists.
+	"cue": true, "log": true, "accurip": true, "sfv": true, "md5": true, "ffp": true, "m3u": true, "m3u8": true,
+}
+
+// sideNames are the files systems leave in a folder by themselves.
+var sideNames = map[string]bool{".ds_store": true, ".directory": true, "thumbs.db": true, "desktop.ini": true}
+
+// isSide says whether a file goes along with a song or its folder. No
+// other hidden file does: a .beacon-write-*.old is an original a tag write
+// left.
+func isSide(name string) bool {
+	lower := strings.ToLower(name)
+	if sideNames[lower] || strings.HasPrefix(name, "._") { // macOS's resource forks
+		return true
+	}
+	return !strings.HasPrefix(name, ".") && sideSuffixes[suffixOf(name)]
 }
 
 func suffixOf(name string) string {
@@ -284,6 +309,9 @@ type Emptied struct {
 	// are sent.
 	Songs   int
 	Waiting int
+	// OutOfReach are files due in a library whose folder is out of reach
+	// (ondisk.Reachable): kept on record, for a later try.
+	OutOfReach int
 }
 
 // Empty deletes the files put aside more than Kept ago, or all of them,
@@ -300,12 +328,17 @@ func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
 	for _, f := range due {
 		root := filepath.Join(f.LibraryPath, folderOf(f.Kind))
 		if !fsmove.Inside(root, f.Path) {
+			// Kept on record, so the song is not forgotten with its file
+			// still there.
 			j.log.Error("a file recorded in the trash is outside it; left alone", "path", f.Path)
-			done = append(done, f.Path)
 			continue
 		}
 		fi, err := os.Lstat(f.Path)
 		switch {
+		case errors.Is(err, os.ErrNotExist) && !ondisk.Reachable(f.LibraryPath):
+			// The share not mounted: the file is not known to be gone.
+			out.OutOfReach++
+			continue
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
 			j.log.Warn("a file in the trash could not be looked at", "path", f.Path, "err", err)
@@ -330,6 +363,9 @@ func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
 	out.Songs, out.Waiting, err = j.store.RemoveEmptiedDeleted(ctx, before, all)
 	if out.Files > 0 || out.Songs > 0 {
 		j.log.Info("trash emptied", "files", out.Files, "songs", out.Songs, "waiting", out.Waiting)
+	}
+	if out.OutOfReach > 0 {
+		j.log.Warn("files in the trash of a library out of reach kept for later", "files", out.OutOfReach)
 	}
 	return out, err
 }
@@ -364,8 +400,10 @@ func (j *Job) EmptyDaily(ctx context.Context, guard func(func() error) error) {
 			return
 		case <-time.After(wait):
 		}
+		outOfReach := false
 		err := guard(func() error {
-			_, err := j.Empty(ctx, false)
+			done, err := j.Empty(ctx, false)
+			outOfReach = done.OutOfReach > 0
 			return err
 		})
 		switch {
@@ -373,6 +411,8 @@ func (j *Job) EmptyDaily(ctx context.Context, guard func(func() error) error) {
 			return
 		case err != nil:
 			j.log.Info("trash not emptied yet, trying again later", "err", err)
+			wait = retry
+		case outOfReach:
 			wait = retry
 		default:
 			wait = 24 * time.Hour
@@ -433,6 +473,11 @@ func (j *Job) Recover(ctx context.Context) error {
 			continue
 		}
 		if _, err := os.Lstat(m.To); errors.Is(err, os.ErrNotExist) {
+			if root, ok := libraryOf(m); ok && !ondisk.Reachable(root) {
+				// The share not mounted: kept for a later try.
+				errs = append(errs, fmt.Errorf("%s: %w", m.From, ondisk.ErrOutOfReach))
+				continue
+			}
 			j.log.Warn("a file to put back is in neither place", "path", m.From, "moved to", m.To)
 			done = append(done, m.From)
 			continue
@@ -448,6 +493,17 @@ func (j *Job) Recover(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// libraryOf is the library folder a move into or out of the trash is in.
+func libraryOf(m store.TrashMove) (string, bool) {
+	inside := string(filepath.Separator) + Folder + string(filepath.Separator)
+	for _, p := range []string{m.To, m.From} {
+		if i := strings.Index(p, inside); i >= 0 {
+			return filepath.Clean(string(filepath.Separator) + p[:i]), true
+		}
+	}
+	return "", false
 }
 
 func froms(moves []store.TrashMove) []string {

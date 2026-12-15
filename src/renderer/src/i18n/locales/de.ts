@@ -397,6 +397,7 @@ export default {
         too_many_songs:
           'Zu viele Songs auf einmal. Bitte einen Künstler oder ein Album nach dem anderen.',
         read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
+        unreachable: 'Der Ordner der Bibliothek ist leer. Ist die Freigabe eingebunden?',
         no_space: 'Auf ihrem Laufwerk ist nicht genug Platz.',
         unavailable: 'Nicht verfügbar: Die Bibliothek läuft ohne Beacon daneben.',
         not_of_this_server:
@@ -404,6 +405,7 @@ export default {
       },
       why: {
         read_only: 'die Bibliothek ist nur lesbar',
+        unreachable: 'der Ordner der Bibliothek ist leer, ist die Freigabe eingebunden?',
         no_space: 'nicht genug Platz',
         unknown_format: 'der Server sagt nicht, welches Format es ist',
         refused: 'der Server gibt die Datei nicht heraus',
@@ -2618,6 +2620,8 @@ export default {
       emptied: 'Eine Datei endgültig gelöscht. | {n} Dateien endgültig gelöscht.',
       emptiedWaiting:
         'Eine Datei endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind. | {n} Dateien endgültig gelöscht; {waiting} Songs warten noch, bis ihre Wiedergaben weitergegeben sind.',
+      keptOutOfReach:
+        'Eine Datei bleibt: Der Ordner ihrer Bibliothek ist leer. Ist die Freigabe eingebunden? | {n} Dateien bleiben: Der Ordner ihrer Bibliothek ist leer. Ist die Freigabe eingebunden?',
       failed: 'Das hat nicht geklappt: {error}',
       refused: {
         not_found: 'Er wurde inzwischen zurückgeholt oder entfernt.',

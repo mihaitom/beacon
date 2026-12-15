@@ -212,6 +212,8 @@ type TrashEmptied struct {
 	Files   int `json:"files"`
 	Songs   int `json:"songs"`
 	Waiting int `json:"waiting"`
+	// Files kept for later: their library's folder is out of reach.
+	OutOfReach int `json:"outOfReach"`
 }
 
 // deletedEmpty deletes every file in the trash now, duplicates included,
@@ -227,5 +229,5 @@ func (s *Server) deletedEmpty(r *http.Request, _ *caller) (any, error) {
 	if err := trashRefusal(err); err != nil {
 		return nil, err
 	}
-	return TrashEmptied{Files: done.Files, Songs: done.Songs, Waiting: done.Waiting}, nil
+	return TrashEmptied{Files: done.Files, Songs: done.Songs, Waiting: done.Waiting, OutOfReach: done.OutOfReach}, nil
 }

@@ -39,6 +39,14 @@ func (s *Store) TakeInIndex(ctx context.Context, libraryID int64) (*TakeInIndex,
 	return x, nil
 }
 
+// HasSongs says whether a library has ever had a song it still knows,
+// missing and deleted ones included.
+func (s *Store) HasSongs(ctx context.Context, libraryID int64) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM song WHERE library_id = ?)`, libraryID).Scan(&has)
+	return has, err
+}
+
 // Match is the path of the song the library has for this one, "" for none.
 // server is where it comes from, "" for a song described by its file.
 func (x *TakeInIndex) Match(server string, song MoveInSong) string {

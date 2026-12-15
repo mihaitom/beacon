@@ -11,6 +11,7 @@ package backup
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -83,7 +85,7 @@ func (b *Backups) Once(ctx context.Context, now time.Time) (string, error) {
 	if err := b.Store.BackupTo(ctx, path); err != nil {
 		return "", err
 	}
-	if err := b.copyKey(); err != nil {
+	if err := b.copyKey(now); err != nil {
 		return "", err
 	}
 	b.prune()
@@ -93,15 +95,29 @@ func (b *Backups) Once(ctx context.Context, now time.Time) (string, error) {
 
 // copyKey keeps the key beside the backups: without it, every generated
 // password in a restored database is dead. It never changes, so it is
-// written only when missing or different.
-func (b *Backups) copyKey() error {
+// written only when missing. A different one there is the key the earlier
+// backups were sealed with, and the one in use was made anew (the data
+// folder restored without it): the old one is kept under the date it was
+// replaced.
+func (b *Backups) copyKey(now time.Time) error {
 	key, err := os.ReadFile(b.KeyFile)
 	if err != nil {
 		return err
 	}
 	dst := filepath.Join(b.Dir, filepath.Base(b.KeyFile))
-	if old, err := os.ReadFile(dst); err == nil && bytes.Equal(old, key) {
+	old, err := os.ReadFile(dst)
+	switch {
+	case err == nil && bytes.Equal(old, key):
 		return nil
+	case err == nil:
+		ext := filepath.Ext(dst)
+		aside := strings.TrimSuffix(dst, ext) + ".until-" + now.UTC().Format(stamp) + ext
+		if err := fsmove.Rename(dst, aside); err != nil {
+			return err
+		}
+		b.Log.Warn("the key changed; the one the earlier backups need is kept", "file", aside)
+	case !errors.Is(err, os.ErrNotExist):
+		return err
 	}
 	return os.WriteFile(dst, key, 0o600)
 }

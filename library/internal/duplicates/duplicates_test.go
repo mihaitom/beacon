@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -938,5 +939,41 @@ func TestEveryStateACrashLeavesADuplicateInIsSettledAtTheStart(t *testing.T) {
 				t.Errorf("%v journal rows", v)
 			}
 		})
+	}
+}
+
+// A start while the share is not mounted finds a moved duplicate in
+// neither place: its move waits for the music, instead of being forgotten
+// with the file in the duplicates folder and its history not carried.
+func TestAnUnfinishedDecisionWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
+	e := newResolveEnv(t)
+	e.add("A/Song.flac", "a")
+	id := e.add("B/Song.mp3", "b")
+	from := filepath.Join(e.root, "B/Song.mp3")
+	to := filepath.Join(e.root, Folder, "B/Song.mp3")
+	e.st.PlanDuplicateMoves(e.ctx, []store.DuplicateMove{{SongID: id, From: from, To: to}})
+	if err := fsmove.NoReplace(from, to); err != nil {
+		t.Fatal(err)
+	}
+
+	away := e.root + "-away"
+	if err := os.Rename(e.root, away); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(e.root, 0o755)
+	if err := e.job.Recover(e.ctx); !errors.Is(err, ondisk.ErrOutOfReach) {
+		t.Errorf("err = %v", err)
+	}
+	if v := e.one(`SELECT count(*) FROM duplicate_move`); v != int64(1) {
+		t.Fatalf("%v journal rows", v)
+	}
+
+	os.Remove(e.root)
+	os.Rename(away, e.root)
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(from); err != nil {
+		t.Errorf("not back: %v", err)
 	}
 }

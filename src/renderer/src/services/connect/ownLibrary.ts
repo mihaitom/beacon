@@ -704,8 +704,15 @@ export function restoreDeleted(id: string): Promise<{ restored: boolean }> {
   return fetchConnect(`/own-library/deleted/${encodeURIComponent(id)}/restore`, { method: 'POST' })
 }
 
-/** Deletes every file in the trash now, duplicates included. */
-export function emptyTrash(): Promise<{ files: number; songs: number; waiting: number }> {
+/** Deletes every file in the trash now, duplicates included. outOfReach
+ * are files kept, their library's folder being empty (its share not
+ * mounted). */
+export function emptyTrash(): Promise<{
+  files: number
+  songs: number
+  waiting: number
+  outOfReach: number
+}> {
   return fetchConnect('/own-library/deleted/empty', { method: 'POST' })
 }
 

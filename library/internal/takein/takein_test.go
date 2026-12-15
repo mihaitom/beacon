@@ -736,3 +736,102 @@ func TestTargetNames(t *testing.T) {
 		t.Error("FLAC")
 	}
 }
+
+// A library whose share is not mounted has an empty folder: nothing is
+// written there, neither when asked nor when a download waiting comes up.
+// A new library, empty with no songs yet, takes downloads.
+func TestNothingIsWrittenIntoAMusicFolderOutOfReach(t *testing.T) {
+	e := newEnv(t)
+	first := e.offer("first", tagsOf("First", "A", "B", 1))
+	if asked := e.ask(first); asked.Fetched != 1 {
+		t.Fatalf("an empty new library: %+v", asked)
+	}
+	if d := e.work(); d.Done != 1 {
+		t.Fatalf("%+v", d)
+	}
+	e.scan()
+
+	waiting := e.ask(e.offer("waiting", tagsOf("Waiting", "A", "B", 2)))
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		if err := os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.askFrom("friend", e.offer("later", tagsOf("Later", "A", "B", 3))); !errors.Is(err, ErrOutOfReach) {
+		t.Errorf("asked: %v", err)
+	}
+	if d := e.work(); d.ID != waiting.Download || why(d)["Waiting"] != WhyUnreachable {
+		t.Errorf("%+v", d)
+	}
+	if entries, _ := os.ReadDir(e.root); len(entries) != 0 {
+		t.Errorf("written into the mount point: %v", entries)
+	}
+}
+
+// A library whose songs are all missing or deleted is no new one: its
+// empty folder is a share not mounted all the same.
+func TestALibraryOfMissingSongsIsNoNewOne(t *testing.T) {
+	e := newEnv(t)
+	p := testmusic.Write(t, e.root, "A/01.flac", tagsOf("One", "A", "B", 1))
+	e.scan()
+	os.Remove(p)
+	os.Remove(filepath.Dir(p))
+	if _, err := e.st.DB().Exec(`UPDATE song SET missing = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.askFrom("friend", e.offer("x", tagsOf("X", "A", "B", 2))); !errors.Is(err, ErrOutOfReach) {
+		t.Errorf("asked: %v", err)
+	}
+}
+
+// A share gone for a moment during a download is tried again, as a
+// download cut short is.
+func TestAShareBackAMomentLaterIsDownloadedInto(t *testing.T) {
+	e := newEnv(t)
+	e.ask(e.offer("first", tagsOf("First", "A", "B", 1)))
+	e.work()
+	e.scan()
+	e.ask(e.offer("second", tagsOf("Second", "A", "B", 2)))
+
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name()))
+	}
+	e.job.retry = 300 * time.Millisecond
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		for _, x := range entries {
+			os.Rename(filepath.Join(away, x.Name()), filepath.Join(e.root, x.Name()))
+		}
+	}()
+	if d := e.work(); d.Done != 1 {
+		t.Errorf("%+v", d)
+	}
+}
+
+// A share that stays gone holds a download up once, not once per song.
+func TestAShareThatStaysGoneIsWaitedForOnce(t *testing.T) {
+	e := newEnv(t)
+	e.ask(e.offer("first", tagsOf("First", "A", "B", 1)))
+	e.work()
+	e.scan()
+	e.ask(e.offer("a", tagsOf("A1", "A", "B", 2)), e.offer("b", tagsOf("B1", "A", "B", 3)),
+		e.offer("c", tagsOf("C1", "A", "B", 4)))
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name()))
+	}
+	e.job.retry = 300 * time.Millisecond
+	started := time.Now()
+	d := e.work()
+	if took := time.Since(started); took > 600*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+	if len(d.Failed) != 3 || why(d)["C1"] != WhyUnreachable {
+		t.Errorf("%+v", d)
+	}
+}

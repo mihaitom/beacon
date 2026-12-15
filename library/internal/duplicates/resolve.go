@@ -207,6 +207,11 @@ func (j *Job) Recover(ctx context.Context) error {
 			continue
 		}
 		if _, err := os.Lstat(m.To); errors.Is(err, os.ErrNotExist) {
+			if root, ok := libraryOf(m.To); ok && !ondisk.Reachable(root) {
+				// The share not mounted: kept for a later try.
+				errs = append(errs, fmt.Errorf("%s: %w", m.From, ondisk.ErrOutOfReach))
+				continue
+			}
 			j.log.Warn("a duplicate to put back is in neither place", "path", m.From, "moved to", m.To)
 			done = append(done, m.SongID)
 			continue
@@ -226,6 +231,15 @@ func (j *Job) Recover(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// libraryOf is the library folder a path in its duplicates folder is in.
+func libraryOf(path string) (string, bool) {
+	i := strings.Index(path, string(filepath.Separator)+Folder+string(filepath.Separator))
+	if i < 0 {
+		return "", false
+	}
+	return filepath.Clean(string(filepath.Separator) + path[:i]), true
 }
 
 func songIDs(moves []store.DuplicateMove) []string {

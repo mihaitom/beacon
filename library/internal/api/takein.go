@@ -27,6 +27,8 @@ func (s *Server) WithTakeIn(j *takein.Job) *Server {
 const (
 	KeyUnavailable = "unavailable"
 	KeyNoSpace     = "no_space"
+	// The library's folder is empty or gone: its share not mounted.
+	KeyUnreachable = "unreachable"
 )
 
 // maxTakeIn bounds one request: an artist's every song, some hundred bytes
@@ -76,6 +78,8 @@ func (s *Server) takeInStart(r *http.Request, c *caller) (any, error) {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyReadOnly}
 	case errors.Is(err, takein.ErrNoSpace):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyNoSpace}
+	case errors.Is(err, takein.ErrOutOfReach):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyUnreachable}
 	case err != nil:
 		return nil, err
 	}
