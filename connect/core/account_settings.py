@@ -79,7 +79,9 @@ def save(server_type: str, server_url: str, username: str, patch: dict) -> dict:
     """Merges `patch` into whatever's already stored for this account (a
     POST that only names one changed field must not clobber the others —
     same reasoning as the renderer's own setters, which each only touch
-    their own key) and returns the merged settings."""
+    their own key) and returns the merged settings. Raises OSError when they
+    cannot be stored: the app would otherwise take them for synced and never
+    send them again."""
     changed: list[str] = []
 
     def merge(data: dict) -> None:
@@ -95,7 +97,7 @@ def save(server_type: str, server_url: str, username: str, patch: dict) -> dict:
         data["identity"] = accounts.identity(server_type, server_url, username)
         data["settings"] = {**settings, **patch}
 
-    stored = accounts.settings(server_type, server_url, username).update(merge)
+    stored = accounts.settings(server_type, server_url, username).update(merge, must_save=True)
     if changed:
         logger.info(f"[account-settings] Saved for {server_type}:{username}: {changed}")
     return section(stored, "settings")

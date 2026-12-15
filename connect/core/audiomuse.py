@@ -109,14 +109,14 @@ def _read(name: str) -> str:
     return url.strip() if isinstance(url, str) else ""
 
 
-def _write(name: str, value: str) -> None:
+def _write(name: str, value: str, must_save: bool = False) -> None:
     def change(data: dict) -> None:
         if value:
             data[name] = value
         else:
             data.pop(name, None)
 
-    installation().update(change)
+    installation().update(change, must_save=must_save)
     _forget_cached_state()
 
 
@@ -148,7 +148,7 @@ def _shared_url() -> str:
 
 
 def set_url(value: str) -> None:
-    _write(_URL, normalise_url(value))
+    _write(_URL, normalise_url(value), must_save=True)
     # What was checked at the old address says nothing about the new one.
     _forget_cached_state()
 

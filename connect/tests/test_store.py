@@ -41,7 +41,7 @@ def test_an_interrupted_write_leaves_the_file_as_it_was(document, monkeypatch):
         raise OSError("No space left on device")
 
     monkeypatch.setattr(store.json, "dump", full)
-    assert document.update(lambda data: data.update(a=2)) == {"a": 2}
+    assert document.update(lambda data: data.update(a=2)) == {"a": 1}
     with pytest.raises(OSError):
         document.update(lambda data: data.update(a=2), must_save=True)
     assert document.read() == {"a": 1}
@@ -88,7 +88,9 @@ def test_a_file_that_cannot_be_read_just_now_is_not_written_over(document, monke
 
     with monkeypatch.context() as m:
         m.setattr(Document, "_parse", busy)
-        document.update(lambda data: data.update(a=1))
+        assert document.update(lambda data: data.update(a=1)) == {}
+        with pytest.raises(OSError):
+            document.update(lambda data: data.update(a=1), must_save=True)
     assert document.read() == {"rules": 1}
 
 
@@ -166,6 +168,32 @@ def test_no_two_names_share_a_folder():
 def test_windows_device_names_are_no_folders(name):
     assert folder_name(name) == f"%{ord(name[0]):02X}{name[1:]}"
     assert folder_name(f"{name[:3]}tact") == f"{name[:3]}tact"
+
+
+def _folder_of(name):
+    return os.path.dirname(accounts.secrets("subsonic", "https://nav", name).path)
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [("ß", "ss"), ("\u212a", "k"), ("\ufb01", "fi"), (" alice ", "alice"), ("Ö", "ö"), ("ẞ", "ß")],
+)
+def test_two_accounts_of_a_server_never_share_a_folder(a, b):
+    assert _folder_of(a).casefold() != _folder_of(b).casefold()
+
+
+def test_capitals_make_no_other_account():
+    assert _folder_of("Alice") == _folder_of("alice")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such rights")
+def test_a_file_left_by_a_crash_does_not_lend_its_rights(document):
+    _damage(document, "{}")
+    with open(f"{document.path}.tmp", "w") as f:
+        f.write("half")
+    os.chmod(f"{document.path}.tmp", 0o666)
+    document.update(lambda data: data.update(a=1))
+    assert os.stat(document.path).st_mode & 0o077 == 0
 
 
 def test_a_user_cannot_leave_the_servers_folder(tmp_path):

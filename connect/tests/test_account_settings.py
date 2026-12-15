@@ -199,3 +199,12 @@ def test_two_ways_of_writing_a_login_are_one_account():
     assert account_settings.load("subsonic", "https://music.example.com", "alice") == {
         "locale": "de"
     }
+
+
+def test_settings_that_cannot_be_stored_are_not_called_saved(client, caplog, monkeypatch, tmp_path):
+    """The app remembers what was synced and never sends it again."""
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "file" / "data"))
+    with pytest.raises(OSError):
+        account_settings.save("subsonic", "http://nav", "alice", {"locale": "de"})
+    assert "Saved for" not in caplog.text

@@ -1,8 +1,9 @@
 # Plan: tidying the data directory
 
-Status: connect's part built 2026-12-15 on `feature/data-directory`
-(`core/store.py`, `core/accounts.py`, `core/data_migration.py`), tried on a
-copy of a real data directory. The own library's part is open, see below.
+Status: built 2026-12-15 on `feature/data-directory` (`core/store.py`,
+`core/accounts.py`, `core/data_migration.py` in connect,
+`library/internal/datadir` in the library), tried on a copy of a real data
+directory, not yet in the image or the desktop app.
 One migration moves what is there into a layout with a folder per server and
 user for what belongs to an account, and fewer, merged files for what belongs
 to the installation.
@@ -61,7 +62,8 @@ data/
   radio-history/         as before
   pairings/              airplay.json, hue.json, server-link.json
   external-items.sqlite  songs of external sources
-  library/               library.db, its key, backups, cover cache (open)
+  library/               the own library's (image only): library.db,
+                         library-secret.key, backups/, cache/
   beacon-cache/          fanart/, fanart.json, radio-favicons/,
                          radio-station-info.json, recommendations.json,
                          login-backdrops.json
@@ -79,7 +81,10 @@ data/
 - **Folder names** follow from the account alone, readable, with everything a
   file system could confuse written as %XX. No index and no number on a
   collision: an account's logins lie behind the name, so two accounts must
-  not be able to share one.
+  not be able to share one. For the same reason only A to Z are folded, as
+  Navidrome does: "ß" and "ss" are two accounts. The old files had names
+  fully casefolded; the migration finds the spelling again in the settings
+  and the accounts seen.
 - **The play history stays one database.** The administrator's statistics ask
   across accounts, and a device key has to find its account. Removing a user
   means their folder and their rows there.
@@ -111,15 +116,21 @@ user deletes the backup.
 - **Files that were damaged before** stop nothing: they had no effect any
   more, and stay in the backup.
 
+### The own library's files
+
+The library moves them itself (`library/internal/datadir`), before it opens
+the database: it may start before connect has run, and neither touches the
+other's files. Key and journal first, the database last, so an interrupted
+move goes on at the next start. A database already in `library/` is never
+replaced, nor does another's journal get next to it. Cover cache and backups
+stay where they are, with a warning, if they will not move (a volume of their
+own). Its cache is `library/cache/` rather than in `beacon-cache/`, since
+`PUID` hands over everything the library owns in one go
+(`start-library.sh`). No copy is made: it was never released before this
+layout, and has daily backups of its own.
+
 ## Still open
 
-- **The library's files** (image only): `library.db`, `library-secret.key`,
-  `library-backups/` and `library-cache/` into `library/`, the cover cache as
-  `library/cache/` rather than under `beacon-cache/`, since `PUID` hands over
-  everything the library owns in one go (`start-library.sh`). The library
-  moves them itself before opening the database, as it may start before
-  connect. Best before its first release: then only test installations have
-  anything to move. Waits for the security review working on the same files.
 - **Plex has two folders.** Its settings are filed under the address the app
   connected to, everything else under the server's id, because that is how
   the app names the account (`SessionState.settings_identity`). As before,

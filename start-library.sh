@@ -46,8 +46,9 @@ library_user() {
 }
 
 # Hands the library's own files in the data folder ($2) to its user ($1):
-# the folder itself, where it makes library.db's journal, and everything
-# named library* (database, key, backups, cover cache), only what is not
+# the folder itself, where it makes library/, and everything named library*:
+# that folder (database, key, backups, cover cache), and what lay beside it
+# before and it moves in there (library/internal/datadir). Only what is not
 # its yet, the cover cache holding thousands of files. Found by the shell's
 # glob, not by find -path: the folder's name is then never a pattern, and a
 # trailing slash in CONNECT_DATA_DIR changes nothing. A folder is walked

@@ -7,8 +7,9 @@ import (
 	"path/filepath"
 )
 
-// BackupDir is where backups of library.db go, next to it.
-const BackupDir = "library-backups"
+// BackupDir is where backups of library.db go, next to it
+// (internal/datadir).
+const BackupDir = "backups"
 
 // BackupTo writes a consistent copy of the database to path, while it is
 // in use: SQLite's VACUUM INTO, which also leaves the copy compact. It

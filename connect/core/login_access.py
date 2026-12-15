@@ -91,7 +91,7 @@ def open_with_password(
     """(access, device key) of the account's entry this password opens. Says
     "try later" after too many wrong ones for an account that has any."""
     account = _account(server_type, server_url, username)
-    stored = _entries(accounts.secrets(server_type, server_url, username).read())
+    stored = _entries(accounts.secrets(server_type, server_url, username.strip()).read())
     entries = [e for e in stored if e.get("wrapped_key")]
     if not entries or not password:
         return None
@@ -153,5 +153,5 @@ def store(server_type: str, server_url: str, username: str, password: str, acces
         data["login_access"] = [*other, *[*same, entry][-_MAX_ENTRIES_PER_ACCOUNT:]]
         device_key = _device_key(entry_id, key)
 
-    accounts.secrets(server_type, server_url, username).update(change)
+    accounts.secrets(server_type, server_url, username.strip()).update(change)
     return device_key

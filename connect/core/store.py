@@ -65,38 +65,50 @@ class Document:
         keep_damaged: bool = False,
     ) -> dict:
         """Applies `change` to the contents, writes them if that made a
-        difference, and returns them. A failed write is logged, and raised
-        with `must_save`. With `keep_damaged` a file that does not parse
-        stays as it is and nothing is changed: for what is only noted in
-        passing, which must not cost an administrator's rules."""
+        difference, and returns what is on disk afterwards. A failure is
+        logged, and raised with `must_save`: for what somebody set by hand
+        and would otherwise take for saved. With `keep_damaged` a file that
+        does not parse stays as it is and nothing is changed: for what is
+        only noted in passing, which must not cost an administrator's rules."""
         with self._lock:
-            readable = True
             try:
                 data = self._parse()
             except ValueError as e:
                 if keep_damaged:
                     logger.warning(f"[store] Load failed: {self.path}: {e}")
                     return {}
-                self._move_aside()
+                self.move_aside()
                 data = {}
             except OSError as e:
+                # Nothing is written over what could not be read.
                 logger.error(f"[store] Load failed: {self.path}: {e}")
                 if must_save:
                     raise
-                # Nothing is written over what could not be read.
-                data, readable = {}, False
+                return {}
             before = copy.deepcopy(data)
             change(data)
-            if readable and data != before:
-                try:
-                    self.replace(data)
-                except OSError as e:
-                    logger.error(f"[store] Save failed: {self.path}: {e}")
-                    if must_save:
-                        raise
+            if data == before:
+                return data
+            try:
+                self.replace(data)
+            except OSError as e:
+                logger.error(f"[store] Save failed: {self.path}: {e}")
+                if must_save:
+                    raise
+                return before
             return data
 
-    def _move_aside(self) -> None:
+    def is_damaged(self) -> bool:
+        with self._lock:
+            try:
+                self._parse()
+            except ValueError:
+                return True
+            except OSError:
+                pass
+            return False
+
+    def move_aside(self) -> None:
         logger.error(f"[store] Damaged file, moving aside to {self.path}.corrupt")
         try:
             os.replace(self.path, f"{self.path}.corrupt")
@@ -109,6 +121,9 @@ class Document:
         with self._lock:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             try:
+                # One left by a crash would keep the rights it had.
+                if os.path.lexists(tmp):
+                    os.unlink(tmp)
                 mode = 0o600 if self._private else 0o644
                 descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
                 with open(descriptor, "w", encoding="utf-8") as f:

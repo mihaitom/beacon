@@ -252,7 +252,7 @@ def set_policy(
             "home_networks": _clean_names(list(networks)),
         }
 
-    server_file(server_type, server_url).update(replace)
+    server_file(server_type, server_url).update(replace, must_save=True)
     logger.info(
         f"[cast-permissions] Set {mode} with {len(cleaned)} account(s), "
         f"unlisted {'allowed' if default_allow else 'blocked'}, "

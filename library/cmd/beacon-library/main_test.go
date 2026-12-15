@@ -67,7 +67,7 @@ func TestSetupCodeGivesANewCodeForWhatIsWaiting(t *testing.T) {
 		return m[1]
 	}
 	check := func(kind store.SetupKind, code string) bool {
-		st, err := store.Open(ctx, filepath.Join(dir, "library.db"))
+		st, err := store.Open(ctx, filepath.Join(dir, "library", "library.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestSetupCodeGivesANewCodeForWhatIsWaiting(t *testing.T) {
 		t.Error("the new code did not replace the old one")
 	}
 
-	st, err := store.Open(ctx, filepath.Join(dir, "library.db"))
+	st, err := store.Open(ctx, filepath.Join(dir, "library", "library.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

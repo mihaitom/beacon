@@ -30,7 +30,7 @@ def _load() -> list[dict]:
 
 
 def _save(stations: list[dict]) -> None:
-    installation().update(lambda data: data.update({_KEY: stations}))
+    installation().update(lambda data: data.update({_KEY: stations}), must_save=True)
 
 
 def list_stations() -> list[dict]:

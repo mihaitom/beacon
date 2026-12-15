@@ -72,7 +72,7 @@ func handOver(t *testing.T, data, dirArg, user string) string {
 	if err := os.Symlink(elsewhere, filepath.Join(data, "library-cache")); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "settings.json", "logs/connect.log"} {
+	for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "library/library.db", "library/backups/library-1.db", "beacon.json", "secrets.json", "servers/a/server.json", "logs/connect.log"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(data, name)), 0o755)
 		os.WriteFile(filepath.Join(data, name), []byte("x"), 0o644)
 	}
@@ -98,13 +98,15 @@ func TestTheLibraryIsHandedItsDataFilesAndNothingElse(t *testing.T) {
 			data := filepath.Join(t.TempDir(), c.folder)
 			os.Mkdir(data, 0o755)
 			given := handOver(t, data, data+c.arg, "4242:"+strconv.Itoa(os.Getgid()))
-			for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "library-cache/artwork/a.webp"} {
+			for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "library-cache/artwork/a.webp", "library/library.db", "library/backups/library-1.db"} {
 				if !strings.Contains(given, filepath.Join(data, name)) {
 					t.Errorf("%s not handed over: %s", name, given)
 				}
 			}
-			if strings.Contains(given, "settings.json") {
-				t.Errorf("connect's file handed over: %s", given)
+			for _, name := range []string{"beacon.json", "secrets.json", "servers"} {
+				if strings.Contains(given, name) {
+					t.Errorf("connect's %s handed over: %s", name, given)
+				}
 			}
 			logs, _ := os.Stat(filepath.Join(data, "logs"))
 			if logs.Mode()&os.ModeSetgid == 0 || logs.Mode()&0o070 != 0o070 {

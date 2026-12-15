@@ -23,6 +23,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/audiomuse"
 	"github.com/mihaitom/beacon/library/internal/backup"
+	"github.com/mihaitom/beacon/library/internal/datadir"
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/logfmt"
 	"github.com/mihaitom/beacon/library/internal/loudness"
@@ -92,7 +93,7 @@ func loadConfig(args []string) (config, error) {
 	flags := flag.NewFlagSet("beacon-library", flag.ContinueOnError)
 	c := config{}
 	flags.StringVar(&c.musicFolder, "music", "/music", "the folder libraries are made from")
-	flags.StringVar(&c.dataDir, "data", dataDirDefault(), "where library.db and its backups are kept")
+	flags.StringVar(&c.dataDir, "data", dataDirDefault(), "Beacon's data folder; the library's files are in library/ in it")
 	// 127.0.0.1 only by default: Beacon runs on the host network for
 	// casting, and the library is reached through nginx and connect, never
 	// directly from the network.
@@ -174,13 +175,16 @@ func run() error {
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		return err
 	}
-	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "library.db"))
+	data, err := datadir.Prepare(cfg.dataDir, log)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, data.Database())
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	keyFile := filepath.Join(cfg.dataDir, "library-secret.key")
-	key, err := store.LoadKey(keyFile)
+	key, err := store.LoadKey(data.Key())
 	if err != nil {
 		return err
 	}
@@ -217,7 +221,7 @@ func run() error {
 	}
 
 	sc := scanner.New(st, scanWorkers, logfmt.Named(log, "lib.scan"))
-	covers := artwork.New(st, filepath.Join(cfg.dataDir, "library-cache", "artwork"))
+	covers := artwork.New(st, data.Covers())
 	lookups := similar.New(st, version, logfmt.Named(log, "lib.similar"))
 	covers.Fetch = lookups.FetchPicture
 	go lookups.Run(ctx)
@@ -341,7 +345,7 @@ func run() error {
 		})
 	})
 	go every(ctx, scanEvery, unlessMeasuring(measuringNow, func() { sc.Start(ctx) }))
-	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "lib.backup")}
+	backups := &backup.Backups{Dir: data.Backups(), KeyFile: data.Key(), Store: st, Log: logfmt.Named(log, "lib.backup")}
 	go backups.Run(ctx)
 	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder)
 
@@ -392,12 +396,16 @@ func announceSetup(ctx context.Context, st *store.Store, log *slog.Logger) error
 // administrator a new password.
 func setupCode(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("setup-code", flag.ContinueOnError)
-	dataDir := flags.String("data", dataDirDefault(), "where library.db is kept")
+	dataDir := flags.String("data", dataDirDefault(), "Beacon's data folder")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(*dataDir, "library.db"))
+	data, err := datadir.Prepare(*dataDir, slog.Default())
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, data.Database())
 	if err != nil {
 		return err
 	}

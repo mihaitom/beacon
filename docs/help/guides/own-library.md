@@ -37,8 +37,8 @@ services:
 
 Several folders can be mounted below it, for example
 `/srv/music:/music/main` and `/srv/vinyl-rips:/music/vinyl`, and
-become separate libraries later. The library's database lives in `/data` with
-everything else Beacon keeps.
+become separate libraries later. The library's database lives in
+`/data/library`, beside everything else Beacon keeps.
 
 The library answers on `127.0.0.1:7072`, which nobody outside the container's
 host reaches. If another program on the host already uses that port, set
@@ -52,7 +52,7 @@ as: set them to whoever owns the music folder (`id -u` and `id -g` on the
 host, as that user), so measured tags, downloads and moved files keep their
 owner and a file you made read-only stays unwritten. Without them the
 library writes as root. At start, Beacon hands the data folder and the
-library's files in it (`library.db`, its key, backups and cover cache) to
+library's files in it (`library/`: database, key, backups and cover cache) to
 this user, and the `logs` folder to its group; Beacon's other files there
 stay as they are.
 

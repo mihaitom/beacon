@@ -391,8 +391,8 @@ whoever is first takes the instance before its owner can change anything.
 
 ### Database
 
-SQLite in the data directory, as `library.db`, next to connect's
-`play-history.db`. It holds what cannot be recomputed (users, favourites,
+SQLite in the data directory, as `library/library.db`
+(`docs/plans/data-directory.md`). It holds what cannot be recomputed (users, favourites,
 playlists, ids), so it gets migrations and backups from the first version
 on. A backup takes `library-secret.key` along: without it every generated
 password in a restored `library.db` is dead (the start logs how many). FTS5 for search. A pure-Go driver (`modernc.org/sqlite`, FTS5 included)
@@ -1317,7 +1317,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   runs, neither the watcher nor the schedule starts a scan: its own writes
   would start scan after scan, each of which measuring waits for, and a
   scan between the two renames of a write by copy takes the song for gone.
-- **Backup:** `library-backups/` next to `library.db`, daily, made at the
+- **Backup:** `library/backups/`, next to `library.db`, daily, made at the
   start when the newest is a day old, the last 7 kept, by `VACUUM INTO`
   (consistent while in use), with `library-secret.key` beside them. A
   different key there is the one the earlier backups need, and the key in

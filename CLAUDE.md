@@ -22,7 +22,7 @@ conventions are, and which mistakes have already been made once.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connect/main.py`        | App bootstrap. `load_dotenv()` runs _before_ the `core.*`/`routes.*` imports on purpose - several of them read their config at module import time                                                                                                  |
 | `connect/routes/`        | HTTP surface. `proxy.py` is the important one: `/rest/*` is a transparent passthrough to the media server, or to `media/jellyfin_bridge.py` / `media/plex_bridge.py`, which speak Subsonic on their behalf                                         |
-| `connect/core/`          | Sessions, auth, the playback clock, radio (relay, ICY metadata, history), waveform, recommendations                                                                                                                                                |
+| `connect/core/`          | What is kept on disk goes through `store.py` (JSON files) and `accounts.py` (a folder per server and user), see `docs/plans/data-directory.md`. Sessions, auth, the playback clock, radio (relay, ICY metadata, history), waveform, recommendations                                                                                                                                                |
 | `connect/delivery/`      | One module per cast target: `sonos.py`, `airplay.py`, `chromecast.py`, `dlna.py`, coordinated by `manager.py`                                                                                                                                      |
 | `connect/static/remote/` | The phone Remote Control UI - plain JS, no build step, served by connect itself                                                                                                                                                                    |
 | `connect/static/party/`  | Build output (gitignored) of the party-mode guest page, `src/renderer/src/party/` via `pnpm build:party`. Reachable without a login, so `routes/party.py` serves only it and checks everything (see `docs/help/guides/party-over-the-internet.md`) |
@@ -49,6 +49,7 @@ scan.
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
 | `library/internal/api`       | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*` |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
+| `library/internal/datadir`   | Where its files lie: `library/` in the data folder, and moving them in from beside it          |
 | `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
 | `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |

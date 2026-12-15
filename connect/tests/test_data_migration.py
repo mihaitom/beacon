@@ -277,3 +277,53 @@ def test_the_own_librarys_files_are_left_to_it(data, old):
     (data / "library.db").write_text("db")
     data_migration.run()
     assert (data / "library.db").read_text() == "db"
+
+
+def test_a_beacon_json_without_a_layout_is_not_a_finished_migration(data, old):
+    (data / "beacon.json").write_text(json.dumps({"ids": {"jellyfin_device": "new"}}))
+    data_migration.run()
+    _everything_arrived(data, old)
+    assert client_id.stored_id(client_id.JELLYFIN) == "new"
+
+
+def test_a_damaged_beacon_json_does_not_bring_old_files_back(data, old):
+    data_migration.run()
+    radio_stations.create("New", "https://new")
+    (data / "beacon.json").write_text("{broken")
+    (data / "account_settings.json").write_text(
+        json.dumps({"h": _settings(NAVIDROME, "alice", locale="old")})
+    )
+    data_migration.run()
+    assert account_settings.load("subsonic", NAVIDROME, "alice")["locale"] == "de"
+    assert (data / "beacon.json.corrupt").read_text() == "{broken"
+    assert installation().read()["layout"] == data_migration.LAYOUT
+
+
+def test_names_taken_while_tidying_up_lose_nothing(data, old, monkeypatch):
+    """Stopped in between, an older version ran, and then this one again."""
+    with monkeypatch.context() as m:
+        m.setattr(data_migration, "_tidy_up", lambda backup: None)
+        data_migration.run()
+    backup = _backup(data)
+    (backup / "log_level.txt").write_text("the first")
+    (data / "beacon-cache" / "fanart").mkdir(parents=True)
+
+    data_migration.run()
+    assert (backup / "log_level.txt").read_text() == "the first"
+    assert (backup / "log_level.txt.2").read_text() == "DEBUG"
+    assert not (data / "fanart_images").exists()
+    assert "migration_backup" not in installation().read()
+
+
+def test_a_folded_name_finds_its_account_again(data):
+    """The old files had "strauss" for the logins of somebody called Strauß,
+    and the settings under the name itself."""
+    (data / "account_settings.json").write_text(
+        json.dumps({"h": _settings(NAVIDROME, "Strauß", locale="de")})
+    )
+    (data / "linked_servers.json").write_text(
+        json.dumps({"subsonic|music.example|strauss": [LINKED]})
+    )
+    data_migration.run()
+    assert linked_servers.stored_for(("subsonic", NAVIDROME, "Strauß")) == [LinkedServer(**LINKED)]
+    assert linked_servers.stored_for(("subsonic", NAVIDROME, "strauss")) == []

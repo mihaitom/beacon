@@ -50,8 +50,8 @@ def _read(kind: str, service: str) -> str:
     return key.strip() if isinstance(key, str) else ""
 
 
-def _store(kind: str, service: str, key: str) -> None:
-    installation_secrets().update(lambda data: put(data, kind, service, key))
+def _store(kind: str, service: str, key: str, must_save: bool = False) -> None:
+    installation_secrets().update(lambda data: put(data, kind, service, key), must_save=must_save)
 
 
 def _load_shared(service: str) -> str:
@@ -105,7 +105,7 @@ def set(service: str, key: str) -> None:
     environment's key instead of switching the feature off."""
     cleaned = key.strip()
     with _lock:
-        _store(_OWN, service, cleaned)
+        _store(_OWN, service, cleaned, must_save=True)
         # Re-resolved on the next get() rather than set straight to
         # `cleaned`, so clearing it picks the environment's key back up.
         _cache[service] = None

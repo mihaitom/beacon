@@ -16,11 +16,17 @@ confuse is written as %XX. An account's secrets lie behind that name.
 import hashlib
 import os
 import re
+import string
 import unicodedata
 from collections.abc import Iterator
 
 from core.paths import data_dir
 from core.store import Document
+
+# Capitals as the media servers take them: Navidrome treats A and a as one
+# name, but "ß" and "ss", or "Ö" and "ö", as two accounts. casefold() would
+# put those into one folder, with each other's logins.
+_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _DEFAULT_PORT_RE = re.compile(r":(443|80)$")
@@ -101,7 +107,7 @@ def _server_dir(server_type: str, server_url: str) -> str:
 
 
 def _user_dir(server_type: str, server_url: str, username: str) -> str:
-    name = folder_name(username.strip().casefold())
+    name = folder_name(username.translate(_LOWER))
     return os.path.join(_server_dir(server_type, server_url), "users", name)
 
 

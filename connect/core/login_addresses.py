@@ -50,6 +50,8 @@ def choose(server_type: str, server_url: str, username: str, internal_url: str) 
         return
 
     def change(data: dict) -> None:
+        if section(data, "login_address").get("internal_url", "") == internal_url:
+            return
         if internal_url:
             data["identity"] = accounts.identity(server_type, server_url, username)
             logins = section(data, "login_address").get("logins", {})
@@ -57,8 +59,7 @@ def choose(server_type: str, server_url: str, username: str, internal_url: str) 
         else:
             data.pop("login_address", None)
 
-    if chosen(server_type, server_url, username) != internal_url:
-        accounts.secrets(server_type, server_url, username).update(change)
+    accounts.secrets(server_type, server_url, username).update(change)
 
 
 def remember_login(

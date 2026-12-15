@@ -41,7 +41,11 @@ def get_account_settings(server_type: str, server_url: str, username: str) -> di
     # with the server away.
     linked = server_link.pull_settings(identity)
     if linked:
-        account_settings.save(*identity, linked)
+        try:
+            account_settings.save(*identity, linked)
+        except OSError:
+            # Logged where it failed. What the server said still counts.
+            return {**account_settings.load(*identity), **linked}
     return account_settings.load(*identity)
 
 

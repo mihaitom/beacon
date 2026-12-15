@@ -122,10 +122,31 @@ def _json(name: str, kind: type):
     return data
 
 
+def _spellings() -> dict[tuple[str, str, str], str]:
+    """(server type, address, casefolded name) -> the name, for every account
+    the old files know unfolded; first the names the servers confirmed."""
+    names: dict[tuple[str, str, str], str] = {}
+
+    def add(server_type: object, address: object, name: object) -> None:
+        if all(isinstance(part, str) for part in (server_type, address, name)):
+            key = (server_type.lower(), accounts.normalize_server_url(address), name.casefold())
+            names.setdefault(key, name)
+
+    for server, known in section(_json("cast_permissions.json", dict), "known").items():
+        server_type, _, address = server.partition("|")
+        for name in known if isinstance(known, list) else []:
+            add(server_type, address, name)
+    for entry in _json("account_settings.json", dict).values():
+        who = section(entry, "identity") if isinstance(entry, dict) else {}
+        add(who.get("server_type"), who.get("server_url"), who.get("username"))
+    return names
+
+
 class _Contents:
     """What the old files say, as the documents it becomes."""
 
     def __init__(self) -> None:
+        self._spellings = _spellings()
         self.documents: dict[str, tuple[Document, dict]] = {}
         #: What each module has to answer afterwards. Both sides are asked
         #: when checking: two old entries can end up in one new.
@@ -133,6 +154,12 @@ class _Contents:
 
     def document(self, document: Document) -> dict:
         return self.documents.setdefault(document.path, (document, {}))[1]
+
+    def spelled(self, server_type: str, address: str, name: str) -> str:
+        """The old files had the names casefolded, which is "strauss" for an
+        account called "Strauß": as somebody signed in with it."""
+        key = (server_type.lower(), accounts.normalize_server_url(address), name)
+        return self._spellings.get(key, name)
 
     def expect(self, what: str, read: Callable[[], object], value: Callable[[], object]) -> None:
         self.expected.append((what, read, value))
@@ -179,6 +206,7 @@ def _secret(contents: _Contents, who: str, name: str, value, kind: type) -> None
     account = _account(who)
     if account is None or not isinstance(value, kind) or not value:
         return
+    account = (*account[:2], contents.spelled(*account))
     document = accounts.secrets(*account)
     data = contents.document(document)
     data["identity"] = accounts.identity(*account)
@@ -251,7 +279,7 @@ def _installation(contents: _Contents) -> None:
     for name, file in client_id.OLD_FILES.items():
         value = _text(file)
         if value:
-            data.setdefault("ids", {})[name] = value
+            data["ids"] = {**section(data, "ids"), name: value}
             contents.expect(
                 "ids", lambda name=name: client_id.stored_id(name), lambda value=value: value
             )
@@ -363,6 +391,23 @@ def _new_backup() -> str:
             name = f"{wanted}-{number}"
 
 
+def _free(path: str) -> str:
+    """`path`, or with a number where the backup has one by that name: an
+    older version, started again in between, wrote the file anew."""
+    number, free = 1, path
+    while os.path.lexists(free):
+        number += 1
+        free = f"{path}.{number}"
+    return free
+
+
+def _remove(path: str) -> None:
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
+
+
 def _tidy_up(backup: str) -> None:
     """What is left of the old layout. Interrupted, or where a file will not
     move, the next start goes on."""
@@ -373,36 +418,51 @@ def _tidy_up(backup: str) -> None:
         new = os.path.join(data_dir(), *place)
         if not os.path.lexists(_old(name)):
             continue
-        if os.path.lexists(new):
-            logger.warning(f"[migration] {name} stays where it is: {new} exists already")
-            continue
         try:
             os.makedirs(os.path.dirname(new), exist_ok=True)
-            os.replace(_old(name), new)
+            if name in _CACHES and os.path.lexists(new):
+                # Started anew since; two are not worth keeping.
+                _remove(_old(name))
+            else:
+                os.replace(_old(name), _free(new))
         except OSError as e:
             left = True
             logger.warning(f"[migration] {name} could not be moved: {e}")
-    if not left:
+    if left:
+        logger.warning("[migration] What could not be moved is tried again at the next start")
+    else:
         installation().update(lambda data: data.pop(_BACKUP, None))
 
 
 def run() -> None:
     """Raises MigrationFailed, with the old files as they were."""
-    current = installation().read()
-    if os.path.exists(installation().path) and current.get("layout") != 1:
-        if current.get("layout", LAYOUT) > LAYOUT:
+    document = installation()
+    if document.is_damaged():
+        # It said how far the migration got. Beside it lie today's files, and
+        # old ones must not be written over them.
+        document.move_aside()
+        document.update(lambda data: data.update(layout=LAYOUT))
+        return
+    current = document.read()
+    layout = current.get("layout")
+    if isinstance(layout, int) and layout >= LAYOUT:
+        if layout > LAYOUT:
             logger.warning("[migration] The data directory is from a newer version of Beacon")
         if isinstance(current.get(_BACKUP), str):
             _tidy_up(current[_BACKUP])
         return
 
     if not any(os.path.lexists(_old(name)) for name in (*_MERGED, *_COPIED, *_CACHES)):
-        installation().update(lambda data: data.update(layout=LAYOUT))
+        document.update(lambda data: data.update(layout=LAYOUT))
         return
 
     logger.info("[migration] Moving the data directory to its new layout")
     try:
         contents = _Contents()
+        if layout is None:
+            # Not from an attempt before: somebody wrote it, and it stays
+            # where the old files say nothing else.
+            contents.document(document).update(current)
         _settings(contents)
         _secrets(contents)
         _cast_rules(contents)
