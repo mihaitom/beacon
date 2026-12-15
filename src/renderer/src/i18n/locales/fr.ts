@@ -1126,7 +1126,7 @@ export default {
         'Vos favoris, écoutes et playlists sont maintenant dans la bibliothèque. Les statistiques ne comptent plus {name} : ses écoutes comptent ici.',
       counted:
         "Ce qui vient, c'est ce que vous avez écouté, marqué ou mis dans une playlist, pas toute la collection.",
-      tiles: {
+      kinds: {
         songs: 'Morceaux',
         albums: 'Albums',
         artists: 'Artistes',
@@ -1136,7 +1136,7 @@ export default {
         queue: "File d'attente",
         radioStations: 'Radios',
       },
-      foundOf: 'sur {sent} trouvés',
+      notFound: '{count} introuvables',
       what: {
         songs: 'écouté, favori, noté ou dans une playlist',
         albums: 'écouté, favori ou noté',
@@ -1173,6 +1173,7 @@ export default {
       },
       replacesNothing: "Vous n'avez encore rien dans la bibliothèque que cela remplacerait.",
       confirm: 'Remplacer et transférer',
+      confirmOnly: 'Transférer',
       missingTitle: 'Introuvable ({count})',
       missingHint: 'Surtout des morceaux que seul {name} possède.',
       showAll: 'Afficher {count} de plus',

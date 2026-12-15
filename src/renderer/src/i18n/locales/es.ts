@@ -1121,7 +1121,7 @@ export default {
       doneHint:
         'Tus favoritos, reproducciones y listas ya están en la biblioteca. Las estadísticas ya no cuentan {name}: sus reproducciones cuentan aquí.',
       counted: 'Llega lo que has escuchado, marcado o puesto en una lista, no toda la colección.',
-      tiles: {
+      kinds: {
         songs: 'Canciones',
         albums: 'Álbumes',
         artists: 'Artistas',
@@ -1131,7 +1131,7 @@ export default {
         queue: 'Cola',
         radioStations: 'Emisoras',
       },
-      foundOf: 'de {sent} encontrados',
+      notFound: '{count} sin encontrar',
       what: {
         songs: 'escuchada, favorita, valorada o en una lista',
         albums: 'escuchado, favorito o valorado',
@@ -1168,6 +1168,7 @@ export default {
       },
       replacesNothing: 'Aún no tienes nada en la biblioteca que esto reemplace.',
       confirm: 'Reemplazar y trasladar',
+      confirmOnly: 'Trasladar',
       missingTitle: 'No encontrado ({count})',
       missingHint: 'Sobre todo canciones que solo tiene {name}.',
       showAll: 'Mostrar {count} más',

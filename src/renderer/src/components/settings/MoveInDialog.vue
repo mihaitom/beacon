@@ -89,26 +89,23 @@
           </div>
 
           <p class="text-body-medium">{{ $t('settings.moveIn.counted') }}</p>
-          <div class="move-in__tiles">
-            <div v-for="tile in tiles" :key="tile.key" class="move-in__tile">
-              <div class="move-in__tile-head">
-                <v-icon :icon="tile.icon" size="16" />
-                <span class="text-body-small">{{ $t(`settings.moveIn.tiles.${tile.key}`) }}</span>
+          <ul class="beacon-panel beacon-panel--flush move-in__list">
+            <li v-for="kind in kinds" :key="kind.key" class="move-in__row">
+              <v-icon :icon="kind.icon" size="18" class="move-in__row-icon" />
+              <div class="move-in__row-text">
+                <span class="text-body-medium">
+                  {{ $t(`settings.moveIn.kinds.${kind.key}`) }}
+                </span>
+                <span class="text-body-small text-medium-emphasis">{{ kind.what }}</span>
               </div>
-              <div class="move-in__figure">{{ $n(tile.value) }}</div>
-              <template v-if="tile.sent !== undefined">
-                <div class="move-in__bar">
-                  <span :style="{ width: `${share(tile.value, tile.sent)}%` }" />
-                </div>
-                <div class="text-body-small text-medium-emphasis">
-                  {{ $t('settings.moveIn.foundOf', { sent: $n(tile.sent) }) }}
-                </div>
-              </template>
-              <div class="text-body-small text-medium-emphasis move-in__tile-what">
-                {{ tile.what }}
+              <div class="move-in__count">
+                <span class="text-body-large move-in__figure">{{ $n(kind.value) }}</span>
+                <span v-if="kind.missing" class="text-body-small text-medium-emphasis">
+                  {{ $t('settings.moveIn.notFound', { count: $n(kind.missing) }) }}
+                </span>
               </div>
-            </div>
-          </div>
+            </li>
+          </ul>
 
           <v-alert
             v-if="report.smartAsSongs.length"
@@ -136,10 +133,10 @@
             <p class="text-body-small text-medium-emphasis">
               {{ $t('settings.moveIn.missingHint', { name: server?.name ?? '' }) }}
             </p>
-            <ul class="beacon-panel beacon-panel--flush move-in__missing">
-              <li v-for="(item, i) in missingShown" :key="i" class="move-in__missing-row">
-                <v-icon :icon="kindIcons[item.kind]" size="16" class="move-in__missing-icon" />
-                <div class="move-in__missing-text">
+            <ul class="beacon-panel beacon-panel--flush move-in__list">
+              <li v-for="(item, i) in missingShown" :key="i" class="move-in__row">
+                <v-icon :icon="kindIcons[item.kind]" size="16" class="move-in__row-icon" />
+                <div class="move-in__row-text">
                   <span class="text-body-medium move-in__missing-title">{{ item.title }}</span>
                   <span
                     v-if="item.artist || item.album"
@@ -162,16 +159,18 @@
         </template>
       </v-card-text>
 
-      <!-- Outside the scrolling body: what the red button replaces stays in
+      <!-- Outside the scrolling body: what confirming replaces stays in
          - view however much came. -->
       <section v-if="job.state === 'checked' && report" class="move-in__section move-in__held">
-        <div class="panel-title">{{ $t('settings.moveIn.replacedTitle') }}</div>
-        <ul v-if="replaced.length" class="move-in__replaced">
-          <li v-for="item in replaced" :key="item.key" class="move-in__replaced-row">
-            <v-icon :icon="item.icon" size="18" color="warning" />
-            <span class="text-body-medium">{{ item.text }}</span>
-          </li>
-        </ul>
+        <template v-if="replaced.length">
+          <div class="panel-title">{{ $t('settings.moveIn.replacedTitle') }}</div>
+          <ul class="move-in__replaced">
+            <li v-for="item in replaced" :key="item.key" class="move-in__replaced-row">
+              <v-icon :icon="item.icon" size="18" color="warning" />
+              <span class="text-body-medium">{{ item.text }}</span>
+            </li>
+          </ul>
+        </template>
         <p v-else class="text-body-medium text-medium-emphasis">
           {{ $t('settings.moveIn.replacesNothing') }}
         </p>
@@ -194,11 +193,11 @@
         <v-btn
           v-else-if="job.state === 'checked'"
           variant="text"
-          color="error"
+          :color="replaced.length ? 'error' : 'primary'"
           :loading="starting"
           @click="confirm"
         >
-          {{ $t('settings.moveIn.confirm') }}
+          {{ $t(`settings.moveIn.${replaced.length ? 'confirm' : 'confirmOnly'}`) }}
         </v-btn>
       </v-card-actions>
     </v-card>
@@ -244,12 +243,12 @@ const KIND_ICONS: Record<MoveInReport['missing'][number]['kind'], string> = {
   artist: 'mdi-account-music',
 }
 
-interface Tile {
+interface Kind {
   key: string
   icon: string
   value: number
-  // What came from the other server, where some may not be found.
-  sent?: number
+  // How many the other server sent that are not in the library.
+  missing?: number
   // Which of them these are: not the whole collection.
   what: string
 }
@@ -304,22 +303,22 @@ export default {
         { key: 'match', status: reading ? 'waiting' : 'active' },
       ]
     },
-    tiles(): Tile[] {
+    kinds(): Kind[] {
       const r = this.report
       if (!r) return []
       const what = (key: string) => this.$t(`settings.moveIn.what.${key}`)
-      const counted = (key: string, icon: string, c: { sent: number; matched: number }): Tile => ({
+      const counted = (key: string, icon: string, c: { sent: number; matched: number }): Kind => ({
         key,
         icon,
         value: c.matched,
-        sent: c.sent,
+        missing: c.sent - c.matched,
         what: what(key),
       })
-      const tiles = [counted('songs', 'mdi-music-note', r.songs)]
-      if (r.albums.sent) tiles.push(counted('albums', 'mdi-album', r.albums))
-      if (r.artists.sent) tiles.push(counted('artists', 'mdi-account-music', r.artists))
+      const kinds = [counted('songs', 'mdi-music-note', r.songs)]
+      if (r.albums.sent) kinds.push(counted('albums', 'mdi-album', r.albums))
+      if (r.artists.sent) kinds.push(counted('artists', 'mdi-account-music', r.artists))
       if (r.beacon?.plays) {
-        tiles.push({
+        kinds.push({
           key: 'history',
           icon: 'mdi-history',
           value: r.beacon.plays,
@@ -328,7 +327,7 @@ export default {
       }
       if (r.playlists) {
         const smart = r.smartAsSongs.length
-        tiles.push({
+        kinds.push({
           key: 'playlists',
           icon: 'mdi-playlist-music',
           value: r.playlists,
@@ -337,17 +336,17 @@ export default {
             : what('playlists'),
         })
       }
-      if (r.bookmarks.sent) tiles.push(counted('bookmarks', 'mdi-bookmark-outline', r.bookmarks))
-      if (r.queueSongs.sent) tiles.push(counted('queue', 'mdi-playlist-play', r.queueSongs))
+      if (r.bookmarks.sent) kinds.push(counted('bookmarks', 'mdi-bookmark-outline', r.bookmarks))
+      if (r.queueSongs.sent) kinds.push(counted('queue', 'mdi-playlist-play', r.queueSongs))
       if (r.radioStations) {
-        tiles.push({
+        kinds.push({
           key: 'radioStations',
           icon: 'mdi-radio',
           value: r.radioStations,
           what: what('radioStations'),
         })
       }
-      return tiles
+      return kinds
     },
     /** The smaller things Beacon keeps itself, in one sentence. */
     alongside(): string {
@@ -529,10 +528,6 @@ export default {
       this.error = this.$t(known[key ?? ''] ?? 'settings.moveIn.errors.failed')
       if (!key || !known[key]) console.error('[settings] Moving in failed:', key, error)
     },
-    /** How much of what came was found, as the bar's width. */
-    share(found: number, sent: number): number {
-      return sent ? Math.round((found / sent) * 100) : 0
-    },
   },
 }
 </script>
@@ -686,56 +681,6 @@ export default {
   font-weight: 600;
 }
 
-.move-in__tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.move-in__tile {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--beacon-hairline);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.move-in__tile-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.move-in__figure {
-  font-size: 1.6rem;
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.move-in__bar {
-  height: 4px;
-  margin: 2px 0;
-  border-radius: 2px;
-  background: rgba(var(--v-theme-on-surface), 0.08);
-  overflow: hidden;
-}
-
-.move-in__bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: rgb(var(--v-theme-primary));
-  transition: width 0.6s;
-}
-
-.move-in__tile-what {
-  margin-top: 2px;
-}
-
 .move-in__section {
   display: flex;
   flex-direction: column;
@@ -764,32 +709,44 @@ export default {
   gap: 10px;
 }
 
-.move-in__missing {
+.move-in__list {
   margin: 0;
-  padding: 0;
   list-style: none;
 }
 
-.move-in__missing-row {
+.move-in__row {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
 }
 
-.move-in__missing-row + .move-in__missing-row {
+.move-in__row + .move-in__row {
   border-top: 1px solid var(--beacon-hairline);
 }
 
-.move-in__missing-icon {
+.move-in__row-icon {
   flex: none;
   opacity: 0.6;
 }
 
-.move-in__missing-text {
+.move-in__row-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+.move-in__count {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.move-in__figure {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .move-in__missing-title,

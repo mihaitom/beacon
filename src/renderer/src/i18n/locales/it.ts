@@ -1118,7 +1118,7 @@ export default {
         'I tuoi preferiti, ascolti e playlist sono ora nella libreria. Le statistiche non contano più {name}: i suoi ascolti contano qui.',
       counted:
         'Arriva ciò che hai ascoltato, segnato o messo in una playlist, non tutta la collezione.',
-      tiles: {
+      kinds: {
         songs: 'Brani',
         albums: 'Album',
         artists: 'Artisti',
@@ -1128,7 +1128,7 @@ export default {
         queue: 'Coda',
         radioStations: 'Stazioni radio',
       },
-      foundOf: 'su {sent} trovati',
+      notFound: '{count} non trovati',
       what: {
         songs: 'ascoltato, preferito, votato o in una playlist',
         albums: 'ascoltato, preferito o votato',
@@ -1165,6 +1165,7 @@ export default {
       },
       replacesNothing: 'Non hai ancora nulla nella libreria che questo sostituirebbe.',
       confirm: 'Sostituisci e trasferisci',
+      confirmOnly: 'Trasferisci',
       missingTitle: 'Non trovato ({count})',
       missingHint: 'Per lo più brani che ha solo {name}.',
       showAll: 'Mostra altri {count}',

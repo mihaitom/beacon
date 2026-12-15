@@ -85,7 +85,7 @@ type Vm = {
   replaced: { key: string; text: string }[]
   alongside: string
   historyNote: { type: string; text: string } | null
-  tiles: { key: string; value: number; sent?: number; what: string }[]
+  kinds: { key: string; value: number; missing?: number; what: string }[]
   missingShown: unknown[]
   hiddenMissing: number
   showAllMissing: boolean
@@ -140,13 +140,13 @@ describe('MoveInDialog', () => {
     expect(startMoveIn).not.toHaveBeenCalled()
     // A check changes nothing, so nothing is fetched again.
     expect(library.refreshLibrary).not.toHaveBeenCalled()
-    // Found of sent, and which songs these are: not the whole collection.
-    const [songs] = vm.tiles
-    expect(songs).toMatchObject({ key: 'songs', value: 8, sent: 10 })
+    // Found, how many not, and which songs these are: not the whole collection.
+    const [songs] = vm.kinds
+    expect(songs).toMatchObject({ key: 'songs', value: 8, missing: 2 })
     expect(songs!.what).toBe(i18n.global.t('settings.moveIn.what.songs'))
     // Kinds nothing came of are left out.
-    expect(vm.tiles.map((t) => t.key)).toEqual(['songs', 'playlists'])
-    expect(vm.tiles[1]!.what).toBe(
+    expect(vm.kinds.map((t) => t.key)).toEqual(['songs', 'playlists'])
+    expect(vm.kinds[1]!.what).toBe(
       i18n.global.t('settings.moveIn.what.playlistsAsSongs', { count: '1' }, 1),
     )
     // What is replaced, in the right number, and only what there is.
@@ -189,6 +189,8 @@ describe('MoveInDialog', () => {
     expect(vm.replaced).toEqual([])
     await flushPromises()
     expect(document.body.textContent).toContain(i18n.global.t('settings.moveIn.replacesNothing'))
+    // Nor does the button threaten to.
+    expect(document.body.textContent).not.toContain(i18n.global.t('settings.moveIn.confirm'))
   })
 
   it("says what comes along of Beacon's own, and why there is no history", () => {
@@ -200,7 +202,7 @@ describe('MoveInDialog', () => {
     }
 
     show({ plays: 42, lyrics: 2, settings: 3, castRules: false })
-    expect(vm.tiles.find((tile) => tile.key === 'history')).toMatchObject({ value: 42 })
+    expect(vm.kinds.find((kind) => kind.key === 'history')).toMatchObject({ value: 42 })
     expect(vm.alongside).toContain(t('settings.moveIn.alongsideParts.settings'))
     expect(vm.alongside).not.toContain(t('settings.moveIn.alongsideParts.castRules'))
     expect(vm.historyNote).toBeNull()

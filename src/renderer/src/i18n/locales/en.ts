@@ -1106,7 +1106,7 @@ export default {
         'Your favourites, plays and playlists are in the library now. The stats no longer count {name}: its plays are counted here.',
       counted:
         'What comes along is what you played, marked or put in a playlist, not the whole collection.',
-      tiles: {
+      kinds: {
         songs: 'Songs',
         albums: 'Albums',
         artists: 'Artists',
@@ -1116,7 +1116,7 @@ export default {
         queue: 'Play queue',
         radioStations: 'Radio stations',
       },
-      foundOf: 'of {sent} found',
+      notFound: '{count} not found',
       what: {
         songs: 'played, favourite, rated or in a playlist',
         albums: 'played, favourite or rated',
@@ -1152,6 +1152,7 @@ export default {
       },
       replacesNothing: 'You have nothing in the library yet that this would replace.',
       confirm: 'Replace and move in',
+      confirmOnly: 'Move in',
       missingTitle: 'Not found ({count})',
       missingHint: 'Mostly songs only {name} has.',
       showAll: 'Show {count} more',

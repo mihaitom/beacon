@@ -1122,7 +1122,7 @@ export default {
         'Deine Favoriten, Wiedergaben und Playlists sind jetzt in der Bibliothek. Die Statistik zählt {name} nicht mehr mit: Seine Wiedergaben zählen jetzt hier.',
       counted:
         'Mit kommt, was du gespielt, markiert oder in eine Playlist gelegt hast, nicht die ganze Sammlung.',
-      tiles: {
+      kinds: {
         songs: 'Songs',
         albums: 'Alben',
         artists: 'Künstler',
@@ -1132,7 +1132,7 @@ export default {
         queue: 'Warteschlange',
         radioStations: 'Radiosender',
       },
-      foundOf: 'von {sent} gefunden',
+      notFound: '{count} nicht gefunden',
       what: {
         songs: 'gespielt, Favorit, bewertet oder in einer Playlist',
         albums: 'gespielt, Favorit oder bewertet',
@@ -1167,6 +1167,7 @@ export default {
       },
       replacesNothing: 'Du hast in der Bibliothek noch nichts, was das ersetzen würde.',
       confirm: 'Ersetzen und umziehen',
+      confirmOnly: 'Umziehen',
       missingTitle: 'Nicht gefunden ({count})',
       missingHint: 'Meist Songs, die nur auf {name} liegen.',
       showAll: '{count} weitere anzeigen',
