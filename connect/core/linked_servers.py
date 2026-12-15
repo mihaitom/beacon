@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from core import accounts, media_gate, media_login, server_link
+from core import accounts, cast_permissions, media_gate, media_login, server_link
 from core.accounts import normalize_server_url
 from core.session import SessionState, registry
 from media import (
@@ -49,6 +49,7 @@ from media.login_errors import (
     LoginFailed,
     login_failed,
 )
+from media.plex import account_username_for_server_token
 
 logger = logging.getLogger("connect.linked_servers")
 
@@ -473,14 +474,36 @@ async def quick_connect_login(
         raise login_failed(e) from e
 
 
+async def _remember_plex_account(server: LinkedServer, server_id: str, account_token: str) -> None:
+    """What /config does after a PIN login (routes/devices.py): a server token
+    does not name its account, plex.tv does. Moving in needs the name to
+    know whose of Beacon's own data on that server it may take."""
+    try:
+        name = await asyncio.to_thread(
+            account_username_for_server_token, account_token, server.credential
+        )
+    except Exception as e:
+        logger.warning(f"[linked-servers] Could not confirm the Plex account at plex.tv: {e}")
+        return
+    if name:
+        await asyncio.to_thread(
+            cast_permissions.remember_plex_account, server.credential, server_id, name
+        )
+
+
 async def link(
-    session: SessionState, server: LinkedServer, replaces: str = "", password: str = ""
+    session: SessionState,
+    server: LinkedServer,
+    replaces: str = "",
+    password: str = "",
+    plex_account_token: str = "",
 ) -> LinkedServer:
     """Checks the login and keeps the server for the session's account.
     `replaces` is the key of one signed in to again, or of one the paired
     server offers, which it keeps: its address may be another one here, and
     the key is in the history by then.
-    `password` is for Jellyfin, which gives out a token for it."""
+    `password` is for Jellyfin, which gives out a token for it, and
+    `plex_account_token` for Plex, which is not kept either."""
     account = _confirmed(session)
     await _prepare(account, server, replaces)
 
@@ -517,6 +540,8 @@ async def link(
         who = await resolve_account(client, server.username)
         server.username = who.username or server.username
         server.is_admin = who.is_admin
+        if who.server_id and plex_account_token:
+            await _remember_plex_account(server, who.server_id, plex_account_token)
     except Exception as e:
         # Only the scan button hangs on it.
         logger.info(f"[linked-servers] The server does not say who signed in: {e}")

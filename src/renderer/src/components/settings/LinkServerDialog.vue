@@ -230,6 +230,7 @@ export default {
       code: '',
       plexServers: [] as PlexServer[],
       plexUsername: '',
+      plexAccountToken: '',
       advancedOpen: false,
       openOption: undefined as ConnectionOptionName | undefined,
       accessKind: 'none' as AccessKind,
@@ -428,6 +429,7 @@ export default {
         const { servers } = await postPlexResources({ account_token: status.account_token })
         if (this.attempt !== attempt) return false
         this.plexUsername = status.username ?? ''
+        this.plexAccountToken = status.account_token
         const [only] = servers
         if (!only) this.error = this.$t('auth.plexNoServers')
         else if (servers.length === 1) await this.linkPlexNow(only)
@@ -444,6 +446,7 @@ export default {
         url: server.url,
         credential: server.token,
         machine_identifier: server.machine_identifier,
+        plex_account_token: this.plexAccountToken,
         username: this.plexUsername,
         name: server.name,
       })

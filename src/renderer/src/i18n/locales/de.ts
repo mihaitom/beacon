@@ -1124,6 +1124,8 @@ export default {
       done: 'Umgezogen',
       historyNone:
         'Beacon hat für {name} unter {url} keinen Hörverlauf von dir. Falls du dich dort früher unter einer anderen Adresse angemeldet hast, füge den Server mit dieser Adresse hinzu und zieh von dort um.',
+      historyUnconfirmed:
+        '{name} sagt Beacon nicht, wessen Anmeldung das ist. Deshalb bleiben Hörverlauf und Einstellungen, die Beacon dafür hat, zurück. Wähle im Menü von {name} „Neu anmelden“, dann kommen sie beim nächsten Umzug mit.',
       historyFailed:
         'Deine Favoriten und Playlists sind umgezogen, aber nicht der Hörverlauf und die Einstellungen, die Beacon für {name} hat. Verloren ist nichts: Prüfe noch einmal und zieh erneut um, dann kommen sie mit.',
       menuAgain: 'Neues übernehmen',

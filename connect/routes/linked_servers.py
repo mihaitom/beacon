@@ -34,6 +34,8 @@ class LinkRequest(BaseModel):
     machine_identifier: str = ""
     username: str = Field(default="", max_length=500)
     name: str = Field(default="", max_length=200)
+    #: Plex, right after the PIN login: says whose the server token is.
+    plex_account_token: str = Field(default="", max_length=2000)
     #: For a login page in front of the server, see ConfigRequest.access.
     access: dict | None = None
     #: The key of a linked server to sign in to again, or of an offered one.
@@ -112,7 +114,9 @@ async def post_linked(
         access=req.access,
     )
     try:
-        linked = await linked_servers.link(session, server, req.replaces, req.password)
+        linked = await linked_servers.link(
+            session, server, req.replaces, req.password, req.plex_account_token
+        )
     except LinkRefused as e:
         return _refused(e)
     except LoginFailed as e:

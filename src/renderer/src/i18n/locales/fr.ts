@@ -1127,6 +1127,8 @@ export default {
       done: 'Transféré',
       historyNone:
         "Beacon n'a pas d'historique d'écoute de votre part pour {name} à l'adresse {url}. Si vous vous y connectiez avec une autre adresse, ajoutez le serveur avec celle-ci et faites le transfert depuis là.",
+      historyUnconfirmed:
+        "{name} ne dit pas à Beacon à qui appartient cette connexion : l'historique d'écoute et les réglages que Beacon garde pour lui restent donc en arrière. Choisissez « Se reconnecter » dans le menu de {name} et ils suivront au prochain transfert.",
       historyFailed:
         "Vos favoris et playlists ont été transférés, mais pas l'historique d'écoute ni les réglages que Beacon garde pour {name}. Rien n'est perdu : vérifiez à nouveau et refaites le transfert pour les récupérer.",
       menuAgain: 'Récupérer les nouveautés',

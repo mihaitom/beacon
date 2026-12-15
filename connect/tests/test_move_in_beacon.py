@@ -331,13 +331,19 @@ async def test_what_is_not_wanted_stays(session, linked):
     held = await move_in_beacon.find(session, linked, "old1")
     everything = {
         "history": True,
+        "confirmed": True,
         "plays": 1,
         "lyrics": 1,
         "settings": 1,
         "presets": 1,
         "castRules": True,
     }
-    nothing = {**dict.fromkeys(everything, 0), "history": True, "castRules": False}
+    nothing = {
+        **dict.fromkeys(everything, 0),
+        "history": True,
+        "confirmed": True,
+        "castRules": False,
+    }
     assert held.report() == everything
 
     async def take(**want):
@@ -482,7 +488,8 @@ async def test_a_plex_account_is_known_from_its_login_at_plex_tv(session, monkey
         return ResolvedAccount("", False, False, "plex://machine")
 
     monkeypatch.setattr(move_in_beacon, "resolve_account", who)
-    assert (await move_in_beacon.find(session, linked, "old1")).plays == 0
+    held = await move_in_beacon.find(session, linked, "old1")
+    assert (held.plays, held.report()["confirmed"]) == (0, False)
     cast_permissions.remember_plex_account("server-token", "plex://machine", "Thomas")
     linked.link = SimpleNamespace(is_admin=True)
     for address in ("plex://machine", "https://1-2-3.plex.direct:32400"):
@@ -490,6 +497,7 @@ async def test_a_plex_account_is_known_from_its_login_at_plex_tv(session, monkey
     # Rules made at a Plex login go by the server's id.
     held = await move_in_beacon.find(session, linked, "old1")
     assert held.cast_rules == ("plex", "plex://machine")
+    assert held.report()["confirmed"] is True
     assert (await move_in_beacon.find(session, linked, "old1")).plays == 1
 
 
@@ -516,6 +524,7 @@ def test_the_move_takes_it_and_says_so(client, linked, library_api, server):  # 
     assert [s["ref"] for s in json.loads(calls[0]["content"])["songs"]] == ["o1"]
     assert state["report"]["beacon"] == {
         "history": True,
+        "confirmed": True,
         "plays": 1,
         "lyrics": 0,
         "settings": 0,

@@ -166,7 +166,13 @@ describe('LinkServerDialog', () => {
     expect(link).not.toHaveBeenCalled()
     await vm.linkPlex(second)
     expect(link).toHaveBeenCalledWith(
-      expect.objectContaining({ machine_identifier: 'm2', credential: 'tok2', username: 'sam' }),
+      expect.objectContaining({
+        machine_identifier: 'm2',
+        credential: 'tok2',
+        username: 'sam',
+        // So that connect can ask plex.tv whose the server token is.
+        plex_account_token: 'a',
+      }),
     )
   })
 

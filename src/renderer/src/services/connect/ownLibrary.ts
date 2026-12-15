@@ -779,6 +779,9 @@ export interface MoveInReport {
   beacon: {
     /** Whether Beacon has a history for the account there at all. */
     history: boolean
+    /** Whether the server said whose login it is: without, nothing of
+     * Beacon's own was looked for. */
+    confirmed: boolean
     /** Dated plays, for the stats. */
     plays: number
     /** Lyrics timing corrections. */

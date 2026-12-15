@@ -28,6 +28,7 @@ from core import (
     app_library,
     audiomuse,
     auth,
+    cast_permissions,
     device_keys,
     linked_servers,
     media_gate,
@@ -39,6 +40,7 @@ from core.session import SessionState, registry
 from media import (
     JellyfinClient,
     PlexClient,
+    ResolvedAccount,
     SubsonicClient,
     dispatch,
     jellyfin_bridge,
@@ -883,6 +885,32 @@ async def test_jellyfin_and_plex_are_known_by_their_own_id(monkeypatch, session,
         await linked_servers.link(
             session, LinkedServer("", "", server_type, "http://d.example", "token")
         )
+
+
+@pytest.mark.parametrize(("account_token", "remembered"), [("acct", "sam"), ("someone", "")])
+async def test_a_plex_login_is_named_by_plex_tv(monkeypatch, session, account_token, remembered):
+    """A server token does not name its account; moving in needs the name.
+    Only the account plex.tv hands the token to may give it."""
+
+    async def identity(media):
+        return "server-1"
+
+    async def account(client, username):
+        return ResolvedAccount("", False, False, "plex://server-1")
+
+    def at_plex_tv(account_token, server_token):
+        return "sam" if (account_token, server_token) == ("acct", "token") else ""
+
+    monkeypatch.setattr(linked_servers, "_identity", identity)
+    monkeypatch.setattr(linked_servers, "_settled", lambda kind, url: url)
+    monkeypatch.setattr(linked_servers, "resolve_account", account)
+    monkeypatch.setattr(linked_servers, "account_username_for_server_token", at_plex_tv)
+    await linked_servers.link(
+        session,
+        LinkedServer("", "", "plex", "http://a.example", "token"),
+        plex_account_token=account_token,
+    )
+    assert cast_permissions.known_plex_account("token", "plex://server-1") == remembered
 
 
 # ── party guests ─────────────────────────────────────────────────────────────

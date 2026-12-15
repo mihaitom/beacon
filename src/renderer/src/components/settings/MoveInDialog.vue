@@ -302,9 +302,11 @@ export default {
       const notes = []
       if (r.playsFromNow) notes.push(note('playsFromNow'))
       if (r.queueKept) notes.push(note('queueKept'))
-      // Why the stats stay empty: it failed, or there is none under this
-      // address, which is how a server reached two ways looks.
+      // Why the stats stay empty: it failed, the login is nobody's for sure,
+      // or there is none under this address, which is how a server reached
+      // two ways looks.
       if (!r.beacon) notes.push(note('historyFailed', 'warning'))
+      else if (!r.beacon.confirmed) notes.push(note('historyUnconfirmed'))
       else if (!r.beacon.history && !r.again) notes.push(note('historyNone'))
       return notes
     },

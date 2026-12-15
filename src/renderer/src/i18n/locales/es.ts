@@ -1123,6 +1123,8 @@ export default {
       done: 'Trasladado',
       historyNone:
         'Beacon no tiene un historial de escucha tuyo para {name} en {url}. Si antes iniciabas sesión con otra dirección, añade el servidor con esa dirección y haz el traslado desde ahí.',
+      historyUnconfirmed:
+        '{name} no le dice a Beacon de quién es este inicio de sesión, así que el historial de escucha y los ajustes que Beacon guarda para él se quedan atrás. Elige «Volver a iniciar sesión» en el menú de {name} y vendrán en el próximo traslado.',
       historyFailed:
         'Tus favoritos y listas se han trasladado, pero no el historial de escucha ni los ajustes que Beacon guarda para {name}. No se ha perdido nada: comprueba otra vez y repite el traslado para traerlos.',
       menuAgain: 'Traer lo nuevo',

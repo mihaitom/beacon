@@ -1108,6 +1108,8 @@ export default {
       done: 'Moved in',
       historyNone:
         'Beacon has no play history of yours for {name} at {url}. If you used to sign in to it at another address, add the server with that address and move in from there.',
+      historyUnconfirmed:
+        '{name} does not tell Beacon whose login this is, so the play history and settings Beacon keeps for it stay behind. Choose “Sign in again” in the menu of {name} and they come along next time you move in.',
       historyFailed:
         'Your favourites and playlists have moved, but not the play history and settings Beacon keeps for {name}. Nothing is lost: check again and move in once more to bring them along.',
       menuAgain: 'Bring over what is new',

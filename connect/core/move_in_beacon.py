@@ -57,12 +57,16 @@ class Held:
     lyrics: int = 0
     settings: int = 0
     presets: int = 0
+    #: Whether the old server said whose login it is. Without, nothing of
+    #: Beacon's own is looked for.
+    confirmed: bool = False
 
     def report(self) -> dict:
         return {
             # Whether Beacon has a history there at all: no new plays can
             # also mean that they all came before.
             "history": bool(self.accounts),
+            "confirmed": self.confirmed,
             "plays": self.plays,
             "lyrics": self.lyrics,
             "settings": self.settings,
@@ -185,6 +189,7 @@ async def find(session: SessionState, linked, key: str) -> Held:
             return Held(key)
         kind = server_type_name(linked)
         held = await asyncio.to_thread(_find, session, key, kind, name, addresses)
+        held.confirmed = True
         held.cast_rules = await asyncio.to_thread(_rules_to_take, session, linked, kind, addresses)
         return held
     except Exception as e:
@@ -318,7 +323,11 @@ def _take(
     own = session_account(session)
     if own is None or own != held.owner:
         return Held(held.key).report()
-    report = {**Held(held.key).report(), "history": bool(held.accounts)}
+    report = {
+        **Held(held.key).report(),
+        "history": bool(held.accounts),
+        "confirmed": held.confirmed,
+    }
     songs = {}
     for ref, song_id in song_ids.items():
         song = {"song_id": song_id, **here.get(song_id, {})}

@@ -75,7 +75,15 @@ const REPORT: MoveInReport = {
   radioStations: 0,
   missing: [{ kind: 'song', title: 'Gone', artist: 'Nobody' }],
   missingMore: 0,
-  beacon: { history: true, plays: 0, lyrics: 0, settings: 0, presets: 0, castRules: false },
+  beacon: {
+    history: true,
+    confirmed: true,
+    plays: 0,
+    lyrics: 0,
+    settings: 0,
+    presets: 0,
+    castRules: false,
+  },
   doneAt: 0,
 }
 const NOTHING: Partial<MoveInReport> = { favourites: 0, plays: 0, playedSongs: 0, playlists: [] }
@@ -225,6 +233,13 @@ describe('MoveInDialog', () => {
     expect(notes({ beacon: none })).toEqual([{ type: 'info', text: note('historyNone') }])
     expect(notes({ beacon: none, again: true })).toEqual([])
     expect(notes({ beacon: null })).toEqual([{ type: 'warning', text: note('historyFailed') }])
+    // Nothing was looked for: "none under this address" would be wrong.
+    const unconfirmed = { ...none, confirmed: false }
+    for (const again of [false, true]) {
+      expect(notes({ beacon: unconfirmed, again })).toEqual([
+        { type: 'info', text: note('historyUnconfirmed') },
+      ])
+    }
     expect(notes({ playsFromNow: true, queueKept: true })).toEqual([
       { type: 'info', text: note('playsFromNow') },
       { type: 'info', text: note('queueKept') },

@@ -1120,6 +1120,8 @@ export default {
       done: 'Trasferito',
       historyNone:
         'Beacon non ha una tua cronologia di ascolto per {name} a {url}. Se prima accedevi con un altro indirizzo, aggiungi il server con quello ed esegui il trasferimento da lì.',
+      historyUnconfirmed:
+        '{name} non dice a Beacon di chi è questo accesso, quindi la cronologia di ascolto e le impostazioni che Beacon conserva restano indietro. Scegli «Accedi di nuovo» nel menu di {name} e arriveranno con il prossimo trasferimento.',
       historyFailed:
         'I tuoi preferiti e le playlist sono stati trasferiti, ma non la cronologia di ascolto e le impostazioni che Beacon conserva per {name}. Non è andato perso nulla: controlla di nuovo e ripeti il trasferimento per portarle con te.',
       menuAgain: 'Porta le novità',

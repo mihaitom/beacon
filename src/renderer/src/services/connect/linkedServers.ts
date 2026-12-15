@@ -50,6 +50,8 @@ export interface LinkRequest {
   password?: string
   user_id?: string
   machine_identifier?: string
+  /** Plex, right after the PIN login: says whose the server token is. */
+  plex_account_token?: string
   username?: string
   name?: string
   access?: LoginAccess

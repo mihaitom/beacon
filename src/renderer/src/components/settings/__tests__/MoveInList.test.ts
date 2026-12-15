@@ -30,7 +30,15 @@ const REPORT: MoveInReport = {
   radioStations: 0,
   missing: [],
   missingMore: 0,
-  beacon: { history: true, plays: 3, lyrics: 0, settings: 0, presets: 1, castRules: false },
+  beacon: {
+    history: true,
+    confirmed: true,
+    plays: 3,
+    lyrics: 0,
+    settings: 0,
+    presets: 1,
+    castRules: false,
+  },
   doneAt: 0,
 }
 const CHOICE: MoveInChoice = {
