@@ -63,11 +63,14 @@ describe('canSearch', () => {
     expect(canSearch(query({ source: 'deezer', op: 'charts' }), 0)).toBe(true)
   })
 
-  it('cannot search for similar songs until a seed song is picked', () => {
-    const similar = { source: 'audiomuse', op: 'similar' } as const
-    expect(canSearch(query(similar), 0)).toBe(false)
-    expect(canSearch(query({ ...similar, seedSong: roads }), 0)).toBe(true)
-  })
+  it.each(['similar', 'discovery'] as const)(
+    'cannot search for a %s mix until a seed song is picked',
+    (op) => {
+      const mix = { source: 'audiomuse', op } as const
+      expect(canSearch(query(mix), 0)).toBe(false)
+      expect(canSearch(query({ ...mix, seedSong: roads }), 0)).toBe(true)
+    },
+  )
 
   it('needs two different songs for a path', () => {
     const path = { source: 'audiomuse', op: 'path' } as const

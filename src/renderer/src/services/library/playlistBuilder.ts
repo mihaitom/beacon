@@ -193,7 +193,7 @@ export function canSearch(query: BuilderQuery, playedSongs: number): boolean {
   if (op === 'genre') return !!query.tag.trim()
   if (op === 'artist' || op === 'radio') return !!query.artist.trim()
   if (op === 'playlist') return !!query.deezerPlaylist
-  if (op === 'similar') return !!query.seedSong
+  if (op === 'similar' || op === 'discovery') return !!query.seedSong
   if (op === 'mytop' || op === 'recommended') return !!query.username.trim()
   return true
 }
