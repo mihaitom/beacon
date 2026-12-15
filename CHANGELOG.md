@@ -6,24 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Highlights
+
+- **Beacon's own library (beta):** no media server needed any more. Mount your music folder at `/music` in the Docker image and Beacon plays it itself, with accounts, libraries, favourites, ratings, playlists and smart playlists, play counts and scrobbling. Other apps reach it as they reach a Navidrome, and moving over from Navidrome, Jellyfin or Plex brings your favourites, ratings, plays and playlists along, while the old server can keep running beside it
+- **Several media servers at once:** add further Navidrome, Jellyfin or Plex servers, and their music joins one library, search, Home and queue. The library picker switches each one on and off, and Song Radio, Artist Radio and Autoplay mix from all of them
+
+#### The own library compared with Navidrome
+
+It was built so that Beacon needs no server beside it, and to measure loudness and tempo straight into your files. It is Beacon's own library, not a clone or rewrite of Navidrome: it speaks the same API to other apps, takes over Navidrome's smart playlist rules and reports to Prometheus under the same names, so your apps, AudioMuse-AI and Grafana dashboards keep working.
+
+**What it adds:**
+
+- ReplayGain and BPM measured and written into the tags, for every app and player. Navidrome only reads them
+- Duplicates found by their audio, with everyone's favourites, ratings and plays going to the copy you keep
+- Songs and albums deleted from Beacon, restorable for 30 days. Navidrome does not delete files
+- A missing song's favourites, ratings, plays and playlist places handed on to a new file
+- AudioMuse-AI's similar songs for other apps without a plugin
+
+**Done differently on purpose:**
+
+- Other apps sign in with app passwords of their own, never the account password, which Beacon keeps only as a one-way hash. Navidrome keeps it readable so that apps can use it
+- Downloads are allowed per account instead of for the whole server, and format and bit rate go with an app's password instead of a list of players
+- Without an album artist tag, "Artist" and "Artist feat. Guest" stay one album; songs that disagree on their album's tags are decided by majority, not by the last file; one MusicBrainz id is one artist
+
+**Not taken over:** scrobbling to Last.fm (new keys need Last.fm Pro), public share links, the jukebox, plugins, the Jellyfin API and Navidrome's own web API, signing in through a login proxy's header, `.m3u` and `.ndignore` files, credits other than artist and album artist, lyrics as TTML or SRT or word by word, and a few rarely used smart playlist fields (such a playlist comes over as its songs).
+
 ### Added
 
 - Beacon's own library (beta, Docker image): mount your music folder at `/music` and Beacon plays it itself, without Navidrome, Jellyfin or Plex. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings, which open only the music. A new account password signs the account out everywhere else
+- Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. A check shows what you have there, and you choose what comes along: favourites, ratings, plays with your listening history, single playlists, bookmarks, settings and more. It is added to what the library has, and the old server is only read. You can go on listening there and bring over what is new at any time, and nothing is counted twice
 - The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
 - Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads. Songs already in the library are left out, and a message says what came
-- Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. A check shows what you have there, and you choose what comes along: favourites, ratings, plays with your listening history, single playlists, bookmarks, settings and more. It is added to what the library has, and the old server is only read. You can go on listening there and bring over what is new at any time, and nothing is counted twice
-- Songs, albums and artists can be downloaded to your device, where the media server allows your account downloads: one song as its original file, several as a ZIP
 - The own library writes into your music as the user and group set in `PUID` and `PGID`, so files keep their owner
 - The desktop app can sign in to the own library of a Beacon server
 - The own library can report to Prometheus under the same names as Navidrome, so existing Grafana dashboards keep working (`LIBRARY_METRICS_PASSWORD`)
 - Several media servers at once: add further Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker lists each one with its logo and switches it on and off, its playlists included, and your account has them on all your devices. An artist on several servers appears once, a song on several of them counts once in the stats, and Song Radio, Artist Radio and Autoplay mix in music from all of them. If a server is off, playback goes on with the songs of the others. Party guests only get an added server if you tick it
 - Added servers also reach a connected desktop app, which only asks for their login, and your own apps and Home Assistant, which can browse and play their music
-- Casting permissions can treat the home network and outside differently: from outside, casting can be left as at home or limited to selected accounts, to administrators, or switched off. Further home networks, such as an IPv6 prefix, can be added, and the settings show whether your own address counts as home
-- Settings > System can prepare a bug report: a summary of your setup to copy, where you tick what goes in - your media servers and their versions, this device and browser, the speaker models Beacon found, your playback settings and how Beacon is installed - without addresses or names. Next to it the log, which keeps up while it is open, shows on a timeline when warnings and errors happened, narrows down by warnings and errors, area, time span (also by dragging across the timeline) and search, marks where Beacon restarted, replaces addresses, accounts and speakers unless you switch that off, and downloads what it shows; in the desktop app also the app's own log of this start and the one before. On a server for administrators only
+- Songs, albums and artists can be downloaded to your device, where the media server allows your account downloads: one song as its original file, several as a ZIP
 - Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page
 - Navidrome and Jellyfin behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
 - An internal address for Navidrome and Jellyfin can be entered there too, so that music comes straight from the server instead of through a reverse proxy
 - All three are kept for your account, so your other devices only need your normal login. `SERVER_LOCK` still takes precedence
+- Casting permissions can treat the home network and outside differently: from outside, casting can be left as at home or limited to selected accounts, to administrators, or switched off. Further home networks, such as an IPv6 prefix, can be added, and the settings show whether your own address counts as home
+- Settings > System can prepare a bug report: a summary of your setup to copy, where you tick what goes in - your media servers and their versions, this device and browser, the speaker models Beacon found, your playback settings and how Beacon is installed - without addresses or names. Next to it the log, which keeps up while it is open, shows on a timeline when warnings and errors happened, narrows down by warnings and errors, area, time span (also by dragging across the timeline) and search, marks where Beacon restarted, replaces addresses, accounts and speakers unless you switch that off, and downloads what it shows; in the desktop app also the app's own log of this start and the one before. On a server for administrators only
 - ReplayGain has a preamp under Settings > Playback that raises every song alike. ReplayGain levels to a quieter reference than the streaming services; about +4 to +6 dB comes close to their level
 - The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
