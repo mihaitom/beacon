@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
+import { useAuthStore } from '../auth'
 import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
 import { useLinkedServersStore } from '../linkedServers'
@@ -43,7 +44,10 @@ const own = (id: string) => `srv:${KEY}:${id}`
 /** The main server with two libraries, "Music" (1) holding album m1 and
  * "Import" (2) holding m2, and a linked server with one library holding
  * l1. Every library shown. */
-function setUp(): { linkedAlbums: ReturnType<typeof vi.fn> } {
+function setUp(): {
+  linkedAlbums: ReturnType<typeof vi.fn>
+  linkedFolders: ReturnType<typeof vi.fn>
+} {
   const server: LinkedServer = {
     key: KEY,
     name: 'Attic',
@@ -63,9 +67,10 @@ function setUp(): { linkedAlbums: ReturnType<typeof vi.fn> } {
     offered: [],
   })
   const linkedAlbums = vi.fn().mockResolvedValue([album(own('l1'))])
+  const linkedFolders = vi.fn().mockResolvedValue([{ id: own('1'), name: 'Attic' }])
   const answers: Record<string, Record<string, unknown>> = {
     '': { getAlbumList2: vi.fn().mockResolvedValue([album('m1'), album('m2')]) },
-    [KEY]: { getAlbumList2: linkedAlbums },
+    [KEY]: { getAlbumList2: linkedAlbums, listMusicFolders: linkedFolders },
   }
   vi.spyOn(useLibraryStore(), 'client').mockImplementation(
     (key = '') =>
@@ -84,7 +89,7 @@ function setUp(): { linkedAlbums: ReturnType<typeof vi.fn> } {
     { id: '1', albumIds: ['m1'], artistIds: [] },
     { id: '2', albumIds: ['m2'], artistIds: [] },
   ]
-  return { linkedAlbums }
+  return { linkedAlbums, linkedFolders }
 }
 
 async function show(ids: string[]): Promise<void> {
@@ -238,5 +243,45 @@ describe('writing a change back to the cache', () => {
     await library.savePart('albums', '')
 
     expect(ids(cached('albums') as Album[])).toEqual(['m1'])
+  })
+})
+
+describe("a linked server's list of libraries", () => {
+  // Signed in, or what is shown changing asks no server at all.
+  beforeEach(() => {
+    useAuthStore().authenticated = true
+  })
+
+  it('is asked once, however often what is shown changes', async () => {
+    const { linkedFolders } = setUp()
+    const library = useLibraryStore()
+    await Promise.all([library.fetchMusicFolders(), library.fetchMusicFolders()])
+    await show(['1'])
+    await show([])
+    await show(['2'])
+
+    expect(linkedFolders).toHaveBeenCalledTimes(1)
+    expect(useLibraryFoldersStore().linked[KEY]).toEqual([{ id: own('1'), name: 'Attic' }])
+  })
+
+  it('is asked again after it failed', async () => {
+    const { linkedFolders } = setUp()
+    linkedFolders.mockRejectedValueOnce(new Error('offline'))
+    const library = useLibraryStore()
+    await library.fetchMusicFolders()
+    await flushPromises()
+    await show([])
+
+    expect(linkedFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it('is asked again when the server is reloaded', async () => {
+    const { linkedFolders } = setUp()
+    const library = useLibraryStore()
+    await library.fetchMusicFolders()
+    await flushPromises()
+    await library.reloadServer(KEY)
+
+    expect(linkedFolders).toHaveBeenCalledTimes(2)
   })
 })

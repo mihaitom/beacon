@@ -350,12 +350,14 @@ async def _renew_upnp_subscriptions() -> None:
 
 
 async def _periodic_discovery() -> None:
+    # The first scan right at the start: otherwise the first speaker list
+    # anyone opens waits for a whole scan, 12s measured after an update.
     while True:
-        await asyncio.sleep(_DISCOVERY_INTERVAL)
         try:
             await discover_all()
         except Exception:
             logger.exception("[discover] Periodic scan failed")
+        await asyncio.sleep(_DISCOVERY_INTERVAL)
 
 
 _INTERNAL_ADDRESS = "enter the internal address on the login page, under Advanced"

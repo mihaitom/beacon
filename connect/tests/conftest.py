@@ -138,6 +138,20 @@ def _block_real_cast_and_dlna_discovery(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_scan_at_startup(monkeypatch):
+    """main.py scans for speakers as soon as it starts, and every test that
+    starts the app (the `client` fixture) would otherwise run that scan in
+    the background: it fills the device list and coalesces with a test's own
+    scan, which then answers with what the startup scan found instead of its
+    fake. Tests of the startup scan patch main.discover_all themselves."""
+
+    async def no_scan(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr("main.discover_all", no_scan)
+
+
+@pytest.fixture(autouse=True)
 def _block_real_sonos_discovery(monkeypatch):
     """soco.discover() and delivery/sonos_discovery.py are a real, unmocked
     network-wide SSDP multicast search (see delivery/sonos.py's

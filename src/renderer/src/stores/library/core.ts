@@ -12,7 +12,7 @@ import {
 } from '@/services/library/libraryCache'
 import { answerOr } from '@/services/library/catalogFetch'
 import { serverPart, withServerPart } from '@/services/library/mergeServers'
-import { linkedLoaded, linkedLoads, wantedFields } from './shared'
+import { linkedFolderLists, linkedLoaded, linkedLoads, wantedFields } from './shared'
 import { everythingKept, serverWhole } from './residency'
 import type { LibraryContext } from './context'
 import type { Song } from '@/types/library'
@@ -145,6 +145,7 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
     this.artistCache = {}
     this.folderMembership = []
     linkedLoaded.clear()
+    linkedFolderLists.clear()
     return cleared
   },
 
@@ -164,6 +165,7 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
     wantedFields.clear()
     linkedLoaded.clear()
     linkedLoads.clear()
+    linkedFolderLists.clear()
     this.$reset()
   },
 }

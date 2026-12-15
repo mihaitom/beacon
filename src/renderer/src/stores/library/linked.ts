@@ -25,7 +25,13 @@ import {
 } from '@/services/library/catalogFetch'
 import { overlapOf, type Overlap } from '@/services/library/duplicates'
 import { serverOf } from '@/services/serverIds'
-import { catalogueHolds, linkedLoaded, linkedLoads, wantedFields } from './shared'
+import {
+  catalogueHolds,
+  linkedFolderLists,
+  linkedLoaded,
+  linkedLoads,
+  wantedFields,
+} from './shared'
 import { CATALOGUE_FIELDS, keptInMemory, linkedServersInUse, serverInUse } from './residency'
 import type { LibraryContext } from './context'
 
@@ -172,6 +178,7 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
         this.put(field, server, [])
         linkedLoaded.delete(fieldKey(field, server))
       }
+      linkedFolderLists.delete(fieldKey('folders', server))
       void clearServerCache(server)
       this.linkedArrivals++
     }
@@ -242,18 +249,31 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
     ])
   },
 
-  async fetchLinkedFolders(server: string, force = false): Promise<void> {
+  fetchLinkedFolders(server: string, force = false): Promise<void> {
+    // Every change of what is shown comes through here, and without this
+    // each asked every linked server again: 43 calls in the first minute
+    // after a start with three of them, while they were slowest to answer.
+    const key = fieldKey('folders', server)
+    const known = linkedFolderLists.get(key)
+    if (known && !force) return known
     const folders = useLibraryFoldersStore()
-    try {
-      folders.setLinkedFolders(server, await this.client(server).listMusicFolders())
-    } catch (error) {
-      // The last known list stays, see stores/libraryFolders.ts.
-      console.warn('[library] A linked server did not list its libraries:', error)
-    }
-    if ((folders.linked[server] ?? []).length > 1) {
-      await this.loadLinked('folders', server, force).done
-    } else {
-      this.put('folders', server, [])
-    }
+    // Deferred, so that the entry is in the map before a failure can
+    // remove it.
+    const load: Promise<void> = Promise.resolve().then(async () => {
+      try {
+        folders.setLinkedFolders(server, await this.client(server).listMusicFolders())
+      } catch (error) {
+        if (linkedFolderLists.get(key) === load) linkedFolderLists.delete(key)
+        // The last known list stays, see stores/libraryFolders.ts.
+        console.warn('[library] A linked server did not list its libraries:', error)
+      }
+      if ((folders.linked[server] ?? []).length > 1) {
+        await this.loadLinked('folders', server, force).done
+      } else {
+        this.put('folders', server, [])
+      }
+    })
+    linkedFolderLists.set(key, load)
+    return load
   },
 }

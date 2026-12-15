@@ -110,9 +110,9 @@ def test_asyncio_exception_handler_delegates_everything_else():
 # ── _periodic_discovery ──────────────────────────────────────────────────────
 
 
-async def test_periodic_discovery_calls_discover_all_after_the_interval():
+async def test_periodic_discovery_scans_at_once_then_after_each_interval():
     with (
-        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
+        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]) as sleep,
         patch("main.discover_all") as discover_all,
     ):
         task = asyncio.create_task(_periodic_discovery())
@@ -121,7 +121,32 @@ async def test_periodic_discovery_calls_discover_all_after_the_interval():
         except asyncio.CancelledError:
             pass
 
-    discover_all.assert_called_once()
+    # At the start, so the first speaker list after an update is ready, and
+    # once more after the interval.
+    assert discover_all.call_count == 2
+    sleep.assert_called_with(main._DISCOVERY_INTERVAL)
+
+
+async def test_periodic_discovery_scans_before_it_first_waits():
+    order: list[str] = []
+
+    async def _sleep(_seconds):
+        order.append("sleep")
+        raise asyncio.CancelledError
+
+    async def _discover():
+        order.append("scan")
+
+    with (
+        patch("main.asyncio.sleep", side_effect=_sleep),
+        patch("main.discover_all", side_effect=_discover),
+    ):
+        try:
+            await _periodic_discovery()
+        except asyncio.CancelledError:
+            pass
+
+    assert order == ["scan", "sleep"]
 
 
 async def test_periodic_discovery_survives_a_failed_scan_and_keeps_looping(caplog):
@@ -134,7 +159,7 @@ async def test_periodic_discovery_survives_a_failed_scan_and_keeps_looping(caplo
             raise RuntimeError("network unreachable")
 
     with (
-        patch("main.asyncio.sleep", side_effect=[None, None, asyncio.CancelledError()]),
+        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
         patch("main.discover_all", side_effect=_fake_discover_all),
         caplog.at_level(logging.ERROR, logger="connect"),
     ):

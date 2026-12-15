@@ -71,6 +71,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - Pausing an internet radio station now stops fetching it, on this device and on a speaker, instead of the station going on streaming in the background the whole time. Play reconnects to it live (found by [@ugurcana](https://github.com/ugurcana))
 - A ListenBrainz import no longer counts a play twice when ListenBrainz holds it twice (as it does when two players reported the same song): the Stats page counts it once, and plays already imported twice are joined on the next start
 - Jellyfin: Favourites load again with many favourite artists, and adding a few hundred songs to a playlist at once works (Jellyfin refused the overlong request)
+- After Beacon starts or is updated, the list of speakers is there at once instead of the first one taking about ten seconds: Beacon looks for speakers as soon as it starts
 - Home fills its Discover shelves from ListenBrainz recommendations in moments instead of up to a quarter of a minute, and no longer redraws every shelf several times while the app starts
 - In the desktop app, while casting with the visualizer on, the next artist background on Now Playing, and the visualizer colour taken from it, appear at once instead of about 15 seconds after the press
 - Pages no longer slow down for several seconds while the album catalog refreshes in the background, which used to delay covers, playlists and station logos after opening Albums or Genres
