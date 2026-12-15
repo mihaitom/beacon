@@ -24,6 +24,8 @@ import {
   type Pace,
 } from '@/services/library/catalogFetch'
 import { overlapOf, type Overlap } from '@/services/library/duplicates'
+import { sameItems } from '@/services/library/sameItems'
+import { arrive } from './arrivals'
 import { serverOf } from '@/services/serverIds'
 import {
   catalogueHolds,
@@ -59,6 +61,9 @@ export interface LinkedActions {
   fetchLinkedFolders(server: string, force?: boolean): Promise<void>
 }
 
+/** A linked list being read from its cache (by fieldKey()), until it is in. */
+const cacheReads = new Map<string, Promise<unknown>>()
+
 export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
   /** Brings a list of every linked server: from its cache at once, from
    * the server behind that. Resolves when the cached ones are in, so that
@@ -86,14 +91,19 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
     // all the same; put() keeps it out of memory.
     const current = () =>
       fieldKey(field, server) === key && useLinkedServersStore().byKey.has(server)
-    const apply = (items: LibraryCacheTypes[typeof field][]) => {
-      this.put(field, server, items)
-      if (field !== 'playlists') this.linkedArrivals++
-    }
-    const cached = this.readLinkedCache(field, server).then((record) => {
-      if (record && current()) apply(record.items)
-      return record
-    })
+    const apply = (items: LibraryCacheTypes[typeof field][]) =>
+      arrive(() => {
+        if (!current()) return
+        this.put(field, server, items)
+        if (field !== 'playlists') this.linkedArrivals++
+      })
+    const cached = this.readLinkedCache(field, server)
+      .then(async (record) => {
+        if (record && current()) await apply(record.items)
+        return record
+      })
+      .finally(() => cacheReads.delete(key))
+    cacheReads.set(key, cached)
     const done = cached
       .then(async (record) => {
         if (!record || force || !isFresh(field, record.fetchedAt, server)) {
@@ -107,7 +117,8 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
             console.warn(`[library] Keeping the known ${field} of a server that lists none`)
             return
           }
-          apply(items)
+          // Mostly what the cache had.
+          if (!record || !sameItems(record.items, items)) await apply(items)
           await saveLibraryCacheField(field, items, server)
         }
         if (current() && field !== 'playlists' && field !== 'folders') linkedLoaded.add(key)
@@ -213,6 +224,13 @@ export const linkedActions: LinkedActions & ThisType<LibraryContext> = {
       fields.flatMap((field) =>
         servers.map(async (server) => {
           if (!serverInUse(server)) return { field, server, items: [] }
+          // One on its way from the cache puts itself in, with what is shown
+          // by then - read here as well, it would come in twice.
+          const reading = cacheReads.get(fieldKey(field, server))
+          if (server && reading) {
+            await reading.catch(() => {})
+            return { field, server, items: null }
+          }
           const record = server
             ? await this.readLinkedCache(field, server)
             : await readCacheField(field)

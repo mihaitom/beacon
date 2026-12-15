@@ -3,7 +3,7 @@
 // back on is read from it instead of asked of the server again.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { flushPromises } from '@vue/test-utils'
+import { settled } from './fixtures'
 import { useAuthStore } from '../auth'
 import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
@@ -95,7 +95,7 @@ function setUp(): {
 async function show(ids: string[]): Promise<void> {
   useLibraryFoldersStore().adopt(ids)
   await useLibraryStore().applyResidency()
-  await flushPromises()
+  await settled()
 }
 
 const cached = (field: 'albums', server = '') => cache.get(fieldKey(field, server))?.items ?? []
@@ -115,7 +115,7 @@ describe('the catalogue in memory', () => {
     setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     expect(ids(library.albums)).toEqual(['m1', 'm2', own('l1')].sort())
 
     await show(['1'])
@@ -129,7 +129,7 @@ describe('the catalogue in memory', () => {
     const { linkedAlbums } = setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     await show(['1'])
     const asked = linkedAlbums.mock.calls.length
 
@@ -145,7 +145,7 @@ describe('the catalogue in memory', () => {
     const library = useLibraryStore()
 
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
 
     expect(linkedAlbums).not.toHaveBeenCalled()
     expect(ids(library.albums)).toEqual(['m1'])
@@ -158,7 +158,7 @@ describe('the catalogue in memory', () => {
     const library = useLibraryStore()
 
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
 
     expect(ids(library.albums)).toEqual(['m1', 'm2'])
   })
@@ -167,7 +167,7 @@ describe('the catalogue in memory', () => {
     setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     await show(['1'])
 
     const { ready, release } = library.holdCatalogue()
@@ -175,7 +175,7 @@ describe('the catalogue in memory', () => {
     expect(ids(library.albums)).toEqual(['m1', 'm2', own('l1')].sort())
 
     release()
-    await flushPromises()
+    await settled()
     expect(ids(library.albums)).toEqual(['m1'])
   })
 
@@ -197,7 +197,7 @@ describe('the catalogue in memory', () => {
     )
 
     expect(await library.overlapWith(KEY)).toEqual({ known: 1, total: 1 })
-    await flushPromises()
+    await settled()
     expect(ids(library.albums)).toEqual(['m1'])
   })
 
@@ -205,12 +205,12 @@ describe('the catalogue in memory', () => {
     const { linkedAlbums } = setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     await show(['1'])
     linkedAlbums.mockResolvedValue([album(own('l1')), album(own('l2'))])
 
     await library.reloadServer(KEY)
-    await flushPromises()
+    await settled()
 
     expect(ids(cached('albums', KEY) as Album[])).toEqual([own('l1'), own('l2')])
     expect(ids(library.albums)).toEqual(['m1'])
@@ -222,7 +222,7 @@ describe('writing a change back to the cache', () => {
     setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     await show(['1'])
 
     // An album on both servers names both when it is starred.
@@ -237,7 +237,7 @@ describe('writing a change back to the cache', () => {
     setUp()
     const library = useLibraryStore()
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     library.albums = library.albums.filter((entry) => entry.id !== 'm2')
 
     await library.savePart('albums', '')
@@ -269,7 +269,7 @@ describe("a linked server's list of libraries", () => {
     linkedFolders.mockRejectedValueOnce(new Error('offline'))
     const library = useLibraryStore()
     await library.fetchMusicFolders()
-    await flushPromises()
+    await settled()
     await show([])
 
     expect(linkedFolders).toHaveBeenCalledTimes(2)
@@ -279,7 +279,7 @@ describe("a linked server's list of libraries", () => {
     const { linkedFolders } = setUp()
     const library = useLibraryStore()
     await library.fetchMusicFolders()
-    await flushPromises()
+    await settled()
     await library.reloadServer(KEY)
 
     expect(linkedFolders).toHaveBeenCalledTimes(2)

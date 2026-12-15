@@ -17,7 +17,7 @@ import {
 } from '@/services/connect/linkedServers'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { Album, Artist, Playlist } from '@/types/library'
-import { makeSong } from './fixtures'
+import { makeSong, settled } from './fixtures'
 
 const cache = vi.hoisted(
   () => new Map<string, { items: unknown[]; fetchedAt: number; schema?: number }>(),
@@ -102,7 +102,7 @@ describe('the catalogue of a linked server', () => {
     const library = useLibraryStore()
 
     await library.fetchAlbums()
-    await flushPromises()
+    await settled()
     expect(ids(library.albums)).toEqual(['1', own('1')])
 
     adopt()

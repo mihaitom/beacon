@@ -110,6 +110,7 @@
 </template>
 
 <script lang="ts">
+import { reactive, toRaw } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
@@ -216,6 +217,12 @@ const DEBUG_MOMENTS: Moment[] = [
 ]
 const IMPORT_POLL_MS = 2000
 
+/** By id, read raw like countable(); the entries stay the store's own,
+ * which a rating changed from the charts' menus shows in. */
+function indexById<T extends { id: string }>(items: readonly T[]): Map<string, T> {
+  return new Map(toRaw(items).map((item) => [toRaw(item).id, reactive(item) as T]))
+}
+
 export default {
   name: 'StatsView',
   components: {
@@ -298,20 +305,27 @@ export default {
     mayHaveMoved(): boolean {
       return this.authStore.isOwnLibrary || useLinkedServersStore().movedFrom.size > 0
     },
+    /** Not before every library is in and what moved into the own library
+     * is known: each would have it all counted again, over a second each time
+     * with four servers (measured 2026-12-15). */
+    counting(): boolean {
+      return this.catalogueHeld && !this.movedPlaysLoading
+    },
     /** Every server's songs, one on several of them counted once. */
     joined(): JoinedSongs {
-      const songs = this.catalogueHeld ? this.countable(this.libraryStore.allSongs) : []
+      const songs = this.counting ? this.countable(this.libraryStore.allSongs) : []
       return joinCopies(songs, this.movedPlays)
     },
     songs(): Song[] {
       return this.joined.songs
     },
     artists(): Artist[] {
-      return this.catalogueHeld ? this.libraryStore.artists : []
+      return this.counting ? this.libraryStore.artists : []
     },
     /** "Your collection" is what is in the libraries chosen in the sidebar;
      * everything about listening stays with every library. */
     collectionSongs(): Song[] {
+      if (!this.counting) return []
       return joinCopies(this.countable(this.libraryStore.visibleSongs), this.movedPlays).songs
     },
     collectionScope(): string | null {
@@ -437,11 +451,10 @@ export default {
     },
     // For the artists' own artwork, see topArtists.
     artistsById(): Map<string, Artist> {
-      return new Map(this.artists.map((a) => [a.id, a]))
+      return indexById(this.artists)
     },
     albumsById(): Map<string, Album> {
-      const albums = this.catalogueHeld ? this.libraryStore.albums : []
-      return new Map(albums.map((a) => [a.id, a]))
+      return indexById(this.counting ? this.libraryStore.albums : [])
     },
     songsById(): Map<string, Song> {
       const byId = new Map(this.songs.map((song) => [song.id, song]))
@@ -626,7 +639,10 @@ export default {
       const unknown = new Set(
         [...useLinkedServersStore().movedFrom].filter((key) => !this.movedPlays[key]),
       )
-      return unknown.size ? items.filter((item) => !unknown.has(serverOf(item.id))) : items
+      // Raw: an id does not change, and following each through its proxy
+      // is most of what counting costs.
+      const raw = toRaw(items)
+      return unknown.size ? raw.filter((item) => !unknown.has(serverOf(toRaw(item).id))) : raw
     },
     async loadMovedPlays(): Promise<void> {
       try {

@@ -11,7 +11,7 @@ import {
   type LibraryCacheTypes,
 } from '@/services/library/libraryCache'
 import { answerOr } from '@/services/library/catalogFetch'
-import { serverPart, withServerPart } from '@/services/library/mergeServers'
+import { hasServerPart, serverPart, withServerPart } from '@/services/library/mergeServers'
 import { linkedFolderLists, linkedLoaded, linkedLoads, wantedFields } from './shared'
 import { everythingKept, serverWhole } from './residency'
 import type { LibraryContext } from './context'
@@ -51,6 +51,12 @@ function keptOf<K extends LibraryCacheField>(
   return (items as { id: string }[]).filter((item) => inScope(item.id)) as LibraryCacheTypes[K][]
 }
 
+function listOf(store: LibraryContext, field: LibraryCacheField): readonly { id: string }[] {
+  if (field === 'songs') return store.allSongs
+  if (field === 'folders') return store.folderMembership
+  return store[field]
+}
+
 export const coreActions: CoreActions & ThisType<LibraryContext> = {
   /** `server` is for calls that name no item: a linked server's lists. */
   client(server = ''): SubsonicClient {
@@ -69,6 +75,10 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
   put<K extends LibraryCacheField>(field: K, server: string, items: LibraryCacheTypes[K][]): void {
     const servers = useLinkedServersStore().keys
     const kept = keptOf(this, field, items)
+    // Nothing for a server that has nothing here changes nothing, and a new
+    // list would have everything over it count again: 20 such puts in one
+    // go after a start with four servers, measured 2026-12-15.
+    if (!kept.length && !hasServerPart(listOf(this, field), server)) return
     const merged = <T extends { id: string }>(all: T[]): T[] =>
       withServerPart(all, server, kept as unknown as T[], servers)
     if (field === 'songs') this.allSongs = merged(this.allSongs)

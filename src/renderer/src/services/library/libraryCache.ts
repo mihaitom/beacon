@@ -13,6 +13,7 @@ import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { Album, Artist, Playlist, Song } from '@/types/library'
 import type { FolderMembership } from './folderScope'
 import { withRetry } from './catalogFetch'
+import { sameItems } from './sameItems'
 
 // The library data that's expensive to fetch in full but rarely changes
 // between app launches. One record per kind (see
@@ -215,7 +216,7 @@ export async function cachedFetch<K extends LibraryCacheField>(
     if (isFresh(field, cached.fetchedAt)) return
     withRetry(fetcher)
       .then((fresh) => {
-        onResult(fresh)
+        if (!sameItems(cached.items, fresh)) onResult(fresh)
         saveLibraryCacheField(field, fresh)
       })
       .catch((error) => {

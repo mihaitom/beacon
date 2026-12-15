@@ -1,3 +1,5 @@
+import { flushPromises } from '@vue/test-utils'
+import { arrivalsIn } from '@/stores/library/arrivals'
 import type { Song } from '@/types/library'
 import type { ConnectStatus } from '@/services/connect/types'
 
@@ -70,5 +72,15 @@ export function makeStatus(overrides: Partial<ConnectStatus> = {}): ConnectStatu
     orphaned: false,
     delivery_error: null,
     ...overrides,
+  }
+}
+
+/** flushPromises() that also waits for linked lists gathered before they
+ * are put in (see stores/library/linked.ts), and what they set off. */
+export async function settled(): Promise<void> {
+  await flushPromises()
+  for (let arriving = arrivalsIn(); arriving; arriving = arrivalsIn()) {
+    await arriving
+    await flushPromises()
   }
 }

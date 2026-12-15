@@ -10,7 +10,7 @@ import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { Album, Artist, Song } from '@/types/library'
 import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
-import { movedInPlays } from '@/services/connect/ownLibrary'
+import { movedInPlays, type MovedInPlays } from '@/services/connect/ownLibrary'
 import * as playHistory from '@/services/connect/playHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
@@ -229,13 +229,30 @@ describe('StatsView after moving into the own library', () => {
     expect(vm.totalSongs).toBe(2)
   })
 
-  it('leaves the server out while what came along is not known', () => {
+  it('counts nothing before it is known what came along', async () => {
+    useLinkedServersStore().servers = [linked('old', 1000)]
+    let answer = (_plays: MovedInPlays) => {}
+    vi.mocked(movedInPlays).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const vm = mountStats([
+      makeSong('here', { playCount: 6 }),
+      makeSong('srv:old:same', { playCount: 7 }),
+    ])
+    await flushPromises()
+    expect(vm.totalPlays).toBe(0)
+
+    answer({ old: { same: 5 } })
+    await flushPromises()
+    expect(vm.totalPlays).toBe(8)
+  })
+
+  it('leaves the server out when what came along is not known', async () => {
     useLinkedServersStore().servers = [linked('old', 1000), linked('other', 0)]
     const vm = mountStats([
       makeSong('here', { playCount: 5, duration: 100 }),
       makeSong('srv:old:same', { playCount: 5, duration: 100 }),
       makeSong('srv:other:else', { playCount: 2, duration: 100 }),
     ])
+    await flushPromises()
 
     expect(vm.totalPlays).toBe(7)
     expect(vm.listeningTime).toBe(700)

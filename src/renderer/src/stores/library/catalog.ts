@@ -20,6 +20,7 @@ import { artistNameKey, creditsArtist } from '@/services/artistCredits'
 import { entriesOf, mergeArtist } from '@/services/library/mergeArtists'
 import { hasMain, mergeAlbumLists, type AlbumListType } from '@/services/library/mergeServers'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
+import { sameItems } from '@/services/library/sameItems'
 import { serverOf } from '@/services/serverIds'
 import type { Album, Artist, Song } from '@/types/library'
 import type { LibraryContext } from './context'
@@ -386,7 +387,7 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
       if (isFresh('songs', cached.fetchedAt)) return
       withRetry(() => fetchSongPages(client, PAGE_SIZE, undefined, 'background'))
         .then((fresh) => {
-          this.put('songs', '', fresh)
+          if (!sameItems(cached.items, fresh)) this.put('songs', '', fresh)
           saveLibraryCacheField('songs', fresh)
         })
         .catch((error) => {

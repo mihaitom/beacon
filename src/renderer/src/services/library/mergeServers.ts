@@ -27,6 +27,10 @@ export function serverPart<T extends { id: string }>(all: readonly T[], server: 
   return toRaw(all).filter((entry) => serverOf(toRaw(entry).id) === server)
 }
 
+export function hasServerPart(all: readonly { id: string }[], server: string): boolean {
+  return toRaw(all).some((entry) => serverOf(toRaw(entry).id) === server)
+}
+
 /** Whether the main server's part of a list is there; it always comes first. */
 export function hasMain(list: readonly { id: string }[]): boolean {
   return list.length > 0 && !serverOf(list[0]!.id)
