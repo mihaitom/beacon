@@ -69,7 +69,7 @@
 
 <script lang="ts">
 import { copyToClipboard } from '@/services/clipboard'
-import { createAppPassword } from '@/services/connect/ownLibrary'
+import { createAppPassword, ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
 
 /** Makes a password for another app, and shows it the one time it is ever
@@ -120,7 +120,10 @@ export default {
         this.$emitter.emit('toast', {
           level: 'error',
           title: this.$t('settings.ownLibrary.passwordsTitle'),
-          message: this.$t('settings.ownLibrary.failed'),
+          message:
+            ownLibraryErrorKey(error) === 'too_many_passwords'
+              ? this.$t('settings.ownLibrary.tooManyPasswords')
+              : this.$t('settings.ownLibrary.failed'),
         })
         console.error('[settings] Creating an app password failed:', error)
       } finally {

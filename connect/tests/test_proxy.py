@@ -2,6 +2,8 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 
 def _proxy_module():
     import routes.proxy as proxy_mod
@@ -260,6 +262,26 @@ def test_proxy_rest_goes_to_the_server_signed_in_to(client, default_session, mon
         client.get("/rest/ping.view?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
 
     assert captured["url"].startswith("http://session-server:4533")
+
+
+@pytest.mark.parametrize(
+    "path", ["ping.view/admin", "..%2Fadmin", "getSong.view;x", "a/b", "ping.json"]
+)
+def test_proxy_rest_takes_only_a_method_name(client, default_session, path):
+    """The path is joined onto the server's address: only a Subsonic method's
+    name goes there."""
+    from media import SubsonicClient
+
+    default_session.media = SubsonicClient("http://session-server:4533")
+    proxy_mod = _proxy_module()
+    mock_client_cls, captured = _mock_httpx_client()
+
+    with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
+        r = client.get(f"/rest/{path}?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
+        ok = client.get("/rest/getSong?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
+
+    assert r.json()["subsonic-response"]["error"]["code"] == 70
+    assert ok.status_code == 200 and captured["url"].endswith("/rest/getSong")
 
 
 # ── _proxy()'s httpx failure handling ────────────────────────────────────────

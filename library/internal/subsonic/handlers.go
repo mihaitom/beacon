@@ -421,6 +421,11 @@ func (s *Server) getUser(ctx context.Context, r *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The name compared above folds case as Go does, the database only
+	// ASCII: "Ä" asking about "ä" finds someone else.
+	if u.ID != r.user.ID && !r.user.IsAdmin {
+		return nil, fail(ErrNotAuthorized, "only an administrator may ask about other accounts")
+	}
 	libs, err := s.store.UserLibraries(ctx, u.ID)
 	if err != nil {
 		return nil, err

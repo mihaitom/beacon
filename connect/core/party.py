@@ -20,6 +20,7 @@ import logging
 import math
 import re
 import secrets
+import threading
 import time
 import unicodedata
 from collections import deque
@@ -115,10 +116,13 @@ class Guest:
 
 class RateLimiter:
     """Sliding-window counters keyed by whatever the caller chooses
-    ("wish:<guest>", "join-fail:<ip>", ...)."""
+    ("wish:<guest>", "join-fail:<ip>", ...). Locked: some callers count
+    from worker threads, where a check and a count apart would let a
+    burst past the limit."""
 
     def __init__(self):
         self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
 
     def _window(self, key: str, window: float) -> deque[float]:
         hits = self._hits.setdefault(key, deque())
@@ -128,26 +132,39 @@ class RateLimiter:
         return hits
 
     def exceeded(self, key: str, limit: int, window: float) -> bool:
-        return len(self._window(key, window)) >= limit
+        with self._lock:
+            return len(self._window(key, window)) >= limit
 
     def hit(self, key: str, limit: int, window: float) -> bool:
         """Counts one hit; False if the key was already at its limit."""
-        hits = self._window(key, window)
-        if len(hits) >= limit:
-            return False
-        hits.append(time.monotonic())
-        return True
+        with self._lock:
+            hits = self._window(key, window)
+            if len(hits) >= limit:
+                return False
+            hits.append(time.monotonic())
+            return True
+
+    def take_back(self, key: str) -> None:
+        """Uncounts the latest hit: one counted before it was known whether
+        it should be."""
+        with self._lock:
+            hits = self._hits.get(key)
+            if hits:
+                hits.pop()
 
     def forget(self, key: str) -> None:
-        self._hits.pop(key, None)
+        with self._lock:
+            self._hits.pop(key, None)
 
     def clear(self) -> None:
-        self._hits.clear()
+        with self._lock:
+            self._hits.clear()
 
     def prune(self, window: float) -> None:
-        for key in list(self._hits):
-            if not self._window(key, window):
-                del self._hits[key]
+        with self._lock:
+            for key in list(self._hits):
+                if not self._window(key, window):
+                    del self._hits[key]
 
 
 class PartyState:

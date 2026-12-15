@@ -48,6 +48,7 @@ from media import (
     MediaClient,
     PlexClient,
     ResolvedAccount,
+    login_target,
     resolve_account,
     server_type_name,
 )
@@ -152,7 +153,8 @@ def _clean_internal_url(internal_url: str, url: str) -> str:
         return ""
     try:
         parts = urlsplit(cleaned)
-        valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+        # .port raises for one out of range.
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
     except ValueError:
         valid = False
     if not valid or parts.query or parts.fragment:
@@ -307,6 +309,10 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     entered = None
     if own_internal_url and req.internal_url is not None:
         entered = _clean_internal_url(req.internal_url, req.url)
+    if not media_login.is_own_library_url(req.url):
+        await asyncio.to_thread(login_target.check, req.url)
+    if entered:
+        await asyncio.to_thread(login_target.check, entered, True)
 
     # See config_seq's own comment — claimed before anything slow below so
     # a second, newer /config call landing while this one is still verifying

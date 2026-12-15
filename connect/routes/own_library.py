@@ -39,7 +39,7 @@ from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
 from core.trusted_proxies import client_ip
-from media import http_client
+from media import http_client, login_target
 from media.base import UnknownServer, linked_client
 from media.login_errors import (
     REASON_RATE_LIMITED,
@@ -50,6 +50,8 @@ from media.login_errors import (
     login_failed,
 )
 from media.subsonic import SubsonicClient
+
+from .devices import _clean_internal_url
 
 logger = logging.getLogger("connect.own_library")
 
@@ -94,7 +96,7 @@ def _sign_in_address(req: SignInRequest) -> str:
             raise HTTPException(status_code=403, detail="not_the_locked_server")
         chosen = ""
     else:
-        chosen = req.internal_url.strip()
+        chosen = _clean_internal_url(req.internal_url, req.url)
     return (
         chosen or media_login.internal_url_for("subsonic", req.url, req.username) or req.url
     ).rstrip("/")
@@ -128,6 +130,8 @@ limiter = RateLimiter()
 
 
 def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
+    if address != media_login.own_library_url():
+        login_target.check(address, internal=bool(req.internal_url.strip()))
     if not _is_own_library(address):
         raise HTTPException(status_code=404, detail=NOT_OWN_LIBRARY)
     buckets = (
@@ -222,9 +226,13 @@ def _setup(path: str, body: bytes, client: str):
     if not address:
         raise HTTPException(status_code=404, detail=NOT_OWN_LIBRARY)
     key = f"setup:{client}"
-    if limiter.exceeded(key, *_WRONG_CODES):
+    # Counted before it is asked, in one step with the check: the library
+    # holds a wrong code a second, and a burst would otherwise all be on its
+    # way before the first counts. Taken back for anything but a wrong code.
+    if not limiter.hit(key, *_WRONG_CODES):
         logger.warning(f"[own-library] setup refused, too many wrong codes from {client}")
         raise HTTPException(status_code=429, detail="rate_limited")
+    limiter.prune(_WRONG_CODES[1])
     try:
         response = http_client.post(
             f"{address}/library/v1/{path}",
@@ -233,14 +241,15 @@ def _setup(path: str, body: bytes, client: str):
             timeout=15,
         )
     except Exception as e:
+        limiter.take_back(key)
         logger.warning(f"[own-library] setup at {address} failed: {e}")
         raise HTTPException(status_code=502, detail=UNREACHABLE) from e
-    if response.status_code == 403:
-        limiter.hit(key, *_WRONG_CODES)
-        limiter.prune(_WRONG_CODES[1])
-    elif response.status_code == 200:
+    if response.status_code == 200:
         # Whoever has the right code is not guessing it.
         limiter.forget(key)
+    elif response.status_code != 403:
+        # The library refuses a wrong code, and only that, with 403.
+        limiter.take_back(key)
     if response.status_code >= 500 or response.status_code == 404:
         raise HTTPException(status_code=502, detail=UNREACHABLE)
     if response.status_code >= 400:

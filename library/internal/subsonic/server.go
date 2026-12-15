@@ -47,6 +47,8 @@ type Server struct {
 	timeNow          func() time.Time
 	// Wrong passwords from outside, per address.
 	logins *loginlimit.Limiter
+	// The ffmpegs running per account.
+	transcodes transcodes
 }
 
 // Wrong passwords let through per address in the window, as connect lets
@@ -169,6 +171,7 @@ func (s *Server) Handler() http.Handler {
 	routes := s.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		started := time.Now()
+		noDocument(w.Header())
 		method := strings.TrimSuffix(strings.TrimPrefix(hr.URL.Path, "/rest/"), ".view")
 		rec := &recorder{ResponseWriter: w, subsonic: -1}
 		w = rec
@@ -216,6 +219,14 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.log.Debug("request", "method", method, "user", user, "took", time.Since(started))
 	})
+}
+
+// noDocument keeps a browser from running any answer as a page: /rest/ is
+// served at Beacon's own address, next to the app and its login, and
+// answers with what is in the music (covers, tags, lyrics).
+func noDocument(h http.Header) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 }
 
 // ErrLogin is a request's credentials refused or missing.
@@ -373,24 +384,16 @@ func (s *Server) loginFailed(r *request, username string) {
 }
 
 // LoginFailed is loginFailed for the service's own sign-in, in the same
-// form.
+// form. The address comes first: a pattern taking the first "address=" of
+// the line must not find one in a user name.
 func (s *Server) LoginFailed(r *http.Request, username string) {
-	s.log.Warn("login failed", "user", username, "address", clientAddress(r))
+	s.log.Warn("login failed", "address", clientAddress(r), "user", username)
 }
 
 // ClientAddress is clientAddress for the service's own API.
 func (s *Server) ClientAddress(r *http.Request) string { return clientAddress(r) }
 
-func clientAddress(r *http.Request) string {
-	if ip := r.Header.Get("X-Real-IP"); ip != "" {
-		return ip
-	}
-	host := r.RemoteAddr
-	if i := strings.LastIndexByte(host, ':'); i > 0 {
-		host = host[:i]
-	}
-	return strings.Trim(host, "[]")
-}
+func clientAddress(r *http.Request) string { return loginlimit.Address(r) }
 
 func (s *Server) envelope() *Response {
 	return &Response{Status: "ok", Version: APIVersion, Type: ServerType, ServerVersion: s.version, OpenSubsonic: true}

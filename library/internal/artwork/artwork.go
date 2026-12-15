@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	"net/http"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +49,46 @@ const (
 	maxPixels = 40_000_000
 	// loadFor bounds one load, which no request's end cancels.
 	loadFor = time.Minute
+	// maxSource bounds a cover file read whole into memory: far above any
+	// real cover, far below what would take the service down.
+	maxSource = 32 << 20
 )
+
+// sizes are the sizes a cover is scaled to and cached at, a size asked
+// for rounded up to the next: any other number would be a file of its own
+// for every cover. Beacon asks 64, 112, 160, 300, 320, 640 and 1280.
+var sizes = []int{32, 64, 128, 160, 256, 300, 320, 400, 512, 600, 640, 800, 1024, 1280, 1600, 2000, 3000}
+
+// cacheSize is the step a requested size is answered at; 0 stays the
+// cover as stored.
+func cacheSize(size int) int {
+	if size <= 0 {
+		return 0
+	}
+	for _, s := range sizes {
+		if size <= s {
+			return s
+		}
+	}
+	return sizes[len(sizes)-1]
+}
+
+// imageTypes are the formats a cover is sent as, by image's format name.
+var imageTypes = map[string]string{"jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
+
+// errNotAPicture is a cover file that is no picture this service reads.
+var errNotAPicture = fmt.Errorf("%w: not a picture", ErrNoCover)
+
+// pictureType is the content type of a picture, read from its header, or
+// errNotAPicture. Never guessed from the bytes: a "cover" that is a page
+// would otherwise be served as one, on Beacon's own address.
+func pictureType(data []byte) (string, error) {
+	_, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if t, ok := imageTypes[format]; err == nil && ok {
+		return t, nil
+	}
+	return "", errNotAPicture
+}
 
 // Service finds and scales covers.
 type Service struct {
@@ -85,6 +124,7 @@ func New(s *store.Store, cacheDir string) *Service {
 // An artist with a looked-up picture gets it; one that cannot be fetched
 // falls back to an album's cover.
 func (s *Service) Get(ctx context.Context, id string, size int, libs store.Libraries) (Image, error) {
+	size = cacheSize(size)
 	if url, err := s.artistPicture(ctx, id, libs); err == nil && url != "" {
 		img, err := s.cached(ctx, pictureKey(url, size), size, func() ([]byte, error) {
 			return s.fetchPicture(ctx, url)
@@ -152,8 +192,12 @@ func (s *Service) artistPicture(ctx context.Context, id string, libs store.Libra
 // from the one download.
 func (s *Service) fetchPicture(ctx context.Context, url string) ([]byte, error) {
 	original := s.cachePath(pictureKey(url, 0))
-	if data, err := os.ReadFile(original); err == nil {
-		return data, nil
+	if data, err := readAtMost(original, maxSource); err == nil {
+		if _, err := pictureType(data); err == nil {
+			return data, nil
+		}
+		// Kept before pictures were checked: fetched again.
+		os.Remove(original)
 	}
 	data, err := s.Fetch(ctx, url)
 	if err != nil {
@@ -201,8 +245,12 @@ func (s *Service) albumFor(ctx context.Context, id string, libs store.Libraries)
 
 func (s *Service) load(ctx context.Context, key string, size int, read func() ([]byte, error)) (Image, error) {
 	cached := s.cachePath(key)
-	if data, err := os.ReadFile(cached); err == nil {
-		return Image{Data: data, ContentType: http.DetectContentType(data)}, nil
+	if data, err := readAtMost(cached, maxSource); err == nil {
+		if kind, err := pictureType(data); err == nil {
+			return Image{Data: data, ContentType: kind}, nil
+		}
+		// Cached before pictures were checked: read again.
+		os.Remove(cached)
 	}
 
 	select {
@@ -216,19 +264,30 @@ func (s *Service) load(ctx context.Context, key string, size int, read func() ([
 	if err != nil {
 		return Image{}, err
 	}
+	if _, err := pictureType(original); err != nil {
+		return Image{}, err
+	}
 	data, err := scale(original, size)
+	if err != nil {
+		return Image{}, err
+	}
+	kind, err := pictureType(data)
 	if err != nil {
 		return Image{}, err
 	}
 	if err := writeAtomic(cached, data); err != nil {
 		return Image{}, err
 	}
-	return Image{Data: data, ContentType: http.DetectContentType(data)}, nil
+	return Image{Data: data, ContentType: kind}, nil
 }
 
 func readSource(src store.CoverSource) ([]byte, error) {
 	if src.ImagePath != "" {
-		data, err := os.ReadFile(ondisk.Path(src.LibraryPath, src.ImagePath))
+		data, err := readAtMost(ondisk.Path(src.LibraryPath, src.ImagePath), maxSource)
+		if err == nil {
+			// One that is no picture leaves the song's own, if it has one.
+			_, err = pictureType(data)
+		}
 		if err == nil {
 			return data, nil
 		}
@@ -236,6 +295,8 @@ func readSource(src store.CoverSource) ([]byte, error) {
 			return nil, err
 		}
 	}
+	// TagLib reads the picture whole; what it read is held to the same
+	// bound as a folder's before going further.
 	data, err := taglib.ReadImage(ondisk.Path(src.LibraryPath, src.SongPath))
 	if err != nil {
 		return nil, err
@@ -243,7 +304,30 @@ func readSource(src store.CoverSource) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, ErrNoCover
 	}
+	if len(data) > maxSource {
+		return nil, fmt.Errorf("%w: %d bytes", errNotAPicture, len(data))
+	}
 	return data, nil
+}
+
+// readAtMost reads a file of at most limit bytes, refusing a larger one
+// before reading it.
+func readAtMost(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil {
+		return nil, err
+	} else if info.Size() > limit {
+		return nil, fmt.Errorf("%w: %d bytes", errNotAPicture, info.Size())
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err == nil && int64(len(data)) > limit {
+		err = fmt.Errorf("%w: more than %d bytes", errNotAPicture, limit)
+	}
+	return data, err
 }
 
 // scale fits the picture into size x size, upright. Smaller upright

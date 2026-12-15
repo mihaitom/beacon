@@ -1427,6 +1427,8 @@ export default {
       wrongPassword: 'La contraseña actual no es correcta',
       failed: 'No ha funcionado',
       passwordsTitle: 'Apps de música',
+      tooManyPasswords:
+        'Una cuenta tiene como máximo 100 contraseñas de app. Revoca primero una que ya no uses.',
       passwordsWhat:
         'Reproductores como Amperfy o Symfonium y herramientas como AudioMuse acceden a tu música como a un Navidrome, cada uno con su propia contraseña de aplicación, que puedes revocar en cualquier momento. La contraseña de tu cuenta solo sirve en Beacon.',
       passwordsEmpty: 'Aún no hay ninguna app de música conectada.',

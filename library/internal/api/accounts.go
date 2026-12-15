@@ -43,8 +43,12 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 	if req.Username == "" || req.Password == "" {
 		return nil, badBody("username and password are needed")
 	}
-	// connect limits the sign-ins that come through it itself.
-	keys := s.passwordKeys(r, req.Username, false)
+	keys := s.passwordKeys(r, req.Username)
+	if !loginlimit.FromOutside(r) {
+		// Apart from the account's count: guessing from outside must not
+		// keep it out of Beacon's own login.
+		keys = []string{"sign-in " + keys[0]}
+	}
 	if err := s.pastLimit(r, req.Username, keys); err != nil {
 		return nil, err
 	}
@@ -69,23 +73,22 @@ func (s *Server) signIn(r *http.Request, _ *caller) (any, error) {
 }
 
 // passwordKeys are what a wrong account password counts against: from
-// outside its address and the account, from connect the account alone
-// when inside counts, nothing otherwise.
-func (s *Server) passwordKeys(r *http.Request, username string, inside bool) []string {
-	account := "account:" + strings.ToLower(username)
-	switch {
-	case loginlimit.FromOutside(r):
+// outside its address and the account, inside the account alone. Inside
+// too, though connect limits its own sign-in: whatever shares the host's
+// network reaches the library on loopback just as connect does, and a
+// session could otherwise try one current password after another.
+func (s *Server) passwordKeys(r *http.Request, username string) []string {
+	account := "account:" + store.FoldName(username)
+	if loginlimit.FromOutside(r) {
 		return []string{"address:" + s.auth.ClientAddress(r), account}
-	case inside:
-		return []string{account}
 	}
-	return nil
+	return []string{account}
 }
 
 // pastLimit refuses unchecked once any key is past its wrong passwords.
 // The refusal is not counted, or a guesser would never be let go.
 func (s *Server) pastLimit(r *http.Request, username string, keys []string) error {
-	if len(keys) == 0 || !s.signIns.Exceeded(keys...) {
+	if !s.signIns.Exceeded(keys...) {
 		return nil
 	}
 	s.auth.LoginFailed(r, username)
@@ -94,9 +97,7 @@ func (s *Server) pastLimit(r *http.Request, username string, keys []string) erro
 
 func (s *Server) wrongPassword(r *http.Request, username string, keys []string) {
 	s.auth.LoginFailed(r, username)
-	if len(keys) > 0 {
-		s.signIns.Hit(keys...)
-	}
+	s.signIns.Hit(keys...)
 }
 
 // newSignIn makes the password of one sign-in to Beacon.
@@ -148,10 +149,7 @@ func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	// Counted through connect too, by the account: connect limits only
-	// its sign-in, and a session could otherwise try one password after
-	// another here.
-	keys := s.passwordKeys(r, c.user.Username, true)
+	keys := s.passwordKeys(r, c.user.Username)
 	if err := s.pastLimit(r, c.user.Username, keys); err != nil {
 		return nil, err
 	}
@@ -159,17 +157,14 @@ func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
 		s.wrongPassword(r, c.user.Username, keys)
 		return nil, &Error{Status: http.StatusForbidden, Key: KeyWrongPassword}
 	}
-	if err := s.applyChange(r, c.user.ID, &req.Password, nil); err != nil {
+	if req.Password == "" {
+		return nil, badBody("the password is empty")
+	}
+	change := store.UserChange{Password: &req.Password, KeepSignIn: c.login.ID}
+	if err := storeError(s.store.ChangeUser(r.Context(), c.user.ID, change)); err != nil {
 		return nil, err
 	}
 	return Account{ID: c.user.ID, Username: c.user.Username, Admin: c.user.IsAdmin}, nil
-}
-
-func (s *Server) applyChange(r *http.Request, id string, password *string, admin *bool) error {
-	if password != nil && *password == "" {
-		return badBody("the password is empty")
-	}
-	return storeError(s.store.ChangeUser(r.Context(), id, store.UserChange{Password: password, Admin: admin}))
 }
 
 // Password is one generated password, without the password.
@@ -267,7 +262,7 @@ func (s *Server) createPassword(r *http.Request, c *caller) (any, error) {
 	}
 	p, secret, err := create(r.Context(), c.user.ID, store.KindApp, name)
 	if err != nil {
-		return nil, err
+		return nil, storeError(err)
 	}
 	return CreatedPassword{Password: toPassword(*p, c), Secret: secret}, nil
 }
@@ -367,7 +362,7 @@ type UserChange struct {
 	Download  *bool    `json:"download"`
 }
 
-func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
+func (s *Server) changeUser(r *http.Request, c *caller) (any, error) {
 	var req UserChange
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -377,6 +372,9 @@ func (s *Server) changeUser(r *http.Request, _ *caller) (any, error) {
 		return nil, badBody("the password is empty")
 	}
 	change := store.UserChange{Password: req.Password, Admin: req.Admin, Libraries: req.Libraries, Download: req.Download}
+	if id == c.user.ID {
+		change.KeepSignIn = c.login.ID
+	}
 	if err := storeError(s.store.ChangeUser(r.Context(), id, change)); err != nil {
 		return nil, err
 	}
@@ -406,6 +404,8 @@ func storeError(err error) error {
 		return &Error{Status: http.StatusConflict, Key: KeyUserExists}
 	case errors.Is(err, store.ErrLastAdmin):
 		return &Error{Status: http.StatusConflict, Key: KeyLastAdmin}
+	case errors.Is(err, store.ErrTooManyPasswords):
+		return &Error{Status: http.StatusConflict, Key: KeyTooManyPasswords}
 	case errors.Is(err, store.ErrUnknownLibrary):
 		return &Error{Status: http.StatusBadRequest, Key: KeyUnknownLibrary}
 	}

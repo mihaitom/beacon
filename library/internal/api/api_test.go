@@ -37,8 +37,8 @@ const (
 	memberAccountPw = "other"
 )
 
-// The generated passwords the API takes, made anew by newEnv. App
-// passwords, so a sign-out in a test leaves them working.
+// The generated passwords the API takes, made anew by newEnv: sign-ins to
+// Beacon, as connect sends, since an app password opens only the music.
 var adminPw, memberPw string
 
 type env struct {
@@ -84,10 +84,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, adminPw, err = st.CreateAppPassword(ctx, a.ID, store.KindApp, "test"); err != nil {
+	if _, adminPw, err = st.CreateAppPassword(ctx, a.ID, store.KindSignIn, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, memberPw, err = st.CreateAppPassword(ctx, m.ID, store.KindApp, "test"); err != nil {
+	if _, memberPw, err = st.CreateAppPassword(ctx, m.ID, store.KindSignIn, "test"); err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -361,6 +361,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 			}
 			try := func(user, pw string, creds url.Values) (int, map[string]any) {
 				path, body := as(user, pw)(e)
+				// A sign-out ends the sign-in it is sent with: one of its own.
+				if route == "POST /sign-out" && pw != "" {
+					u, _ := e.store.UserByName(ctx, user)
+					_, own, err := e.store.CreateAppPassword(ctx, u.ID, store.KindSignIn, "x")
+					if err != nil {
+						t.Fatal(err)
+					}
+					creds = credentials(user, own)
+				}
 				return e.do(method, path, creds, body)
 			}
 			if want.access == anyone {

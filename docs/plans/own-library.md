@@ -1796,7 +1796,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   which nginx now passes in, and sends what the library's own API serves
   there too. The library answers from outside only signing in and out,
   the account's settings, app passwords, scrobbling and smart playlists
-  (`fromOutside` in `internal/api`, each written down in a test); the
+  (`fromOutside` in `internal/api`, each written down in a test), and
+  only to a sign-in's password, never an app password, from outside or
+  through connect (`forApps`, security review 2026-12-15); the
   setup, the administration and the tools 404, and the desktop app does
   not offer them (`administersOwnLibrary`). Rescanning and radio
   stations are Subsonic's, on `/rest/`, and stay, as with a Navidrome. It is also how the desktop

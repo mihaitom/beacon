@@ -1,7 +1,9 @@
 # Mirrors the "%(asctime)s [%(name)s] %(levelname)s %(message)s" format used
 # by the Connect backend's Python loggers, so nginx and backend log lines
-# look consistent in `docker logs`.
-log_format connect '$time_iso8601 [nginx] INFO $remote_addr - "$request" $status $body_bytes_sent';
+# look consistent in `docker logs`. The path without its query: Subsonic
+# apps sign every request in there (p, t and s, apiKey), and streams carry
+# connect's token in it.
+log_format connect '$time_iso8601 [nginx] INFO $remote_addr - "$request_method $uri $server_protocol" $status $body_bytes_sent';
 
 # Party guests may arrive through a TLS-terminating proxy in front of this
 # one; keep the scheme it reports so connect can mark the guest cookie

@@ -95,7 +95,7 @@ func TestWrongAccountPasswordsFromOutsideStopTheAddressAndTheAccount(t *testing.
 	if code := signIn("198.51.100.7", member, memberAccountPw); code != http.StatusOK {
 		t.Errorf("another account: %d", code)
 	}
-	// connect limits its own way in, and is not counted here.
+	// connect's way in is counted apart (TestWrongAccountPasswordsCountInsideToo).
 	if code, out := e.do("POST", "/sign-in", nil, `{"username": "`+admin+`", "password": "`+adminAccountPw+`"}`); code != http.StatusOK {
 		t.Errorf("through connect: %d %v", code, out)
 	}

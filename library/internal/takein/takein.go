@@ -12,6 +12,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log/slog"
 	"math"
@@ -25,6 +29,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	_ "golang.org/x/image/webp"
 	"golang.org/x/sys/unix"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
@@ -675,14 +680,7 @@ func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, roo
 		return
 	}
 	defer f.Body.Close()
-	ext := ".jpg"
-	switch strings.ToLower(f.Type) {
-	case "image/png":
-		ext = ".png"
-	case "image/webp":
-		ext = ".webp"
-	}
-	tmp := filepath.Join(root, Folder, store.NewID()+".cover"+ext)
+	tmp := filepath.Join(root, Folder, store.NewID()+".cover")
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return
@@ -697,6 +695,12 @@ func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, roo
 	if err == nil && (n > maxCover || n == 0 || (f.Length >= 0 && n != f.Length)) {
 		err = fmt.Errorf("%d bytes", n)
 	}
+	var ext string
+	if err == nil {
+		// Named by what it is, not by what the server called it: a
+		// server's "image/jpeg" may be a page.
+		ext, err = pictureSuffix(tmp)
+	}
 	if err == nil {
 		// Another song of the album may have brought one meanwhile: kept.
 		err = fsmove.NoReplace(tmp, filepath.Join(dir, "cover"+ext))
@@ -707,6 +711,29 @@ func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, roo
 			j.log.Debug("no cover taken in", "dir", dir, "err", err)
 		}
 	}
+}
+
+// pictureSuffixes are the pictures a cover is taken in as, by image's
+// format name.
+var pictureSuffixes = map[string]string{"jpeg": ".jpg", "png": ".png", "webp": ".webp", "gif": ".gif"}
+
+// pictureSuffix is the suffix of the picture in the file, or an error for
+// a file that is none.
+func pictureSuffix(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	_, format, err := image.DecodeConfig(f)
+	if err != nil {
+		return "", fmt.Errorf("not a picture: %w", err)
+	}
+	suffix, ok := pictureSuffixes[format]
+	if !ok {
+		return "", fmt.Errorf("not a picture: %s", format)
+	}
+	return suffix, nil
 }
 
 var imageSuffixes = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true}

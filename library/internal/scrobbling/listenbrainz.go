@@ -29,10 +29,16 @@ const ListenBrainzURL = "https://api.listenbrainz.org"
 
 // NewHTTP is the connection a Client sends with. An account may name any
 // address, a Maloja in the house included, so the server sends where an
-// account says; it does not follow a redirect elsewhere, and never asks a
-// link-local address, where a cloud host answers with its own secrets.
+// account says; it does not follow a redirect elsewhere, never asks a
+// link-local address, where a cloud host answers with its own secrets, and
+// never this machine, where connect, the library itself and whatever
+// shares the host's network answer.
 func NewHTTP() *http.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: refuseLinkLocal}
+	return newHTTP(refuseLocal)
+}
+
+func newHTTP(control func(network, address string, c syscall.RawConn) error) *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: control}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = dialer.DialContext
 	transport.Proxy = nil
@@ -45,24 +51,46 @@ func NewHTTP() *http.Client {
 	}
 }
 
-var errLinkLocal = errors.New("link-local addresses are not asked")
+var errLocal = errors.New("link-local addresses and this machine are not asked")
 
-// refuseLinkLocal checks the address actually dialled, after the name was
-// looked up, so a name that resolves there is refused too.
-func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+// refuseLocal checks the address actually dialled, after the name was
+// looked up, so a name that resolves there is refused too. 0.0.0.0 and ::
+// reach this machine as well, and so do its own addresses in the network:
+// connect listens on all of them. The rest of the network is allowed, a
+// Maloja on another machine at home.
+func refuseLocal(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
 	}
 	ip := net.ParseIP(host)
-	if ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || slices.ContainsFunc(metadata, ip.Equal) {
-		return errLinkLocal
+	if ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsLoopback() ||
+		ip.IsUnspecified() || slices.ContainsFunc(metadata, ip.Equal) {
+		return errLocal
+	}
+	own, err := ownAddresses()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(own, ip.Equal) {
+		return errLocal
 	}
 	return nil
 }
 
-// metadata are the clouds' instance metadata services outside link-local
-// (AWS over IPv6, Alibaba): no scrobbling service lives there.
+// ownAddresses are this machine's, asked at every dial: they change with
+// the network, and a scrobble is rare.
+var ownAddresses = func() ([]net.IP, error) {
+	addrs, err := net.InterfaceAddrs()
+	ips := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips, err
+}
+
 var metadata = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("100.100.100.200")}
 
 // Client speaks ListenBrainz's API to any root.

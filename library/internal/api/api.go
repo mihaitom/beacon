@@ -93,6 +93,10 @@ var fromOutside = map[string]bool{
 	"POST /account/move-in":           true,
 }
 
+// forApps are the routes an app password may call besides a sign-in to
+// Beacon: an app asking to sign out keeps its password (signOut).
+var forApps = map[string]bool{"POST /sign-out": true}
+
 // New builds the API. ctx is the service's: a measuring started through
 // it runs until the service stops, not until the request ends.
 func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job, version string, log *slog.Logger) *Server {
@@ -220,6 +224,11 @@ const (
 	KeyLastAdmin     = "last_admin"
 	KeySelf          = "self"
 	KeyTooMany       = "too_many_tries"
+	// KeyAppPassword is an app password where only a sign-in to Beacon
+	// is taken.
+	KeyAppPassword = "app_password"
+	// KeyTooManyPasswords is an account with store.MaxAppPasswords.
+	KeyTooManyPasswords = "too_many_passwords"
 )
 
 // Handler serves everything below Prefix.
@@ -227,7 +236,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for pattern, rt := range s.routes() {
 		method, path, _ := strings.Cut(pattern, " ")
-		h := s.serve(rt, fromOutside[pattern])
+		h := s.serve(rt, fromOutside[pattern], forApps[pattern])
 		mux.Handle(method+" "+Prefix+path, h)
 		if path == "/{$}" {
 			mux.Handle(method+" "+Prefix, h)
@@ -243,7 +252,7 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-func (s *Server) serve(rt route, outside bool) http.Handler {
+func (s *Server) serve(rt route, outside, forApps bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// As if not there, whatever nginx lets through.
 		if !outside && loginlimit.FromOutside(r) {
@@ -259,6 +268,13 @@ func (s *Server) serve(rt route, outside bool) http.Handler {
 			}
 			if err != nil {
 				s.write(w, nil, &Error{Status: http.StatusUnauthorized, Key: KeyLogin})
+				return
+			}
+			// An app password is for the music (/rest/), not the account: one
+			// that leaks, or an app that misuses it, must not make itself
+			// passwords, revoke Beacon's or replace the account's marks.
+			if login.Kind != store.KindSignIn && !forApps {
+				s.write(w, nil, &Error{Status: http.StatusForbidden, Key: KeyAppPassword})
 				return
 			}
 			if rt.access == adminOnly && !user.IsAdmin {
@@ -284,6 +300,7 @@ func (s *Server) write(w http.ResponseWriter, body any, err error) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		s.log.Debug("answer not sent", "err", err)

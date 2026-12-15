@@ -614,11 +614,11 @@ func TestStreamServesRanges(t *testing.T) {
 
 func TestCoversAreScaledAndMissingOnesAre404(t *testing.T) {
 	e := newEnv(t)
-	resp := e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["First"], "size", "100"))
+	resp := e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["First"], "size", "64"))
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(body))
-	if err != nil || cfg.Width != 100 || cfg.Height != 75 {
+	if err != nil || cfg.Width != 64 || cfg.Height != 48 {
 		t.Fatalf("scaled cover: %v %+v", err, cfg)
 	}
 	resp = e.raw("getCoverArt", auth(owner, ownerPw, "id", "al-"+e.albums["Third"]))

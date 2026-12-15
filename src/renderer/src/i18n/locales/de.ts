@@ -1430,6 +1430,8 @@ export default {
       wrongPassword: 'Das aktuelle Passwort stimmt nicht',
       failed: 'Das hat nicht geklappt',
       passwordsTitle: 'Musik-Apps',
+      tooManyPasswords:
+        'Ein Konto hat höchstens 100 App-Passwörter. Widerrufe zuerst eines, das du nicht mehr brauchst.',
       passwordsWhat:
         'Player wie Amperfy oder Symfonium und Werkzeuge wie AudioMuse greifen wie auf ein Navidrome auf deine Musik zu, jede mit einem eigenen App-Passwort, das du jederzeit widerrufen kannst. Dein Kontopasswort gilt nur in Beacon selbst.',
       passwordsEmpty: 'Noch keine Musik-App verbunden.',
