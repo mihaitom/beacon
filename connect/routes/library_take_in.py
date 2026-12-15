@@ -40,7 +40,8 @@ router = APIRouter(prefix="/library-take-in")
 # What a file may be: never a page, whatever a server sends.
 _SONG_TYPES = ("audio/", "video/", "application/octet-stream", "application/ogg")
 # Pictures the library takes as a cover; SVG, which can carry script, is none.
-_COVER_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
+# image/jpg is no registered type, but older servers send it.
+_COVER_TYPES = ("image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp")
 # A cover as large as is useful in a folder; Plex has one size anyway.
 _COVER_SIZE = 1200
 # Subsonic's "not authorized" and "not found", answered as a document
@@ -85,6 +86,13 @@ def _code_in(start: bytes) -> int | None:
     return int(found[1]) if found else None
 
 
+def _is_one_of(kind: str, kinds: tuple[str, ...]) -> bool:
+    """A type named in `kinds`, or one under a family ending in "/" there;
+    parameters (charset=...) aside."""
+    media_type = kind.split(";", 1)[0].strip()
+    return any(media_type.startswith(k) if k.endswith("/") else media_type == k for k in kinds)
+
+
 async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length: bool):
     # The linked servers' pool: only ever the gates on this machine, and a
     # timeout per read, never for the whole file. No redirect followed: the
@@ -100,7 +108,7 @@ async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length:
         logger.warning(f"[take-in] the linked server cannot be reached: {e!r}")
         raise HTTPException(status_code=502, detail="unreachable") from e
     kind = upstream.headers.get("content-type", "").lower()
-    if upstream.status_code != 200 or not kind.startswith(kinds):
+    if upstream.status_code != 200 or not _is_one_of(kind, kinds):
         try:
             start = await anext(upstream.aiter_bytes(_ERROR_BYTES), b"")
         except httpx.HTTPError:

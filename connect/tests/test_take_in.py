@@ -358,7 +358,18 @@ def test_a_cover_comes_large_and_without_a_length(client, files):
     assert r.headers.get("content-length") in (None, "4")
 
 
-@pytest.mark.parametrize("kind", ["image/svg+xml", "image/x-anything", "text/html"])
+@pytest.mark.parametrize("kind", ["image/jpeg; charset=binary", "image/jpg", "IMAGE/PNG"])
+def test_a_cover_type_is_read_without_its_parameters(client, files, kind):
+    upstream, _, _ = files
+    upstream["https://gate/cover/al-1?size=1200"] = httpx.Response(
+        200, content=b"\xff\xd8", headers={"content-type": kind}
+    )
+    assert fetch(client, kind="cover", id="al-1").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "kind", ["image/svg+xml", "image/x-anything", "text/html", "image/jpegx", "image/pngfoo"]
+)
 def test_a_cover_is_a_picture_the_library_can_show(client, files, kind):
     """SVG carries script; the library would refuse anything else anyway."""
     upstream, _, _ = files

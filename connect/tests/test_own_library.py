@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
 from media import http_client
 from media.jellyfin import JellyfinClient
@@ -295,6 +296,18 @@ def test_an_internal_address_is_checked_as_at_the_login(client, sign_in_server, 
     assert r.json()["reason"] == "invalid_url" and seen == []
 
 
+@pytest.mark.parametrize(
+    "field, address",
+    [("internal_url", "http://169.254.169.254"), ("url", "http://[fd00:ec2::254]:4533")],
+)
+def test_a_metadata_service_is_never_asked(client, sign_in_server, field, address):
+    seen, _ = sign_in_server
+
+    r = client.post("/own-library/sign-in", json={**_SIGN_IN, field: address})
+
+    assert r.json()["reason"] == "invalid_url" and seen == []
+
+
 def test_the_own_library_is_signed_in_to_where_it_runs(client, sign_in_server, monkeypatch):
     """Whatever internal address the browser names."""
     seen, _ = sign_in_server
@@ -511,6 +524,74 @@ def test_a_code_counts_while_the_library_still_weighs_it(client, setup_server, m
     client.post("/own-library/setup", json={"code": "x"})
 
     assert in_flight == [True]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(400, json={"error": "bad_folder"}),
+        httpx.Response(400, json={"error": "no_such_admin"}),
+        httpx.Response(409, json={"error": "set_up"}),
+        httpx.Response(500, text="boom"),
+        OSError("down"),
+    ],
+)
+def test_only_a_wrong_code_uses_up_a_try(client, setup_server, monkeypatch, answer):
+    """A typo in the admin's name or a folder that will not do, with the
+    right code, is no guess; neither is a library that did not answer."""
+    seen, _ = setup_server
+
+    def post(url, content=None, headers=None, timeout=None):
+        seen.append((url, content))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(http_client, "post", post)
+    for _ in range(12):
+        assert client.post("/own-library/setup/reset", json={"code": "c"}).status_code != 429
+    assert not own_library_route.limiter.exceeded("setup:testclient", 1, 300.0)
+
+
+def test_a_burst_side_by_side_stops_at_the_limit(setup_server, monkeypatch):
+    """Tries in worker threads at once: the check and the count are one step."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import core.party
+
+    # Slow between reading the count and adding to it (the clock is read for
+    # the new hit), where threads that are not held apart all read the same
+    # count.
+    clock = time.monotonic
+
+    def slow_clock():
+        time.sleep(0.005)
+        return clock()
+
+    monkeypatch.setattr(core.party.time, "monotonic", slow_clock)
+
+    started = threading.Barrier(30)
+    asked = []
+
+    def post(url, content=None, headers=None, timeout=None):
+        asked.append(url)
+        return httpx.Response(403, json={"error": "wrong_code"})
+
+    monkeypatch.setattr(http_client, "post", post)
+
+    def attempt(_):
+        started.wait()
+        try:
+            own_library_route._setup("setup", b"{}", "192.0.2.1")
+        except HTTPException as e:
+            return e.status_code
+
+    with ThreadPoolExecutor(30) as pool:
+        answers = list(pool.map(attempt, range(30)))
+
+    assert len(asked) == 10 and answers.count(429) == 20
 
 
 def test_a_refused_setup_says_why(client, setup_server):
