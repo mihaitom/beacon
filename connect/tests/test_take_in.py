@@ -11,6 +11,7 @@ import pytest
 from core import linked_servers, take_in
 from core.linked_servers import LinkedServer
 from media import linked_bridge
+from routes import library_take_in
 
 # A session signed in to the library, and the library itself stood in for.
 from tests.test_own_library import library_api, own_library  # noqa: F401
@@ -71,14 +72,23 @@ async def test_artists_albums_and_songs_are_read_as_their_songs_each_once(server
     server(
         artists={"ar1": {"id": "ar1", "album": [{"id": "al1"}]}},
         albums={"al1": album},
-        songs={"s3": song("s3", displayAlbumArtist="Them", year=2001, suffix="ogg")},
+        songs={
+            "s3": song("s3", displayAlbumArtist="Them", year=2001, suffix="ogg"),
+            "s4": song("s4", albumArtists=[{"id": "x", "name": "Those"}]),
+        },
     )
 
     got = await take_in.read(
-        object(), "friend", ["srv:friend:ar1"], ["srv:friend:al1", "srv:other:al9"], ["s3", "s1"]
+        object(),
+        *take_in.ids_of(
+            "friend",
+            ["srv:friend:ar1"],
+            ["srv:friend:al1"],
+            ["srv:friend:s3", "srv:friend:s1", "srv:friend:s4"],
+        ),
     )
 
-    assert [s["ref"] for s in got] == ["s1", "s2", "s3"]
+    assert [s["ref"] for s in got] == ["s1", "s2", "s3", "s4"]
     s1 = got[0]
     assert (s1["albumArtist"], s1["year"], s1["suffix"], s1["size"], s1["coverArt"]) == (
         "The Band",
@@ -91,6 +101,7 @@ async def test_artists_albums_and_songs_are_read_as_their_songs_each_once(server
     # A song's own cover before its album's; its own album artist and year.
     assert got[1]["coverArt"] == "mf-s2"
     assert (got[2]["albumArtist"], got[2]["year"]) == ("Them", 2001)
+    assert got[3]["albumArtist"] == "Those"
     # Marks are moving in's business, not the library's here.
     assert "starredAt" not in s1
 
@@ -99,7 +110,13 @@ async def test_more_songs_than_one_request_takes_are_refused(server, monkeypatch
     monkeypatch.setattr(take_in, "MAX_SONGS", 2)
     server(albums={"al": {"song": [song("1"), song("2"), song("3")]}})
     with pytest.raises(take_in.TooMany):
-        await take_in.read(object(), "k", [], ["al"], [])
+        await take_in.read(object(), [], ["al"], [])
+
+
+@pytest.mark.parametrize("item", ["srv:other:al9", "al9", "srv:friend:"])
+def test_an_id_of_another_server_is_refused_not_left_out(item):
+    with pytest.raises(ValueError):
+        take_in.ids_of("friend", [], ["srv:friend:al1", item], [])
 
 
 async def test_whether_a_server_hands_out_files_is_asked_of_it(server):
@@ -144,9 +161,17 @@ def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_a
 
     # Queuing goes the same way, to the library's own route.
     r = client.post(
-        "/own-library/take-in", json={"server": "friend", "library": 2, "albums": ["al1"]}
+        "/own-library/take-in",
+        json={"server": "friend", "library": 2, "albums": ["srv:friend:al1"]},
     )
     assert r.status_code == 200 and calls[1]["url"] == f"{LIBRARY}/library/v1/take-in"
+
+    # One of the main server's ids, which could name anything there.
+    r = client.post(
+        "/own-library/take-in", json={"server": "friend", "library": 2, "albums": ["al1"]}
+    )
+    assert (r.status_code, r.json()["detail"]) == (400, "not_of_this_server")
+    assert len(calls) == 2
 
 
 def test_a_server_that_does_not_allow_downloads_is_not_read(client, linked, library_api, server):  # noqa: F811
@@ -154,7 +179,8 @@ def test_a_server_that_does_not_allow_downloads_is_not_read(client, linked, libr
     fake = server(download=False, albums={"al1": {"song": [song("s1")]}})
 
     r = client.post(
-        "/own-library/take-in/check", json={"server": "friend", "library": 1, "albums": ["al1"]}
+        "/own-library/take-in/check",
+        json={"server": "friend", "library": 1, "albums": ["srv:friend:al1"]},
     )
 
     assert r.status_code == 403 and r.json()["detail"] == "downloads_not_allowed"
@@ -166,17 +192,23 @@ def test_what_cannot_be_taken_in_is_said(client, linked, library_api, server):  
     calls, answers = library_api
     server(albums={"empty": {"song": []}, "al1": {"song": [song("s1")]}})
 
-    def check(**body):
-        return client.post("/own-library/take-in/check", json={"library": 1, **body})
+    def check(server, album):
+        return client.post(
+            "/own-library/take-in/check",
+            json={"library": 1, "server": server, "albums": [f"srv:{server}:{album}"]},
+        )
 
-    assert check(server="nobody", albums=["al1"]).json()["detail"] == "unknown_server"
-    assert check(server="friend", albums=["empty"]).json()["detail"] == "nothing_found"
-    assert check(server="friend", albums=["gone"]).json()["detail"] == "server_unreadable"
+    assert check("nobody", "al1").json()["detail"] == "unknown_server"
+    assert check("friend", "empty").json()["detail"] == "nothing_found"
+    assert check("friend", "gone").json()["detail"] == "server_unreadable"
     assert calls == []
-    # The library's own refusal, by its key.
+    # The library's own refusals, by their key.
     answers.append(httpx.Response(409, json={"error": "no_space"}))
-    r = check(server="friend", albums=["al1"])
+    r = check("friend", "al1")
     assert (r.status_code, r.json()["detail"]) == (409, "no_space")
+    answers.append(httpx.Response(503, json={"error": "unavailable"}))
+    r = check("friend", "al1")
+    assert (r.status_code, r.json()["detail"]) == (503, "unavailable")
 
 
 def test_only_a_session_on_the_own_library_takes_music_in(client, default_session):
@@ -216,6 +248,16 @@ def test_the_rest_is_the_librarys_own_api(client, own_library, library_api):  # 
 # ── the files, for the library ──────────────────────────────────────────────
 
 
+class Files(tuple):
+    """upstream, seen, accounts; and the linked server's client, and
+    whether it hands out files."""
+
+    def __new__(cls, *items, client, allowed):
+        made = super().__new__(cls, items)
+        made.client, made.allowed = client, allowed
+        return made
+
+
 @pytest.fixture
 def files(monkeypatch):
     """The library's routes with an account `ann` that linked `friend`, whose
@@ -247,6 +289,14 @@ def files(monkeypatch):
     monkeypatch.setattr(linked_servers, "build", lambda server: client)
     monkeypatch.setattr(linked_servers, "_address_allowed", lambda url: True)
 
+    allowed = {"friend": True}
+
+    async def may_download(linked):
+        return allowed["friend"]
+
+    monkeypatch.setattr(take_in, "may_download", may_download)
+    monkeypatch.setattr(library_take_in, "_allowed", {})
+
     upstream: dict[str, httpx.Response] = {}
     seen: list[httpx.Request] = []
 
@@ -257,7 +307,7 @@ def files(monkeypatch):
     monkeypatch.setattr(
         linked_bridge, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler))
     )
-    return upstream, seen, accounts
+    return Files(upstream, seen, accounts, client=client, allowed=allowed)
 
 
 def fetch(client, kind="song", user="ann", id="s1", token=TOKEN):
@@ -330,3 +380,43 @@ def test_only_the_library_fetches_and_only_its_accounts_servers(client, files):
 def test_without_the_own_library_there_is_no_such_route(client, files, monkeypatch):
     monkeypatch.delenv("BEACON_OWN_LIBRARY")
     assert fetch(client).status_code == 404
+
+
+def test_a_song_queued_before_downloads_were_switched_off_is_refused(client, files, monkeypatch):
+    upstream, seen, _ = files
+    upstream["https://gate/download/s1"] = httpx.Response(
+        200, content=b"fLaC", headers={"content-type": "audio/flac"}
+    )
+    assert fetch(client).status_code == 200
+    files.allowed["friend"] = False
+    # Held a minute, then asked again.
+    monkeypatch.setattr(library_take_in, "_ALLOWED_SECONDS", -1)
+    assert fetch(client).status_code == 403
+    assert fetch(client, kind="cover", id="al-1").status_code == 403
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "error, status",
+    [
+        (httpx.HTTPStatusError("gone", request=None, response=httpx.Response(404)), 404),
+        (httpx.HTTPStatusError("no", request=None, response=httpx.Response(401)), 403),
+        (httpx.HTTPStatusError("bad", request=None, response=httpx.Response(500)), 502),
+        (httpx.ConnectError("down"), 502),
+    ],
+)
+def test_plex_looking_the_file_up_fails_in_words(client, files, error, status):
+    def lookup(ref):
+        raise error
+
+    files.client.get_download_url = lookup
+    assert fetch(client).status_code == status
+
+
+def test_a_redirect_is_not_followed_with_the_login(client, files):
+    upstream, seen, _ = files
+    upstream["https://gate/download/s1"] = httpx.Response(
+        302, headers={"location": "https://elsewhere.example/file"}
+    )
+    assert fetch(client).status_code == 502
+    assert [str(r.url) for r in seen] == ["https://gate/download/s1"]

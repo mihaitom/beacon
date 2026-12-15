@@ -18,6 +18,8 @@ export interface TakeInCheck {
   songs: number
   /** Already in the library: not fetched again. */
   there: number
+  /** Waiting in the queue already: not asked for twice. */
+  queued: number
   /** What the others announce, and the space left there. */
   bytes: number
   free: number
@@ -39,6 +41,8 @@ export type TakeInWhy =
   | 'incomplete'
   | 'unreadable'
   | 'length'
+  | 'too_large'
+  | 'stalled'
   | 'write'
 
 export interface TakeInItem {
@@ -58,6 +62,8 @@ export interface TakeInStatus {
   /** False where the library runs without connect beside it. */
   available: boolean
   counts: Partial<Record<TakeInState, number>>
+  /** Songs were put in place, and the scan that reads them is still to come. */
+  unscanned?: boolean
   current: TakeInItem | null
   failed: TakeInItem[]
   recent: TakeInItem[]
@@ -97,7 +103,10 @@ export function clearTakeIn(): Promise<TakeInStatus> {
   return fetchConnect<TakeInStatus>('/own-library/take-in/finished', { method: 'DELETE' })
 }
 
-/** Whether songs are still to come. */
+/** Whether songs are still coming, or their scan: worth asking again soon. */
 export function takeInRunning(status: TakeInStatus | null): boolean {
-  return !!status && ((status.counts.waiting ?? 0) > 0 || (status.counts.writing ?? 0) > 0)
+  return (
+    !!status &&
+    ((status.counts.waiting ?? 0) > 0 || (status.counts.writing ?? 0) > 0 || !!status.unscanned)
+  )
 }

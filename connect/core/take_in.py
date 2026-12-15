@@ -40,13 +40,24 @@ async def may_download(linked) -> bool:
 
 
 def _own_ids(key: str, ids: list[str]) -> list[str]:
-    """The server's own ids; one of another server is left out."""
     own = []
     for item_id in ids:
         server, plain = server_ids.split(item_id)
-        if plain and server in ("", key):
-            own.append(plain)
+        # One without a key is the main server's, whose ids could name
+        # something else entirely on this one.
+        if server != key or not plain:
+            raise ValueError(f"{item_id!r} is not of {key}")
+        own.append(plain)
     return own
+
+
+def ids_of(
+    key: str, artists: list[str], albums: list[str], songs: list[str]
+) -> tuple[list[str], list[str], list[str]]:
+    """The server's own ids of what was asked for, as the app names them
+    (srv:<key>:<id>). ValueError for one of another server: asked for from
+    one server at a time, nothing is left out unsaid."""
+    return _own_ids(key, artists), _own_ids(key, albums), _own_ids(key, songs)
 
 
 def song_of(entry: dict, album: dict | None = None) -> dict:
@@ -58,6 +69,7 @@ def song_of(entry: dict, album: dict | None = None) -> dict:
     return {
         **song,
         "albumArtist": entry.get("displayAlbumArtist")
+        or _first_name(entry.get("albumArtists"))
         or album.get("displayArtist")
         or album.get("artist")
         or "",
@@ -68,16 +80,20 @@ def song_of(entry: dict, album: dict | None = None) -> dict:
     }
 
 
+def _first_name(artists) -> str:
+    if isinstance(artists, list) and artists and isinstance(artists[0], dict):
+        return str(artists[0].get("name") or "")
+    return ""
+
+
 async def _album_songs(linked, album_id: str) -> list[dict]:
     album = (await linked_bridge.ask(linked, "getAlbum", [("id", album_id)])).get("album") or {}
     return [song_of(e, album) for e in album.get("song") or [] if isinstance(e, dict)]
 
 
-async def read(
-    linked, key: str, artists: list[str], albums: list[str], songs: list[str]
-) -> list[dict]:
-    """Every song of the artists and albums, and the songs, each once, in
-    the order asked for."""
+async def read(linked, artists: list[str], albums: list[str], songs: list[str]) -> list[dict]:
+    """Every song of the artists and albums, and the songs (the server's
+    own ids, ids_of), each once, in the order asked for."""
     found: dict[str, dict] = {}
 
     def add(items: list[dict]) -> None:
@@ -87,16 +103,16 @@ async def read(
         if len(found) > MAX_SONGS:
             raise TooMany()
 
-    for artist_id in _own_ids(key, artists):
+    for artist_id in artists:
         artist = (await linked_bridge.ask(linked, "getArtist", [("id", artist_id)])).get(
             "artist"
         ) or {}
         for album in artist.get("album") or []:
             if isinstance(album, dict) and album.get("id"):
                 add(await _album_songs(linked, str(album["id"])))
-    for album_id in _own_ids(key, albums):
+    for album_id in albums:
         add(await _album_songs(linked, album_id))
-    for song_id in _own_ids(key, songs):
+    for song_id in songs:
         if song_id in found:
             continue
         entry = (await linked_bridge.ask(linked, "getSong", [("id", song_id)])).get("song")

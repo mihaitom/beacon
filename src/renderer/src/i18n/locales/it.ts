@@ -387,7 +387,8 @@ export default {
       there:
         'Uno è già nella libreria e non viene riscaricato. | {n} sono già nella libreria e non vengono riscaricati.',
       size: 'Circa {size} da scaricare, {free} liberi.',
-      allThere: 'La libreria li ha già tutti.',
+      queued: 'Uno è già in attesa di essere portato. | {n} sono già in attesa di essere portati.',
+      allThere: 'La libreria li ha già tutti, oppure sono in arrivo.',
       confirm: 'Porta',
       started: 'Un brano in arrivo | {n} brani in arrivo',
       startedHint: 'Strumenti > Porta mostra a che punto è.',
@@ -2632,6 +2633,8 @@ export default {
         incomplete: 'il file è arrivato incompleto',
         unreadable: 'il file non si può leggere',
         length: 'non ha la durata annunciata, forse convertito',
+        too_large: 'più grande di quanto annunciato o dello spazio libero',
+        stalled: 'il file ha smesso di arrivare',
         write: 'non è stato possibile scriverlo',
       },
     },

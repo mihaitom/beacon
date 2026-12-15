@@ -20,7 +20,13 @@ CREATE TABLE take_in (
     -- while writing: the file being written, removed if the library stops
     -- before it is in place; then where it went, relative to the library
     path        TEXT    NOT NULL DEFAULT '',
-    -- Unix milliseconds
+    -- while writing: where the file is being moved, so a library stopped
+    -- right after the move finds it there instead of fetching it again
+    target      TEXT    NOT NULL DEFAULT '',
+    -- the file's own tags as matched (store.MoveInSong, JSON): a file taken
+    -- in counts as there before a scan has read it
+    placed      TEXT    NOT NULL DEFAULT '',
+    -- Unix milliseconds; a song tried again goes to the end of the queue
     added_at    INTEGER NOT NULL,
     done_at     INTEGER NOT NULL DEFAULT 0
 );

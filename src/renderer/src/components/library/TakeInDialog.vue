@@ -28,6 +28,9 @@
             <p v-if="check.there" class="text-medium-emphasis">
               {{ $t('library.takeIn.there', { n: number(check.there) }, check.there) }}
             </p>
+            <p v-if="check.queued" class="text-medium-emphasis">
+              {{ $t('library.takeIn.queued', { n: number(check.queued) }, check.queued) }}
+            </p>
             <p v-if="fetched" class="text-medium-emphasis">
               {{ $t('library.takeIn.size', { size: bytes(check.bytes), free: bytes(check.free) }) }}
             </p>
@@ -75,7 +78,7 @@ import {
 import { formatBytes, formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
 import { useLinkedServersStore } from '@/stores/linkedServers'
-import { useTakeInStore } from '@/stores/takeIn'
+import { SOURCES_RETRY_MS, useTakeInStore } from '@/stores/takeIn'
 import type { AppEvents } from '@/types/events'
 
 type Request = AppEvents['takeIn']
@@ -117,6 +120,7 @@ export default {
       failure: '',
       starting: false,
       listener: null as ((request: Request) => void) | null,
+      refresh: null as ReturnType<typeof setInterval> | null,
     }
   },
   computed: {
@@ -130,7 +134,7 @@ export default {
     },
     /** Songs the library does not have yet, which are fetched. */
     fetched(): number {
-      return this.check ? this.check.songs - this.check.there : 0
+      return this.check ? this.check.songs - this.check.there - this.check.queued : 0
     },
     canStart(): boolean {
       return !!this.check && this.check.writable && this.check.fits && this.fetched > 0
@@ -155,9 +159,12 @@ export default {
   mounted() {
     this.listener = (request: Request) => void this.ask(request)
     emitter.on('takeIn', this.listener)
+    // Asks again only once the last answer is old (stores/takeIn.ts).
+    this.refresh = setInterval(() => void useTakeInStore().load(), SOURCES_RETRY_MS)
   },
   beforeUnmount() {
     if (this.listener) emitter.off('takeIn', this.listener)
+    if (this.refresh) clearInterval(this.refresh)
   },
   methods: {
     number(value: number): string {
@@ -218,7 +225,7 @@ export default {
       this.failure = ''
       try {
         const done = await startTakeIn(target, this.library)
-        const n = done.songs - done.there
+        const n = done.songs - done.there - done.queued
         this.open = false
         emitter.emit('takeInStarted')
         emitter.emit('toast', {

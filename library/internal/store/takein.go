@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -46,36 +48,93 @@ type TakeInItem struct {
 	Tries       int        `json:"tries"`
 	Detail      string     `json:"detail,omitempty"`
 	Path        string     `json:"path,omitempty"`
+	Target      string     `json:"-"`
+	Placed      MoveInSong `json:"-"`
 	AddedAt     int64      `json:"addedAt"`
 	DoneAt      int64      `json:"doneAt,omitempty"`
 	LibraryName string     `json:"library"`
 	LibraryPath string     `json:"-"`
 }
 
-// TakeInMatch says which songs the library has already: the path of the
-// present song each matches, "" for none. Matched as moving in matches
-// (moveInMatcher), among the library's present songs only: a missing one
-// is no copy.
-func (s *Store) TakeInMatch(ctx context.Context, libraryID int64, songs []MoveInSong) ([]string, error) {
-	m, err := s.moveInMatcher(ctx, Libraries{libraryID})
+// TakeInIndex says which songs a library has already: its present songs (a
+// missing one is no copy), and the files taken in that no scan has read
+// yet. Matched as moving in matches (moveInMatcher). Building it reads the
+// whole library, so the job keeps one and adds what it puts in place.
+type TakeInIndex struct {
+	m *moveInMatcher
+	// The songs taken in that no scan has read yet, by server and id there.
+	refs map[string]string
+}
+
+func takeInRef(server, ref string) string { return server + "\x00" + ref }
+
+// TakeInIndex builds the index of a library.
+func (s *Store) TakeInIndex(ctx context.Context, libraryID int64) (*TakeInIndex, error) {
+	x := &TakeInIndex{m: newMoveInMatcher(), refs: map[string]string{}}
+	if err := s.loadMoveInSongs(ctx, x.m, Libraries{libraryID}); err != nil {
+		return nil, err
+	}
+	// Taken in, and no song at that path yet: the scan has not been there.
+	items, err := s.takeInList(ctx, `t.library_id = ? AND t.state = ? AND t.placed != ''
+		AND NOT EXISTS (SELECT 1 FROM song s WHERE s.library_id = t.library_id AND s.path = t.path)`,
+		libraryID, TakeInDone)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, len(songs))
-	for i, x := range songs {
-		if id := m.song(x); id != "" {
-			if c := m.songs[m.byID[id]]; !c.missing {
-				out[i] = c.path
-			}
+	for _, it := range items {
+		// Gone again before a scan read it.
+		if _, err := os.Stat(filepath.Join(it.LibraryPath, filepath.FromSlash(it.Path))); err != nil {
+			continue
 		}
+		x.Add(it.Server, it.Song.Ref, it.Placed, it.Path)
+	}
+	return x, nil
+}
+
+// Match is the path of the song the library has for this one, "" for none.
+// server is where it comes from, "" for a song described by its file.
+func (x *TakeInIndex) Match(server string, song MoveInSong) string {
+	if server != "" {
+		if p, ok := x.refs[takeInRef(server, song.Ref)]; ok {
+			return p
+		}
+	}
+	if id := x.m.song(song); id != "" {
+		if c := x.m.songs[x.m.byID[id]]; !c.missing {
+			return c.path
+		}
+	}
+	return ""
+}
+
+// Add notes a file put in place at path: song by its own tags, from ref on
+// server.
+func (x *TakeInIndex) Add(server, ref string, song MoveInSong, path string) {
+	x.refs[takeInRef(server, ref)] = path
+	x.m.addSong(moveInCandidate{id: "take-in:" + path, path: path, album: song.Album, disc: song.Disc,
+		track: song.Track, duration: song.Duration}, song.Title, song.Artist, song.Recording, song.ISRC)
+}
+
+// TakeInQueued are the songs of a server waiting for a library, by their
+// id there: asked for again, they are not queued twice.
+func (s *Store) TakeInQueued(ctx context.Context, libraryID int64, server string) (map[string]bool, error) {
+	items, err := s.takeInList(ctx, `t.library_id = ? AND t.server = ? AND t.state IN (?, ?)`,
+		libraryID, server, TakeInWaiting, TakeInWriting)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, it := range items {
+		out[it.Song.Ref] = true
 	}
 	return out, nil
 }
 
 // QueueTakeIn adds songs to the queue as one batch; those found already
-// (there, by index) are stored as such, to be listed with the rest.
+// (there, by index) are stored as such, to be listed with the rest, and
+// those waiting already (skip) are left out.
 func (s *Store) QueueTakeIn(ctx context.Context, libraryID int64, userID, server, serverName string,
-	songs []TakeInSong, there []string, now time.Time) (string, error) {
+	songs []TakeInSong, there []string, skip []bool, now time.Time) (string, error) {
 	batch := NewID()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -91,6 +150,9 @@ func (s *Store) QueueTakeIn(ctx context.Context, libraryID int64, userID, server
 	// One millisecond apart, so the queue keeps the order they came in.
 	added := now.UnixMilli()
 	for i, song := range songs {
+		if i < len(skip) && skip[i] {
+			continue
+		}
 		body, err := json.Marshal(song)
 		if err != nil {
 			return "", err
@@ -108,15 +170,21 @@ func (s *Store) QueueTakeIn(ctx context.Context, libraryID int64, userID, server
 }
 
 const takeInColumns = `t.id, t.batch, t.library_id, t.user_id, t.server, t.server_name, t.song, t.state,
-	t.tries, t.detail, t.path, t.added_at, t.done_at, l.name, l.path`
+	t.tries, t.detail, t.path, t.target, t.placed, t.added_at, t.done_at, l.name, l.path`
 
 func scanTakeIn(row interface{ Scan(...any) error }) (TakeInItem, error) {
 	var it TakeInItem
-	var song string
+	var song, placed string
 	err := row.Scan(&it.ID, &it.Batch, &it.LibraryID, &it.UserID, &it.Server, &it.ServerName, &song,
-		&it.State, &it.Tries, &it.Detail, &it.Path, &it.AddedAt, &it.DoneAt, &it.LibraryName, &it.LibraryPath)
+		&it.State, &it.Tries, &it.Detail, &it.Path, &it.Target, &placed, &it.AddedAt, &it.DoneAt,
+		&it.LibraryName, &it.LibraryPath)
 	if err != nil {
 		return it, err
+	}
+	if placed != "" {
+		if err := json.Unmarshal([]byte(placed), &it.Placed); err != nil {
+			return it, err
+		}
 	}
 	return it, json.Unmarshal([]byte(song), &it.Song)
 }
@@ -136,25 +204,45 @@ func (s *Store) NextTakeIn(ctx context.Context) (*TakeInItem, error) {
 }
 
 // TakeInWritingAt notes the file a song is being written to, before the
-// first byte: a library stopped halfway removes it on its next start.
-func (s *Store) TakeInWritingAt(ctx context.Context, id, tmp string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = ? WHERE id = ? AND state = ?`,
+// first byte: a library stopped halfway removes it on its next start. False
+// when the song is no longer waiting: stopped meanwhile.
+func (s *Store) TakeInWritingAt(ctx context.Context, id, tmp string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = ? WHERE id = ? AND state = ?`,
 		TakeInWriting, tmp, id, TakeInWaiting)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// TakeInPlacing notes where a song's file is about to be moved, and by
+// which tags it was matched, right before the move.
+func (s *Store) TakeInPlacing(ctx context.Context, id, target string, placed MoveInSong) error {
+	b, err := json.Marshal(placed)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE take_in SET target = ?, placed = ? WHERE id = ? AND state = ?`,
+		target, string(b), id, TakeInWriting)
 	return err
 }
 
-// FinishTakeIn ends a song: done or there with its path, failed or stopped
-// with why.
+// FinishTakeIn ends a song still in the queue: done or there with its path,
+// failed or stopped with why. One stopped meanwhile stays stopped.
 func (s *Store) FinishTakeIn(ctx context.Context, id, state, path, detail string, now time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = ?, detail = ?, done_at = ?
-		WHERE id = ?`, state, path, detail, now.UnixMilli(), id)
+		WHERE id = ? AND state IN (?, ?)`, state, path, detail, now.UnixMilli(), id, TakeInWaiting, TakeInWriting)
 	return err
 }
 
-// RetryTakeIn counts a failed try and puts the song back in the queue.
-func (s *Store) RetryTakeIn(ctx context.Context, id, detail string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = '', detail = ?, tries = tries + 1
-		WHERE id = ?`, TakeInWaiting, detail, id)
+// RetryTakeIn counts a failed try and puts the song back at the end of the
+// queue, so the others go first.
+func (s *Store) RetryTakeIn(ctx context.Context, id, detail string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = '', target = '', placed = '',
+		detail = ?, tries = tries + 1, added_at = MAX(?, (SELECT MAX(added_at) + 1 FROM take_in))
+		WHERE id = ? AND state = ?`,
+		TakeInWaiting, detail, now.UnixMilli(), id, TakeInWriting)
 	return err
 }
 
@@ -167,8 +255,8 @@ func (s *Store) TakeInBeingWritten(ctx context.Context) ([]TakeInItem, error) {
 // RequeueTakeIn puts a song left halfway back in the queue, uncounted: the
 // library stopping is not the song's fault.
 func (s *Store) RequeueTakeIn(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = '' WHERE id = ? AND state = ?`,
-		TakeInWaiting, id, TakeInWriting)
+	_, err := s.db.ExecContext(ctx, `UPDATE take_in SET state = ?, path = '', target = '', placed = ''
+		WHERE id = ? AND state = ?`, TakeInWaiting, id, TakeInWriting)
 	return err
 }
 
@@ -210,7 +298,7 @@ func (s *Store) TakeInCounts(ctx context.Context) (map[string]int, error) {
 }
 
 // TakeInWaitingBytes is what the songs still waiting in a library announce
-// as their size.
+// as their size (each bounded when it was asked for).
 func (s *Store) TakeInWaitingBytes(ctx context.Context, libraryID int64) (int64, error) {
 	var n int64
 	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(json_extract(song, '$.size')), 0) FROM take_in

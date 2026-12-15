@@ -47,6 +47,7 @@ function check(change: Partial<TakeInCheck> = {}): TakeInCheck {
   return {
     songs: 12,
     there: 2,
+    queued: 0,
     bytes: 300_000_000,
     free: 2e12,
     fits: true,
@@ -129,6 +130,23 @@ describe('TakeInDialog', () => {
     expect((wrapper.vm as unknown as { open: boolean }).open).toBe(false)
   })
 
+  it('leaves out what is waiting already', async () => {
+    const toasts = vi.fn()
+    emitter.on('toast', toasts)
+    vi.mocked(checkTakeIn).mockResolvedValue(check({ queued: 3 }))
+    vi.mocked(startTakeIn).mockResolvedValue(check({ queued: 3 }))
+    await ask(album)
+    expect(document.body.textContent).toContain('3 of them are waiting to be taken in already')
+    button(confirmLabel())?.click()
+    await flushPromises()
+    expect(toasts.mock.calls[0]?.[0].title).toBe('Taking in 7 songs')
+
+    // Everything waiting or there: nothing to queue.
+    vi.mocked(checkTakeIn).mockResolvedValue(check({ there: 2, queued: 10 }))
+    await ask(album)
+    expect(button(confirmLabel())?.disabled).toBe(true)
+  })
+
   it('checks again for another library', async () => {
     const wrapper = await ask(album)
     ;(wrapper.vm as unknown as { library: number }).library = 3
@@ -139,7 +157,7 @@ describe('TakeInDialog', () => {
   it.each([
     ['a disk too full', check({ fits: false }), 'not enough space'],
     ['a library mounted read-only', check({ writable: false }), 'read-only'],
-    ['nothing new', check({ there: 12 }), 'has all of them already'],
+    ['nothing new', check({ there: 12 }), 'has them all already'],
   ])('does not queue with %s', async (_, answer, said) => {
     vi.mocked(checkTakeIn).mockResolvedValue(answer)
     await ask(album)

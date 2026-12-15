@@ -385,7 +385,9 @@ export default {
       there:
         'One of them is in the library already and is not fetched again. | {n} of them are in the library already and are not fetched again.',
       size: 'About {size} to fetch, {free} free.',
-      allThere: 'The library has all of them already.',
+      queued:
+        'One of them is waiting to be taken in already. | {n} of them are waiting to be taken in already.',
+      allThere: 'The library has them all already, or they are on their way.',
       confirm: 'Take in',
       started: 'Taking in one song | Taking in {n} songs',
       startedHint: 'Tools > Take in shows how it goes.',
@@ -2602,6 +2604,8 @@ export default {
         incomplete: 'the file arrived incomplete',
         unreadable: 'the file cannot be read',
         length: 'not the length announced, perhaps a transcode',
+        too_large: 'more bytes than announced or than fit',
+        stalled: 'the file stopped coming',
         write: 'could not be written',
       },
     },

@@ -63,9 +63,13 @@ async def _songs(session: SessionState, req: TakeInRequest) -> tuple[object, lis
     if linked is media:
         raise HTTPException(status_code=404, detail="unknown_server")
     try:
+        ids = take_in.ids_of(req.server, req.artists, req.albums, req.songs)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="not_of_this_server") from e
+    try:
         if not await take_in.may_download(linked):
             raise HTTPException(status_code=403, detail="downloads_not_allowed")
-        songs = await take_in.read(linked, req.server, req.artists, req.albums, req.songs)
+        songs = await take_in.read(linked, *ids)
     except take_in.TooMany as e:
         raise HTTPException(status_code=413, detail="too_many_songs") from e
     except HTTPException:
@@ -100,6 +104,9 @@ async def _ask(session: SessionState, path: str, req: TakeInRequest) -> dict:
         raise HTTPException(status_code=502, detail=UNREACHABLE) from e
     if response.status_code == 401:
         raise HTTPException(status_code=502, detail=LIBRARY_LOGIN)
+    if response.status_code == 503 and _error_key(response) == "unavailable":
+        # The library runs without a connect it could fetch through.
+        raise HTTPException(status_code=503, detail="unavailable")
     if response.status_code >= 500:
         raise HTTPException(status_code=502, detail=UNREACHABLE)
     if response.status_code != 200:

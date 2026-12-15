@@ -386,7 +386,9 @@ export default {
       there:
         'Einer davon ist schon in der Bibliothek und wird nicht noch einmal geholt. | {n} davon sind schon in der Bibliothek und werden nicht noch einmal geholt.',
       size: 'Etwa {size} zu holen, {free} frei.',
-      allThere: 'Die Bibliothek hat sie schon alle.',
+      queued:
+        'Einer davon wartet schon auf die Übernahme. | {n} davon warten schon auf die Übernahme.',
+      allThere: 'Die Bibliothek hat sie schon alle, oder sie sind unterwegs.',
       confirm: 'Übernehmen',
       started: 'Ein Song wird übernommen | {n} Songs werden übernommen',
       startedHint: 'Werkzeuge > Übernehmen zeigt, wie weit es ist.',
@@ -2633,6 +2635,8 @@ export default {
         incomplete: 'die Datei kam unvollständig an',
         unreadable: 'die Datei lässt sich nicht lesen',
         length: 'nicht die angekündigte Länge, vielleicht umgewandelt',
+        too_large: 'größer als angekündigt oder als Platz ist',
+        stalled: 'die Datei kam nicht weiter',
         write: 'ließ sich nicht schreiben',
       },
     },

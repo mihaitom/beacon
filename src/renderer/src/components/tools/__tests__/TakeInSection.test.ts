@@ -23,8 +23,12 @@ vi.mock('@/services/connect/takeIn', async (importActual) => ({
   clearTakeIn: vi.fn(),
 }))
 
-const reloadAfterScan = vi.fn()
-vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ reloadAfterScan }) }))
+const library = {
+  scanning: false,
+  reloadAfterScan: vi.fn(),
+  resumeScanIfRunning: vi.fn(),
+}
+vi.mock('@/stores/library', () => ({ useLibraryStore: () => library }))
 
 const vuetify = createVuetify({ components, directives })
 
@@ -71,7 +75,9 @@ describe('TakeInSection', () => {
       .mockReset()
       .mockResolvedValue(status({ counts: { stopped: 3 } }))
     vi.mocked(clearTakeIn).mockReset().mockResolvedValue(status())
-    reloadAfterScan.mockReset()
+    library.scanning = false
+    library.reloadAfterScan.mockReset()
+    library.resumeScanIfRunning.mockReset().mockImplementation(async () => {})
   })
 
   afterEach(() => {
@@ -80,7 +86,7 @@ describe('TakeInSection', () => {
     document.body.innerHTML = ''
   })
 
-  it('follows the queue while songs are coming, then lets the library catch up', async () => {
+  it('follows the queue and its scan, then lets the library catch up', async () => {
     vi.mocked(getTakeInStatus)
       .mockResolvedValueOnce(
         status({
@@ -88,6 +94,8 @@ describe('TakeInSection', () => {
           current: item('now', { state: 'writing' }),
         }),
       )
+      // Through, the scan still to come.
+      .mockResolvedValueOnce(status({ counts: { done: 7 }, unscanned: true }))
       .mockResolvedValueOnce(status({ counts: { done: 7 } }))
     const wrapper = await mountSection()
 
@@ -96,13 +104,32 @@ describe('TakeInSection', () => {
     expect(wrapper.emitted('count')?.at(-1)).toEqual([3])
 
     await vi.advanceTimersByTimeAsync(2000)
-    expect(getTakeInStatus).toHaveBeenCalledTimes(2)
     expect(wrapper.emitted('count')?.at(-1)).toEqual([0])
-    expect(reloadAfterScan).toHaveBeenCalled()
+    expect(library.resumeScanIfRunning).not.toHaveBeenCalled()
+    expect(button(i18n.global.t('tools.takeIn.stop'))).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(getTakeInStatus).toHaveBeenCalledTimes(3)
+    expect(library.resumeScanIfRunning).toHaveBeenCalled()
+    // The scan was through already: the lists are read now.
+    expect(library.reloadAfterScan).toHaveBeenCalled()
 
     // Through: no more asking.
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(getTakeInStatus).toHaveBeenCalledTimes(2)
+    expect(getTakeInStatus).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaves a scan still running to the library store, which reloads after it', async () => {
+    vi.mocked(getTakeInStatus)
+      .mockResolvedValueOnce(status({ counts: { waiting: 1 } }))
+      .mockResolvedValueOnce(status({ counts: { done: 1 } }))
+    library.resumeScanIfRunning.mockImplementation(async () => {
+      library.scanning = true
+    })
+    await mountSection()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(library.resumeScanIfRunning).toHaveBeenCalled()
+    expect(library.reloadAfterScan).not.toHaveBeenCalled()
   })
 
   it('reloads when songs were queued elsewhere', async () => {

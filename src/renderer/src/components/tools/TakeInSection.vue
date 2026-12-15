@@ -13,7 +13,7 @@
         </p>
         <p v-else-if="!total" class="text-body-medium">{{ $t('tools.takeIn.none') }}</p>
         <template v-else>
-          <p v-if="running" class="text-body-medium">
+          <p v-if="waiting" class="text-body-medium">
             {{ $t('tools.takeIn.waiting', { n: number(waiting) }, waiting) }}
           </p>
           <p v-if="status.current" class="text-body-small take-in__ellipsis">
@@ -40,7 +40,7 @@
           {{ $t('tools.takeIn.clear') }}
         </v-btn>
         <v-btn
-          v-if="running"
+          v-if="waiting"
           variant="text"
           rounded="pill"
           prepend-icon="mdi-stop"
@@ -96,6 +96,7 @@ import {
   takeInRunning,
   type TakeInItem,
   type TakeInStatus,
+  type TakeInWhy,
 } from '@/services/connect/takeIn'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useLibraryStore } from '@/stores/library'
@@ -114,8 +115,10 @@ const WHYS = [
   'incomplete',
   'unreadable',
   'length',
+  'too_large',
+  'stalled',
   'write',
-] as const
+] as const satisfies readonly TakeInWhy[]
 
 /**
  * Songs taken in from linked servers as files (docs/plans/own-library.md,
@@ -166,10 +169,11 @@ export default {
     },
   },
   watch: {
-    waiting(now: number, before: number) {
+    waiting(now: number) {
       this.$emit('count', now)
-      // The last songs arrived: the library's lists follow after its scan.
-      if (before > 0 && now === 0) void useLibraryStore().reloadAfterScan()
+    },
+    running(now: boolean, before: boolean) {
+      if (before && !now) void this.followScan()
     },
   },
   mounted() {
@@ -191,6 +195,14 @@ export default {
       return (WHYS as readonly (string | undefined)[]).includes(item.detail)
         ? this.$t(`tools.takeIn.why.${item.detail}`)
         : (item.detail ?? '')
+    },
+    /** The last songs arrived and their scan was started: the app's lists
+     * follow once it is through, as after any scan. */
+    async followScan(): Promise<void> {
+      const library = useLibraryStore()
+      await library.resumeScanIfRunning()
+      // Through already: what it read is there to fetch.
+      if (!library.scanning) await library.reloadAfterScan()
     },
     async load(): Promise<void> {
       if (this.timer) clearTimeout(this.timer)

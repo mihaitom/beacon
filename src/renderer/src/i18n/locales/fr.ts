@@ -388,7 +388,9 @@ export default {
       there:
         'L’un d’eux est déjà dans la bibliothèque et n’est pas récupéré à nouveau. | {n} d’entre eux sont déjà dans la bibliothèque et ne sont pas récupérés à nouveau.',
       size: 'Environ {size} à récupérer, {free} libres.',
-      allThere: 'La bibliothèque les a déjà tous.',
+      queued:
+        'L’un d’eux attend déjà d’être repris. | {n} d’entre eux attendent déjà d’être repris.',
+      allThere: 'La bibliothèque les a déjà tous, ou ils sont en route.',
       confirm: 'Reprendre',
       started: 'Reprise d’un morceau | Reprise de {n} morceaux',
       startedHint: 'Outils > Reprendre montre où on en est.',
@@ -2645,6 +2647,8 @@ export default {
         incomplete: 'le fichier est arrivé incomplet',
         unreadable: 'le fichier est illisible',
         length: 'pas la durée annoncée, peut-être converti',
+        too_large: 'plus gros qu’annoncé ou que la place libre',
+        stalled: 'le fichier a cessé d’arriver',
         write: 'n’a pas pu être écrit',
       },
     },

@@ -389,7 +389,9 @@ export default {
       there:
         'Una de ellas ya está en la biblioteca y no se vuelve a traer. | {n} de ellas ya están en la biblioteca y no se vuelven a traer.',
       size: 'Unos {size} por traer, {free} libres.',
-      allThere: 'La biblioteca ya las tiene todas.',
+      queued:
+        'Una de ellas ya está esperando para pasar. | {n} de ellas ya están esperando para pasar.',
+      allThere: 'La biblioteca ya las tiene todas, o están en camino.',
       confirm: 'Pasar',
       started: 'Pasando una canción | Pasando {n} canciones',
       startedHint: 'Herramientas > Pasar muestra cómo va.',
@@ -2637,6 +2639,8 @@ export default {
         incomplete: 'el archivo llegó incompleto',
         unreadable: 'el archivo no se puede leer',
         length: 'no tiene la duración anunciada, quizá convertido',
+        too_large: 'más grande de lo anunciado o de lo que cabe',
+        stalled: 'el archivo dejó de llegar',
         write: 'no se pudo escribir',
       },
     },

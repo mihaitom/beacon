@@ -77,8 +77,26 @@ func TestTakingInIsCheckedThenQueued(t *testing.T) {
 		t.Errorf("recent %v", recent)
 	}
 
+	// Asked for again while waiting: not queued twice, and a size beyond
+	// any file's is not counted as such.
+	req.Songs[0].Size = 1 << 62
+	req.Songs = append(req.Songs, store.TakeInSong{MoveInSong: store.MoveInSong{Ref: "huge", Title: "Huge"},
+		Suffix: "flac", Size: 1 << 62})
+	body, _ = json.Marshal(req)
+	if code, out := e.do("POST", "/take-in/check", as, string(body)); code != http.StatusOK ||
+		out["queued"] != 1.0 || out["there"] != 1.0 || out["bytes"] != float64(takein.MaxFile) {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, out := e.do("POST", "/take-in", as, string(body)); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	_, st = e.do("GET", "/take-in", as, "")
+	if counts := st["counts"].(map[string]any); counts[store.TakeInWaiting] != 2.0 {
+		t.Fatalf("queued twice: %v", counts)
+	}
+
 	// Stopped, then cleared away.
-	if _, st := e.do("POST", "/take-in/stop", as, ""); st["counts"].(map[string]any)[store.TakeInStopped] != 1.0 {
+	if _, st := e.do("POST", "/take-in/stop", as, ""); st["counts"].(map[string]any)[store.TakeInStopped] != 2.0 {
 		t.Errorf("stop: %v", st)
 	}
 	if _, st := e.do("DELETE", "/take-in/finished", as, ""); len(st["counts"].(map[string]any)) != 0 {

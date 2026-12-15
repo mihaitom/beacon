@@ -265,7 +265,17 @@ func run() error {
 	if cfg.connect != "" && cfg.playsToken != "" {
 		fetcher = takein.NewConnect(cfg.connect, cfg.playsToken)
 	}
-	taking := takein.New(st, fetcher, scanSoon, logfmt.Named(log, "lib.takein"))
+	// Scanned at once, so the app can follow the scan the tools page sees
+	// coming; while measuring, after it like every other change.
+	scanTakenIn := func() {
+		if measuring.Status().Running {
+			scanSoon()
+			return
+		}
+		sc.StartAgain(ctx)
+		rewatch()
+	}
+	taking := takein.New(st, fetcher, scanTakenIn, logfmt.Named(log, "lib.takein"))
 	if err := taking.Recover(ctx); err != nil {
 		log.Error("songs taken in halfway not cleaned up", "err", err)
 	}

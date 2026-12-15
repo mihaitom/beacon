@@ -17,16 +17,23 @@ export function linkedServerOf(ids: readonly string[]): string {
 /**
  * Which linked servers music can be taken from into Beacon's own library
  * (docs/plans/own-library.md, "Taking music in from other servers"): only
- * those that hand this account their files, as each says itself. Asked once
- * per account and set of linked servers (TakeInDialog.vue, which is always
- * mounted, asks); the dialog asks the server again before anything is
- * queued, so a server that changed its mind since is refused there.
+ * those that hand this account their files, as each says itself. Asked per
+ * account and set of linked servers, and again after a while, so a server
+ * that allows downloads since shows up without a restart (TakeInDialog.vue,
+ * which is always mounted, asks). The dialog asks the server again before
+ * anything is queued, and connect before every file.
  */
+/** How long an answer holds; a failure is asked again sooner. */
+export const SOURCES_FRESH_MS = 5 * 60_000
+export const SOURCES_RETRY_MS = 60_000
+
 export const useTakeInStore = defineStore('takeIn', {
   state: () => ({
     sources: {} as Record<string, boolean>,
     /** The account and servers the answer is for; null before one. */
     askedFor: null as string | null,
+    /** Until when that answer holds (Date.now()). */
+    freshUntil: 0,
     loading: null as Promise<void> | null,
   }),
 
@@ -42,9 +49,9 @@ export const useTakeInStore = defineStore('takeIn', {
   },
 
   actions: {
-    /** Asks connect, unless already asked for this account and these
-     * linked servers. A failure is not asked again until either changes:
-     * the menus then simply do not offer it. */
+    /** Asks connect, unless the answer for this account and these linked
+     * servers still holds. Until a failure is asked again, the menus
+     * simply do not offer it. */
     load(): Promise<void> {
       if (!useAuthStore().administersOwnLibrary) {
         this.sources = {}
@@ -55,8 +62,12 @@ export const useTakeInStore = defineStore('takeIn', {
         .servers.map((s) => s.key)
         .sort()
       const key = `${getAccountKey() ?? ''}|${servers.join(',')}`
-      if (this.askedFor === key) return this.loading ?? Promise.resolve()
+      if (this.askedFor === key && (this.loading || Date.now() < this.freshUntil)) {
+        return this.loading ?? Promise.resolve()
+      }
+      if (this.askedFor !== key) this.sources = {}
       this.askedFor = key
+      this.freshUntil = Date.now() + SOURCES_FRESH_MS
       if (!servers.length) {
         this.sources = {}
         return Promise.resolve()
@@ -67,6 +78,7 @@ export const useTakeInStore = defineStore('takeIn', {
         })
         .catch((error) => {
           console.warn('[take-in] which servers hand out files is not known:', error)
+          if (this.askedFor === key) this.freshUntil = Date.now() + SOURCES_RETRY_MS
         })
         .finally(() => {
           this.loading = null

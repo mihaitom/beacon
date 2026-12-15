@@ -20,8 +20,8 @@ const (
 // account's login there.
 type Connect struct {
 	URL, Token string
-	// No timeout of its own: a large file takes its time. The request ends
-	// with the context.
+	// No timeout of its own: a large file takes its time. The job gives a
+	// download up when it stalls, through the context.
 	Client *http.Client
 }
 

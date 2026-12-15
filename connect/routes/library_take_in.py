@@ -10,20 +10,23 @@ The account is the library's own of that name, whose linked servers are
 looked up as for any of its sessions; no session needs to be open.
 
 Behind the library's own token, as /library-plays: the route hands out
-files with anybody's login. What the library makes of an answer: 403 the
-server does not hand the file out, 404 no such song or server, 503 try
-again later, anything else a failure.
+files with anybody's login. Whether the server still hands this account its
+files is asked again for every song (held a minute): a song queued before
+downloads were switched off there is refused. What the library makes of an
+answer: 403 the server does not hand the file out, 404 no such song or
+server, 503 try again later, anything else a failure.
 """
 
 import asyncio
 import logging
 import re
+import time
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from core import linked_servers, media_login
+from core import linked_servers, media_login, take_in
 from media import linked_bridge
 from media.login_errors import SubsonicError
 
@@ -43,6 +46,10 @@ _COVER_SIZE = 1200
 _NOT_AUTHORIZED, _NOT_FOUND = 50, 70
 # Enough of an error document to find its code in.
 _ERROR_BYTES = 2048
+# How long a server's answer whether it hands out files holds: a queue asks
+# for song after song.
+_ALLOWED_SECONDS = 60
+_allowed: dict[tuple[str, str], tuple[float, bool]] = {}
 
 
 def _linked(user: str, key: str):
@@ -55,6 +62,20 @@ def _linked(user: str, key: str):
     return linked_servers.build(server)
 
 
+async def _check_allowed(user: str, key: str, linked) -> None:
+    now = time.monotonic()
+    held = _allowed.get((user, key))
+    if held is None or now - held[0] > _ALLOWED_SECONDS:
+        try:
+            held = (now, await take_in.may_download(linked))
+        except Exception as e:
+            logger.warning(f"[take-in] whether {key} hands out files is not known: {e!r}")
+            raise HTTPException(status_code=502, detail="server") from e
+        _allowed[(user, key)] = held
+    if not held[1]:
+        raise HTTPException(status_code=403, detail="refused")
+
+
 def _code_in(start: bytes) -> int | None:
     found = re.search(rb"""["']?code["']?\s*[:=]\s*["']?(\d+)""", start)
     return int(found[1]) if found else None
@@ -62,12 +83,14 @@ def _code_in(start: bytes) -> int | None:
 
 async def _pass_on(url: str, headers: dict, kinds: tuple[str, ...], keep_length: bool):
     # The linked servers' pool: only ever the gates on this machine, and a
-    # timeout per read, never for the whole file.
+    # timeout per read, never for the whole file. No redirect followed: the
+    # login headers would go along to wherever it points.
     client = linked_bridge._get_client()
     try:
         upstream = await client.send(
             client.build_request("GET", url, headers={**headers, "accept-encoding": "identity"}),
             stream=True,
+            follow_redirects=False,
         )
     except httpx.HTTPError as e:
         logger.warning(f"[take-in] the linked server cannot be reached: {e!r}")
@@ -120,11 +143,22 @@ async def song(
 ):
     check_library_token(x_library_token)
     linked = _linked(user, server)
+    await _check_allowed(user, server, linked)
     try:
         url = await asyncio.to_thread(linked.get_download_url, item)
     except (SubsonicError, RuntimeError) as e:
         # Plex looks the file up first.
         raise HTTPException(status_code=404, detail="not_found") from e
+    except httpx.HTTPStatusError as e:
+        status = e.response.status_code
+        if status == 404:
+            raise HTTPException(status_code=404, detail="not_found") from e
+        if status in (401, 403):
+            raise HTTPException(status_code=403, detail="refused") from e
+        raise HTTPException(status_code=502, detail="server") from e
+    except httpx.HTTPError as e:
+        logger.warning(f"[take-in] the linked server cannot be reached: {e!r}")
+        raise HTTPException(status_code=502, detail="unreachable") from e
     return await _pass_on(url, _auth(linked), _SONG_TYPES, keep_length=True)
 
 
@@ -137,6 +171,7 @@ async def cover(
 ):
     check_library_token(x_library_token)
     linked = _linked(user, server)
+    await _check_allowed(user, server, linked)
     url = linked.get_cover_art_url(item, internal=True, size=_COVER_SIZE)
     if not url:
         raise HTTPException(status_code=404, detail="not_found")

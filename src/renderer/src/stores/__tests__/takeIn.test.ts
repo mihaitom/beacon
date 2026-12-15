@@ -1,11 +1,11 @@
 // Where music can be taken into Beacon's own library from: a linked server
 // that hands this account its files, for its administrator only, and one
 // server at a time.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useLinkedServersStore } from '@/stores/linkedServers'
-import { linkedServerOf, useTakeInStore } from '@/stores/takeIn'
+import { linkedServerOf, SOURCES_FRESH_MS, SOURCES_RETRY_MS, useTakeInStore } from '@/stores/takeIn'
 import { getTakeInSources } from '@/services/connect/takeIn'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 
@@ -25,6 +25,10 @@ function linked(...keys: string[]): void {
 }
 
 describe('take-in sources', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   beforeEach(() => {
     setActivePinia(createPinia())
     useLinkedServersStore()
@@ -81,9 +85,9 @@ describe('take-in sources', () => {
     expect(getTakeInSources).not.toHaveBeenCalled()
   })
 
-  it('offers nothing when connect could not say, and does not keep asking', async () => {
+  it('offers nothing when connect could not say, and asks again a minute on', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.mocked(getTakeInSources).mockRejectedValue(new Error('down'))
+    vi.mocked(getTakeInSources).mockRejectedValueOnce(new Error('down'))
     admin()
     linked('friend')
     const store = useTakeInStore()
@@ -91,5 +95,26 @@ describe('take-in sources', () => {
     await store.load()
     expect(store.serverFor(['srv:friend:al'])).toBe('')
     expect(getTakeInSources).toHaveBeenCalledTimes(1)
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SOURCES_RETRY_MS + 1)
+    await store.load()
+    expect(store.serverFor(['srv:friend:al'])).toBe('friend')
+  })
+
+  it('asks again once an answer is old: a server may allow downloads since', async () => {
+    admin()
+    linked('friend', 'stingy')
+    const store = useTakeInStore()
+    await store.load()
+    expect(store.serverFor(['srv:stingy:al'])).toBe('')
+
+    vi.mocked(getTakeInSources).mockResolvedValue({ friend: true, stingy: true })
+    const start = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(start + SOURCES_FRESH_MS - 1000)
+    await store.load()
+    expect(getTakeInSources).toHaveBeenCalledTimes(1)
+    vi.spyOn(Date, 'now').mockReturnValue(start + SOURCES_FRESH_MS + 1000)
+    await store.load()
+    expect(store.serverFor(['srv:stingy:al'])).toBe('stingy')
   })
 })
