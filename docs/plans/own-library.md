@@ -155,7 +155,7 @@ Taken from Navidrome's documentation for 0.65.
 | Subsonic and OpenSubsonic API for other apps    | only as a client                     | opened to them, app passwords, XML    | 6     |
 | Bookmarks                                       | -                                    | storage and API                       | 6     |
 | Downloads allowed or not (`EnableDownloads`)    | -                                    | per account, a switch in its form     | 7     |
-| External auth (`Remote-User`)                   | `core/trusted_proxies.py`            | login by trusted header               | 7     |
+| External auth (`Remote-User`)                   | -                                    | not yet, see "Decided"                | -     |
 | Prometheus metrics                              | -                                    | endpoint                              | 7     |
 | Scrobbling to Last.fm                           | only reads it                        | left out                              | -     |
 | Jukebox (sound card of the server)              | casting covers most of it            | left out                              | -     |
@@ -853,7 +853,7 @@ Each one ends in something usable and a decision whether to go on.
      "Phase 6 so far".
 7. **Replacing Navidrome.** Moving over from another server (see "Moving
    over from another server"), downloads allowed
-   per account (see "Downloads per account"), external auth, metrics.
+   per account (see "Downloads per account"), metrics.
    Only now does the README call it a replacement.
 8. **Music from other servers.** An artist, album or song on a linked
    server, downloaded into the own library as files, where that server
@@ -2228,6 +2228,9 @@ fields the library refuses; see
 - **No public share links.** Navidrome has them, but a page open to anyone
   on the internet, with its own expiry, download rule and address to keep
   safe, is more than the feature is worth here.
+- **External sign-in comes later, as OpenID Connect**, not by a forward
+  auth's header as in Navidrome; see
+  `docs/backlog/library/sign-in-with-openid-connect.md`.
 - **`.m3u` import is not built for now**, but not ruled out: of these it
   is the one someone might miss, when playlists are kept as files in the
   music folder.
