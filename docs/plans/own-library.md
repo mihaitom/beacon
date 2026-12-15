@@ -478,8 +478,9 @@ its own:
   the library runs as the user the files belong to (`PUID`/`PGID`, since
   2026-12-15; root without them, as before). Only the library: connect,
   which never writes into the music, stays root. `start.sh` hands the
-  library its files in `/data` (everything named `library*`, the folder
-  itself for the database's journal) and the log folder to its group,
+  library its files in `/data` (everything named `library*`, a cache or
+  backup folder linked to another volume included, and the folder itself
+  for the database's journal) and the log folder to its group,
   and starts connect with umask 002 so the log it rotates stays writable
   for the library. A value that is not a number stops the container
   rather than leave the library writing as root.

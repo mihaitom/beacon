@@ -48,15 +48,22 @@ library_user() {
 # Hands the library's own files in the data folder ($2) to its user ($1):
 # the folder itself, where it makes library.db's journal, and everything
 # named library* (database, key, backups, cover cache), only what is not
-# its yet, the cover cache holding thousands of files. The log folder goes
-# to its group and keeps it for new files (setgid): connect, started with
-# umask 002, rotates the log it shares with the library.
+# its yet, the cover cache holding thousands of files. Found by the shell's
+# glob, not by find -path: the folder's name is then never a pattern, and a
+# trailing slash in CONNECT_DATA_DIR changes nothing. A folder is walked
+# through "$f/", which follows it when it links to another volume. The log
+# folder goes to its group and keeps it for new files (setgid): connect,
+# started with umask 002, rotates the log it shares with the library.
 library_give_data() {
     user="$1" dir="$2"
     uid="${user%%:*}" gid="${user#*:}"
     mkdir -p "$dir/logs" || return 1
     chown "$user" "$dir" || return 1
-    find "$dir" -path "$dir/library*" ! -user "$uid" -exec chown -h "$user" {} + || return 1
-    chgrp "$gid" "$dir/logs" && chmod g+ws "$dir/logs" || return 1
-    find "$dir/logs" -maxdepth 1 -name 'connect.log*' -exec chgrp "$gid" {} + -exec chmod g+w {} + || return 1
+    for f in "$dir"/library*; do
+        [ -e "$f" ] || continue
+        [ -d "$f" ] && f="$f/"
+        find "$f" \( ! -user "$uid" -o ! -group "$gid" \) -exec chown -h "$user" {} + || return 1
+    done
+    chgrp "$gid" "$dir/logs" && chmod g+rwxs "$dir/logs" || return 1
+    find "$dir/logs" -maxdepth 1 -name 'connect.log*' -exec chgrp "$gid" {} + -exec chmod g+rw {} + || return 1
 }

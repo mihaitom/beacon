@@ -50,44 +50,79 @@ func TestAUserThatIsNotANumberStopsTheStart(t *testing.T) {
 	}
 }
 
-// chown records instead: a test does not run as root.
+// chown and chgrp record instead: a test does not run as root.
 func fakeChown(t *testing.T, script string) string {
 	t.Helper()
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "chown"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"chown", "chgrp"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return bin + ":/usr/bin:/bin"
 }
 
-func TestTheLibraryIsHandedItsDataFilesAndNothingElse(t *testing.T) {
-	data := t.TempDir()
-	for _, name := range []string{"library.db", "library-secret.key", "library-cache/artwork/a.webp", "settings.json", "logs/connect.log"} {
+// handOver gives a data folder like the image's, with the cover cache on
+// another volume, to user, and answers the paths chown was called for.
+func handOver(t *testing.T, data, dirArg, user string) string {
+	t.Helper()
+	elsewhere := t.TempDir()
+	os.MkdirAll(filepath.Join(elsewhere, "artwork"), 0o755)
+	os.WriteFile(filepath.Join(elsewhere, "artwork", "a.webp"), []byte("x"), 0o644)
+	if err := os.Symlink(elsewhere, filepath.Join(data, "library-cache")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "settings.json", "logs/connect.log"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(data, name)), 0o755)
 		os.WriteFile(filepath.Join(data, name), []byte("x"), 0o644)
 	}
+	// Made before by somebody for themselves alone.
+	os.Chmod(filepath.Join(data, "logs"), 0o700)
+	os.Chmod(filepath.Join(data, "logs", "connect.log"), 0o600)
 	calls := filepath.Join(t.TempDir(), "calls")
-	path := fakeChown(t, `echo "$@" >> "`+calls+`"`)
-	user := "4242:" + strconv.Itoa(os.Getgid())
-
-	if _, err := runStart(t, `library_give_data "`+user+`" "`+data+`"`, nil, path); err != nil {
+	path := fakeChown(t, `[ "$1" = "`+user+`" ] && shift; echo "$@" >> "`+calls+`"`)
+	if _, err := runStart(t, `library_give_data "`+user+`" "`+dirArg+`"`, nil, path); err != nil {
 		t.Fatal(err)
 	}
 	given, _ := os.ReadFile(calls)
-	for _, name := range []string{"library.db", "library-secret.key", "library-cache/artwork/a.webp"} {
-		if !strings.Contains(string(given), filepath.Join(data, name)) {
-			t.Errorf("%s not handed over: %s", name, given)
-		}
+	return strings.ReplaceAll(string(given), "//", "/")
+}
+
+func TestTheLibraryIsHandedItsDataFilesAndNothingElse(t *testing.T) {
+	for _, c := range []struct{ name, folder, arg string }{
+		{"plain", "data", ""},
+		{"trailing slash", "data", "/"},
+		{"a pattern in its name", "da[ta]*", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := filepath.Join(t.TempDir(), c.folder)
+			os.Mkdir(data, 0o755)
+			given := handOver(t, data, data+c.arg, "4242:"+strconv.Itoa(os.Getgid()))
+			for _, name := range []string{"library.db", "library-backups/library-1.db", "library-secret.key", "library-cache/artwork/a.webp"} {
+				if !strings.Contains(given, filepath.Join(data, name)) {
+					t.Errorf("%s not handed over: %s", name, given)
+				}
+			}
+			if strings.Contains(given, "settings.json") {
+				t.Errorf("connect's file handed over: %s", given)
+			}
+			logs, _ := os.Stat(filepath.Join(data, "logs"))
+			if logs.Mode()&os.ModeSetgid == 0 || logs.Mode()&0o070 != 0o070 {
+				t.Errorf("logs: %v", logs.Mode())
+			}
+			if log, _ := os.Stat(filepath.Join(data, "logs/connect.log")); log.Mode()&0o060 != 0o060 {
+				t.Errorf("connect.log: %v", log.Mode())
+			}
+		})
 	}
-	if strings.Contains(string(given), "settings.json") {
-		t.Errorf("connect's file handed over: %s", given)
-	}
-	logs, _ := os.Stat(filepath.Join(data, "logs"))
-	if logs.Mode()&os.ModeSetgid == 0 || logs.Mode()&0o020 == 0 {
-		t.Errorf("logs: %v", logs.Mode())
-	}
-	if log, _ := os.Stat(filepath.Join(data, "logs/connect.log")); log.Mode()&0o020 == 0 {
-		t.Errorf("connect.log: %v", log.Mode())
+}
+
+// The same user with another group gets its files in that group.
+func TestANewGroupIsHandedOverToo(t *testing.T) {
+	data := t.TempDir()
+	given := handOver(t, data, data, strconv.Itoa(os.Getuid())+":4242")
+	if !strings.Contains(given, filepath.Join(data, "library.db")) {
+		t.Errorf("not handed over: %s", given)
 	}
 }
 
