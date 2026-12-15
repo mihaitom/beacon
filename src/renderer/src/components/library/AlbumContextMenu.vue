@@ -34,6 +34,12 @@
       <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
       <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
     </v-list-item>
+    <!-- From a linked server that hands out its files, into Beacon's own
+       - library (TakeInDialog.vue asks first): its administrator only. -->
+    <v-list-item v-if="takeInFrom" @click="askToTakeIn">
+      <template #prepend><v-icon icon="mdi-tray-arrow-down" size="small" /></template>
+      <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+    </v-list-item>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="goToAlbum" :to="`/albums/${album.id}`">
       <template #prepend><v-icon icon="mdi-album" size="small" /></template>
@@ -66,6 +72,7 @@ import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
 import { serverOf } from '@/services/serverIds'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useLibraryStore } from '@/stores/library'
+import { useTakeInStore } from '@/stores/takeIn'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
 import type { Album, Song } from '@/types/library'
@@ -87,6 +94,9 @@ export default {
   computed: {
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.album.id])
+    },
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.album.id])
     },
   },
   methods: {
@@ -144,6 +154,13 @@ export default {
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })
+    },
+    askToTakeIn(): void {
+      emitter.emit('takeIn', {
+        server: this.takeInFrom,
+        albums: [this.album.id],
+        name: this.album.name,
+      })
     },
     showArtwork(): void {
       emitter.emit('showArtwork', {

@@ -180,6 +180,11 @@ class MediaClient(Protocol):
 
     def get_stream_url(self, track_id: str) -> str: ...
 
+    def get_download_url(self, track_id: str) -> str:
+        """The original file, never a transcode, where the server allows
+        downloads: for taking a song into Beacon's own library."""
+        ...
+
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:

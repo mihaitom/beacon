@@ -475,6 +475,7 @@ func clampRating(r int) int { return min(max(r, 0), 5) }
 // indexed by what another server can name them by.
 type moveInMatcher struct {
 	songs      []moveInCandidate
+	byID       map[string]int
 	recording  map[string][]int
 	isrc       map[string][]int
 	file       map[string][]int // by file name, folded
@@ -496,6 +497,7 @@ type moveInCandidate struct {
 
 func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatcher, error) {
 	m := &moveInMatcher{
+		byID:      map[string]int{},
 		recording: map[string][]int{}, isrc: map[string][]int{}, file: map[string][]int{},
 		artistSong: map[string][]int{}, albumSong: map[string][]int{},
 		albumByMB: map[string]string{}, albumByKey: map[string][]string{}, albumByNam: map[string][]string{},
@@ -518,6 +520,7 @@ func (s *Store) moveInMatcher(ctx context.Context, libs Libraries) (*moveInMatch
 		}
 		i := len(m.songs)
 		m.songs = append(m.songs, c)
+		m.byID[c.id] = i
 		if recording = normMBID(recording); recording != "" {
 			m.recording[recording] = append(m.recording[recording], i)
 		}

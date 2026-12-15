@@ -650,6 +650,7 @@ async def test_jellyfin_reports_the_accounts_admin_rights(jellyfin):
     user = (await get_user({"username": "whoever"}, jellyfin))["user"]
 
     assert isinstance(user["adminRole"], bool)
+    assert isinstance(user["downloadRole"], bool)
     assert user["username"], "no username came back"
 
 
@@ -659,6 +660,7 @@ async def test_plex_reports_the_accounts_admin_rights(plex):
     user = (await get_user({"username": "whoever"}, plex))["user"]
 
     assert isinstance(user["adminRole"], bool)
+    assert isinstance(user["downloadRole"], bool)
 
 
 async def test_jellyfin_scan_status_is_readable(jellyfin):
@@ -1116,6 +1118,22 @@ async def test_jellyfin_stream_url_plays_without_going_through_the_bridge(jellyf
         "casting and local playback fetch the track this way"
     )
     assert response.content, "no audio bytes came back"
+
+
+async def test_plex_hands_out_a_tracks_original_file(plex):
+    """What taking a song into Beacon's own library fetches
+    (routes/library_take_in.py): the media part itself, all of it, with its
+    length, never a transcode."""
+    from media.plex_bridge import get_album, get_album_list2
+
+    track_id = await _first_track_id(get_album_list2, get_album, plex)
+    url = await asyncio.to_thread(plex.get_download_url, track_id)
+
+    async with httpx.AsyncClient(timeout=30) as http:
+        async with http.stream("GET", url) as response:
+            assert response.status_code == 200
+            assert response.headers["content-type"].startswith("audio/")
+            assert int(response.headers["content-length"]) > 0
 
 
 async def test_plex_streams_a_ranged_slice_of_a_track(plex):

@@ -57,6 +57,12 @@ export type AppEvents = {
   // song's or an album's menu. name says what in the confirmation: a
   // title, or nothing for a selection, which is counted instead.
   deleteSongs: { songs?: string[]; albums?: string[]; name?: string }
+  // Asks to take a linked server's artists, albums or songs into Beacon's
+  // own library as files (TakeInDialog.vue, mounted once in App.vue), from
+  // their menus. name says what in the question.
+  takeIn: { server: string; artists?: string[]; albums?: string[]; songs?: string[]; name?: string }
+  // Songs were queued for taking in: the tools page's list reloads.
+  takeInStarted: void
   // Songs went into the trash, these and all of these albums': song
   // tables take them out at once, the tools page's list reloads.
   songsDeleted: { songs: string[]; albums: string[] }

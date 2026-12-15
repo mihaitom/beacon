@@ -1426,8 +1426,13 @@ def test_get_user_reads_admin_from_what_the_server_allows(client, plex_session, 
     monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
 
     r = client.get("/rest/getUser.view?username=thomas")
-    assert r.json()["subsonic-response"]["user"] == {"username": "thomas", "adminRole": True}
-    assert calls[0][1].endswith("/:/prefs")
+    # The owner downloads from their own server, asked no further.
+    assert r.json()["subsonic-response"]["user"] == {
+        "username": "thomas",
+        "adminRole": True,
+        "downloadRole": True,
+    }
+    assert [c[1] for c in calls] == [calls[0][1]] and calls[0][1].endswith("/:/prefs")
 
 
 def test_machine_identifier_is_asked_of_the_server(plex_session, monkeypatch):
@@ -1461,7 +1466,35 @@ def test_get_user_treats_a_refused_settings_call_as_not_admin(client, plex_sessi
     r = client.get("/rest/getUser.view?username=shared")
     # A clean answer, not an error: the frontend uses this to decide whether
     # to offer a rescan at all.
-    assert r.json()["subsonic-response"]["user"]["adminRole"] is False
+    user = r.json()["subsonic-response"]["user"]
+    assert user["adminRole"] is False
+    # Downloads only where the owner allowed them (allowSync); not said here.
+    assert user["downloadRole"] is False
+
+
+@pytest.mark.parametrize("allow_sync", [True, 1, "1"])
+def test_a_shared_user_downloads_where_the_owner_allows_it(
+    client, plex_session, monkeypatch, allow_sync
+):
+    fake_client, _calls = _fake_px_client({"/": {"MediaContainer": {"allowSync": allow_sync}}})
+    original = fake_client.request
+
+    async def forbidden(method, url, headers=None, params=None):
+        response = await original(method, url, headers=headers, params=params)
+        if url.endswith("/:/prefs"):
+            request = httpx.Request(method, url)
+            response.raise_for_status = MagicMock(
+                side_effect=httpx.HTTPStatusError(
+                    "403", request=request, response=httpx.Response(403, request=request)
+                )
+            )
+        return response
+
+    fake_client.request = forbidden
+    monkeypatch.setattr(plex_bridge, "_get_client", lambda: fake_client)
+
+    user = client.get("/rest/getUser.view?username=shared").json()["subsonic-response"]["user"]
+    assert (user["adminRole"], user["downloadRole"]) == (False, True)
 
 
 def test_start_scan_refreshes_the_music_section_only(client, plex_session, monkeypatch):

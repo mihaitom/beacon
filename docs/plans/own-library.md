@@ -1835,6 +1835,52 @@ quirks become Beacon's bug reports.
   - Renderer: "Move into the library" in a linked server's menu, while
     signed in to the library (`MoveInDialog.vue`).
 
+### Phase 8 so far
+
+Built 2026-12-15 on `feature/library-take-in`, in the three parts. Not
+yet tried against a live Jellyfin or Plex.
+
+- **The library pulls, connect hands out.** Unlike the plan above, connect
+  does not stream to the library: the library keeps the queue
+  (`take_in`, migration 0026) and fetches each file itself from
+  connect's `/library-take-in/song` (and `/cover`), with the token it
+  already lends connect (`X-Library-Token`). That way the queue survives a
+  restart of either side without a journal of its own, and a connect that
+  is away only pauses it (asked again every 30 seconds, without counting
+  a try). connect passes on only audio (images for covers) and turns the
+  server's refusal into 403 and a missing song into 404, which end that
+  song at once; anything else is tried once more, then listed.
+- **Whether a server hands out files** is asked with `getUser`'s
+  `downloadRole`, which the bridges now answer too: Jellyfin from the
+  policy's `EnableContentDownloading`, Plex for the owner always and for a
+  shared user from `allowSync` on the server's root. The menus offer it
+  only for those (`/own-library/take-in/sources`, asked once per account
+  and set of linked servers); the check asks again. Their `download` is
+  `/Items/{id}/Download` and the part's file, the originals the stream
+  already used.
+- **"Already there"** is the move-in matcher (MusicBrainz id, ISRC, path,
+  artist and title, album and title, with the length), over the songs
+  present. Asked before fetching from the server's values, and again
+  after from the file's own tags. The comparison by audio is not built:
+  the second match catches what a server named differently, and a
+  fingerprint would have to be computed for the whole library first.
+- **Each file** goes into `.beacon-take-in/` of its library, is read back
+  with the scanner's reader (its length within 3 seconds of the server's,
+  else it was likely transcoded), and moved to its free name, never over
+  a file. The cover comes along as `cover.jpg` where the folder has none;
+  lyrics do not (no bridge hands out a lyrics file). The scan follows
+  every 100 songs and when the queue is through.
+- **Limits:** 5000 songs at a time (an artist or album at a time is the
+  idea), space for all waiting songs plus 256 MiB, a library mounted
+  writable.
+- **Renderer:** "Take into library" in the menus of a linked server's
+  artist (its entry on a server that allows it, for a merged one), album
+  and song (`TakeInDialog.vue`: library, songs, already there, size,
+  fits); the tools page's "Take in" tab follows the queue, stops it and
+  clears it, with failed songs and why.
+- **Not built:** a missing song fetched back from a linked server (the
+  "maybe" above).
+
 ## Around it
 
 - **Repository:** `CLAUDE.md` gets the third half (`library/`), its

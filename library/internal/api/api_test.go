@@ -25,6 +25,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 	"github.com/mihaitom/beacon/library/internal/trash"
 )
@@ -54,6 +55,8 @@ type env struct {
 	scans *atomic.Int32
 	dupes *duplicates.Job
 	own   *Server
+	// takeIn is never run: what is queued stays waiting.
+	takeIn *takein.Job
 }
 
 func newEnv(t *testing.T) *env {
@@ -95,7 +98,8 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	dupes := duplicates.New(st, nil, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	taking := takein.New(st, refusingServer{}, func() {}, log)
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -113,7 +117,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 
 	e := &env{t: t, srv: srv, store: st, root: root, music: music, own: own,
-		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans, dupes: dupes}
+		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans, dupes: dupes, takeIn: taking}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -295,6 +299,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		}},
 		"DELETE /duplicates/apart":    {adminOnly, fixed("/duplicates/apart", "")},
 		"GET /duplicates/resolutions": {adminOnly, fixed("/duplicates/resolutions", "")},
+		"GET /take-in":                {adminOnly, fixed("/take-in", "")},
+		"POST /take-in/check": {adminOnly, func(e *env) (string, string) {
+			return "/take-in/check", e.takeInBody("x")
+		}},
+		"POST /take-in": {adminOnly, func(e *env) (string, string) {
+			return "/take-in", e.takeInBody("x")
+		}},
+		"POST /take-in/stop":       {adminOnly, fixed("/take-in/stop", "")},
+		"DELETE /take-in/finished": {adminOnly, fixed("/take-in/finished", "")},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, func(e *env) (string, string) {
 			id := "r-" + store.NewID()
 			if _, err := e.store.DB().Exec(`INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,

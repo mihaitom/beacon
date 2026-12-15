@@ -15,6 +15,7 @@ import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
+import { useTakeInStore } from '@/stores/takeIn'
 import { usePlaybackStore } from '@/stores/playback'
 import type { ArtworkView } from '@/types/events'
 import type { Album, Artist, Playlist } from '@/types/library'
@@ -176,6 +177,34 @@ describe('tile context menus', () => {
       expect(asked).toHaveBeenCalledWith({ albums: ['al-1'], name: 'Slow Return' })
     })
 
+    it('offers taking it in from a linked server that hands out its files', async () => {
+      const label = i18n.global.t('library.takeIn.menu')
+      const asked = vi.fn()
+      emitter.on('takeIn', asked)
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon' } as never,
+      })
+      useTakeInStore().sources = { friend: true }
+      const wrapper = mount(AlbumCard, {
+        props: { album: { ...album, id: 'srv:friend:al-1' } },
+        global: globalOptions,
+      })
+      await rightClick(wrapper)
+      expect(menuLabels()).toContain(label)
+      actionsOf<{ askToTakeIn(): void }>(wrapper, AlbumContextMenu).askToTakeIn()
+      expect(asked).toHaveBeenCalledWith({
+        server: 'friend',
+        albums: ['srv:friend:al-1'],
+        name: 'Slow Return',
+      })
+
+      // The library's own album is in it already.
+      document.body.innerHTML = ''
+      await rightClick(mountCard())
+      expect(menuLabels()).not.toContain(label)
+    })
+
     it('plays the album track list, which a tile does not carry itself', async () => {
       const library = useLibraryStore()
       const fetchAlbum = vi
@@ -280,6 +309,26 @@ describe('tile context menus', () => {
     function mountCard() {
       return mount(ArtistCard, { props: { artist }, global: globalOptions })
     }
+
+    it('takes in the artist from the server of its merged entry that hands out files', async () => {
+      const asked = vi.fn()
+      emitter.on('takeIn', asked)
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon' } as never,
+      })
+      useTakeInStore().sources = { stingy: false, friend: true }
+      const merged = { ...artist, elsewhere: ['srv:stingy:ar-9', 'srv:friend:ar-7'] }
+      const wrapper = mount(ArtistCard, { props: { artist: merged }, global: globalOptions })
+      await rightClick(wrapper)
+      expect(menuLabels()).toContain(i18n.global.t('library.takeIn.menu'))
+      actionsOf<{ askToTakeIn(): void }>(wrapper, ArtistContextMenu).askToTakeIn()
+      expect(asked).toHaveBeenCalledWith({
+        server: 'friend',
+        artists: ['srv:friend:ar-7'],
+        name: 'Tinlicker',
+      })
+    })
 
     it('offers Artist Radio, and starts the same mix the artist page does', async () => {
       const start = vi.spyOn(usePlaybackStore(), 'startArtistRadio').mockResolvedValue()

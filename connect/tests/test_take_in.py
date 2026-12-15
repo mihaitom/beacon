@@ -1,0 +1,332 @@
+"""Tests for core/take_in.py, routes/take_in.py and routes/library_take_in.py:
+music on a linked server read for Beacon's own library, and its files handed
+to the library, which fetches them back through connect."""
+
+import json
+from unittest.mock import MagicMock
+
+import httpx
+import pytest
+
+from core import linked_servers, take_in
+from core.linked_servers import LinkedServer
+from media import linked_bridge
+
+# A session signed in to the library, and the library itself stood in for.
+from tests.test_own_library import library_api, own_library  # noqa: F401
+
+LIBRARY = "http://127.0.0.1:7072"
+TOKEN = "library-secret"
+
+
+def song(id, **extra):
+    return {"id": id, "title": f"T{id}", "artist": "A", "album": "X", "duration": 100, **extra}
+
+
+class FakeServer:
+    """A linked server through Subsonic: albums, artists and songs by id,
+    and whether it lets the account download."""
+
+    def __init__(self, albums=None, artists=None, songs=None, download=True):
+        self.albums, self.artists, self.songs = albums or {}, artists or {}, songs or {}
+        self.download = download
+        self.asked: list[tuple[str, dict]] = []
+
+    async def ask(self, linked, endpoint, params):
+        params = dict(params)
+        self.asked.append((endpoint, params))
+        if endpoint == "getUser":
+            return {"user": {"username": params["username"], "downloadRole": self.download}}
+        table = {"getAlbum": self.albums, "getArtist": self.artists, "getSong": self.songs}[
+            endpoint
+        ]
+        kind = endpoint.removeprefix("get").lower()
+        return {kind: table[params["id"]]}
+
+
+@pytest.fixture
+def server(monkeypatch):
+    def use(**kwargs):
+        fake = FakeServer(**kwargs)
+        monkeypatch.setattr(linked_bridge, "ask", fake.ask)
+        return fake
+
+    return use
+
+
+# ── reading what was asked for ──────────────────────────────────────────────
+
+
+async def test_artists_albums_and_songs_are_read_as_their_songs_each_once(server):
+    album = {
+        "id": "al1",
+        "artist": "The Band",
+        "year": 1999,
+        "coverArt": "al-al1",
+        "song": [
+            song("s1", suffix="flac", size=1234, isrc="GB1", track=1, discNumber=1),
+            song("s2", suffix="mp3", coverArt="mf-s2"),
+        ],
+    }
+    server(
+        artists={"ar1": {"id": "ar1", "album": [{"id": "al1"}]}},
+        albums={"al1": album},
+        songs={"s3": song("s3", displayAlbumArtist="Them", year=2001, suffix="ogg")},
+    )
+
+    got = await take_in.read(
+        object(), "friend", ["srv:friend:ar1"], ["srv:friend:al1", "srv:other:al9"], ["s3", "s1"]
+    )
+
+    assert [s["ref"] for s in got] == ["s1", "s2", "s3"]
+    s1 = got[0]
+    assert (s1["albumArtist"], s1["year"], s1["suffix"], s1["size"], s1["coverArt"]) == (
+        "The Band",
+        1999,
+        "flac",
+        1234,
+        "al-al1",
+    )
+    assert (s1["isrc"], s1["track"], s1["disc"], s1["duration"]) == (["GB1"], 1, 1, 100.0)
+    # A song's own cover before its album's; its own album artist and year.
+    assert got[1]["coverArt"] == "mf-s2"
+    assert (got[2]["albumArtist"], got[2]["year"]) == ("Them", 2001)
+    # Marks are moving in's business, not the library's here.
+    assert "starredAt" not in s1
+
+
+async def test_more_songs_than_one_request_takes_are_refused(server, monkeypatch):
+    monkeypatch.setattr(take_in, "MAX_SONGS", 2)
+    server(albums={"al": {"song": [song("1"), song("2"), song("3")]}})
+    with pytest.raises(take_in.TooMany):
+        await take_in.read(object(), "k", [], ["al"], [])
+
+
+async def test_whether_a_server_hands_out_files_is_asked_of_it(server):
+    fake = server(download=False)
+    linked = MagicMock(username="thomas")
+    assert await take_in.may_download(linked) is False
+    assert fake.asked == [("getUser", {"username": "thomas"})]
+    fake.download = True
+    assert await take_in.may_download(linked) is True
+
+
+# ── the app's routes ────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def linked(own_library):  # noqa: F811
+    friend = MagicMock(username="thomas")
+    friend.link.name = "Friend's server"
+    own_library.media.linked = {"friend": friend}
+    return own_library
+
+
+def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_api, server):  # noqa: F811
+    calls, answers = library_api
+    server(albums={"al1": {"artist": "B", "song": [song("s1", suffix="flac", size=10)]}})
+    answers.append(httpx.Response(200, json={"songs": 1, "there": 0, "fits": True}))
+
+    r = client.post(
+        "/own-library/take-in/check",
+        json={"server": "friend", "library": 2, "albums": ["srv:friend:al1"]},
+    )
+
+    assert r.status_code == 200, r.text
+    assert r.json()["songs"] == 1
+    [call] = calls
+    assert call["url"] == f"{LIBRARY}/library/v1/take-in/check"
+    sent = json.loads(call["content"])
+    assert (sent["library"], sent["server"], sent["serverName"]) == (2, "friend", "Friend's server")
+    assert [(s["ref"], s["suffix"], s["albumArtist"]) for s in sent["songs"]] == [
+        ("s1", "flac", "B")
+    ]
+
+    # Queuing goes the same way, to the library's own route.
+    r = client.post(
+        "/own-library/take-in", json={"server": "friend", "library": 2, "albums": ["al1"]}
+    )
+    assert r.status_code == 200 and calls[1]["url"] == f"{LIBRARY}/library/v1/take-in"
+
+
+def test_a_server_that_does_not_allow_downloads_is_not_read(client, linked, library_api, server):  # noqa: F811
+    calls, _ = library_api
+    fake = server(download=False, albums={"al1": {"song": [song("s1")]}})
+
+    r = client.post(
+        "/own-library/take-in/check", json={"server": "friend", "library": 1, "albums": ["al1"]}
+    )
+
+    assert r.status_code == 403 and r.json()["detail"] == "downloads_not_allowed"
+    assert [e for e, _ in fake.asked] == ["getUser"]
+    assert calls == []
+
+
+def test_what_cannot_be_taken_in_is_said(client, linked, library_api, server):  # noqa: F811
+    calls, answers = library_api
+    server(albums={"empty": {"song": []}, "al1": {"song": [song("s1")]}})
+
+    def check(**body):
+        return client.post("/own-library/take-in/check", json={"library": 1, **body})
+
+    assert check(server="nobody", albums=["al1"]).json()["detail"] == "unknown_server"
+    assert check(server="friend", albums=["empty"]).json()["detail"] == "nothing_found"
+    assert check(server="friend", albums=["gone"]).json()["detail"] == "server_unreadable"
+    assert calls == []
+    # The library's own refusal, by its key.
+    answers.append(httpx.Response(409, json={"error": "no_space"}))
+    r = check(server="friend", albums=["al1"])
+    assert (r.status_code, r.json()["detail"]) == (409, "no_space")
+
+
+def test_only_a_session_on_the_own_library_takes_music_in(client, default_session):
+    r = client.post("/own-library/take-in/check", json={"server": "x", "library": 1})
+    assert r.status_code == 404 and r.json()["detail"] == "not_own_library"
+
+
+def test_sources_say_which_servers_hand_out_files(client, own_library, monkeypatch):  # noqa: F811
+    own_library.media.linked = {
+        "yes": MagicMock(username="a"),
+        "no": MagicMock(username="b"),
+        "dead": MagicMock(username="c"),
+    }
+
+    async def ask(linked, endpoint, params):
+        if linked.username == "c":
+            raise httpx.ConnectError("down")
+        return {"user": {"downloadRole": linked.username == "a"}}
+
+    monkeypatch.setattr(linked_bridge, "ask", ask)
+
+    r = client.get("/own-library/take-in/sources")
+
+    assert r.json() == {"servers": {"yes": True, "no": False, "dead": False}}
+
+
+def test_the_rest_is_the_librarys_own_api(client, own_library, library_api):  # noqa: F811
+    calls, _ = library_api
+    client.get("/own-library/take-in")
+    client.post("/own-library/take-in/stop")
+    assert [c["url"] for c in calls] == [
+        f"{LIBRARY}/library/v1/take-in",
+        f"{LIBRARY}/library/v1/take-in/stop",
+    ]
+
+
+# ── the files, for the library ──────────────────────────────────────────────
+
+
+@pytest.fixture
+def files(monkeypatch):
+    """The library's routes with an account `ann` that linked `friend`, whose
+    files come from `upstream` (url -> response)."""
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", LIBRARY)
+    monkeypatch.setenv("BEACON_LIBRARY_TOKEN", TOKEN)
+    accounts = []
+
+    def stored_for(account):
+        accounts.append(account)
+        if account != ("subsonic", LIBRARY, "ann"):
+            return []
+        return [
+            LinkedServer(
+                key="friend",
+                name="Friend",
+                server_type="subsonic",
+                url="https://friend.example",
+                credential="x",
+            )
+        ]
+
+    client = MagicMock()
+    client.get_download_url = lambda ref: f"https://gate/download/{ref}"
+    client.get_cover_art_url = lambda id, internal, size: f"https://gate/cover/{id}?size={size}"
+    client.auth_headers = lambda: {"x-auth": "secret"}
+    monkeypatch.setattr(linked_servers, "stored_for", stored_for)
+    monkeypatch.setattr(linked_servers, "build", lambda server: client)
+    monkeypatch.setattr(linked_servers, "_address_allowed", lambda url: True)
+
+    upstream: dict[str, httpx.Response] = {}
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return upstream[str(request.url)]
+
+    monkeypatch.setattr(
+        linked_bridge, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    )
+    return upstream, seen, accounts
+
+
+def fetch(client, kind="song", user="ann", id="s1", token=TOKEN):
+    headers = {"X-Library-Token": token} if token is not None else {}
+    return client.get(
+        f"/library-take-in/{kind}",
+        params={"user": user, "server": "friend", "id": id},
+        headers=headers,
+    )
+
+
+def test_the_library_gets_the_original_file_with_its_length(client, files):
+    upstream, seen, accounts = files
+    body = b"fLaC" + b"\0" * 5000
+    upstream["https://gate/download/s1"] = httpx.Response(
+        200, content=body, headers={"content-type": "audio/flac"}
+    )
+
+    r = fetch(client)
+
+    assert r.status_code == 200
+    assert r.content == body
+    assert r.headers["content-length"] == str(len(body))
+    assert r.headers["content-type"] == "audio/flac"
+    # As the account of that name on the library, with the server's login.
+    assert accounts == [("subsonic", LIBRARY, "ann")]
+    assert seen[0].headers["x-auth"] == "secret"
+
+
+@pytest.mark.parametrize(
+    "answer, status",
+    [
+        (httpx.Response(403), 403),
+        # A Navidrome with downloads off: an error document, not a file.
+        (httpx.Response(200, json={"subsonic-response": {"error": {"code": 50}}}), 403),
+        (httpx.Response(200, json={"subsonic-response": {"error": {"code": 70}}}), 404),
+        (httpx.Response(404), 404),
+        (httpx.Response(500), 502),
+        # Never a page, whatever comes back.
+        (httpx.Response(200, text="<html>", headers={"content-type": "text/html"}), 502),
+    ],
+)
+def test_what_is_no_file_is_not_passed_on(client, files, answer, status):
+    upstream, _, _ = files
+    upstream["https://gate/download/s1"] = answer
+    r = fetch(client)
+    assert r.status_code == status
+    assert b"<html>" not in r.content
+
+
+def test_a_cover_comes_large_and_without_a_length(client, files):
+    upstream, _, _ = files
+    upstream["https://gate/cover/al-1?size=1200"] = httpx.Response(
+        200, content=b"\x89PNG", headers={"content-type": "image/png", "content-length": "99"}
+    )
+    r = fetch(client, kind="cover", id="al-1")
+    assert r.status_code == 200 and r.content == b"\x89PNG"
+    # Plex gets its covers' lengths wrong.
+    assert r.headers.get("content-length") in (None, "4")
+
+
+def test_only_the_library_fetches_and_only_its_accounts_servers(client, files):
+    from core.auth import TOKEN as CONNECT_TOKEN
+
+    for token in (None, "wrong", CONNECT_TOKEN):
+        assert fetch(client, token=token).status_code == 401
+    assert fetch(client, user="bob").status_code == 404
+
+
+def test_without_the_own_library_there_is_no_such_route(client, files, monkeypatch):
+    monkeypatch.delenv("BEACON_OWN_LIBRARY")
+    assert fetch(client).status_code == 404
