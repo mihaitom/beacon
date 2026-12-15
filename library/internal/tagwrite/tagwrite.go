@@ -57,6 +57,9 @@ var (
 	ErrHardlinked = errors.New("the file is hardlinked")
 	// ErrReadOnly: the file system is mounted read-only.
 	ErrReadOnly = errors.New("the music is mounted read-only")
+	// ErrShortCopy: the copy did not come out as long as planned. The
+	// original was not touched.
+	ErrShortCopy = errors.New("the copy is not as long as planned")
 )
 
 // newPadding is the room left free when a head has to grow: FLAC's own
@@ -147,6 +150,14 @@ func (p plan) check(size int64) error {
 		end = e.off + int64(e.oldLen)
 	}
 	return nil
+}
+
+// length is how long a file of size bytes is with the plan applied.
+func (p plan) length(size int64) int64 {
+	for _, e := range p.edits {
+		size += int64(len(e.data) - e.oldLen)
+	}
+	return size
 }
 
 func (p plan) sameLength() bool {
@@ -330,6 +341,21 @@ func putBack(ctx context.Context, j Journal, f *os.File, id int64, runs []Run, e
 // a stand-in for a file system that behaves differently here.
 var rename = fsmove.Rename
 
+// closeCopy closes the finished copy. A test puts a stand-in for a file
+// system that loses part of it.
+var closeCopy = (*os.File).Close
+
+func checkLength(path string, want int64) error {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if fi.Size() != want {
+		return fmt.Errorf("%w: %d bytes, %d planned", ErrShortCopy, fi.Size(), want)
+	}
+	return nil
+}
+
 // backupOf is where the original waits while its copy takes its name:
 // beside the copy, so the journal's entry names both.
 func backupOf(temp string) string {
@@ -391,7 +417,13 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 	if err = tmp.Sync(); err != nil {
 		return err
 	}
-	if err = tmp.Close(); err != nil {
+	if err = closeCopy(tmp); err != nil {
+		return err
+	}
+	// Asked of the file system rather than counted here: on a share the
+	// server's answer is what the next reader gets, and the original is
+	// still whole to fall back on.
+	if err = checkLength(tmp.Name(), p.length(fi.Size())); err != nil {
 		return err
 	}
 	// Ours closed too: a file open here is one a server may refuse to move.

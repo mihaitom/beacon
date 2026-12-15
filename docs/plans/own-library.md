@@ -532,6 +532,15 @@ its own:
   does not start when the journal cannot be read.
   Before, such an entry was dropped: a file torn in place stayed torn, and
   an original stepped aside stayed hidden as `.beacon-write-*.old`.
+- **The copy is checked before the original steps aside** (since
+  2026-12-15): its length, as the file system reports it, has to be the
+  planned one. A share that took the bytes and kept fewer leaves the
+  original as it was.
+- **Read back and compared** (since 2026-12-15): after a write, measuring
+  reads the file as the scan does and compares every value it wrote and
+  the file did not keep, gains to 1/256 dB since Opus holds them as R128.
+  A difference is listed on the tools page; the library holds what the
+  file says.
 
 Copying every time would be simpler, and measuring a whole library would
 then cost as much space in every snapshot as the library itself.

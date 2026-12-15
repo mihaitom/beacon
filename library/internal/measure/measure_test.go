@@ -316,6 +316,44 @@ func TestASongNotWrittenCountsForItsAlbum(t *testing.T) {
 	}
 }
 
+// Opus keeps gains as R128, rounded to 1/256 dB, and no peaks: neither
+// reads back as a difference.
+func TestOpusReadsBackAsWritten(t *testing.T) {
+	f := newFixture(t, Config{})
+	// An odd level, so the gain is no multiple of 1/256 dB and rounds.
+	p := f.encode("A/1.opus", "sine=frequency=440:duration=3", "A", 1,
+		"-af", "volume=-6.3dB", "-c:a", "libopus")
+	f.scanNow()
+	if st := f.measure(Request{Loudness: true}); st.Written != 1 || st.ProblemCount != 0 {
+		t.Fatalf("status %+v", st)
+	}
+	if got := f.tags(p)["R128_TRACK_GAIN"]; len(got) != 1 {
+		t.Errorf("R128 track gain in the file: %q", got)
+	}
+}
+
+// A file that says something else after the write is listed, and the
+// library holds what the file says.
+func TestAValueReadBackDifferentlyIsAProblem(t *testing.T) {
+	f := newFixture(t, Config{})
+	f.clicks("A/1.mp3", "A", 1)
+	f.scanNow()
+	t.Cleanup(func() { readFile = scanner.ReadFile })
+	readFile = func(root, rel string) (store.SongWrite, error) {
+		sw, err := scanner.ReadFile(root, rel)
+		sw.Track.BPM = 60
+		return sw, err
+	}
+
+	st := f.measure(Request{Tempo: true})
+	if st.Written != 0 || st.ProblemCount != 1 || st.Problems[0].Kind != ProblemFailed {
+		t.Fatalf("status %+v", st)
+	}
+	if _, _, bpm, _ := f.row("A/1.mp3"); bpm != 60 {
+		t.Errorf("the library has %d BPM, not what the file says", bpm)
+	}
+}
+
 func TestItWaitsForAScanAndAPause(t *testing.T) {
 	f := newFixture(t, Config{})
 	a := f.tone("A/1.mp3", "A", 1, 6)
