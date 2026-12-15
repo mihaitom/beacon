@@ -27,8 +27,11 @@ func NoReplace(from, to string) error {
 // (a timeout over SMB) is made: answered with nil, so no caller forgets a
 // file it moved.
 func Rename(from, to string) error {
+	before, fromErr := os.Lstat(from)
+	_, toErr := os.Lstat(to)
 	err := rename(from, to)
-	if err != nil && !errors.Is(err, os.ErrExist) && !errors.Is(err, os.ErrNotExist) && madeAnyway(from, to) {
+	if err != nil && !errors.Is(err, os.ErrExist) && fromErr == nil && errors.Is(toErr, os.ErrNotExist) &&
+		madeAnyway(before, from, to) {
 		return nil
 	}
 	return err
@@ -50,12 +53,17 @@ func rename(from, to string) error {
 	return nil
 }
 
-// madeAnyway: from is gone and to is there. Not asked after a taken name
-// or a missing from, where to is somebody else's file.
-func madeAnyway(from, to string) bool {
-	_, fromErr := os.Lstat(from)
-	_, toErr := os.Lstat(to)
-	return errors.Is(fromErr, os.ErrNotExist) && toErr == nil
+// madeAnyway: from, there before, is gone, and to, free before, is the
+// file from was (its kind, size and modification time, which a rename
+// keeps; not its inode, which an SMB mount without serverino makes up).
+// Never after a taken name: to is then somebody else's file.
+func madeAnyway(before os.FileInfo, from, to string) bool {
+	if _, err := os.Lstat(from); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	after, err := os.Lstat(to)
+	return err == nil && after.Mode().Type() == before.Mode().Type() && after.Size() == before.Size() &&
+		after.ModTime().Equal(before.ModTime())
 }
 
 // osRename is the rename without RENAME_NOREPLACE; a test puts one in that

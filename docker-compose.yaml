@@ -21,6 +21,9 @@ services:
             # - AUDIOMUSE_API_KEY=
             # - TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
             # - LIBRARY_METRICS_PASSWORD=
+            # Own library: who owns the music mounted at /music.
+            # - PUID=1000
+            # - PGID=1000
         # Keeps AirPlay 2 pairings and (Jellyfin/Plex only) internet radio
         # stations across container recreations/updates.
         volumes:

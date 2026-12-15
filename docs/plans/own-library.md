@@ -475,7 +475,14 @@ its own:
   the library: written in place it breaks the torrent, written as a new
   file it doubles the space. A setting allows it.
 - **Ownership, permissions and extended attributes stay** as they were, and
-  the container runs as the user the files belong to (`PUID`/`PGID`).
+  the library runs as the user the files belong to (`PUID`/`PGID`, since
+  2026-12-15; root without them, as before). Only the library: connect,
+  which never writes into the music, stays root. `start.sh` hands the
+  library its files in `/data` (everything named `library*`, the folder
+  itself for the database's journal) and the log folder to its group,
+  and starts connect with umask 002 so the log it rotates stays writable
+  for the library. A value that is not a number stops the container
+  rather than leave the library writing as root.
 - **A read-only mount switches writing off**, and the tools page says why
   instead of failing on the first file.
 
@@ -509,7 +516,10 @@ its own:
   duplicates back uses the no-replace rename as well. A rename the server
   reports as failed although it was made (a timeout) counts as made, for
   every move (`internal/fsmove`): the trash, the duplicates and downloads
-  would otherwise forget a file in its new place.
+  would otherwise forget a file in its new place. Made means the source,
+  there before, is gone, and the target, free before, is the same file
+  (kind, size, modification time); a file somebody else put there is
+  never taken for ours.
 - **The journal waits for the music** (since 2026-12-15). A start right
   after a power cut often comes before the share is mounted, and finds
   the library's folder empty or gone. A file missing there is not known to
@@ -1303,8 +1313,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   Network folders are not watched at all, which spares walking them;
   mode changes and hidden files count for nothing; at the kernel's watch
   limit the rest is left to the schedule, with a warning. While measuring
-  runs, the watcher starts nothing: its own writes would start scan after
-  scan, each of which measuring waits for.
+  runs, neither the watcher nor the schedule starts a scan: its own writes
+  would start scan after scan, each of which measuring waits for, and a
+  scan between the two renames of a write by copy takes the song for gone.
 - **Backup:** `library-backups/` next to `library.db`, daily, made at the
   start when the newest is a day old, the last 7 kept, by `VACUUM INTO`
   (consistent while in use), with `library-secret.key` beside them. A
@@ -1962,7 +1973,7 @@ Not yet tried against a live Jellyfin or Plex.
   changed when the version is raised.
 - **README:** mounting the music at `/music` (read-write for measuring,
   `PUID`/`PGID`), where the setup code is found, and a compose example. No
-  new environment variables.
+  new environment variables besides `PUID`/`PGID`.
 - **README and help (first version 2026-12-14):** a short section in the
   README's Docker part and `docs/help/guides/own-library.md`; in English
   only, as the rest of the help.

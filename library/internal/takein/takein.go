@@ -434,13 +434,20 @@ func (j *Job) run(ctx context.Context, d *Download) {
 		j.mu.Unlock()
 	}()
 	index, err := j.indexOf(ctx, d.library)
+	// Once a song found the folder out of reach after waiting, the rest
+	// are not waited for each: tried once, they go on if it is back.
+	tries := Tries
 	for i, song := range d.songs {
 		if ctx.Err() != nil {
 			return
 		}
 		state, why := failed, WhyWrite
 		if err == nil {
-			state, why = j.song(ctx, d, index, song)
+			state, why = j.song(ctx, d, index, song, tries)
+			tries = Tries
+			if why == WhyUnreachable {
+				tries = 1
+			}
 		} else if i == 0 {
 			j.log.Error("what the library has not read", "library", d.library.Name, "err", err)
 		}
@@ -460,14 +467,14 @@ func (j *Job) run(ctx context.Context, d *Download) {
 }
 
 // song fetches one song, once more after a failure that may pass.
-func (j *Job) song(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong) (string, string) {
+func (j *Job) song(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong, tries int) (string, string) {
 	for try := 1; ; try++ {
 		state, why := j.one(ctx, d, index, song)
 		// Asking again changes nothing about a refusal. A folder out of
 		// reach may be a share back a moment later.
 		final := why == WhyRefused || why == WhyNotFound || why == WhyReadOnly ||
 			why == WhyNoSpace || why == WhyUnknownFormat
-		if state != failed || final || try >= Tries || ctx.Err() != nil || !sleep(ctx, j.retry) {
+		if state != failed || final || try >= tries || ctx.Err() != nil || !sleep(ctx, j.retry) {
 			if state == failed {
 				j.log.Info("song not downloaded", "title", song.Title, "server", d.ServerName, "why", why)
 			}

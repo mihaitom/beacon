@@ -202,3 +202,18 @@ func TestTheScanAfterDecisionsWaitsForQuietAndForMeasuringToEnd(t *testing.T) {
 		t.Fatalf("%d scans once measuring ended", n)
 	}
 }
+
+// The watcher's and the hourly scans wait for no measuring to run.
+func TestNoScanStartsWhileMeasuring(t *testing.T) {
+	measuring, scans := true, 0
+	scan := unlessMeasuring(func() bool { return measuring }, func() { scans++ })
+	scan()
+	if scans != 0 {
+		t.Error("a scan started while measuring")
+	}
+	measuring = false
+	scan()
+	if scans != 1 {
+		t.Error("no scan once measuring ended")
+	}
+}

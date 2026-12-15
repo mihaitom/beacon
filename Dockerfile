@@ -217,12 +217,13 @@ FROM python:3.14-alpine3.24
 WORKDIR /app
 
 # rubberband-libs and fmt: what the venv's pylibrb links against (see above).
+# su-exec: the library runs as PUID/PGID (start.sh).
 # apk upgrade: the Python image is only rebuilt every few weeks, so its own
 # Alpine packages (OpenSSL, zlib) lag behind the fixes already in the
 # repository. pip goes: nothing here installs anything at runtime, and the
 # old urllib3/msgpack/setuptools it vendors are what scanners report.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache nginx gettext rubberband-libs fmt \
+    && apk add --no-cache nginx gettext rubberband-libs fmt su-exec \
     && python -m pip uninstall --yes --quiet pip
 COPY --from=ffmpeg-builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=library-builder /out/beacon-library /usr/local/bin/beacon-library

@@ -243,14 +243,10 @@ func run() error {
 	measuring := measure.New(st, func() bool { return sc.Status().Scanning },
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, logfmt.Named(log, "lib.measure"))
 	// Changes in local folders are scanned seconds after they settle; the
-	// hourly scan finds the rest, network shares above all. Not while
-	// measuring: its own writes would start scan after scan, each of which
-	// it waits for.
-	watcher := startWatcher(ctx, log, func() {
-		if !measuring.Status().Running {
-			sc.StartAgain(ctx)
-		}
-	})
+	// hourly scan finds the rest, network shares above all. Neither while
+	// measuring (unlessMeasuring).
+	measuringNow := func() bool { return measuring.Status().Running }
+	watcher := startWatcher(ctx, log, unlessMeasuring(measuringNow, func() { sc.StartAgain(ctx) }))
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
 	// Started by the admin only. Fingerprints come from the bundled
 	// ffmpeg's chromaprint muxer; without it, lengths seconds apart stay
@@ -344,7 +340,7 @@ func run() error {
 			})
 		})
 	})
-	go every(ctx, scanEvery, func() { sc.Start(ctx) })
+	go every(ctx, scanEvery, unlessMeasuring(measuringNow, func() { sc.Start(ctx) }))
 	backups := &backup.Backups{Dir: filepath.Join(cfg.dataDir, store.BackupDir), KeyFile: keyFile, Store: st, Log: logfmt.Named(log, "lib.backup")}
 	go backups.Run(ctx)
 	log.Info("library started", "version", version, "address", cfg.address, "music", cfg.musicFolder)
@@ -474,6 +470,18 @@ const setupMessage = "no account yet: open Beacon and set it up with this code "
 	"(a new one: docker exec <container> beacon-library setup-code)"
 
 // every runs f every d until ctx ends.
+// unlessMeasuring runs f only while no measuring runs. Its own writes
+// would start scan after scan, each of which it waits for; and a scan
+// passing between the two renames of a write by copy takes the song for
+// gone until the next one.
+func unlessMeasuring(measuring func() bool, f func()) func() {
+	return func() {
+		if !measuring() {
+			f()
+		}
+	}
+}
+
 func every(ctx context.Context, d time.Duration, f func()) {
 	t := time.NewTicker(d)
 	defer t.Stop()

@@ -26,3 +26,37 @@ library_real_ip_from() {
         tr ',' '\n' | tr -d ' ' | grep -E '^[0-9A-Fa-f.:]+(/[0-9]+)?$' |
         sed 's/^/  set_real_ip_from /; s/$/;/'
 }
+
+# The user the library runs as, "uid:gid", from PUID and PGID (PGID
+# defaults to PUID): what it writes into the music (tags, downloads, the
+# trash folders) then belongs to whoever owns the music, and a file
+# without write permission stays unwritten. Empty without either: root,
+# as before. Fails on a value that is not a number, rather than writing as
+# root after all.
+library_user() {
+    [ -z "$PUID" ] && [ -z "$PGID" ] && return 0
+    gid="${PGID:-$PUID}"
+    case "$PUID" in
+        '' | *[!0-9]*) echo "PUID must be a user id (a number), not '${PUID}'" >&2; return 1 ;;
+    esac
+    case "$gid" in
+        *[!0-9]*) echo "PGID must be a group id (a number), not '${gid}'" >&2; return 1 ;;
+    esac
+    echo "${PUID}:${gid}"
+}
+
+# Hands the library's own files in the data folder ($2) to its user ($1):
+# the folder itself, where it makes library.db's journal, and everything
+# named library* (database, key, backups, cover cache), only what is not
+# its yet, the cover cache holding thousands of files. The log folder goes
+# to its group and keeps it for new files (setgid): connect, started with
+# umask 002, rotates the log it shares with the library.
+library_give_data() {
+    user="$1" dir="$2"
+    uid="${user%%:*}" gid="${user#*:}"
+    mkdir -p "$dir/logs" || return 1
+    chown "$user" "$dir" || return 1
+    find "$dir" -path "$dir/library*" ! -user "$uid" -exec chown -h "$user" {} + || return 1
+    chgrp "$gid" "$dir/logs" && chmod g+ws "$dir/logs" || return 1
+    find "$dir/logs" -maxdepth 1 -name 'connect.log*' -exec chgrp "$gid" {} + -exec chmod g+w {} + || return 1
+}

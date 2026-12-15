@@ -27,6 +27,9 @@ services:
     image: ghcr.io/mihaitom/beacon:latest
     restart: unless-stopped
     network_mode: host
+    environment:
+      - PUID=1000 # who owns the music, see below
+      - PGID=1000
     volumes:
       - ./data:/data
       - /srv/music:/music
@@ -44,20 +47,28 @@ host reaches. If another program on the host already uses that port, set
 It does not start while the login is locked to another server
 (`SERVER_LOCK`); the log says so.
 
+`PUID` and `PGID` are the user and group the library writes into the music
+as: set them to whoever owns the music folder (`id -u` and `id -g` on the
+host, as that user), so measured tags, downloads and moved files keep their
+owner and a file you made read-only stays unwritten. Without them the
+library writes as root.
+
 ### What Beacon writes into your music
 
-Scanning only reads. Beacon changes the music folder in exactly three cases,
-each started by an administrator on the Tools page, never by itself:
+Scanning only reads. Beacon changes the music folder in exactly four cases,
+each started by hand, never by itself:
 
 - **Measuring** writes ReplayGain and BPM into a file's tags. The sound is
   not touched.
 - **Resolving duplicates** moves the copies you did not keep into a
   `.beacon-duplicates` folder.
 - **Deleting songs** moves them into a `.beacon-deleted` folder.
+- **Downloading** from an added server writes the songs into a library.
 
 Moved files stay there for 30 days and can be restored until then. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
-same; measuring, deleting and resolving duplicates are then refused for it.
+same; measuring, deleting, resolving duplicates and downloading are then
+refused for it.
 
 ## The first account
 
@@ -174,7 +185,7 @@ scrape_configs:
   - job_name: beacon
     scheme: https
     static_configs:
-      - targets: ["beacon.example.com"]
+      - targets: ['beacon.example.com']
     basic_auth:
       username: beacon
       password: your-metrics-password

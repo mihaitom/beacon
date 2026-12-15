@@ -811,3 +811,27 @@ func TestAShareBackAMomentLaterIsDownloadedInto(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+// A share that stays gone holds a download up once, not once per song.
+func TestAShareThatStaysGoneIsWaitedForOnce(t *testing.T) {
+	e := newEnv(t)
+	e.ask(e.offer("first", tagsOf("First", "A", "B", 1)))
+	e.work()
+	e.scan()
+	e.ask(e.offer("a", tagsOf("A1", "A", "B", 2)), e.offer("b", tagsOf("B1", "A", "B", 3)),
+		e.offer("c", tagsOf("C1", "A", "B", 4)))
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name()))
+	}
+	e.job.retry = 300 * time.Millisecond
+	started := time.Now()
+	d := e.work()
+	if took := time.Since(started); took > 600*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+	if len(d.Failed) != 3 || why(d)["C1"] != WhyUnreachable {
+		t.Errorf("%+v", d)
+	}
+}
