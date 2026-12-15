@@ -5,6 +5,7 @@ takes, checked first and moved in on confirmation."""
 import asyncio
 import json
 import time
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import httpx
@@ -204,7 +205,11 @@ async def test_a_navidromes_smart_playlists_come_with_their_rules(server):
 
 @pytest.fixture
 def linked(own_library):  # noqa: F811
-    own_library.media.linked = {"old": MagicMock(username="thomas", server_software="navidrome")}
+    own_library.media.linked = {
+        "old": MagicMock(
+            username="thomas", server_software="navidrome", link=SimpleNamespace(moved_in=0)
+        )
+    }
     own_library.authenticated = True
     own_library.account_server_type = "subsonic"
     own_library.account_server_url = "https://music.example"
@@ -248,17 +253,33 @@ def test_a_check_reads_the_server_and_asks_the_library(
     assert moved == []  # a check moves nothing
     [call] = calls
     assert call["url"].endswith("/library/v1/account/move-in/check")
-    assert [s["ref"] for s in json.loads(call["content"])["songs"]] == ["fav"]
+    sent = json.loads(call["content"])
+    assert [s["ref"] for s in sent["songs"]] == ["fav"]
+    assert (sent["server"], sent["movedBefore"]) == ("old", False)
     searched = len(fake.asked)
 
     # Confirmed, the same read goes to the library, the server not asked again.
     answers.append(httpx.Response(200, json={"doneAt": 5, "songIds": {"fav": "s1"}}))
-    state = finished(client, client.post("/own-library/move-in", json={"server": "old"}))
+    take = {"ratings": False, "playlists": ["p1"], "castRules": False}
+    state = finished(
+        client, client.post("/own-library/move-in", json={"server": "old", "take": take})
+    )
     assert (state["state"], state["server"], state["failure"]) == ("done", "old", "")
     # The mapping is connect's own business, not the page's.
     assert set(state["report"]) == {"doneAt", "beacon"}
     assert calls[1]["url"].endswith("/library/v1/account/move-in")
-    assert calls[1]["content"] == calls[0]["content"]
+    moved_payload = json.loads(calls[1]["content"])
+    # Only what the library knows of: it refuses anything else.
+    assert moved_payload.pop("take") == {
+        "favourites": True,
+        "ratings": False,
+        "plays": True,
+        "bookmarks": True,
+        "queue": True,
+        "radioStations": True,
+        "playlists": ["p1"],
+    }
+    assert moved_payload == sent
     assert len(fake.asked) == searched
     # Its plays are the library's now: the stats leave the server out.
     assert moved == ["old"]
@@ -266,6 +287,16 @@ def test_a_check_reads_the_server_and_asks_the_library(
     # Once done, confirming again needs a check first.
     r = client.post("/own-library/move-in", json={"server": "old"})
     assert (r.status_code, r.json()["detail"]) == (409, own_library_route.MOVE_IN_CHECK_AGAIN)
+
+
+def test_the_library_hears_of_an_earlier_move(client, linked, library_api, server):  # noqa: F811
+    calls, answers = library_api
+    server()
+    linked.media.linked["old"].link.moved_in = 1
+    answers.append(httpx.Response(200, json={"doneAt": 0, "songIds": {"o1": "s1"}}))
+    state = finished(client, client.post("/own-library/move-in/check", json={"server": "old"}))
+    assert json.loads(calls[0]["content"])["movedBefore"] is True
+    assert set(state["report"]) == {"doneAt", "beacon"}
 
 
 @pytest.mark.parametrize("where", ["mark_moved_in", "account_of"])

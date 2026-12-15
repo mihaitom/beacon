@@ -722,37 +722,70 @@ export interface MoveInCount {
   matched: number
 }
 
-/** What moving in from a linked server takes and replaces (a check), or
- * took (doneAt set). */
+export interface MoveInPlaylist {
+  /** Its id on the other server. */
+  ref: string
+  name: string
+  songs: number
+  smart: boolean
+  /** Smart, but with rules that cannot run here: it comes as its songs. */
+  asSongs: boolean
+}
+
+/** What of it to bring along. */
+export interface MoveInChoice {
+  favourites: boolean
+  ratings: boolean
+  /** The counts, and the dated history behind the stats. */
+  plays: boolean
+  /** The playlists, by their id on the other server. */
+  playlists: string[]
+  bookmarks: boolean
+  queue: boolean
+  radioStations: boolean
+  /** With lyrics timing and Milkdrop presets. */
+  settings: boolean
+  castRules: boolean
+}
+
+/** What moving in from a linked server would bring (a check), or brought
+ * (doneAt set). Only what is new: what an earlier move brought, or the
+ * library has, is not counted. */
 export interface MoveInReport {
   songs: MoveInCount
   albums: MoveInCount
   artists: MoveInCount
-  playlists: number
-  /** Smart playlists whose rules cannot run here, taken over as songs. */
-  smartAsSongs: string[]
-  bookmarks: MoveInCount
-  queueSongs: MoveInCount
+  /** Something came from this server before. */
+  again: boolean
+  /** It did before the library kept what came: plays there count from now
+   * on, those until now stay out. */
+  playsFromNow: boolean
+  favourites: number
+  ratings: number
+  plays: number
+  /** How many songs the plays are of. */
+  playedSongs: number
+  playlists: MoveInPlaylist[]
+  bookmarks: number
+  /** Songs in the play queue. */
+  queue: number
+  /** The library has a queue of its own, which stays. */
+  queueKept: boolean
   radioStations: number
-  /** What the account has in the library now, and loses. */
-  replaced: {
-    favourites: number
-    ratings: number
-    played: number
-    playlists: number
-    bookmarks: number
-    queue: number
-  }
   missing: { kind: 'song' | 'album' | 'artist'; title: string; artist?: string; album?: string }[]
   missingMore: number
   /** What Beacon itself keeps for the account on that server and copies to
    * the library's; null when that failed (the rest has moved by then). */
   beacon: {
+    /** Whether Beacon has a history for the account there at all. */
+    history: boolean
     /** Dated plays, for the stats. */
     plays: number
     /** Lyrics timing corrections. */
     lyrics: number
     settings: number
+    /** Milkdrop presets. */
+    presets: number
     castRules: boolean
   } | null
   /** Unix milliseconds; 0 for a check. */
@@ -780,14 +813,25 @@ export function startMoveInCheck(server: string, password = ''): Promise<MoveInJ
   })
 }
 
-/** Starts replacing the account's marks in the library with what the
- * session's last check of this server read; refused (move_in_check_again)
- * once that is a quarter of an hour old, or for another server. */
-export function startMoveIn(server: string): Promise<MoveInJob> {
+/** Starts adding what is chosen of what the session's last check of this
+ * server read; refused (move_in_check_again) once that is a quarter of an
+ * hour old, or for another server. */
+export function startMoveIn(server: string, take: MoveInChoice): Promise<MoveInJob> {
   return fetchConnect<MoveInJob>('/own-library/move-in', {
     method: 'POST',
-    body: { server },
+    body: { server, take },
   })
+}
+
+/** Plays the library took over, by linked server and that server's own song
+ * ids. A server moved from before the library kept this is not in it. */
+export type MovedInPlays = Record<string, Record<string, number>>
+
+export async function movedInPlays(): Promise<MovedInPlays> {
+  const { servers } = await fetchConnect<{ servers: MovedInPlays }>(
+    '/own-library/account/move-in/plays',
+  )
+  return servers
 }
 
 export function moveInState(): Promise<MoveInJob> {

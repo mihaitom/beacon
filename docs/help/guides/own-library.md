@@ -270,14 +270,28 @@ its favourites, ratings, play counts and playlists along when it is ready:
    Beacon user name and an app password.
 4. Signed in to the library, add the old server under Settings > General >
    More media servers (Navidrome, Jellyfin or Plex), and choose "Move into
-   the library" in its menu. The check reads what you have there and shows how
-   many songs it found in the library and what it would replace; nothing
-   changes until you confirm. Everything you had in the library so far
-   (favourites, ratings, play counts, your playlists, bookmarks, the play
-   queue) is replaced by what came. Songs it did not find are listed.
+   the library" in its menu. The check reads what you have there and shows
+   what is new to the library; nothing changes until you confirm. Untick
+   what you do not want, single playlists included: it is offered again next
+   time. Songs it did not find are listed.
 5. On a Navidrome, enter your password in the check to bring the rules of
    your smart playlists along; without it they come as the songs they have
    now. An administrator brings the radio stations too.
+
+Moving in only ever adds, so you can go on listening on the old server and
+come back for "Bring over what is new" in its menu whenever you like:
+
+- **Plays** made there since the last time are added to those in the library.
+  Plays of other apps come as a number only, without their dates.
+- **Favourites and ratings** given there since come along. A favourite you
+  removed in the library stays removed, and a rating you gave in the library
+  stands.
+- **Playlists** that are new there are added. One brought over before stays
+  as it is in the library, also when you changed or deleted it.
+- **The play queue** only comes while the library has none.
+
+The Stats page counts a song that is on both servers once, and plays that
+came along only in the library.
 
 What Beacon itself keeps for you on the old server is copied too: the play
 history behind the statistics, lyrics timing, uploaded Milkdrop presets and

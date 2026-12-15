@@ -1103,8 +1103,6 @@ export default {
       menu: 'In die Bibliothek umziehen',
       eyebrow: 'Umzug',
       title: 'Von {name} in die Bibliothek',
-      intro:
-        'Was du auf {name} hast, kommt in Beacons eigene Bibliothek, Song für Song zugeordnet:',
       takes: {
         favourites: 'Favoriten',
         ratings: 'Bewertungen',
@@ -1117,8 +1115,6 @@ export default {
       password: 'Navidrome-Passwort (optional)',
       passwordHint:
         'Bringt die Regeln deiner Smart Playlists mit. Ohne kommen sie als die Songs, die sie gerade haben.',
-      checkFirst:
-        'Die Prüfung ändert noch nichts: Sie zeigt, was gefunden wird und was ersetzt würde.',
       check: 'Prüfen',
       steps: {
         read: 'Lese, was du auf dem Server hast',
@@ -1126,56 +1122,50 @@ export default {
         move: 'Ziehe um',
       },
       done: 'Umgezogen',
-      doneHint:
-        'Deine Favoriten, Wiedergaben und Playlists sind jetzt in der Bibliothek. Die Statistik zählt {name} nicht mehr mit: Seine Wiedergaben zählen jetzt hier.',
-      counted:
-        'Mit kommt, was du gespielt, markiert oder in eine Playlist gelegt hast, nicht die ganze Sammlung.',
-      kinds: {
-        songs: 'Songs',
-        albums: 'Alben',
-        artists: 'Künstler',
-        history: 'Hörverlauf',
-        playlists: 'Playlists',
-        bookmarks: 'Lesezeichen',
-        queue: 'Warteschlange',
-        radioStations: 'Radiosender',
-      },
-      notFound: '{count} nicht gefunden',
-      what: {
-        songs: 'gespielt, Favorit, bewertet oder in einer Playlist',
-        albums: 'gespielt, Favorit oder bewertet',
-        artists: 'Favorit oder bewertet',
-        history: 'Wiedergaben mit Datum, für die Statistik',
-        playlists: 'deine eigenen',
-        playlistsAsSongs: 'davon {count} als feste Songliste | davon {count} als feste Songlisten',
-        bookmarks: 'gemerkte Stellen in Songs',
-        queue: 'wie sie gerade steht',
-        radioStations: 'neu in der Bibliothek',
-      },
-      smartAsSongs:
-        'Diese Smart Playlists haben Regeln, die die Bibliothek nicht ausführen kann, und kommen als die Songs, die sie gerade haben: {names}',
-      alongside: 'Außerdem kommt mit: {what}.',
-      alongsideParts: {
-        settings: 'deine Einstellungen',
-        lyrics: 'das Songtext-Timing von {count} Song | das Songtext-Timing von {count} Songs',
-        castRules: 'wer casten darf',
-      },
       historyNone:
         'Beacon hat für {name} unter {url} keinen Hörverlauf von dir. Falls du dich dort früher unter einer anderen Adresse angemeldet hast, füge den Server mit dieser Adresse hinzu und zieh von dort um.',
       historyFailed:
         'Deine Favoriten und Playlists sind umgezogen, aber nicht der Hörverlauf und die Einstellungen, die Beacon für {name} hat. Verloren ist nichts: Prüfe noch einmal und zieh erneut um, dann kommen sie mit.',
-      replacedTitle: 'Wird in der Bibliothek ersetzt',
-      held: {
-        favourites: '{count} Favorit | {count} Favoriten',
-        ratings: '{count} Bewertung | {count} Bewertungen',
-        played: 'Wiedergabezahlen von {count} Song | Wiedergabezahlen von {count} Songs',
-        playlists: '{count} Playlist | {count} Playlists',
-        bookmarks: '{count} Lesezeichen | {count} Lesezeichen',
-        queue: 'Die Warteschlange ({count} Song) | Die Warteschlange ({count} Songs)',
+      menuAgain: 'Neues übernehmen',
+      intro:
+        'Was du auf {name} hast, kommt in Beacons eigene Bibliothek dazu, Song für Song zugeordnet. Was dort schon ist, bleibt:',
+      checkFirst:
+        'Die Prüfung ändert noch nichts: Sie zeigt, was dort neu ist, und du wählst aus, was mitkommt.',
+      doneHint:
+        'Was du ausgewählt hast, ist jetzt in der Bibliothek. Du kannst auf {name} weiterhören und Neues von dort jederzeit übernehmen.',
+      choose: 'Das hast du auf {name}. Wähle aus, was mitkommt:',
+      chooseAgain: 'Das ist seit dem letzten Mal neu auf {name}. Wähle aus, was mitkommt:',
+      nothingNew: 'Auf {name} gibt es nichts Neues für dich.',
+      kinds: {
+        favourites: 'Favoriten',
+        ratings: 'Bewertungen',
+        plays: 'Wiedergaben',
+        playlists: 'Playlists',
+        bookmarks: 'Lesezeichen',
+        queue: 'Warteschlange',
+        radioStations: 'Radiosender',
+        settings: 'Beacon-Einstellungen',
+        castRules: 'Cast-Regeln',
       },
-      replacesNothing: 'Du hast in der Bibliothek noch nichts, was das ersetzen würde.',
-      confirm: 'Ersetzen und umziehen',
-      confirmOnly: 'Umziehen',
+      playsOfSongs: 'von {count} Song | von {count} Songs',
+      playsDated: '{count} mit Datum für die Statistik | {count} mit Datum für die Statistik',
+      playlistsAsSongs: 'davon {count} als feste Songliste | davon {count} als feste Songlisten',
+      queueHint: 'wie sie gerade steht',
+      castRulesHint: 'wer casten darf',
+      showPlaylists: 'Playlists anzeigen',
+      songCount: '{count} Song | {count} Songs',
+      asSongs: 'Ihre Regeln laufen hier nicht: kommt als die Songs, die sie gerade hat',
+      settingsParts: {
+        settings: 'deine Einstellungen',
+        lyrics: 'Songtext-Timing von {count} Song | Songtext-Timing von {count} Songs',
+        presets: '{count} Milkdrop-Preset | {count} Milkdrop-Presets',
+      },
+      playsFromNow:
+        'Du bist von {name} umgezogen, bevor Beacon sich gemerkt hat, was mitkam. Was du dort seitdem gehört hast, lässt sich nicht mehr unterscheiden und bleibt außen vor; ab jetzt kommt Neues dazu.',
+      queueKept:
+        'Die Bibliothek hat schon eine Warteschlange. Sie bleibt, die von {name} kommt nicht mit.',
+      confirm: 'Umziehen',
+      confirmAgain: 'Übernehmen',
       missingTitle: 'Nicht gefunden ({count})',
       missingHint: 'Meist Songs, die nur auf {name} liegen.',
       showAll: '{count} weitere anzeigen',

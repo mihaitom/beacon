@@ -78,7 +78,7 @@
               <v-list-item
                 v-if="isOwnLibrary"
                 prepend-icon="mdi-import"
-                :title="$t('settings.moveIn.menu')"
+                :title="$t(`settings.moveIn.${server.moved_in ? 'menuAgain' : 'menu'}`)"
                 @click="openMoveIn(server)"
               />
               <v-list-item

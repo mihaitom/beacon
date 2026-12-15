@@ -1106,7 +1106,6 @@ export default {
       menu: 'Transférer dans la bibliothèque',
       eyebrow: 'Transfert',
       title: 'De {name} vers la bibliothèque',
-      intro: 'Ce que vous avez sur {name} rejoint la bibliothèque de Beacon, morceau par morceau :',
       takes: {
         favourites: 'Favoris',
         ratings: 'Notes',
@@ -1119,8 +1118,6 @@ export default {
       password: 'Mot de passe Navidrome (facultatif)',
       passwordHint:
         "Apporte les règles de vos playlists intelligentes. Sans lui, elles arrivent avec les morceaux qu'elles ont maintenant.",
-      checkFirst:
-        'La vérification ne change rien encore : elle montre ce qui est trouvé et ce qui serait remplacé.',
       check: 'Vérifier',
       steps: {
         read: 'Lecture de ce que vous avez sur le serveur',
@@ -1128,58 +1125,54 @@ export default {
         move: 'Transfert',
       },
       done: 'Transféré',
-      doneHint:
-        'Vos favoris, écoutes et playlists sont maintenant dans la bibliothèque. Les statistiques ne comptent plus {name} : ses écoutes comptent ici.',
-      counted:
-        "Ce qui vient, c'est ce que vous avez écouté, marqué ou mis dans une playlist, pas toute la collection.",
-      kinds: {
-        songs: 'Morceaux',
-        albums: 'Albums',
-        artists: 'Artistes',
-        history: "Historique d'écoute",
-        playlists: 'Playlists',
-        bookmarks: 'Signets',
-        queue: "File d'attente",
-        radioStations: 'Radios',
-      },
-      notFound: '{count} introuvables',
-      what: {
-        songs: 'écouté, favori, noté ou dans une playlist',
-        albums: 'écouté, favori ou noté',
-        artists: 'favori ou noté',
-        history: 'écoutes avec leur date, pour les statistiques',
-        playlists: 'les vôtres',
-        playlistsAsSongs:
-          'dont {count} en liste fixe de morceaux | dont {count} en listes fixes de morceaux',
-        bookmarks: 'positions gardées dans des morceaux',
-        queue: "telle qu'elle est maintenant",
-        radioStations: 'nouvelles dans la bibliothèque',
-      },
-      smartAsSongs:
-        "Ces playlists intelligentes ont des règles que la bibliothèque ne peut pas appliquer et arrivent avec les morceaux qu'elles ont maintenant : {names}",
-      alongside: 'Viennent aussi : {what}.',
-      alongsideParts: {
-        settings: 'vos réglages',
-        lyrics:
-          'le calage des paroles de {count} morceau | le calage des paroles de {count} morceaux',
-        castRules: 'qui peut diffuser',
-      },
       historyNone:
         "Beacon n'a pas d'historique d'écoute de votre part pour {name} à l'adresse {url}. Si vous vous y connectiez avec une autre adresse, ajoutez le serveur avec celle-ci et faites le transfert depuis là.",
       historyFailed:
         "Vos favoris et playlists ont été transférés, mais pas l'historique d'écoute ni les réglages que Beacon garde pour {name}. Rien n'est perdu : vérifiez à nouveau et refaites le transfert pour les récupérer.",
-      replacedTitle: 'Remplacé dans la bibliothèque',
-      held: {
-        favourites: '{count} favori | {count} favoris',
-        ratings: '{count} note | {count} notes',
-        played: 'Les écoutes de {count} morceau | Les écoutes de {count} morceaux',
-        playlists: '{count} playlist | {count} playlists',
-        bookmarks: '{count} signet | {count} signets',
-        queue: "La file d'attente ({count} morceau) | La file d'attente ({count} morceaux)",
+      menuAgain: 'Récupérer les nouveautés',
+      intro:
+        "Ce que vous avez sur {name} s'ajoute à la bibliothèque de Beacon, morceau par morceau. Ce qui s'y trouve déjà reste :",
+      checkFirst:
+        "La vérification ne change rien encore : elle montre ce qu'il y a de nouveau là-bas, et vous choisissez ce qui vient.",
+      doneHint:
+        'Ce que vous avez choisi est maintenant dans la bibliothèque. Vous pouvez continuer à écouter sur {name} et récupérer les nouveautés à tout moment.',
+      choose: 'Voici ce que vous avez sur {name}. Choisissez ce qui vient :',
+      chooseAgain:
+        'Voici ce qui est nouveau sur {name} depuis la dernière fois. Choisissez ce qui vient :',
+      nothingNew: "Il n'y a rien de nouveau pour vous sur {name}.",
+      kinds: {
+        favourites: 'Favoris',
+        ratings: 'Notes',
+        plays: 'Écoutes',
+        playlists: 'Playlists',
+        bookmarks: 'Signets',
+        queue: "File d'attente",
+        radioStations: 'Radios',
+        settings: 'Réglages de Beacon',
+        castRules: 'Règles de diffusion',
       },
-      replacesNothing: "Vous n'avez encore rien dans la bibliothèque que cela remplacerait.",
-      confirm: 'Remplacer et transférer',
-      confirmOnly: 'Transférer',
+      playsOfSongs: 'de {count} morceau | de {count} morceaux',
+      playsDated:
+        '{count} avec sa date pour les statistiques | {count} avec leur date pour les statistiques',
+      playlistsAsSongs:
+        'dont {count} en liste fixe de morceaux | dont {count} en listes fixes de morceaux',
+      queueHint: "telle qu'elle est maintenant",
+      castRulesHint: 'qui peut diffuser',
+      showPlaylists: 'Afficher les playlists',
+      songCount: '{count} morceau | {count} morceaux',
+      asSongs:
+        "Ses règles ne fonctionnent pas ici : elle arrive avec les morceaux qu'elle a maintenant",
+      settingsParts: {
+        settings: 'vos réglages',
+        lyrics: 'calage des paroles de {count} morceau | calage des paroles de {count} morceaux',
+        presets: '{count} preset Milkdrop | {count} presets Milkdrop',
+      },
+      playsFromNow:
+        "Vous avez fait le transfert depuis {name} avant que Beacon ne note ce qui venait. Ce que vous y avez écouté depuis ne peut plus être distingué et reste de côté ; à partir de maintenant, les nouvelles écoutes s'ajoutent.",
+      queueKept:
+        "La bibliothèque a déjà une file d'attente. Elle reste, et celle de {name} ne vient pas.",
+      confirm: 'Transférer',
+      confirmAgain: 'Récupérer',
       missingTitle: 'Introuvable ({count})',
       missingHint: 'Surtout des morceaux que seul {name} possède.',
       showAll: 'Afficher {count} de plus',

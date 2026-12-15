@@ -781,10 +781,13 @@ Plex through their bridges, so one way covers all of them.
 
 **How it goes:** the account links the old server as another music
 server (as it would anyway) and presses "Move over" there. The library
-first matches without writing and the question shows the result: how
-many songs were found and how many not, and that everything the account
-has in the library so far is replaced. Confirmed, it is written in one
-transaction; the songs not found stay listed afterwards.
+first matches without writing and the question shows the result: what
+is new to the library, to choose from, and which songs were not found.
+Confirmed, what is chosen is added in one transaction; the songs not found
+stay listed afterwards. Until 2026-12-15 a move replaced everything the
+account had in the library, which forced a hard cut: whatever was played on
+the old server afterwards was lost. Now it only adds, and can be repeated
+(see "Moving over, again and by choice" below).
 
 **What is taken, per account:**
 
@@ -1877,7 +1880,7 @@ quirks become Beacon's bug reports.
   - Library: `POST /library/v1/account/move-in/check` and `.../move-in`
     take what connect read (only songs with a mark or named by a playlist,
     bookmark or the queue; up to 64 MiB), match and, for the second,
-    replace the account's annotations, own playlists, bookmarks and queue
+    add to the account's annotations, own playlists, bookmarks and queue
     in one transaction. Matching (`store/movein.go`): MusicBrainz
     recording, then ISRC, then the real path's end, then folded artist and
     title, then album and title; each narrowed by length (3 seconds),
@@ -1910,6 +1913,33 @@ quirks become Beacon's bug reports.
     ratings, and dates no favourite (they get the day of the move).
   - Renderer: "Move into the library" in a linked server's menu, while
     signed in to the library (`MoveInDialog.vue`).
+- **Moving over, again and by choice** (2026-12-15,
+  `store/movein_new.go`, migration 0026): the library keeps per account and
+  linked server what it took, by that server's ids (`move_in_taken`), and
+  the next move brings the difference.
+  - **Plays:** what the count there has risen by is added here. The kept
+    count never falls, or one that drops and recovers would come twice.
+  - **Favourites:** those set there since; one taken and removed here stays
+    removed. **Ratings:** those that changed there, unless the one here is
+    the account's own, which is so when it differs from the one taken.
+  - **Playlists:** once taken (or here already by name and songs) never
+    again, whatever happened to them since. **Bookmarks:** moved on there
+    since and not newer here. **Queue:** only into an empty one.
+  - **Choice** (`take`): what is unticked is not noted as taken either, so
+    it is offered again. A smart playlist whose rules name a playlist left
+    behind comes as its songs.
+  - **Ids the old server changed:** a song whose old id is no longer sent
+    hands what was taken to the new one.
+  - **Moves from before this** left no note (connect knows of them by
+    `moved_in`, sent as `movedBefore`): the counts there at the next move
+    become the start, with nothing added. Plays in between are lost, which
+    the dialog says. Adding them would mean counting all plays again.
+  - **Stats** (`services/library/statsCopies.ts`): the app takes off each
+    linked song's count what the library took over
+    (`GET .../move-in/plays`), then counts a song that several servers have
+    (artist, album, title, length within 3 seconds) once, with the plays of
+    all. Two songs of one server are never joined. A server moved from
+    without a note is left out whole, as before.
 - **Moving over, Beacon's own data** (2026-12-15,
   `connect/core/move_in_beacon.py`): after the library has moved the
   marks, connect copies what it keeps for the account on the old server.

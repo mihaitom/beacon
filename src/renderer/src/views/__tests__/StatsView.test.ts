@@ -10,6 +10,7 @@ import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import type { Album, Artist, Song } from '@/types/library'
 import type { ChartItem, ChartKind } from '@/services/library/statsCharts'
+import { movedInPlays } from '@/services/connect/ownLibrary'
 import * as playHistory from '@/services/connect/playHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useLastfmStore } from '@/stores/lastfm'
@@ -44,6 +45,11 @@ interface StatsVm {
   readonly libraryShare: string | null
   readonly collectionFacts: { value: string; label: string }[]
 }
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  movedInPlays: vi.fn(),
+}))
 
 vi.mock('@/services/connect/playHistory', () => ({
   recordListen: vi.fn(),
@@ -122,6 +128,7 @@ function mountStats(songs: Song[], artists: Artist[] = []): StatsVm {
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  vi.mocked(movedInPlays).mockResolvedValue({})
   vi.mocked(playHistory.getPlayHistorySummary).mockResolvedValue(summary())
   vi.mocked(playHistory.getPlayHistoryCharts).mockResolvedValue(charts())
   vi.mocked(playHistory.getPlayHistoryAccounts).mockResolvedValue([])
@@ -144,6 +151,27 @@ describe('StatsView and the libraries not shown', () => {
     wrapper.unmount()
 
     expect(release).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('StatsView with the same song on two servers', () => {
+  it('counts it once, with the plays of both', () => {
+    const store = useLibraryStore()
+    store.starred = { ...store.starred, songs: [makeSong('a'), makeSong('srv:x:1')] }
+    const vm = mountStats([
+      makeSong('a', { title: 'Same', playCount: 5 }),
+      makeSong('srv:x:1', { title: 'Same', playCount: 2, albumId: 'srv:x:al' }),
+      makeSong('srv:x:2', { title: 'Only there', playCount: 1, albumId: 'srv:x:al' }),
+    ])
+
+    expect(vm.totalPlays).toBe(8)
+    expect(vm.totalSongs).toBe(2)
+    expect(vm.playedCount).toBe(2)
+    expect(vm.topSongs.map((item) => [item.id, item.value])).toEqual([
+      ['a', 7],
+      ['srv:x:2', 1],
+    ])
+    expect(vm.collectionFacts.map((fact) => fact.value)).toContain('1')
   })
 })
 
@@ -185,7 +213,22 @@ describe('StatsView after moving into the own library', () => {
     state: 'ok' as const,
   })
 
-  it('leaves out the server moved from: its plays came along', () => {
+  it('counts only the plays the library did not take over', async () => {
+    useLinkedServersStore().servers = [linked('old', 1000)]
+    vi.mocked(movedInPlays).mockResolvedValue({ old: { same: 5 } })
+    const vm = mountStats([
+      makeSong('here', { title: 'Same', playCount: 6 }),
+      // Two since, on the old server.
+      makeSong('srv:old:same', { title: 'Same', playCount: 7 }),
+      makeSong('srv:old:only', { title: 'Only there', playCount: 1 }),
+    ])
+    await flushPromises()
+
+    expect(vm.totalPlays).toBe(9)
+    expect(vm.totalSongs).toBe(2)
+  })
+
+  it('leaves the server out while what came along is not known', () => {
     useLinkedServersStore().servers = [linked('old', 1000), linked('other', 0)]
     const vm = mountStats([
       makeSong('here', { playCount: 5, duration: 100 }),

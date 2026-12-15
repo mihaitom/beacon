@@ -123,10 +123,11 @@ async def test_moving_again_adds_only_what_is_new(session, linked):
     play(NEW, 900, "s9", title="Played here since")
     play(OLD, 300, "o1")
 
+    assert (await move_in_beacon.find(session, linked, "old1")).plays == 1
     later = {"o1": "s1", "o2": "s2"}
     report = await move(session, linked, later)
 
-    assert report["plays"] == 3
+    assert report["plays"] == 1
     assert [(p["ts"], p["song_id"]) for p in plays(NEW)] == [
         (100, "s1"),
         (200, "s2"),
@@ -268,7 +269,46 @@ async def test_rules_gone_or_made_since_the_check_do_not_stop_the_rest(session, 
 
     os.remove(accounts.server(*OLD[:2]).path)
     report = await move_in_beacon.take(session, held, {"o1": "s1"}, HERE)
-    assert (report["plays"], report["castRules"]) == (1, False)
+    assert (report["plays"], report["castRules"]) == (0, False)
+
+
+async def test_what_is_not_wanted_stays(session, linked):
+    play(OLD, 100, "o1")
+    lyrics_offsets.save(OLD, {"o1": 0.4})
+    milkdrop_presets.put(OLD, "p1", "Mine", {"a": 1})
+    account_settings.save(*OLD, {"locale": "de"})
+    restrict()
+    held = await move_in_beacon.find(session, linked, "old1")
+    everything = {
+        "history": True,
+        "plays": 1,
+        "lyrics": 1,
+        "settings": 1,
+        "presets": 1,
+        "castRules": True,
+    }
+    nothing = {**dict.fromkeys(everything, 0), "history": True, "castRules": False}
+    assert held.report() == everything
+
+    async def take(**want):
+        choice = move_in_beacon.Choice(
+            **{"plays": False, "settings": False, "cast_rules": False, **want}
+        )
+        return await move_in_beacon.take(session, held, {"o1": "s1"}, HERE, choice)
+
+    assert await take() == nothing
+    assert (plays(NEW), lyrics_offsets.load(NEW), milkdrop_presets.index(NEW)) == ([], {}, [])
+    assert account_settings.load(*NEW) == {}
+    assert not cast_permissions.is_restricted(*NEW[:2])
+    # Each on its own, later on.
+    assert await take(plays=True) == {**nothing, "plays": 1}
+    assert await take(settings=True) == {**nothing, "lyrics": 1, "settings": 1, "presets": 1}
+    assert await take(cast_rules=True) == {**nothing, "castRules": True}
+
+    # All taken: the next check finds nothing new.
+    held = await move_in_beacon.find(session, linked, "old1")
+    await move_in_beacon.matched(held, {"o1": "s1"})
+    assert held.report() == nothing
 
 
 async def test_the_check_promises_what_then_comes(session, linked):
@@ -425,9 +465,11 @@ def test_the_move_takes_it_and_says_so(client, linked, library_api, server):  # 
     state = finished(client, client.post("/own-library/move-in/check", json={"server": "old1"}))
     assert [s["ref"] for s in json.loads(calls[0]["content"])["songs"]] == ["o1"]
     assert state["report"]["beacon"] == {
+        "history": True,
         "plays": 1,
         "lyrics": 0,
         "settings": 0,
+        "presets": 0,
         "castRules": False,
     }
     assert plays(NEW) == []  # a check changes nothing

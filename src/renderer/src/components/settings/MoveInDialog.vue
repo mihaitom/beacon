@@ -88,42 +88,20 @@
             </div>
           </div>
 
-          <p class="text-body-medium">{{ $t('settings.moveIn.counted') }}</p>
-          <ul class="beacon-panel beacon-panel--flush move-in__list">
-            <li v-for="kind in kinds" :key="kind.key" class="move-in__row">
-              <v-icon :icon="kind.icon" size="18" class="move-in__row-icon" />
-              <div class="move-in__row-text">
-                <span class="text-body-medium">
-                  {{ $t(`settings.moveIn.kinds.${kind.key}`) }}
-                </span>
-                <span class="text-body-small text-medium-emphasis">{{ kind.what }}</span>
-              </div>
-              <div class="move-in__count">
-                <span class="text-body-large move-in__figure">{{ $n(kind.value) }}</span>
-                <span v-if="kind.missing" class="text-body-small text-medium-emphasis">
-                  {{ $t('settings.moveIn.notFound', { count: $n(kind.missing) }) }}
-                </span>
-              </div>
-            </li>
-          </ul>
-
-          <v-alert
-            v-if="report.smartAsSongs.length"
-            type="info"
-            variant="tonal"
-            density="compact"
-            :text="$t('settings.moveIn.smartAsSongs', { names: report.smartAsSongs.join(', ') })"
+          <p v-if="job.state === 'checked'" class="text-body-medium">{{ summary }}</p>
+          <move-in-list
+            v-if="hasNew"
+            :choice="job.state === 'checked' ? choice : null"
+            :report="report"
+            @update:choice="choice = $event"
           />
-
-          <p v-if="alongside" class="text-body-medium">
-            {{ $t('settings.moveIn.alongside', { what: alongside }) }}
-          </p>
           <v-alert
-            v-if="historyNote"
-            :type="historyNote.type"
+            v-for="note in notes"
+            :key="note.text"
+            :type="note.type"
             variant="tonal"
             density="compact"
-            :text="historyNote.text"
+            :text="note.text"
           />
 
           <section v-if="missingCount" class="move-in__section">
@@ -159,22 +137,6 @@
         </template>
       </v-card-text>
 
-      <!-- Outside the scrolling body: what confirming replaces stays in
-         - view however much came. -->
-      <section v-if="job.state === 'checked' && report" class="move-in__section move-in__held">
-        <template v-if="replaced.length">
-          <div class="panel-title">{{ $t('settings.moveIn.replacedTitle') }}</div>
-          <ul class="move-in__replaced">
-            <li v-for="item in replaced" :key="item.key" class="move-in__replaced-row">
-              <v-icon :icon="item.icon" size="18" color="warning" />
-              <span class="text-body-medium">{{ item.text }}</span>
-            </li>
-          </ul>
-        </template>
-        <p v-else class="text-body-medium text-medium-emphasis">
-          {{ $t('settings.moveIn.replacesNothing') }}
-        </p>
-      </section>
       <v-card-actions class="move-in__actions">
         <v-spacer />
         <v-btn variant="text" :disabled="running" @click="close(false)">
@@ -193,11 +155,12 @@
         <v-btn
           v-else-if="job.state === 'checked'"
           variant="text"
-          :color="replaced.length ? 'error' : 'primary'"
+          color="primary"
+          :disabled="!canConfirm"
           :loading="starting"
           @click="confirm"
         >
-          {{ $t(`settings.moveIn.${replaced.length ? 'confirm' : 'confirmOnly'}`) }}
+          {{ $t(`settings.moveIn.${report?.again ? 'confirmAgain' : 'confirm'}`) }}
         </v-btn>
       </v-card-actions>
     </v-card>
@@ -206,6 +169,7 @@
 
 <script lang="ts">
 import type { Component, PropType } from 'vue'
+import MoveInList from './MoveInList.vue'
 import { serverIcon } from '@/components/auth/serverIcon'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 import { syncWithAccount } from '@/services/accountScopedStores'
@@ -216,6 +180,7 @@ import {
   ownLibraryErrorKey,
   startMoveIn,
   startMoveInCheck,
+  type MoveInChoice,
   type MoveInJob,
   type MoveInReport,
 } from '@/services/connect/ownLibrary'
@@ -226,6 +191,17 @@ const IDLE: MoveInJob = { state: 'idle', server: '', report: null, failure: '' }
 // How many of what was not found show before "show all": enough to see
 // what kind of songs they are.
 const MISSING_SHOWN = 6
+
+const EVERYTHING: Omit<MoveInChoice, 'playlists'> = {
+  favourites: true,
+  ratings: true,
+  plays: true,
+  bookmarks: true,
+  queue: true,
+  radioStations: true,
+  settings: true,
+  castRules: true,
+}
 
 const TAKES = [
   { key: 'favourites', icon: 'mdi-heart-outline' },
@@ -243,24 +219,15 @@ const KIND_ICONS: Record<MoveInReport['missing'][number]['kind'], string> = {
   artist: 'mdi-account-music',
 }
 
-interface Kind {
-  key: string
-  icon: string
-  value: number
-  // How many the other server sent that are not in the library.
-  missing?: number
-  // Which of them these are: not the whole collection.
-  what: string
-}
-
 type StepStatus = 'done' | 'active' | 'waiting'
 
 /** Moving the account's favourites, ratings, plays and playlists from a
  * linked server into Beacon's own library (connect's /own-library/move-in):
- * checked first, so the question can say what is found and what is
- * replaced, then done on confirmation. */
+ * checked first, so the account can choose from what is new there, then
+ * done on confirmation. Again at any time, for what is new since. */
 export default {
   name: 'MoveInDialog',
+  components: { MoveInList },
   props: {
     modelValue: { type: Boolean, required: true },
     server: { type: Object as PropType<LinkedServer | null>, default: null },
@@ -278,6 +245,7 @@ export default {
       // be refused as already running.
       starting: false,
       showAllMissing: false,
+      choice: { ...EVERYTHING, playlists: [] } as MoveInChoice,
       takes: TAKES,
       kindIcons: KIND_ICONS,
     }
@@ -303,98 +271,44 @@ export default {
         { key: 'match', status: reading ? 'waiting' : 'active' },
       ]
     },
-    kinds(): Kind[] {
+    /** Whether there is anything to choose from: the list's own rows. */
+    hasNew(): boolean {
+      const r = this.report
+      if (!r) return false
+      const b = r.beacon
+      return (
+        r.favourites + r.ratings + r.plays + r.playlists.length > 0 ||
+        r.bookmarks + r.queue + r.radioStations > 0 ||
+        (!!b && (b.castRules || b.plays + b.settings + b.lyrics + b.presets > 0))
+      )
+    },
+    canConfirm(): boolean {
+      // Confirming sets where plays count from, even with nothing to take.
+      if (this.report?.playsFromNow) return true
+      if (!this.hasNew) return false
+      return Object.values(this.choice).some((part) => (Array.isArray(part) ? part.length : part))
+    },
+    summary(): string {
+      const name = this.server?.name ?? ''
+      if (!this.hasNew) return this.$t('settings.moveIn.nothingNew', { name })
+      return this.$t(`settings.moveIn.${this.report?.again ? 'chooseAgain' : 'choose'}`, { name })
+    },
+    notes(): { type: 'info' | 'warning'; text: string }[] {
       const r = this.report
       if (!r) return []
-      const what = (key: string) => this.$t(`settings.moveIn.what.${key}`)
-      const counted = (key: string, icon: string, c: { sent: number; matched: number }): Kind => ({
-        key,
-        icon,
-        value: c.matched,
-        missing: c.sent - c.matched,
-        what: what(key),
-      })
-      const kinds = [counted('songs', 'mdi-music-note', r.songs)]
-      if (r.albums.sent) kinds.push(counted('albums', 'mdi-album', r.albums))
-      if (r.artists.sent) kinds.push(counted('artists', 'mdi-account-music', r.artists))
-      if (r.beacon?.plays) {
-        kinds.push({
-          key: 'history',
-          icon: 'mdi-history',
-          value: r.beacon.plays,
-          what: what('history'),
-        })
-      }
-      if (r.playlists) {
-        const smart = r.smartAsSongs.length
-        kinds.push({
-          key: 'playlists',
-          icon: 'mdi-playlist-music',
-          value: r.playlists,
-          what: smart
-            ? this.$t('settings.moveIn.what.playlistsAsSongs', { count: this.$n(smart) }, smart)
-            : what('playlists'),
-        })
-      }
-      if (r.bookmarks.sent) kinds.push(counted('bookmarks', 'mdi-bookmark-outline', r.bookmarks))
-      if (r.queueSongs.sent) kinds.push(counted('queue', 'mdi-playlist-play', r.queueSongs))
-      if (r.radioStations) {
-        kinds.push({
-          key: 'radioStations',
-          icon: 'mdi-radio',
-          value: r.radioStations,
-          what: what('radioStations'),
-        })
-      }
-      return kinds
-    },
-    /** The smaller things Beacon keeps itself, in one sentence. */
-    alongside(): string {
-      const b = this.report?.beacon
-      if (!b) return ''
-      const parts: string[] = []
-      if (b.settings) parts.push(this.$t('settings.moveIn.alongsideParts.settings'))
-      if (b.lyrics) {
-        const count = this.$n(b.lyrics)
-        parts.push(this.$t('settings.moveIn.alongsideParts.lyrics', { count }, b.lyrics))
-      }
-      if (b.castRules) parts.push(this.$t('settings.moveIn.alongsideParts.castRules'))
-      return new Intl.ListFormat(this.$i18n.locale, { type: 'conjunction' }).format(parts)
-    },
-    /** Why the stats stay empty: it failed, or there is none under this
-     * address, which is how a server reached two ways looks. */
-    historyNote(): { type: 'info' | 'warning'; text: string } | null {
-      const r = this.report
-      if (!r) return null
       const name = this.server?.name ?? ''
-      if (!r.beacon) {
-        return { type: 'warning', text: this.$t('settings.moveIn.historyFailed', { name }) }
-      }
-      if (r.beacon.plays) return null
-      return {
-        type: 'info',
-        text: this.$t('settings.moveIn.historyNone', { name, url: this.server?.url ?? '' }),
-      }
-    },
-    replaced(): { key: string; icon: string; text: string }[] {
-      const held = this.report?.replaced
-      if (!held) return []
-      return (
-        [
-          ['favourites', 'mdi-heart-outline', held.favourites],
-          ['ratings', 'mdi-star-outline', held.ratings],
-          ['played', 'mdi-counter', held.played],
-          ['playlists', 'mdi-playlist-music', held.playlists],
-          ['bookmarks', 'mdi-bookmark-outline', held.bookmarks],
-          ['queue', 'mdi-playlist-play', held.queue],
-        ] as const
-      )
-        .filter(([, , count]) => count > 0)
-        .map(([key, icon, count]) => ({
-          key,
-          icon,
-          text: this.$t(`settings.moveIn.held.${key}`, { count: this.$n(count) }, count),
-        }))
+      const note = (key: string, type: 'info' | 'warning' = 'info') => ({
+        type,
+        text: this.$t(`settings.moveIn.${key}`, { name, url: this.server?.url ?? '' }),
+      })
+      const notes = []
+      if (r.playsFromNow) notes.push(note('playsFromNow'))
+      if (r.queueKept) notes.push(note('queueKept'))
+      // Why the stats stay empty: it failed, or there is none under this
+      // address, which is how a server reached two ways looks.
+      if (!r.beacon) notes.push(note('historyFailed', 'warning'))
+      else if (!r.beacon.history && !r.again) notes.push(note('historyNone'))
+      return notes
     },
     missingCount(): number {
       const r = this.report
@@ -409,6 +323,16 @@ export default {
     },
   },
   watch: {
+    // A fresh check starts with everything ticked.
+    'job.state': {
+      handler(state: MoveInJob['state']) {
+        if (state !== 'checked') return
+        const playlists = (this.report?.playlists ?? []).map((list) => list.ref)
+        this.choice = { ...EVERYTHING, playlists }
+      },
+      // Before the list is drawn.
+      flush: 'sync',
+    },
     modelValue: {
       handler(open: boolean) {
         if (open) void this.resume()
@@ -450,7 +374,7 @@ export default {
     },
     async confirm() {
       if (!this.server) return
-      await this.start(() => startMoveIn(this.server!.key))
+      await this.start(() => startMoveIn(this.server!.key, this.choice))
     },
     async start(begin: () => Promise<MoveInJob>) {
       if (this.starting) return
@@ -507,7 +431,7 @@ export default {
         library.fetchPlaylists(true),
         library.fetchStarred(),
         library.fetchRadioStations(),
-        // Marked as moved from, which the Stats page leaves out.
+        // Marked as moved from, which the Stats page asks for.
         useLinkedServersStore().load(),
         syncWithAccount(),
       ]).catch((error) => console.error('[settings] Reloading after moving in failed:', error))
@@ -687,28 +611,6 @@ export default {
   gap: 10px;
 }
 
-.move-in__held {
-  padding: 12px 24px 0;
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.move-in__replaced {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  list-style: none;
-  background: rgba(var(--v-theme-warning), 0.08);
-}
-
-.move-in__replaced-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .move-in__list {
   margin: 0;
   list-style: none;
@@ -735,18 +637,6 @@ export default {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-}
-
-.move-in__count {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.move-in__figure {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .move-in__missing-title,

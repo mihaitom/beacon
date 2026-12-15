@@ -32,7 +32,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core import linked_servers, media_login, move_in, move_in_beacon, play_history
 from core.auth import require_token
@@ -346,11 +346,31 @@ async def _carry_plays(session: SessionState) -> None:
             )
 
 
+class MoveInChoice(BaseModel):
+    """What to bring along: the library's MoveInChoice, and what Beacon
+    itself keeps (core/move_in_beacon.py)."""
+
+    favourites: bool = True
+    ratings: bool = True
+    # The play counts, and Beacon's own history with them.
+    plays: bool = True
+    bookmarks: bool = True
+    queue: bool = True
+    radioStations: bool = True
+    # By their id on that server; None for all.
+    playlists: list[str] | None = None
+    # With lyrics timing and Milkdrop presets.
+    settings: bool = True
+    castRules: bool = True
+
+
 class MoveInRequest(BaseModel):
     # The linked server's key (/linked-servers).
     server: str
     # A Navidrome's account password, for its smart playlists' rules.
     password: str = ""
+    # For the move itself; a check shows everything.
+    take: MoveInChoice = Field(default_factory=MoveInChoice)
 
 
 # Reading a large server and matching it takes minutes, past what nginx
@@ -375,8 +395,8 @@ MOVE_IN_UNREADABLE = "move_in_unreadable"
 MOVE_IN_NOT_LINKED = "move_in_not_linked"
 MOVE_IN_RUNNING = "move_in_running"
 MOVE_IN_FAILED = "move_in_failed"
-# Confirmed without a check of that server still kept: what would be
-# replaced has to be shown again first.
+# Confirmed without a check of that server still kept: what comes along has
+# to be shown again first.
 MOVE_IN_CHECK_AGAIN = "move_in_check_again"
 
 
@@ -401,7 +421,9 @@ async def _read(session: SessionState, req: MoveInRequest) -> tuple[dict, move_i
     async def read() -> tuple[dict, move_in_beacon.Held]:
         held = await move_in_beacon.find(session, linked, req.server)
         username = getattr(linked, "username", "")
-        return await move_in.read(linked, username, req.password, also=held.songs), held
+        payload = await move_in.read(linked, username, req.password, also=held.songs)
+        moved_in = getattr(getattr(linked, "link", None), "moved_in", 0)
+        return {**payload, "server": req.server, "movedBefore": moved_in > 0}, held
 
     try:
         return await asyncio.wait_for(read(), _MOVE_IN_READ_SECONDS)
@@ -438,14 +460,22 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
             job["held"] = held
             job["state"] = "matching"
             report = await _ask_library(media, "account/move-in/check", job["payload"])
+            await move_in_beacon.matched(held, report.pop("songIds", None) or {})
             job["report"] = {**report, "beacon": held.report()}
             job["state"] = "checked"
         else:
-            report = await _ask_library(media, "account/move-in", job["payload"])
+            take = req.take.model_dump(exclude={"settings", "castRules"})
+            report = await _ask_library(media, "account/move-in", {**job["payload"], "take": take})
             # Only for what follows: too much for a page asking every second.
             song_ids = report.pop("songIds", None) or {}
             here = report.pop("songsHere", None) or {}
-            taken = await move_in_beacon.take(session, job["held"], song_ids, here)
+            taken = await move_in_beacon.take(
+                session,
+                job["held"],
+                song_ids,
+                here,
+                move_in_beacon.Choice(req.take.plays, req.take.settings, req.take.castRules),
+            )
             job["report"] = {**report, "beacon": taken}
             await _note_moved(session, req.server)
             job.update(state="done", payload=None, held=None)
@@ -458,9 +488,9 @@ async def _run_move_in(session: SessionState, job: dict, req: MoveInRequest) -> 
 
 
 async def _note_moved(session: SessionState, server: str) -> None:
-    """The server's plays are the library's now: the stats stop counting
-    them twice. The move is done either way. Before the job says done, so
-    the server list the app fetches then has it."""
+    """Kept with the linked server, for the app and for a move from before
+    the library itself kept what came. The move is done either way. Before
+    the job says done, so the server list the app fetches then has it."""
     try:
         account = linked_servers.account_of(session)
         if account is not None:
@@ -511,8 +541,8 @@ def _job_answer(job: dict | None) -> dict:
 async def move_in_check(
     req: MoveInRequest, session: SessionState = Depends(require_authenticated_session)
 ):
-    """Starts reading the server afresh and asking the library what moving
-    in would take and replace."""
+    """Starts reading the server afresh and asking the library what of it is
+    new."""
     return _start_move_in(session, req, fresh=True)
 
 
@@ -520,8 +550,8 @@ async def move_in_check(
 async def move_in_do(
     req: MoveInRequest, session: SessionState = Depends(require_authenticated_session)
 ):
-    """Starts replacing the account's marks with what the session's last
-    check of that server read, while it is kept."""
+    """Starts adding what is wanted (`take`) of what the session's last check
+    of that server read, while it is kept."""
     return _start_move_in(session, req, fresh=False)
 
 

@@ -1,6 +1,6 @@
-// Moving into the own library from a linked server: checked first, the
-// question says what is replaced, done only on confirmation, and what goes
-// wrong is said in words. connect does the work in the background; the
+// Moving into the own library from a linked server: checked first, then
+// the account chooses from what is new there, and what goes wrong is said in
+// words. connect does the work in the background; the
 // dialog asks after it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -9,12 +9,14 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import MoveInDialog from '../MoveInDialog.vue'
+import MoveInList from '../MoveInList.vue'
 import { ConnectApiError } from '@/services/connect/http'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 import {
   moveInState,
   startMoveIn,
   startMoveInCheck,
+  type MoveInChoice,
   type MoveInJob,
   type MoveInReport,
 } from '@/services/connect/ownLibrary'
@@ -58,17 +60,26 @@ const REPORT: MoveInReport = {
   songs: count(10, 8),
   albums: count(0, 0),
   artists: count(0, 0),
-  playlists: 2,
-  smartAsSongs: ['Odd'],
-  bookmarks: count(0, 0),
-  queueSongs: count(0, 0),
+  again: false,
+  playsFromNow: false,
+  favourites: 3,
+  ratings: 0,
+  plays: 13,
+  playedSongs: 4,
+  playlists: [
+    { ref: 'p1', name: 'Summer', songs: 5, smart: false, asSongs: false },
+    { ref: 'p2', name: 'Odd', songs: 2, smart: true, asSongs: true },
+  ],
+  bookmarks: 0,
+  queue: 0,
+  queueKept: false,
   radioStations: 0,
-  replaced: { favourites: 3, ratings: 0, played: 0, playlists: 1, bookmarks: 0, queue: 0 },
   missing: [{ kind: 'song', title: 'Gone', artist: 'Nobody' }],
   missingMore: 0,
-  beacon: { plays: 0, lyrics: 0, settings: 0, castRules: false },
+  beacon: { history: true, plays: 0, lyrics: 0, settings: 0, presets: 0, castRules: false },
   doneAt: 0,
 }
+const NOTHING: Partial<MoveInReport> = { favourites: 0, plays: 0, playedSongs: 0, playlists: [] }
 const job = (state: MoveInJob['state'], extra: Partial<MoveInJob> = {}): MoveInJob => ({
   state,
   server: 'old',
@@ -82,10 +93,10 @@ type Vm = {
   password: string
   error: string
   running: boolean
-  replaced: { key: string; text: string }[]
-  alongside: string
-  historyNote: { type: string; text: string } | null
-  kinds: { key: string; value: number; missing?: number; what: string }[]
+  choice: MoveInChoice
+  canConfirm: boolean
+  summary: string
+  notes: { type: string; text: string }[]
   missingShown: unknown[]
   hiddenMissing: number
   showAllMissing: boolean
@@ -121,7 +132,7 @@ describe('MoveInDialog', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('checks first, says what is replaced, and moves in only on confirmation', async () => {
+  it('checks first, and moves in what is chosen only on confirmation', async () => {
     const { wrapper, vm } = mountIt()
     await flushPromises()
     vi.mocked(startMoveInCheck).mockResolvedValue(job('reading'))
@@ -140,25 +151,25 @@ describe('MoveInDialog', () => {
     expect(startMoveIn).not.toHaveBeenCalled()
     // A check changes nothing, so nothing is fetched again.
     expect(library.refreshLibrary).not.toHaveBeenCalled()
-    // Found, how many not, and which songs these are: not the whole collection.
-    const [songs] = vm.kinds
-    expect(songs).toMatchObject({ key: 'songs', value: 8, missing: 2 })
-    expect(songs!.what).toBe(i18n.global.t('settings.moveIn.what.songs'))
-    // Kinds nothing came of are left out.
-    expect(vm.kinds.map((t) => t.key)).toEqual(['songs', 'playlists'])
-    expect(vm.kinds[1]!.what).toBe(
-      i18n.global.t('settings.moveIn.what.playlistsAsSongs', { count: '1' }, 1),
-    )
-    // What is replaced, in the right number, and only what there is.
-    expect(vm.replaced).toEqual([
-      { key: 'favourites', icon: 'mdi-heart-outline', text: '3 favourites' },
-      { key: 'playlists', icon: 'mdi-playlist-music', text: '1 playlist' },
-    ])
+    // Everything ticked, every playlist by name, until something is unticked.
+    expect(vm.choice).toMatchObject({ favourites: true, plays: true, playlists: ['p1', 'p2'] })
+    const list = wrapper.findComponent(MoveInList)
+    list.vm.$emit('update:choice', { ...vm.choice, ratings: false, playlists: ['p2'] })
 
     vi.mocked(startMoveIn).mockResolvedValue(job('moving'))
     vi.mocked(moveInState).mockResolvedValue(job('done', { report: { ...REPORT, doneAt: 1 } }))
     await vm.confirm()
-    expect(startMoveIn).toHaveBeenCalledWith('old')
+    expect(startMoveIn).toHaveBeenCalledWith('old', {
+      favourites: true,
+      ratings: false,
+      plays: true,
+      playlists: ['p2'],
+      bookmarks: true,
+      queue: true,
+      radioStations: true,
+      settings: true,
+      castRules: true,
+    })
     await tick()
     expect(vm.job.state).toBe('done')
     // The app's copy of the library is fetched again: Home's most played
@@ -167,7 +178,7 @@ describe('MoveInDialog', () => {
     expect(library.fetchPlaylists).toHaveBeenCalledWith(true)
     expect(library.fetchStarred).toHaveBeenCalled()
     expect(library.fetchRadioStations).toHaveBeenCalled()
-    // The server now marked as moved from, which the Stats page leaves out.
+    // The server now marked as moved from, which the Stats page asks for.
     expect(linkedServers.load).toHaveBeenCalled()
     // And the settings that came along are taken up.
     expect(syncWithAccount).toHaveBeenCalled()
@@ -178,42 +189,56 @@ describe('MoveInDialog', () => {
     wrapper.unmount()
   })
 
-  it('says when nothing would be replaced', async () => {
-    const { vm } = mountIt()
-    vm.job = job('checked', {
-      report: {
-        ...REPORT,
-        replaced: { favourites: 0, ratings: 0, played: 0, playlists: 0, bookmarks: 0, queue: 0 },
-      },
-    })
-    expect(vm.replaced).toEqual([])
-    await flushPromises()
-    expect(document.body.textContent).toContain(i18n.global.t('settings.moveIn.replacesNothing'))
-    // Nor does the button threaten to.
-    expect(document.body.textContent).not.toContain(i18n.global.t('settings.moveIn.confirm'))
-  })
-
-  it("says what comes along of Beacon's own, and why there is no history", () => {
+  it('has nothing to confirm without anything new or anything ticked', async () => {
     const { vm } = mountIt()
     const t = i18n.global.t
-    const note = (key: string) => t(`settings.moveIn.${key}`, { name: OLD.name, url: OLD.url })
-    const show = (beacon: MoveInReport['beacon']) => {
-      vm.job = job('checked', { report: { ...REPORT, beacon } })
+    vm.job = job('checked', { report: REPORT })
+    expect(vm.canConfirm).toBe(true)
+    expect(vm.summary).toBe(t('settings.moveIn.choose', { name: OLD.name }))
+    vm.choice = {
+      favourites: false,
+      ratings: false,
+      plays: false,
+      playlists: [],
+      bookmarks: false,
+      queue: false,
+      radioStations: false,
+      settings: false,
+      castRules: false,
     }
+    expect(vm.canConfirm).toBe(false)
 
-    show({ plays: 42, lyrics: 2, settings: 3, castRules: false })
-    expect(vm.kinds.find((kind) => kind.key === 'history')).toMatchObject({ value: 42 })
-    expect(vm.alongside).toContain(t('settings.moveIn.alongsideParts.settings'))
-    expect(vm.alongside).not.toContain(t('settings.moveIn.alongsideParts.castRules'))
-    expect(vm.historyNote).toBeNull()
+    vm.job = job('idle')
+    vm.job = job('checked', { report: { ...REPORT, ...NOTHING, again: true } })
+    expect(vm.canConfirm).toBe(false)
+    expect(vm.summary).toBe(t('settings.moveIn.nothingNew', { name: OLD.name }))
 
+    // Where the plays count from still has to be noted.
+    vm.job = job('checked', {
+      report: { ...REPORT, ...NOTHING, again: true, playsFromNow: true },
+    })
+    expect(vm.canConfirm).toBe(true)
+  })
+
+  it('says why plays, the queue or the history stay out', () => {
+    const { vm } = mountIt()
+    const note = (key: string) =>
+      i18n.global.t(`settings.moveIn.${key}`, { name: OLD.name, url: OLD.url })
+    const notes = (part: Partial<MoveInReport>) => {
+      vm.job = job('checked', { report: { ...REPORT, ...part } })
+      return vm.notes
+    }
+    const none = { ...REPORT.beacon!, history: false }
+
+    expect(notes({})).toEqual([])
     // None under this address: the server may have been used at another.
-    show({ plays: 0, lyrics: 0, settings: 0, castRules: false })
-    expect(vm.alongside).toBe('')
-    expect(vm.historyNote).toEqual({ type: 'info', text: note('historyNone') })
-
-    show(null)
-    expect(vm.historyNote).toEqual({ type: 'warning', text: note('historyFailed') })
+    expect(notes({ beacon: none })).toEqual([{ type: 'info', text: note('historyNone') }])
+    expect(notes({ beacon: none, again: true })).toEqual([])
+    expect(notes({ beacon: null })).toEqual([{ type: 'warning', text: note('historyFailed') }])
+    expect(notes({ playsFromNow: true, queueKept: true })).toEqual([
+      { type: 'info', text: note('playsFromNow') },
+      { type: 'info', text: note('queueKept') },
+    ])
   })
 
   it('shows a few of what was not found, the rest on asking', async () => {

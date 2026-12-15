@@ -1087,7 +1087,6 @@ export default {
       menu: 'Move into the library',
       eyebrow: 'Moving in',
       title: 'From {name} into the library',
-      intro: "What you have on {name} comes into Beacon's own library, matched song by song:",
       takes: {
         favourites: 'Favourites',
         ratings: 'Ratings',
@@ -1100,8 +1099,6 @@ export default {
       password: 'Navidrome password (optional)',
       passwordHint:
         'Brings the rules of your smart playlists along. Without it they come as the songs they have now.',
-      checkFirst:
-        'Checking changes nothing yet: it shows what is found and what would be replaced.',
       check: 'Check',
       steps: {
         read: 'Reading what you have on the server',
@@ -1109,57 +1106,51 @@ export default {
         move: 'Moving in',
       },
       done: 'Moved in',
-      doneHint:
-        'Your favourites, plays and playlists are in the library now. The stats no longer count {name}: its plays are counted here.',
-      counted:
-        'What comes along is what you played, marked or put in a playlist, not the whole collection.',
-      kinds: {
-        songs: 'Songs',
-        albums: 'Albums',
-        artists: 'Artists',
-        history: 'Play history',
-        playlists: 'Playlists',
-        bookmarks: 'Bookmarks',
-        queue: 'Play queue',
-        radioStations: 'Radio stations',
-      },
-      notFound: '{count} not found',
-      what: {
-        songs: 'played, favourite, rated or in a playlist',
-        albums: 'played, favourite or rated',
-        artists: 'favourite or rated',
-        history: 'plays with their date, for the stats',
-        playlists: 'your own',
-        playlistsAsSongs:
-          '{count} of them as a fixed song list | {count} of them as fixed song lists',
-        bookmarks: 'places kept in songs',
-        queue: 'as it stands now',
-        radioStations: 'new to the library',
-      },
-      smartAsSongs:
-        'These smart playlists have rules the library cannot run and come as the songs they have now: {names}',
-      alongside: 'Also coming along: {what}.',
-      alongsideParts: {
-        settings: 'your settings',
-        lyrics: 'the lyrics timing of {count} song | the lyrics timing of {count} songs',
-        castRules: 'who may cast',
-      },
       historyNone:
         'Beacon has no play history of yours for {name} at {url}. If you used to sign in to it at another address, add the server with that address and move in from there.',
       historyFailed:
         'Your favourites and playlists have moved, but not the play history and settings Beacon keeps for {name}. Nothing is lost: check again and move in once more to bring them along.',
-      replacedTitle: 'Replaced in the library',
-      held: {
-        favourites: '{count} favourite | {count} favourites',
-        ratings: '{count} rating | {count} ratings',
-        played: 'Play counts of {count} song | Play counts of {count} songs',
-        playlists: '{count} playlist | {count} playlists',
-        bookmarks: '{count} bookmark | {count} bookmarks',
-        queue: 'The play queue ({count} song) | The play queue ({count} songs)',
+      menuAgain: 'Bring over what is new',
+      intro:
+        "What you have on {name} is added to Beacon's own library, matched song by song. What the library has already stays:",
+      checkFirst:
+        'Checking changes nothing yet: it shows what is new there, and you choose what to bring along.',
+      doneHint:
+        'What you chose is in the library now. You can go on listening on {name} and bring over what is new there at any time.',
+      choose: 'This is what you have on {name}. Choose what to bring along:',
+      chooseAgain: 'This is new on {name} since the last time. Choose what to bring along:',
+      nothingNew: 'There is nothing new for you on {name}.',
+      kinds: {
+        favourites: 'Favourites',
+        ratings: 'Ratings',
+        plays: 'Plays',
+        playlists: 'Playlists',
+        bookmarks: 'Bookmarks',
+        queue: 'Play queue',
+        radioStations: 'Radio stations',
+        settings: 'Beacon settings',
+        castRules: 'Casting rules',
       },
-      replacesNothing: 'You have nothing in the library yet that this would replace.',
-      confirm: 'Replace and move in',
-      confirmOnly: 'Move in',
+      playsOfSongs: 'of {count} song | of {count} songs',
+      playsDated: '{count} with its date for the stats | {count} with their date for the stats',
+      playlistsAsSongs:
+        '{count} of them as a fixed song list | {count} of them as fixed song lists',
+      queueHint: 'as it stands now',
+      castRulesHint: 'who may cast',
+      showPlaylists: 'Show the playlists',
+      songCount: '{count} song | {count} songs',
+      asSongs: 'Its rules cannot run here: comes as the songs it has now',
+      settingsParts: {
+        settings: 'your settings',
+        lyrics: 'lyrics timing of {count} song | lyrics timing of {count} songs',
+        presets: '{count} Milkdrop preset | {count} Milkdrop presets',
+      },
+      playsFromNow:
+        'You moved in from {name} before Beacon noted what came along. Plays made there since then cannot be told apart and stay out; from now on new ones are added.',
+      queueKept:
+        'The library has a play queue already. It stays, and the one on {name} is left out.',
+      confirm: 'Move in',
+      confirmAgain: 'Bring over',
       missingTitle: 'Not found ({count})',
       missingHint: 'Mostly songs only {name} has.',
       showAll: 'Show {count} more',

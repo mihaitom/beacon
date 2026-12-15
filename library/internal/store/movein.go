@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mihaitom/beacon/library/internal/smart"
 	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // Moving an account's marks in from another server (Navidrome, Jellyfin,
 // Plex), as connect read them there through Subsonic. The songs are matched
-// by what identifies them, never by the other server's ids, and what the
-// account had here is replaced as a whole.
+// by what identifies them, never by the other server's ids. It only ever
+// adds: what the account has here stays, and what an earlier move brought
+// from that server (move_in_taken, by that server's ids) is not taken twice.
 
 // MoveInSong is a song as the other server describes it. Ref is its id
 // there, by which playlists, bookmarks and the queue name it.
@@ -43,10 +43,6 @@ type MoveInMarks struct {
 	Rating    int   `json:"rating"`
 	PlayCount int   `json:"playCount"`
 	PlayedAt  int64 `json:"playedAt"` // Unix milliseconds; 0 when not known
-}
-
-func (m MoveInMarks) empty() bool {
-	return m.StarredAt == 0 && m.Rating == 0 && m.PlayCount == 0 && m.PlayedAt == 0
 }
 
 // MoveInAlbum is an album as the other server describes it.
@@ -96,6 +92,14 @@ type MoveInQueue struct {
 // MoveIn is everything an account brings along. Songs need only be those
 // with marks or named by a playlist, a bookmark or the queue.
 type MoveIn struct {
+	// Server is connect's key for where it comes from.
+	Server string `json:"server"`
+	// MovedBefore says that connect knows of an earlier move from there. One
+	// from before what came was kept (migration 0026) took all plays up to
+	// then, so those there now are the start to count from.
+	MovedBefore bool `json:"movedBefore"`
+	// Take is what to bring; everything when not given.
+	Take      *MoveInChoice    `json:"take"`
 	Songs     []MoveInSong     `json:"songs"`
 	Albums    []MoveInAlbum    `json:"albums"`
 	Artists   []MoveInArtist   `json:"artists"`
@@ -104,6 +108,22 @@ type MoveIn struct {
 	Queue     *MoveInQueue     `json:"queue"`
 	// Taken only from an administrator: they are everyone's.
 	RadioStations []RadioStation `json:"radioStations"`
+}
+
+// MoveInChoice is what of it the account wants.
+type MoveInChoice struct {
+	Favourites    bool `json:"favourites"`
+	Ratings       bool `json:"ratings"`
+	Plays         bool `json:"plays"`
+	Bookmarks     bool `json:"bookmarks"`
+	Queue         bool `json:"queue"`
+	RadioStations bool `json:"radioStations"`
+	// By their id there; null for all.
+	Playlists []string `json:"playlists"`
+}
+
+func (c *MoveInChoice) playlist(ref string) bool {
+	return c.Playlists == nil || slices.Contains(c.Playlists, ref)
 }
 
 // MoveInCount is how many of a kind came, and how many were found here.
@@ -120,28 +140,36 @@ type MoveInMiss struct {
 	Album  string `json:"album,omitempty"`
 }
 
-// MoveInReport says what moving in does, or did.
+// MoveInReport says what moving in does, or did. Everything counted is what
+// is new: what an earlier move brought, or the account has here, is not.
 type MoveInReport struct {
-	Songs     MoveInCount `json:"songs"`
-	Albums    MoveInCount `json:"albums"`
-	Artists   MoveInCount `json:"artists"`
-	Playlists int         `json:"playlists"`
-	// Smart playlists whose rules cannot run here, taken over with the
-	// songs they had instead; by name.
-	SmartAsSongs  []string    `json:"smartAsSongs"`
-	Bookmarks     MoveInCount `json:"bookmarks"`
-	QueueSongs    MoveInCount `json:"queueSongs"`
-	RadioStations int         `json:"radioStations"` // new ones; the rest were there
-	// What the account has here now, and loses.
-	Replaced MoveInHeld `json:"replaced"`
+	Songs   MoveInCount `json:"songs"`
+	Albums  MoveInCount `json:"albums"`
+	Artists MoveInCount `json:"artists"`
+	// Something came from this server before.
+	Again bool `json:"again"`
+	// It did before what came was kept: its plays count from now on.
+	PlaysFromNow bool `json:"playsFromNow"`
+
+	Favourites int `json:"favourites"`
+	Ratings    int `json:"ratings"`
+	// Plays of songs, and how many songs they are of.
+	Plays       int              `json:"plays"`
+	PlayedSongs int              `json:"playedSongs"`
+	Playlists   []MoveInListDone `json:"playlists"`
+	Bookmarks   int              `json:"bookmarks"`
+	// Songs of the queue; 0 with QueueKept, when there is one here.
+	Queue         int  `json:"queue"`
+	QueueKept     bool `json:"queueKept"`
+	RadioStations int  `json:"radioStations"`
+
 	// The first maxMisses things not found.
 	Missing     []MoveInMiss `json:"missing"`
 	MissingMore int          `json:"missingMore"`
 	// Unix milliseconds; 0 for a dry run.
 	DoneAt int64 `json:"doneAt"`
 	// The other server's song ids and the songs here they became, for
-	// what connect keeps by song; only in the answer to the move itself,
-	// never kept.
+	// what connect keeps by song; only answered, never kept.
 	SongIDs map[string]string `json:"songIds,omitempty"`
 	// Those songs by their id here, as connect's play history shows them.
 	SongsHere map[string]MoveInSongHere `json:"songsHere,omitempty"`
@@ -159,14 +187,14 @@ type MoveInSongHere struct {
 	Genre      string  `json:"genre"`
 }
 
-// MoveInHeld is what an account has in the library.
-type MoveInHeld struct {
-	Favourites int `json:"favourites"`
-	Ratings    int `json:"ratings"`
-	Played     int `json:"played"`
-	Playlists  int `json:"playlists"`
-	Bookmarks  int `json:"bookmarks"`
-	Queue      int `json:"queue"`
+// MoveInListDone is a playlist that comes along.
+type MoveInListDone struct {
+	Ref   string `json:"ref"`
+	Name  string `json:"name"`
+	Songs int    `json:"songs"`
+	Smart bool   `json:"smart"`
+	// A smart one whose rules cannot run here: it comes as the songs it has.
+	AsSongs bool `json:"asSongs"`
 }
 
 const maxMisses = 500
@@ -175,124 +203,21 @@ const maxMisses = 500
 // tags say: a radio edit, a live take.
 const moveInDurationSlack = 3.0
 
-// MoveInAccount matches what came and, unless dryRun, replaces the
-// account's marks, playlists, bookmarks and queue with it, all at once.
+// MoveInAccount matches what came and, unless dryRun, adds to the account's
+// marks, playlists, bookmarks and queue what is new in it, all at once.
 // Radio stations come only with admin, added where their address is new.
 func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries, admin bool, in MoveIn, dryRun bool) (*MoveInReport, error) {
 	m, err := s.moveInMatcher(ctx, libs)
 	if err != nil {
 		return nil, err
 	}
-	rep := &MoveInReport{SmartAsSongs: []string{}, Missing: []MoveInMiss{}}
-	miss := func(x MoveInMiss) {
-		if len(rep.Missing) < maxMisses {
-			rep.Missing = append(rep.Missing, x)
-		} else {
-			rep.MissingMore++
-		}
+	take := in.Take
+	if take == nil {
+		take = &MoveInChoice{Favourites: true, Ratings: true, Plays: true, Bookmarks: true, Queue: true, RadioStations: true}
 	}
-
+	rep := &MoveInReport{Playlists: []MoveInListDone{}, Missing: []MoveInMiss{}}
 	songs := map[string]string{} // ref -> id here
-	marks := map[[2]string]MoveInMarks{}
-	addMarks := func(kind, id string, mk MoveInMarks) {
-		key := [2]string{kind, id}
-		marks[key] = mergeMarks(marks[key], mk)
-	}
-	for _, x := range in.Songs {
-		id := m.song(x)
-		if id == "" {
-			miss(MoveInMiss{Kind: "song", Title: x.Title, Artist: x.Artist, Album: x.Album})
-			continue
-		}
-		songs[x.Ref] = id
-		if !x.MoveInMarks.empty() {
-			addMarks("song", id, x.MoveInMarks)
-		}
-	}
-	rep.Songs = MoveInCount{Sent: len(in.Songs), Matched: len(songs)}
-	for _, x := range in.Albums {
-		id := m.album(x)
-		if id == "" {
-			miss(MoveInMiss{Kind: "album", Title: x.Name, Artist: x.Artist})
-			continue
-		}
-		rep.Albums.Matched++
-		addMarks("album", id, x.MoveInMarks)
-	}
-	rep.Albums.Sent = len(in.Albums)
-	for _, x := range in.Artists {
-		id := m.artist(x)
-		if id == "" {
-			miss(MoveInMiss{Kind: "artist", Title: x.Name})
-			continue
-		}
-		rep.Artists.Matched++
-		addMarks("artist", id, x.MoveInMarks)
-	}
-	rep.Artists.Sent = len(in.Artists)
-
-	type playlist struct {
-		MoveInPlaylist
-		id    string
-		songs []string
-		rules []byte
-	}
-	var lists []playlist
-	ids := map[string]string{} // the other server's playlist id -> its id here
-	for _, p := range in.Playlists {
-		pl := playlist{MoveInPlaylist: p, id: NewID()}
-		for _, ref := range p.Songs {
-			if id, ok := songs[ref]; ok {
-				pl.songs = append(pl.songs, id)
-			}
-		}
-		ids[p.Ref] = pl.id
-		lists = append(lists, pl)
-	}
-	for i := range lists {
-		p := &lists[i]
-		if len(p.Rules) == 0 || string(p.Rules) == "null" {
-			continue
-		}
-		// A rule naming another playlist names it by the other server's id.
-		rules := string(p.Rules)
-		for from, to := range ids {
-			if from != "" {
-				rules = strings.ReplaceAll(rules, `"`+from+`"`, `"`+to+`"`)
-			}
-		}
-		if _, err := smart.Parse([]byte(rules)); err == nil {
-			p.rules = []byte(rules)
-		} else {
-			rep.SmartAsSongs = append(rep.SmartAsSongs, p.Name)
-		}
-	}
-	rep.Playlists = len(lists)
-
-	var bookmarks []MoveInBookmark
-	for _, b := range in.Bookmarks {
-		if id, ok := songs[b.Song]; ok {
-			b.Song = id
-			bookmarks = append(bookmarks, b)
-		}
-	}
-	rep.Bookmarks = MoveInCount{Sent: len(in.Bookmarks), Matched: len(bookmarks)}
-
-	var queue []string
-	// The song playing, at its position; when it was not found (or none was
-	// named), the start of the first song rather than someone else's place.
-	current, position, found := 0, int64(0), false
-	if in.Queue != nil {
-		for _, ref := range in.Queue.Songs {
-			if id, ok := songs[ref]; ok {
-				if ref == in.Queue.Current && !found {
-					current, position, found = len(queue), in.Queue.Position, true
-				}
-				queue = append(queue, id)
-			}
-		}
-		rep.QueueSongs = MoveInCount{Sent: len(in.Queue.Songs), Matched: len(queue)}
-	}
+	items := matchMoveIn(m, in, rep, songs)
 
 	// Before anything is written: a move done must not fail on it.
 	var here map[string]MoveInSongHere
@@ -302,41 +227,56 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 		}
 	}
 
-	// What is there now is read in the transaction that replaces it, so a
-	// second move at the same time cannot add the same station twice or
-	// make the report count what it no longer replaced.
+	// What is here and what was taken is read in the transaction that adds
+	// to it, so a second move at the same time cannot add the same twice.
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	taken, err := takenFrom(ctx, tx, userID, in.Server)
+	if err != nil {
+		return nil, err
+	}
+	rep.Again = taken.before || in.MovedBefore
+	rep.PlaysFromNow = in.MovedBefore && !taken.before
+
+	marks, err := newMarks(ctx, tx, userID, items, taken, take, rep)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := newPlaylists(ctx, tx, userID, in.Playlists, songs, taken, take, rep)
+	if err != nil {
+		return nil, err
+	}
+	bookmarks, err := newBookmarks(ctx, tx, userID, in.Bookmarks, songs, taken, take, rep)
+	if err != nil {
+		return nil, err
+	}
+	queue, err := newQueue(ctx, tx, userID, in.Queue, songs, take, rep)
+	if err != nil {
+		return nil, err
+	}
 	var stations []RadioStation
-	if admin && len(in.RadioStations) > 0 {
+	if admin && take.RadioStations && len(in.RadioStations) > 0 {
 		if stations, err = newStations(ctx, tx, in.RadioStations); err != nil {
 			return nil, err
 		}
 	}
 	rep.RadioStations = len(stations)
-	if rep.Replaced, err = heldBy(ctx, tx, userID); err != nil {
-		return nil, err
-	}
 	if dryRun {
+		rep.SongIDs = songs
 		return rep, nil
 	}
-	for _, q := range []string{
-		`DELETE FROM annotation WHERE user_id = ?`,
-		`DELETE FROM playlist WHERE owner_id = ?`,
-		`DELETE FROM bookmark WHERE user_id = ?`,
-		`DELETE FROM play_queue WHERE user_id = ?`,
-	} {
-		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
-			return nil, err
-		}
-	}
+
 	for key, mk := range marks {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, userID, key[0], key[1], nullMillis(mk.StarredAt), clampRating(mk.Rating),
-			max(mk.PlayCount, 0), nullMillis(mk.PlayedAt)); err != nil {
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+			ON CONFLICT DO UPDATE SET starred_at = coalesce(starred_at, excluded.starred_at),
+				rating = CASE WHEN ?5 > 0 THEN ?5 ELSE rating END,
+				play_count = play_count + excluded.play_count,
+				played_at = nullif(max(coalesce(played_at, 0), coalesce(excluded.played_at, 0)), 0)`,
+			userID, key[0], key[1], nullMillis(mk.StarredAt), mk.Rating, mk.PlayCount, nullMillis(mk.PlayedAt)); err != nil {
 			return nil, err
 		}
 	}
@@ -370,12 +310,15 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 			return nil, err
 		}
 	}
-	if len(queue) > 0 {
+	if len(queue.songs) > 0 {
+		// A queue saved empty has its row all the same.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO play_queue (user_id, current, position, changed_by, changed_at)
-			VALUES (?, ?, ?, '', ?)`, userID, current, max(position, 0), time.Now().UnixMilli()); err != nil {
+			VALUES (?, ?, ?, '', ?) ON CONFLICT DO UPDATE SET current = excluded.current, position = excluded.position,
+			changed_by = excluded.changed_by, changed_at = excluded.changed_at`,
+			userID, queue.current, max(queue.position, 0), time.Now().UnixMilli()); err != nil {
 			return nil, err
 		}
-		for i, id := range queue {
+		for i, id := range queue.songs {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO play_queue_song (user_id, position, song_id) VALUES (?, ?, ?)`,
 				userID, i, id); err != nil {
 				return nil, err
@@ -389,6 +332,9 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 		}
 	}
 	rep.DoneAt = time.Now().UnixMilli()
+	if err := taken.save(ctx, tx, userID, in.Server, rep.DoneAt); err != nil {
+		return nil, err
+	}
 	saved, err := json.Marshal(rep)
 	if err != nil {
 		return nil, err
@@ -400,7 +346,8 @@ func (s *Store) MoveInAccount(ctx context.Context, userID string, libs Libraries
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	rep.SongIDs, rep.SongsHere = songs, here
+	rep.SongIDs = songs
+	rep.SongsHere = here
 	// Worked out once the favourites and plays they read are in. One that
 	// fails keeps the songs it came with and is worked out when opened (it
 	// has never been evaluated); the move itself is done either way.
@@ -479,35 +426,6 @@ func newStations(ctx context.Context, q querier, sent []RadioStation) ([]RadioSt
 		out = append(out, RadioStation{Name: r.Name, StreamURL: url, HomepageURL: r.HomepageURL})
 	}
 	return out, nil
-}
-
-func heldBy(ctx context.Context, tx *sql.Tx, userID string) (MoveInHeld, error) {
-	var h MoveInHeld
-	err := tx.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND starred_at IS NOT NULL),
-		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND rating > 0),
-		(SELECT count(*) FROM annotation WHERE user_id = ?1 AND item_type = 'song' AND play_count > 0),
-		(SELECT count(*) FROM playlist WHERE owner_id = ?1),
-		(SELECT count(*) FROM bookmark WHERE user_id = ?1),
-		(SELECT count(*) FROM play_queue_song WHERE user_id = ?1)`, userID).
-		Scan(&h.Favourites, &h.Ratings, &h.Played, &h.Playlists, &h.Bookmarks, &h.Queue)
-	return h, err
-}
-
-// mergeMarks joins two items of the other server found as one here (the
-// same song twice, in two formats): the earlier favourite, the higher
-// rating, the plays of both.
-func mergeMarks(a, b MoveInMarks) MoveInMarks {
-	out := MoveInMarks{Rating: max(a.Rating, b.Rating), PlayCount: a.PlayCount + b.PlayCount, PlayedAt: max(a.PlayedAt, b.PlayedAt)}
-	switch {
-	case a.StarredAt == 0:
-		out.StarredAt = b.StarredAt
-	case b.StarredAt == 0:
-		out.StarredAt = a.StarredAt
-	default:
-		out.StarredAt = min(a.StarredAt, b.StarredAt)
-	}
-	return out
 }
 
 func nullMillis(ms int64) any {

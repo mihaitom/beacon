@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A library to move into: songs as another server might name them, with
@@ -120,7 +121,7 @@ func TestMovingInFindsTheSongsByWhatIdentifiesThem(t *testing.T) {
 	}
 }
 
-func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
+func TestMovingInAddsToWhatTheAccountHas(t *testing.T) {
 	e := newMoveInEnv(t)
 	e.song(testSong{id: "s1", path: "a.flac", title: "One", artist: "A", album: "X", duration: 100})
 	e.song(testSong{id: "s2", path: "b.flac", title: "Two", artist: "A", album: "X", duration: 100})
@@ -136,6 +137,7 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	theirs, _ := e.st.CreatePlaylist(ctx, other.ID, "Theirs", []string{"s1"})
 
 	in := MoveIn{
+		Server: "old",
 		Songs: []MoveInSong{
 			{Ref: "n1", Title: "One", Artist: "A", Album: "X", MoveInMarks: MoveInMarks{StarredAt: 2000, PlayCount: 3, PlayedAt: 9000}},
 			// The same song twice there: marks joined.
@@ -157,10 +159,21 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	if dry.Songs != (MoveInCount{Sent: 4, Matched: 3}) || dry.DoneAt != 0 {
 		t.Errorf("dry run: %+v", dry)
 	}
-	if dry.Replaced != (MoveInHeld{Favourites: 1, Ratings: 1, Playlists: 1, Bookmarks: 1, Queue: 1}) {
-		t.Errorf("what it replaces: %+v", dry.Replaced)
+	if dry.Again || dry.Favourites != 1 || dry.Ratings != 1 || dry.Plays != 5 || dry.PlayedSongs != 1 || dry.Bookmarks != 1 {
+		t.Errorf("what is new: %+v", dry)
 	}
-	if len(dry.Missing) != 1 || dry.Missing[0].Title != "Nowhere" || !slices.Equal(dry.SmartAsSongs, []string{"Odd"}) {
+	// The account has a queue: it stays.
+	if dry.Queue != 0 || !dry.QueueKept {
+		t.Errorf("queue: %+v", dry)
+	}
+	if !slices.Equal(dry.Playlists, []MoveInListDone{
+		{Ref: "p-fav", Name: "Favs", Songs: 2},
+		{Ref: "p-smart", Name: "Smart", Smart: true},
+		{Ref: "p-odd", Name: "Odd", Songs: 1, Smart: true, AsSongs: true},
+	}) {
+		t.Errorf("playlists: %+v", dry.Playlists)
+	}
+	if len(dry.Missing) != 1 || dry.Missing[0].Title != "Nowhere" {
 		t.Errorf("dry run: %+v", dry)
 	}
 	if a, _ := e.st.Annotations(ctx, e.user.ID, "song", []string{"s3"}); a["s3"].StarredAt == 0 {
@@ -179,8 +192,8 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	if one.StarredAt != 1000 || one.Rating != 4 || one.PlayCount != 5 || one.PlayedAt != 9000 {
 		t.Errorf("joined marks: %+v", one)
 	}
-	if marks["s3"].StarredAt != 0 || marks["s2"].Rating != 0 {
-		t.Errorf("old marks kept: %+v", marks)
+	if marks["s3"].StarredAt == 0 || marks["s2"].Rating != 2 {
+		t.Errorf("marks from here lost: %+v", marks)
 	}
 
 	lists, _ := e.st.Playlists(ctx, e.user.ID, e.libs())
@@ -188,13 +201,10 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	for _, p := range lists {
 		byName[p.Name] = p
 	}
-	if _, ok := byName["Old"]; ok {
-		t.Error("the old playlist is still there")
-	}
 	var kept int
 	e.st.DB().QueryRow(`SELECT count(*) FROM playlist WHERE id IN (?, ?)`, old, theirs).Scan(&kept)
-	if kept != 1 {
-		t.Errorf("of the old playlist and another account's, %d kept", kept)
+	if kept != 2 {
+		t.Errorf("of the playlists there before, %d kept", kept)
 	}
 	if _, _, err := e.st.Playlist(ctx, theirs, other.ID, e.libs()); err != nil {
 		t.Errorf("another account's playlist went too: %v", err)
@@ -221,11 +231,15 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	}
 
 	marks2, _ := e.st.Bookmarks(ctx, e.user.ID, e.libs())
-	if len(marks2) != 1 || marks2[0].Song.ID != "s2" || marks2[0].Position != 1234 {
-		t.Errorf("bookmarks %+v", marks2)
+	at := map[string]int64{}
+	for _, b := range marks2 {
+		at[b.Song.ID] = b.Position
+	}
+	if len(at) != 2 || at["s2"] != 1234 || at["s3"] != 5000 {
+		t.Errorf("bookmarks %+v", at)
 	}
 	q, err := e.st.GetPlayQueue(ctx, e.user.ID, e.libs())
-	if err != nil || !slices.Equal(songIDs(q.Songs), []string{"s1", "s2"}) || q.Current != 1 || q.Position != 777 {
+	if err != nil || !slices.Equal(songIDs(q.Songs), []string{"s3"}) {
 		t.Errorf("queue %+v %v", q, err)
 	}
 	if stations, _ := e.st.RadioStations(ctx); len(stations) != 0 {
@@ -234,7 +248,7 @@ func TestMovingInReplacesWhatTheAccountHad(t *testing.T) {
 	if last, err := e.st.LastMoveIn(ctx, e.user.ID); err != nil || last.DoneAt != rep.DoneAt || last.Songs.Matched != 3 || last.SongIDs != nil || last.SongsHere != nil {
 		t.Errorf("last %+v %v", last, err)
 	}
-	if rep.SongIDs["n1"] != "s1" || rep.SongIDs["n1b"] != "s1" || rep.SongIDs["n2"] != "s2" || len(rep.SongIDs) != 3 || dry.SongIDs != nil {
+	if rep.SongIDs["n1"] != "s1" || rep.SongIDs["n1b"] != "s1" || rep.SongIDs["n2"] != "s2" || len(rep.SongIDs) != 3 || len(dry.SongIDs) != 3 {
 		t.Errorf("song ids %v, dry run %v", rep.SongIDs, dry.SongIDs)
 	}
 	// Each as the library itself shows it, for connect's play history.
@@ -354,5 +368,195 @@ func TestTwoOfTheOtherServersSongsFoundAsOneKeepTheLaterBookmark(t *testing.T) {
 	q, err := e.st.GetPlayQueue(e.ctx, e.user.ID, e.libs())
 	if err != nil || q.Current != 0 || q.Position != 0 {
 		t.Errorf("queue %+v %v", q, err)
+	}
+}
+
+// threeSongs are s1 to s3, "One" to "Three"; there makes that server's song
+// of one of them.
+func (e *moveInEnv) threeSongs() {
+	for i, title := range []string{"One", "Two", "Three"} {
+		e.song(testSong{id: "s" + string(rune('1'+i)), path: title + ".flac", title: title, artist: "A", album: "X", duration: 100})
+	}
+}
+
+func there(ref, title string, marks MoveInMarks) MoveInSong {
+	return MoveInSong{Ref: ref, Title: title, Artist: "A", Album: "X", MoveInMarks: marks}
+}
+
+func (e *moveInEnv) marks(id string) Annotation {
+	e.t.Helper()
+	a, err := e.st.Annotations(e.ctx, e.user.ID, "song", []string{id})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return a[id]
+}
+
+func (e *moveInEnv) playHere(id string) {
+	e.t.Helper()
+	if _, err := e.st.RecordPlays(e.ctx, e.user.ID, []Play{{SongID: id, At: time.UnixMilli(50_000)}}, "app", false, e.libs()); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestMovingInAgainBringsOnlyWhatIsNewThere(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	in := MoveIn{Server: "old", Songs: []MoveInSong{
+		there("n1", "One", MoveInMarks{StarredAt: 1000, Rating: 3, PlayCount: 10, PlayedAt: 9000}),
+		there("n2", "Two", MoveInMarks{StarredAt: 1000, Rating: 3, PlayCount: 4, PlayedAt: 9000}),
+		there("n3", "Three", MoveInMarks{Rating: 2}),
+	}}
+	e.move(in, false)
+	// Since then: played and changed here, and there.
+	e.playHere("s1")
+	e.st.Star(e.ctx, e.user.ID, "song", []string{"s1"}, false)
+	e.st.SetRating(e.ctx, e.user.ID, "song", "s2", 5)
+	if rep := e.move(in, false); rep.Favourites+rep.Ratings+rep.Plays != 0 || !rep.Again {
+		t.Errorf("nothing new there, yet: %+v", rep)
+	}
+	in.Songs[0] = there("n1", "One", MoveInMarks{StarredAt: 1000, Rating: 3, PlayCount: 13, PlayedAt: 99_000})
+	in.Songs[1] = there("n2", "Two", MoveInMarks{StarredAt: 1000, Rating: 1, PlayCount: 2})
+	in.Songs[2] = there("n3", "Three", MoveInMarks{StarredAt: 7000, Rating: 4})
+	rep := e.move(in, false)
+	if rep.Favourites != 1 || rep.Ratings != 1 || rep.Plays != 3 || rep.PlayedSongs != 1 {
+		t.Errorf("%+v", rep)
+	}
+	// 10 taken, 1 here, 3 since; the heart removed here stays removed.
+	if m := e.marks("s1"); m.PlayCount != 14 || m.PlayedAt != 99_000 || m.StarredAt != 0 {
+		t.Errorf("s1 %+v", m)
+	}
+	// Rated here since: that stands. A count gone down there takes nothing.
+	if m := e.marks("s2"); m.Rating != 5 || m.PlayCount != 4 {
+		t.Errorf("s2 %+v", m)
+	}
+	// Still rated as taken: the newer word from there.
+	if m := e.marks("s3"); m.Rating != 4 || m.StarredAt != 7000 {
+		t.Errorf("s3 %+v", m)
+	}
+	// Back at what was taken already: not again.
+	in.Songs[1].PlayCount = 4
+	if rep := e.move(in, false); rep.Plays != 0 {
+		t.Errorf("counted twice: %+v", rep)
+	}
+	// Another server's plays are its own.
+	in.Server = "other"
+	if rep := e.move(in, false); rep.Again || rep.Plays != 17 {
+		t.Errorf("another server: %+v", rep)
+	}
+	plays, err := e.st.MovedInPlays(e.ctx, e.user.ID)
+	if err != nil || plays["old"]["n1"] != 13 || plays["old"]["n2"] != 4 || len(plays["old"]) != 2 || len(plays) != 2 {
+		t.Errorf("plays taken %v %v", plays, err)
+	}
+}
+
+func TestASongWithANewIDThereIsNotTakenTwice(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	e.move(MoveIn{Server: "old", Songs: []MoveInSong{there("n1", "One", MoveInMarks{PlayCount: 10})}}, false)
+	rep := e.move(MoveIn{Server: "old", Songs: []MoveInSong{there("renamed", "One", MoveInMarks{PlayCount: 12})}}, false)
+	if rep.Plays != 2 || e.marks("s1").PlayCount != 12 {
+		t.Errorf("%+v %+v", rep, e.marks("s1"))
+	}
+	if plays, _ := e.st.MovedInPlays(e.ctx, e.user.ID); len(plays["old"]) != 1 || plays["old"]["renamed"] != 12 {
+		t.Errorf("%v", plays)
+	}
+}
+
+func TestOnlyWhatIsChosenComes(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	in := MoveIn{Server: "old",
+		Songs: []MoveInSong{there("n1", "One", MoveInMarks{StarredAt: 1000, Rating: 3, PlayCount: 10})},
+		Playlists: []MoveInPlaylist{
+			{Ref: "p1", Name: "Left", Songs: []string{"n1"}},
+			{Ref: "p2", Name: "Wanted", Songs: []string{"n1"}},
+			// Its rules need the one left behind.
+			{Ref: "p3", Name: "Smart", Songs: []string{"n1"}, Rules: []byte(`{"all": [{"inPlaylist": {"id": "p1"}}]}`)},
+		},
+		Bookmarks: []MoveInBookmark{{Song: "n1", Position: 5, Changed: 10}},
+		Queue:     &MoveInQueue{Songs: []string{"n1"}},
+		Take:      &MoveInChoice{Favourites: true, Playlists: []string{"p2", "p3"}},
+	}
+	rep := e.move(in, false)
+	if rep.Favourites != 1 || rep.Ratings+rep.Plays+rep.Bookmarks+rep.Queue != 0 || len(rep.Playlists) != 2 || !rep.Playlists[1].AsSongs {
+		t.Errorf("%+v", rep)
+	}
+	if m := e.marks("s1"); m.StarredAt != 1000 || m.Rating != 0 || m.PlayCount != 0 {
+		t.Errorf("%+v", m)
+	}
+	// Moved from, with no plays counted here: the stats keep counting them there.
+	if plays, _ := e.st.MovedInPlays(e.ctx, e.user.ID); plays["old"] == nil || len(plays["old"]) != 0 {
+		t.Errorf("%v", plays)
+	}
+	// What was left is offered again, all of it, and known as a new move.
+	in.Take, in.MovedBefore = nil, true
+	rep = e.move(in, false)
+	if rep.Favourites != 0 || rep.Ratings != 1 || rep.Plays != 10 || rep.Bookmarks != 1 || rep.Queue != 1 || rep.PlaysFromNow {
+		t.Errorf("%+v", rep)
+	}
+	if len(rep.Playlists) != 1 || rep.Playlists[0].Name != "Left" {
+		t.Errorf("%+v", rep.Playlists)
+	}
+}
+
+func TestAPlaylistTakenStaysAsItIsHere(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	e.st.CreatePlaylist(e.ctx, e.user.ID, "Same", []string{"s1"})
+	in := MoveIn{Server: "old",
+		Songs: []MoveInSong{there("n1", "One", MoveInMarks{}), there("n2", "Two", MoveInMarks{})},
+		Playlists: []MoveInPlaylist{
+			{Ref: "p1", Name: "Mine", Songs: []string{"n1"}},
+			{Ref: "p2", Name: "Same", Songs: []string{"n1"}},
+		},
+		Bookmarks: []MoveInBookmark{{Song: "n1", Position: 5}},
+	}
+	rep := e.move(in, false)
+	if len(rep.Playlists) != 1 || rep.Playlists[0].Name != "Mine" {
+		t.Fatalf("%+v", rep.Playlists)
+	}
+	// Deleted here, changed there: neither comes back.
+	if _, err := e.st.DB().Exec(`DELETE FROM playlist`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().Exec(`DELETE FROM bookmark`); err != nil {
+		t.Fatal(err)
+	}
+	in.Playlists[0].Songs = []string{"n1", "n2"}
+	if rep := e.move(in, false); len(rep.Playlists) != 0 || rep.Bookmarks != 0 {
+		t.Errorf("%+v", rep)
+	}
+	// A bookmark moved on there does.
+	in.Bookmarks[0].Changed = 99
+	if rep := e.move(in, false); rep.Bookmarks != 1 {
+		t.Errorf("%+v", rep)
+	}
+	// Unless the account has set it here since.
+	e.st.SetBookmark(e.ctx, e.user.ID, "s1", 5000, "", "app", e.libs())
+	in.Bookmarks[0].Changed = 100
+	if rep := e.move(in, false); rep.Bookmarks != 0 {
+		t.Errorf("over a newer one here: %+v", rep)
+	}
+}
+
+func TestAfterAMoveThatKeptNoNotePlaysCountFromNow(t *testing.T) {
+	e := newMoveInEnv(t)
+	e.threeSongs()
+	e.playHere("s1")
+	e.st.CreatePlaylist(e.ctx, e.user.ID, "Mine", []string{"s2"})
+	in := MoveIn{Server: "old", MovedBefore: true,
+		Songs:     []MoveInSong{there("n1", "One", MoveInMarks{StarredAt: 1000, PlayCount: 10})},
+		Playlists: []MoveInPlaylist{{Ref: "p1", Name: "Mine", Songs: []string{"n1"}}},
+		// Even with the plays not chosen, or they would all come next time.
+		Take: &MoveInChoice{Favourites: true},
+	}
+	rep := e.move(in, false)
+	if !rep.PlaysFromNow || rep.Plays != 0 || rep.Favourites != 1 || len(rep.Playlists) != 0 {
+		t.Errorf("%+v", rep)
+	}
+	in.Take, in.Songs[0].PlayCount = nil, 12
+	if rep := e.move(in, false); rep.Plays != 2 || e.marks("s1").PlayCount != 3 {
+		t.Errorf("%+v %+v", rep, e.marks("s1"))
 	}
 }

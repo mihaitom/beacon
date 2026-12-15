@@ -1099,7 +1099,6 @@ export default {
       menu: 'Trasferisci nella libreria',
       eyebrow: 'Trasferimento',
       title: 'Da {name} alla libreria',
-      intro: 'Ciò che hai su {name} passa nella libreria di Beacon, brano per brano:',
       takes: {
         favourites: 'Preferiti',
         ratings: 'Voti',
@@ -1112,8 +1111,6 @@ export default {
       password: 'Password di Navidrome (facoltativa)',
       passwordHint:
         'Porta con sé le regole delle tue playlist intelligenti. Senza, arrivano come i brani che hanno ora.',
-      checkFirst:
-        'Il controllo non cambia ancora nulla: mostra cosa viene trovato e cosa verrebbe sostituito.',
       check: 'Controlla',
       steps: {
         read: 'Lettura di ciò che hai sul server',
@@ -1121,58 +1118,52 @@ export default {
         move: 'Trasferimento',
       },
       done: 'Trasferito',
-      doneHint:
-        'I tuoi preferiti, ascolti e playlist sono ora nella libreria. Le statistiche non contano più {name}: i suoi ascolti contano qui.',
-      counted:
-        'Arriva ciò che hai ascoltato, segnato o messo in una playlist, non tutta la collezione.',
-      kinds: {
-        songs: 'Brani',
-        albums: 'Album',
-        artists: 'Artisti',
-        history: 'Cronologia di ascolto',
-        playlists: 'Playlist',
-        bookmarks: 'Segnalibri',
-        queue: 'Coda',
-        radioStations: 'Stazioni radio',
-      },
-      notFound: '{count} non trovati',
-      what: {
-        songs: 'ascoltato, preferito, votato o in una playlist',
-        albums: 'ascoltato, preferito o votato',
-        artists: 'preferito o votato',
-        history: 'ascolti con la loro data, per le statistiche',
-        playlists: 'le tue',
-        playlistsAsSongs:
-          'di cui {count} come elenco fisso di brani | di cui {count} come elenchi fissi di brani',
-        bookmarks: 'posizioni salvate nei brani',
-        queue: "così com'è ora",
-        radioStations: 'nuove nella libreria',
-      },
-      smartAsSongs:
-        'Queste playlist intelligenti hanno regole che la libreria non può eseguire e arrivano come i brani che hanno ora: {names}',
-      alongside: 'Arrivano anche: {what}.',
-      alongsideParts: {
-        settings: 'le tue impostazioni',
-        lyrics:
-          'la sincronizzazione del testo di {count} brano | la sincronizzazione dei testi di {count} brani',
-        castRules: 'chi può trasmettere',
-      },
       historyNone:
         'Beacon non ha una tua cronologia di ascolto per {name} a {url}. Se prima accedevi con un altro indirizzo, aggiungi il server con quello ed esegui il trasferimento da lì.',
       historyFailed:
         'I tuoi preferiti e le playlist sono stati trasferiti, ma non la cronologia di ascolto e le impostazioni che Beacon conserva per {name}. Non è andato perso nulla: controlla di nuovo e ripeti il trasferimento per portarle con te.',
-      replacedTitle: 'Sostituito nella libreria',
-      held: {
-        favourites: '{count} preferito | {count} preferiti',
-        ratings: '{count} voto | {count} voti',
-        played: 'Gli ascolti di {count} brano | Gli ascolti di {count} brani',
-        playlists: '{count} playlist | {count} playlist',
-        bookmarks: '{count} segnalibro | {count} segnalibri',
-        queue: 'La coda ({count} brano) | La coda ({count} brani)',
+      menuAgain: 'Porta le novità',
+      intro:
+        "Ciò che hai su {name} si aggiunge alla libreria di Beacon, brano per brano. Ciò che c'è già resta:",
+      checkFirst:
+        "Il controllo non cambia ancora nulla: mostra cosa c'è di nuovo lì e scegli tu cosa portare.",
+      doneHint:
+        'Ciò che hai scelto è ora nella libreria. Puoi continuare ad ascoltare su {name} e portare le novità quando vuoi.',
+      choose: 'Questo è ciò che hai su {name}. Scegli cosa portare:',
+      chooseAgain: "Questo è nuovo su {name} dall'ultima volta. Scegli cosa portare:",
+      nothingNew: "Non c'è nulla di nuovo per te su {name}.",
+      kinds: {
+        favourites: 'Preferiti',
+        ratings: 'Voti',
+        plays: 'Ascolti',
+        playlists: 'Playlist',
+        bookmarks: 'Segnalibri',
+        queue: 'Coda',
+        radioStations: 'Stazioni radio',
+        settings: 'Impostazioni di Beacon',
+        castRules: 'Regole di trasmissione',
       },
-      replacesNothing: 'Non hai ancora nulla nella libreria che questo sostituirebbe.',
-      confirm: 'Sostituisci e trasferisci',
-      confirmOnly: 'Trasferisci',
+      playsOfSongs: 'di {count} brano | di {count} brani',
+      playsDated:
+        '{count} con la sua data per le statistiche | {count} con la loro data per le statistiche',
+      playlistsAsSongs:
+        'di cui {count} come elenco fisso di brani | di cui {count} come elenchi fissi di brani',
+      queueHint: "così com'è ora",
+      castRulesHint: 'chi può trasmettere',
+      showPlaylists: 'Mostra le playlist',
+      songCount: '{count} brano | {count} brani',
+      asSongs: 'Le sue regole qui non funzionano: arriva come i brani che ha ora',
+      settingsParts: {
+        settings: 'le tue impostazioni',
+        lyrics:
+          'sincronizzazione del testo di {count} brano | sincronizzazione dei testi di {count} brani',
+        presets: '{count} preset di Milkdrop | {count} preset di Milkdrop',
+      },
+      playsFromNow:
+        'Hai fatto il trasferimento da {name} prima che Beacon annotasse cosa arrivava. Ciò che hai ascoltato lì da allora non si può più distinguere e resta fuori; da ora in poi le novità si aggiungono.',
+      queueKept: 'La libreria ha già una coda. Resta, e quella di {name} non arriva.',
+      confirm: 'Trasferisci',
+      confirmAgain: 'Porta',
       missingTitle: 'Non trovato ({count})',
       missingHint: 'Per lo più brani che ha solo {name}.',
       showAll: 'Mostra altri {count}',

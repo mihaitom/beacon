@@ -18,6 +18,7 @@ and the choice of libraries, which names folders of the old server.
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from core import (
     account_settings,
@@ -55,12 +56,17 @@ class Held:
     plays: int = 0
     lyrics: int = 0
     settings: int = 0
+    presets: int = 0
 
     def report(self) -> dict:
         return {
+            # Whether Beacon has a history there at all: no new plays can
+            # also mean that they all came before.
+            "history": bool(self.accounts),
             "plays": self.plays,
             "lyrics": self.lyrics,
             "settings": self.settings,
+            "presets": self.presets,
             "castRules": self.cast_rules is not None,
         }
 
@@ -113,6 +119,7 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
         held.lyrics += len(offsets)
         held.songs |= offsets
     held.plays = play_history.count_to_adopt(own, held.accounts)
+    held.presets = len(_new_presets(own, held.accounts))
     # Through the linked server, while signed in to the library.
     offsets = _through(key, _corrected(own))
     held.lyrics += len(offsets)
@@ -121,6 +128,37 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
     if target:
         held.settings = len(_missing_settings(held.identities, target))
     return held
+
+
+def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str, float]:
+    """The lyrics timing by the library's song. One the account corrected in
+    the library itself stays."""
+    have = lyrics_offsets.load(own)
+    offsets: dict[str, float] = {}
+    for account in (own, *held.accounts):
+        for ref, seconds in lyrics_offsets.load(account).items():
+            server, plain = server_ids.split(ref)
+            if server not in ("", held.key):
+                continue
+            # Plain on the old account, named by server on the library's.
+            if (account == own) != (server == held.key):
+                continue
+            song = song_ids.get(plain)
+            if seconds and song and song not in have:
+                offsets.setdefault(song, seconds)
+    return offsets
+
+
+async def matched(held: Held, song_ids: dict[str, str]) -> None:
+    """Counts again once the library has said which songs it has: a timing
+    taken by an earlier move is not new."""
+    if held.owner is None or not held.lyrics:
+        return
+    try:
+        offsets = await asyncio.to_thread(_new_offsets, held.owner, held, song_ids)
+        held.lyrics = len(offsets)
+    except Exception as e:
+        logger.warning(f"[move-in] {held.key}: lyrics timing not counted: {e!r}")
 
 
 def _corrected(account: Account) -> set[str]:
@@ -221,7 +259,20 @@ def _take_rules(session: SessionState, source: tuple[str, str]) -> bool:
     return True
 
 
-def _take_presets(own: Account, sources: list[Account]) -> None:
+def _new_presets(own: Account, sources: list[Account]) -> set[str]:
+    """What merge() would take, short of deletions."""
+    have = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(own)}
+    return {
+        entry["id"]
+        for account in sources
+        for entry in milkdrop_presets.index(account)
+        if not entry["deleted"] and entry["updated_at"] > have.get(entry["id"], 0)
+    }
+
+
+def _take_presets(own: Account, sources: list[Account]) -> int:
+    """How many came."""
+    count = 0
     for account in sources:
         stamps = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(account)}
         ids = list(stamps)
@@ -229,43 +280,61 @@ def _take_presets(own: Account, sources: list[Account]) -> None:
         for start in range(0, len(ids), 500):
             rows = milkdrop_presets.rows(account, ids[start : start + 500])
             taken = milkdrop_presets.merge(own, rows)
+            count += len(taken)
             if taken:
                 server_link.note_milkdrop_presets(own, {i: stamps[i] for i in taken})
+    return count
 
 
 # ── taking it ────────────────────────────────────────────────────────────────
 
 
-def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dict) -> dict:
+class Choice(NamedTuple):
+    """What of it the account wants."""
+
+    plays: bool = True
+    #: The settings, and with them lyrics timing and presets.
+    settings: bool = True
+    cast_rules: bool = True
+
+
+def _take(
+    session: SessionState, held: Held, song_ids: dict[str, str], here: dict, want: Choice
+) -> dict:
     own = session_account(session)
     if own is None or own != held.owner:
         return Held(held.key).report()
+    report = {**Held(held.key).report(), "history": bool(held.accounts)}
     songs = {}
     for ref, song_id in song_ids.items():
         song = {"song_id": song_id, **here.get(song_id, {})}
         songs[ref] = songs[server_ids.join(held.key, ref)] = song
 
-    report = held.report()
-    report["plays"] = play_history.adopt(own, held.accounts, songs)
+    if want.plays:
+        report["plays"] = play_history.adopt(own, held.accounts, songs)
+        seen = play_history.milestones(own)
+        if held.accounts and seen:
+            # The route there refuses any of these left out.
+            server_link.note_milestones(own, {"plays": 0, "hours": 0, "streak": 0, **seen})
+    if want.settings:
+        _take_settings(session, own, held, song_ids, report)
+    if want.cast_rules and held.cast_rules:
+        report["castRules"] = _take_rules(session, held.cast_rules)
+    if server_link.is_linked(own):
+        server_link.wake()
+    return report
 
-    seen = play_history.milestones(own)
-    if held.accounts and seen:
-        # The route there refuses any of these left out.
-        server_link.note_milestones(own, {"plays": 0, "hours": 0, "streak": 0, **seen})
 
-    # One the account corrected in the library itself stays.
-    have = lyrics_offsets.load(own)
-    offsets: dict[str, float] = {}
-    for account in (own, *held.accounts):
-        for ref, seconds in lyrics_offsets.load(account).items():
-            if seconds and ref in songs and songs[ref]["song_id"] not in have:
-                offsets.setdefault(songs[ref]["song_id"], seconds)
+def _take_settings(
+    session: SessionState, own: Account, held: Held, song_ids: dict[str, str], report: dict
+) -> None:
+    offsets = _new_offsets(own, held, song_ids)
     if offsets:
         lyrics_offsets.save(own, offsets)
         server_link.note_lyrics_offsets(own, offsets)
     report["lyrics"] = len(offsets)
 
-    _take_presets(own, held.accounts)
+    report["presets"] = _take_presets(own, held.accounts)
 
     target = settings_identity_of(session)
     settings = _missing_settings(held.identities, target) if target else {}
@@ -274,18 +343,19 @@ def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dic
         server_link.note_settings_changed(target, settings)
     report["settings"] = len(settings)
 
-    report["castRules"] = bool(held.cast_rules) and _take_rules(session, held.cast_rules)
-    if server_link.is_linked(own):
-        server_link.wake()
-    return report
 
-
-async def take(session: SessionState, held: Held, song_ids: dict[str, str], here: dict):
-    """Copies it, `song_ids` being the old server's songs and what the
-    library found them as, `here` those songs as the library shows them.
+async def take(
+    session: SessionState,
+    held: Held,
+    song_ids: dict[str, str],
+    here: dict,
+    want: Choice = Choice(),
+):
+    """Copies what of it is wanted, `song_ids` being the old server's songs
+    and what the library found them as, `here` those songs as it shows them.
     What came, or None when it failed: the marks have moved by then."""
     try:
-        return await asyncio.to_thread(_take, session, held, song_ids, here)
+        return await asyncio.to_thread(_take, session, held, song_ids, here, want)
     except Exception:
         logger.exception("[move-in] Beacon's own data not taken")
         return None

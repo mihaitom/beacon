@@ -190,6 +190,8 @@ import {
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { emitter } from '@/emitter'
 import type { Album, Artist, Song } from '@/types/library'
+import { movedInPlays, type MovedInPlays } from '@/services/connect/ownLibrary'
+import { countOnce, joinCopies, sumOnce, type JoinedSongs } from '@/services/library/statsCopies'
 import { lineOfTheDay, statsLines } from '@/services/library/statsLines'
 
 const TOP_FORMATS = 3
@@ -234,6 +236,9 @@ export default {
       now: Date.now(),
       TOP_FORMATS,
       ownHistory: null as PlayHistorySummary | null,
+      /** Plays of linked servers the own library has taken over. */
+      movedPlays: {} as MovedInPlays,
+      movedPlaysLoading: true,
       releaseCatalogue: null as (() => void) | null,
       /** Every library is in: counting before would count it all twice. */
       catalogueHeld: false,
@@ -290,11 +295,13 @@ export default {
       return (key, params = {}, plural) =>
         plural === undefined ? this.$t(key, params) : this.$t(key, params, plural)
     },
-    // Every server's songs, but one moved from into the own library: its
-    // plays and favourites came along and would count twice. Left out of
-    // everything here, so shares never mix the two.
+    /** Every server's songs, one on several of them counted once. */
+    joined(): JoinedSongs {
+      const songs = this.catalogueHeld ? this.countable(this.libraryStore.allSongs) : []
+      return joinCopies(songs, this.movedPlays)
+    },
     songs(): Song[] {
-      return this.catalogueHeld ? this.withoutMovedFrom(this.libraryStore.allSongs) : []
+      return this.joined.songs
     },
     artists(): Artist[] {
       return this.catalogueHeld ? this.libraryStore.artists : []
@@ -302,7 +309,7 @@ export default {
     /** "Your collection" is what is in the libraries chosen in the sidebar;
      * everything about listening stays with every library. */
     collectionSongs(): Song[] {
-      return this.withoutMovedFrom(this.libraryStore.visibleSongs)
+      return joinCopies(this.countable(this.libraryStore.visibleSongs), this.movedPlays).songs
     },
     collectionScope(): string | null {
       const folders = useLibraryFoldersStore()
@@ -403,7 +410,10 @@ export default {
       // Favourites and ratings are the signed-in account's, not the viewed one's.
       const own = this.isOwnView
         ? {
-            favourites: this.withoutMovedFrom(this.libraryStore.starred.songs).length,
+            favourites: countOnce(
+              this.countable(this.libraryStore.starred.songs).map((song) => song.id),
+              this.joined,
+            ),
             ratings: this.ratings,
           }
         : null
@@ -413,7 +423,8 @@ export default {
     recentPlays(): Record<string, number> | null {
       const since = this.ownHistory?.live_since
       if (!since || this.now / 1000 - since < MOVEMENT_DAYS * DAY_SECONDS) return null
-      return this.ownHistory?.recent_plays ?? null
+      const plays = this.ownHistory?.recent_plays
+      return plays ? sumOnce(plays, this.joined) : null
     },
     rankingInput(): RankingInput {
       return { songs: this.songs, locale: this.locale, recentPlays: this.recentPlays }
@@ -430,7 +441,9 @@ export default {
       return new Map(albums.map((a) => [a.id, a]))
     },
     songsById(): Map<string, Song> {
-      return new Map(this.songs.map((song) => [song.id, song]))
+      const byId = new Map(this.songs.map((song) => [song.id, song]))
+      for (const [copy, id] of this.joined.countedAs) byId.set(copy, byId.get(id)!)
+      return byId
     },
     /** The day's plays with what the library knows about them. */
     dayPlays(): DayPlay[] {
@@ -511,6 +524,7 @@ export default {
         this.ownHistory.available &&
         this.songs.length > 0 &&
         this.libraryStore.allSongsLoaded &&
+        !this.movedPlaysLoading &&
         !this.loading
       )
     },
@@ -593,6 +607,7 @@ export default {
     // For the album chart's right-click menu, see albumsById.
     void this.libraryStore.fetchAlbums()
     void this.loadOwn()
+    void this.loadMovedPlays()
     void this.loadAccounts()
     void this.prepareImport()
   },
@@ -603,9 +618,22 @@ export default {
     clearTimeout(this.importTimer)
   },
   methods: {
-    withoutMovedFrom<T extends { id: string }>(items: T[]): T[] {
-      const moved = useLinkedServersStore().movedFrom
-      return moved.size ? items.filter((item) => !moved.has(serverOf(item.id))) : items
+    /** Without a server moved from into the own library of which is not
+     * known what came along: all of it might count twice. */
+    countable<T extends { id: string }>(items: T[]): T[] {
+      const unknown = new Set(
+        [...useLinkedServersStore().movedFrom].filter((key) => !this.movedPlays[key]),
+      )
+      return unknown.size ? items.filter((item) => !unknown.has(serverOf(item.id))) : items
+    },
+    async loadMovedPlays(): Promise<void> {
+      try {
+        if (useLinkedServersStore().movedFrom.size) this.movedPlays = await movedInPlays()
+      } catch (error) {
+        console.error('[stats] What was moved in is not known:', error)
+      } finally {
+        this.movedPlaysLoading = false
+      }
     },
     async loadOwn(): Promise<void> {
       try {

@@ -24,9 +24,9 @@ func TestAnAccountMovesItsMarksIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := store.MoveIn{Songs: []store.MoveInSong{{
+	in := store.MoveIn{Server: "old", Songs: []store.MoveInSong{{
 		Ref: "theirs", Title: song.Title, Artist: song.Artist, Album: song.Album,
-		MoveInMarks: store.MoveInMarks{StarredAt: 1000},
+		MoveInMarks: store.MoveInMarks{StarredAt: 1000, PlayCount: 3},
 	}}}
 	// Padding the size of a large library's songs, not found anywhere.
 	for i := 0; i < 8000; i++ {
@@ -59,6 +59,9 @@ func TestAnAccountMovesItsMarksIn(t *testing.T) {
 	}
 	if code, out := e.do("GET", "/account/move-in", creds, ""); code != http.StatusOK || out["missingMore"].(float64) == 0 {
 		t.Errorf("the report: %d %v", code, out["songs"])
+	}
+	if code, out := e.do("GET", "/account/move-in/plays", creds, ""); code != http.StatusOK || out["servers"].(map[string]any)["old"].(map[string]any)["theirs"].(float64) != 3 {
+		t.Errorf("the plays taken: %d %v", code, out)
 	}
 	if code, out := e.do("POST", "/account/move-in", creds, `{"songs": [], "extra": 1}`); code != http.StatusBadRequest {
 		t.Errorf("an unknown field: %d %v", code, out)

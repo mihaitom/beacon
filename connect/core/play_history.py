@@ -474,23 +474,36 @@ def accounts() -> list[Account]:
     return [Account(*row) for row in rows]
 
 
+def _add_copy_id(conn: sqlite3.Connection, account: Account) -> None:
+    """copy_id(id) in SQL: the id a play gets when copied to `account`, made
+    from the original's, so copying again makes no second one."""
+    conn.create_function(
+        "copy_id",
+        1,
+        lambda listen: uuid.uuid5(uuid.NAMESPACE_OID, f"{account.username}|{listen}").hex,
+        deterministic=True,
+    )
+
+
 def count_to_adopt(account: Account, sources: list[Account]) -> int:
-    """How many plays adopt() would copy, short of imported ones `account`
-    has from an import of its own."""
+    """How many plays adopt() would copy that are not here yet, short of
+    imported ones `account` has from an import of its own."""
     if not sources:
         return 0
     with transaction() as conn:
         target = _account_id(conn, account)
         ids = [_account_id(conn, source) for source in sources]
         marks = ", ".join("?" * len(ids))
+        _add_copy_id(conn, account)
         first = conn.execute(
             f"SELECT MIN(ts) FROM listens WHERE account_id IN (?, {marks}) AND source = ?",
             (target, *ids, _OWN_SOURCE),
         ).fetchone()[0]
         return conn.execute(
             f"SELECT COUNT(*) FROM listens WHERE account_id IN ({marks})"
-            " AND (source = ? OR ? IS NULL OR ts < ?)",
-            (*ids, _OWN_SOURCE, first, first),
+            " AND (source = ? OR ? IS NULL OR ts < ?)"
+            " AND copy_id(id) NOT IN (SELECT id FROM listens WHERE account_id = ?)",
+            (*ids, _OWN_SOURCE, first, first, target),
         ).fetchone()[0]
 
 
@@ -527,18 +540,12 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
     through the linked server become the library's too.
 
     A copy's id is made from the original's: copying again changes nothing
-    but the songs found since. Answers how many copies there are now, those
-    of an earlier move included."""
+    but the songs found since. Answers how many copies are new."""
     columns = ("song_id", *_SHOWN)
     with _lock, _database() as conn:
         target = _account_id(conn, account)
         ids = [_account_id(conn, source) for source in sources if source != account]
-        conn.create_function(
-            "copy_id",
-            1,
-            lambda listen: uuid.uuid5(uuid.NAMESPACE_OID, f"{account.username}|{listen}").hex,
-            deterministic=True,
-        )
+        _add_copy_id(conn, account)
         conn.execute(
             f"CREATE TEMP TABLE moved (ref TEXT PRIMARY KEY, {', '.join(columns)}) WITHOUT ROWID"
         )
@@ -560,6 +567,15 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
         if not ids:
             return 0
         marks = ", ".join("?" * len(ids))
+
+        def copies() -> int:
+            return conn.execute(
+                "SELECT COUNT(*) FROM listens WHERE account_id = ? AND id IN"
+                f" (SELECT copy_id(id) FROM listens WHERE account_id IN ({marks}))",
+                (target, *ids),
+            ).fetchone()[0]
+
+        before = copies()
         dead = ("artist_id", "album_id", "cover_art_id")
         copied = ", ".join(
             f"CASE WHEN moved.ref IS NULL THEN '' ELSE COALESCE(moved.{c}, '') END"
@@ -586,11 +602,7 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
             _delete_listens(conn, target, "source != ? AND ts >= ?", (_OWN_SOURCE, first))
         _join_twins_of(conn, target)
         _adopt_notes(conn, target, ids)
-        return conn.execute(
-            "SELECT COUNT(*) FROM listens WHERE account_id = ? AND id IN"
-            f" (SELECT copy_id(id) FROM listens WHERE account_id IN ({marks}))",
-            (target, *ids),
-        ).fetchone()[0]
+        return max(copies() - before, 0)
 
 
 def _adopt_notes(conn: sqlite3.Connection, target: int, sources: list[int]) -> None:

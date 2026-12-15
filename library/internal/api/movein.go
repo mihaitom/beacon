@@ -9,8 +9,8 @@ import (
 )
 
 // An account's marks moved in from another server: connect reads them
-// there and sends them here, once to see what matches (check), once to
-// replace what the account has with them. See store.MoveInAccount.
+// there and sends them here, once to see what is new (check), once to add it
+// to what the account has. See store.MoveInAccount.
 
 // maxMoveIn bounds what one account brings: the songs with marks or in a
 // playlist, some hundred bytes each, for the largest libraries.
@@ -36,6 +36,13 @@ func (s *Server) moveIn(r *http.Request, c *caller, dryRun bool) (any, error) {
 		return nil, err
 	}
 	return s.store.MoveInAccount(r.Context(), c.user.ID, libs, c.user.IsAdmin, in, dryRun)
+}
+
+// moveInPlays are the plays that came from each server moved in from, so the
+// stats do not count them there as well.
+func (s *Server) moveInPlays(r *http.Request, c *caller) (any, error) {
+	servers, err := s.store.MovedInPlays(r.Context(), c.user.ID)
+	return map[string]any{"servers": servers}, err
 }
 
 // moveInLast is the account's last moving in; null before the first.

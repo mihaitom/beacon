@@ -89,6 +89,7 @@ var fromOutside = map[string]bool{
 	"POST /playlists":                 true,
 	"PATCH /playlists/{id}":           true,
 	"GET /account/move-in":            true,
+	"GET /account/move-in/plays":      true,
 	"POST /account/move-in/check":     true,
 	"POST /account/move-in":           true,
 }
@@ -156,6 +157,7 @@ func (s *Server) routes() map[string]route {
 		"POST /playlists":                 {anyAccount, s.createPlaylist},
 		"PATCH /playlists/{id}":           {anyAccount, s.changePlaylist},
 		"GET /account/move-in":            {anyAccount, s.moveInLast},
+		"GET /account/move-in/plays":      {anyAccount, s.moveInPlays},
 		"POST /account/move-in/check":     {anyAccount, s.moveInCheck},
 		"POST /account/move-in":           {anyAccount, s.moveInDo},
 

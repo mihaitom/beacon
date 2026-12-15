@@ -1102,7 +1102,6 @@ export default {
       menu: 'Trasladar a la biblioteca',
       eyebrow: 'Traslado',
       title: 'De {name} a la biblioteca',
-      intro: 'Lo que tienes en {name} pasa a la biblioteca propia de Beacon, canción por canción:',
       takes: {
         favourites: 'Favoritos',
         ratings: 'Valoraciones',
@@ -1115,8 +1114,6 @@ export default {
       password: 'Contraseña de Navidrome (opcional)',
       passwordHint:
         'Trae las reglas de tus listas inteligentes. Sin ella llegan como las canciones que tienen ahora.',
-      checkFirst:
-        'Comprobar no cambia nada todavía: muestra qué se encuentra y qué se reemplazaría.',
       check: 'Comprobar',
       steps: {
         read: 'Leyendo lo que tienes en el servidor',
@@ -1124,57 +1121,52 @@ export default {
         move: 'Trasladando',
       },
       done: 'Trasladado',
-      doneHint:
-        'Tus favoritos, reproducciones y listas ya están en la biblioteca. Las estadísticas ya no cuentan {name}: sus reproducciones cuentan aquí.',
-      counted: 'Llega lo que has escuchado, marcado o puesto en una lista, no toda la colección.',
-      kinds: {
-        songs: 'Canciones',
-        albums: 'Álbumes',
-        artists: 'Artistas',
-        history: 'Historial de escucha',
-        playlists: 'Listas',
-        bookmarks: 'Marcadores',
-        queue: 'Cola',
-        radioStations: 'Emisoras',
-      },
-      notFound: '{count} sin encontrar',
-      what: {
-        songs: 'escuchada, favorita, valorada o en una lista',
-        albums: 'escuchado, favorito o valorado',
-        artists: 'favorito o valorado',
-        history: 'reproducciones con su fecha, para las estadísticas',
-        playlists: 'las tuyas',
-        playlistsAsSongs:
-          '{count} como lista fija de canciones | {count} como listas fijas de canciones',
-        bookmarks: 'posiciones guardadas en canciones',
-        queue: 'tal como está ahora',
-        radioStations: 'nuevas en la biblioteca',
-      },
-      smartAsSongs:
-        'Estas listas inteligentes tienen reglas que la biblioteca no puede ejecutar y llegan como las canciones que tienen ahora: {names}',
-      alongside: 'También llega: {what}.',
-      alongsideParts: {
-        settings: 'tus ajustes',
-        lyrics:
-          'la sincronización de la letra de {count} canción | la sincronización de las letras de {count} canciones',
-        castRules: 'quién puede transmitir',
-      },
       historyNone:
         'Beacon no tiene un historial de escucha tuyo para {name} en {url}. Si antes iniciabas sesión con otra dirección, añade el servidor con esa dirección y haz el traslado desde ahí.',
       historyFailed:
         'Tus favoritos y listas se han trasladado, pero no el historial de escucha ni los ajustes que Beacon guarda para {name}. No se ha perdido nada: comprueba otra vez y repite el traslado para traerlos.',
-      replacedTitle: 'Se reemplaza en la biblioteca',
-      held: {
-        favourites: '{count} favorito | {count} favoritos',
-        ratings: '{count} valoración | {count} valoraciones',
-        played: 'Reproducciones de {count} canción | Reproducciones de {count} canciones',
-        playlists: '{count} lista | {count} listas',
-        bookmarks: '{count} marcador | {count} marcadores',
-        queue: 'La cola ({count} canción) | La cola ({count} canciones)',
+      menuAgain: 'Traer lo nuevo',
+      intro:
+        'Lo que tienes en {name} se añade a la biblioteca propia de Beacon, canción por canción. Lo que ya hay en ella se queda:',
+      checkFirst:
+        'Comprobar no cambia nada todavía: muestra lo que hay de nuevo allí y tú eliges qué traer.',
+      doneHint:
+        'Lo que elegiste ya está en la biblioteca. Puedes seguir escuchando en {name} y traer lo nuevo cuando quieras.',
+      choose: 'Esto es lo que tienes en {name}. Elige qué traer:',
+      chooseAgain: 'Esto es nuevo en {name} desde la última vez. Elige qué traer:',
+      nothingNew: 'No hay nada nuevo para ti en {name}.',
+      kinds: {
+        favourites: 'Favoritos',
+        ratings: 'Valoraciones',
+        plays: 'Reproducciones',
+        playlists: 'Listas',
+        bookmarks: 'Marcadores',
+        queue: 'Cola',
+        radioStations: 'Emisoras',
+        settings: 'Ajustes de Beacon',
+        castRules: 'Reglas de transmisión',
       },
-      replacesNothing: 'Aún no tienes nada en la biblioteca que esto reemplace.',
-      confirm: 'Reemplazar y trasladar',
-      confirmOnly: 'Trasladar',
+      playsOfSongs: 'de {count} canción | de {count} canciones',
+      playsDated:
+        '{count} con su fecha para las estadísticas | {count} con su fecha para las estadísticas',
+      playlistsAsSongs:
+        '{count} como lista fija de canciones | {count} como listas fijas de canciones',
+      queueHint: 'tal como está ahora',
+      castRulesHint: 'quién puede transmitir',
+      showPlaylists: 'Mostrar las listas',
+      songCount: '{count} canción | {count} canciones',
+      asSongs: 'Sus reglas no funcionan aquí: llega como las canciones que tiene ahora',
+      settingsParts: {
+        settings: 'tus ajustes',
+        lyrics:
+          'sincronización de la letra de {count} canción | sincronización de las letras de {count} canciones',
+        presets: '{count} preset de Milkdrop | {count} presets de Milkdrop',
+      },
+      playsFromNow:
+        'Hiciste el traslado desde {name} antes de que Beacon anotara qué llegaba. Lo que has escuchado allí desde entonces no se puede distinguir y queda fuera; a partir de ahora se añade lo nuevo.',
+      queueKept: 'La biblioteca ya tiene una cola. Se queda, y la de {name} no llega.',
+      confirm: 'Trasladar',
+      confirmAgain: 'Traer',
       missingTitle: 'No encontrado ({count})',
       missingHint: 'Sobre todo canciones que solo tiene {name}.',
       showAll: 'Mostrar {count} más',
