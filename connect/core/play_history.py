@@ -29,6 +29,7 @@ from typing import NamedTuple
 
 from core.paths import data_dir
 from core.title_match import normalize
+from media import server_ids
 
 logger = logging.getLogger("connect.play_history")
 
@@ -467,16 +468,29 @@ def carry_songs(server_type: str, server_url: str, moved: list[str], kept: dict)
 
 def accounts() -> list[Account]:
     with transaction() as conn:
-        rows = conn.execute("SELECT server_type, server_url, username FROM accounts").fetchall()
+        rows = conn.execute(
+            "SELECT server_type, server_url, username FROM accounts ORDER BY id"
+        ).fetchall()
     return [Account(*row) for row in rows]
 
 
-def count(account: Account) -> int:
+def count_to_adopt(account: Account, sources: list[Account]) -> int:
+    """How many plays adopt() would copy, short of imported ones `account`
+    has from an import of its own."""
+    if not sources:
+        return 0
     with transaction() as conn:
+        target = _account_id(conn, account)
+        ids = [_account_id(conn, source) for source in sources]
+        marks = ", ".join("?" * len(ids))
+        first = conn.execute(
+            f"SELECT MIN(ts) FROM listens WHERE account_id IN (?, {marks}) AND source = ?",
+            (target, *ids, _OWN_SOURCE),
+        ).fetchone()[0]
         return conn.execute(
-            "SELECT COUNT(*) FROM listens JOIN accounts ON accounts.id = account_id"
-            f" WHERE {_FIND_ACCOUNT}",
-            account,
+            f"SELECT COUNT(*) FROM listens WHERE account_id IN ({marks})"
+            " AND (source = ? OR ? IS NULL OR ts < ?)",
+            (*ids, _OWN_SOURCE, first, first),
         ).fetchone()[0]
 
 
@@ -513,7 +527,8 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
     through the linked server become the library's too.
 
     A copy's id is made from the original's: copying again changes nothing
-    but the songs found since. Answers how many plays were copied."""
+    but the songs found since. Answers how many copies there are now, those
+    of an earlier move included."""
     columns = ("song_id", *_SHOWN)
     with _lock, _database() as conn:
         target = _account_id(conn, account)
@@ -536,7 +551,8 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
         )
         shown = ", ".join(f"COALESCE(moved.{c}, listens.{c})" for c in _SHOWN)
         conn.execute(
-            f"UPDATE listens SET ({', '.join(columns)}) ="
+            # Unsent again: a paired server has them by the old ids.
+            f"UPDATE listens SET sent_at = NULL, ({', '.join(columns)}) ="
             f" (SELECT moved.song_id, {shown} FROM moved WHERE moved.ref = listens.song_id)"
             " WHERE account_id = ? AND song_id IN (SELECT ref FROM moved)",
             (target,),
@@ -558,7 +574,9 @@ def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> i
             f" WHERE l.account_id IN ({marks}) ORDER BY l.ts"
             " ON CONFLICT (id) DO UPDATE SET "
             + ", ".join(f"{c} = excluded.{c}" for c in columns)
-            + " WHERE listens.account_id = excluded.account_id AND excluded.song_id != ''",
+            # A paired server has to hear about a song found since.
+            + ", sent_at = CASE WHEN listens.song_id != '' THEN listens.sent_at END"
+            " WHERE listens.account_id = excluded.account_id AND excluded.song_id != ''",
             (target, *ids),
         )
         first = _first_own_play(conn, target)
@@ -736,6 +754,24 @@ def _is_same_play(conn: sqlite3.Connection, account_id: int, entry: dict) -> boo
     )
 
 
+def _name_song(conn: sqlite3.Connection, account_id: int, entry: dict) -> None:
+    """A play known here, sent again because a desktop moved into the own
+    library (adopt()): its song was not found before, or went by a linked
+    server's id. Any other play stays as it was first told."""
+    if not entry.get("song_id") or server_ids.server_of(entry["song_id"]):
+        return
+    conn.execute(
+        f"UPDATE listens SET duration = ?, {', '.join(f'{field} = ?' for field in _TEXT_FIELDS)}"
+        " WHERE id = ? AND account_id = ? AND (song_id = '' OR song_id LIKE 'srv:%')",
+        (
+            entry.get("duration") or 0,
+            *(entry.get(field) or "" for field in _TEXT_FIELDS),
+            entry["id"],
+            account_id,
+        ),
+    )
+
+
 def receive_listens(
     account: Account, listens: list[dict], backfill: bool = False, now: float | None = None
 ) -> int:
@@ -753,7 +789,10 @@ def receive_listens(
         for entry in listens:
             if entry["ts"] > latest or _is_same_play(conn, account_id, entry):
                 continue
-            stored += _insert_listens(conn, account_id, [{**entry, "source": _OWN_SOURCE}])
+            new = _insert_listens(conn, account_id, [{**entry, "source": _OWN_SOURCE}])
+            stored += new
+            if not new:
+                _name_song(conn, account_id, entry)
         first_after = _first_own_play(conn, account_id)
         if first_after is not None and first_after != first_before:
             # The rule replace_imported() applies: an import only ever covers

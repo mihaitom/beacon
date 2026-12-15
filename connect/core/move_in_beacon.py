@@ -108,20 +108,28 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
     held.accounts = [a for a in play_history.accounts() if a != own and same(a)]
     held.identities = [i for i in account_settings.identities() if same(i)]
     for account in held.accounts:
-        held.plays += play_history.count(account)
         held.songs |= play_history.song_ids(account)
-        offsets = {song for song, seconds in lyrics_offsets.load(account).items() if seconds}
+        offsets = _corrected(account)
         held.lyrics += len(offsets)
         held.songs |= offsets
-    # Played through the linked server, while signed in to the library.
-    for song in play_history.song_ids(own) | set(lyrics_offsets.load(own)):
-        server, ref = server_ids.split(song)
-        if server == key:
-            held.songs.add(ref)
+    held.plays = play_history.count_to_adopt(own, held.accounts)
+    # Through the linked server, while signed in to the library.
+    offsets = _through(key, _corrected(own))
+    held.lyrics += len(offsets)
+    held.songs |= offsets | _through(key, play_history.song_ids(own))
     target = settings_identity_of(session)
     if target:
         held.settings = len(_missing_settings(held.identities, target))
     return held
+
+
+def _corrected(account: Account) -> set[str]:
+    """The songs whose lyrics the account moved; zero is one put back."""
+    return {song for song, seconds in lyrics_offsets.load(account).items() if seconds}
+
+
+def _through(key: str, songs: set[str]) -> set[str]:
+    return {ref for server, ref in map(server_ids.split, songs) if server == key}
 
 
 async def find(session: SessionState, linked, key: str) -> Held:
@@ -185,17 +193,21 @@ def _rules_to_take(
         return None
     if cast_permissions.is_restricted(session.account_server_type, session.account_server_url):
         return None
-    for address in sorted(addresses):
+    # A Plex login files its rules under the server's id, not an address.
+    for address in sorted(addresses, key=lambda a: (not a.startswith("plex://"), a)):
         if cast_permissions.is_restricted(kind, address):
             return (kind, address)
     return None
 
 
-def _take_rules(session: SessionState, source: tuple[str, str]) -> None:
+def _take_rules(session: SessionState, source: tuple[str, str]) -> bool:
+    """False when there are none to take any more, or the library got its
+    own: both may have changed since the check."""
     target = (session.account_server_type, session.account_server_url)
-    if cast_permissions.is_restricted(*target):
-        return
-    mode, default_allow = cast_permissions.policy(*source)
+    policy = cast_permissions.policy(*source)
+    if policy is None or cast_permissions.is_restricted(*target):
+        return False
+    mode, default_allow = policy
     outside_mode, outside_accounts = cast_permissions.outside_policy(*source)
     cast_permissions.set_policy(
         *target,
@@ -206,6 +218,19 @@ def _take_rules(session: SessionState, source: tuple[str, str]) -> None:
         outside_accounts,
         cast_permissions.home_networks(*source),
     )
+    return True
+
+
+def _take_presets(own: Account, sources: list[Account]) -> None:
+    for account in sources:
+        stamps = {entry["id"]: entry["updated_at"] for entry in milkdrop_presets.index(account)}
+        ids = list(stamps)
+        # SQLite takes so many values in one query.
+        for start in range(0, len(ids), 500):
+            rows = milkdrop_presets.rows(account, ids[start : start + 500])
+            taken = milkdrop_presets.merge(own, rows)
+            if taken:
+                server_link.note_milkdrop_presets(own, {i: stamps[i] for i in taken})
 
 
 # ── taking it ────────────────────────────────────────────────────────────────
@@ -223,6 +248,11 @@ def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dic
     report = held.report()
     report["plays"] = play_history.adopt(own, held.accounts, songs)
 
+    seen = play_history.milestones(own)
+    if held.accounts and seen:
+        # The route there refuses any of these left out.
+        server_link.note_milestones(own, {"plays": 0, "hours": 0, "streak": 0, **seen})
+
     # One the account corrected in the library itself stays.
     have = lyrics_offsets.load(own)
     offsets: dict[str, float] = {}
@@ -235,11 +265,7 @@ def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dic
         server_link.note_lyrics_offsets(own, offsets)
     report["lyrics"] = len(offsets)
 
-    for account in held.accounts:
-        ids = [entry["id"] for entry in milkdrop_presets.index(account)]
-        # SQLite takes so many values in one query.
-        for start in range(0, len(ids), 500):
-            milkdrop_presets.merge(own, milkdrop_presets.rows(account, ids[start : start + 500]))
+    _take_presets(own, held.accounts)
 
     target = settings_identity_of(session)
     settings = _missing_settings(held.identities, target) if target else {}
@@ -248,8 +274,7 @@ def _take(session: SessionState, held: Held, song_ids: dict[str, str], here: dic
         server_link.note_settings_changed(target, settings)
     report["settings"] = len(settings)
 
-    if held.cast_rules:
-        _take_rules(session, held.cast_rules)
+    report["castRules"] = bool(held.cast_rules) and _take_rules(session, held.cast_rules)
     if server_link.is_linked(own):
         server_link.wake()
     return report

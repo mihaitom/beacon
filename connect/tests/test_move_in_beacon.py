@@ -3,6 +3,7 @@
 Beacon's own library when the account moves there."""
 
 import json
+import os
 from types import SimpleNamespace
 
 import httpx
@@ -15,6 +16,7 @@ from core import (
     milkdrop_presets,
     move_in_beacon,
     play_history,
+    server_link,
 )
 from core.play_history import Account
 from media import ResolvedAccount
@@ -22,6 +24,7 @@ from media.jellyfin import JellyfinClient
 from media.plex import PlexClient
 from media.subsonic import SubsonicClient
 from routes import own_library as own_library_route
+from routes.play_history import Milestones
 from tests.test_move_in import finished, no_jobs_left, server, song  # noqa: F401
 from tests.test_own_library import library_api, own_library  # noqa: F401
 
@@ -254,6 +257,101 @@ async def test_casting_rules_stay_otherwise(session, linked, case):
     assert cast_permissions.policy(*NEW[:2]) == before
 
 
+async def test_rules_gone_or_made_since_the_check_do_not_stop_the_rest(session, linked):
+    play(OLD, 100, "o1")
+    restrict()
+    held = await move_in_beacon.find(session, linked, "old1")
+    assert held.cast_rules
+    cast_permissions.set_policy(*NEW[:2], ["guest"], "allowlist", False)
+    report = await move_in_beacon.take(session, held, {"o1": "s1"}, HERE)
+    assert (report["plays"], report["castRules"]) == (1, False)
+    assert cast_permissions.allowed_accounts(*NEW[:2]) == ["guest"]
+
+    os.remove(cast_permissions._PATH)
+    report = await move_in_beacon.take(session, held, {"o1": "s1"}, HERE)
+    assert (report["plays"], report["castRules"]) == (1, False)
+
+
+async def test_the_check_promises_what_then_comes(session, linked):
+    play(OLD, 50, title="Before", source="lastfm")
+    play(OLD, 150, title="Covered since", source="lastfm")
+    play(OLD, 200, "o1")
+    play(NEW, 100, "s9")
+    lyrics_offsets.save(OLD, {"o1": 0.4})
+    lyrics_offsets.save(NEW, {"srv:old1:o2": 0.7, "srv:old1:o3": 0.0, "srv:else:o4": 1.0})
+    held = await move_in_beacon.find(session, linked, "old1")
+    assert (held.plays, held.lyrics) == (2, 2)
+    assert held.songs == {"o1", "o2"}
+    report = await move_in_beacon.take(session, held, {"o1": "s1", "o2": "s2"}, HERE)
+    assert (report["plays"], report["lyrics"]) == (2, 2)
+
+
+async def test_the_last_imports_outcome_comes_along_unless_there_is_one(session, linked):
+    play_history.replace_imported(OLD, "lastfm", [{"ts": 50, "title": "T", "artist": "A"}])
+    await move(session, linked)
+    assert play_history.import_state(NEW)["source"] == "lastfm"
+    play_history.mark_import_failed(NEW, "listenbrainz", "x")
+    await move(session, linked)
+    assert play_history.import_state(NEW)["source"] == "listenbrainz"
+
+
+# ── on a desktop paired with a server ────────────────────────────────────────
+
+
+@pytest.fixture
+def paired(monkeypatch):
+    monkeypatch.setattr(server_link, "wake", lambda *_, **__: None)
+    server_link._write({"url": "http://server", "key": "k", "account": NEW._asdict()})
+
+
+async def test_the_paired_server_hears_of_presets_and_milestones(session, linked, paired):
+    milkdrop_presets.put(OLD, "p1", "Mine", {"a": 1})
+    play_history.save_milestones(OLD, {"plays": 5000})
+    await move(session, linked)
+    pending = server_link._read()
+    assert set(pending["pending_milkdrop_presets"]) == {"p1"}
+    # Whole, or the server's route refuses it.
+    assert Milestones(**pending["pending_milestones"]).plays == 5000
+
+
+async def test_a_song_found_by_a_later_move_reaches_the_server(session, linked, paired):
+    play(OLD, 100, "o1")
+    play(OLD, 200, "o2", title="Later")
+    play(NEW, 300, "srv:old1:o3")
+    server_side = Account("subsonic", "https://music.example", "thomas")
+
+    def sync() -> list[str]:
+        """What unsent plays there are, sent as server_link does it."""
+        rows = play_history.unsent_listens(NEW, 100)
+        # One database stands in for both sides, so the ids get a mark.
+        theirs = [{**row, "id": row["id"][::-1]} for row in rows]
+        play_history.receive_listens(server_side, theirs)
+        play_history.mark_sent([row["id"] for row in rows])
+        return [row["song_id"] for row in rows]
+
+    sync()
+    await move(session, linked, {"o1": "s1"})
+    assert sync() == ["s1", ""]
+    assert [p["song_id"] for p in plays(server_side)] == ["s1", "", "srv:old1:o3"]
+
+    await move(session, linked, {"o1": "s1", "o2": "s2", "o3": "s3"})
+    assert sync() == ["s2", "s3"]
+    assert [p["song_id"] for p in plays(server_side)] == ["s1", "s2", "s3"]
+    # Nothing new: nothing sent again.
+    await move(session, linked, {"o1": "s1", "o2": "s2", "o3": "s3"})
+    assert sync() == []
+
+
+def test_a_play_once_named_is_not_renamed_from_outside():
+    entry = {"id": "a" * 32, "ts": 100, "song_id": "s1", "title": "T", "artist": "A"}
+    play_history.receive_listens(NEW, [entry])
+    play_history.receive_listens(NEW, [{**entry, "song_id": "s2", "title": "Other"}])
+    other = Account(*NEW[:2], "guest")
+    play_history.receive_listens(NEW, [{**entry, "id": "b" * 32, "ts": 900, "song_id": ""}])
+    play_history.receive_listens(other, [{**entry, "id": "b" * 32, "ts": 900}])
+    assert [(p["song_id"], p["title"]) for p in plays(NEW)] == [("s1", "T"), ("", "T")]
+
+
 # ── whose history it is ──────────────────────────────────────────────────────
 
 
@@ -297,6 +395,12 @@ async def test_a_plex_account_is_known_from_its_login_at_plex_tv(session, monkey
     monkeypatch.setattr(move_in_beacon, "resolve_account", who)
     assert (await move_in_beacon.find(session, linked, "old1")).plays == 0
     cast_permissions.remember_plex_account("server-token", "plex://machine", "Thomas")
+    linked.link = SimpleNamespace(is_admin=True)
+    for address in ("plex://machine", "https://1-2-3.plex.direct:32400"):
+        cast_permissions.set_policy("plex", address, [], "blocklist", True)
+    # Rules made at a Plex login go by the server's id.
+    held = await move_in_beacon.find(session, linked, "old1")
+    assert held.cast_rules == ("plex", "plex://machine")
     assert (await move_in_beacon.find(session, linked, "old1")).plays == 1
 
 

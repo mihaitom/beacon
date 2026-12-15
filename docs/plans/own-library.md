@@ -1880,6 +1880,11 @@ quirks become Beacon's bug reports.
     of both servers, and only while the library has no rules.
   - **Not taken:** device keys, since a paired device holds a login for the
     old server, and the old account's own linked servers.
+  - **On a desktop paired with a server**, what came along is sent there
+    like anything new, and a play whose song a later move found is sent
+    again: the server takes the song for a play it had without one or by a
+    linked server's id, and never renames any other. Imported plays stay on
+    the desktop, as they do in any pairing.
   - Should this part fail, the marks have moved all the same; the dialog
     says so, and moving in again brings it.
 
