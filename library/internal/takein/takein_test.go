@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"os"
@@ -30,6 +32,8 @@ type fakeServer struct {
 	// Lengths announced other than the file's own.
 	lengths map[string]int64
 	covers  map[string][]byte
+	// coverType is what a cover is sent as, image/png when empty.
+	coverType string
 	// block holds a song's answer until the request ends; hang never
 	// answers at all.
 	block map[string]chan struct{}
@@ -85,7 +89,43 @@ func (f *fakeServer) Cover(ctx context.Context, username, server, coverArt strin
 	if body == nil {
 		return File{}, &Refusal{Why: WhyNotFound}
 	}
-	return File{Body: io.NopCloser(bytes.NewReader(body)), Length: int64(len(body)), Type: "image/png"}, nil
+	kind := f.coverType
+	if kind == "" {
+		kind = "image/png"
+	}
+	return File{Body: io.NopCloser(bytes.NewReader(body)), Length: int64(len(body)), Type: kind}, nil
+}
+
+// pngPicture is a small picture, as a server sends one.
+func pngPicture(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A cover is kept as the picture it is, whatever the server calls it: a
+// page sent as "image/jpeg" would be served on Beacon's own address.
+func TestACoverIsTakenInAsThePictureItIs(t *testing.T) {
+	e := newEnv(t)
+	e.server.coverType = "image/jpeg"
+	e.server.covers["al-Page"] = []byte("<html><script>alert(1)</script>")
+	e.server.covers["al-Named"] = pngPicture(t)
+	e.ask(e.offer("page", tagsOf("Page", "A", "Page", 1)), e.offer("named", tagsOf("Named", "A", "Named", 1)))
+	if d := e.work(); d.Done != 2 {
+		t.Fatalf("%+v", d)
+	}
+	if pictures, _ := filepath.Glob(filepath.Join(e.root, "A", "Page", "cover*")); len(pictures) != 0 {
+		t.Errorf("a page taken in as a cover: %v", pictures)
+	}
+	if b, err := os.ReadFile(filepath.Join(e.root, "A", "Named", "cover.png")); err != nil || !bytes.Equal(b, pngPicture(t)) {
+		t.Errorf("a picture named otherwise: %v", err)
+	}
+	if left := e.leftovers(); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
 }
 
 // waitingReader hands out half a file, then waits for the request to end.
@@ -238,7 +278,7 @@ func TestASongIsPutWhereItsTagsSay(t *testing.T) {
 	e := newEnv(t)
 	song := e.offer("s1", tagsOf("Opener", "The Band", "First", 1,
 		"ALBUMARTIST", "The Band", "DATE", "1999", "DISCNUMBER", "1"))
-	e.server.covers["al-First"] = []byte("\x89PNG picture")
+	e.server.covers["al-First"] = pngPicture(t)
 	if asked := e.ask(song); asked.Fetched != 1 || asked.Bytes != song.Size || asked.Download == "" {
 		t.Fatalf("%+v", asked)
 	}
@@ -250,7 +290,7 @@ func TestASongIsPutWhereItsTagsSay(t *testing.T) {
 	if _, err := os.Stat(placed); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(e.root, "The Band", "First (1999)", "cover.png")); string(b) != "\x89PNG picture" {
+	if b, _ := os.ReadFile(filepath.Join(e.root, "The Band", "First (1999)", "cover.png")); !bytes.Equal(b, pngPicture(t)) {
 		t.Errorf("cover: %q", b)
 	}
 	if got := e.server.asked; len(got) != 1 || got[0] != "admin@friend:s1" {

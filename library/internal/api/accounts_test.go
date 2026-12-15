@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 func (e *env) signIn(user, password string) (int, map[string]any) {
@@ -44,9 +46,13 @@ func TestASignInGetsAPasswordOfItsOwnAndASignOutRevokesIt(t *testing.T) {
 		t.Errorf("still signed in after the sign-out: %d", code)
 	}
 	// An app password survives an app's sign-out.
-	e.do("POST", "/sign-out", credentials(admin, adminPw), "")
-	if code, _ := e.do("GET", "/account", credentials(admin, adminPw), ""); code != http.StatusOK {
-		t.Errorf("an app password was revoked by a sign-out: %d", code)
+	_, app, _ := e.store.CreateAppPassword(context.Background(), e.userID(admin), store.KindApp, "phone")
+	if code, _ := e.do("POST", "/sign-out", credentials(admin, app), ""); code != http.StatusOK {
+		t.Errorf("an app's sign-out: %d", code)
+	}
+	if p, _ := e.store.MatchAppPassword(context.Background(), e.userID(admin),
+		func(s string) bool { return s == app }); p == nil {
+		t.Error("an app password was revoked by a sign-out")
 	}
 }
 
@@ -111,8 +117,10 @@ func TestAnAppPasswordIsShownOnceAndRevokedByItsAccountOnly(t *testing.T) {
 	if code != http.StatusOK || secret == "" || out["name"] != "Phone" || out["kind"] != "app" {
 		t.Fatalf("%d %v", code, out)
 	}
-	if code, _ := e.do("GET", "/account", credentials(member, secret), ""); code != http.StatusOK {
-		t.Fatalf("the new password does not work: %d", code)
+	// It signs in to the music (/rest/), not here.
+	if p, _ := e.store.MatchAppPassword(context.Background(), e.userID(member),
+		func(s string) bool { return s == secret }); p == nil || p.ID != id {
+		t.Fatalf("the new password does not sign in: %v", p)
 	}
 	_, list := e.doList("GET", "/account/passwords", credentials(member, memberPw))
 	for _, p := range list {

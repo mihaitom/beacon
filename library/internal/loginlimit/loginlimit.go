@@ -37,6 +37,19 @@ func FromOutside(r *http.Request) bool {
 	return ip == nil || !ip.IsLoopback()
 }
 
+// Address is who sent the request: the address nginx puts in X-Real-IP,
+// the client's also behind a proxy it trusts, or the connection's own.
+func Address(r *http.Request) string {
+	if ip := r.Header.Get("X-Real-IP"); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
 // Keys kept at most: past it, a new key pushes out the one least recently
 // hit, so guessing from many addresses cannot grow the map without end.
 const maxKeys = 10000

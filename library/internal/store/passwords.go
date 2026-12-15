@@ -192,6 +192,16 @@ func (s *Store) createPassword(ctx context.Context, userID string, kind Password
 		return nil, "", err
 	}
 	defer tx.Rollback()
+	if kind == KindApp {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM app_password WHERE user_id = ? AND kind = ?`,
+			userID, KindApp).Scan(&n); err != nil {
+			return nil, "", err
+		}
+		if n >= MaxAppPasswords {
+			return nil, "", ErrTooManyPasswords
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash, for_beacon)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), keyHash(secret), forBeacon); err != nil {
 		return nil, "", err
@@ -276,6 +286,14 @@ func (s *Store) AppPasswordByKey(ctx context.Context, key string) (*AppPassword,
 	s.noteUsed(ctx, p.ID)
 	return &p, nil
 }
+
+// MaxAppPasswords is how many app passwords an account keeps, apps and
+// paired Beacons together: far more than anyone uses, and a sign-in
+// checks a password against each of them.
+const MaxAppPasswords = 100
+
+// ErrTooManyPasswords means the account has MaxAppPasswords already.
+var ErrTooManyPasswords = errors.New("too many app passwords")
 
 // MaxSignIns is how many sign-ins to Beacon an account keeps: one per
 // browser and device that is used, with plenty to spare.
@@ -497,9 +515,12 @@ type UserChange struct {
 	// The marks, playlists and passwords stay with a new name: they belong
 	// to the id.
 	Username *string
-	// The generated passwords stay with a new one: they never were the
-	// account password.
-	Password *string
+	// A new one ends every sign-in to Beacon but KeepSignIn, the one
+	// making the change: whoever knew the old one is signed out. App
+	// passwords stay; they never were the account password, and open only
+	// the music.
+	Password   *string
+	KeepSignIn string
 	// Never taken from the last administrator.
 	Admin *bool
 	// Exactly the libraries the account sees.
@@ -553,6 +574,10 @@ func (s *Store) ChangeUser(ctx context.Context, id string, c UserChange) error {
 	}
 	if c.Password != nil {
 		if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_password WHERE user_id = ? AND kind = ? AND id <> ?`,
+			id, KindSignIn, c.KeepSignIn); err != nil {
 			return err
 		}
 	}

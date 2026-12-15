@@ -89,7 +89,8 @@ docker exec beacon beacon-library setup-code
 **Lost the administrator password?** The same command, once an account
 exists, writes a reset code that lasts an hour. While it waits, the login page
 offers to reset the administrator's password with it. Nobody without access to
-the container can do this.
+the container can do this. A reset signs every browser out of that account, so
+whoever knew the old password is out too.
 
 ## Libraries and accounts
 
@@ -104,7 +105,9 @@ Settings > Library:
   account (all of them ticked for a new one, or "Edit account" in its
   menu) or with the library. An administrator manages the rest, and sees
   only the libraries ticked for them too. Everyone can change their own
-  password under Settings > General.
+  password under Settings > General. A new password signs the account out
+  everywhere else; app passwords keep working, since they open only the
+  music.
 - **Downloads** are allowed for every account unless switched off in its
   form. Switched off, other apps cannot save songs for listening offline.
   This is no lock on the files: an app that plays a song untranscoded gets
@@ -195,7 +198,8 @@ scrape_configs:
 ```
 
 Behind a forward-auth, let `/metrics` through as `/rest/` above. Without the
-password there is no `/metrics`.
+password there is no `/metrics`. Ten wrong passwords in five minutes from one
+address stop it answering there for a few minutes, as for other apps.
 
 ## Tools
 

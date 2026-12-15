@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -18,6 +19,13 @@ import (
 
 // User is the name the endpoint's basic auth takes with the password.
 const User = "beacon"
+
+// Wrong passwords let through per address in the window, as /rest/ lets
+// through.
+const (
+	loginFailures = 10
+	loginWindow   = 5 * time.Minute
+)
 
 // Totals counts what `db_model_totals` reports, by Navidrome's model names:
 // album, artist, media, user.
@@ -27,6 +35,10 @@ type Totals func(ctx context.Context) (map[string]int, error)
 type Metrics struct {
 	registry *prometheus.Registry
 	password string
+	log      *slog.Logger
+	// Wrong passwords per address: the password is chosen by a person and
+	// the endpoint answers anyone reaching Beacon.
+	logins   *loginlimit.Limiter
 	requests *prometheus.CounterVec
 	latency  *prometheus.SummaryVec
 	lastScan *prometheus.GaugeVec
@@ -39,6 +51,8 @@ func New(version, password string, totals Totals, log *slog.Logger) *Metrics {
 	m := &Metrics{
 		registry: prometheus.NewRegistry(),
 		password: password,
+		log:      log,
+		logins:   loginlimit.New(loginFailures, loginWindow),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "http_request_count",
 			Help: "Request types by status",
@@ -93,8 +107,20 @@ func (m *Metrics) Handler() http.Handler {
 		EnableOpenMetricsTextCreatedSamples: true,
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		address := loginlimit.Address(r)
+		key := "metrics address:" + address
+		if m.logins.Exceeded(key) {
+			m.log.Warn("login failed", "address", address, "user", User)
+			http.Error(w, "too many wrong passwords", http.StatusTooManyRequests)
+			return
+		}
 		user, password, ok := r.BasicAuth()
 		if !ok || user != User || subtle.ConstantTimeCompare([]byte(password), []byte(m.password)) != 1 {
+			// A scraper's first ask, without a password, is no guess.
+			if ok {
+				m.logins.Hit(key)
+				m.log.Warn("login failed", "address", address, "user", user)
+			}
 			w.Header().Set("WWW-Authenticate", `Basic realm="metrics"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

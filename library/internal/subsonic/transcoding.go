@@ -24,14 +24,49 @@ import (
 var (
 	errNotThere        = errors.New("the file is not there")
 	errTranscodeFailed = errors.New("transcoding failed")
+	errTooManyAtOnce   = errors.New("too many songs transcoded at once for this account")
 )
+
+// maxTranscodes is how many ffmpegs one account runs at once: a few
+// devices playing and an app caching ahead, not one account taking every
+// core of the server from the others.
+const maxTranscodes = 8
+
+// transcodes counts the ffmpegs running per account.
+type transcodes struct {
+	mu      sync.Mutex
+	running map[string]int
+}
+
+// start takes one of the account's places, false when it has none left;
+// done gives it back.
+func (t *transcodes) start(userID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.running[userID] >= maxTranscodes {
+		return false
+	}
+	if t.running == nil {
+		t.running = map[string]int{}
+	}
+	t.running[userID]++
+	return true
+}
+
+func (t *transcodes) done(userID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.running[userID]--; t.running[userID] <= 0 {
+		delete(t.running, userID)
+	}
+}
 
 // streamError is stream's answer to them: a Subsonic error.
 func streamError(err error) error {
 	switch {
 	case errors.Is(err, errNotThere):
 		return fail(ErrNotFound, err.Error())
-	case errors.Is(err, errTranscodeFailed):
+	case errors.Is(err, errTranscodeFailed), errors.Is(err, errTooManyAtOnce):
 		return fail(ErrGeneric, err.Error())
 	}
 	return err
@@ -46,6 +81,10 @@ func (s *Server) transcode(ctx context.Context, r *request, song *store.Song, d 
 	if _, err := os.Stat(path); err != nil {
 		return errNotThere
 	}
+	if !s.transcodes.start(r.user.ID) {
+		return errTooManyAtOnce
+	}
+	defer s.transcodes.done(r.user.ID)
 	var length int64
 	if r.boolOr("estimateContentLength", false) {
 		d.Constant = true
@@ -341,6 +380,8 @@ func (s *Server) getTranscodeStream(ctx context.Context, r *request) (*Response,
 		return refuse(http.StatusNotFound, err.Error())
 	case errors.Is(err, errTranscodeFailed):
 		return refuse(http.StatusInternalServerError, err.Error())
+	case errors.Is(err, errTooManyAtOnce):
+		return refuse(http.StatusTooManyRequests, err.Error())
 	}
 	s.log.Warn("transcode stream failed", "song", song.ID, "err", err)
 	return refuse(http.StatusInternalServerError, "the stream failed")

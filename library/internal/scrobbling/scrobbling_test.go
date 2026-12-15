@@ -6,10 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -162,7 +164,20 @@ func startService(t *testing.T, s *service) string {
 }
 
 func newSender(f *fixture) *Sender {
-	return New(f.ctx, f.st, "1.2.3", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := New(f.ctx, f.st, "1.2.3", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Client.HTTP = onLoopback()
+	return s
+}
+
+// onLoopback is NewHTTP letting this machine in, where the test services
+// answer.
+func onLoopback() *http.Client {
+	return newHTTP(func(network, address string, c syscall.RawConn) error {
+		if host, _, _ := net.SplitHostPort(address); net.ParseIP(host).IsLoopback() {
+			return nil
+		}
+		return refuseLocal(network, address, c)
+	})
 }
 
 func TestValidateSaysWhoseTheTokenIs(t *testing.T) {
@@ -386,7 +401,7 @@ func TestPlayingNowIsSaidToEveryTarget(t *testing.T) {
 }
 
 func TestValidateTellsABusyServiceFromOneThatIsAway(t *testing.T) {
-	c := &Client{HTTP: NewHTTP()}
+	c := &Client{HTTP: onLoopback()}
 	for status, want := range map[int]error{
 		http.StatusTooManyRequests:    ErrBusy,
 		http.StatusServiceUnavailable: ErrBusy,
@@ -408,24 +423,38 @@ func TestValidateTellsABusyServiceFromOneThatIsAway(t *testing.T) {
 	}
 }
 
-func TestLinkLocalAddressesAreNeverAsked(t *testing.T) {
+// Nor this machine, where connect and the library answer: an account
+// could otherwise look around it. The house's network is asked, where a
+// Maloja runs.
+func TestLinkLocalAddressesAndThisMachineAreNeverAsked(t *testing.T) {
 	for address, refused := range map[string]bool{
 		"169.254.169.254:80": true,
 		"[fe80::1]:80":       true,
 		"[fd00:ec2::254]:80": true,
 		"100.100.100.200:80": true,
+		"127.0.0.1:7071":     true,
+		"127.5.6.7:80":       true,
+		"[::1]:80":           true,
+		"0.0.0.0:7072":       true,
+		"[::]:80":            true,
 		"100.100.100.201:80": false,
-		"127.0.0.1:80":       false,
 		"192.168.1.20:42010": false,
-		"[::1]:80":           false,
+		"10.0.0.5:80":        false,
+		"[fd12::5]:80":       false,
 	} {
-		if err := refuseLinkLocal("tcp", address, nil); (err != nil) != refused {
+		if err := refuseLocal("tcp", address, nil); (err != nil) != refused {
 			t.Errorf("%s: %v", address, err)
 		}
 	}
 	c := &Client{HTTP: NewHTTP()}
 	if _, err := c.Validate(context.Background(), "http://169.254.169.254", "x"); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("metadata address: %v", err)
+	}
+	asked := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked = true }))
+	defer srv.Close()
+	if _, err := c.Validate(context.Background(), srv.URL, "x"); !errors.Is(err, ErrUnreachable) || asked {
+		t.Errorf("this machine: %v, asked %v", err, asked)
 	}
 }
 
@@ -538,7 +567,7 @@ func TestATokenIsCheckedBySubmittingWhereValidatingAnswersAPage(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := &Client{HTTP: NewHTTP()}
+	c := &Client{HTTP: onLoopback()}
 	if user, err := c.Validate(context.Background(), srv.URL, "good"); err != nil || user != "" {
 		t.Errorf("good: %q %v", user, err)
 	}

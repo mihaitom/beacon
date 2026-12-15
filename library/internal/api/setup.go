@@ -31,8 +31,9 @@ type Setup struct {
 	Unavailable func(libraryID int64) bool
 }
 
-// setupGate lets one setup request through at a time, and holds a wrong
-// code for a second: a guess a second at most, against 100 bits.
+// setupGate lets one setup request through at a time; a wrong code is
+// held for a second besides (checkCode). Against 100 bits, and connect's
+// limit per address, that is guessing nobody finishes.
 type setupGate struct{ mu sync.Mutex }
 
 var wrongCodeDelay = time.Second
@@ -58,19 +59,27 @@ func (s *Server) setupState(r *http.Request, _ *caller) (any, error) {
 }
 
 // checkCode runs the request with the gate held, once the code is right.
+// A wrong one waits its second after letting go of the gate, so guesses
+// sent side by side do not hold up the one with the right code.
 func (s *Server) checkCode(r *http.Request, kind store.SetupKind, code string, then func() (any, error)) (any, error) {
-	s.gate.mu.Lock()
-	defer s.gate.mu.Unlock()
-	ok, err := s.store.CheckSetupCode(r.Context(), kind, code)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
+	answer, wrong, err := s.underGate(r, kind, code, then)
+	if wrong {
 		s.auth.LoginFailed(r, "setup code")
 		time.Sleep(wrongCodeDelay)
 		return nil, &Error{Status: http.StatusForbidden, Key: KeyWrongCode}
 	}
-	return then()
+	return answer, err
+}
+
+func (s *Server) underGate(r *http.Request, kind store.SetupKind, code string, then func() (any, error)) (answer any, wrong bool, err error) {
+	s.gate.mu.Lock()
+	defer s.gate.mu.Unlock()
+	ok, err := s.store.CheckSetupCode(r.Context(), kind, code)
+	if err != nil || !ok {
+		return nil, !ok && err == nil, err
+	}
+	answer, err = then()
+	return answer, false, err
 }
 
 // SetupFolders is POST /library/v1/setup/folders: the folders the first

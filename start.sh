@@ -94,13 +94,18 @@ if [ -n "$LIBRARY_ON" ]; then
         < /etc/nginx/templates/library.conf.template \
         > /etc/nginx/library.d/rest.conf
 fi
-# Prometheus metrics, only with a password: the library refuses them without.
+# Prometheus metrics, only with a password: the library refuses them without,
+# and counts wrong ones by the client's address, as for /rest/.
 rm -f /etc/nginx/library.d/metrics.conf
 if [ -n "$LIBRARY_ON" ] && [ -n "$LIBRARY_METRICS_PASSWORD" ]; then
     cat > /etc/nginx/library.d/metrics.conf <<EOF
 location = /metrics {
   proxy_pass http://127.0.0.1:${LIBRARY_PORT}/metrics;
   proxy_set_header X-Connect-Token "";
+${LIBRARY_REAL_IP_FROM}
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+  proxy_set_header X-Real-IP \$remote_addr;
 }
 EOF
 fi

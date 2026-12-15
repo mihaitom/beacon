@@ -82,3 +82,39 @@ func TestTotalsThatFailAreLeftOut(t *testing.T) {
 		t.Fatalf("%d\n%s", code, body)
 	}
 }
+
+// The password is chosen by a person and /metrics answers anyone reaching
+// Beacon: ten wrong ones from an address stop it answering there, the
+// right one too, until the window has room again. A scrape without a
+// password, as Prometheus asks first, is no guess.
+func TestWrongPasswordsStopAnAddress(t *testing.T) {
+	var logged strings.Builder
+	m := New("1.2.3", "secret", counts, slog.New(slog.NewTextHandler(&logged, nil)))
+	from := func(address, password string) int {
+		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+		req.Header.Set("X-Real-IP", address)
+		if password != "" {
+			req.SetBasicAuth(User, password)
+		}
+		rec := httptest.NewRecorder()
+		m.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for range 20 {
+		from("192.0.2.1", "")
+	}
+	for range loginFailures {
+		if code := from("192.0.2.1", "guess"); code != http.StatusUnauthorized {
+			t.Fatalf("a wrong one: %d", code)
+		}
+	}
+	if code := from("192.0.2.1", "secret"); code != http.StatusTooManyRequests {
+		t.Errorf("past the limit: %d", code)
+	}
+	if code := from("192.0.2.2", "secret"); code != http.StatusOK {
+		t.Errorf("another address: %d", code)
+	}
+	if !strings.Contains(logged.String(), "address=192.0.2.1") {
+		t.Errorf("not logged: %s", logged.String())
+	}
+}
