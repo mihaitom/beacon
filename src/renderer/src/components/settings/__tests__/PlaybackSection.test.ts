@@ -69,10 +69,7 @@ describe('PlaybackSection', () => {
       global: { plugins: [vuetify, i18n] },
     })
     const crossfade = wrapper.findComponent({ name: 'VNumberInput' })
-    // The stepper acts on press (it repeats while held), not on click, and
-    // captures the pointer, which jsdom has no notion of.
-    Element.prototype.setPointerCapture ??= vi.fn()
-    Element.prototype.releasePointerCapture ??= vi.fn()
+    // The stepper acts on press (it repeats while held), not on click.
     const button = crossfade.find('[data-testid="increment"]')
     await button.trigger('pointerdown')
     await button.trigger('pointerup')

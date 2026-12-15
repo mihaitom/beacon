@@ -124,7 +124,6 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import { VDateRangePicker } from 'vuetify/labs/VDateRangePicker'
 import { formatStamp, spansDays, toStamp } from '@/services/logTime'
 import DiagnosticsLogFacet from './DiagnosticsLogFacet.vue'
 
@@ -173,7 +172,7 @@ function presetRange(preset: Preset, now = Date.now()): LogRange {
  */
 export default {
   name: 'DiagnosticsLogRange',
-  components: { DiagnosticsLogFacet, VDateRangePicker },
+  components: { DiagnosticsLogFacet },
   props: {
     modelValue: { type: Object as PropType<LogRange>, required: true },
     /** The source's first and last time, to keep the calendar to its days. */

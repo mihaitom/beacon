@@ -14,18 +14,10 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver
 
-if (!window.matchMedia) {
-  window.matchMedia = (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  })
-}
+// jsdom throws on a capture for a pointer it never saw go down, and a
+// dispatched PointerEvent does not count as one: only real input would.
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
 
 // Only needed once a test actually opens a v-menu/v-tooltip/etc. for
 // real (not stubbed) — Vuetify's VOverlay reads this to position itself

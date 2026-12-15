@@ -151,10 +151,9 @@ describe('SettingsView on a phone', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
-    window.matchMedia = ((query: string) => ({
-      ...realMatchMedia(query),
-      matches: true,
-    })) as typeof window.matchMedia
+    // A spread would drop MediaQueryList's methods, which live on its prototype.
+    window.matchMedia = (query: string) =>
+      Object.defineProperty(realMatchMedia(query), 'matches', { value: true })
   })
 
   afterEach(() => {

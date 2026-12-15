@@ -16,7 +16,6 @@ function mountFader(props: Record<string, unknown> = {}) {
   })
   const el = wrapper.element as HTMLElement
   el.getBoundingClientRect = () => ({ left: 0, width: 200 }) as DOMRect
-  el.setPointerCapture = () => {}
   return wrapper
 }
 
