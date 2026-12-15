@@ -176,3 +176,45 @@ func TestChromaprintKeepsOnlyTheCurrentSongs(t *testing.T) {
 		t.Fatalf("cache = %v, want only a's current fingerprint", c.cache)
 	}
 }
+
+// A song whose file is gone is compared by the fingerprint an earlier
+// search kept for exactly that file, never by one computed now.
+func TestARememberedFingerprintMatchesOnlyAsItWasKept(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	recording := make([]uint32, 300)
+	for i := range recording {
+		recording[i] = rng.Uint32()
+	}
+	other := make([]uint32, 300)
+	for i := range other {
+		other[i] = rng.Uint32()
+	}
+	gone := store.DuplicateCandidate{ID: "gone", Mtime: 10, Size: 100, Duration: 37}
+	// The same recording with 5 values (0.6 s) less at the start.
+	later := store.DuplicateCandidate{ID: "later", Mtime: 20, Size: 200, Duration: 37 - 5*fingerprintItemSeconds}
+	different := store.DuplicateCandidate{ID: "different", Mtime: 30, Size: 300, Duration: 37}
+	c := &Chromaprint{FFmpeg: "/nonexistent/ffmpeg", Log: slog.New(slog.DiscardHandler)}
+	c.probe.Do(func() { c.available = true })
+	c.cache = map[fingerprintKey][]uint32{
+		{gone.ID, gone.Mtime, gone.Size}:                recording,
+		{later.ID, later.Mtime, later.Size}:             recording[5:],
+		{different.ID, different.Mtime, different.Size}: other,
+	}
+	ctx := context.Background()
+
+	if !c.MatchRemembered(ctx, gone, later) {
+		t.Error("the same recording, shifted, does not match")
+	}
+	if c.MatchRemembered(ctx, gone, different) {
+		t.Error("another recording matches")
+	}
+	// Kept for another state of the file: nothing to compare by.
+	changed := gone
+	changed.Mtime++
+	if c.MatchRemembered(ctx, changed, later) {
+		t.Error("matched without a fingerprint kept for it")
+	}
+	if len(c.cache) != 3 {
+		t.Errorf("%d fingerprints kept, want the three there were", len(c.cache))
+	}
+}
