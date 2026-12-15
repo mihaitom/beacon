@@ -35,9 +35,9 @@
       <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
     </v-list-item>
     <!-- From a linked server that hands out its files, into Beacon's own
-       - library (TakeInDialog.vue asks first): its administrator only. -->
+       - library (stores/takeIn.ts): its administrator only. -->
     <v-list-item v-if="takeInFrom" @click="askToTakeIn">
-      <template #prepend><v-icon icon="mdi-tray-arrow-down" size="small" /></template>
+      <template #prepend><v-icon icon="mdi-download" size="small" /></template>
       <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
     </v-list-item>
     <context-menu-section :label="$t('library.menuNavigation')" />
@@ -156,7 +156,7 @@ export default {
       emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })
     },
     askToTakeIn(): void {
-      emitter.emit('takeIn', {
+      void useTakeInStore().download({
         server: this.takeInFrom,
         albums: [this.album.id],
         name: this.album.name,

@@ -43,7 +43,7 @@
         <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
       </v-list-item>
       <v-list-item v-if="takeInFrom" @click="askToTakeIn">
-        <template #prepend><v-icon icon="mdi-tray-arrow-down" size="small" /></template>
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
         <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
       </v-list-item>
     </template>
@@ -178,7 +178,7 @@ export default {
       emitter.emit('deleteSongs', { songs: [this.song.id], name: this.song.title })
     },
     askToTakeIn(): void {
-      emitter.emit('takeIn', {
+      void useTakeInStore().download({
         server: this.takeInFrom,
         songs: [this.song.id],
         name: this.song.title,

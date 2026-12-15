@@ -139,39 +139,32 @@ def linked(own_library):  # noqa: F811
     return own_library
 
 
-def test_a_check_reads_the_server_and_asks_the_library(client, linked, library_api, server):  # noqa: F811
+def test_a_download_reads_the_server_and_asks_the_library(client, linked, library_api, server):  # noqa: F811
     calls, answers = library_api
     server(albums={"al1": {"artist": "B", "song": [song("s1", suffix="flac", size=10)]}})
-    answers.append(httpx.Response(200, json={"songs": 1, "there": 0, "fits": True}))
+    answers.append(httpx.Response(200, json={"songs": 1, "fetched": 1, "download": "d1"}))
 
     r = client.post(
-        "/own-library/take-in/check",
+        "/own-library/take-in",
         json={"server": "friend", "library": 2, "albums": ["srv:friend:al1"]},
     )
 
     assert r.status_code == 200, r.text
-    assert r.json()["songs"] == 1
+    assert r.json()["download"] == "d1"
     [call] = calls
-    assert call["url"] == f"{LIBRARY}/library/v1/take-in/check"
+    assert call["url"] == f"{LIBRARY}/library/v1/take-in"
     sent = json.loads(call["content"])
     assert (sent["library"], sent["server"], sent["serverName"]) == (2, "friend", "Friend's server")
     assert [(s["ref"], s["suffix"], s["albumArtist"]) for s in sent["songs"]] == [
         ("s1", "flac", "B")
     ]
 
-    # Queuing goes the same way, to the library's own route.
-    r = client.post(
-        "/own-library/take-in",
-        json={"server": "friend", "library": 2, "albums": ["srv:friend:al1"]},
-    )
-    assert r.status_code == 200 and calls[1]["url"] == f"{LIBRARY}/library/v1/take-in"
-
     # One of the main server's ids, which could name anything there.
     r = client.post(
         "/own-library/take-in", json={"server": "friend", "library": 2, "albums": ["al1"]}
     )
     assert (r.status_code, r.json()["detail"]) == (400, "not_of_this_server")
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 def test_a_server_that_does_not_allow_downloads_is_not_read(client, linked, library_api, server):  # noqa: F811
@@ -179,7 +172,7 @@ def test_a_server_that_does_not_allow_downloads_is_not_read(client, linked, libr
     fake = server(download=False, albums={"al1": {"song": [song("s1")]}})
 
     r = client.post(
-        "/own-library/take-in/check",
+        "/own-library/take-in",
         json={"server": "friend", "library": 1, "albums": ["srv:friend:al1"]},
     )
 
@@ -194,7 +187,7 @@ def test_what_cannot_be_taken_in_is_said(client, linked, library_api, server):  
 
     def check(server, album):
         return client.post(
-            "/own-library/take-in/check",
+            "/own-library/take-in",
             json={"library": 1, "server": server, "albums": [f"srv:{server}:{album}"]},
         )
 
@@ -212,7 +205,7 @@ def test_what_cannot_be_taken_in_is_said(client, linked, library_api, server):  
 
 
 def test_only_a_session_on_the_own_library_takes_music_in(client, default_session):
-    r = client.post("/own-library/take-in/check", json={"server": "x", "library": 1})
+    r = client.post("/own-library/take-in", json={"server": "x", "library": 1})
     assert r.status_code == 404 and r.json()["detail"] == "not_own_library"
 
 
@@ -235,14 +228,10 @@ def test_sources_say_which_servers_hand_out_files(client, own_library, monkeypat
     assert r.json() == {"servers": {"yes": True, "no": False, "dead": False}}
 
 
-def test_the_rest_is_the_librarys_own_api(client, own_library, library_api):  # noqa: F811
+def test_how_far_a_download_got_is_the_librarys_own_api(client, own_library, library_api):  # noqa: F811
     calls, _ = library_api
-    client.get("/own-library/take-in")
-    client.post("/own-library/take-in/stop")
-    assert [c["url"] for c in calls] == [
-        f"{LIBRARY}/library/v1/take-in",
-        f"{LIBRARY}/library/v1/take-in/stop",
-    ]
+    client.get("/own-library/take-in/d1")
+    assert [c["url"] for c in calls] == [f"{LIBRARY}/library/v1/take-in/d1"]
 
 
 # ── the files, for the library ──────────────────────────────────────────────

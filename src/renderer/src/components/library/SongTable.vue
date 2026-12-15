@@ -280,6 +280,7 @@ import AlphabetIndexBar from './AlphabetIndexBar.vue'
 import SongCard from './SongCard.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { useTakeInStore } from '@/stores/takeIn'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -525,8 +526,13 @@ export default {
         useLinkedServersStore().serverTypes,
         // And the trailing cell is only as wide as what this server puts in
         // it - see actionsColumnFor().
-        auth.capabilities,
+        { ...auth.capabilities, download: this.downloadable },
       )
+    },
+    /** Whether a row of this table has a download button. */
+    downloadable(): boolean {
+      const takeIn = useTakeInStore()
+      return this.listedSongs.some((song) => takeIn.serverFor([song.id]))
     },
     /** resolvedColumns, less whatever does not fit the table's measured
      * width - see fitSongColumns(). */

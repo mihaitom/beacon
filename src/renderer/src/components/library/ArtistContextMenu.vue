@@ -26,11 +26,11 @@
       <v-list-item-title>{{ $t('library.artistRadio') }}</v-list-item-title>
     </v-list-item>
     <!-- Every album the artist has on a linked server that hands out its
-       - files, into Beacon's own library (TakeInDialog.vue asks first). -->
+       - files, into Beacon's own library (stores/takeIn.ts). -->
     <template v-if="takeInId">
       <context-menu-section :label="$t('library.menuLibrary')" />
       <v-list-item @click="askToTakeIn">
-        <template #prepend><v-icon icon="mdi-tray-arrow-down" size="small" /></template>
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
         <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
       </v-list-item>
     </template>
@@ -135,7 +135,7 @@ export default {
       }
     },
     askToTakeIn(): void {
-      emitter.emit('takeIn', {
+      void useTakeInStore().download({
         server: serverOf(this.takeInId),
         artists: [this.takeInId],
         name: this.artist.name,

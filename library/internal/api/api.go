@@ -192,11 +192,8 @@ func (s *Server) routes() map[string]route {
 		"GET /duplicates/resolutions":         {adminOnly, s.duplicateResolutions},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, s.duplicateResolutionDone},
 
-		"GET /take-in":             {adminOnly, s.takeInStatus},
-		"POST /take-in/check":      {adminOnly, s.takeInCheck},
-		"POST /take-in":            {adminOnly, s.takeInStart},
-		"POST /take-in/stop":       {adminOnly, s.takeInStop},
-		"DELETE /take-in/finished": {adminOnly, s.takeInClear},
+		"POST /take-in":     {adminOnly, s.takeInStart},
+		"GET /take-in/{id}": {adminOnly, s.takeInDownload},
 	}
 }
 

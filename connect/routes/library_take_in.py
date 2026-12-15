@@ -3,15 +3,15 @@
   GET /library-take-in/song?user=&server=&id=     the song's original file
   GET /library-take-in/cover?user=&server=&id=    the picture behind a cover id
 
-Beacon's own library takes songs in from a server an administrator linked
-(core/take_in.py, library/internal/takein): it works through its queue and
-asks for each file here, since connect holds the linked server's login.
+Beacon's own library downloads songs from a server an administrator linked
+(core/take_in.py, library/internal/takein): it asks for each file here,
+since connect holds the linked server's login.
 The account is the library's own of that name, whose linked servers are
 looked up as for any of its sessions; no session needs to be open.
 
 Behind the library's own token, as /library-plays: the route hands out
 files with anybody's login. Whether the server still hands this account its
-files is asked again for every song: a song queued before downloads were
+files is asked again for every song: a song asked for before downloads were
 switched off there is refused. A yes is held a minute; a no is not, since
 the library takes a refusal as final. What the library makes of an
 answer: 403 the server does not hand the file out, 404 no such song or
@@ -47,7 +47,7 @@ _COVER_SIZE = 1200
 _NOT_AUTHORIZED, _NOT_FOUND = 50, 70
 # Enough of an error document to find its code in.
 _ERROR_BYTES = 2048
-# How long a server's yes to handing out files holds: a queue asks for song
+# How long a server's yes to handing out files holds: a download asks for song
 # after song.
 _ALLOWED_SECONDS = 60
 _allowed: dict[tuple[str, str], float] = {}

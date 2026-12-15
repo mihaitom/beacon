@@ -177,15 +177,14 @@ describe('tile context menus', () => {
       expect(asked).toHaveBeenCalledWith({ albums: ['al-1'], name: 'Slow Return' })
     })
 
-    it('offers taking it in from a linked server that hands out its files', async () => {
+    it('offers downloading it from a linked server that hands out its files', async () => {
       const label = i18n.global.t('library.takeIn.menu')
-      const asked = vi.fn()
-      emitter.on('takeIn', asked)
       useAuthStore().$patch({
         isAdmin: true,
         health: { session_server_software: 'beacon' } as never,
       })
       useTakeInStore().sources = { friend: true }
+      const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
       const wrapper = mount(AlbumCard, {
         props: { album: { ...album, id: 'srv:friend:al-1' } },
         global: globalOptions,
@@ -310,14 +309,13 @@ describe('tile context menus', () => {
       return mount(ArtistCard, { props: { artist }, global: globalOptions })
     }
 
-    it('takes in the artist from the server of its merged entry that hands out files', async () => {
-      const asked = vi.fn()
-      emitter.on('takeIn', asked)
+    it('downloads the artist from the server of its merged entry that hands out files', async () => {
       useAuthStore().$patch({
         isAdmin: true,
         health: { session_server_software: 'beacon' } as never,
       })
       useTakeInStore().sources = { stingy: false, friend: true }
+      const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
       const merged = { ...artist, elsewhere: ['srv:stingy:ar-9', 'srv:friend:ar-7'] }
       const wrapper = mount(ArtistCard, { props: { artist: merged }, global: globalOptions })
       await rightClick(wrapper)

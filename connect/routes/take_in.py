@@ -1,19 +1,18 @@
-"""routes/take_in.py - music from a linked server taken into Beacon's own
-library as files.
+"""routes/take_in.py - music from a linked server downloaded into Beacon's
+own library as files.
 
   GET  /own-library/take-in/sources   which linked servers hand out files
-  POST /own-library/take-in/check     what taking these in would do
-  POST /own-library/take-in           queue them
+  POST /own-library/take-in           download an artist, album or song
 
-The rest (the queue's state, stopping it, clearing what is through) is the
-library's own API, passed on by routes/own_library.py.
+How far a download got (GET /own-library/take-in/{id}) is the library's
+own API, passed on by routes/own_library.py.
 
 An artist, album or song is named by its id as the app has it; connect
 reads its songs on the linked server (core/take_in.py) and hands them to
-the library, which checks them against what it has and fetches each file
-back through routes/library_take_in.py. Administrators of the library only,
+the library, which leaves out what it has and fetches each file back
+through routes/library_take_in.py. Administrators of the library only,
 which the library decides. Only where the linked server hands out its
-files, asked of it every time (docs/plans/own-library.md, "Taking music in
+files, asked of it every time (docs/plans/own-library.md, "Downloading
 from other servers").
 """
 
@@ -114,16 +113,10 @@ async def _ask(session: SessionState, path: str, req: TakeInRequest) -> dict:
     return response.json()
 
 
-@router.post("/check")
-async def check(req: TakeInRequest, session: SessionState = Depends(require_authenticated_session)):
-    """How many songs, how many the library has already, and whether the
-    rest fits; nothing is queued."""
-    return await _ask(session, "take-in/check", req)
-
-
 @router.post("")
 async def start(req: TakeInRequest, session: SessionState = Depends(require_authenticated_session)):
-    """Queues the songs; the library works through them in the background."""
+    """Hands the songs to the library, which fetches those it does not have
+    in the background."""
     answer = await _ask(session, "take-in", req)
-    logger.info(f"[take-in] {answer.get('songs', 0)} songs asked for from {req.server}")
+    logger.info(f"[take-in] {answer.get('fetched', 0)} songs to download from {req.server}")
     return answer

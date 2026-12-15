@@ -98,7 +98,7 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	dupes := duplicates.New(st, nil, log)
-	taking := takein.New(st, refusingServer{}, func() bool { return true }, log)
+	taking := takein.New(st, refusingServer{}, func() {}, log)
 	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
@@ -299,15 +299,14 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		}},
 		"DELETE /duplicates/apart":    {adminOnly, fixed("/duplicates/apart", "")},
 		"GET /duplicates/resolutions": {adminOnly, fixed("/duplicates/resolutions", "")},
-		"GET /take-in":                {adminOnly, fixed("/take-in", "")},
-		"POST /take-in/check": {adminOnly, func(e *env) (string, string) {
-			return "/take-in/check", e.takeInBody("x")
-		}},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")
 		}},
-		"POST /take-in/stop":       {adminOnly, fixed("/take-in/stop", "")},
-		"DELETE /take-in/finished": {adminOnly, fixed("/take-in/finished", "")},
+		"GET /take-in/{id}": {adminOnly, func(e *env) (string, string) {
+			// A song of its own each time: one on its way is not asked for again.
+			_, out := e.do("POST", "/take-in", credentials(admin, adminPw), e.takeInBody(store.NewID()))
+			return "/take-in/" + out["download"].(string), ""
+		}},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, func(e *env) (string, string) {
 			id := "r-" + store.NewID()
 			if _, err := e.store.DB().Exec(`INSERT INTO duplicate_resolution (id, kept_id, kept_album_id, title,

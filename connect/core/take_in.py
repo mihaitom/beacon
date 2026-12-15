@@ -1,11 +1,11 @@
-"""core/take_in.py - songs on a linked server, read for taking them into
-Beacon's own library as files (docs/plans/own-library.md, "Taking music in
+"""core/take_in.py - songs on a linked server, read for downloading them
+into Beacon's own library as files (docs/plans/own-library.md, "Downloading
 from other servers").
 
 What the account asked for (artists, albums, songs) is read here through
 Subsonic, which connect speaks to Navidrome directly and to Jellyfin and
 Plex through their bridges, and handed to the library as the songs it
-queues. The library fetches each file back through connect
+downloads. The library fetches each file back through connect
 (routes/library_take_in.py): connect holds the linked server's login, the
 library alone writes into the music.
 """

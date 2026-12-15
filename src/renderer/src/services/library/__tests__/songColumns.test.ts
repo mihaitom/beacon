@@ -188,6 +188,16 @@ describe('songColumns', () => {
   })
 })
 
+describe('the actions cell', () => {
+  const width = (capabilities: { favorites: boolean; download?: boolean }) =>
+    parseInt(resolveSongColumns([], [], null, capabilities).at(-1)!.minWidth)
+
+  it('makes room for a download button only where a row has one', () => {
+    expect(width({ favorites: true, download: true })).toBeGreaterThan(width({ favorites: true }))
+    expect(width({ favorites: false, download: true })).toBeGreaterThan(width({ favorites: false }))
+  })
+})
+
 describe('fitSongColumns', () => {
   // The selection from a real report: twelve columns on an iPad Air.
   const reported = resolveSongColumns([

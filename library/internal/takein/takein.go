@@ -1,8 +1,11 @@
-// Package takein takes songs from a linked server into a library as files
-// (docs/plans/own-library.md, "Taking music in from other servers"). connect
-// holds the linked servers' logins and fetches; the library alone writes
-// into the music. The queue lives in library.db, so a restart carries on
-// where it stopped.
+// Package takein downloads songs from a linked server into a library as
+// files (docs/plans/own-library.md, "Downloading from other servers"): a
+// song, an album or an artist's songs at a time. connect holds the linked
+// servers' logins and fetches; the library alone writes into the music.
+//
+// What was asked for is held in memory, one download after the other. A
+// restart drops what was still to come: asking again fetches only what the
+// library does not have yet.
 package takein
 
 import (
@@ -16,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,17 +37,17 @@ import (
 
 // Folder holds the files being written, at the top of their library: on the
 // same file system, so putting one in place is a rename, and skipped by the
-// scanner as every folder starting with a dot is.
+// scanner as every folder starting with a dot is. Emptied at every start.
 const Folder = ".beacon-take-in"
 
-// Why a song was not taken in, as the tools page words it.
+// Why a song was not downloaded.
 const (
 	WhyReadOnly      = "read_only"
 	WhyNoSpace       = "no_space"
 	WhyUnknownFormat = "unknown_format"
 	WhyRefused       = "refused"   // the server does not hand the file out
 	WhyNotFound      = "not_found" // the server has no such song (any more)
-	WhyServer        = "server"    // the server failed otherwise
+	WhyServer        = "server"    // the server or connect failed otherwise
 	WhyIncomplete    = "incomplete"
 	WhyUnreadable    = "unreadable"
 	WhyLength        = "length"    // not the length announced: a transcode, or cut short
@@ -52,8 +56,11 @@ const (
 	WhyWrite         = "write"
 )
 
-// Tries is how often a song is fetched before it is listed as failed.
+// Tries is how often a song is fetched before it counts as failed.
 const Tries = 2
+
+// A song that failed waits this long before it is fetched again.
+const retryWait = 10 * time.Second
 
 // A file this much longer or shorter than the server announced is not the
 // song asked for. As moving in matches.
@@ -66,28 +73,15 @@ const spareBytes = 256 << 20
 // this large.
 const maxCover = 32 << 20
 
-// While connect cannot be reached, the queue waits this long and asks again.
-// A song tried again waits as long since its last try.
-const unreachableWait = 30 * time.Second
-
-// A scan that cannot start yet (while measuring) is asked for again after
-// this long.
-const scanRetry = time.Minute
-
 // MaxFile bounds a song's file: hours of 24-bit, 192 kHz audio stay below.
 const MaxFile = 8 << 30
 
 // A download that brings no byte for this long is given up, as a try.
 const stallWait = 2 * time.Minute
 
-// The index of what a library has is built again after this long, for what
-// changed in it otherwise (files added or deleted by hand); and when the
-// queue is through.
-const indexAge = 10 * time.Minute
-
-// scanEvery written songs, a scan follows, so a long queue shows up while
-// it runs and not only at its end.
-const scanEvery = 100
+// kept is how many finished downloads are still answered for: the app asks
+// for its own until they are through.
+const kept = 50
 
 // File is a song's or cover's file as connect hands it on.
 type File struct {
@@ -103,8 +97,7 @@ type Fetcher interface {
 	Cover(ctx context.Context, username, server, coverArt string) (File, error)
 }
 
-// ErrUnreachable is connect not answering: the queue waits, nobody's try is
-// counted.
+// ErrUnreachable is connect not answering.
 var ErrUnreachable = errors.New("connect cannot be reached")
 
 // Refusal is the linked server's answer when it does not hand a file out.
@@ -112,132 +105,129 @@ type Refusal struct{ Why string }
 
 func (r *Refusal) Error() string { return r.Why }
 
-// Job works through the queue, one song at a time.
+// Why a download is not started.
+var (
+	ErrReadOnly = errors.New("the library is read-only")
+	ErrNoSpace  = errors.New("not enough space")
+)
+
+// The states of a download.
+const (
+	Waiting  = "waiting"
+	Running  = "running"
+	Finished = "finished"
+)
+
+// What became of one song.
+const (
+	done   = "done"
+	there  = "there" // the library has it
+	failed = "failed"
+)
+
+// Request is a download asked for: songs of one linked server, into one
+// library, fetched with the login there of the account that asked.
+type Request struct {
+	Library    store.Library
+	Username   string
+	Server     string
+	ServerName string
+	Songs      []store.TakeInSong
+}
+
+// Asked says what Queue made of a request.
+type Asked struct {
+	// Download is the download's id, "" when nothing is to be fetched.
+	Download string `json:"download"`
+	Songs    int    `json:"songs"`
+	// There are in the library already; Coming on their way in an earlier
+	// download. Neither is fetched.
+	There  int `json:"there"`
+	Coming int `json:"coming"`
+	// Fetched are the others, Bytes what they announce.
+	Fetched int   `json:"fetched"`
+	Bytes   int64 `json:"bytes"`
+}
+
+// Failure is a song not downloaded, and why.
+type Failure struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Why    string `json:"why"`
+}
+
+// Download is one request being worked through.
+type Download struct {
+	ID         string `json:"id"`
+	State      string `json:"state"`
+	ServerName string `json:"serverName"`
+	// Songs is how many are fetched; Done of them were put in place, There
+	// turned out to be in the library by their files' own tags.
+	Songs  int       `json:"songs"`
+	Done   int       `json:"done"`
+	There  int       `json:"there"`
+	Failed []Failure `json:"failed"`
+
+	library  store.Library
+	username string
+	server   string
+	songs    []store.TakeInSong
+	// next is the first song not through yet.
+	next int
+}
+
+// placedFile is a file put in place, matched until a scan has read it.
+type placedFile struct {
+	server, ref string
+	song        store.MoveInSong
+	path        string
+}
+
+// Job fetches the downloads asked for, one after the other.
 type Job struct {
 	store *store.Store
 	fetch Fetcher
 	log   *slog.Logger
-	now   func() time.Time
 	// free is the space left where root lies.
 	free func(root string) (uint64, error)
 	// stall is how long a download may bring nothing; retry how long a
-	// song tried again waits; rescan when a scan that could not start is
-	// asked for again.
-	stall, retry, rescan time.Duration
-	// Written asks for a scan once songs were put in place: after every
-	// scanEvery, and when the queue is through. False when it cannot start
-	// now.
-	written func() bool
+	// song that failed waits for its next try.
+	stall, retry time.Duration
+	// written has the files put in place scanned.
+	written func()
 	wake    chan struct{}
 
-	mu      sync.Mutex
-	current *store.TakeInItem
-	cancel  context.CancelFunc
-	stopped bool
-	// Songs put in place since a scan was last started.
-	unscanned int
+	// asking lets one request at a time see what is coming and add to it.
+	asking sync.Mutex
 
-	// What each library has, kept while the queue runs (only Run uses it).
-	index map[int64]*libraryIndex
+	mu        sync.Mutex
+	downloads []*Download
+	// The files put in place since the start, by library.
+	placed map[int64][]placedFile
 }
 
-type libraryIndex struct {
-	*store.TakeInIndex
-	built time.Time
-}
-
-// New builds the job; written asks for a scan of new files, and says
-// whether it started.
-func New(s *store.Store, f Fetcher, written func() bool, log *slog.Logger) *Job {
-	return &Job{store: s, fetch: f, log: log, now: time.Now, free: freeSpace, stall: stallWait,
-		retry: unreachableWait, rescan: scanRetry, written: written, wake: make(chan struct{}, 1), index: map[int64]*libraryIndex{}}
+// New builds the job; written has the files put in place scanned.
+func New(s *store.Store, f Fetcher, written func(), log *slog.Logger) *Job {
+	return &Job{store: s, fetch: f, log: log, free: freeSpace, stall: stallWait, retry: retryWait,
+		written: written, wake: make(chan struct{}, 1), placed: map[int64][]placedFile{}}
 }
 
 // Available is whether songs can be fetched at all: there is a connect to
 // fetch them.
 func (j *Job) Available() bool { return j != nil && j.fetch != nil }
 
-// Free is the space left on the disk a library lies on.
-func (j *Job) Free(root string) (uint64, error) { return j.free(root) }
-
-// Fits says whether bytes more fit on that disk, with room to spare.
+// Fits says whether bytes more fit on a disk with free left, with room to
+// spare.
 func Fits(free uint64, bytes int64) bool { return free >= uint64(max(bytes, 0))+spareBytes }
 
-// Wake has the queue looked at soon; never blocks.
-func (j *Job) Wake() {
-	select {
-	case j.wake <- struct{}{}:
-	default:
-	}
-}
-
-// Current is the song being written, nil for none.
-func (j *Job) Current() *store.TakeInItem {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.current == nil {
-		return nil
-	}
-	c := *j.current
-	c.State = store.TakeInWriting
-	return &c
-}
-
-// Unscanned is whether songs were put in place that no scan was started
-// for yet: the scan is still to come.
-func (j *Job) Unscanned() bool {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.unscanned > 0
-}
-
-// Stop stops every song still waiting, and the one being written. A song
-// left writing by a failure on the way is settled too.
-func (j *Job) Stop(ctx context.Context) (int, error) {
-	j.mu.Lock()
-	current := ""
-	if j.current != nil {
-		current = j.current.ID
-	}
-	if j.cancel != nil {
-		j.stopped = true
-		j.cancel()
-	}
-	j.mu.Unlock()
-	n, err := j.store.StopTakeIn(ctx, j.now())
-	if err != nil {
-		return n, err
-	}
-	items, err := j.store.TakeInBeingWritten(ctx)
-	if err != nil {
-		return n, err
-	}
-	var errs []error
-	for _, it := range items {
-		if it.ID != current {
-			errs = append(errs, j.settle(ctx, it, false))
-		}
-	}
-	return n, errors.Join(errs...)
-}
-
-// Recover settles what a library stopped halfway left, putting those songs
-// back in the queue, and empties the folders files are written in. Before
-// Run; one song's trouble does not keep the others.
-func (j *Job) Recover(ctx context.Context) error {
-	items, err := j.store.TakeInBeingWritten(ctx)
+// Clean empties the folders files are written in: what a library stopped
+// halfway left. Before Run.
+func (j *Job) Clean(ctx context.Context) error {
+	libs, err := j.store.Libraries(ctx)
 	if err != nil {
 		return err
 	}
 	var errs []error
-	for _, it := range items {
-		errs = append(errs, j.settle(ctx, it, true))
-	}
-	libs, err := j.store.Libraries(ctx)
-	if err != nil {
-		return errors.Join(append(errs, err)...)
-	}
-	// Covers, and files of songs no longer in the queue.
 	for _, l := range libs {
 		entries, err := os.ReadDir(filepath.Join(l.Path, Folder))
 		if err != nil {
@@ -252,27 +242,127 @@ func (j *Job) Recover(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// settle ends a song left writing: done when its file was moved in place
-// already, otherwise its file removed and the song back in the queue
-// (requeue) or stopped.
-func (j *Job) settle(ctx context.Context, it store.TakeInItem, requeue bool) error {
-	tmp := ""
-	if it.Path != "" && fsmove.Inside(filepath.Join(it.LibraryPath, Folder), filepath.Join(it.LibraryPath, it.Path)) {
-		tmp = filepath.Join(it.LibraryPath, it.Path)
+// Queue adds a download of the songs the library does not have yet and
+// that are not coming already.
+func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
+	asked := Asked{Songs: len(req.Songs)}
+	root := req.Library.Path
+	if ro, err := tagwrite.ReadOnly(root); err != nil || ro {
+		return asked, ErrReadOnly
 	}
-	// Stored composed; the disk may hold the name otherwise.
-	if it.Target != "" && (tmp == "" || !exists(tmp)) && exists(ondisk.Path(it.LibraryPath, it.Target)) {
-		return j.store.FinishTakeIn(ctx, it.ID, store.TakeInDone, it.Target, "", j.now())
+	index, err := j.indexOf(ctx, req.Library)
+	if err != nil {
+		return asked, err
 	}
-	if tmp != "" {
-		if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	j.asking.Lock()
+	defer j.asking.Unlock()
+	coming, waitingBytes := j.coming(req.Library.ID, req.Server)
+	var songs []store.TakeInSong
+	for _, song := range req.Songs {
+		switch {
+		case coming[song.Ref]:
+			asked.Coming++
+		case index.Match(req.Server, song.MoveInSong) != "":
+			asked.There++
+		default:
+			coming[song.Ref] = true
+			songs = append(songs, song)
+			asked.Bytes += song.Size
 		}
 	}
-	if requeue {
-		return j.store.RequeueTakeIn(ctx, it.ID)
+	asked.Fetched = len(songs)
+	if len(songs) == 0 {
+		return asked, nil
 	}
-	return j.store.FinishTakeIn(ctx, it.ID, store.TakeInStopped, "", "", j.now())
+	// Not known: not held against it. Each song is checked again before
+	// it is fetched.
+	if free, err := j.free(root); err == nil && !Fits(free, asked.Bytes+waitingBytes) {
+		return asked, ErrNoSpace
+	}
+	d := &Download{ID: store.NewID(), State: Waiting, ServerName: req.ServerName, Songs: len(songs),
+		Failed: []Failure{}, library: req.Library, username: req.Username, server: req.Server, songs: songs}
+	j.mu.Lock()
+	j.downloads = append(j.downloads, d)
+	j.forget()
+	j.mu.Unlock()
+	asked.Download = d.ID
+	select {
+	case j.wake <- struct{}{}:
+	default:
+	}
+	return asked, nil
+}
+
+// coming are the songs of a server still to come into a library, by their
+// id there, and the bytes they announce.
+func (j *Job) coming(libraryID int64, server string) (map[string]bool, int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	refs := map[string]bool{}
+	var bytes int64
+	for _, d := range j.downloads {
+		if d.State == Finished || d.library.ID != libraryID {
+			continue
+		}
+		for _, song := range d.songs[d.next:] {
+			bytes += song.Size
+			if d.server == server {
+				refs[song.Ref] = true
+			}
+		}
+	}
+	return refs, bytes
+}
+
+// forget drops the oldest finished downloads beyond kept; with j.mu held.
+func (j *Job) forget() {
+	finished := 0
+	for _, d := range j.downloads {
+		if d.State == Finished {
+			finished++
+		}
+	}
+	j.downloads = slices.DeleteFunc(j.downloads, func(d *Download) bool {
+		if d.State == Finished && finished > kept {
+			finished--
+			return true
+		}
+		return false
+	})
+}
+
+// Download is how far a download got; false for one not known (any more,
+// or before a restart).
+func (j *Job) Download(id string) (Download, bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, d := range j.downloads {
+		if d.ID == id {
+			out := *d
+			out.Failed = slices.Clone(d.Failed)
+			return out, true
+		}
+	}
+	return Download{}, false
+}
+
+// indexOf is what a library has, the files put in place that no scan has
+// read yet included.
+func (j *Job) indexOf(ctx context.Context, lib store.Library) (*store.TakeInIndex, error) {
+	x, err := j.store.TakeInIndex(ctx, lib.ID)
+	if err != nil {
+		return nil, err
+	}
+	j.mu.Lock()
+	placed := slices.Clone(j.placed[lib.ID])
+	j.mu.Unlock()
+	for _, p := range placed {
+		// Stored composed; the disk may hold the name otherwise.
+		if exists(ondisk.Path(lib.Path, p.path)) {
+			x.Add(p.server, p.ref, p.song, p.path)
+		}
+	}
+	return x, nil
 }
 
 func exists(p string) bool {
@@ -280,125 +370,85 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// indexOf is what the library has, built when missing or old.
-func (j *Job) indexOf(ctx context.Context, libraryID int64) (*store.TakeInIndex, error) {
-	if x := j.index[libraryID]; x != nil && j.now().Sub(x.built) < indexAge {
-		return x.TakeInIndex, nil
-	}
-	x, err := j.store.TakeInIndex(ctx, libraryID)
-	if err != nil {
-		return nil, err
-	}
-	j.index[libraryID] = &libraryIndex{TakeInIndex: x, built: j.now()}
-	return x, nil
-}
-
-// Run works through the queue until ctx ends.
+// Run works through the downloads until ctx ends.
 func (j *Job) Run(ctx context.Context) {
-	wrote := 0
 	for {
-		it, err := j.store.NextTakeIn(ctx, j.now(), j.retry)
-		if errors.Is(err, store.ErrNotFound) {
-			j.index = map[int64]*libraryIndex{}
-			wrote = 0
-			if !j.idle(ctx) {
-				return
-			}
+		if d := j.nextDownload(); d != nil {
+			j.run(ctx, d)
 			continue
 		}
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			j.log.Error("reading the queue", "err", err)
-			if !sleep(ctx, unreachableWait) {
-				return
-			}
-			continue
-		}
-		done, err := j.one(ctx, it)
-		if errors.Is(err, ErrUnreachable) {
-			j.log.Warn("connect cannot be reached, waiting", "err", err)
-			if !sleep(ctx, unreachableWait) {
-				return
-			}
-			continue
-		}
-		if err != nil && ctx.Err() == nil {
-			j.log.Error("taking a song in", "ref", it.Song.Ref, "err", err)
-			// Not left writing, where nothing picks it up.
-			j.settleLeft(ctx)
-			if !sleep(ctx, unreachableWait) {
-				return
-			}
-		}
-		if done {
-			if wrote++; wrote%scanEvery == 0 {
-				j.scan()
-			}
+		select {
+		case <-ctx.Done():
+			return
+		case <-j.wake:
 		}
 	}
 }
 
-// idle has the songs put in place scanned, then waits for a new song, a
-// song tried again to be due, or the scan to be possible. False when ctx
-// ended.
-func (j *Job) idle(ctx context.Context) bool {
-	next := time.Duration(-1)
-	if !j.scan() {
-		next = j.rescan
-	}
-	if due, ok, err := j.store.TakeInRetryDue(ctx, j.retry); err != nil {
-		j.log.Error("reading the queue", "err", err)
-		next = unreachableWait
-	} else if ok {
-		// A millisecond on: the queue counts in those.
-		if d := max(due.Sub(j.now()), 0) + time.Millisecond; next < 0 || d < next {
-			next = d
-		}
-	}
-	var timer <-chan time.Time
-	if next >= 0 {
-		t := time.NewTimer(next)
-		defer t.Stop()
-		timer = t.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-j.wake:
-	case <-timer:
-	}
-	return true
-}
-
-// scan asks for the scan of the songs put in place, if there are any.
-// False when the scan cannot start yet (measuring): asked again later, and
-// the status still says it is to come.
-func (j *Job) scan() bool {
-	if !j.Unscanned() {
-		return true
-	}
-	if !j.written() {
-		return false
-	}
+func (j *Job) nextDownload() *Download {
 	j.mu.Lock()
-	j.unscanned = 0
-	j.mu.Unlock()
-	return true
+	defer j.mu.Unlock()
+	for _, d := range j.downloads {
+		if d.State == Waiting {
+			d.State = Running
+			return d
+		}
+	}
+	return nil
 }
 
-// settleLeft settles the songs a failure left writing; called with no song
-// being written.
-func (j *Job) settleLeft(ctx context.Context) {
-	items, err := j.store.TakeInBeingWritten(ctx)
-	if err != nil {
-		j.log.Error("reading the queue", "err", err)
-		return
+// run fetches a download's songs one after the other, then has them
+// scanned. Finished only after the scan was asked for, so the app finds it
+// running.
+func (j *Job) run(ctx context.Context, d *Download) {
+	wrote := false
+	defer func() {
+		if wrote {
+			j.written()
+		}
+		j.mu.Lock()
+		d.State, d.songs = Finished, nil
+		j.forget()
+		j.mu.Unlock()
+	}()
+	index, err := j.indexOf(ctx, d.library)
+	for i, song := range d.songs {
+		if ctx.Err() != nil {
+			return
+		}
+		state, why := failed, WhyWrite
+		if err == nil {
+			state, why = j.song(ctx, d, index, song)
+		} else if i == 0 {
+			j.log.Error("what the library has not read", "library", d.library.Name, "err", err)
+		}
+		j.mu.Lock()
+		switch state {
+		case done:
+			d.Done++
+			wrote = true
+		case there:
+			d.There++
+		default:
+			d.Failed = append(d.Failed, Failure{Title: song.Title, Artist: song.Artist, Why: why})
+		}
+		d.next = i + 1
+		j.mu.Unlock()
 	}
-	for _, it := range items {
-		if err := j.settle(ctx, it, true); err != nil {
-			j.log.Error("a song left halfway not settled", "ref", it.Song.Ref, "err", err)
+}
+
+// song fetches one song, once more after a failure that may pass.
+func (j *Job) song(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong) (string, string) {
+	for try := 1; ; try++ {
+		state, why := j.one(ctx, d, index, song)
+		// Asking again changes nothing about a refusal.
+		final := why == WhyRefused || why == WhyNotFound || why == WhyReadOnly ||
+			why == WhyNoSpace || why == WhyUnknownFormat
+		if state != failed || final || try >= Tries || ctx.Err() != nil || !sleep(ctx, j.retry) {
+			if state == failed {
+				j.log.Info("song not downloaded", "title", song.Title, "server", d.ServerName, "why", why)
+			}
+			return state, why
 		}
 	}
 }
@@ -414,106 +464,53 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// one takes one song in and says whether a file was put in place. An
-// error is the library's own trouble, or ErrUnreachable; the song's own
-// is written down with it.
-func (j *Job) one(ctx context.Context, it *store.TakeInItem) (bool, error) {
-	root := it.LibraryPath
+// one fetches a song once: done, there (the library has it) or failed
+// with why.
+func (j *Job) one(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong) (string, string) {
+	root := d.library.Path
 	if ro, err := tagwrite.ReadOnly(root); err != nil || ro {
-		return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInFailed, "", WhyReadOnly, j.now())
+		return failed, WhyReadOnly
 	}
-	suffix := cleanSuffix(it.Song.Suffix)
+	suffix := cleanSuffix(song.Suffix)
 	if suffix == "" {
-		return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInFailed, "", WhyUnknownFormat, j.now())
+		return failed, WhyUnknownFormat
 	}
 	// What the disk has room for, the file may take.
 	room := int64(MaxFile)
 	if free, err := j.free(root); err == nil {
-		if !Fits(free, it.Song.Size) {
-			return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInFailed, "", WhyNoSpace, j.now())
+		if !Fits(free, song.Size) {
+			return failed, WhyNoSpace
 		}
 		room = min(room, int64(min(free-spareBytes, math.MaxInt64)))
 	}
-	index, err := j.indexOf(ctx, it.LibraryID)
-	if err != nil {
-		return false, err
+	// Asked when it was queued; an earlier song may have brought it.
+	if index.Match(d.server, song.MoveInSong) != "" {
+		return there, ""
 	}
-	// Asked when it was queued; the library may have it since.
-	if there := index.Match(it.Server, it.Song.MoveInSong); there != "" {
-		return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInThere, there, "", j.now())
-	}
-	user, err := j.store.UserByID(ctx, it.UserID)
-	if err != nil {
-		return false, err
-	}
-
-	tmpRel := path.Join(Folder, it.ID+"."+suffix)
-	tmp := filepath.Join(root, filepath.FromSlash(tmpRel))
+	tmp := filepath.Join(root, Folder, store.NewID()+"."+suffix)
 	if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
-		return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInFailed, "", WhyWrite, j.now())
+		return failed, WhyWrite
 	}
-	// Current before it is writing, so a stop finds it either waiting or
-	// being written, never in between.
-	songCtx, cancel := context.WithCancel(ctx)
-	j.mu.Lock()
-	j.current, j.cancel, j.stopped = it, cancel, false
-	j.mu.Unlock()
-	defer func() {
-		cancel()
-		j.mu.Lock()
-		j.current, j.cancel = nil, nil
-		j.mu.Unlock()
-	}()
-	if writing, err := j.store.TakeInWritingAt(ctx, it.ID, tmpRel); err != nil || !writing {
-		return false, err
-	}
-
-	why, err := j.download(songCtx, user.Username, it, tmp, room)
+	defer os.Remove(tmp)
+	why, err := j.download(ctx, d, song, tmp, room)
 	if err == nil && why == "" {
-		var there, final string
-		var placed bool
-		there, final, placed, why, err = j.place(ctx, index, it, root, tmp, suffix)
-		if placed {
-			// In place: whatever went wrong after, the file is not fetched
-			// again (settleLeft, Stop or the next start settle the song).
-			if err == nil {
-				j.cover(songCtx, it, root, filepath.Dir(filepath.Join(root, filepath.FromSlash(final))), user.Username)
-			}
-			return err == nil, err
-		}
-		if errors.Is(err, errNotWriting) {
-			_ = os.Remove(tmp)
-			return false, nil
-		}
+		var final string
+		final, why, err = j.place(d, index, song, root, tmp, suffix)
 		if err == nil && why == "" {
-			return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInThere, there, "", j.now())
+			if final == "" {
+				return there, ""
+			}
+			j.cover(ctx, d, song, root, filepath.Dir(filepath.Join(root, filepath.FromSlash(final))))
+			return done, ""
 		}
 	}
-	_ = os.Remove(tmp)
-	j.mu.Lock()
-	stopped := j.stopped
-	j.mu.Unlock()
-	switch {
-	case stopped:
-		return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInStopped, "", "", j.now())
-	case ctx.Err() != nil:
-		// The library stops: Recover puts it back.
-		return false, nil
-	case errors.Is(err, ErrUnreachable):
-		return false, errors.Join(err, j.store.RequeueTakeIn(ctx, it.ID))
-	case err != nil:
-		j.log.Warn("taking a song in failed", "ref", it.Song.Ref, "server", it.ServerName, "err", err)
-		if why == "" {
-			why = WhyServer
-		}
+	if err != nil {
+		j.log.Warn("downloading a song failed", "ref", song.Ref, "server", d.ServerName, "err", err)
 	}
-	j.log.Info("song not taken in", "title", it.Song.Title, "server", it.ServerName, "why", why, "try", it.Tries+1)
-	// Asking again changes nothing about a refusal.
-	final := why == WhyRefused || why == WhyNotFound
-	if it.Tries+1 < Tries && !final {
-		return false, j.store.RetryTakeIn(ctx, it.ID, why, j.now())
+	if why == "" {
+		why = WhyServer
 	}
-	return false, j.store.FinishTakeIn(ctx, it.ID, store.TakeInFailed, "", why, j.now())
+	return failed, why
 }
 
 var errStalled = errors.New("no byte came for a while")
@@ -521,13 +518,13 @@ var errStalled = errors.New("no byte came for a while")
 // download writes the song's file to tmp, whole or not at all, at most room
 // bytes. why names what was wrong with the file; err is the way to it
 // failing.
-func (j *Job) download(ctx context.Context, username string, it *store.TakeInItem, tmp string, room int64) (why string, err error) {
+func (j *Job) download(ctx context.Context, d *Download, song store.TakeInSong, tmp string, room int64) (why string, err error) {
 	// Given up when it stalls, as a try; not when it takes long.
 	ctx, give := context.WithCancelCause(ctx)
 	defer give(nil)
 	stall := time.AfterFunc(j.stall, func() { give(errStalled) })
 	defer stall.Stop()
-	f, err := j.fetch.Song(ctx, username, it.Server, it.Song.Ref)
+	f, err := j.fetch.Song(ctx, d.username, d.server, song.Ref)
 	var refused *Refusal
 	if errors.As(err, &refused) {
 		return refused.Why, nil
@@ -591,72 +588,55 @@ func (s *stallReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// errNotWriting: the song stopped being written meanwhile, so its file is
-// not put in place.
-var errNotWriting = errors.New("no longer being written")
-
 // place reads the file written to tmp, checks it, and puts it where its
-// tags say, at final. there is the path of the song the library turned
-// out to have already, by the file's own tags; placed says the file was
-// moved in place, whatever err says after.
-func (j *Job) place(ctx context.Context, index *store.TakeInIndex, it *store.TakeInItem, root, tmp, suffix string) (there, final string, placed bool, why string, err error) {
+// tags say. final is where it went, "" when the library turned out to
+// have it already, by the file's own tags.
+func (j *Job) place(d *Download, index *store.TakeInIndex, song store.TakeInSong, root, tmp, suffix string) (final, why string, err error) {
 	rel, err := filepath.Rel(root, tmp)
 	if err != nil {
-		return "", "", false, WhyWrite, err
+		return "", WhyWrite, err
 	}
 	read, err := scanner.ReadFile(root, filepath.ToSlash(rel))
 	if err != nil {
-		return "", "", false, WhyUnreadable, err
+		return "", WhyUnreadable, err
 	}
-	if want, got := it.Song.Duration, read.Props.Duration; want > 0 && math.Abs(want-got) > lengthSlack {
-		return "", "", false, WhyLength, fmt.Errorf("%.0f s, %.0f s announced", got, want)
+	if want, got := song.Duration, read.Props.Duration; want > 0 && math.Abs(want-got) > lengthSlack {
+		return "", WhyLength, fmt.Errorf("%.0f s, %.0f s announced", got, want)
 	}
 	t := read.Track
 	own := store.MoveInSong{Title: t.Title, Artist: t.DisplayArtist, Album: t.Album, Disc: t.Disc,
 		Track: t.Track, Duration: read.Props.Duration, Recording: t.MBRecordingID, ISRC: t.ISRC}
-	if matched := index.Match("", own); matched != "" {
-		return matched, "", false, "", os.Remove(tmp)
+	if index.Match("", own) != "" {
+		return "", "", nil
 	}
-	dst, err := fsmove.FreeName(filepath.Join(root, filepath.FromSlash(Target(t, it.Song, suffix))), nil)
+	dst, err := fsmove.FreeName(filepath.Join(root, filepath.FromSlash(Target(t, song, suffix))), nil)
 	if err != nil {
-		return "", "", false, WhyWrite, err
+		return "", WhyWrite, err
 	}
 	if final, err = filepath.Rel(root, dst); err != nil {
-		return "", "", false, WhyWrite, err
+		return "", WhyWrite, err
 	}
 	final = filepath.ToSlash(final)
-	// Noted first: a library stopped right after the move finds the file
-	// there (settle) instead of fetching it again.
-	if writing, err := j.store.TakeInPlacing(ctx, it.ID, final, own); err != nil {
-		return "", "", false, "", err
-	} else if !writing {
-		return "", "", false, "", errNotWriting
-	}
 	if err := fsmove.NoReplace(tmp, dst); err != nil {
-		return "", "", false, WhyWrite, err
+		return "", WhyWrite, err
 	}
-	// Before the song counts as done: whoever sees it done sees its scan
-	// still to come.
+	index.Add(d.server, song.Ref, own, final)
 	j.mu.Lock()
-	j.unscanned++
+	j.placed[d.library.ID] = append(j.placed[d.library.ID], placedFile{server: d.server, ref: song.Ref, song: own, path: final})
 	j.mu.Unlock()
-	index.Add(it.Server, it.Song.Ref, own, final)
-	if err := j.store.FinishTakeIn(ctx, it.ID, store.TakeInDone, final, "", j.now()); err != nil {
-		return "", final, true, "", err
-	}
-	j.log.Info("song taken in", "path", final, "server", it.ServerName)
-	return "", final, true, "", nil
+	j.log.Info("song downloaded", "path", final, "server", d.ServerName)
+	return final, "", nil
 }
 
 // cover brings the album's picture along when its folder has none.
-func (j *Job) cover(ctx context.Context, it *store.TakeInItem, root, dir, username string) {
-	if it.Song.CoverArt == "" || hasImage(dir) {
+func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, root, dir string) {
+	if song.CoverArt == "" || hasImage(dir) {
 		return
 	}
 	// A picture is small: as long as a song may stall, all of it.
 	ctx, cancel := context.WithTimeout(ctx, j.stall)
 	defer cancel()
-	f, err := j.fetch.Cover(ctx, username, it.Server, it.Song.CoverArt)
+	f, err := j.fetch.Cover(ctx, d.username, d.server, song.CoverArt)
 	if err != nil {
 		j.log.Debug("no cover taken in", "dir", dir, "err", err)
 		return
@@ -669,7 +649,7 @@ func (j *Job) cover(ctx context.Context, it *store.TakeInItem, root, dir, userna
 	case "image/webp":
 		ext = ".webp"
 	}
-	tmp := filepath.Join(root, Folder, it.ID+".cover"+ext)
+	tmp := filepath.Join(root, Folder, store.NewID()+".cover"+ext)
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return

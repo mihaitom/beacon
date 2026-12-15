@@ -30,11 +30,6 @@
           output-to="#tools-output-deleted"
           @count="counts.deleted = $event"
         />
-        <take-in-section
-          v-show="tool === 'takeIn'"
-          output-to="#tools-output-takeIn"
-          @count="counts.takeIn = $event"
-        />
       </div>
       <div class="tools-view__output">
         <div
@@ -57,7 +52,6 @@
           id="tools-output-deleted"
           class="tools-view__tool-output"
         />
-        <div v-show="tool === 'takeIn'" id="tools-output-takeIn" class="tools-view__tool-output" />
       </div>
     </div>
   </div>
@@ -77,7 +71,6 @@ import DeletedSection from '@/components/tools/DeletedSection.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import MissingSection from '@/components/tools/MissingSection.vue'
-import TakeInSection from '@/components/tools/TakeInSection.vue'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
 
@@ -86,32 +79,23 @@ const TOOLS = [
   { value: 'duplicates', label: 'tools.tabs.duplicates', icon: 'mdi-content-duplicate' },
   { value: 'missing', label: 'tools.tabs.missing', icon: 'mdi-file-question-outline' },
   { value: 'deleted', label: 'tools.tabs.deleted', icon: 'mdi-delete-clock-outline' },
-  { value: 'takeIn', label: 'tools.tabs.takeIn', icon: 'mdi-tray-arrow-down' },
 ] as const
 
 type Tool = (typeof TOOLS)[number]['value']
 
 /** What an administrator of Beacon's own library does to the music itself:
- * measuring, finding duplicates, forgetting songs whose files are gone,
- * putting back deleted ones and following songs taken in from linked
- * servers
+ * measuring, finding duplicates, forgetting songs whose files are gone
+ * and putting back deleted ones
  * (docs/plans/own-library.md). One tool at a time, picked in the tabs:
  * its controls on the left, what it shows on the right, so a long list
  * scrolls without taking the controls along. The tool is part of the
  * address (`/tools/missing`), as Settings' tab is. */
 export default {
   name: 'ToolsView',
-  components: {
-    DeletedSection,
-    DuplicatesSection,
-    EmptyState,
-    MeasureSection,
-    MissingSection,
-    TakeInSection,
-  },
+  components: { DeletedSection, DuplicatesSection, EmptyState, MeasureSection, MissingSection },
   data() {
     return {
-      counts: { duplicates: 0, missing: 0, deleted: 0, takeIn: 0 } as Record<string, number>,
+      counts: { duplicates: 0, missing: 0, deleted: 0 } as Record<string, number>,
     }
   },
   computed: {

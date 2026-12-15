@@ -259,26 +259,20 @@ func run() error {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
-	// Songs taken in from linked servers: connect fetches, so only beside
+	// Songs downloaded from linked servers: connect fetches, so only beside
 	// one. What a stop left halfway is cleaned up either way.
 	var fetcher takein.Fetcher
 	if cfg.connect != "" && cfg.playsToken != "" {
 		fetcher = takein.NewConnect(cfg.connect, cfg.playsToken)
 	}
-	// Scanned at once, so the app can follow the scan the tools page sees
-	// coming; not while measuring, which would wait for it album by album:
-	// the job asks again.
-	scanTakenIn := func() bool {
-		if measuring.Status().Running {
-			return false
-		}
+	// Scanned at once, so the app reads the songs when the download is
+	// through; measuring waits for that one scan.
+	taking := takein.New(st, fetcher, func() {
 		sc.StartAgain(ctx)
 		rewatch()
-		return true
-	}
-	taking := takein.New(st, fetcher, scanTakenIn, logfmt.Named(log, "lib.takein"))
-	if err := taking.Recover(ctx); err != nil {
-		log.Error("songs taken in halfway not cleaned up", "err", err)
+	}, logfmt.Named(log, "lib.takein"))
+	if err := taking.Clean(ctx); err != nil {
+		log.Error("files downloaded halfway not cleaned up", "err", err)
 	}
 	if taking.Available() {
 		go taking.Run(ctx)

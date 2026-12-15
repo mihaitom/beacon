@@ -1,11 +1,11 @@
 import { fetchConnect } from './http'
 
-/** Music from a linked server taken into Beacon's own library as files
- * (docs/plans/own-library.md, "Taking music in from other servers"):
+/** Music from a linked server downloaded into Beacon's own library as
+ * files (docs/plans/own-library.md, "Downloading from other servers"):
  * connect reads what was asked for there (connect/routes/take_in.py), the
- * library queues it and fetches each file back (library/internal/takein). */
+ * library fetches each file back (library/internal/takein). */
 
-/** What to take in, by the ids the app has (linked ones prefixed). */
+/** What to download, by the ids the app has (linked ones prefixed). */
 export interface TakeInTarget {
   server: string
   artists?: string[]
@@ -13,24 +13,19 @@ export interface TakeInTarget {
   songs?: string[]
 }
 
-/** What taking it in would do. */
-export interface TakeInCheck {
+/** What the library made of a download asked for. */
+export interface TakeInAsked {
+  /** Its id, '' when there is nothing to fetch. */
+  download: string
   songs: number
-  /** Already in the library: not fetched again. */
+  /** In the library already, or on their way in an earlier download. */
   there: number
-  /** Waiting in the queue already: not asked for twice. */
-  queued: number
-  /** What the others announce, and the space left there. */
+  coming: number
+  fetched: number
   bytes: number
-  free: number
-  fits: boolean
-  writable: boolean
 }
 
-/** Where a song is in the queue. */
-export type TakeInState = 'waiting' | 'writing' | 'done' | 'there' | 'failed' | 'stopped'
-
-/** Why a song was not taken in (library/internal/takein, Why*). */
+/** Why a song was not downloaded (library/internal/takein, Why*). */
 export type TakeInWhy =
   | 'read_only'
   | 'no_space'
@@ -45,28 +40,15 @@ export type TakeInWhy =
   | 'stalled'
   | 'write'
 
-export interface TakeInItem {
+export interface TakeInDownload {
   id: string
-  server: string
+  state: 'waiting' | 'running' | 'finished'
   serverName: string
-  library: string
-  song: { ref: string; title: string; artist: string; album: string }
-  state: TakeInState
-  detail?: TakeInWhy
-  /** Where it went in its library, or the song found there already. */
-  path?: string
-  doneAt?: number
-}
-
-export interface TakeInStatus {
-  /** False where the library runs without connect beside it. */
-  available: boolean
-  counts: Partial<Record<TakeInState, number>>
-  /** Songs were put in place, and the scan that reads them is still to come. */
-  unscanned?: boolean
-  current: TakeInItem | null
-  failed: TakeInItem[]
-  recent: TakeInItem[]
+  /** Songs fetched; done put in place, there found in the library after all. */
+  songs: number
+  done: number
+  there: number
+  failed: { title: string; artist: string; why: TakeInWhy | string }[]
 }
 
 /** Which of the account's linked servers hand out their files, by key. */
@@ -76,37 +58,13 @@ export function getTakeInSources(): Promise<Record<string, boolean>> {
   )
 }
 
-export function checkTakeIn(target: TakeInTarget, library: number): Promise<TakeInCheck> {
-  return fetchConnect<TakeInCheck>('/own-library/take-in/check', {
+export function startTakeIn(target: TakeInTarget, library: number): Promise<TakeInAsked> {
+  return fetchConnect<TakeInAsked>('/own-library/take-in', {
     method: 'POST',
     body: { ...target, library },
   })
 }
 
-export function startTakeIn(target: TakeInTarget, library: number): Promise<TakeInCheck> {
-  return fetchConnect<TakeInCheck>('/own-library/take-in', {
-    method: 'POST',
-    body: { ...target, library },
-  })
-}
-
-export function getTakeInStatus(): Promise<TakeInStatus> {
-  return fetchConnect<TakeInStatus>('/own-library/take-in')
-}
-
-export function stopTakeIn(): Promise<TakeInStatus> {
-  return fetchConnect<TakeInStatus>('/own-library/take-in/stop', { method: 'POST' })
-}
-
-/** Forgets what is through: done, found, failed, stopped. */
-export function clearTakeIn(): Promise<TakeInStatus> {
-  return fetchConnect<TakeInStatus>('/own-library/take-in/finished', { method: 'DELETE' })
-}
-
-/** Whether songs are still coming, or their scan: worth asking again soon. */
-export function takeInRunning(status: TakeInStatus | null): boolean {
-  return (
-    !!status &&
-    ((status.counts.waiting ?? 0) > 0 || (status.counts.writing ?? 0) > 0 || !!status.unscanned)
-  )
+export function getTakeInDownload(id: string): Promise<TakeInDownload> {
+  return fetchConnect<TakeInDownload>(`/own-library/take-in/${encodeURIComponent(id)}`)
 }

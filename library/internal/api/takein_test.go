@@ -40,9 +40,9 @@ func (e *env) takeInBody(titles ...string) string {
 	return string(b)
 }
 
-// What a take-in would do is answered before anything is queued; the
-// song the library has is not counted, queued, or fetched.
-func TestTakingInIsCheckedThenQueued(t *testing.T) {
+// A download leaves out the song the library has and is followed by its
+// id; asked for again, a song on its way is not counted twice.
+func TestADownloadIsQueuedAndFollowed(t *testing.T) {
 	e := newEnv(t)
 	as := credentials(admin, adminPw)
 	ctx := context.Background()
@@ -56,55 +56,31 @@ func TestTakingInIsCheckedThenQueued(t *testing.T) {
 	req.Songs[1].Title, req.Songs[1].Artist, req.Songs[1].Album = have.Title, have.Artist, have.Album
 	body, _ := json.Marshal(req)
 
-	code, out := e.do("POST", "/take-in/check", as, string(body))
-	if code != http.StatusOK || out["songs"] != 2.0 || out["there"] != 1.0 || out["bytes"] != 1000.0 ||
-		out["writable"] != true || out["fits"] != true {
+	code, out := e.do("POST", "/take-in", as, string(body))
+	if code != http.StatusOK || out["songs"] != 2.0 || out["there"] != 1.0 || out["fetched"] != 1.0 ||
+		out["bytes"] != 1000.0 || out["download"] == "" {
 		t.Fatalf("%d %v", code, out)
 	}
-	if _, st := e.do("GET", "/take-in", as, ""); len(st["counts"].(map[string]any)) != 0 {
-		t.Fatalf("the check queued: %v", st)
+	code, d := e.do("GET", "/take-in/"+out["download"].(string), as, "")
+	if code != http.StatusOK || d["state"] != takein.Waiting || d["songs"] != 1.0 || d["serverName"] != "Friend's" {
+		t.Fatalf("%d %v", code, d)
 	}
 
-	if code, out := e.do("POST", "/take-in", as, string(body)); code != http.StatusOK {
-		t.Fatalf("%d %v", code, out)
-	}
-	_, st := e.do("GET", "/take-in", as, "")
-	counts := st["counts"].(map[string]any)
-	if st["available"] != true || counts[store.TakeInWaiting] != 1.0 || counts[store.TakeInThere] != 1.0 {
-		t.Fatalf("%v", st)
-	}
-	if recent := st["recent"].([]any); len(recent) != 1 || recent[0].(map[string]any)["path"] != have.Path {
-		t.Errorf("recent %v", recent)
-	}
-
-	// Asked for again while waiting: not queued twice, and a size beyond
-	// any file's is not counted as such.
+	// Again, with a size beyond any file's: not counted as such.
 	req.Songs[0].Size = 1 << 62
 	req.Songs = append(req.Songs, store.TakeInSong{MoveInSong: store.MoveInSong{Ref: "huge", Title: "Huge"},
 		Suffix: "flac", Size: 1 << 62})
 	body, _ = json.Marshal(req)
-	if code, out := e.do("POST", "/take-in/check", as, string(body)); code != http.StatusOK ||
-		out["queued"] != 1.0 || out["there"] != 1.0 || out["bytes"] != float64(takein.MaxFile) {
+	if code, out := e.do("POST", "/take-in", as, string(body)); code != http.StatusOK ||
+		out["coming"] != 1.0 || out["there"] != 1.0 || out["bytes"] != float64(takein.MaxFile) {
 		t.Fatalf("%d %v", code, out)
 	}
-	if code, out := e.do("POST", "/take-in", as, string(body)); code != http.StatusOK {
-		t.Fatalf("%d %v", code, out)
-	}
-	_, st = e.do("GET", "/take-in", as, "")
-	if counts := st["counts"].(map[string]any); counts[store.TakeInWaiting] != 2.0 {
-		t.Fatalf("queued twice: %v", counts)
-	}
-
-	// Stopped, then cleared away.
-	if _, st := e.do("POST", "/take-in/stop", as, ""); st["counts"].(map[string]any)[store.TakeInStopped] != 2.0 {
-		t.Errorf("stop: %v", st)
-	}
-	if _, st := e.do("DELETE", "/take-in/finished", as, ""); len(st["counts"].(map[string]any)) != 0 {
-		t.Errorf("clear: %v", st)
+	if code, out := e.do("GET", "/take-in/nothing", as, ""); code != http.StatusNotFound || out["error"] != KeyNotFound {
+		t.Errorf("%d %v", code, out)
 	}
 }
 
-func TestTakingInRefusesWhatCannotWork(t *testing.T) {
+func TestADownloadRefusesWhatCannotWork(t *testing.T) {
 	e := newEnv(t)
 	as := credentials(admin, adminPw)
 	for _, c := range []struct {
@@ -123,11 +99,8 @@ func TestTakingInRefusesWhatCannotWork(t *testing.T) {
 	}
 
 	// Without connect to fetch through.
-	e.own.WithTakeIn(takein.New(e.store, nil, func() bool { return true }, nil))
-	if code, out := e.do("POST", "/take-in/check", as, e.takeInBody("x")); code != http.StatusServiceUnavailable || out["error"] != KeyUnavailable {
+	e.own.WithTakeIn(takein.New(e.store, nil, func() {}, nil))
+	if code, out := e.do("POST", "/take-in", as, e.takeInBody("x")); code != http.StatusServiceUnavailable || out["error"] != KeyUnavailable {
 		t.Errorf("unavailable: %d %v", code, out)
-	}
-	if _, st := e.do("GET", "/take-in", as, ""); st["available"] != false {
-		t.Errorf("%v", st)
 	}
 }
