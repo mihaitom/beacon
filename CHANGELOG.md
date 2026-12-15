@@ -8,32 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Highlights
 
-- **Beacon's own library (beta):** no media server needed any more. Mount your music folder at `/music` in the Docker image and Beacon plays it itself, with accounts, libraries, favourites, ratings, playlists and smart playlists, play counts and scrobbling. Other apps reach it as they reach a Navidrome, and moving over from Navidrome, Jellyfin or Plex brings your favourites, ratings, plays and playlists along, while the old server can keep running beside it
+- **Beacon's own library (beta), if you want it:** mount your music folder at `/music` in the Docker image and Beacon can play it itself, with accounts, libraries, favourites, ratings, playlists and smart playlists, play counts and scrobbling. Navidrome, Jellyfin and Plex stay fully supported, whether you use it or not. Other apps reach it as they reach a Navidrome, and if you want to move over, your favourites, ratings, plays and playlists come along, while the old server can keep running
 - **Several media servers at once:** add further Navidrome, Jellyfin or Plex servers, and their music joins one library, search, Home and queue. The library picker switches each one on and off, and Song Radio, Artist Radio and Autoplay mix from all of them
 
 #### The own library compared with Navidrome
 
-It was built so that Beacon needs no server beside it, and to measure loudness and tempo straight into your files. It is Beacon's own library, not a clone or rewrite of Navidrome: it speaks the same API to other apps, takes over Navidrome's smart playlist rules and reports to Prometheus under the same names, so your apps, AudioMuse-AI and Grafana dashboards keep working.
+It was built to manage your music from Beacon itself: measuring it into the tags, tidying up duplicates, missing and deleted songs. It is Beacon's own library, not a clone or rewrite of Navidrome, and speaks the same API to other apps, takes over Navidrome's smart playlist rules and reports to Prometheus under the same names, so your apps, AudioMuse-AI and Grafana dashboards keep working with it.
 
-**What it adds:**
+**Managing the library:**
 
-- ReplayGain and BPM measured and written into the tags, for every app and player. Navidrome only reads them
+- ReplayGain and BPM measured and written into the tags, for every app and player
 - Duplicates found by their audio, with everyone's favourites, ratings and plays going to the copy you keep
-- Songs and albums deleted from Beacon, restorable for 30 days. Navidrome does not delete files
+- Songs and albums deleted from Beacon, restorable for 30 days
 - A missing song's favourites, ratings, plays and playlist places handed on to a new file
-- AudioMuse-AI's similar songs for other apps without a plugin
+- AudioMuse-AI's similar songs for other apps built in
 
-**Done differently on purpose:**
+**Done differently:**
 
-- Other apps sign in with app passwords of their own, never the account password, which Beacon keeps only as a one-way hash. Navidrome keeps it readable so that apps can use it
-- Downloads are allowed per account instead of for the whole server, and format and bit rate go with an app's password instead of a list of players
-- Without an album artist tag, "Artist" and "Artist feat. Guest" stay one album; songs that disagree on their album's tags are decided by majority, not by the last file; one MusicBrainz id is one artist
+- Other apps sign in with app passwords of their own instead of the account password, which Beacon keeps only as a one-way hash
+- Downloads are allowed per account, and format and bit rate are set per app password
+- Without an album artist tag, "Artist" and "Artist feat. Guest" stay one album; songs that disagree on their album's tags are decided by majority; one MusicBrainz id is one artist
 
-**Not taken over:** scrobbling to Last.fm (new keys need Last.fm Pro), public share links, the jukebox, plugins, the Jellyfin API and Navidrome's own web API, signing in through a login proxy's header, `.m3u` and `.ndignore` files, credits other than artist and album artist, lyrics as TTML or SRT or word by word, and a few rarely used smart playlist fields (such a playlist comes over as its songs).
+**Not part of it:** scrobbling to Last.fm, public share links, the jukebox, plugins, the Jellyfin API and Navidrome's own web API, signing in through a login proxy's header, `.m3u` and `.ndignore` files, credits other than artist and album artist, lyrics as TTML or SRT or word by word, and a few rarely used smart playlist fields.
 
 ### Added
 
-- Beacon's own library (beta, Docker image): mount your music folder at `/music` and Beacon plays it itself, without Navidrome, Jellyfin or Plex. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings, which open only the music. A new account password signs the account out everywhere else
+- Beacon's own library (beta, Docker image), as an option beside Navidrome, Jellyfin and Plex: mount your music folder at `/music` and Beacon can play it itself. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings, which open only the music. A new account password signs the account out everywhere else
 - Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. A check shows what you have there, and you choose what comes along: favourites, ratings, plays with your listening history, single playlists, bookmarks, settings and more. It is added to what the library has, and the old server is only read. You can go on listening there and bring over what is new at any time, and nothing is counted twice
 - The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
 - Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads. Songs already in the library are left out, and a message says what came
