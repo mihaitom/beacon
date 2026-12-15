@@ -24,8 +24,10 @@ type SignInRequest struct {
 }
 
 // SignIn is the answer: the name as the account spells it, and the
-// password to build the Subsonic credential from.
+// password to build the Subsonic credential from. The id tells an account
+// from one of the same name in a library set up anew at the same address.
 type SignIn struct {
+	ID       string `json:"id"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Admin    bool   `json:"admin"`
@@ -105,7 +107,7 @@ func (s *Server) newSignIn(r *http.Request, user *store.User, name string) (any,
 		return nil, err
 	}
 	s.log.Info("signed in", "user", user.Username, "as", name)
-	return SignIn{Username: user.Username, Password: secret, Admin: user.IsAdmin}, nil
+	return SignIn{ID: user.ID, Username: user.Username, Password: secret, Admin: user.IsAdmin}, nil
 }
 
 // signOut revokes the sign-in's own password. One made for an app stays:

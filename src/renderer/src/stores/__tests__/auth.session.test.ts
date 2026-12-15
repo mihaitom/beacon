@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
+import { useLibraryFoldersStore } from '../libraryFolders'
 import { usePlaybackStore } from '../playback'
 import { getHealth, postConfig } from '@/services/connect/config'
 import { ConnectApiError } from '@/services/connect/http'
@@ -10,6 +11,7 @@ import { internalAddressOf } from '@/services/internalAddresses'
 import { signInToOwnLibrary, signOutOfOwnLibrary } from '@/services/connect/ownLibrary'
 import md5 from 'blueimp-md5'
 import type { SubsonicClient } from '@/services/subsonic/client'
+import type { Album, Song } from '@/types/library'
 
 vi.mock('@/services/connect/config', () => ({
   postConfig: vi.fn().mockResolvedValue({ status: 'ok' }),
@@ -360,6 +362,36 @@ describe('auth session handling', () => {
 
       expect(signInToOwnLibrary).not.toHaveBeenCalled()
       expect(builtFrom(auth.credential, 'from-setup')).toBe(true)
+    })
+
+    it('drops what was kept of a library set up anew under the same name', async () => {
+      const auth = useAuthStore()
+      stubAdminLookup()
+      const signIn = (id: string) =>
+        auth.login({
+          ...form,
+          username: 'Thomas',
+          signedIn: { id, username: 'Thomas', password: 'gen-pw', admin: true },
+        })
+      const snapshotKey = 'beacon.playback::subsonic|https://music.example|Thomas'
+      const keep = () => {
+        localStorage.setItem(snapshotKey, '{"queue": [{"id": "old-song"}]}')
+        usePlaybackStore().queue = [{ id: 'old-song' } as Song]
+        useLibraryStore().albums = [{ id: 'old-album' } as Album]
+        useLibraryFoldersStore().adopt(['2'])
+      }
+      await signIn('account-1')
+
+      keep()
+      await signIn('account-1')
+      expect(localStorage.getItem(snapshotKey)).toContain('old-song')
+      expect(usePlaybackStore().queue).toHaveLength(1)
+
+      await signIn('account-2')
+      expect(localStorage.getItem(snapshotKey)).toBeNull()
+      expect(usePlaybackStore().queue).toEqual([])
+      expect(useLibraryStore().albums).toEqual([])
+      expect(useLibraryFoldersStore().selected).toEqual([])
     })
 
     it('signs in to any other server as before', async () => {

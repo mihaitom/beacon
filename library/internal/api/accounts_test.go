@@ -18,6 +18,9 @@ func TestASignInGetsAPasswordOfItsOwnAndASignOutRevokesIt(t *testing.T) {
 	if code != http.StatusOK || out["username"] != admin || out["admin"] != true {
 		t.Fatalf("%d %v", code, out)
 	}
+	if _, again := e.signIn(admin, adminAccountPw); out["id"] == "" || out["id"] == nil || again["id"] != out["id"] {
+		t.Fatalf("account id %v, then %v", out["id"], again["id"])
+	}
 	pw, _ := out["password"].(string)
 	if pw == "" || pw == adminAccountPw {
 		t.Fatalf("password %q", pw)

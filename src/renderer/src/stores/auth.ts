@@ -8,6 +8,7 @@ import {
   signOutOfOwnLibrary,
   type OwnLibrarySignIn,
 } from '@/services/connect/ownLibrary'
+import { forgetReplacedLibrary } from '@/services/ownLibraryAccount'
 import { useAudioMuseStore } from './audiomuse'
 import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
 import { rememberInternalAddress } from '@/services/internalAddresses'
@@ -361,6 +362,7 @@ export const useAuthStore = defineStore('auth', {
           if (own) {
             this.username = own.username
             this.password = own.password
+            forgetReplacedLibrary(own.id)
           }
           this.credential = buildSubsonicCredential(this.username, this.password)
           this.userId = ''

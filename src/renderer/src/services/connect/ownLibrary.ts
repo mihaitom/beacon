@@ -7,6 +7,8 @@ import { ConnectApiError, fetchConnect } from './http'
  * a password it generated. */
 
 export interface OwnLibrarySignIn {
+  /** The account's, random. Absent from a library older than this. */
+  id?: string
   username: string
   /** Generated for this sign-in: what the Subsonic credential is built from. */
   password: string
