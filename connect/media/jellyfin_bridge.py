@@ -295,6 +295,15 @@ def _map_artist(item: dict) -> dict:
     return artist
 
 
+# Jellyfin's web server answers 414 to a request line over 8 KB. An id is 32
+# characters and its comma 3 once encoded, so this many leave room to spare.
+_IDS_PER_REQUEST = 100
+
+
+def _batches(ids: list[str]) -> list[list[str]]:
+    return [ids[i : i + _IDS_PER_REQUEST] for i in range(0, len(ids), _IDS_PER_REQUEST)]
+
+
 async def _map_artists(
     media: JellyfinClient, items: list[dict], *, every: bool = False, folder_id: str = ""
 ) -> list[dict]:
@@ -309,19 +318,29 @@ async def _map_artists(
     artists = _map_all(_map_artist, items)
     if not artists:
         return artists
-    scope = {} if every else {"ArtistIds": ",".join(a["id"] for a in artists)}
-    if folder_id:
-        scope["ParentId"] = folder_id
-    albums = await _jf_get_items(
-        media,
-        IncludeItemTypes="MusicAlbum",
-        Recursive="true",
-        EnableImages="false",
-        EnableUserData="false",
-        **scope,
-    )
+    folder = {"ParentId": folder_id} if folder_id else {}
+
+    async def listing(scope: dict) -> list[dict]:
+        albums = await _jf_get_items(
+            media,
+            IncludeItemTypes="MusicAlbum",
+            Recursive="true",
+            EnableImages="false",
+            EnableUserData="false",
+            **folder,
+            **scope,
+        )
+        return albums.get("Items", [])
+
+    if every:
+        found = await listing({})
+    else:
+        batches = _batches([a["id"] for a in artists])
+        listings = await asyncio.gather(*(listing({"ArtistIds": ",".join(b)}) for b in batches))
+        # An album of two artists in different batches comes back twice.
+        found = list({album.get("Id"): album for part in listings for album in part}.values())
     counts: dict[str, int] = {}
-    for album in albums.get("Items", []):
+    for album in found:
         credited = (album.get("ArtistItems") or []) + (album.get("AlbumArtists") or [])
         for artist_id in {a.get("Id") for a in credited}:
             counts[artist_id] = counts.get(artist_id, 0) + 1
@@ -1012,7 +1031,8 @@ async def _set_playlist_songs(playlist_id: str, song_ids: list[str], media: Jell
     items_path = f"/Playlists/{quote_id(playlist_id)}/Items"
 
     async def remove(entry_ids: list[str]) -> None:
-        await _jf_request("DELETE", media, items_path, params={"EntryIds": ",".join(entry_ids)})
+        for batch in _batches(entry_ids):
+            await _jf_request("DELETE", media, items_path, params={"EntryIds": ",".join(batch)})
 
     async def add(ids: list[str]) -> None:
         await _add_to_playlist(playlist_id, ids, media)
@@ -1027,12 +1047,14 @@ async def _set_playlist_songs(playlist_id: str, song_ids: list[str], media: Jell
 
 
 async def _add_to_playlist(playlist_id: str, song_ids: list[str], media: JellyfinClient) -> None:
-    await _jf_request(
-        "POST",
-        media,
-        f"/Playlists/{quote_id(playlist_id)}/Items",
-        params={"Ids": ",".join(song_ids), "UserId": media.user_id},
-    )
+    # One batch after the other, or they could land out of order.
+    for batch in _batches(song_ids):
+        await _jf_request(
+            "POST",
+            media,
+            f"/Playlists/{quote_id(playlist_id)}/Items",
+            params={"Ids": ",".join(batch), "UserId": media.user_id},
+        )
 
 
 async def _remove_from_playlist(
@@ -1051,12 +1073,12 @@ async def _remove_from_playlist(
         for i in indexes
         if 0 <= i < len(entries) and entries[i].get("PlaylistItemId")
     ]
-    if entry_ids:
+    for batch in _batches(entry_ids):
         await _jf_request(
             "DELETE",
             media,
             f"/Playlists/{quote_id(playlist_id)}/Items",
-            params={"EntryIds": ",".join(entry_ids)},
+            params={"EntryIds": ",".join(batch)},
         )
 
 

@@ -666,6 +666,31 @@ def test_artist_album_counts_come_from_their_albums(client, jellyfin_session, mo
         assert scoped == ["a1,b1"], url
 
 
+def test_many_artists_are_counted_in_batches_jellyfin_accepts(
+    client, jellyfin_session, monkeypatch
+):
+    """250 favourite artists in one URL came back 414 URI Too Long, which
+    also stopped moving in from Jellyfin."""
+    ids = [f"a{n:03}" for n in range(250)]
+    artists = {"Items": [{"Id": i, "Name": i, "Type": "MusicArtist"} for i in ids]}
+    # Every batch answers with it: credited to artists of two batches.
+    albums = {
+        "Items": [{"Id": "al1", "AlbumArtists": [{"Id": "a000"}], "ArtistItems": [{"Id": "a150"}]}]
+    }
+    fake_client, calls = _fake_jf_client(
+        {"/Items?IncludeItemTypes=MusicAlbum": albums, "/Items": artists}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    body = client.get("/rest/getStarred2.view").json()["subsonic-response"]["starred2"]
+
+    batches = [c[2]["ArtistIds"].split(",") for c in calls if "ArtistIds" in (c[2] or {})]
+    assert max(len(b) for b in batches) <= 100
+    assert sorted(i for b in batches for i in b) == ids
+    counts = {a["id"]: a["albumCount"] for a in body["artist"]}
+    assert (counts["a000"], counts["a150"], counts["a001"]) == (1, 1, 0)
+
+
 def test_get_artist_counts_the_albums_it_lists(client, jellyfin_session, monkeypatch):
     fake_client, _ = _fake_jf_client(
         {
@@ -866,6 +891,22 @@ def test_add_to_playlist_via_update_playlist(client, jellyfin_session, monkeypat
     assert method == "POST"
     assert url.endswith("/Playlists/p1/Items")
     assert params["Ids"] == "s1,s2"
+
+
+def test_many_songs_are_added_to_a_playlist_in_batches_and_in_order(
+    client, jellyfin_session, monkeypatch
+):
+    fake_client, calls = _fake_jf_client()
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+    songs = [f"s{n:03}" for n in range(250)]
+
+    query = "&".join(f"songIdToAdd={song}" for song in songs)
+    r = client.get(f"/rest/updatePlaylist.view?playlistId=p1&{query}")
+
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    batches = [c[2]["Ids"].split(",") for c in calls if c[0] == "POST"]
+    assert max(len(b) for b in batches) <= 100
+    assert [i for b in batches for i in b] == songs
 
 
 def test_remove_from_playlist_translates_index_to_playlist_item_id(
