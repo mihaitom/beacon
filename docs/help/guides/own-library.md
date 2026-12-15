@@ -229,7 +229,9 @@ remove it for good. Nothing is removed by itself.
 
 Songs and albums can be deleted from the song and album menus. They move into
 `.beacon-deleted` in their library, can be restored for 30 days, and are then
-deleted for good.
+deleted for good. Lyrics, covers, cue sheets and rip logs beside a song go
+with it, and its folder goes too once nothing else is left. Anything else
+stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
 
 ## Moving over from Navidrome
 

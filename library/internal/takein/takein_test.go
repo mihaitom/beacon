@@ -736,3 +736,36 @@ func TestTargetNames(t *testing.T) {
 		t.Error("FLAC")
 	}
 }
+
+// A library whose share is not mounted has an empty folder: nothing is
+// written there, neither when asked nor when a download waiting comes up.
+// A new library, empty with no songs yet, takes downloads.
+func TestNothingIsWrittenIntoAMusicFolderOutOfReach(t *testing.T) {
+	e := newEnv(t)
+	first := e.offer("first", tagsOf("First", "A", "B", 1))
+	if asked := e.ask(first); asked.Fetched != 1 {
+		t.Fatalf("an empty new library: %+v", asked)
+	}
+	if d := e.work(); d.Done != 1 {
+		t.Fatalf("%+v", d)
+	}
+	e.scan()
+
+	waiting := e.ask(e.offer("waiting", tagsOf("Waiting", "A", "B", 2)))
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		if err := os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.askFrom("friend", e.offer("later", tagsOf("Later", "A", "B", 3))); !errors.Is(err, ErrOutOfReach) {
+		t.Errorf("asked: %v", err)
+	}
+	if d := e.work(); d.ID != waiting.Download || why(d)["Waiting"] != WhyUnreachable {
+		t.Errorf("%+v", d)
+	}
+	if entries, _ := os.ReadDir(e.root); len(entries) != 0 {
+		t.Errorf("written into the mount point: %v", entries)
+	}
+}

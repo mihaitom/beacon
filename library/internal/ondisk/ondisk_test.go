@@ -26,3 +26,18 @@ func TestAMatchingPathIsTakenAsItIs(t *testing.T) {
 		t.Fatalf("a missing path: %q", got)
 	}
 }
+
+// A mount point with nothing mounted is empty, or not there at all.
+func TestAnEmptyOrMissingFolderIsOutOfReach(t *testing.T) {
+	root := t.TempDir()
+	if Reachable(root) {
+		t.Error("an empty folder is reachable")
+	}
+	if Reachable(filepath.Join(root, "gone")) {
+		t.Error("a missing folder is reachable")
+	}
+	os.WriteFile(filepath.Join(root, "a.mp3"), nil, 0o644)
+	if !Reachable(root) {
+		t.Error("a folder with a file is out of reach")
+	}
+}

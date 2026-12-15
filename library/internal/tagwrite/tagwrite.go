@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"golang.org/x/sys/unix"
 )
 
@@ -295,15 +296,34 @@ func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expec
 	if err != nil {
 		return err
 	}
-	for _, r := range e.Runs {
-		if _, err := f.WriteAt(r.New, r.Offset); err != nil {
-			return err // the journal entry stays: the next start puts the old bytes back
+	for i, r := range e.Runs {
+		if _, err := writeAt(f, r.New, r.Offset); err != nil {
+			return putBack(ctx, j, f, id, e.Runs[:i+1], err)
 		}
 	}
 	if err := f.Sync(); err != nil {
-		return err
+		return putBack(ctx, j, f, id, e.Runs, err)
 	}
 	return j.Done(ctx, id)
+}
+
+// writeAt is the write in place; a test puts one in that fails halfway.
+var writeAt = (*os.File).WriteAt
+
+// putBack undoes a write in place that failed: the old bytes go back at
+// once, as a head half new and half old may not be one (a FLAC whose
+// comment had moved lost every tag). Only if that fails too does the
+// journal entry stay, for the next start.
+func putBack(ctx context.Context, j Journal, f *os.File, id int64, runs []Run, err error) error {
+	for _, r := range runs {
+		if _, backErr := writeAt(f, r.Old, r.Offset); backErr != nil {
+			return errors.Join(err, fmt.Errorf("left for the next start to put back: %w", backErr))
+		}
+	}
+	if backErr := f.Sync(); backErr != nil {
+		return errors.Join(err, fmt.Errorf("left for the next start to put back: %w", backErr))
+	}
+	return errors.Join(err, j.Done(ctx, id))
 }
 
 // rename moves a file to a free name and refuses a taken one. A test puts
@@ -384,7 +404,19 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 		return err
 	}
 	if err = rename(path, backup); err != nil {
-		return err // refused, nothing moved: in use elsewhere, say
+		_, pathErr := os.Lstat(path)
+		_, backupErr := os.Lstat(backup)
+		switch {
+		case backupErr == nil && errors.Is(pathErr, os.ErrNotExist):
+			// Reported as failed, yet moved (a timeout over SMB): the
+			// original waits as the backup, and the swap goes on.
+			err = nil
+		case errors.Is(backupErr, os.ErrNotExist):
+			return err // refused, nothing moved: in use elsewhere, say
+		default:
+			asideYet = true // cannot tell: the entry stays for the next start
+			return err
+		}
 	}
 	asideYet = true
 	syncDir(dir)
@@ -487,17 +519,20 @@ func ReadOnly(root string) (bool, error) {
 	return unix.Access(root, unix.W_OK) == unix.EROFS, nil
 }
 
-// Recover finishes what a crash interrupted, at start-up: a write in
-// place cut short has its old bytes put back (one that got through is
-// kept), and a copy that never replaced its original is removed.
-func Recover(ctx context.Context, j Journal) error {
+// Recover finishes what a crash interrupted, at start-up and before
+// measuring: a write in place cut short has its old bytes put back (one
+// that got through is kept), and a copy that never replaced its original
+// is removed. roots are the libraries' folders: a write in one that is out
+// of reach (ondisk.Reachable) stays in the journal, as its file is not
+// known to be gone.
+func Recover(ctx context.Context, j Journal, roots []string) error {
 	entries, err := j.Pending(ctx)
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, e := range entries {
-		if err := recoverOne(e); err != nil {
+		if err := recoverOne(e, roots); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", e.Path, err))
 			continue
 		}
@@ -508,13 +543,13 @@ func Recover(ctx context.Context, j Journal) error {
 	return errors.Join(errs...)
 }
 
-func recoverOne(e JournalEntry) error {
+func recoverOne(e JournalEntry, roots []string) error {
 	if e.Temp != "" {
-		return recoverCopy(e.Path, e.Temp)
+		return recoverCopy(e.Path, e.Temp, roots)
 	}
 	f, err := os.OpenFile(e.Path, os.O_RDWR, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return outOfReach(e.Path, roots)
 	}
 	if err != nil {
 		return err
@@ -551,7 +586,7 @@ func recoverOne(e JournalEntry) error {
 // copy, and the other goes. With the name free the original waits as the
 // backup, or, from a version of Beacon that renamed onto the name, only
 // the copy is left: either takes the name back.
-func recoverCopy(path, temp string) error {
+func recoverCopy(path, temp string, roots []string) error {
 	backup := backupOf(temp)
 	if _, err := os.Lstat(path); err == nil {
 		for _, leftover := range []string{backup, temp} {
@@ -577,7 +612,18 @@ func recoverCopy(path, temp string) error {
 			return err
 		}
 	}
-	return nil // neither is there: the file went some other way
+	return outOfReach(path, roots) // or neither is there: the file went some other way
+}
+
+// outOfReach is ondisk.ErrOutOfReach for a file missing in a library
+// whose folder is out of reach, nil for one simply gone.
+func outOfReach(path string, roots []string) error {
+	for _, root := range roots {
+		if fsmove.Inside(root, path) && !ondisk.Reachable(root) {
+			return ondisk.ErrOutOfReach
+		}
+	}
+	return nil
 }
 
 // runGap is how many equal bytes end a run; fewer are written along.

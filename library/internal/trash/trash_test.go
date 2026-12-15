@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
@@ -139,7 +140,7 @@ func TestTheLastSongTakesItsFolderAlong(t *testing.T) {
 	one := e.song("A/Album/01 One.mp3")
 	two := e.song("A/Album/02 Two.mp3")
 	e.file("A/Album/cover.jpg")
-	e.file("A/Album/.hidden")
+	e.file("A/Album/.DS_Store")
 	e.song("A/Other/01.mp3")
 
 	if _, err := e.delete(one, two); err != nil {
@@ -148,7 +149,7 @@ func TestTheLastSongTakesItsFolderAlong(t *testing.T) {
 	if exists(e.at("A/Album")) {
 		t.Error("the emptied folder is still there")
 	}
-	for _, rel := range []string{"cover.jpg", ".hidden", "01 One.mp3", "02 Two.mp3"} {
+	for _, rel := range []string{"cover.jpg", ".DS_Store", "01 One.mp3", "02 Two.mp3"} {
 		if !exists(e.at(".beacon-deleted/A/Album/" + rel)) {
 			t.Errorf("%s not in the trash", rel)
 		}
@@ -571,5 +572,86 @@ func TestEveryStateACrashLeavesIsSettledAtTheStart(t *testing.T) {
 				t.Errorf("journal %v", moves)
 			}
 		})
+	}
+}
+
+// Only side files go along: music the scanner does not read keeps its
+// folder, and its own name, where they are, or it would be emptied with
+// the trash 30 days later.
+func TestOnlySideFilesGoAlong(t *testing.T) {
+	e := newEnv(t)
+	one := e.song("A/Album/01 One.flac")
+	e.file("A/Album/01 One.lrc")
+	e.file("A/Album/01 One.dff")
+	e.file("A/Album/02 Two.tak")
+	e.file("A/Album/cover.jpg")
+	e.file("A/Album/.beacon-write-1.old")
+	other := e.song("B/Album/01 One.flac")
+	for _, rel := range []string{"cover.jpg", "back.PNG", "album.cue", "rip.log", "booklet.pdf", "._01 One.flac", "Thumbs.db"} {
+		e.file("B/Album/" + rel)
+	}
+
+	if _, err := e.delete(one, other); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{
+		"A/Album/01 One.dff":                 true,
+		"A/Album/02 Two.tak":                 true,
+		"A/Album/cover.jpg":                  true,
+		"A/Album/.beacon-write-1.old":        true,
+		"A/Album/01 One.lrc":                 false,
+		".beacon-deleted/A/Album/01 One.lrc": true,
+		"B/Album":                            false,
+		".beacon-deleted/B/Album/rip.log":    true,
+		".beacon-deleted/B/Album/Thumbs.db":  true,
+	} {
+		if exists(e.at(rel)) != want {
+			t.Errorf("%s there: %v", rel, !want)
+		}
+	}
+}
+
+// A start, or a day's emptying, while the share is not mounted finds
+// nothing where the moves and the trash say: kept for when it is back,
+// instead of forgotten with the files left in the trash unrecorded.
+func TestTheTrashWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
+	e := newEnv(t)
+	gone := e.song("A/Gone.mp3")
+	e.song("A/Stays.mp3")
+	if _, err := e.delete(gone); err != nil {
+		t.Fatal(err)
+	}
+	from := e.file("B/Song.mp3")
+	to := e.at(".beacon-deleted/B/Song.mp3")
+	e.st.PlanTrashMoves(e.ctx, []store.TrashMove{{From: from, To: to}})
+	os.MkdirAll(filepath.Dir(to), 0o755)
+	os.Rename(from, to) // moved, the deletion never recorded
+	e.now = e.now.Add(31 * 24 * time.Hour)
+
+	away := e.root + "-away"
+	if err := os.Rename(e.root, away); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(e.root, 0o755)
+	if err := e.job.Recover(e.ctx); !errors.Is(err, ondisk.ErrOutOfReach) {
+		t.Errorf("recover: %v", err)
+	}
+	if done, err := e.job.Empty(e.ctx, false); err != nil || done.OutOfReach != 1 || done.Songs != 0 {
+		t.Errorf("emptied %+v %v", done, err)
+	}
+
+	os.Remove(e.root)
+	os.Rename(away, e.root)
+	if err := e.job.Recover(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(from) || exists(to) {
+		t.Error("the move cut short is not undone")
+	}
+	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 1 || done.Songs != 1 {
+		t.Errorf("emptied %+v %v", done, err)
+	}
+	if exists(e.at(".beacon-deleted/A/Gone.mp3")) {
+		t.Error("the deleted song's file is left in the trash")
 	}
 }

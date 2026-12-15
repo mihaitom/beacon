@@ -489,9 +489,12 @@ its own:
 - **It fits:** only those bytes are written into the original, in place.
   The original's bytes of that range go into the library's database first,
   as a journal; after a crash in that moment, the next start puts them
-  back. Everything else about the file stays: its inode, so hardlinks and
-  snapshots share all but one block with the old version, its extended
-  attributes, its creation time.
+  back, and a write that fails halfway (a full copy-on-write disk, a share
+  gone) puts them back at once: a FLAC whose comment had moved into the
+  padding would otherwise have no tags until the next start. Everything
+  else about the file stays: its inode, so hardlinks and snapshots share
+  all but one block with the old version, its extended attributes, its
+  creation time.
 - **It does not fit:** the copy replaces the original by rename. Safe, but
   a new file: a snapshot keeps the old one in full, and
   a backup that compares by inode or blocks sends all of it again.
@@ -503,7 +506,17 @@ its own:
   use, and the Linux client then deletes the target before trying again:
   when that second try failed, the old code cleared the copy away too, and
   a measuring run on a CIFS share lost ten Opus files that way. Moving
-  duplicates back uses the no-replace rename as well.
+  duplicates back uses the no-replace rename as well. A rename the server
+  reports as failed although it was made (a timeout) counts as made.
+- **The journal waits for the music** (since 2026-12-15). A start right
+  after a power cut often comes before the share is mounted, and finds
+  the library's folder empty or gone. A file missing there is not known to
+  be gone, so its journal entry stays (the tag writes', the trash's and
+  the duplicates' alike) and is tried again: tag writes before the next
+  measuring, moves at the day's emptying of the trash, ten minutes later
+  while a folder is still out of reach, and every one at the next start.
+  Before, such an entry was dropped: a file torn in place stayed torn, and
+  an original stepped aside stayed hidden as `.beacon-write-*.old`.
 
 Copying every time would be simpler, and measuring a whole library would
 then cost as much space in every snapshot as the library itself.
@@ -615,10 +628,17 @@ only later.
   the same path, with the duplicates' rules: the no-replace rename, a
   taken name getting `_1`, a journal written before the move so a crash
   puts the files back (`internal/fsmove`, shared with the duplicates). The
-  scan never enters it, as no folder starting with a dot. Files beside
-  the song with its name (an `.lrc`) go with it; an album folder left
-  with nothing but its cover and other non-music files goes whole, never
-  the library's own folder. Several songs go as one: if one file cannot
+  scan never enters it, as no folder starting with a dot. Side files
+  beside the song with its name (an `.lrc`) go with it; an album folder
+  left with nothing but side files goes whole, never the library's own
+  folder. Side files are a list (since 2026-12-15): covers and scans,
+  lyrics, notes and booklets (`.txt`, `.nfo`, `.pdf`), what a rip leaves
+  (`.cue`, `.log`, checksums, playlists) and what systems leave
+  (`.DS_Store`, `Thumbs.db`, `._*`). Anything else keeps the folder where
+  it is: before, everything not read by the scanner went, so DSD's `.dff`
+  or a `.tak` beside the last song deleted were emptied with the trash 30
+  days later. A folder in it keeps it too, and so does any other hidden
+  file, such as a tag write's `.beacon-write-*.old`. Several songs go as one: if one file cannot
   be moved, the ones moved already come back and nothing is deleted. An
   album left without songs drops out of the listings at once; the rest
   of the regrouping follows at the scan a minute later. Song tables take
@@ -639,7 +659,8 @@ only later.
 - **Emptied after 30 days**, counted from the move as recorded in the
   database, not from the file's dates: checked at start and once a day.
   Only files the database recorded as moved there are deleted, never
-  whatever else lies in the folder. The song is then removed for good as
+  whatever else lies in the folder. A file not found in a library whose
+  folder is empty or gone (not mounted) stays on record for a later try. The song is then removed for good as
   a missing one is, and like there a song whose plays still wait for
   connect or a scrobbling service waits too. "Empty now" on the list,
   after a confirmation, does it earlier.
@@ -676,6 +697,12 @@ like any other.
   A server that hands out only transcodes is not offered as a source. The
   Jellyfin and Plex bridges need a `download` that returns the original,
   checked against each server as for every Subsonic call they answer.
+- **Not into a folder out of reach** (since 2026-12-15): a library whose
+  folder is gone, or empty while it has songs, is a share not mounted.
+  Written there, the files land on the disk beneath the mount point and
+  disappear under the share once it is mounted, and the next scan, seeing
+  them, takes every other song for gone. Refused when asked, and checked
+  again before each song.
 - **Who:** administrators of the own library only (decided 2026-12-14),
   into a library they choose that is mounted writable. Whether a friend
   allows it is the friend's setting on their own server.
@@ -1273,7 +1300,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   scan, each of which measuring waits for.
 - **Backup:** `library-backups/` next to `library.db`, daily, made at the
   start when the newest is a day old, the last 7 kept, by `VACUUM INTO`
-  (consistent while in use), with `library-secret.key` beside them.
+  (consistent while in use), with `library-secret.key` beside them. A
+  different key there is the one the earlier backups need, and the key in
+  use was made anew (the data folder restored without it): the old one
+  stays as `library-secret.until-<date>.key` instead of being overwritten
+  (since 2026-12-15).
   Before a newer version changes the schema it copies the database as
   `library-schema-N.db`, never pruned, so the older image can be gone back
   to. They help against a mistake or a broken update, not against losing

@@ -399,7 +399,7 @@ func TestRecoveryUndoesATornWriteAndKeepsAFinishedOne(t *testing.T) {
 	temp := file(".beacon-write-1.tmp", orig)
 	j.Begin(ctx, JournalEntry{Path: filepath.Join(dir, "x.mp3"), Temp: temp})
 
-	if err := Recover(ctx, j); err != nil {
+	if err := Recover(ctx, j, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range cases {
@@ -564,5 +564,35 @@ func TestEditsOutsideTheFileOrOverlappingAreRefused(t *testing.T) {
 	}
 	if err := (plan{edits: []edit{{off: 0, oldLen: 10}, {off: 10, oldLen: 90}}}).check(100); err != nil {
 		t.Error(err)
+	}
+}
+
+// A write in place that fails halfway (a full copy-on-write disk, a share
+// gone) puts the old bytes back at once, not only at the next start.
+func TestAWriteInPlaceThatFailsHalfwayIsUndoneAtOnce(t *testing.T) {
+	p := encode(t, "a.flac")
+	before, _ := os.ReadFile(p)
+	calls := 0
+	writeAt = func(f *os.File, b []byte, off int64) (int, error) {
+		calls++
+		if calls == 1 {
+			n, _ := f.WriteAt(b[:len(b)/2], off)
+			return n, errors.New("no space left on device")
+		}
+		return f.WriteAt(b, off)
+	}
+	t.Cleanup(func() { writeAt = (*os.File).WriteAt })
+	j := newJournal()
+	if _, err := Write(context.Background(), j, p, expectOf(t, p), measured, Options{}); err == nil {
+		t.Fatal("no error")
+	}
+	if calls < 2 {
+		t.Fatal("not written in place, which this does not test")
+	}
+	if after, _ := os.ReadFile(p); !bytes.Equal(after, before) {
+		t.Error("the file is left half written")
+	}
+	if len(j.entries) != 0 {
+		t.Errorf("%d entries left", len(j.entries))
 	}
 }

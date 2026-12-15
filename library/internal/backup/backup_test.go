@@ -130,3 +130,38 @@ func TestTheKeyIsCopiedOnlyWhenItChanged(t *testing.T) {
 		t.Error("a new key was not copied")
 	}
 }
+
+// A data folder restored without its key gets a new one at the start: the
+// key the backups were sealed with stays beside them all the same.
+func TestTheKeyOfEarlierBackupsIsNeverOverwritten(t *testing.T) {
+	b, _ := newBackups(t)
+	ctx := context.Background()
+	if _, err := b.Once(ctx, time.Now().Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.ReadFile(b.KeyFile)
+	os.Remove(b.KeyFile)
+	if _, err := store.LoadKey(b.KeyFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Once(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := filepath.Glob(filepath.Join(b.Dir, "library-secret*.key"))
+	found := false
+	for _, k := range keys {
+		if data, _ := os.ReadFile(k); bytes.Equal(data, old) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the old key is gone; %v", keys)
+	}
+	now, _ := os.ReadFile(b.KeyFile)
+	if beside, _ := os.ReadFile(filepath.Join(b.Dir, filepath.Base(b.KeyFile))); !bytes.Equal(beside, now) {
+		t.Error("the key in use is not beside the backups")
+	}
+	if len(b.list()) != 2 {
+		t.Errorf("backups %v", b.list())
+	}
+}

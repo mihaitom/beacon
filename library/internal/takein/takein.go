@@ -43,6 +43,7 @@ const Folder = ".beacon-take-in"
 // Why a song was not downloaded.
 const (
 	WhyReadOnly      = "read_only"
+	WhyUnreachable   = "unreachable" // the library's folder is empty or gone: not mounted
 	WhyNoSpace       = "no_space"
 	WhyUnknownFormat = "unknown_format"
 	WhyRefused       = "refused"   // the server does not hand the file out
@@ -107,8 +108,9 @@ func (r *Refusal) Error() string { return r.Why }
 
 // Why a download is not started.
 var (
-	ErrReadOnly = errors.New("the library is read-only")
-	ErrNoSpace  = errors.New("not enough space")
+	ErrReadOnly   = errors.New("the library is read-only")
+	ErrNoSpace    = errors.New("not enough space")
+	ErrOutOfReach = errors.New("the library's folder is out of reach")
 )
 
 // The states of a download.
@@ -247,6 +249,9 @@ func (j *Job) Clean(ctx context.Context) error {
 func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
 	asked := Asked{Songs: len(req.Songs)}
 	root := req.Library.Path
+	if !j.reachable(ctx, req.Library) {
+		return asked, ErrOutOfReach
+	}
 	if ro, err := tagwrite.ReadOnly(root); err != nil || ro {
 		return asked, ErrReadOnly
 	}
@@ -291,6 +296,22 @@ func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
 	default:
 	}
 	return asked, nil
+}
+
+// reachable says whether a library's folder is the music: there, and not
+// empty while the library has songs. A share not mounted leaves its mount
+// point empty; what is written there lands on another disk, hidden once
+// the share is mounted, and the scan takes the library for one that lost
+// every other song.
+func (j *Job) reachable(ctx context.Context, lib store.Library) bool {
+	if ondisk.Reachable(lib.Path) {
+		return true
+	}
+	if fi, err := os.Stat(lib.Path); err != nil || !fi.IsDir() {
+		return false
+	}
+	has, err := j.store.HasPresentSongs(ctx, lib.ID)
+	return err == nil && !has
 }
 
 // coming are the songs of a server still to come into a library, by their
@@ -443,7 +464,7 @@ func (j *Job) song(ctx context.Context, d *Download, index *store.TakeInIndex, s
 		state, why := j.one(ctx, d, index, song)
 		// Asking again changes nothing about a refusal.
 		final := why == WhyRefused || why == WhyNotFound || why == WhyReadOnly ||
-			why == WhyNoSpace || why == WhyUnknownFormat
+			why == WhyNoSpace || why == WhyUnknownFormat || why == WhyUnreachable
 		if state != failed || final || try >= Tries || ctx.Err() != nil || !sleep(ctx, j.retry) {
 			if state == failed {
 				j.log.Info("song not downloaded", "title", song.Title, "server", d.ServerName, "why", why)
@@ -468,6 +489,9 @@ func sleep(ctx context.Context, d time.Duration) bool {
 // with why.
 func (j *Job) one(ctx context.Context, d *Download, index *store.TakeInIndex, song store.TakeInSong) (string, string) {
 	root := d.library.Path
+	if !j.reachable(ctx, d.library) {
+		return failed, WhyUnreachable
+	}
 	if ro, err := tagwrite.ReadOnly(root); err != nil || ro {
 		return failed, WhyReadOnly
 	}

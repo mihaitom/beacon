@@ -214,6 +214,11 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	if !req.Loudness && !req.Tempo {
 		return nil
 	}
+	// Writes a crash left, held back while their music was out of reach,
+	// are finished first: written over again, they could not be undone.
+	if err := j.recoverWrites(ctx); err != nil {
+		j.log.Warn("unfinished tag writes not finished yet", "err", err)
+	}
 	albums := req.AlbumIDs
 	if len(albums) == 0 {
 		albums, err = j.store.AlbumsToMeasure(ctx, tagwrite.Suffixes(), req.Loudness, req.Tempo, req.Overwrite)
@@ -236,6 +241,18 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 		j.update(func(s *Status) { s.AlbumsDone++ })
 	}
 	return nil
+}
+
+func (j *Job) recoverWrites(ctx context.Context) error {
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	roots := make([]string, len(libs))
+	for i, l := range libs {
+		roots[i] = l.Path
+	}
+	return tagwrite.Recover(ctx, j.store.Journal(), roots)
 }
 
 func (j *Job) update(f func(*Status)) {

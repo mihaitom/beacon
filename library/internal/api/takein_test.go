@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -96,6 +98,16 @@ func TestADownloadRefusesWhatCannotWork(t *testing.T) {
 		if code, out := e.do("POST", "/take-in", as, c.body); code != c.code || out["error"] != c.key {
 			t.Errorf("%s: %d %v", c.body, code, out)
 		}
+	}
+
+	// The library's share not mounted: its folder empty, its songs known.
+	away := t.TempDir()
+	entries, _ := os.ReadDir(e.root)
+	for _, x := range entries {
+		os.Rename(filepath.Join(e.root, x.Name()), filepath.Join(away, x.Name()))
+	}
+	if code, out := e.do("POST", "/take-in", as, e.takeInBody("x")); code != http.StatusConflict || out["error"] != KeyUnreachable {
+		t.Errorf("out of reach: %d %v", code, out)
 	}
 
 	// Without connect to fetch through.

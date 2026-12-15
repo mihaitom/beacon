@@ -28,6 +28,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/metrics"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
@@ -197,8 +198,17 @@ func run() error {
 		return err
 	}
 
-	// Before the scan, so it reads the files as they are meant to be.
-	if err := tagwrite.Recover(ctx, st.Journal()); err != nil {
+	// Before the scan, so it reads the files as they are meant to be. A
+	// write in a library out of reach waits for the next measuring.
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	roots := make([]string, len(libs))
+	for i, l := range libs {
+		roots[i] = l.Path
+	}
+	if err := tagwrite.Recover(ctx, st.Journal(), roots); err != nil {
 		log.Warn("finishing interrupted tag writes", "err", err)
 	}
 
@@ -319,10 +329,19 @@ func run() error {
 	// After the first scan has started: emptying first would have it
 	// refused, and the scan would wait for the next hour. Refused now
 	// by the scan, emptying tries again later.
+	// Moves a library out of reach held back are tried again with it, and
+	// soon again while one still waits.
 	go trashJob.EmptyDaily(ctx, func(f func() error) error {
 		return dupes.Decide(func() error {
 			defer rewatch()
-			return sc.WhileIdle(ctx, f)
+			return sc.WhileIdle(ctx, func() error {
+				held := errors.Join(dupes.Recover(ctx), trashJob.Recover(ctx))
+				if held != nil && !errors.Is(held, ondisk.ErrOutOfReach) {
+					log.Error("unfinished moves into or out of the trash not undone", "err", held)
+					held = nil
+				}
+				return errors.Join(f(), held)
+			})
 		})
 	})
 	go every(ctx, scanEvery, func() { sc.Start(ctx) })
