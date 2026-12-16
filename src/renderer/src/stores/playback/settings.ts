@@ -1,6 +1,7 @@
 /** Standing preferences: Autoplay, ReplayGain and stream quality. */
 import { getAudioEngine } from '@/services/audioEngine'
-import { needsMeasuring, PREAMP_MAX, PREAMP_MIN, type ReplayGainMode } from '@/services/replayGain'
+import { needsMeasuring, type ReplayGainMode } from '@/services/replayGain'
+import { sanitizeReplayGain, saveReplayGain } from '@/services/playback/replayGainSetting'
 import { loadMeasuredLoudness } from '@/services/connect/loudness'
 import { bitrateFor, save as saveStreamQuality, type StreamFormat } from '@/services/streamQuality'
 import { useAutoplayStore } from '../autoplay'
@@ -11,6 +12,7 @@ export interface SettingsActions {
   setAutoplayEnabled(value: boolean): void
   setReplayGainMode(mode: ReplayGainMode): void
   setReplayGainPreamp(db: number): void
+  adoptReplayGain(value: unknown): void
   applyReplayGain(): void
   measureLoudness(started?: boolean): Promise<void> | null
   setLocalQuality(format: StreamFormat, bitrate?: number): void
@@ -51,15 +53,26 @@ export const settingsActions: SettingsActions & ThisType<PlaybackContext> = {
    * next song start onward, same as any other cast-side setting would.
    * connect starts those songs itself, so it is told the new mode now. */
   setReplayGainMode(mode: ReplayGainMode): void {
-    this.replayGainMode = mode
-    this.applyReplayGain()
-    void this.measureLoudness(true)
+    this.adoptReplayGain({ mode, preamp: this.replayGainPreamp })
   },
 
   /** Same timing as setReplayGainMode(). */
   setReplayGainPreamp(db: number): void {
-    this.replayGainPreamp = Math.min(PREAMP_MAX, Math.max(PREAMP_MIN, db))
+    this.adoptReplayGain({ mode: this.replayGainMode, preamp: db })
+  },
+
+  /** Both setters above, and the value another device synced (see
+   * services/accountScopedStores.ts) - which arrives on every return to
+   * the window, so an unchanged one does nothing at all. */
+  adoptReplayGain(value: unknown): void {
+    const next = sanitizeReplayGain(value)
+    if (next.mode === this.replayGainMode && next.preamp === this.replayGainPreamp) return
+    const modeChanged = next.mode !== this.replayGainMode
+    this.replayGainMode = next.mode
+    this.replayGainPreamp = next.preamp
+    saveReplayGain(next)
     this.applyReplayGain()
+    if (modeChanged) void this.measureLoudness(true)
   },
 
   /** Puts the current ReplayGain settings into effect - see

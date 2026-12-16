@@ -39,6 +39,7 @@ LINKED_FIELDS = frozenset(
         "artistColumns",
         "fanartEnabled",
         "transitions",
+        "replayGain",
         "speakerEqualizers",
         "speakerFormats",
         "equalizerPresets",

@@ -1,6 +1,7 @@
 /** Starting up, restoring the last session, saving, and logging out. */
 import { getAudioEngine } from '@/services/audioEngine'
 import { load as loadStreamQuality } from '@/services/streamQuality'
+import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
 import { useDrawersStore } from '../drawers'
@@ -18,6 +19,7 @@ import {
   savePersisted,
   writeSessionWasPlaying,
 } from '@/services/playback/persistence'
+import { loadReplayGain } from '@/services/playback/replayGainSetting'
 import { markQueueRestored } from '@/services/playback/serverQueueSync'
 import {
   autoplayExhaustedSeedIds,
@@ -365,7 +367,10 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
         if (persistTimer) return
         persistTimer = setTimeout(() => {
           persistTimer = null
-          this.persistNow()
+          // Signing in names the account before it is in: written then,
+          // the store's empty boot state would land on that account's
+          // snapshot just before reloadAccountScoped() reads it back.
+          if (useAuthStore().authenticated) this.persistNow()
         }, 1000)
       },
       { detached: true },
@@ -393,9 +398,6 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.shuffle = saved.shuffle
     this.repeatMode = saved.repeatMode
     this.volume = saved.volume
-    // Falls back to 'off' for data saved before this field existed.
-    this.replayGainMode = saved.replayGainMode ?? 'off'
-    this.replayGainPreamp = saved.replayGainPreamp ?? 0
     // Not for radio: a live stream has no position to come back to, and
     // resumeLocalPlayback() never uses one for it either — it reconnects
     // at the live edge and the elapsed counter starts from zero again
@@ -441,8 +443,6 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       shuffle: this.shuffle,
       repeatMode: this.repeatMode,
       volume: this.volume,
-      replayGainMode: this.replayGainMode,
-      replayGainPreamp: this.replayGainPreamp,
       // Never the preview's: a reload is back on the queue's song.
       localPosition: this.preview ? this.preview.resumeAt : this.localPosition,
       countedSongId: runtime.scrobbledSongId,
@@ -526,7 +526,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
   },
 
   /** Re-derives account-scoped local state — the persisted queue/position
-   * snapshot, and the local/cast quality preference — for whichever
+   * snapshot, ReplayGain and the local/cast quality preference — for whichever
    * account is *actually* logged in. See services/accountKey.ts's
    * onAccountChange(): this store gets created at app boot (App.vue's
    * created() calling init()), before login/restore() has resolved an
@@ -539,6 +539,9 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
    * repopulates state, exactly like restoreFromStorage() already does. */
   reloadAccountScoped(): void {
     this.restoreFromStorage()
+    const replayGain = loadReplayGain()
+    this.replayGainMode = replayGain.mode
+    this.replayGainPreamp = replayGain.preamp
     const quality = loadStreamQuality()
     this.localQuality = quality.local
     getAudioEngine().setVolume(this.volume)

@@ -114,6 +114,10 @@ async function pullAccountSettings(): Promise<void> {
       useTransitionsStore().set(remote.transitions as Partial<TransitionSettings>)
     }
 
+    if (remote.replayGain && typeof remote.replayGain === 'object') {
+      usePlaybackStore().adoptReplayGain(remote.replayGain)
+    }
+
     if (remote.speakerEqualizers && typeof remote.speakerEqualizers === 'object') {
       useEqualizerStore().setSpeakers(remote.speakerEqualizers)
     }

@@ -66,6 +66,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 
 ### Fixed
 
+- ReplayGain and its preamp no longer go back to off after a restart or signing out, and now follow your account to your other devices like the other playback settings. A start no longer forgets the queue and volume either
 - A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))
 - With ReplayGain on, Deezer previews and songs from an external source are no longer much louder than the rest of your music: Beacon measures how loud they are once and plays them at the same level
 - Pausing an internet radio station now stops fetching it, on this device and on a speaker, instead of the station going on streaming in the background the whole time. Play reconnects to it live (found by [@ugurcana](https://github.com/ugurcana))

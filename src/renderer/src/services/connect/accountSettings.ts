@@ -35,6 +35,8 @@ export interface AccountSettingsPayload {
   fanartEnabled?: boolean
   // Gapless and crossfade - see stores/transitions.ts.
   transitions?: { mode: string; crossfadeSeconds: number; beatmixBars: number }
+  // ReplayGain - see services/playback/replayGainSetting.ts.
+  replayGain?: { mode: string; preamp: number }
   // Each speaker's equalizer, keyed "type:name" - see stores/equalizer.ts.
   // This device's own curve is not here: it belongs to the device.
   speakerEqualizers?: Record<string, { enabled: boolean; gains: number[] }>
