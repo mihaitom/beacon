@@ -2,6 +2,8 @@
 its Settings page. The account comes from the verified session. See
 core/server_link.py."""
 
+import threading
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -15,6 +17,9 @@ router = APIRouter(prefix="/server-link", dependencies=[Depends(require_token)])
 
 # The login page's "also share" leaves an existing pairing alone, quietly.
 ALREADY_PAIRED = "already_paired"
+# Held from the check that nothing is paired until the pairing is written:
+# two at once would each have a key made, and one of them left unused.
+_pairing = threading.Lock()
 
 
 class PairRequest(BaseModel):
@@ -63,12 +68,14 @@ def pair_by_sign_in(
     media = session.media
     if not isinstance(media, SubsonicClient) or media.server_software != "beacon":
         raise HTTPException(status_code=404, detail="Not signed in to a Beacon")
-    if server_link.current() is not None:
-        raise HTTPException(status_code=409, detail=ALREADY_PAIRED)
     login = media.token_login()
     if login is None:
         raise HTTPException(status_code=409, detail="No sign-in to hand on")
+    if not _pairing.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail=ALREADY_PAIRED)
     try:
+        if server_link.current() is not None:
+            raise HTTPException(status_code=409, detail=ALREADY_PAIRED)
         return server_link.pair_by_sign_in(
             account,
             device_keys.settings_identity_of(session),
@@ -78,6 +85,8 @@ def pair_by_sign_in(
         )
     except LinkError as e:
         return {"available": True, "linked": False, "error": e.state}
+    finally:
+        _pairing.release()
 
 
 @router.delete("", dependencies=[Depends(_require_available)])

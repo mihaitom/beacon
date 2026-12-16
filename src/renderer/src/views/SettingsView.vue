@@ -27,7 +27,6 @@
         <h1 class="page-title mobile-header__title">{{ $t('settings.title') }}</h1>
       </div>
       <new-release-card class="settings-release" />
-      <library-home-card class="settings-release" />
 
       <nav v-if="!phoneTab" class="settings-list" :aria-label="$t('settings.title')">
         <div v-for="(group, index) in tabGroups" :key="index" class="settings-list__group">
@@ -54,7 +53,6 @@
       <template v-if="!isMobileWeb">
         <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
         <new-release-card class="settings-release" />
-        <library-home-card class="settings-release" />
 
         <!-- v-tabs is mandatory: a tab this account is not offered (a link to
          - Library with nothing in it) falls back to the first one. -->
@@ -148,7 +146,6 @@ import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
-import LibraryHomeCard from '@/components/settings/LibraryHomeCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import AppPasswordsSection from '@/components/settings/AppPasswordsSection.vue'
@@ -213,7 +210,6 @@ export default {
   components: {
     AboutSection,
     NewReleaseCard,
-    LibraryHomeCard,
     AccountSection,
     ApiKeysSection,
     AppPasswordsSection,

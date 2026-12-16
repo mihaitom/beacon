@@ -1374,6 +1374,10 @@ export default {
     serverLinkInsecureUrl: 'Un servidor en internet necesita https.',
     serverLinkSignInRefused:
       'El servidor no aceptó este inicio de sesión para compartir. Vuelve a iniciar sesión e inténtalo de nuevo.',
+    serverLinkTooManyTries:
+      'Demasiados intentos en el servidor. Espera unos minutos y vuelve a intentarlo.',
+    serverLinkTooManyKeys:
+      'La cuenta ya tiene el máximo de claves de dispositivo. Revoca primero una en el servidor.',
     serverLinkPairedWith: 'como {name}',
     serverLinkLastSync: 'Última sincronización',
     serverLinkUnsent: 'Pendiente de envío',
@@ -1732,7 +1736,6 @@ export default {
       'Sin pausas reproduce las canciones una tras otra sin silencio entre ellas. Fundido mezcla una canción con la siguiente: cuando el ritmo lo permite, Beacon mezcla a tempo: iguala el tempo, introduce el bajo de la siguiente canción a tiempo y luego desvanece la anterior. Si no, hace un fundido normal. El fundido se ajusta en segundos y la mezcla a tempo en compases, menos cuando una canción no deja sitio para ellos. Las canciones que se siguen en un álbum siempre suenan sin pausas. En ambos casos la música pasa por Beacon como un único stream continuo, tanto en este dispositivo como en los altavoces.',
     about: 'Acerca de Beacon',
     whatsNew: '¿Qué hay de nuevo?',
-    libraryHomeTitle: 'Esta biblioteca pertenece a {host}',
     libraryHomeText:
       'Tu contraseña, las contraseñas para otras apps y el scrobbling se configuran allí en el navegador, igual que las cuentas y las herramientas de la biblioteca.',
     libraryHomeOpen: 'Abrir',

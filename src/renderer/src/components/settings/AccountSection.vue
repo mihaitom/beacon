@@ -30,6 +30,23 @@
           {{ $t('settings.logout') }}
         </v-btn>
       </div>
+      <!-- A player of another Beacon's library: what that library keeps for
+         - the account is left out here and set there. The link goes to the
+         - system browser in the desktop app (main/index.ts). -->
+      <div v-if="authStore.libraryElsewhere" class="account-elsewhere">
+        <p class="setting__hint account-elsewhere__text">{{ $t('settings.libraryHomeText') }}</p>
+        <v-btn
+          :href="authStore.serverUrl"
+          target="_blank"
+          rel="noopener"
+          variant="text"
+          rounded="pill"
+          size="small"
+          append-icon="mdi-open-in-new"
+        >
+          {{ $t('settings.libraryHomeOpen') }}
+        </v-btn>
+      </div>
     </div>
     <library-password-dialog
       v-if="authStore.ownLibraryBeside"
@@ -92,6 +109,21 @@ export default {
 </script>
 
 <style scoped>
+.account-elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.account-elsewhere__text {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
 /* Echoes ServerLoginView.vue's lit account badge — the same signal that
  * confirmed which server you signed into now confirms who you're signed in
  * as, a deliberate bookend rather than a plain read-only form field. No

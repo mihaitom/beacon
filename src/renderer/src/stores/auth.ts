@@ -155,7 +155,8 @@ export const useAuthStore = defineStore('auth', {
     libraryElsewhere(state): boolean {
       return (
         state.health?.session_server_software === 'beacon' &&
-        state.health?.session_library_beside !== true
+        // false, not absent: an older connect does not say.
+        state.health?.session_library_beside === false
       )
     },
     /** An administrator of Beacon's own library, signed in beside it. The

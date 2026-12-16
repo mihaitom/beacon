@@ -43,7 +43,7 @@ How:
    desktop's connect gets a sign-in password from the other Beacon's
    `/library/v1/sign-in`.
 2. With the box ticked, the desktop's connect then asks the other Beacon's
-   connect for a key: a new `POST /device-link/v1/pair` with the user name,
+   connect for a key: a new `POST /device-link/pair` (private to the desktop app, not under `/v1/`) with the user name,
    that sign-in password and the device's name.
 3. The other connect checks the sign-in password against the library beside
    it (a sign-in password is an app password of `KindSignIn`, so the
@@ -126,7 +126,7 @@ in and the tools stay with the library, and their sections are left out
 (the commits before this plan). Today nothing says so, and an
 administrator looking for the users finds nothing.
 
-A line at the top of Settings, only when the session's server is a Beacon
+A line in the Account panel, under the server and the name, only when the session's server is a Beacon
 library that is not the one beside this connect:
 
 > This library belongs to **beacon.example.com**. Accounts, passwords,
@@ -191,17 +191,17 @@ picture share the same boxes and arrows.
 
 ## Work
 
-| Where                                                    | What                                                                                  |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `connect/routes/device_link.py`                          | `POST /device-link/v1/pair`: sign-in password checked by the library beside, key made |
-| `connect/core/server_link.py`, `routes/own_library.py`   | pairing with the returned key after a sign-in with the box ticked                     |
-| `ServerLoginView.vue`                                    | the checkbox, for the Beacon tile with "another Beacon" in the desktop app            |
-| `components/settings/` (new `DevicesAndAppsSection.vue`) | one list and one Add over the three sections it replaces                              |
-| `SettingsView.vue`                                       | the sections' new places, the player line at the top, the Library tab's condition     |
-| `i18n/locales/*`                                         | the new names, in all five languages                                                  |
-| `HelpDialog.vue`, new figure components                  | the placeholder and the pictures                                                      |
-| `docs/help/guides/*.md`                                  | one step instead of three in `desktop-and-server.md`, the pictures, the new names     |
-| `docs/styleguide.md`                                     | the figure's boxes and arrows, once the preview is decided                            |
+| Where                                                    | What                                                                                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `connect/routes/device_link.py`                          | `POST /device-link/pair` (private to the desktop app, not under `/v1/`): sign-in password checked by the library beside, key made |
+| `connect/core/server_link.py`, `routes/own_library.py`   | pairing with the returned key after a sign-in with the box ticked                                                                 |
+| `ServerLoginView.vue`                                    | the checkbox, for the Beacon tile with "another Beacon" in the desktop app                                                        |
+| `components/settings/` (new `DevicesAndAppsSection.vue`) | one list and one Add over the three sections it replaces                                                                          |
+| `SettingsView.vue`                                       | the sections' new places, the player line at the top, the Library tab's condition                                                 |
+| `i18n/locales/*`                                         | the new names, in all five languages                                                                                              |
+| `HelpDialog.vue`, new figure components                  | the placeholder and the pictures                                                                                                  |
+| `docs/help/guides/*.md`                                  | one step instead of three in `desktop-and-server.md`, the pictures, the new names                                                 |
+| `docs/styleguide.md`                                     | the figure's boxes and arrows, once the preview is decided                                                                        |
 
 Tests:
 

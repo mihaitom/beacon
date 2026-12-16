@@ -72,19 +72,23 @@ describe('SettingsView, saying where the library is managed', () => {
 
   it('points to the other Beacon when signed in to its library', async () => {
     const { wrapper } = await mountSettings(false)
-    const card = wrapper.find('.library-home')
-    expect(card.exists()).toBe(true)
-    expect(card.text()).toContain('beacon.example')
-    expect(card.find('a').attributes('href')).toBe('https://beacon.example')
+    const hint = wrapper.find('.account-elsewhere')
+    expect(hint.exists()).toBe(true)
+    expect(hint.find('a').attributes('href')).toBe('https://beacon.example')
   })
 
   it('says nothing beside the library, where it is managed', async () => {
     const { wrapper } = await mountSettings(true)
-    expect(wrapper.find('.library-home').exists()).toBe(false)
+    expect(wrapper.find('.account-elsewhere').exists()).toBe(false)
+  })
+
+  it('says nothing to an older connect that does not say where the library is', async () => {
+    const { wrapper } = await mountSettings(undefined as unknown as boolean)
+    expect(wrapper.find('.account-elsewhere').exists()).toBe(false)
   })
 
   it('says nothing for a Navidrome, whose accounts are plainly its own', async () => {
     const { wrapper } = await mountSettings(false, 'navidrome')
-    expect(wrapper.find('.library-home').exists()).toBe(false)
+    expect(wrapper.find('.account-elsewhere').exists()).toBe(false)
   })
 })

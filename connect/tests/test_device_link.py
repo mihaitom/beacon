@@ -4188,6 +4188,8 @@ def test_the_desktop_asks_for_a_key_with_its_sign_in_and_pairs_with_it(server):
             httpx.Response(401, json={"detail": server_link.SIGN_IN_REFUSED_DETAIL}),
             server_link.SIGN_IN_REFUSED,
         ),
+        (httpx.Response(429, json={"detail": "x"}), server_link.TOO_MANY_TRIES),
+        (httpx.Response(409, json={"detail": "Too many device keys"}), server_link.TOO_MANY_KEYS),
         # A server older than this, or one without a library beside it.
         (httpx.Response(404, json={"detail": "Not Found"}), server_link.SERVER_TOO_OLD),
         (httpx.Response(200, json={"status": "ok"}), server_link.SERVER_TOO_OLD),
@@ -4262,3 +4264,34 @@ def test_a_password_login_is_handed_on_as_a_token(password):
 @pytest.mark.parametrize("credential", ["apiKey=abc", "u=alice", "u=alice&p=enc:zz"])
 def test_a_login_without_a_password_has_nothing_to_hand_on(credential):
     assert SubsonicClient(URL, credential=credential).token_login() is None
+
+
+def test_a_key_the_desktop_cannot_use_is_given_back(server):
+    server.username = "bob"
+    with pytest.raises(server_link.LinkError):
+        server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    (given_back,) = [r for r in server.requests if r.method == "DELETE"]
+    assert given_back.url.path == "/device-link/self"
+    assert given_back.headers[server_link.KEY_HEADER] == "made-key"
+
+
+def test_a_key_can_give_itself_back(public):
+    key = key_for()
+    assert public.delete("/device-link/self", headers=auth(key)).status_code == 200
+    assert device_keys.resolve(key) is None
+    assert public.delete("/device-link/self").status_code == 401
+
+
+def test_a_pairing_body_has_a_limit(public, library):
+    answer = public.post("/device-link/pair", content=b"{" + b" " * 8192 + b"}")
+    assert answer.status_code == 413
+    assert library.calls == []
+
+
+def test_two_pairings_at_once_make_one_key(client, signed_in_to_a_beacon, server):
+    from routes import server_link as route
+
+    with route._pairing:
+        answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 409
+    assert server.requests == []

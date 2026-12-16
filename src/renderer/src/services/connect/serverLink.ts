@@ -13,6 +13,8 @@ export type ServerLinkState =
   | 'invalid_url'
   | 'insecure_url'
   | 'sign_in_refused'
+  | 'too_many_tries'
+  | 'too_many_keys'
 
 /** What Settings says for each state, by its i18n key. */
 export const SERVER_LINK_STATE_TEXT: Record<ServerLinkState, string> = {
@@ -26,6 +28,8 @@ export const SERVER_LINK_STATE_TEXT: Record<ServerLinkState, string> = {
   invalid_url: 'settings.serverLinkInvalidUrl',
   insecure_url: 'settings.serverLinkInsecureUrl',
   sign_in_refused: 'settings.serverLinkSignInRefused',
+  too_many_tries: 'settings.serverLinkTooManyTries',
+  too_many_keys: 'settings.serverLinkTooManyKeys',
 }
 
 /** This desktop's pairing with a Beacon server. The key is only ever sent

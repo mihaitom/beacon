@@ -810,8 +810,7 @@ export default {
         // accumulating both forms of the same URL as separate entries. Not
         // the own library's, which nobody types.
         if (!this.ownLibraryMode) this.rememberServerUrl(this.authStore.serverUrl)
-        // Before leaving the page: pairing brings the server's settings,
-        // which should be there when the app opens rather than arrive later.
+        // Before leaving the page, for the server's settings (see there).
         if (this.offersSharing && this.shareWithServer) await this.shareWithSignedInServer()
         this.goToRedirect()
       } catch (error) {
@@ -829,8 +828,10 @@ export default {
         const answer = await pairServerLinkBySignIn(signInName(navigator.userAgent, false))
         if (!answer.error) {
           useServerLinkStore().status = answer
-          void syncWithAccount()
           void useLinkedServersStore().load()
+          // Waited for: the server's settings replace these, and should be
+          // there when the app opens rather than arrive later.
+          await syncWithAccount()
           return
         }
         reason = this.$t(SERVER_LINK_STATE_TEXT[answer.error])

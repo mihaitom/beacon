@@ -68,6 +68,8 @@ KEY_OF_ANOTHER_ACCOUNT = "key_of_another_account"
 INVALID_URL = "invalid_url"
 INSECURE_URL = "insecure_url"
 SIGN_IN_REFUSED = "sign_in_refused"
+TOO_MANY_TRIES = "too_many_tries"
+TOO_MANY_KEYS = "too_many_keys"
 
 _PENDING_FIELDS = (
     "pending_settings",
@@ -252,6 +254,10 @@ def _call(
         raise LinkError(SIGN_IN_REFUSED if detail == SIGN_IN_REFUSED_DETAIL else BLOCKED)
     if response.status_code == 404:
         raise LinkError(SERVER_TOO_OLD)
+    if response.status_code == 429:
+        raise LinkError(TOO_MANY_TRIES)
+    if response.status_code == 409 and _detail(response) == "Too many device keys":
+        raise LinkError(TOO_MANY_KEYS)
     if not response.is_success:
         raise LinkError(UNREACHABLE)
     try:
@@ -418,7 +424,16 @@ def pair_by_sign_in(
     key = answer.get("key")
     if not isinstance(key, str) or not key:
         raise LinkError(SERVER_TOO_OLD)
-    return pair(account, settings_identity, url, key)
+    try:
+        return pair(account, settings_identity, url, key)
+    except LinkError:
+        # Nobody else holds it: given back, or it would sit on the server
+        # unused, taking one of the account's places.
+        try:
+            _call(url, key, "DELETE", "/self")
+        except LinkError as e:
+            logger.warning(f"[server-link] Could not give back an unused key: {e.state}")
+        raise
 
 
 def unpair() -> None:

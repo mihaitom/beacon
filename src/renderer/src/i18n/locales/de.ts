@@ -1375,6 +1375,10 @@ export default {
     serverLinkInsecureUrl: 'Ein Server im Internet braucht https.',
     serverLinkSignInRefused:
       'Der Server hat diese Anmeldung zum Teilen nicht angenommen. Melde dich neu an und versuch es noch einmal.',
+    serverLinkTooManyTries:
+      'Zu viele Versuche beim Server. Warte ein paar Minuten und versuch es noch einmal.',
+    serverLinkTooManyKeys:
+      'Das Konto hat schon die meisten Geräteschlüssel, die es geben kann. Widerrufe zuerst einen auf dem Server.',
     serverLinkPairedWith: 'als {name}',
     serverLinkLastSync: 'Zuletzt abgeglichen',
     serverLinkUnsent: 'Wartet auf Versand',
@@ -1733,7 +1737,6 @@ export default {
       'Lückenlos spielt die Titel ohne Pause hintereinander. Überblenden lässt einen Titel in den nächsten übergehen: Wo der Beat es zulässt, mixt Beacon im Takt - es gleicht das Tempo an, holt den Bass des nächsten Titels auf dem Beat rein und blendet den vorigen dann aus. Sonst blendet es normal über. Die Überblendung wird in Sekunden eingestellt, der Beat-Mix in Takten - in weniger, wo ein Titel keinen Platz dafür lässt. Titel, die auf einem Album aufeinander folgen, laufen immer lückenlos. In beiden Fällen läuft die Musik als ein durchgehender Stream über Beacon, auf diesem Gerät wie auf Lautsprechern.',
     about: 'Über Beacon',
     whatsNew: 'Was ist neu?',
-    libraryHomeTitle: 'Diese Bibliothek gehört zu {host}',
     libraryHomeText:
       'Dein Passwort, die Passwörter für andere Apps und Scrobbling stellst du dort im Browser ein, ebenso die Konten und Werkzeuge der Bibliothek.',
     libraryHomeOpen: 'Öffnen',

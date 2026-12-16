@@ -1355,6 +1355,9 @@ export default {
     serverLinkInsecureUrl: 'A server on the internet needs https.',
     serverLinkSignInRefused:
       'The server did not accept this sign-in for sharing. Sign in again and try once more.',
+    serverLinkTooManyTries: 'Too many tries at the server. Wait a few minutes and try again.',
+    serverLinkTooManyKeys:
+      'The account already has the most device keys there are. Revoke one on the server first.',
     serverLinkPairedWith: 'as {name}',
     serverLinkLastSync: 'Last synced',
     serverLinkUnsent: 'Waiting to be sent',
@@ -1705,7 +1708,6 @@ export default {
       "Gapless plays songs back to back without a pause. Crossfade blends one song into the next: where the beat allows it, Beacon mixes on the beat - it matches the tempo, brings the next song's bass in on the beat and then fades out the previous one. Otherwise it crossfades normally. The crossfade is set in seconds, the beatmix in bars - fewer where a song leaves no room for them. Songs that follow each other on an album always play gaplessly. With either one the music goes through Beacon as one continuous stream, on this device and on speakers alike.",
     about: 'About Beacon',
     whatsNew: "What's new?",
-    libraryHomeTitle: 'This library belongs to {host}',
     libraryHomeText:
       "Your password, the passwords for other apps and scrobbling are set there in the browser, as are the library's accounts and tools.",
     libraryHomeOpen: 'Open',

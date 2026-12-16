@@ -4,7 +4,8 @@ to this server.
 /device-link/ is reachable without a session or CONNECT_TOKEN so that a
 reverse proxy can let exactly this prefix past its login, the way it does for
 /party/. Everything under it stands on the device key alone, and a key only
-ever speaks for the account that made it. /device-keys, where a signed-in
+ever speaks for the account that made it - except /pair, where a desktop app
+signed in to the library beside this connect gets its key for that sign-in. /device-keys, where a signed-in
 listener makes one, deliberately stays outside that prefix.
 
 The routes under /device-link/v1/ are the public interface for listeners' own
@@ -283,7 +284,8 @@ def _library_sign_in_owner(req: PairBySignIn, client: str) -> tuple[str, bool] |
     response = http_client.get(
         f"{media_login.own_library_url()}/library/v1/account",
         params={"u": req.u, "t": req.t, "s": req.s, "v": "1.16.1", "c": "beacon"},
-        # The library counts wrong logins by the address in it.
+        # For the library's log only: asked from loopback, it counts no
+        # wrong logins itself, so the limits in pair_by_sign_in are the ones.
         headers={"X-Real-IP": client},
         timeout=10,
     )
@@ -296,8 +298,12 @@ def _library_sign_in_owner(req: PairBySignIn, client: str) -> tuple[str, bool] |
     return str(answer["username"]), bool(answer.get("admin"))
 
 
+# A sign-in and a label are a few hundred bytes.
+_MAX_PAIR_BODY = 4 * 1024
+
+
 @router.post("/pair")
-async def pair_by_sign_in(req: PairBySignIn, request: Request) -> dict:
+async def pair_by_sign_in(request: Request) -> dict:
     """A desktop app that has just signed in to the library beside this
     connect asks for its key here, instead of someone making one in the
     browser and copying it over: the sign-in already proved the account's
@@ -308,12 +314,17 @@ async def pair_by_sign_in(req: PairBySignIn, request: Request) -> dict:
         raise HTTPException(status_code=404, detail="No library beside this Beacon")
     peer = request.client.host if request.client else ""
     client = client_ip(peer, request.headers.get("x-forwarded-for"))
+    too_many = HTTPException(status_code=429, detail="Too many attempts - try again later")
+    # The address before the body is read, the account once it names one.
+    if limiter.exceeded(f"pair:{client}", *_PAIR_FAILURES_PER_ADDRESS):
+        raise too_many
+    req = await _parsed(request, PairBySignIn, _MAX_PAIR_BODY)
     buckets = (
         (f"pair:{client}", _PAIR_FAILURES_PER_ADDRESS),
         (f"pair-user:{req.u.casefold()}", _PAIR_FAILURES_PER_ACCOUNT),
     )
     if any(limiter.exceeded(key, *budget) for key, budget in buckets):
-        raise HTTPException(status_code=429, detail="Too many attempts - try again later")
+        raise too_many
     try:
         owner = await asyncio.to_thread(_library_sign_in_owner, req, client)
     except HTTPException:
@@ -346,6 +357,14 @@ async def pair_by_sign_in(req: PairBySignIn, request: Request) -> dict:
         raise HTTPException(status_code=409, detail="Too many device keys") from e
     logger.info(f"[device-keys] {username} paired a desktop app by its sign-in: {req.label}")
     return {"key": made["key"]}
+
+
+@router.delete("/self")
+def revoke_own_key(owner: KeyOwner = Depends(_require_key)) -> dict:
+    """A desktop app giving back a key it got from /pair and cannot use,
+    so it does not sit on the server unused."""
+    device_keys.revoke(owner.account, owner.key_id)
+    return {"status": "ok"}
 
 
 _REFUSALS = {

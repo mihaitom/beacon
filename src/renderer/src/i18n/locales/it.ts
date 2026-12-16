@@ -1372,6 +1372,9 @@ export default {
     serverLinkInsecureUrl: 'Un server su internet richiede https.',
     serverLinkSignInRefused:
       'Il server non ha accettato questo accesso per la condivisione. Accedi di nuovo e riprova.',
+    serverLinkTooManyTries: 'Troppi tentativi sul server. Attendi qualche minuto e riprova.',
+    serverLinkTooManyKeys:
+      "L'account ha già il numero massimo di chiavi dispositivo. Revocane prima una sul server.",
     serverLinkPairedWith: 'come {name}',
     serverLinkLastSync: 'Ultima sincronizzazione',
     serverLinkUnsent: 'In attesa di invio',
@@ -1727,7 +1730,6 @@ export default {
       "Senza pause riproduce i brani uno dopo l'altro senza silenzio. La dissolvenza incrociata fa sfumare un brano nel successivo: dove il ritmo lo consente, Beacon mixa a tempo: allinea il tempo, fa entrare il basso del brano successivo a tempo e poi sfuma il precedente. Altrimenti fa una dissolvenza normale. La dissolvenza si imposta in secondi, il mix a tempo in battute - meno quando un brano non lascia loro spazio. I brani che si susseguono in un album vengono sempre riprodotti senza pause. In entrambi i casi la musica passa da Beacon come un unico flusso continuo, su questo dispositivo come sugli altoparlanti.",
     about: 'Informazioni su Beacon',
     whatsNew: 'Novità?',
-    libraryHomeTitle: 'Questa libreria appartiene a {host}',
     libraryHomeText:
       'La tua password, le password per le altre app e lo scrobbling si impostano lì nel browser, così come gli account e gli strumenti della libreria.',
     libraryHomeOpen: 'Apri',

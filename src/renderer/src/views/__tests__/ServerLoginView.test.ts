@@ -909,6 +909,18 @@ describe('ServerLoginView sharing with the Beacon signed in to', () => {
     expect(navigate).toHaveBeenCalled()
   })
 
+  it("waits for the server's settings before the app opens", async () => {
+    let synced!: () => void
+    vi.mocked(syncWithAccount).mockReturnValue(new Promise<void>((done) => (synced = done)))
+    const { vm, navigate } = await signInToABeacon()
+    const submitted = vm.submit()
+    await flushPromises()
+    expect(navigate).not.toHaveBeenCalled()
+    synced()
+    await submitted
+    expect(navigate).toHaveBeenCalled()
+  })
+
   it('leaves the server alone when the box is cleared', async () => {
     const { wrapper, vm, navigate } = await signInToABeacon()
     await wrapper.find('.login-share input').setValue(false)

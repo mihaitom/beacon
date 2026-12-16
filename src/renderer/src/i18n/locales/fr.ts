@@ -1381,6 +1381,10 @@ export default {
     serverLinkInsecureUrl: 'Un serveur sur internet nécessite https.',
     serverLinkSignInRefused:
       "Le serveur n'a pas accepté cette connexion pour le partage. Reconnectez-vous et réessayez.",
+    serverLinkTooManyTries:
+      'Trop de tentatives auprès du serveur. Attendez quelques minutes et réessayez.',
+    serverLinkTooManyKeys:
+      "Le compte a déjà le nombre maximal de clés d'appareil. Révoquez-en d'abord une sur le serveur.",
     serverLinkPairedWith: 'en tant que {name}',
     serverLinkLastSync: 'Dernière synchronisation',
     serverLinkUnsent: 'En attente d’envoi',
@@ -1738,7 +1742,6 @@ export default {
       "Sans blanc enchaîne les morceaux sans pause. Le fondu enchaîné fait passer un morceau dans le suivant : quand le rythme le permet, Beacon mixe sur le tempo - il accorde le tempo, fait entrer la basse du morceau suivant sur le temps puis estompe le précédent. Sinon, il fait un fondu normal. Le fondu se règle en secondes, le mix sur le tempo en mesures - moins quand un morceau ne leur laisse pas la place. Les morceaux qui se suivent sur un album s'enchaînent toujours sans blanc. Dans les deux cas, la musique passe par Beacon sous forme d'un flux continu, sur cet appareil comme sur les enceintes.",
     about: 'À propos de Beacon',
     whatsNew: 'Quoi de neuf ?',
-    libraryHomeTitle: 'Cette bibliothèque appartient à {host}',
     libraryHomeText:
       'Votre mot de passe, les mots de passe des autres applications et le scrobbling se règlent là-bas dans le navigateur, tout comme les comptes et les outils de la bibliothèque.',
     libraryHomeOpen: 'Ouvrir',
