@@ -107,14 +107,12 @@
 
         <v-tabs-window-item value="services" eager>
           <services-section />
-          <profiles-section />
           <!-- The account's in the library, like its passwords: set where the
              - library is, the way Navidrome's are set in Navidrome. -->
           <scrobbling-section v-if="authStore.ownLibraryBeside" />
-          <!-- Installation-wide; left out rather than hidden so they do not
+          <!-- Installation-wide; left out rather than hidden so it does not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
-          <api-keys-section v-if="authStore.managesInstallation" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="connections" eager>
@@ -145,7 +143,6 @@ import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
-import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import ScrobblingSection from '@/components/settings/ScrobblingSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
@@ -161,7 +158,6 @@ import LibrariesSection from '@/components/settings/LibrariesSection.vue'
 import ExternalInfoSection from '@/components/settings/ExternalInfoSection.vue'
 import LibraryUsersSection from '@/components/settings/LibraryUsersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
-import ProfilesSection from '@/components/settings/ProfilesSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
 import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
@@ -207,7 +203,6 @@ export default {
     AboutSection,
     NewReleaseCard,
     AccountSection,
-    ApiKeysSection,
     ScrobblingSection,
     AppearanceSection,
     AudioMuseSection,
@@ -223,7 +218,6 @@ export default {
     LibraryUsersSection,
     LinkedServersSection,
     PlaybackSection,
-    ProfilesSection,
     ServerLinkSection,
     ServicesSection,
     StorageSection,

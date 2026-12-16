@@ -63,7 +63,14 @@
             {{ $t('settings.audiomuseRemove') }}
           </v-btn>
           <v-spacer />
-          <v-btn color="primary" rounded="pill" :loading="busy" :disabled="!changed" @click="save">
+          <v-btn
+            color="primary"
+            variant="flat"
+            rounded="pill"
+            :loading="busy"
+            :disabled="!changed"
+            @click="save"
+          >
             {{ $t('common.save') }}
           </v-btn>
         </div>

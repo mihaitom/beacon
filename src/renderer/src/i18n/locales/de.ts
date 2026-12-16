@@ -1289,12 +1289,9 @@ export default {
     clearCache: 'Zwischenspeicher leeren',
     cacheCleared: 'Zwischenspeicher geleert.',
     fanartTitle: 'Fanart.tv',
-    fanartWhat:
-      'Ergänzt Künstlerseiten und „Läuft gerade“ um Künstlerhintergründe und -logos von Fanart.tv. Es funktioniert auch ohne Einrichtung - Beacon weist sich mit seinem eigenen Projekt-Schlüssel aus -, ein kostenloser persönlicher Schlüssel wird aber empfohlen: er hält die Bilder frischer und die Anfragen auf deinem eigenen Limit.',
     fanartStep1: 'Auf fanart.tv ein kostenloses Konto anlegen.',
     fanartStep2:
       'In den API-Schlüsseln des Profils den persönlichen Schlüssel kopieren - den an dein Konto gebundenen, keinen Projekt-Schlüssel.',
-    apiKeysTitle: 'API-Schlüssel',
     apiKeyLabel: '{service}-API-Schlüssel',
     apiKeyGet: 'Schlüssel anfordern',
     apiKeyPlaceholder: 'Schlüssel hier einfügen',
@@ -1346,7 +1343,7 @@ export default {
     fixedPortFromEnvironment: 'Durch BEACON_PORT auf {port} festgelegt.',
     scope: {
       device: 'Gilt nur auf diesem Gerät',
-      everyone: 'Gilt für alle Konten',
+      everyone: 'Admin-Einstellung: gilt für alle Konten',
       shared: 'Wird mit deinem Beacon-Server abgeglichen',
       lent: 'Kommt von deinem Beacon-Server und wird dort geändert',
     },
@@ -1588,7 +1585,6 @@ export default {
     tabServices: 'Dienste',
     servicesTitle: 'Online-Dienste',
     tabConnections: 'Verbindungen',
-    profilesTitle: 'Deine Profile',
     tabSystem: 'System',
     logLevel: 'Log-Level',
     reportHint:

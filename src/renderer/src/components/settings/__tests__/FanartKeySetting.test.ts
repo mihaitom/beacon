@@ -1,7 +1,7 @@
-// The installation-wide API key section: one row per external service, what
-// it sends, what it shows, and how somebody without a key is told where to
-// get one. Whether the section appears at all is the Settings page's own
-// decision, tested there.
+// The installation's Fanart.tv key, under the Fanart.tv switch: what it
+// sends, what it shows, and how somebody without a key is told where to get
+// one. Whether it appears at all is the Services section's own decision,
+// tested there.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -10,7 +10,7 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { getApiKeyStatuses, setApiKey, type ApiKeyStatuses } from '@/services/connect/apiKeys'
-import ApiKeysSection from '../ApiKeysSection.vue'
+import FanartKeySetting from '../FanartKeySetting.vue'
 
 vi.mock('@/services/connect/apiKeys', () => ({
   getApiKeyStatuses: vi.fn(),
@@ -31,7 +31,7 @@ function statuses(overrides: Partial<ApiKeyStatuses['fanart']> = {}): ApiKeyStat
 }
 
 async function mountSection() {
-  const wrapper = mount(ApiKeysSection, {
+  const wrapper = mount(FanartKeySetting, {
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } },
@@ -41,12 +41,13 @@ async function mountSection() {
   return wrapper
 }
 
-function keyField(wrapper: Awaited<ReturnType<typeof mountSection>>, service = 'Fanart.tv') {
+function keyField(wrapper: Awaited<ReturnType<typeof mountSection>>) {
+  const service = 'Fanart.tv'
   const label = wrapper.vm.$t('settings.apiKeyLabel', { service })
   return wrapper.findAllComponents({ name: 'VTextField' }).find((c) => c.props('label') === label)
 }
 
-describe('ApiKeysSection', () => {
+describe('FanartKeySetting', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
@@ -61,7 +62,7 @@ describe('ApiKeysSection', () => {
 
     const field = keyField(wrapper)!
     await field.vm.$emit('update:modelValue', '  abc123  ')
-    await (wrapper.vm as unknown as { saveKey: (id: string) => Promise<void> }).saveKey('fanart')
+    await (wrapper.vm as unknown as { saveKey: () => Promise<void> }).saveKey()
     await flushPromises()
 
     // Trimmed: a key pasted out of a browser routinely brings whitespace.
@@ -72,25 +73,25 @@ describe('ApiKeysSection', () => {
     const wrapper = await mountSection()
 
     const vm = wrapper.vm as unknown as {
-      keyInput: Record<string, string>
-      saveKey: (id: string) => Promise<void>
+      keyInput: string
+      saveKey: () => Promise<void>
     }
-    vm.keyInput.fanart = 'abc123'
-    await vm.saveKey('fanart')
+    vm.keyInput = 'abc123'
+    await vm.saveKey()
     await flushPromises()
 
-    expect(vm.keyInput.fanart).toBe('')
+    expect(vm.keyInput).toBe('')
   })
 
   it('does not send an empty key as a save', async () => {
     const wrapper = await mountSection()
 
     const vm = wrapper.vm as unknown as {
-      keyInput: Record<string, string>
-      saveKey: (id: string) => Promise<void>
+      keyInput: string
+      saveKey: () => Promise<void>
     }
-    vm.keyInput.fanart = '   '
-    await vm.saveKey('fanart')
+    vm.keyInput = '   '
+    await vm.saveKey()
 
     expect(setApiKey).not.toHaveBeenCalled()
   })
@@ -99,7 +100,7 @@ describe('ApiKeysSection', () => {
     vi.mocked(setApiKey).mockResolvedValue(NONE_SET)
     const wrapper = await mountSection()
 
-    await (wrapper.vm as unknown as { clearKey: (id: string) => Promise<void> }).clearKey('fanart')
+    await (wrapper.vm as unknown as { clearKey: () => Promise<void> }).clearKey()
     await flushPromises()
 
     expect(setApiKey).toHaveBeenCalledWith('fanart', '')
@@ -150,12 +151,6 @@ describe('ApiKeysSection', () => {
     expect(fanart?.text()).toContain(wrapper.vm.$t('settings.apiKeyGet'))
     // Opening an external page must not be able to reach back into the app.
     expect(fanart?.attributes('rel')).toContain('noopener')
-  })
-
-  it('offers a row for every keyed service', async () => {
-    const wrapper = await mountSection()
-
-    expect(keyField(wrapper, wrapper.vm.$t('settings.fanartTitle'))).toBeDefined()
   })
 
   it('shows at a glance whether a key is set', async () => {

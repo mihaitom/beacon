@@ -107,7 +107,7 @@ describe('SettingsView installation-wide settings', () => {
 
   const installationWide = () => [
     i18n.global.t('settings.logLevel'),
-    i18n.global.t('settings.apiKeysTitle'),
+    i18n.global.t('settings.apiKeyLabel', { service: i18n.global.t('settings.fanartTitle') }),
     i18n.global.t('settings.audiomuseTitle'),
   ]
 

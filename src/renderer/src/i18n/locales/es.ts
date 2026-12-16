@@ -1289,12 +1289,9 @@ export default {
     clearCache: 'Borrar caché',
     cacheCleared: 'Caché borrada.',
     fanartTitle: 'Fanart.tv',
-    fanartWhat:
-      'Añade fondos y logos de artista a las páginas de artista y a «Sonando ahora», de Fanart.tv. Funciona sin configurar nada — Beacon se identifica con su propia clave de proyecto —, pero se recomienda una clave personal gratuita: mantiene las imágenes más frescas y las peticiones en tu propio límite.',
     fanartStep1: 'Crea una cuenta gratuita en fanart.tv.',
     fanartStep2:
       'Abre las claves de API de tu perfil y copia tu clave personal, la vinculada a tu cuenta, no una clave de proyecto.',
-    apiKeysTitle: 'Claves de API',
     apiKeyLabel: 'Clave de API de {service}',
     apiKeyGet: 'Conseguir una clave',
     apiKeyPlaceholder: 'Pega aquí la clave',
@@ -1346,7 +1343,7 @@ export default {
     fixedPortFromEnvironment: 'Fijado en {port} por BEACON_PORT.',
     scope: {
       device: 'Solo se aplica a este dispositivo',
-      everyone: 'Se aplica a todas las cuentas',
+      everyone: 'Ajuste de administrador: se aplica a todas las cuentas',
       shared: 'Se sincroniza con tu servidor de Beacon',
       lent: 'Viene de tu servidor de Beacon y se cambia allí',
     },
@@ -1588,7 +1585,6 @@ export default {
     tabServices: 'Servicios',
     servicesTitle: 'Servicios en línea',
     tabConnections: 'Conexiones',
-    profilesTitle: 'Tus perfiles',
     tabSystem: 'Sistema',
     logLevel: 'Nivel de registro',
     reportHint:

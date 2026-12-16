@@ -1272,12 +1272,9 @@ export default {
     clearCache: 'Clear cache',
     cacheCleared: 'Cache cleared.',
     fanartTitle: 'Fanart.tv',
-    fanartWhat:
-      'Adds artist backgrounds and logos to artist pages and Now Playing, from Fanart.tv. It works with no setup at all - Beacon identifies itself with its own project key - but a free personal key of your own is recommended: it keeps the artwork fresher and the requests on your own limit.',
     fanartStep1: 'Create a free account at fanart.tv.',
     fanartStep2:
       "Open your profile's API keys and copy your personal API key - the one tied to your account, not a project key.",
-    apiKeysTitle: 'API keys',
     apiKeyLabel: '{service} API key',
     apiKeyGet: 'Get a key',
     apiKeyPlaceholder: 'Paste the key here',
@@ -1327,7 +1324,7 @@ export default {
     fixedPortFromEnvironment: 'Set to {port} by BEACON_PORT.',
     scope: {
       device: 'Applies to this device only',
-      everyone: 'Applies to all accounts',
+      everyone: 'Admin setting: applies to all accounts',
       shared: 'Synced with your Beacon server',
       lent: 'Comes from your Beacon server and is changed there',
     },
@@ -1563,7 +1560,6 @@ export default {
     tabServices: 'Services',
     servicesTitle: 'Online services',
     tabConnections: 'Connections',
-    profilesTitle: 'Your profiles',
     tabSystem: 'System',
     logLevel: 'Log level',
     reportHint:

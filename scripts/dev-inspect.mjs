@@ -9,6 +9,7 @@
 //   node scripts/dev-inspect.mjs console 30 warn
 //   node scripts/dev-inspect.mjs profile 5 "await beacon.router.push('/stats')"
 //   node scripts/dev-inspect.mjs memory
+//   node scripts/dev-inspect.mjs screenshot shot.png ".settings-section" "await beacon.router.push('/settings/services')"
 //
 // eval runs its code as the body of an async function in the window, with
 // `beacon` bound to the app's dev handle (src/renderer/src/devHandle.ts), and
@@ -24,6 +25,9 @@
 // way to find which of them sets the framework's time off. memory collects
 // the garbage first and then reports the JavaScript heap, so that two
 // readings compare what is kept rather than what was not swept yet.
+// screenshot saves the window as a PNG, or the area from the first to the
+// last element a selector matches, optionally after running some code; it
+// waits a moment for that code's rendering.
 //
 // BEACON_DEBUG_PORT points it elsewhere than 9222.
 import { readFileSync } from 'node:fs'
@@ -37,7 +41,8 @@ const usage = `usage:
   dev-inspect.mjs requests <url-pattern> [seconds=15] [code to run first]
   dev-inspect.mjs console [seconds=15] [filter]
   dev-inspect.mjs profile [seconds=5] [code to run first]
-  dev-inspect.mjs memory`
+  dev-inspect.mjs memory
+  dev-inspect.mjs screenshot <file.png> [selector] [code to run first]`
 
 async function attach() {
   let browser
@@ -180,8 +185,36 @@ async function runMemory(page) {
   }
 }
 
+async function runScreenshot(page) {
+  const [file, selector, ...trigger] = args
+  if (!file) throw new Error(usage)
+  if (trigger.length) await page.evaluate(inWindow(trigger.join(' ')))
+  await page.waitForTimeout(600)
+  if (!selector) {
+    await page.screenshot({ path: file })
+    console.log(file)
+    return
+  }
+  // The union of every match, so a whole tab of sections fits one picture.
+  const clip = await page.evaluate((selector) => {
+    const boxes = [...document.querySelectorAll(selector)]
+      .map((element) => element.getBoundingClientRect())
+      .filter((box) => box.width && box.height)
+    if (!boxes.length) return null
+    const top = Math.min(...boxes.map((box) => box.top))
+    const left = Math.min(...boxes.map((box) => box.left))
+    const right = Math.max(...boxes.map((box) => box.right))
+    const bottom = Math.max(...boxes.map((box) => box.bottom))
+    return { x: left, y: top + window.scrollY, width: right - left, height: bottom - top }
+  }, selector)
+  if (!clip) throw new Error(`nothing visible matches ${selector}`)
+  await page.screenshot({ path: file, clip, fullPage: true })
+  console.log(file)
+}
+
 const commands = {
   eval: runEval,
+  screenshot: runScreenshot,
   requests: runRequests,
   console: runConsole,
   profile: runProfile,

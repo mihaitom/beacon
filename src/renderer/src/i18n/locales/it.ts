@@ -1287,12 +1287,9 @@ export default {
     clearCache: 'Svuota cache',
     cacheCleared: 'Cache svuotata.',
     fanartTitle: 'Fanart.tv',
-    fanartWhat:
-      'Aggiunge sfondi e loghi artista alle pagine artista e a «In riproduzione», da Fanart.tv. Funziona senza configurare nulla — Beacon si identifica con la propria chiave di progetto —, ma è consigliata una chiave personale gratuita: mantiene le immagini più fresche e le richieste sul tuo limite.',
     fanartStep1: 'Crea un account gratuito su fanart.tv.',
     fanartStep2:
       'Apri le chiavi API del tuo profilo e copia la tua chiave personale, quella legata al tuo account, non una chiave di progetto.',
-    apiKeysTitle: 'Chiavi API',
     apiKeyLabel: 'Chiave API {service}',
     apiKeyGet: 'Richiedi una chiave',
     apiKeyPlaceholder: 'Incolla qui la chiave',
@@ -1343,7 +1340,7 @@ export default {
     fixedPortFromEnvironment: 'Impostata su {port} da BEACON_PORT.',
     scope: {
       device: 'Vale solo su questo dispositivo',
-      everyone: 'Vale per tutti gli account',
+      everyone: 'Impostazione di amministrazione: vale per tutti gli account',
       shared: 'Sincronizzato con il tuo server Beacon',
       lent: 'Arriva dal tuo server Beacon e si cambia lì',
     },
@@ -1582,7 +1579,6 @@ export default {
     tabServices: 'Servizi',
     servicesTitle: 'Servizi online',
     tabConnections: 'Connessioni',
-    profilesTitle: 'I tuoi profili',
     tabSystem: 'Sistema',
     logLevel: 'Livello di log',
     reportHint:

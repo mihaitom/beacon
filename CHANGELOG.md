@@ -61,6 +61,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
 - In the desktop app, Settings > Connections > Beacon server is now Sync with a Beacon server, so it is not taken for the server you sign in to
 - The help is in English throughout, its menu and search included, to match its pages
+- Settings > Services is tidier: the Fanart.tv key sits under the Fanart.tv switch and the ListenBrainz name under the recommendations, instead of sections of their own. The shield on settings that hold for every account now says that only an administrator changes them
 
 ### Removed
 
