@@ -39,6 +39,7 @@
           hide-details
           @update:model-value="onLogLevelChange"
         />
+        <setting-scope scope="everyone" />
       </div>
     </div>
     <DiagnosticsSummaryDialog v-model="summaryOpen" :compact="compact" />
@@ -52,6 +53,7 @@ import DiagnosticsSummaryDialog from './DiagnosticsSummaryDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logLevel'
+import SettingScope from './SettingScope.vue'
 
 /**
  * The two halves of a bug report - the setup summary, and connect's log for
@@ -62,7 +64,7 @@ import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logL
  */
 export default {
   name: 'DiagnosticsSection',
-  components: { DiagnosticsLogDialog, DiagnosticsSummaryDialog },
+  components: { SettingScope, DiagnosticsLogDialog, DiagnosticsSummaryDialog },
   data() {
     return {
       logLevel: null as LogLevel | null,

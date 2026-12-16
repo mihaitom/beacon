@@ -704,6 +704,7 @@ def test_pairing_keeps_the_key_private(server):
     answer = server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     assert answer["linked"] is True
     assert answer["remote_username"] == "Alice"
+    assert "replayGain" in answer["shared_settings"]
     assert "the-key" not in json.dumps(answer)
     assert "the-key" not in json.dumps(server_link.status(ALICE))
     mode = os.stat(server_link._path()).st_mode

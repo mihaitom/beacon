@@ -1182,8 +1182,6 @@ export default {
     libraryTitle: 'Library',
     appearanceTitle: 'Appearance',
     theme: 'Theme',
-    themeHint:
-      'Which theme is on applies to this device only. Your own themes follow your account.',
     adaptiveAccent: "Now playing takes the picture's colour",
     adaptiveAccentHint:
       "While Now playing is open, the visualizer and the app's accent take on the colour of the artist background, or of the cover where there is none. Off, they stay in the theme's accent.",
@@ -1318,6 +1316,11 @@ export default {
     fixedPortActive: 'Running on port {port}.',
     fixedPortTaken: 'Port {port} was in use at start, so Beacon is on port {current} for now.',
     fixedPortFromEnvironment: 'Set to {port} by BEACON_PORT.',
+    scope: {
+      device: 'This device only',
+      everyone: 'For all accounts',
+      shared: 'Synced with your Beacon server',
+    },
     serverLinkTitle: 'Beacon server',
     serverLinkWhat:
       'Connects this app to a Beacon server of yours, so both show the same listening history and follow the same settings. Playing never waits for it, and what you hear while it is away is sent later.',
@@ -1648,7 +1651,7 @@ export default {
       'On this device it applies to casting only: playing here goes straight through the browser so that it keeps running while the screen is locked, which leaves no way to adjust the volume of the audio on the way.',
     localQuality: 'Audio quality (this device)',
     localQualityHint:
-      'Applies only to playback on this device, and is stored here rather than with your account - so a phone and a desktop can be set differently. "Original" sends the file untouched; every other format is converted as it plays, which saves bandwidth and makes files playable that the browser otherwise can\'t open. Only formats this browser can decode are offered. A change takes effect from the next track.',
+      '"Original" sends the file untouched; every other format is converted as it plays, which saves bandwidth and makes files playable that the browser otherwise can\'t open. Only formats this browser can decode are offered. A change takes effect from the next track.',
     qualityFormat: 'Format',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbps',

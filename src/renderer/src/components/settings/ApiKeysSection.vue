@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.apiKeysTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.apiKeysTitle') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div v-for="service in services" :key="service.id" class="beacon-panel api-key-panel">
       <div class="setting">
         <p class="setting__description">{{ service.what }}</p>
@@ -90,6 +93,7 @@ import {
   type ApiKeyStatuses,
 } from '@/services/connect/apiKeys'
 import QualityTips from './QualityTips.vue'
+import SettingScope from './SettingScope.vue'
 
 // Where a key is requested, per service. Opened from the button next to the
 // field, so nobody has to copy the address out of a tooltip by hand.
@@ -121,7 +125,7 @@ function emptyStatuses(): ApiKeyStatuses {
  */
 export default {
   name: 'ApiKeysSection',
-  components: { QualityTips },
+  components: { SettingScope, QualityTips },
   data() {
     return {
       statuses: emptyStatuses(),

@@ -52,11 +52,13 @@
        - the address. Only setting it up by hand does, and that only holds
        - with a fixed port, so the address is shown with one. -->
     <p v-if="manualSetupHint" class="setting__hint">{{ manualSetupHint }}</p>
+    <setting-scope scope="device" />
   </div>
 </template>
 
 <script lang="ts">
 import { useRemoteControlStore } from '@/stores/remoteControl'
+import SettingScope from './SettingScope.vue'
 
 type ConnectPortInfo = Awaited<
   ReturnType<NonNullable<Window['api']>['appConfig']['getConnectPort']>
@@ -73,6 +75,7 @@ const MAX_PORT = 65535
  */
 export default {
   name: 'ConnectPortSetting',
+  components: { SettingScope },
   data() {
     return {
       portInfo: null as ConnectPortInfo | null,

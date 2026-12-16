@@ -57,8 +57,7 @@ describe('SettingsView API keys', () => {
       .find((c) => c.props('label') === label)
 
     expect(field).toBeDefined()
-    expect(wrapper.findAll('.section-title').map((h) => h.text())).toContain(
-      wrapper.vm.$t('settings.apiKeysTitle'),
-    )
+    const title = wrapper.vm.$t('settings.apiKeysTitle')
+    expect(wrapper.findAll('.section-title').some((h) => h.text().startsWith(title))).toBe(true)
   })
 })

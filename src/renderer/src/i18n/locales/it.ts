@@ -1196,8 +1196,6 @@ export default {
     libraryTitle: 'Libreria',
     appearanceTitle: 'Aspetto',
     theme: 'Tema',
-    themeHint:
-      'Il tema attivo vale solo per questo dispositivo. I tuoi temi seguono il tuo account.',
     adaptiveAccent: "Riproduzione prende il colore dell'immagine",
     adaptiveAccentHint:
       "Finché Riproduzione è aperta, il visualizzatore e l'accento dell'app assumono il colore dello sfondo dell'artista, o della copertina se manca. Disattivato, restano nell'accento del tema.",
@@ -1334,6 +1332,11 @@ export default {
     fixedPortTaken:
       "La porta {port} era occupata all'avvio, quindi Beacon usa per ora la porta {current}.",
     fixedPortFromEnvironment: 'Impostata su {port} da BEACON_PORT.',
+    scope: {
+      device: 'Solo questo dispositivo',
+      everyone: 'Per tutti gli account',
+      shared: 'Sincronizzato con il tuo server Beacon',
+    },
     serverLinkTitle: 'Server Beacon',
     serverLinkWhat:
       'Collega questa app al tuo server Beacon, così entrambi mostrano la stessa cronologia di ascolto e seguono le stesse impostazioni. La riproduzione non lo aspetta mai e ciò che ascolti mentre non è raggiungibile viene inviato dopo.',
@@ -1669,7 +1672,7 @@ export default {
       "Su questo dispositivo vale solo per la trasmissione: la riproduzione qui passa direttamente dal browser per continuare a suonare a schermo bloccato, il che non lascia modo di regolare il volume dell'audio lungo il percorso.",
     localQuality: 'Qualità audio (questo dispositivo)',
     localQualityHint:
-      "Si applica solo alla riproduzione su questo dispositivo ed è salvata qui, non nell'account, quindi telefono e computer possono avere impostazioni diverse. «Originale» invia il file invariato; ogni altro formato viene convertito durante la riproduzione, il che riduce la banda usata e rende riproducibili file che il browser altrimenti non apre. Vengono offerti solo i formati che questo browser sa decodificare. La modifica ha effetto dal brano successivo.",
+      '«Originale» invia il file invariato; ogni altro formato viene convertito durante la riproduzione, il che riduce la banda usata e rende riproducibili file che il browser altrimenti non apre. Vengono offerti solo i formati che questo browser sa decodificare. La modifica ha effetto dal brano successivo.',
     qualityFormat: 'Formato',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbit/s',

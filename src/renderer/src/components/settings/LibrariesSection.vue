@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.ownLibrary.librariesTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.ownLibrary.librariesTitle') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div class="beacon-panel beacon-panel--flush libraries">
       <div class="libraries__head">
         <span class="libraries__badge" aria-hidden="true">
@@ -97,6 +100,7 @@ import {
   type LibraryUser,
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
+import SettingScope from './SettingScope.vue'
 
 // How often the list looks again while a new library is being read.
 const READ_POLL_MS = 5000
@@ -108,7 +112,7 @@ const READ_POLL_MS = 5000
  */
 export default {
   name: 'LibrariesSection',
-  components: { LibraryDialog },
+  components: { SettingScope, LibraryDialog },
   data() {
     return {
       libraries: [] as OwnLibrary[],

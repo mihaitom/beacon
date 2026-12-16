@@ -1198,8 +1198,6 @@ export default {
     libraryTitle: 'Bibliothek',
     appearanceTitle: 'Darstellung',
     theme: 'Theme',
-    themeHint:
-      'Welches Theme aktiv ist, gilt nur für dieses Gerät. Deine eigenen Themes folgen deinem Konto.',
     adaptiveAccent: '„Läuft gerade“ übernimmt die Farbe des Bilds',
     adaptiveAccentHint:
       'Solange „Läuft gerade“ offen ist, nehmen der Visualizer und der Akzent der App die Farbe des Künstlerhintergrunds an, ohne einen die des Covers. Aus, bleiben sie im Akzent des Themes.',
@@ -1337,6 +1335,11 @@ export default {
     fixedPortTaken:
       'Port {port} war beim Start belegt, deshalb läuft Beacon vorerst auf Port {current}.',
     fixedPortFromEnvironment: 'Durch BEACON_PORT auf {port} festgelegt.',
+    scope: {
+      device: 'Nur dieses Gerät',
+      everyone: 'Für alle Konten',
+      shared: 'Mit dem Beacon-Server abgeglichen',
+    },
     serverLinkTitle: 'Beacon-Server',
     serverLinkWhat:
       'Verbindet diese App mit deinem Beacon-Server, damit beide denselben Hörverlauf zeigen und denselben Einstellungen folgen. Die Wiedergabe wartet nie darauf, und was du hörst, während er nicht erreichbar ist, wird nachgereicht.',
@@ -1674,7 +1677,7 @@ export default {
       'Auf diesem Gerät gilt es nur fürs Casting: Die Wiedergabe hier läuft direkt über den Browser, damit sie bei gesperrtem Bildschirm weiterspielt - dabei lässt sich die Lautstärke des Tons unterwegs nicht anpassen.',
     localQuality: 'Audioqualität (dieses Gerät)',
     localQualityHint:
-      'Gilt nur für die Wiedergabe auf diesem Gerät und ist hier gespeichert, nicht im Konto - Handy und Desktop können also unterschiedlich eingestellt sein. „Original“ sendet die Datei unverändert; jedes andere Format wird beim Abspielen umgewandelt, was Bandbreite spart und Dateien abspielbar macht, die der Browser sonst nicht öffnen kann. Angeboten wird nur, was dieser Browser auch abspielen kann. Eine Änderung wirkt ab dem nächsten Titel.',
+      '„Original“ sendet die Datei unverändert; jedes andere Format wird beim Abspielen umgewandelt, was Bandbreite spart und Dateien abspielbar macht, die der Browser sonst nicht öffnen kann. Angeboten wird nur, was dieser Browser auch abspielen kann. Eine Änderung wirkt ab dem nächsten Titel.',
     qualityFormat: 'Format',
     qualityBitrate: 'Bitrate',
     qualityBitrateItem: '{value} kbit/s',

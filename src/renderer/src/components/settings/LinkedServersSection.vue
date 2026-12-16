@@ -1,7 +1,10 @@
 <template>
   <!-- Gone where whoever runs this Beacon keeps it to one server. -->
   <section v-if="store.allowed || store.servers.length" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.linkedTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.linkedTitle') }}
+      <setting-scope shared="linkedServers" inline />
+    </h2>
     <div class="beacon-panel beacon-panel--flush linked-servers">
       <div class="linked-servers__head">
         <p class="setting__description linked-servers__intro">
@@ -198,11 +201,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
+import SettingScope from './SettingScope.vue'
 
 /** The media servers whose libraries join the main one's. */
 export default {
   name: 'LinkedServersSection',
-  components: { LinkServerDialog, MoveInDialog },
+  components: { SettingScope, LinkServerDialog, MoveInDialog },
   data() {
     return {
       renaming: null as LinkedServer | null,

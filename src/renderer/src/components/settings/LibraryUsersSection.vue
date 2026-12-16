@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.ownLibrary.usersTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.ownLibrary.usersTitle') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div class="beacon-panel beacon-panel--flush library-users">
       <div class="library-users__head">
         <span class="library-users__badge" aria-hidden="true">
@@ -131,6 +134,7 @@ import {
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
+import SettingScope from './SettingScope.vue'
 
 /**
  * Who may sign in to Beacon's own library, for its administrators: made,
@@ -140,7 +144,7 @@ import { useAuthStore } from '@/stores/auth'
  */
 export default {
   name: 'LibraryUsersSection',
-  components: { LibraryPasswordDialog, LibraryUserDialog },
+  components: { SettingScope, LibraryPasswordDialog, LibraryUserDialog },
   data() {
     return {
       users: [] as LibraryUser[],

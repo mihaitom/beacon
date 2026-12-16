@@ -1199,8 +1199,6 @@ export default {
     libraryTitle: 'Biblioteca',
     appearanceTitle: 'Apariencia',
     theme: 'Tema',
-    themeHint:
-      'El tema activo solo se aplica a este dispositivo. Tus temas propios siguen a tu cuenta.',
     adaptiveAccent: 'Reproducción toma el color de la imagen',
     adaptiveAccentHint:
       'Mientras Reproducción está abierta, el visualizador y el acento de la app adoptan el color del fondo del artista, o de la portada si no lo hay. Desactivado, se quedan en el acento del tema.',
@@ -1337,6 +1335,11 @@ export default {
     fixedPortTaken:
       'El puerto {port} estaba ocupado al iniciar, así que Beacon usa el puerto {current} por ahora.',
     fixedPortFromEnvironment: 'Fijado en {port} por BEACON_PORT.',
+    scope: {
+      device: 'Solo este dispositivo',
+      everyone: 'Para todas las cuentas',
+      shared: 'Sincronizado con tu servidor de Beacon',
+    },
     serverLinkTitle: 'Servidor de Beacon',
     serverLinkWhat:
       'Conecta esta aplicación con tu servidor de Beacon para que ambos muestren el mismo historial de escucha y sigan los mismos ajustes. La reproducción nunca lo espera, y lo que escuches mientras no esté disponible se envía después.',
@@ -1674,7 +1677,7 @@ export default {
       'En este dispositivo se aplica solo a la transmisión: la reproducción aquí pasa directamente por el navegador para que siga sonando con la pantalla bloqueada, lo que no deja forma de ajustar el volumen del audio por el camino.',
     localQuality: 'Calidad de audio (este dispositivo)',
     localQualityHint:
-      'Solo se aplica a la reproducción en este dispositivo y se guarda aquí, no en la cuenta, así que un móvil y un ordenador pueden tener ajustes distintos. «Original» envía el archivo sin modificar; cualquier otro formato se convierte al reproducirse, lo que ahorra ancho de banda y permite reproducir archivos que el navegador no puede abrir. Solo se ofrecen los formatos que este navegador sabe descodificar. El cambio surte efecto a partir de la siguiente pista.',
+      '«Original» envía el archivo sin modificar; cualquier otro formato se convierte al reproducirse, lo que ahorra ancho de banda y permite reproducir archivos que el navegador no puede abrir. Solo se ofrecen los formatos que este navegador sabe descodificar. El cambio surte efecto a partir de la siguiente pista.',
     qualityFormat: 'Formato',
     qualityBitrate: 'Tasa de bits',
     qualityBitrateItem: '{value} kb/s',

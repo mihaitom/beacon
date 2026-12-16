@@ -1,6 +1,12 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.servicesTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.servicesTitle') }}
+      <setting-scope
+        :shared="['fanartEnabled', 'recommendationsEnabled', 'lyricsProviders']"
+        inline
+      />
+    </h2>
     <div class="beacon-panel">
       <!-- Beacon already identifies itself to Fanart.tv with its own
          - project key, so this works without any setup; the personal key
@@ -63,6 +69,7 @@
 import { useFanartStore } from '@/stores/fanart'
 import { LYRIC_PROVIDERS, useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useRecommendationsStore } from '@/stores/recommendations'
+import SettingScope from './SettingScope.vue'
 
 /**
  * What Beacon may look up outside the library and the media server, each
@@ -71,6 +78,7 @@ import { useRecommendationsStore } from '@/stores/recommendations'
  */
 export default {
   name: 'ServicesSection',
+  components: { SettingScope },
   computed: {
     fanartStore() {
       return useFanartStore()

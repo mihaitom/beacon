@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.ownLibrary.externalInfo.title') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.ownLibrary.externalInfo.title') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div class="beacon-panel">
       <label class="external-info">
         <span class="external-info__text">
@@ -27,12 +30,14 @@
 
 <script lang="ts">
 import { changeOwnLibrarySettings, getOwnLibrarySettings } from '@/services/connect/ownLibrary'
+import SettingScope from './SettingScope.vue'
 
 /** An administrator's switch for asking Deezer and ListenBrainz: similar
  * songs, top songs, similar artists and artist pictures. Off, the library
  * answers from what it holds alone. */
 export default {
   name: 'ExternalInfoSection',
+  components: { SettingScope },
   data() {
     return {
       on: null as boolean | null,

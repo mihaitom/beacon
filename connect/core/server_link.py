@@ -330,6 +330,8 @@ def status(current: Account | None) -> dict:
         "state": _state if current == account else OTHER_ACCOUNT,
         "last_sync_at": link.get("last_sync_at"),
         "unsent": play_history.count_unsent(account),
+        # Which settings Settings marks as shared with the server.
+        "shared_settings": sorted(LINKED_FIELDS),
     }
 
 

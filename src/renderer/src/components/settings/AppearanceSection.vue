@@ -28,7 +28,7 @@
             <v-list-subheader>{{ headerProps.title }}</v-list-subheader>
           </template>
         </v-select>
-        <p class="setting__hint">{{ $t('settings.themeHint') }}</p>
+        <setting-scope scope="device" />
         <v-btn
           variant="text"
           rounded="pill"
@@ -51,6 +51,7 @@
           @update:model-value="appearance.setAdaptiveAccent(!!$event)"
         />
         <p class="setting__hint">{{ $t('settings.adaptiveAccentHint') }}</p>
+        <setting-scope scope="device" />
       </div>
 
       <!-- Only the two colours a theme is recognisable by: everything else
@@ -101,6 +102,7 @@
             {{ $t('settings.customThemeDelete') }}
           </v-btn>
         </div>
+        <setting-scope shared="customThemes" />
       </div>
     </div>
   </section>
@@ -119,6 +121,7 @@ import {
 } from '@/plugins/theme'
 import { contrast, isHexColor } from '@/services/themeColors'
 import ThemeSwatch from '@/components/settings/ThemeSwatch.vue'
+import SettingScope from './SettingScope.vue'
 
 /** A row of the theme menu: a theme, or Vuetify's subheader/divider. */
 interface ThemeItem {
@@ -140,7 +143,7 @@ const MIN_ACCENT_CONTRAST = 3
  */
 export default {
   name: 'AppearanceSection',
-  components: { ThemeSwatch },
+  components: { SettingScope, ThemeSwatch },
   computed: {
     appearance() {
       return useAppearanceStore()

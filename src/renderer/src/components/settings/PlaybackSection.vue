@@ -43,6 +43,7 @@
         <p v-if="!hasLocalGain && !mixAppliesGain" class="setting__hint">
           {{ $t('settings.replayGainMobileHint') }}
         </p>
+        <setting-scope shared="replayGain" />
       </div>
 
       <div class="setting">
@@ -82,6 +83,7 @@
           />
         </div>
         <p class="setting__hint">{{ $t('settings.transitionsHint') }}</p>
+        <setting-scope shared="transitions" />
       </div>
 
       <div class="setting">
@@ -131,6 +133,7 @@
             {{ $t('help.conversion') }}
           </v-btn>
         </div>
+        <setting-scope scope="device" />
       </div>
     </div>
   </section>
@@ -157,6 +160,7 @@ import {
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import TouchVolumeSlider from '@/components/mobile/TouchVolumeSlider.vue'
 import QualityTips from './QualityTips.vue'
+import SettingScope from './SettingScope.vue'
 
 /**
  * How audio is played here: ReplayGain, transitions between songs and the
@@ -165,7 +169,7 @@ import QualityTips from './QualityTips.vue'
  */
 export default {
   name: 'PlaybackSection',
-  components: { QualityTips, SegmentedControl, TouchVolumeSlider },
+  components: { SettingScope, QualityTips, SegmentedControl, TouchVolumeSlider },
   computed: {
     playbackStore() {
       return usePlaybackStore()

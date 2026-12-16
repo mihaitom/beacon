@@ -156,6 +156,7 @@ import { syncWithAccount } from '@/services/accountScopedStores'
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { timeAgo } from '@/services/relativeTime'
 import { useLinkedServersStore } from '@/stores/linkedServers'
+import { useServerLinkStore } from '@/stores/serverLink'
 import {
   getServerLink,
   pairServerLink,
@@ -200,7 +201,6 @@ export default {
   name: 'ServerLinkSection',
   data() {
     return {
-      link: null as ServerLinkStatus | null,
       url: '',
       key: '',
       busy: false,
@@ -209,6 +209,15 @@ export default {
     }
   },
   computed: {
+    // In the store, so the settings it shares can say so (SettingScope.vue).
+    link: {
+      get(): ServerLinkStatus | null {
+        return useServerLinkStore().status
+      },
+      set(status: ServerLinkStatus | null) {
+        useServerLinkStore().status = status
+      },
+    },
     isElectron(): boolean {
       return !!window.api
     },

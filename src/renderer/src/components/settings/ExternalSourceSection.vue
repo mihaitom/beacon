@@ -1,6 +1,9 @@
 <template>
   <section v-if="store.mayConfigure" class="settings-section">
-    <h2 class="section-title">{{ $t('externalSource.settingsTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('externalSource.settingsTitle') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div class="beacon-panel beacon-panel--flush external-sources">
       <div class="external-sources__head">
         <p class="setting__description external-sources__intro">
@@ -86,6 +89,7 @@ import {
   type ExternalSourceProbe,
 } from '@/services/connect/externalSource'
 import { useExternalSourceStore } from '@/stores/externalSource'
+import SettingScope from './SettingScope.vue'
 
 /** connect's own limit (core/external_source.py), so the button says so
  * before connect has to. */
@@ -97,7 +101,12 @@ const MAX_SOURCES = 12
  * follows `may_configure`. */
 export default {
   name: 'ExternalSourceSection',
-  components: { AiInstructionsDialog, ExternalSourceDialog, ExternalSourceDirectoryDialog },
+  components: {
+    SettingScope,
+    AiInstructionsDialog,
+    ExternalSourceDialog,
+    ExternalSourceDirectoryDialog,
+  },
   data() {
     return {
       dialogOpen: false,

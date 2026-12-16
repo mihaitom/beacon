@@ -828,6 +828,27 @@ for this device is about how much data to pull over the connection it
 happens to be on, while a cast device sits on the same network as connect
 and is weighing compatibility instead.
 
+## Where a setting holds
+
+A setting that does not simply belong to the account says so in one quiet
+line, `components/settings/SettingScope.vue`: an icon and a few words in
+body-small, medium emphasis. "This device only" (`scope="device"`), "For all
+accounts" (`scope="everyone"`, what an administrator sets), and, on a
+desktop app paired with a Beacon server, "Synced with your Beacon server"
+(`shared="<account setting>"`). A setting of the account carries nothing:
+that is most of them, and marking the rule would only be noise.
+
+Words rather than an icon with a tooltip, since a tooltip does not open on a
+phone. `everyone` is the installation's, so on the desktop app, whose
+backend serves nobody else, it reads as this device. Whether a pairing
+shares a setting comes from the server-link status (`shared_settings`,
+connect's `LINKED_FIELDS`), not from a list kept here.
+
+Where every setting of a section holds alike, the line sits once beside the
+section title (`inline`, and `shared` takes a list then); in a mixed section
+(Playback, Appearance) it is the last line of each setting it applies to. A
+hint does not repeat what the line says.
+
 ## Dialogs
 
 ### How big

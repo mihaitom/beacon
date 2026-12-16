@@ -1205,8 +1205,6 @@ export default {
     libraryTitle: 'Bibliothèque',
     appearanceTitle: 'Apparence',
     theme: 'Thème',
-    themeHint:
-      "Le thème actif ne s'applique qu'à cet appareil. Vos thèmes personnels suivent votre compte.",
     adaptiveAccent: "Lecture prend la couleur de l'image",
     adaptiveAccentHint:
       "Tant que Lecture est ouverte, le visualiseur et l'accent de l'app prennent la couleur de l'arrière-plan de l'artiste, ou de la pochette à défaut. Désactivé, ils gardent l'accent du thème.",
@@ -1345,6 +1343,11 @@ export default {
     fixedPortTaken:
       "Le port {port} était occupé au démarrage, Beacon utilise donc le port {current} pour l'instant.",
     fixedPortFromEnvironment: 'Fixé à {port} par BEACON_PORT.',
+    scope: {
+      device: 'Cet appareil uniquement',
+      everyone: 'Pour tous les comptes',
+      shared: 'Synchronisé avec votre serveur Beacon',
+    },
     serverLinkTitle: 'Serveur Beacon',
     serverLinkWhat:
       "Relie cette application à votre serveur Beacon, pour que les deux affichent le même historique d'écoute et suivent les mêmes réglages. La lecture ne l'attend jamais, et ce que vous écoutez en son absence est envoyé plus tard.",
@@ -1680,7 +1683,7 @@ export default {
       "Sur cet appareil, cela ne s'applique qu'à la diffusion : la lecture passe ici directement par le navigateur afin de continuer lorsque l'écran est verrouillé, ce qui ne laisse aucun moyen d'ajuster le volume de l'audio en chemin.",
     localQuality: 'Qualité audio (cet appareil)',
     localQualityHint:
-      "Ne s'applique qu'à la lecture sur cet appareil et est enregistré ici, pas dans le compte - un téléphone et un ordinateur peuvent donc être réglés différemment. « Original » envoie le fichier tel quel ; tout autre format est converti à la lecture, ce qui économise de la bande passante et rend lisibles des fichiers que le navigateur ne sait pas ouvrir. Seuls les formats que ce navigateur sait décoder sont proposés. Le changement prend effet à partir du morceau suivant.",
+      '« Original » envoie le fichier tel quel ; tout autre format est converti à la lecture, ce qui économise de la bande passante et rend lisibles des fichiers que le navigateur ne sait pas ouvrir. Seuls les formats que ce navigateur sait décoder sont proposés. Le changement prend effet à partir du morceau suivant.',
     qualityFormat: 'Format',
     qualityBitrate: 'Débit',
     qualityBitrateItem: '{value} kbit/s',

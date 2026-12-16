@@ -25,6 +25,9 @@ export interface ServerLinkStatus {
   /** UTC seconds. */
   last_sync_at?: number | null
   unsent?: number
+  /** The account settings the pairing keeps in step with the server, by
+   * their names in services/connect/accountSettings.ts. */
+  shared_settings?: string[]
   /** Set when a pairing attempt was refused. */
   error?: ServerLinkState
 }

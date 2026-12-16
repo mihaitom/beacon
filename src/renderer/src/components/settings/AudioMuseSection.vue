@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.audiomuseTitle') }}</h2>
+    <h2 class="section-title">
+      {{ $t('settings.audiomuseTitle') }}
+      <setting-scope scope="everyone" inline />
+    </h2>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.audiomuseWhat') }}</p>
@@ -78,6 +81,7 @@ import {
 } from '@/services/connect/audiomuse'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import QualityTips from './QualityTips.vue'
+import SettingScope from './SettingScope.vue'
 
 const REASON_KEYS: Record<AudioMuseReason, string> = {
   'not-configured': 'settings.audiomuseNotConfigured',
@@ -96,7 +100,7 @@ const REASON_KEYS: Record<AudioMuseReason, string> = {
  */
 export default {
   name: 'AudioMuseSection',
-  components: { QualityTips },
+  components: { SettingScope, QualityTips },
   data() {
     return {
       settings: null as AudioMuseSettings | null,
