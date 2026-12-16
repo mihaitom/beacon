@@ -348,12 +348,12 @@ to analyse everything again, see [its FAQ](../faq/audiomuse.md).
 ## Adding music from another server
 
 Songs, albums and artists of a server you added under Settings > Library >
-More media servers can be copied into the library as files: **Add to
-library** in their menu, then pick the library they go into. Beacon fetches
-the original files and files them into that library's folder as
-`Album Artist/Album (Year)/Disc-Track Title`. Songs the library already has
-are left out, and a message says how many came, how many were there already
-and which failed.
+More media servers can be copied into the library as files by an
+administrator: **Add to library** in their menu, then pick the library they
+go into. Beacon fetches the original files and files them into that
+library's folder as `Album Artist/Album (Year)/Disc-Track Title`. Songs the
+library already has are left out, and a message says how many came, how many
+were there already and which failed.
 
 It needs a library that is not mounted read-only, and an added server that
 allows your account downloads (on Navidrome downloads switched on, on
