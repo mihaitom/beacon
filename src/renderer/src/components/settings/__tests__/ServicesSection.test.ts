@@ -23,7 +23,7 @@ vi.mock('@/services/connect/ownLibrary', () => ({
 
 vi.mock('@/services/connect/apiKeys', () => ({
   getApiKeyStatuses: vi.fn().mockResolvedValue({
-    fanart: { configured: false, fromEnvironment: false, fromServer: false },
+    fanart: { configured: false, fromServer: false },
   }),
   setApiKey: vi.fn(),
 }))

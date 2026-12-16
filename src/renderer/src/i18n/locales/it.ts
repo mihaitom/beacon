@@ -1298,7 +1298,6 @@ export default {
     apiKeyMissing: 'Nessuna chiave.',
     apiKeyStored: 'Una chiave è impostata. Inseriscine una nuova per sostituirla.',
     apiKeyFromServer: 'Viene usata la chiave del tuo server Beacon.',
-    apiKeyFromEnvironment: 'Viene usata la chiave dalla configurazione di questa installazione.',
     apiKeyClear: 'Rimuovi chiave',
     apiKeySaved: 'Chiave salvata',
     apiKeyCleared: 'Chiave rimossa',

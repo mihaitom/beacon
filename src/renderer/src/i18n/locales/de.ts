@@ -1300,8 +1300,6 @@ export default {
     apiKeyMissing: 'Kein Schlüssel hinterlegt.',
     apiKeyStored: 'Ein Schlüssel ist hinterlegt. Zum Ersetzen einen neuen eingeben.',
     apiKeyFromServer: 'Der Schlüssel kommt von deinem Beacon-Server.',
-    apiKeyFromEnvironment:
-      'Es wird der Schlüssel aus der Konfiguration dieser Installation verwendet.',
     apiKeyClear: 'Schlüssel entfernen',
     apiKeySaved: 'Schlüssel gespeichert',
     apiKeyCleared: 'Schlüssel entfernt',

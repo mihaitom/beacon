@@ -30,6 +30,7 @@ load_dotenv()
 from core import (
     account_settings,
     api_keys,
+    audiomuse,
     client_cert,
     data_migration,
     local_mixes,
@@ -242,6 +243,9 @@ except data_migration.MigrationFailed as e:
 # What features Beacon dropped left behind (Last.fm's key and name).
 api_keys.forget_retired()
 account_settings.forget_retired()
+# Settings that were environment variables once (FANART_API_KEY, AUDIOMUSE_*).
+api_keys.adopt_environment()
+audiomuse.adopt_environment()
 
 # The level Settings' log-level dropdown last persisted, falling back to
 # the LOG_LEVEL env var only when nothing's been persisted yet — see

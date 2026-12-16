@@ -20,13 +20,13 @@ vi.mock('@/services/connect/apiKeys', () => ({
 const vuetify = createVuetify({ components, directives })
 
 const NONE_SET: ApiKeyStatuses = {
-  fanart: { configured: false, fromEnvironment: false, fromServer: false },
+  fanart: { configured: false, fromServer: false },
 }
 
 function statuses(overrides: Partial<ApiKeyStatuses['fanart']> = {}): ApiKeyStatuses {
   return {
     ...NONE_SET,
-    fanart: { configured: false, fromEnvironment: false, fromServer: false, ...overrides },
+    fanart: { configured: false, fromServer: false, ...overrides },
   }
 }
 
@@ -104,28 +104,6 @@ describe('FanartKeySetting', () => {
     await flushPromises()
 
     expect(setApiKey).toHaveBeenCalledWith('fanart', '')
-  })
-
-  it('says a key from the deployment is in use rather than looking unconfigured', async () => {
-    // Docker sets FANART_API_KEY; the field is empty because the backend
-    // never hands a key back, which would otherwise read as "no key".
-    vi.mocked(getApiKeyStatuses).mockResolvedValue(
-      statuses({ configured: true, fromEnvironment: true }),
-    )
-    const wrapper = await mountSection()
-
-    expect(wrapper.text()).toContain(wrapper.vm.$t('settings.apiKeyFromEnvironment'))
-  })
-
-  it('offers no remove button for a key that comes from the deployment', async () => {
-    // Removing it would do nothing - the environment's key stays in
-    // effect, so the button would look broken.
-    vi.mocked(getApiKeyStatuses).mockResolvedValue(
-      statuses({ configured: true, fromEnvironment: true }),
-    )
-    const wrapper = await mountSection()
-
-    expect(wrapper.text()).not.toContain(wrapper.vm.$t('settings.apiKeyClear'))
   })
 
   it('puts the how-to-get-a-key steps behind the info button, not under the field', async () => {

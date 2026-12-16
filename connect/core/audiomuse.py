@@ -139,8 +139,25 @@ def stored_url() -> str:
 
 
 def base_url() -> str:
-    """Settings, else AUDIOMUSE_URL, else what a paired server lent."""
-    return stored_url() or os.getenv("AUDIOMUSE_URL", "").strip().rstrip("/") or _shared_url()
+    """Settings, else what a paired server lent."""
+    return stored_url() or _shared_url()
+
+
+def adopt_environment() -> None:
+    """Moves an address still set as AUDIOMUSE_URL into Settings, once,
+    like api_keys.adopt_environment() does with the token."""
+    value = os.getenv("AUDIOMUSE_URL", "").strip()
+    if not value:
+        return
+    if stored_url():
+        logger.warning("[audiomuse] AUDIOMUSE_URL is no longer read, the variable can go")
+        return
+    try:
+        set_url(value)
+    except ValueError:
+        logger.warning(f"[audiomuse] AUDIOMUSE_URL is not an http(s) address: {value!r}")
+        return
+    logger.warning("[audiomuse] AUDIOMUSE_URL moved into Settings, the variable can go")
 
 
 def _shared_url() -> str:
@@ -169,13 +186,10 @@ def is_configured() -> bool:
 
 
 def settings_status() -> dict:
-    url_from_settings = bool(stored_url())
-    url_from_env = bool(os.getenv("AUDIOMUSE_URL", "").strip())
     url = base_url()
     return {
         "url": url,
-        "urlFromEnvironment": bool(url) and not url_from_settings and url_from_env,
-        "urlFromServer": bool(url) and not url_from_settings and not url_from_env,
+        "urlFromServer": bool(url) and not stored_url(),
         "key": api_keys.status(SERVICE),
     }
 

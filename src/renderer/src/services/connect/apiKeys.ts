@@ -9,11 +9,9 @@ export type ApiKeyService = 'fanart'
 export interface ApiKeyStatus {
   /** Whether this installation has a key at all. */
   configured: boolean
-  /** The key came from the deployment's environment rather than from
-   * Settings, so the field is empty although a key is in effect. The key
-   * itself never leaves the backend. */
-  fromEnvironment: boolean
-  /** Lent by the Beacon server this desktop is paired with. */
+  /** Lent by the Beacon server this desktop is paired with, so the field
+   * is empty although a key is in effect. The key itself never leaves the
+   * backend. */
   fromServer: boolean
 }
 
@@ -25,7 +23,7 @@ export async function getApiKeyStatuses(): Promise<ApiKeyStatuses> {
 }
 
 /** Stores a key for the whole installation, or clears it with `''` — which
- * falls back to the service's environment variable where one is set.
+ * falls back to the paired server's key where there is one.
  * Returns every service's status, since storing one never changes another
  * but the caller would otherwise have to merge. */
 export async function setApiKey(service: ApiKeyService, key: string): Promise<ApiKeyStatuses> {

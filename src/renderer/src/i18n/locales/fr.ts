@@ -1308,7 +1308,6 @@ export default {
     apiKeyMissing: 'Aucune clé.',
     apiKeyStored: 'Une clé est enregistrée. Saisissez-en une nouvelle pour la remplacer.',
     apiKeyFromServer: 'La clé provient de votre serveur Beacon.',
-    apiKeyFromEnvironment: 'La clé provient de la configuration de cette installation.',
     apiKeyClear: 'Supprimer la clé',
     apiKeySaved: 'Clé enregistrée',
     apiKeyCleared: 'Clé supprimée',

@@ -14,8 +14,6 @@ def _own_library(tmp_path, monkeypatch):
     monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
     monkeypatch.setenv("BEACON_LIBRARY_URL", LIBRARY)
     monkeypatch.setenv("BEACON_LIBRARY_TOKEN", TOKEN)
-    monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
-    monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     api_keys._cache.clear()
     yield
     api_keys._cache.clear()
@@ -34,13 +32,6 @@ def test_the_library_gets_what_beacons_settings_hold(client):
 
     assert r.status_code == 200
     assert r.json() == {"url": "http://audiomuse.local:8000", "key": "am-key"}
-
-
-def test_the_environment_counts_as_set_up(client, monkeypatch):
-    monkeypatch.setenv("AUDIOMUSE_URL", "http://env.local:8000/")
-    api_keys.set(audiomuse.SERVICE, "am-key")
-
-    assert ask(client).json() == {"url": "http://env.local:8000", "key": "am-key"}
 
 
 def test_an_address_without_a_key_is_not_set_up(client):

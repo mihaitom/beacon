@@ -57,8 +57,7 @@ that comes along later. That is deliberate, not forgotten clutter.
 The root `README.md` says "_your_ internet radio stations", and lists them
 among things that really are per account (language, lyrics provider,
 recommendation cache) - it reads as "per account" and is not. Affects the
-list under "Mount a volume at `/data`" and the `CONNECT_DATA_DIR` row in the
-env table.
+list under "Mount a volume at `/data`".
 
 Not to be confused with it: the per-station title history goes through
 `radio_history.append(self.session_id, ...)`, i.e. the session - a different

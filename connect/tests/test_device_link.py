@@ -65,14 +65,11 @@ DAY = 86_400
 
 
 @pytest.fixture(autouse=True)
-def _isolated(tmp_path, monkeypatch):
+def _isolated(tmp_path):
     play_history._last_recorded.clear()
     device_link.limiter.clear()
     now_playing._reports.clear()
     api_keys._cache.clear()
-    monkeypatch.delenv("FANART_API_KEY", raising=False)
-    monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
-    monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     with (
         patch.object(play_history, "_DIR", str(tmp_path / "history")),
     ):
@@ -1471,7 +1468,6 @@ def test_the_desktop_uses_the_servers_key(paired):
     assert api_keys.get("fanart") == "from-server"
     assert api_keys.status("fanart") == {
         "configured": True,
-        "fromEnvironment": False,
         "fromServer": True,
     }
 
@@ -1514,14 +1510,6 @@ def test_a_key_entered_here_stays_in_charge(paired):
     assert api_keys.status("fanart")["fromServer"] is False
     server_link.unpair()
     assert api_keys.get("fanart") == "my-own"
-
-
-def test_the_environment_stays_ahead_of_the_server(paired, monkeypatch):
-    monkeypatch.setenv("FANART_API_KEY", "from-env")
-    paired.api_keys = {"fanart": "from-server"}
-    server_link.send_once(now=NOW)
-    assert api_keys.get("fanart") == "from-env"
-    assert api_keys.status("fanart")["fromEnvironment"] is True
 
 
 def test_a_key_removed_on_the_server_goes_here_too(paired):

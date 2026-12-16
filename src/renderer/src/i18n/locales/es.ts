@@ -1300,7 +1300,6 @@ export default {
     apiKeyMissing: 'Sin clave.',
     apiKeyStored: 'Hay una clave configurada. Introduce otra para sustituirla.',
     apiKeyFromServer: 'Se usa la clave de tu servidor de Beacon.',
-    apiKeyFromEnvironment: 'Se usa la clave de la configuración de esta instalación.',
     apiKeyClear: 'Quitar clave',
     apiKeySaved: 'Clave guardada',
     apiKeyCleared: 'Clave eliminada',

@@ -20,16 +20,9 @@ def _isolated_store(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def env_key(monkeypatch):
-    monkeypatch.setenv("FANART_API_KEY", "test-key")
-    api_keys._cache.clear()
-    yield
-    api_keys._cache.clear()
-
-
-@pytest.fixture
 def no_key(monkeypatch):
     monkeypatch.delenv("FANART_API_KEY", raising=False)
+    monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     api_keys._cache.clear()
     yield
     api_keys._cache.clear()
@@ -38,28 +31,35 @@ def no_key(monkeypatch):
 # ── storage ──────────────────────────────────────────────────────────────────
 
 
-def test_a_stored_key_wins_over_the_environment(env_key):
-    """Settings has to be able to override a Docker deployment's variable,
-    otherwise the field appears to do nothing there."""
-    assert api_keys.get("fanart") == "test-key"
-    api_keys.set("fanart", "from-settings")
-    assert api_keys.get("fanart") == "from-settings"
-
-
-def test_clearing_a_stored_key_falls_back_to_the_environment(env_key):
-    """Not to "no key at all" — clearing the field in a Docker deployment
-    should return to the variable it was started with, not switch the
-    feature off in a way nothing in the UI could explain."""
-    api_keys.set("fanart", "from-settings")
-    api_keys.set("fanart", "")
-    assert api_keys.get("fanart") == "test-key"
-    assert api_keys.is_configured("fanart") is True
-
-
-def test_clearing_a_stored_key_with_no_environment_leaves_nothing(no_key):
+def test_clearing_a_stored_key_leaves_nothing(no_key):
     api_keys.set("fanart", "from-settings")
     api_keys.set("fanart", "")
     assert api_keys.is_configured("fanart") is False
+
+
+def test_the_environment_is_not_read_any_more(no_key, monkeypatch):
+    monkeypatch.setenv("FANART_API_KEY", "from-env")
+    assert api_keys.get("fanart") == ""
+
+
+# ── adopt_environment ────────────────────────────────────────────────────────
+
+
+def test_a_key_from_the_environment_moves_into_settings(no_key, monkeypatch):
+    """A deployment that still sets the variable must not lose its key."""
+    monkeypatch.setenv("FANART_API_KEY", " from-env\n")
+    api_keys.adopt_environment()
+    monkeypatch.delenv("FANART_API_KEY")
+    api_keys._cache.clear()
+    assert api_keys.stored("fanart") == "from-env"
+    assert api_keys.get("audiomuse") == ""
+
+
+def test_a_key_already_in_settings_is_not_replaced(no_key, monkeypatch):
+    api_keys.set("fanart", "from-settings")
+    monkeypatch.setenv("FANART_API_KEY", "from-env")
+    api_keys.adopt_environment()
+    assert api_keys.get("fanart") == "from-settings"
 
 
 def test_a_new_key_takes_effect_without_a_restart():
@@ -86,17 +86,10 @@ def test_surrounding_whitespace_is_not_part_of_the_key():
     assert api_keys.get("fanart") == "padded-key"
 
 
-def test_stored_ignores_the_environment(env_key):
-    assert api_keys.stored("fanart") == ""
-    api_keys.set("fanart", "from-settings")
-    assert api_keys.stored("fanart") == "from-settings"
-
-
-def test_an_unreadable_store_does_not_take_the_environment_down(env_key):
-    """A directory where the file should be — get() still has to answer, so
-    the feature keeps working off the environment's key."""
+def test_an_unreadable_store_answers_with_no_key(no_key):
+    """A directory where the file should be: get() still has to answer."""
     os.makedirs(installation_secrets().path)
-    assert api_keys.get("fanart") == "test-key"
+    assert api_keys.get("fanart") == ""
 
 
 def test_the_key_file_is_not_readable_by_other_accounts():
@@ -148,7 +141,6 @@ def test_get_reports_every_service(client, no_key):
     assert set(body["keys"]) == set(api_keys.SERVICES)
     assert body["keys"]["fanart"] == {
         "configured": False,
-        "fromEnvironment": False,
         "fromServer": False,
     }
 
@@ -159,7 +151,6 @@ def test_posting_a_key_configures_the_service(client, no_key):
     assert resp.status_code == 200
     assert resp.json()["keys"]["fanart"] == {
         "configured": True,
-        "fromEnvironment": False,
         "fromServer": False,
     }
     assert api_keys.get("fanart") == "from-settings"
@@ -169,18 +160,6 @@ def test_posting_an_empty_key_clears_it(client, no_key):
     client.post("/api-keys/fanart", json={"key": "from-settings"})
     resp = client.post("/api-keys/fanart", json={"key": ""})
     assert resp.json()["keys"]["fanart"]["configured"] is False
-
-
-def test_status_says_when_the_key_came_from_the_environment(client, env_key):
-    """Settings shows an empty field either way; this is what keeps a
-    Docker deployment from reading as unconfigured."""
-    assert client.get("/api-keys").json()["keys"]["fanart"] == {
-        "configured": True,
-        "fromEnvironment": True,
-        "fromServer": False,
-    }
-    client.post("/api-keys/fanart", json={"key": "from-settings"})
-    assert client.get("/api-keys").json()["keys"]["fanart"]["fromEnvironment"] is False
 
 
 def test_the_key_itself_is_never_sent_back(client, no_key):

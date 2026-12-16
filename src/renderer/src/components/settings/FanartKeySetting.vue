@@ -43,11 +43,11 @@
       >
         {{ $t('settings.apiKeyGet') }}
       </v-btn>
-      <!-- Removing a key that comes from the deployment or the paired
-       - server would do nothing - that key stays in effect - so the
-       - button would look broken. -->
+      <!-- Removing a key that comes from the paired server would do
+       - nothing - that key stays in effect - so the button would look
+       - broken. -->
       <v-btn
-        v-if="status.configured && !status.fromEnvironment && !status.fromServer"
+        v-if="status.configured && !status.fromServer"
         variant="text"
         rounded="pill"
         :disabled="busy"
@@ -88,7 +88,7 @@ export default {
   components: { SettingScopes, QualityTips },
   data() {
     return {
-      status: { configured: false, fromEnvironment: false, fromServer: false } as ApiKeyStatus,
+      status: { configured: false, fromServer: false } as ApiKeyStatus,
       keyInput: '',
       busy: false,
       FANART_API_KEY_URL,
@@ -104,9 +104,7 @@ export default {
     statusText(): string {
       if (!this.status.configured) return this.$t('settings.apiKeyMissing')
       if (this.status.fromServer) return this.$t('settings.apiKeyFromServer')
-      return this.status.fromEnvironment
-        ? this.$t('settings.apiKeyFromEnvironment')
-        : this.$t('settings.apiKeyStored')
+      return this.$t('settings.apiKeyStored')
     },
   },
   created() {

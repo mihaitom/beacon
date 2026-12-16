@@ -4,9 +4,9 @@ One place for the credentials Beacon stores on behalf of a whole
 installation rather than one account: Fanart.tv's personal key and
 AudioMuse-AI's API token. They lie in
 secrets.json in the data directory (core/store.py, mode 0600), which survives
-an Electron app update and a Docker container recreation. An environment variable
-(`<SERVICE>_API_KEY`) overrides it, so a deployment can set the key without
-anyone typing it in.
+an Electron app update and a Docker container recreation. They are entered in
+Settings; the environment variables older versions read (`<SERVICE>_API_KEY`)
+are only taken over once, by adopt_environment().
 
 Stored in plain text with the file mode restricted to the owner: connect
 has to read a key back unattended on every start, so any key it could
@@ -75,19 +75,29 @@ def _load_stored(service: str) -> str:
 
 
 def get(service: str) -> str:
-    """The key in effect: whatever Settings stored, else the environment.
-
-    A value entered in the app wins over the environment, so a Docker
-    deployment that sets the variable still gets a sensible starting point
-    while anyone can change it later without touching the container."""
+    """The key in effect: whatever Settings stored, else the paired server's."""
     with _lock:
         if _cache.get(service) is None:
-            _cache[service] = (
-                _load_stored(service)
-                or os.getenv(_env(service), "").strip()
-                or _load_shared(service)
-            )
+            _cache[service] = _load_stored(service) or _load_shared(service)
         return _cache[service]
+
+
+def adopt_environment() -> None:
+    """Moves a key still set as `<SERVICE>_API_KEY` into Settings, once.
+
+    Older versions read the variable on every start; an update must not lose
+    the key of a deployment that still sets it. One already in Settings wins,
+    as it did then."""
+    for service in SERVICES:
+        variable = _env(service)
+        key = os.getenv(variable, "").strip()
+        if not key:
+            continue
+        if not _load_stored(service):
+            set(service, key)
+            logger.warning(f"[api-keys] {variable} moved into Settings, the variable can go")
+        else:
+            logger.warning(f"[api-keys] {variable} is no longer read, the variable can go")
 
 
 def forget_retired() -> None:
@@ -105,7 +115,7 @@ def forget_retired() -> None:
 
 
 def stored(service: str) -> str:
-    """Only what Settings persisted, ignoring the environment - what the
+    """Only what Settings persisted, without the server's - what the
     status needs to tell the two sources apart."""
     return _load_stored(service)
 
@@ -115,15 +125,12 @@ def is_configured(service: str) -> bool:
 
 
 def set(service: str, key: str) -> None:
-    """Stores a key entered in Settings, or clears it when given ''. An
-    empty value falls back to the environment rather than to nothing, which
-    is what makes clearing the field in a Docker deployment return to the
-    environment's key instead of switching the feature off."""
+    """Stores a key entered in Settings, or clears it when given ''."""
     cleaned = key.strip()
     with _lock:
         _store(_OWN, service, cleaned, must_save=True)
         # Re-resolved on the next get() rather than set straight to
-        # `cleaned`, so clearing it picks the environment's key back up.
+        # `cleaned`, so clearing it picks a paired server's key back up.
         _cache[service] = None
     logger.info(f"[api-keys] {service} key {'stored' if cleaned else 'cleared'}")
 
@@ -135,10 +142,4 @@ def status(service: str) -> dict:
     installation-wide credential has no business being readable by every
     logged-in account."""
     configured = is_configured(service)
-    from_settings = bool(stored(service))
-    from_environment = bool(os.getenv(_env(service), "").strip())
-    return {
-        "configured": configured,
-        "fromEnvironment": configured and not from_settings and from_environment,
-        "fromServer": configured and not from_settings and not from_environment,
-    }
+    return {"configured": configured, "fromServer": configured and not stored(service)}

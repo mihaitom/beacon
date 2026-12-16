@@ -1283,7 +1283,6 @@ export default {
     apiKeyMissing: 'No key set.',
     apiKeyStored: 'A key is set. Enter a new one to replace it.',
     apiKeyFromServer: 'Using the key from your Beacon server.',
-    apiKeyFromEnvironment: "Using the key from this deployment's configuration.",
     apiKeyClear: 'Remove key',
     apiKeySaved: 'Key saved',
     apiKeyCleared: 'Key removed',

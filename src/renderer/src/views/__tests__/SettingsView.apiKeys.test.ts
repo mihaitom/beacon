@@ -19,7 +19,7 @@ vi.mock('@/services/connect/apiKeys', () => ({
 }))
 
 const NONE_SET = {
-  fanart: { configured: false, fromEnvironment: false, fromServer: false },
+  fanart: { configured: false, fromServer: false },
 }
 
 const vuetify = createVuetify({ components, directives })

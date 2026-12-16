@@ -31,9 +31,8 @@ def _clear_cache(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def key(monkeypatch):
-    monkeypatch.setenv("FANART_API_KEY", "fanart-key")
-    api_keys._cache.clear()
+def key():
+    api_keys.set("fanart", "fanart-key")
     yield
     api_keys._cache.clear()
 

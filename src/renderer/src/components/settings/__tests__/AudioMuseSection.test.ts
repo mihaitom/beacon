@@ -18,15 +18,13 @@ vi.mock('@/services/connect/audiomuse', () => ({
 const vuetify = createVuetify({ components, directives })
 const NOTHING = {
   url: '',
-  urlFromEnvironment: false,
   urlFromServer: false,
-  key: { configured: false, fromEnvironment: false, fromServer: false },
+  key: { configured: false, fromServer: false },
 }
 const LENT = {
   url: 'http://audiomuse.local:8000',
-  urlFromEnvironment: false,
   urlFromServer: true,
-  key: { configured: true, fromEnvironment: false, fromServer: true },
+  key: { configured: true, fromServer: true },
 }
 
 function mountSection() {
