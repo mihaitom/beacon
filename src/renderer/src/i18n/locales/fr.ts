@@ -1436,6 +1436,7 @@ export default {
       copy: 'Copier le mot de passe',
       once: 'Le mot de passe n’est affiché que cette fois-ci. Saisis-le dans l’application avec ton nom d’utilisateur ({username}). Une application qui demande une clé API le prend seul comme clé.',
       signInsTitle: 'Où tu es connecté',
+      signInsMore: 'Afficher {count} de plus',
       signInsWhat:
         'Chaque navigateur et application Beacon connecté avec ce compte. Déconnecte ici celui que tu as oublié, sans changer ton mot de passe.',
       signOut: 'Déconnecter',

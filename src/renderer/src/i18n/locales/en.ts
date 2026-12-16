@@ -1410,6 +1410,7 @@ export default {
       copy: 'Copy password',
       once: 'This is the only time the password is shown. Enter it in the app together with your user name ({username}). An app that asks for an API key takes it on its own as the key.',
       signInsTitle: 'Where you are signed in',
+      signInsMore: 'Show {count} more',
       signInsWhat:
         'Every browser and Beacon app signed in with this account. Sign out one you forgot here, without changing your password.',
       signOut: 'Sign out',

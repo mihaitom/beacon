@@ -1427,6 +1427,7 @@ export default {
       copy: 'Copia password',
       once: 'La password viene mostrata solo questa volta. Inseriscila nell’app insieme al tuo nome utente ({username}). Un’app che chiede una chiave API la accetta da sola come chiave.',
       signInsTitle: 'Dove sei connesso',
+      signInsMore: 'Mostra altri {count}',
       signInsWhat:
         'Ogni browser e app Beacon connessi con questo account. Disconnetti qui quello dimenticato, senza cambiare la password.',
       signOut: 'Disconnetti',

@@ -86,4 +86,24 @@ describe('SignInsSection', () => {
     expect(wrapper.text()).toContain('Safari on iOS')
     expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
   })
+
+  it('folds away the sign-ins used longest ago in a long list, and opens them on request', async () => {
+    const others = Array.from({ length: 6 }, (_, i) => ({
+      ...OTHER,
+      id: `other-${i}`,
+      name: `Device ${i}`,
+      lastUsed: `2026-12-0${i + 1}T10:00:00Z`,
+    }))
+    vi.mocked(listAppPasswords).mockResolvedValue([...others, { ...THIS_ONE }])
+    const { wrapper } = mountIt()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Firefox on Linux')
+    expect(wrapper.text()).toContain('Device 5')
+    expect(wrapper.text()).not.toContain('Device 0')
+
+    await wrapper.find('.sign-ins__more button').trigger('click')
+
+    expect(wrapper.text()).toContain('Device 0')
+  })
 })

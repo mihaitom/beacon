@@ -1431,6 +1431,7 @@ export default {
       copy: 'Passwort kopieren',
       once: 'Das Passwort wird nur dieses eine Mal angezeigt. Trag es zusammen mit deinem Benutzernamen ({username}) in der App ein. Eine App, die nach einem API-Schlüssel fragt, nimmt es allein als Schlüssel.',
       signInsTitle: 'Wo du angemeldet bist',
+      signInsMore: '{count} weitere anzeigen',
       signInsWhat:
         'Jeder Browser und jede Beacon-App, in der du mit diesem Konto angemeldet bist. Eine vergessene meldest du hier ab, ohne dein Passwort zu ändern.',
       signOut: 'Abmelden',

@@ -6,7 +6,7 @@
         {{ $t('settings.ownLibrary.signInsWhat') }}
       </p>
       <ul class="sign-ins__list">
-        <li v-for="entry in signIns" :key="entry.id" class="sign-ins__row">
+        <li v-for="entry in shown" :key="entry.id" class="sign-ins__row">
           <span class="sign-ins__art" :class="{ 'sign-ins__art--current': entry.current }">
             <v-icon icon="mdi-monitor-cellphone" size="22" />
           </span>
@@ -35,6 +35,21 @@
           </v-btn>
         </li>
       </ul>
+      <div v-if="collapsible" class="sign-ins__more">
+        <v-btn
+          variant="text"
+          size="small"
+          :append-icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        >
+          {{
+            expanded
+              ? $t('library.showLess')
+              : $t('settings.ownLibrary.signInsMore', { count: $n(signIns.length - SHOWN) })
+          }}
+        </v-btn>
+      </div>
     </div>
   </section>
 </template>
@@ -47,6 +62,14 @@ import {
   type AppPassword,
 } from '@/services/connect/ownLibrary'
 
+// Folded away only past one more than this: a button for a single row
+// would take the room of that row.
+const SHOWN = 4
+
+function lastUsedAt(entry: AppPassword): number {
+  return entry.lastUsed ? Date.parse(entry.lastUsed) : 0
+}
+
 /**
  * Every browser and app signed in to Beacon with this account. Each holds
  * a password of its own (the library's list, kind sign_in), so signing one
@@ -58,14 +81,23 @@ export default {
     return {
       passwords: [] as AppPassword[],
       busy: false,
+      expanded: false,
+      SHOWN,
     }
   },
   computed: {
     signIns(): AppPassword[] {
-      // This one first: it is the one that cannot be signed out here.
+      // This one first: it is the one that cannot be signed out here. Then
+      // the most recent, so the folded-away ones are the forgotten ones.
       return this.passwords
         .filter((p) => p.kind === 'sign_in')
-        .sort((a, b) => Number(b.current) - Number(a.current))
+        .sort((a, b) => Number(b.current) - Number(a.current) || lastUsedAt(b) - lastUsedAt(a))
+    },
+    collapsible(): boolean {
+      return this.signIns.length > SHOWN + 1
+    },
+    shown(): AppPassword[] {
+      return this.collapsible && !this.expanded ? this.signIns.slice(0, SHOWN) : this.signIns
     },
   },
   created() {
@@ -171,6 +203,13 @@ export default {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.sign-ins__more {
+  display: flex;
+  justify-content: center;
+  padding: 6px 20px 10px;
+  border-top: 1px solid var(--beacon-hairline);
 }
 
 .sign-ins__dot--idle {

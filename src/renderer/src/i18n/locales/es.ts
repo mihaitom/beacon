@@ -1429,6 +1429,7 @@ export default {
       copy: 'Copiar contraseña',
       once: 'La contraseña solo se muestra esta vez. Introdúcela en la aplicación junto con tu nombre de usuario ({username}). Una aplicación que pida una clave API la acepta sola como clave.',
       signInsTitle: 'Dónde has iniciado sesión',
+      signInsMore: 'Mostrar {count} más',
       signInsWhat:
         'Cada navegador y app de Beacon con sesión iniciada en esta cuenta. Cierra aquí la que hayas olvidado, sin cambiar tu contraseña.',
       signOut: 'Cerrar sesión',
