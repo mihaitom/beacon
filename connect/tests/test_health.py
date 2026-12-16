@@ -175,3 +175,32 @@ def test_health_session_server_type_jellyfin_after_config(client):
     )
     r = client.get("/health")
     assert r.json()["session_server_type"] == "jellyfin"
+
+
+# ── session_library_beside ───────────────────────────────────────────────────
+# Signed in to the library beside connect, or to another Beacon's: only the
+# first is managed here (stores/auth.ts, ownLibraryBeside).
+
+
+@pytest.fixture
+def library_beside(monkeypatch):
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
+
+
+def test_a_session_on_the_library_beside_connect_is_told_so(
+    client, default_session, library_beside
+):
+    default_session.account_server_url = "http://127.0.0.1:7072/"
+    assert client.get("/health").json()["session_library_beside"] is True
+
+
+def test_a_session_on_another_beacons_library_is_not(client, default_session, library_beside):
+    default_session.account_server_url = "https://other-beacon.example"
+    assert client.get("/health").json()["session_library_beside"] is False
+
+
+def test_nobody_signed_in_is_beside_no_library(client, default_session, library_beside):
+    default_session.authenticated = False
+    default_session.account_server_url = "http://127.0.0.1:7072"
+    assert client.get("/health").json()["session_library_beside"] is False

@@ -74,6 +74,11 @@ export default {
     serverUrl: 'Server URL',
     serverUrlSubsonic: 'Navidrome URL',
     serverUrlBeacon: 'Beacon server URL',
+    beaconTarget: 'Library',
+    beaconHere: 'This Beacon',
+    beaconElsewhere: 'Another Beacon',
+    beaconNoLibrary:
+      'This Beacon gets a library of its own once music is mounted at /music in the Docker image. Until then, sign in to another Beacon here.',
     serverUrlJellyfin: 'Jellyfin URL',
     serverLocked: 'Server: {url}',
     username: 'Username',
@@ -1071,6 +1076,7 @@ export default {
       'What was entered here before is kept as long as the address stays the same. Anything you enter now replaces it.',
     linkAccessNeeded:
       'On your Beacon server, something is entered here to get past a login page or for a certificate. It is not passed on, so enter it here as well.',
+    linkNotBeacon: 'No Beacon with a library of its own answers at this address.',
     linkStored:
       'Beacon keeps this login on its own server, where whoever runs this Beacon could read it. If that is not you, use an account that is only for this.',
     linkRename: 'Rename',

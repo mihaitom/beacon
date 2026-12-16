@@ -559,6 +559,9 @@ async def link(
         return [*servers, server]
 
     await asyncio.to_thread(_change, account, replace)
+    stored = known.get(key)
+    if stored is not None and stored.credential != server.credential:
+        await asyncio.to_thread(_sign_out_of_beacon, stored)
     server.state = "ok"
     _attach_everywhere(account)
     # What was attached before carried its old state over.
@@ -587,14 +590,35 @@ async def rename(session: SessionState, key: str, name: str) -> None:
     _attach_everywhere(account)
 
 
+def _sign_out_of_beacon(server: LinkedServer) -> None:
+    """Another Beacon's library gave the link a sign-in password of its own,
+    listed there under the account's sign-ins: revoked once the link no
+    longer uses it. Only for one stored here, never one the paired server
+    lends. A library that cannot be reached keeps it until revoked there."""
+    if server.software != "beacon":
+        return
+    try:
+        response = build(server).own_library_request("POST", "sign-out")
+        if response.status_code != 200:
+            raise RuntimeError(f"HTTP {response.status_code}")
+    except Exception as e:
+        logger.info(f"[linked-servers] The sign-in at {server.key} was not revoked: {e}")
+
+
 async def unlink(session: SessionState, key: str) -> None:
     account = account_of(session)
     if account is None:
         raise LinkRefused("unknown_server")
+    stored = next(
+        (entry for entry in await asyncio.to_thread(stored_for, account) if entry.key == key),
+        None,
+    )
     await asyncio.to_thread(
         _change, account, lambda servers: [entry for entry in servers if entry.key != key]
     )
     _attach_everywhere(account)
+    if stored is not None:
+        await asyncio.to_thread(_sign_out_of_beacon, stored)
 
 
 def listed(session: SessionState) -> list[dict]:

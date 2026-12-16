@@ -52,7 +52,7 @@ describe('deleting songs from a table', () => {
     vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue()
     useAuthStore().$patch({
       isAdmin: true,
-      health: { session_server_software: 'beacon' } as never,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
     })
     asked.mockReset()
     emitter.on('deleteSongs', asked)

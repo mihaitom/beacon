@@ -40,7 +40,7 @@ describe('downloading a song from its row', () => {
     vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue()
     useAuthStore().$patch({
       isAdmin: true,
-      health: { session_server_software: 'beacon' } as never,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
     })
     useTakeInStore().sources = { friend: true, stingy: false }
   })

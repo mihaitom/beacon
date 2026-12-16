@@ -244,7 +244,7 @@ export default {
   },
   methods: {
     iconOf(server: LinkedServer | OfferedServer): Component {
-      return serverIcon(server.server_type)
+      return serverIcon(server.server_type, 'software' in server ? server.software : null)
     },
     signIn(server: LinkedServer | OfferedServer | null): void {
       ;(this.$refs.linkDialog as InstanceType<typeof LinkServerDialog>).open(server)

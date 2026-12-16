@@ -109,8 +109,16 @@ export function deleteLinkedServer(key: string): Promise<LinkedServersAnswer> {
   return fetchConnect(`/linked-servers/${key}`, { method: 'DELETE' })
 }
 
+/** The address given for another Beacon answers as something else. */
+export class LinkNotBeacon extends Error {
+  constructor() {
+    super('not_own_library')
+  }
+}
+
 /** Why a server was not linked, in words. */
 export function linkErrorMessage(error: unknown): string {
+  if (error instanceof LinkNotBeacon) return i18n.global.t('settings.linkNotBeacon')
   if (error instanceof ConnectApiError) {
     const reason = (error.body as { reason?: unknown } | null)?.reason
     const refusal = LINK_REFUSALS.find((known) => known === reason)

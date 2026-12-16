@@ -10,6 +10,7 @@ import LinkServerDialog from '../LinkServerDialog.vue'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { ConnectApiError } from '@/services/connect/http'
 import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
+import { signInToOwnLibrary } from '@/services/connect/ownLibrary'
 import {
   checkLinkedQuickConnect,
   startLinkedQuickConnect,
@@ -20,6 +21,10 @@ vi.mock('@/services/connect/linkedServers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/connect/linkedServers')>()),
   startLinkedQuickConnect: vi.fn(),
   checkLinkedQuickConnect: vi.fn(),
+}))
+vi.mock('@/services/connect/ownLibrary', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/connect/ownLibrary')>()),
+  signInToOwnLibrary: vi.fn(),
 }))
 vi.mock('@/services/connect/plex', () => ({
   postPlexPinInitiate: vi.fn(),
@@ -66,6 +71,50 @@ describe('LinkServerDialog', () => {
     expect(request.credential).toContain('u=sam')
     expect(JSON.stringify(request)).not.toContain('hunter2')
     expect(vm.visible).toBe(false)
+  })
+
+  // Another Beacon's library takes the account password once, for a sign-in
+  // password of the link's own, as at the login.
+  it("links another Beacon with a sign-in of the link's own", async () => {
+    vi.mocked(signInToOwnLibrary).mockResolvedValue({
+      id: 's1',
+      username: 'Sam',
+      password: 'generated',
+      admin: false,
+    } as Awaited<ReturnType<typeof signInToOwnLibrary>>)
+    const { vm, link } = mountDialog()
+    vm.setType('beacon')
+    Object.assign(vm, { url: ' https://beacon.example ', username: 'sam', password: 'hunter2' })
+    await vm.submit()
+
+    expect(signInToOwnLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://beacon.example',
+        username: 'sam',
+        password: 'hunter2',
+      }),
+    )
+    const request = link.mock.calls[0]![0]
+    expect(request).toMatchObject({ server_type: 'subsonic', username: 'Sam' })
+    expect(request.credential).toContain('u=Sam')
+    expect(JSON.stringify(request)).not.toContain('hunter2')
+    expect(vm.visible).toBe(false)
+  })
+
+  it('says so when no Beacon library answers at the address', async () => {
+    vi.mocked(signInToOwnLibrary).mockResolvedValue(null)
+    const { vm, link } = mountDialog()
+    vm.setType('beacon')
+    Object.assign(vm, { url: 'https://nd.example', username: 'sam', password: 'x' })
+    await vm.submit()
+    expect(link).not.toHaveBeenCalled()
+    expect(vm.error).toBe(i18n.global.t('settings.linkNotBeacon'))
+  })
+
+  it('signs in to a linked Beacon again the way it was linked', () => {
+    const { vm } = mountDialog()
+    vm.open({ key: 'k1', server_type: 'subsonic', software: 'beacon' } as LinkedServer)
+    expect(vm.serverType).toBe('beacon')
   })
 
   it('stays open and says why a server was refused', async () => {

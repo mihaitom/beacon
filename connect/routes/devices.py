@@ -489,6 +489,11 @@ async def health(session: SessionState = Depends(get_session)):
         "session_server_software": (
             getattr(session.media, "server_software", "") if session.authenticated else None
         ),
+        # Signed in to the library beside connect rather than another
+        # Beacon's: only then is this Beacon where that library is managed.
+        "session_library_beside": (
+            session.authenticated and media_login.is_own_library_url(session.account_server_url)
+        ),
     }
 
 

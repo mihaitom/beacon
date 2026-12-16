@@ -1,8 +1,8 @@
 // What the own library keeps for an account - its password, the passwords
 // for other apps, where plays are scrobbled to - is set in the browser on the
-// server, as Navidrome's is set in Navidrome. The desktop app is a player
-// signed in to it from afar and leaves it there.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// server, as Navidrome's is set in Navidrome. The desktop app, or another
+// Beacon, is a player signed in to it from afar and leaves it there.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -21,9 +21,12 @@ vi.mock('@/services/connect/ownLibrary', async (importOriginal) => ({
 const vuetify = createVuetify({ components, directives })
 const t = (key: string) => i18n.global.t(key)
 
-async function mountSettings() {
+async function mountSettings(beside: boolean) {
   const auth = useAuthStore()
-  auth.health = { session_server_software: 'beacon' } as typeof auth.health
+  auth.health = {
+    session_server_software: 'beacon',
+    session_library_beside: beside,
+  } as typeof auth.health
   const wrapper = mount(SettingsView, {
     global: {
       plugins: [vuetify, i18n],
@@ -44,20 +47,15 @@ describe("SettingsView, the account's settings in the own library", () => {
     localStorage.clear()
   })
 
-  afterEach(() => {
-    delete (window as unknown as { api?: unknown }).api
-  })
-
   it('are offered in the browser on the server', async () => {
-    const { titles, buttons } = await mountSettings()
+    const { titles, buttons } = await mountSettings(true)
     expect(titles).toContain(t('settings.ownLibrary.scrobbling.title'))
     expect(titles).toContain(t('settings.ownLibrary.passwordsTitle'))
     expect(buttons).toContain(t('settings.ownLibrary.changePassword'))
   })
 
-  it('are left to the server in the desktop app', async () => {
-    ;(window as unknown as { api: unknown }).api = {}
-    const { titles, buttons } = await mountSettings()
+  it('are left to the server from afar: the desktop app, another Beacon', async () => {
+    const { titles, buttons } = await mountSettings(false)
     expect(titles).not.toContain(t('settings.ownLibrary.scrobbling.title'))
     expect(titles).not.toContain(t('settings.ownLibrary.passwordsTitle'))
     expect(buttons).not.toContain(t('settings.ownLibrary.changePassword'))

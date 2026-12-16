@@ -33,7 +33,10 @@ describe('SongCard', () => {
   })
 
   it('asks to delete the song from its menu, for an administrator of the own library', async () => {
-    useAuthStore().$patch({ isAdmin: true, health: { session_server_software: 'beacon' } as never })
+    useAuthStore().$patch({
+      isAdmin: true,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
+    })
     const asked = vi.fn()
     emitter.on('deleteSongs', asked)
     const wrapper = mountCard()

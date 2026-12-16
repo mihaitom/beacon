@@ -43,6 +43,7 @@ interface LoginVm {
   certificateFiles: File[]
   recentServerUrls: string[]
   selectedServerType: 'subsonic' | 'jellyfin' | 'plex' | 'beacon'
+  beaconTarget: 'here' | 'elsewhere'
   checkingLock: boolean
   serverLock: { url: string; server_type: string } | null
   authMode: 'password' | 'quickconnect'
@@ -819,10 +820,37 @@ describe('ServerLoginView and the own library', () => {
     expect(wrapper.text()).toContain('https://music.example')
   })
 
-  it('is not offered where it does not run', async () => {
-    const { wrapper } = await mountLogin()
+  // Without a library beside it, a Beacon signs in to another's by its
+  // address, like a Navidrome, and says how it gets one of its own.
+  it('signs in to another Beacon where none runs beside it', async () => {
+    const { wrapper, vm, auth } = await mountLogin()
     expect(getOwnLibrarySetup).not.toHaveBeenCalled()
-    expect(tiles(wrapper)).toHaveLength(3)
     expect(wrapper.find('.login-reset').exists()).toBe(false)
+    await tiles(wrapper)[0]!.trigger('click')
+    expect(wrapper.find('.login-server-url').exists()).toBe(true)
+    expect(wrapper.text()).toContain(i18n.global.t('auth.beaconNoLibrary'))
+
+    Object.assign(vm, { serverUrl: 'https://beacon.example', username: 'thomas', password: 'pw' })
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: 'https://beacon.example', serverType: 'subsonic' }),
+    )
+  })
+
+  it("signs in to another Beacon's library beside its own, without the setup", async () => {
+    vi.mocked(getOwnLibrarySetup).mockResolvedValue('first')
+    const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(true)
+
+    vm.beaconTarget = 'elsewhere'
+    await flushPromises()
+    expect(wrapper.findComponent(OwnLibrarySetup).exists()).toBe(false)
+    expect(wrapper.find('.login-server-url').exists()).toBe(true)
+
+    Object.assign(vm, { serverUrl: 'https://beacon.example', username: 'thomas', password: 'pw' })
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: 'https://beacon.example', serverType: 'subsonic' }),
+    )
   })
 })

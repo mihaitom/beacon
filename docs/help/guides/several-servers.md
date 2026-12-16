@@ -6,8 +6,11 @@ order: 2
 # Several media servers
 
 The server you sign in to is your main server. Under **Settings > General >
-More media servers**, **Add server** adds further ones: Navidrome or another Subsonic
-server, Jellyfin and Plex, in any mix. Their music then shows up next to your
+More media servers**, **Add server** adds further ones: another Beacon's own library, Navidrome or
+another Subsonic server, Jellyfin and Plex, in any mix. Another Beacon takes
+your user name and password there, like its login page; it lists the sign-in
+under Settings > General > Where you are signed in, and removing the server
+here signs it out there. Their music then shows up next to your
 own, in browsing, search, Home and the queue, and plays on the same speakers.
 
 Added servers belong to your account. They are there on all your devices, and

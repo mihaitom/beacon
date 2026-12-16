@@ -201,6 +201,9 @@ export interface HealthResponse {
   // Which Subsonic server it is, as it says itself ("navidrome"); empty
   // where it does not say, null pre-login. Absent from an older connect.
   session_server_software?: string | null
+  // Signed in to the library beside this connect, not another Beacon's.
+  // Absent from an older connect.
+  session_library_beside?: boolean
   // Whether a client certificate may be entered there. Absent from an older
   // connect, which takes none.
   own_certificate?: boolean

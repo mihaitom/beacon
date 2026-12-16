@@ -15,6 +15,12 @@ using Navidrome, Jellyfin or Plex next to it, or several of them at once.
 It is still a beta. It runs in the Docker image only; the desktop app signs in
 to a Beacon server's library instead (see
 [Desktop app and Beacon server](desktop-and-server.md#signing-in-to-the-servers-own-library)).
+Another Beacon can sign in to it as well, like to a Navidrome: on its login
+page, the Beacon tile then offers "Another Beacon" with an address field, and
+under More media servers it can be added beside the server signed in to. A
+Beacon without a library of its own offers only that. Signed in this way,
+that Beacon is a player of this library: the account's password, app
+passwords, scrobbling, moving in and the tools stay here, in the browser.
 
 ## Switching it on
 
@@ -276,7 +282,8 @@ its favourites, ratings, play counts and playlists along when it is ready:
    time. Songs it did not find are listed.
 5. On a Navidrome, enter your password in the check to bring the rules of
    your smart playlists along; without it they come as the songs they have
-   now. An administrator brings the radio stations too.
+   now. From another Beacon they come along without it. An administrator
+   brings the radio stations too.
 
 Moving in only ever adds, so you can go on listening on the old server and
 come back for "Bring over what is new" in its menu whenever you like:

@@ -117,6 +117,13 @@ export function signInName(userAgent: string, touch: boolean): string {
   return parts ? `Beacon, ${parts}` : 'Beacon'
 }
 
+/** What a sign-in made to link another Beacon's library is listed as there:
+ * this Beacon by its address, or the desktop app. */
+export function linkedSignInName(host: string, userAgent: string, desktop: boolean): string {
+  if (desktop || !host) return signInName(userAgent, false)
+  return `Beacon at ${host}, as a linked server`
+}
+
 /** Revokes this sign-in's password. */
 export function signOutOfOwnLibrary(): Promise<unknown> {
   return fetchConnect('/own-library/sign-out', { method: 'POST' })

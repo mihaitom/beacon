@@ -143,22 +143,21 @@ export const useAuthStore = defineStore('auth', {
     isOwnLibrary(state): boolean {
       return state.health?.session_server_software === 'beacon'
     },
-    /** Signed in to the own library beside this connect, at 127.0.0.1. The
-     * desktop app only ever reaches a library from afar, at the address
-     * entered: a player, it leaves the account's settings in the library
-     * (passwords, sign-ins, scrobbling) to the browser on the server. */
+    /** Signed in to the own library beside this connect, at 127.0.0.1.
+     * Signed in to another Beacon's library instead (the desktop app always
+     * is), this one is a player: it leaves the account's settings in the
+     * library (passwords, sign-ins, scrobbling) to the browser there. */
     ownLibraryBeside(state): boolean {
-      return state.health?.session_server_software === 'beacon' && !window.api
+      return state.health?.session_library_beside === true
     },
     /** An administrator of Beacon's own library, signed in beside it. The
      * library lets its administration and tools in only through the connect
      * next to it (library/internal/api, fromOutside): the desktop app has
-     * its account and smart playlists, not those. Rescanning and radio
-     * stations are Subsonic's and stay, as with a Navidrome. */
+     * its account and smart playlists, not those, and neither has another
+     * Beacon signed in to it. Rescanning and radio stations are Subsonic's
+     * and stay, as with a Navidrome. */
     administersOwnLibrary(state): boolean {
-      return (
-        state.health?.session_server_software === 'beacon' && state.isAdmin === true && !window.api
-      )
+      return state.health?.session_library_beside === true && state.isAdmin === true
     },
     /** Whether this session may change what is shared by everyone using
      * this Beacon: the API keys, AudioMuse, forgetting an AirPlay pairing. On the

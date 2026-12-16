@@ -203,6 +203,35 @@ async def test_a_navidromes_smart_playlists_come_with_their_rules(server):
     linked.navidrome_login.assert_not_called()
 
 
+async def test_another_beacons_smart_playlists_come_with_their_rules(server):
+    server(
+        getPlaylists={
+            "playlists": {"playlist": [{"id": "smart", "name": "S"}, {"id": "plain", "name": "P"}]}
+        },
+        **{"playlist:smart": {"playlist": {}}, "playlist:plain": {"playlist": {}}},
+    )
+    linked = MagicMock(server_software="beacon", username="thomas")
+    answers = {
+        "playlists/smart": httpx.Response(200, json={"rules": {"all": [{"is": {"loved": True}}]}}),
+        "playlists/plain": httpx.Response(200, json={"rules": None}),
+    }
+    linked.own_library_request.side_effect = lambda method, path: answers[path]
+
+    # Without a password: the link's own sign-in reads them.
+    got = await move_in.read(linked, "thomas", now=NOW)
+
+    assert {p["ref"]: p["rules"] for p in got["playlists"]} == {
+        "smart": {"all": [{"is": {"loved": True}}]},
+        "plain": None,
+    }
+    linked.navidrome_login.assert_not_called()
+
+    # One it cannot read comes as its songs, and the rest still with rules.
+    answers["playlists/smart"] = httpx.Response(500)
+    got = await move_in.read(linked, "thomas", now=NOW)
+    assert [p["rules"] for p in got["playlists"]] == [None, None]
+
+
 @pytest.fixture
 def linked(own_library):  # noqa: F811
     own_library.media.linked = {

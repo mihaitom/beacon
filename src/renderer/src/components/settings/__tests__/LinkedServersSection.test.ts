@@ -1,5 +1,5 @@
 // The list of linked media servers in Settings.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -53,10 +53,6 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-afterEach(() => {
-  delete (window as unknown as { api?: unknown }).api
-})
-
 /** Whether the server's menu, once open, offers to move it in. */
 async function offersMoveIn(wrapper: ReturnType<typeof mountSection>['wrapper']): Promise<boolean> {
   await wrapper.get('.v-btn[aria-haspopup="menu"]').trigger('click')
@@ -94,14 +90,19 @@ describe('LinkedServersSection', () => {
 
   it('offers to move a server into the own library in the browser beside it', async () => {
     const auth = useAuthStore()
-    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    auth.health = {
+      session_server_software: 'beacon',
+      session_library_beside: true,
+    } as typeof auth.health
     expect(await offersMoveIn(mountSection({ servers: [ATTIC] }).wrapper)).toBe(true)
   })
 
-  it('leaves moving in to the server in the desktop app, a player that gets the data from there', async () => {
-    ;(window as unknown as { api: unknown }).api = {}
+  it('leaves moving in to the server from afar: the desktop app or another Beacon, players that get the data from there', async () => {
     const auth = useAuthStore()
-    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    auth.health = {
+      session_server_software: 'beacon',
+      session_library_beside: false,
+    } as typeof auth.health
     expect(await offersMoveIn(mountSection({ servers: [ATTIC] }).wrapper)).toBe(false)
   })
 

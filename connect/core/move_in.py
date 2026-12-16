@@ -124,11 +124,36 @@ async def _optional(linked, endpoint: str, params=None) -> dict:
         return {}
 
 
+def _smart_rules(linked, password: str, ids: list[str]) -> dict[str, object]:
+    """Smart playlists' rules by playlist id; {} for a server without them."""
+    software = getattr(linked, "server_software", "")
+    if software == "beacon":
+        return _beacon_rules(linked, ids)
+    if software == "navidrome":
+        return _navidrome_rules(linked, password, ids)
+    return {}
+
+
+def _beacon_rules(linked, ids: list[str]) -> dict[str, object]:
+    """Another Beacon's library hands them out in Navidrome's JSON, to the
+    sign-in password the link holds: no password to ask for."""
+    rules = {}
+    for playlist_id in ids:
+        try:
+            response = linked.own_library_request("GET", f"playlists/{playlist_id}")
+            found = response.json().get("rules") if response.status_code == 200 else None
+        except Exception as e:
+            logger.info(f"[move-in] the rules of playlist {playlist_id} not read: {e}")
+            continue
+        if found:
+            rules[playlist_id] = found
+    return rules
+
+
 def _navidrome_rules(linked, password: str, ids: list[str]) -> dict[str, object]:
-    """A Navidrome's smart playlists' rules by playlist id, through its own
-    API, which wants the account password; {} without one or for any other
-    server."""
-    if not password or getattr(linked, "server_software", "") != "navidrome":
+    """A Navidrome's, through its own API, which wants the account
+    password; {} without one."""
+    if not password:
         return {}
     token = linked.navidrome_login(linked.username, password)
     if token is None:
@@ -222,9 +247,7 @@ async def read(
                 "songs": [keep(e, True) for e in full.get("entry") or []],
             }
         )
-    rules = await asyncio.to_thread(
-        _navidrome_rules, linked, password, [p["ref"] for p in playlists]
-    )
+    rules = await asyncio.to_thread(_smart_rules, linked, password, [p["ref"] for p in playlists])
     for p in playlists:
         p["rules"] = rules.get(p["ref"])
 

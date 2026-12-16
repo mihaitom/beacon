@@ -169,7 +169,7 @@ describe('tile context menus', () => {
 
       useAuthStore().$patch({
         isAdmin: true,
-        health: { session_server_software: 'beacon' } as never,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
       })
       await wrapper.vm.$nextTick()
       expect(menuLabels()).toContain(label)
@@ -181,7 +181,7 @@ describe('tile context menus', () => {
       const label = i18n.global.t('library.takeIn.menu')
       useAuthStore().$patch({
         isAdmin: true,
-        health: { session_server_software: 'beacon' } as never,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
       })
       useTakeInStore().sources = { friend: true }
       const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
@@ -312,7 +312,7 @@ describe('tile context menus', () => {
     it('downloads the artist from the server of its merged entry that hands out files', async () => {
       useAuthStore().$patch({
         isAdmin: true,
-        health: { session_server_software: 'beacon' } as never,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
       })
       useTakeInStore().sources = { stingy: false, friend: true }
       const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()

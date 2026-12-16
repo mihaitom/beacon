@@ -5,9 +5,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { canDeleteFromOwnLibrary } from '../songDeletion'
 import { useAuthStore } from '@/stores/auth'
 
-function signedIn(software: string, isAdmin: boolean | null): void {
+function signedIn(software: string, isAdmin: boolean | null, beside = software === 'beacon'): void {
   const auth = useAuthStore()
-  auth.$patch({ isAdmin, health: { session_server_software: software } as never })
+  const health = { session_server_software: software, session_library_beside: beside }
+  auth.$patch({ isAdmin, health: health as never })
 }
 
 describe('canDeleteFromOwnLibrary', () => {
@@ -33,16 +34,10 @@ describe('canDeleteFromOwnLibrary', () => {
   })
 
   // The library lets its administration in only beside it: the desktop app
-  // reaches a library from afar only.
-  it('is no in the desktop app, administrator or not', () => {
-    const w = window as unknown as { api?: unknown }
-    w.api = {}
-    try {
-      signedIn('beacon', true)
-      expect(canDeleteFromOwnLibrary(['a'])).toBe(false)
-      expect(useAuthStore().administersOwnLibrary).toBe(false)
-    } finally {
-      delete w.api
-    }
+  // and another Beacon reach it from afar.
+  it('is no from afar, administrator or not', () => {
+    signedIn('beacon', true, false)
+    expect(canDeleteFromOwnLibrary(['a'])).toBe(false)
+    expect(useAuthStore().administersOwnLibrary).toBe(false)
   })
 })

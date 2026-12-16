@@ -120,7 +120,8 @@ export default {
   methods: {
     logoOf(server: string): Component {
       if (!server && useAuthStore().isOwnLibrary) return BeaconLibraryIcon
-      return serverIcon(useLinkedServersStore().typeOf(server))
+      const linked = useLinkedServersStore()
+      return serverIcon(linked.typeOf(server), linked.byKey.get(server)?.software)
     },
     /** A server among several that has libraries to list under its name. */
     hasHeading(group: FolderGroup | undefined): boolean {

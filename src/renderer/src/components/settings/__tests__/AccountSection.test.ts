@@ -14,12 +14,15 @@ vi.mock('@/services/connect/ownLibrary', () => ({ changeOwnPassword: vi.fn() }))
 
 const vuetify = createVuetify({ components, directives })
 
-function mountIt(software: string) {
+function mountIt(software: string, beside = software === 'beacon') {
   const auth = useAuthStore()
   auth.serverUrl = 'http://127.0.0.1:7072'
   auth.username = 'Thomas'
   auth.serverType = 'subsonic'
-  auth.health = { session_server_software: software } as typeof auth.health
+  auth.health = {
+    session_server_software: software,
+    session_library_beside: beside,
+  } as typeof auth.health
   return mount(AccountSection, {
     global: {
       plugins: [vuetify, i18n],
@@ -41,13 +44,7 @@ describe('AccountSection', () => {
     expect(mountIt('navidrome').find('.account-info__url').text()).toBe('http://127.0.0.1:7072')
   })
 
-  it('shows a Beacon server reached from the desktop app by its address', () => {
-    const w = window as unknown as { api?: unknown }
-    w.api = {}
-    try {
-      expect(mountIt('beacon').find('.account-info__url').text()).toBe('http://127.0.0.1:7072')
-    } finally {
-      delete w.api
-    }
+  it('shows another Beacon, reached from afar, by its address', () => {
+    expect(mountIt('beacon', false).find('.account-info__url').text()).toBe('http://127.0.0.1:7072')
   })
 })

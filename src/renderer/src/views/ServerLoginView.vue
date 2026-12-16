@@ -25,7 +25,6 @@
       <server-type-tiles
         v-if="!locked"
         :model-value="selectedServerType"
-        :with-own-library="!!ownLibraryUrl || farLibrary"
         class="login-server-types"
         @update:model-value="selectServerType"
       />
@@ -87,6 +86,22 @@
                  - doesn't also *select* the row it's deleting — the same
                  - reasoning as MobileQueueRow.vue's identical remove button)
                  - is what makes forgetting one possible. -->
+                <!-- The library beside this Beacon, or another Beacon's, which
+                   - is signed in to by its address like a Navidrome. -->
+                <segmented-control
+                  v-if="selectedServerType === 'beacon' && ownLibraryUrl"
+                  :model-value="beaconTarget"
+                  :options="beaconTargetOptions"
+                  :label="$t('auth.beaconTarget')"
+                  class="login-auth-mode"
+                  @update:model-value="beaconTarget = $event === 'elsewhere' ? 'elsewhere' : 'here'"
+                />
+                <p
+                  v-else-if="selectedServerType === 'beacon' && !isDesktopApp"
+                  class="text-body-small text-medium-emphasis login-note"
+                >
+                  {{ $t('auth.beaconNoLibrary') }}
+                </p>
                 <v-combobox
                   v-if="!locked && !plexMode && !ownLibraryMode"
                   v-model="serverUrl"
@@ -438,6 +453,9 @@ export default {
       // Beacon's own library when it runs beside this Beacon: the fourth
       // tile, signed in to at this address, which is not shown.
       ownLibraryUrl: null as string | null,
+      // Beside it, the Beacon tile signs in to it ('here') or to another
+      // Beacon's library by its address ('elsewhere').
+      beaconTarget: 'here' as 'here' | 'elsewhere',
       // What it offers instead of the login: its first account, or a reset.
       setupState: '' as OwnLibrarySetupState,
       resetting: false,
@@ -523,17 +541,24 @@ export default {
     showAdvancedToggle(): boolean {
       return !this.locked && !this.plexMode && this.selectedServerType !== 'beacon'
     },
-    /** The desktop app signs in to a Beacon server's library by its address,
-     * with the account's own password: it has no library beside it. */
-    farLibrary(): boolean {
+    /** The desktop app has no library beside it, nor a way to get one. */
+    isDesktopApp(): boolean {
       return !!window.api
+    },
+    beaconTargetOptions() {
+      return [
+        { title: this.$t('auth.beaconHere'), value: 'here' },
+        { title: this.$t('auth.beaconElsewhere'), value: 'elsewhere' },
+      ]
     },
     takesInternalUrl(): boolean {
       const type = this.selectedServerType
       return !this.locked && (type === 'subsonic' || type === 'jellyfin')
     },
     ownLibraryMode(): boolean {
-      return this.selectedServerType === 'beacon' && !!this.ownLibraryUrl
+      return (
+        this.selectedServerType === 'beacon' && !!this.ownLibraryUrl && this.beaconTarget === 'here'
+      )
     },
     /** The address signed in to: the own library's, or the one entered. */
     loginUrl(): string {

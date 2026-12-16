@@ -102,7 +102,8 @@
               <v-progress-linear indeterminate color="primary" height="4" rounded />
             </template>
 
-            <div>
+            <!-- A Beacon is signed in to as on the login page: by its address. -->
+            <div v-if="serverType !== 'beacon'">
               <v-btn
                 variant="text"
                 size="small"
@@ -180,8 +181,10 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/services/connect/plex'
 import { loginFailureReason } from '@/services/connect/errorMessage'
+import { linkedSignInName, signInToOwnLibrary } from '@/services/connect/ownLibrary'
 import {
   checkLinkedQuickConnect,
+  LinkNotBeacon,
   linkErrorMessage,
   startLinkedQuickConnect,
   type LinkedServer,
@@ -196,7 +199,6 @@ import {
   type AccessKind,
 } from '@/services/loginAccess'
 import { useLinkedServersStore } from '@/stores/linkedServers'
-import type { ServerType } from '@/services/capabilities'
 import type { LoginAccess, PlexServer } from '@/services/connect/types'
 
 /** How often Quick Connect and Plex are asked whether the login has been
@@ -221,7 +223,7 @@ export default {
       replaces: null as LinkedServer | OfferedServer | null,
       /** Signing in to one that is linked already, not to an offered one. */
       again: false,
-      serverType: 'subsonic' as ServerType,
+      serverType: 'subsonic' as LoginServerType,
       url: '',
       username: '',
       password: '',
@@ -252,11 +254,13 @@ export default {
       return serverIcon(this.serverType)
     },
     urlLabel(): string {
+      if (this.serverType === 'beacon') return this.$t('auth.serverUrlBeacon')
       return this.$t(
         this.serverType === 'jellyfin' ? 'auth.serverUrlJellyfin' : 'auth.serverUrlSubsonic',
       )
     },
     urlPlaceholder(): string {
+      if (this.serverType === 'beacon') return 'https://beacon.example.com'
       return this.serverType === 'jellyfin'
         ? 'https://jellyfin.example.com'
         : 'https://navidrome.example.com'
@@ -295,7 +299,11 @@ export default {
       this.stopWaiting()
       this.replaces = replaces
       this.again = useLinkedServersStore().byKey.has(replaces?.key ?? '')
-      this.serverType = replaces?.server_type ?? 'subsonic'
+      // Another Beacon's library is a Subsonic server that wants its own sign-in.
+      this.serverType =
+        replaces && 'software' in replaces && replaces.software === 'beacon'
+          ? 'beacon'
+          : (replaces?.server_type ?? 'subsonic')
       this.url = replaces?.url ?? ''
       this.username = replaces?.username ?? ''
       this.password = ''
@@ -312,8 +320,6 @@ export default {
       this.visible = true
     },
     setType(type: LoginServerType): void {
-      // Offered on the login page only.
-      if (type === 'beacon') return
       this.stopWaiting()
       this.serverType = type
       this.quickConnect = false
@@ -344,6 +350,7 @@ export default {
       await this.attemptTo(async () => {
         if (this.serverType === 'plex') return this.startPlex()
         if (this.quickConnect) return this.startQuickConnect()
+        if (this.serverType === 'beacon') return this.linkBeacon()
         const username = this.username.trim()
         await this.link({
           server_type: this.serverType,
@@ -354,6 +361,24 @@ export default {
             ? { password: this.password }
             : { credential: buildSubsonicCredential(username, this.password) }),
         })
+      })
+    },
+    /** Another Beacon's library takes the account password only once, for
+     * a password of this link's own, as at the login. */
+    async linkBeacon(): Promise<void> {
+      const url = this.url.trim()
+      const signedIn = await signInToOwnLibrary({
+        url,
+        username: this.username.trim(),
+        password: this.password,
+        name: linkedSignInName(window.location.host, navigator.userAgent, !!window.api),
+      })
+      if (!signedIn) throw new LinkNotBeacon()
+      await this.link({
+        server_type: 'subsonic',
+        url,
+        username: signedIn.username,
+        credential: buildSubsonicCredential(signedIn.username, signedIn.password),
       })
     },
     /** Runs a step of signing in and says what went wrong with it. */

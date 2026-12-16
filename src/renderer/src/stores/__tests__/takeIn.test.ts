@@ -43,7 +43,7 @@ function admin(yes = true): void {
     isAdmin: yes,
     serverUrl: 'http://127.0.0.1:7072',
     username: 'thomas',
-    health: { session_server_software: 'beacon' } as never,
+    health: { session_server_software: 'beacon', session_library_beside: true } as never,
   })
 }
 

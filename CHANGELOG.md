@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Highlights
 
 - **Beacon's own library (beta), if you want it:** mount your music folder at `/music` in the Docker image and Beacon can play it itself, with accounts, libraries, favourites, ratings, playlists and smart playlists, play counts and scrobbling. Navidrome, Jellyfin and Plex stay fully supported, whether you use it or not. Other apps reach it as they reach a Navidrome, and if you want to move over, your favourites, ratings, plays and playlists come along, while the old server can keep running
-- **Several media servers at once:** add further Navidrome, Jellyfin or Plex servers, and their music joins one library, search, Home and queue. The library picker switches each one on and off, and Song Radio, Artist Radio and Autoplay mix from all of them
+- **Several media servers at once:** add further Beacon, Navidrome, Jellyfin or Plex servers, and their music joins one library, search, Home and queue. The library picker switches each one on and off, and Song Radio, Artist Radio and Autoplay mix from all of them
 
 #### The own library compared with Navidrome
 
@@ -38,9 +38,9 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
 - Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads. Songs already in the library are left out, and a message says what came
 - The own library writes into your music as the user and group set in `PUID` and `PGID`, so files keep their owner
-- The desktop app can sign in to the own library of a Beacon server, as a player: your password, app passwords, scrobbling and moving in stay in the browser on the server
+- The desktop app, or another Beacon, can sign in to the own library of a Beacon server, as a player: your password, app passwords, scrobbling and moving in stay in the browser on the server. Another Beacon can also be added under More media servers
 - The own library can report to Prometheus under the same names as Navidrome, so existing Grafana dashboards keep working (`LIBRARY_METRICS_PASSWORD`)
-- Several media servers at once: add further Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker lists each one with its logo and switches it on and off, its playlists included, and your account has them on all your devices. An artist on several servers appears once, a song on several of them counts once in the stats, and Song Radio, Artist Radio and Autoplay mix in music from all of them. If a server is off, playback goes on with the songs of the others. Party guests only get an added server if you tick it
+- Several media servers at once: add further Beacon, Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker lists each one with its logo and switches it on and off, its playlists included, and your account has them on all your devices. An artist on several servers appears once, a song on several of them counts once in the stats, and Song Radio, Artist Radio and Autoplay mix in music from all of them. If a server is off, playback goes on with the songs of the others. Party guests only get an added server if you tick it
 - Added servers also reach a connected desktop app, which only asks for their login, and your own apps and Home Assistant, which can browse and play their music
 - Songs, albums and artists can be downloaded to your device, where the media server allows your account downloads: one song as its original file, several as a ZIP
 - Navidrome and Jellyfin behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page

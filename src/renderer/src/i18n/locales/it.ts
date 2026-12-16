@@ -74,6 +74,11 @@ export default {
     serverUrl: 'URL del server',
     serverUrlSubsonic: 'URL Navidrome',
     serverUrlBeacon: 'URL del server Beacon',
+    beaconTarget: 'Libreria',
+    beaconHere: 'Questo Beacon',
+    beaconElsewhere: 'Un altro Beacon',
+    beaconNoLibrary:
+      "Questo Beacon avrà una libreria propria non appena la musica sarà montata in /music nell'immagine Docker. Fino ad allora, accedi qui a un altro Beacon.",
     serverUrlJellyfin: 'URL Jellyfin',
     serverLocked: 'Server: {url}',
     username: 'Nome utente',
@@ -1083,6 +1088,7 @@ export default {
       'Quanto inserito qui in precedenza resta valido finché l’indirizzo non cambia. Ciò che inserisci ora lo sostituisce.',
     linkAccessNeeded:
       'Sul tuo server Beacon qui è inserito un accesso per una pagina di login o un certificato. Non viene trasmesso, quindi inseriscilo anche qui.',
+    linkNotBeacon: 'A questo indirizzo non risponde nessun Beacon con una libreria propria.',
     linkStored:
       'Beacon conserva questo accesso sul proprio server, dove chi gestisce questo Beacon potrebbe leggerlo. Se non sei tu, usa un account dedicato.',
     linkRename: 'Rinomina',

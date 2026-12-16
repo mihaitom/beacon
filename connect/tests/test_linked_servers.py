@@ -96,6 +96,8 @@ class FakeNavidrome:
         self.token = token
         self.requests: list[tuple[str, list, dict, bytes]] = []
         self.answer = None
+        # What it says it is: "beacon" for another Beacon's library.
+        self.software = "navidrome"
         app = FastAPI()
         app.add_api_route("/{path:path}", self._handle, methods=["GET", "POST", "HEAD"])
         self.served = Served(app)
@@ -111,6 +113,8 @@ class FakeNavidrome:
             return self.answer(path)
         if ("t", self.token) not in params:
             return self._envelope(status="failed", error={"code": 40, "message": "wrong"})
+        if path.startswith("library/v1/"):
+            return JSONResponse({})
         if "stream" in path or "getCoverArt" in path:
             kind = "audio/mpeg" if "stream" in path else "image/png"
             return Response(f"{self.name}:{dict(params)['id']}".encode(), media_type=kind)
@@ -133,7 +137,7 @@ class FakeNavidrome:
         return self._envelope(
             status="ok",
             version="1.16.1",
-            type="navidrome",
+            type=self.software,
             song=song,
             album=album,
             albumList2={"album": [album]},
@@ -767,6 +771,47 @@ def test_removing_and_linking_anew_gives_the_same_key(browser, key, other_server
     assert browser.delete(f"/linked-servers/{key}").json()["servers"] == []
     assert _rest(browser, "stream", id=f"srv:{key}:42").status_code == 404
     assert _link(browser, other_server.url).json()["key"] == key
+
+
+# ── another Beacon's library ─────────────────────────────────────────────────
+# Linked with a sign-in password of its own (LinkServerDialog.vue, as at the
+# login), which is listed there and revoked once the link drops it.
+
+
+def _sign_outs(server) -> list[list]:
+    return [params for path, params, *_ in server.requests if path == "library/v1/sign-out"]
+
+
+def test_removing_another_beacon_revokes_its_sign_in_there(browser, other_server):
+    other_server.software = "beacon"
+    key = _link(browser, other_server.url).json()["key"]
+    [server] = browser.get("/linked-servers").json()["servers"]
+    assert server["software"] == "beacon"
+    assert _sign_outs(other_server) == []
+
+    assert browser.delete(f"/linked-servers/{key}").json()["servers"] == []
+    [params] = _sign_outs(other_server)
+    assert ("t", "linkedtoken") in params
+
+
+def test_signing_in_to_another_beacon_again_revokes_the_old_sign_in(browser, other_server, session):
+    other_server.software = "beacon"
+    key = _link(browser, other_server.url).json()["key"]
+    other_server.token = "newtoken"
+    new_login = LINKED_LOGIN.replace("linkedtoken", "newtoken")
+    answer = _link(browser, other_server.url, credential=new_login, replaces=key)
+    assert answer.status_code == 200, answer.text
+    # The old password asks to sign out, and the library takes it as long
+    # as it is valid; this fake only knows the new one.
+    [params] = _sign_outs(other_server)
+    assert ("t", "linkedtoken") in params
+    account = linked_servers.account_of(session)
+    assert [entry.credential for entry in linked_servers.stored_for(account)] == [new_login]
+
+
+def test_removing_a_navidrome_asks_it_nothing(browser, key, other_server):
+    browser.delete(f"/linked-servers/{key}")
+    assert other_server.requests == []
 
 
 def test_renaming(browser, key):

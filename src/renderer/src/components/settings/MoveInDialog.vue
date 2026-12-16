@@ -259,7 +259,7 @@ export default {
       return this.server?.software === 'navidrome'
     },
     serverIcon(): Component | null {
-      return this.server ? serverIcon(this.server.server_type) : null
+      return this.server ? serverIcon(this.server.server_type, this.server.software) : null
     },
     report(): MoveInReport | null {
       return this.job.report

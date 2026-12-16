@@ -13,10 +13,13 @@ import ToolsView from '../ToolsView.vue'
 const vuetify = createVuetify({ components, directives })
 const SECTIONS = ['MeasureSection', 'DuplicatesSection', 'MissingSection', 'DeletedSection']
 
-function mountAs(software: string, admin: boolean, tool?: string) {
+function mountAs(software: string, admin: boolean, tool?: string, beside = true) {
   const auth = useAuthStore()
   auth.isAdmin = admin
-  auth.health = { session_server_software: software } as typeof auth.health
+  auth.health = {
+    session_server_software: software,
+    session_library_beside: software === 'beacon' && beside,
+  } as typeof auth.health
   const replace = vi.fn()
   const wrapper = mount(ToolsView, {
     attachTo: document.body,
@@ -85,16 +88,11 @@ describe('ToolsView', () => {
     wrapper.unmount()
   })
 
-  // The library lets its tools in only beside it, never from afar.
-  it("offers nothing to the own library's administrator in the desktop app", () => {
-    const w = window as unknown as { api?: unknown }
-    w.api = {}
-    try {
-      const { wrapper } = mountAs('beacon', true)
-      for (const name of SECTIONS) expect(wrapper.findComponent({ name }).exists()).toBe(false)
-      wrapper.unmount()
-    } finally {
-      delete w.api
-    }
+  // The library lets its tools in only beside it, never from afar: not
+  // from the desktop app, nor from another Beacon signed in to it.
+  it("offers nothing to the administrator of another Beacon's library", () => {
+    const { wrapper } = mountAs('beacon', true, undefined, false)
+    for (const name of SECTIONS) expect(wrapper.findComponent({ name }).exists()).toBe(false)
+    wrapper.unmount()
   })
 })

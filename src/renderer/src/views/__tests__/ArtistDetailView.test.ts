@@ -553,7 +553,7 @@ describe('downloading the artist from a linked server', () => {
   beforeEach(() => {
     useAuthStore().$patch({
       isAdmin: true,
-      health: { session_server_software: 'beacon' } as never,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
     })
     useTakeInStore().sources = { friend: true }
   })
