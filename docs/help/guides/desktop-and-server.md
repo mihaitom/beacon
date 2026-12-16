@@ -63,12 +63,12 @@ your Beacon user name and password - the same ones as in the browser. Nothing
 has to be set up for it on the server first, so this is also the sign-in to
 use before connecting the two as below.
 
-In the desktop app you get the music, smart playlists and your account's
-passwords for other apps, and an administrator can rescan and manage radio
-stations as with a Navidrome. Managing the library itself - its users, its
-folders and the tools page - stays in the browser on the server, and so does
-where your plays are scrobbled to: the library sends them, whichever app
-played them, the way Navidrome does its own.
+The desktop app is a player, as it is for a Navidrome: you get the music and
+smart playlists, and an administrator can rescan and manage radio stations.
+What the library keeps for your account - your password, where you are signed
+in, the passwords for other apps and where your plays are scrobbled to - stays
+in the browser on the server, as does managing the library itself: its users,
+its folders and the tools page.
 
 Ten wrong passwords in five minutes, from one address or for one account,
 make the server stop checking for a few minutes.

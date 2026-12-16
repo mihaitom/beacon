@@ -108,7 +108,7 @@ Settings > Library:
   account (all of them ticked for a new one, or "Edit account" in its
   menu) or with the library. An administrator manages the rest, and sees
   only the libraries ticked for them too. Everyone can change their own
-  password under Settings > General. A new password signs the account out
+  password under Settings > General in the browser. A new password signs the account out
   everywhere else; app passwords keep working, since they open only the
   music. If someone else knew the old password, also revoke the app
   passwords you did not make.
@@ -140,7 +140,7 @@ Phone apps, other players and tools reach the library the way they reach a
 Navidrome: the server's address as you use it for Beacon, your user name, and
 an **app password**, never the account password.
 
-1. In Beacon, open Settings > Connections > Music apps and
+1. In Beacon in the browser, open Settings > Connections > Music apps and
    create one, named after the app. It is shown once.
 2. In the app, choose Navidrome, Subsonic or OpenSubsonic as the server type
    and enter the address, your user name and that password.

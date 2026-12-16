@@ -1,6 +1,7 @@
-// Scrobbling is the own library's, for the account: set in the browser on
-// the server, as Navidrome's is set in Navidrome, and not in a desktop app
-// signed in to it from afar.
+// What the own library keeps for an account - its password, the passwords
+// for other apps, where plays are scrobbled to - is set in the browser on the
+// server, as Navidrome's is set in Navidrome. The desktop app is a player
+// signed in to it from afar and leaves it there.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -18,8 +19,9 @@ vi.mock('@/services/connect/ownLibrary', async (importOriginal) => ({
 }))
 
 const vuetify = createVuetify({ components, directives })
+const t = (key: string) => i18n.global.t(key)
 
-async function sectionTitles(): Promise<string[]> {
+async function mountSettings() {
   const auth = useAuthStore()
   auth.health = { session_server_software: 'beacon' } as typeof auth.health
   const wrapper = mount(SettingsView, {
@@ -30,12 +32,13 @@ async function sectionTitles(): Promise<string[]> {
     },
   })
   await flushPromises()
-  return wrapper.findAll('.section-title').map((h) => h.text())
+  return {
+    titles: wrapper.findAll('.section-title').map((h) => h.text()),
+    buttons: wrapper.findAll('button').map((b) => b.text()),
+  }
 }
 
-describe('SettingsView scrobbling', () => {
-  const title = i18n.global.t('settings.ownLibrary.scrobbling.title')
-
+describe("SettingsView, the account's settings in the own library", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
@@ -45,12 +48,18 @@ describe('SettingsView scrobbling', () => {
     delete (window as unknown as { api?: unknown }).api
   })
 
-  it('is set on the server, signed in to its own library', async () => {
-    expect(await sectionTitles()).toContain(title)
+  it('are offered in the browser on the server', async () => {
+    const { titles, buttons } = await mountSettings()
+    expect(titles).toContain(t('settings.ownLibrary.scrobbling.title'))
+    expect(titles).toContain(t('settings.ownLibrary.passwordsTitle'))
+    expect(buttons).toContain(t('settings.ownLibrary.changePassword'))
   })
 
-  it('is left to the server in the desktop app', async () => {
+  it('are left to the server in the desktop app', async () => {
     ;(window as unknown as { api: unknown }).api = {}
-    expect(await sectionTitles()).not.toContain(title)
+    const { titles, buttons } = await mountSettings()
+    expect(titles).not.toContain(t('settings.ownLibrary.scrobbling.title'))
+    expect(titles).not.toContain(t('settings.ownLibrary.passwordsTitle'))
+    expect(buttons).not.toContain(t('settings.ownLibrary.changePassword'))
   })
 })

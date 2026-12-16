@@ -83,7 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
-          <sign-ins-section v-if="authStore.isOwnLibrary" />
+          <sign-ins-section v-if="authStore.ownLibraryBeside" />
           <library-users-section v-if="authStore.administersOwnLibrary" />
           <linked-servers-section />
           <language-section />
@@ -109,9 +109,9 @@
         <v-tabs-window-item value="services" eager>
           <services-section />
           <profiles-section />
-          <!-- The library's, for the account: set where the library is, the
-             - way Navidrome's is set in Navidrome. -->
-          <scrobbling-section v-if="authStore.isOwnLibrary && !isDesktopApp" />
+          <!-- The account's in the library, like its passwords: set where the
+             - library is, the way Navidrome's are set in Navidrome. -->
+          <scrobbling-section v-if="authStore.ownLibraryBeside" />
           <!-- Installation-wide; left out rather than hidden so they do not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
@@ -120,8 +120,8 @@
 
         <v-tabs-window-item value="connections" eager>
           <server-link-section />
-          <app-passwords-section v-if="authStore.isOwnLibrary" />
-          <device-keys-section :music-apps-above="authStore.isOwnLibrary" />
+          <app-passwords-section v-if="authStore.ownLibraryBeside" />
+          <device-keys-section :music-apps-above="authStore.ownLibraryBeside" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="system" eager>
@@ -254,9 +254,6 @@ export default {
     },
     authStore() {
       return useAuthStore()
-    },
-    isDesktopApp(): boolean {
-      return !!window.api
     },
     tabGroups(): (typeof TABS)[number][][] {
       return TAB_GROUPS.map((group) =>

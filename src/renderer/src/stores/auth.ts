@@ -145,7 +145,8 @@ export const useAuthStore = defineStore('auth', {
     },
     /** Signed in to the own library beside this connect, at 127.0.0.1. The
      * desktop app only ever reaches a library from afar, at the address
-     * entered. */
+     * entered: a player, it leaves the account's settings in the library
+     * (passwords, sign-ins, scrobbling) to the browser on the server. */
     ownLibraryBeside(state): boolean {
       return state.health?.session_server_software === 'beacon' && !window.api
     },

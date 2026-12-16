@@ -16,8 +16,9 @@
           </p>
           <p class="account-info__user text-medium-emphasis">{{ username }}</p>
         </div>
+        <!-- The password is the library's: changed there, in the browser. -->
         <v-btn
-          v-if="authStore.isOwnLibrary"
+          v-if="authStore.ownLibraryBeside"
           variant="text"
           rounded="pill"
           size="small"
@@ -31,7 +32,7 @@
       </div>
     </div>
     <library-password-dialog
-      v-if="authStore.isOwnLibrary"
+      v-if="authStore.ownLibraryBeside"
       v-model="changingPassword"
       ask-current
       :title="$t('settings.ownLibrary.changePassword')"
