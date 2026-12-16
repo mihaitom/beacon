@@ -1307,7 +1307,7 @@ export default {
     apiKeyFailed: 'Schlüssel konnte nicht gespeichert werden',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      'Lässt AudioMuse-AI Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln: Autoplay, Song- und Künstler-Radio, Entdeckungs-Radio und den Weg zu einem Song in den Song-Menüs, die Suche nach Klang und nach Songtexten, Mixe nach Stimmung und Thema auf Home, Playlists im Playlist-Baukasten und ähnlich klingende Künstler. Ohne AudioMuse-AI funktioniert alles wie bisher. Beacons eigene Bibliothek gibt es auch an andere Apps weiter.',
+      'Wählt Songs danach aus, wie sie klingen und wovon ihre Texte handeln: Autoplay, die Radios, Wege zwischen Songs, Suche nach Klang und Songtext, Mixe auf Home, der Playlist-Baukasten und ähnliche Künstler. Beacons eigene Bibliothek gibt es auch an andere Apps weiter. Ohne AudioMuse-AI funktioniert alles wie bisher.',
     audiomuseHelp: 'Hilfe',
     audiomuseUrlLabel: 'Adresse',
     audiomuseKeyLabel: 'API-Token',
@@ -1486,7 +1486,7 @@ export default {
       externalInfo: {
         title: 'Ähnliche Songs und Künstlerbilder',
         label: 'Bibliothek: Deezer und ListenBrainz fragen',
-        hint: 'Für Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder schickt die Bibliothek Künstlernamen und MusicBrainz-IDs an Deezer und ListenBrainz, für alle Konten und für andere Apps. Ausgeschaltet antwortet sie nur aus deiner Musik.',
+        hint: 'Für Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder schickt die Bibliothek Künstlernamen und MusicBrainz-IDs, für alle Konten und andere Apps. Aus antwortet sie nur aus deiner Musik.',
       },
       scrobbling: {
         title: 'Scrobbeln',
@@ -1656,20 +1656,16 @@ export default {
     logLevelChangeFailed: 'Log-Level konnte nicht aktualisiert werden.',
     recommendations: 'Personalisierte Empfehlungen',
     recommendationsHint:
-      'Entdecken auf der Startseite nutzt Künstler, die dem ähneln, was du tatsächlich hörst, nachgeschlagen bei MusicBrainz, ListenBrainz und Deezer - dabei werden ein bis zwei Künstlernamen aus deiner Bibliothek an diese Dienste übermittelt. Aus zeigt stattdessen zufällige Alben; die Seite eines Künstlers schlägt diesen einen Künstler weiterhin nach, so oder so. Mit mehreren Medienservern schlagen auch Song-Radio, Künstler-Radio und Autoplay ähnliche Künstler bei MusicBrainz und ListenBrainz nach.',
+      'Entdecken auf der Startseite schlägt Künstler vor, die dem ähneln, was du hörst, nachgeschlagen bei MusicBrainz, ListenBrainz und Deezer mit ein, zwei Künstlernamen aus deiner Bibliothek. Aus zeigt es zufällige Alben. Mit mehreren Medienservern fragen auch Song-Radio, Künstler-Radio und Autoplay bei MusicBrainz und ListenBrainz nach.',
     fanartEnabled: 'Künstlerbilder von Fanart.tv',
     fanartEnabledHint:
-      'Zeigt Künstlerhintergründe und -logos von Fanart.tv auf Künstlerseiten und in „Läuft gerade“. Beacon weist sich mit seinem eigenen Projekt-Schlüssel aus, es funktioniert also ohne Einrichtung; ein persönlicher Schlüssel hält die Anfragen auf deinem eigenen Limit.',
+      'Künstlerhintergründe und -logos auf Künstlerseiten und in „Läuft gerade“. Geht ohne eigenen Schlüssel; mit einem laufen die Anfragen auf dein eigenes Limit.',
     listenbrainzUsername: 'ListenBrainz-Benutzername',
     listenbrainzHint:
-      'Dein öffentlicher ListenBrainz-Name. Er füllt den Shelf „Für dich empfohlen“ auf Home und steht im Playlist-Baukasten als Vorauswahl. Kein Passwort nötig.',
+      'Dein öffentlicher ListenBrainz-Name, ohne Passwort: Er füllt „Für dich empfohlen“ auf Home und ist die Vorauswahl im Playlist-Baukasten.',
     lyricsProvidersTitle: 'Songtext-Anbieter',
-    lyricsProvidersHint:
-      'Songtexte, die in der Datei selbst stecken, werden immer zuerst versucht und verlassen deinen Server nie. Alle Anbieter unten sind standardmäßig aktiv - wähle die ab, an die Beacon Titel und Künstler eines Songs nicht senden soll.',
-    lyricsProvidersEmptyHint:
-      'Kein Anbieter ausgewählt - es werden nur Songtexte aus der Datei selbst angezeigt.',
-    lyricsProvidersActiveHint:
-      'Hat die Datei keinen Songtext, werden Titel und Künstler an die gewählten Anbieter gesendet, um eine Übereinstimmung zu finden. Album und Länge verlassen deinen Server nie; sie dienen nur hier dazu, das passendste Ergebnis auszuwählen.',
+    lyricsProvidersHint: 'Songtexte aus der Datei kommen zuerst und verlassen deinen Server nie.',
+    lyricsProvidersEmptyHint: 'Keiner gewählt: Es gibt nur Songtexte aus der Datei.',
     playbackTitle: 'Wiedergabe',
     replayGain: 'ReplayGain',
     replayGainOff: 'Aus',
@@ -2059,7 +2055,7 @@ export default {
       recommendations: 'Abschaltbar unter Einstellungen > Dienste',
       recommendationsPartial: 'Teilweise abschaltbar unter Einstellungen > Dienste',
       fanart: 'Abschaltbar unter Einstellungen > Dienste',
-      libraryExternal: 'Abschaltbar unter Einstellungen > Bibliothek',
+      libraryExternal: 'Abschaltbar unter Einstellungen > Dienste',
     },
     disabled: 'Derzeit abgeschaltet, wird nicht kontaktiert',
     services: {

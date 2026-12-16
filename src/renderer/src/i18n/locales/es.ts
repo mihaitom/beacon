@@ -1306,7 +1306,7 @@ export default {
     apiKeyFailed: 'No se ha podido guardar la clave',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      'Permite que AudioMuse-AI elija canciones por cómo suenan y de qué tratan sus letras: reproducción automática, radio de la canción y del artista, radio de descubrimiento y un camino hasta una canción en los menús de canciones, búsqueda por sonido y por letras, mezclas por estado de ánimo y tema en Inicio, listas en el generador de listas, y artistas que suenan parecido. Sin él, todo funciona como antes. La biblioteca propia de Beacon también lo ofrece a otras apps.',
+      'Elige canciones por cómo suenan y de qué tratan sus letras: reproducción automática, las radios, caminos entre canciones, búsqueda por sonido y por letra, las mezclas de Inicio, el generador de listas y artistas similares. La biblioteca propia de Beacon también lo ofrece a otras apps. Sin AudioMuse-AI, todo funciona como antes.',
     audiomuseHelp: 'Ayuda',
     audiomuseUrlLabel: 'Dirección',
     audiomuseKeyLabel: 'Token de API',
@@ -1484,7 +1484,7 @@ export default {
       externalInfo: {
         title: 'Canciones similares e imágenes de artistas',
         label: 'Biblioteca: consultar Deezer y ListenBrainz',
-        hint: 'Para la radio de canciones, las canciones más escuchadas, los artistas similares y las imágenes de artistas, la biblioteca envía nombres de artistas e identificadores de MusicBrainz a Deezer y ListenBrainz, para todas las cuentas y para otras apps. Desactivado, responde solo con tu música.',
+        hint: 'Para la radio de canciones, las más escuchadas, los artistas similares y las imágenes de artistas, la biblioteca envía nombres de artistas e identificadores de MusicBrainz, para todas las cuentas y otras apps. Desactivado, responde solo con tu música.',
       },
       scrobbling: {
         title: 'Scrobbling',
@@ -1656,20 +1656,16 @@ export default {
     logLevelChangeFailed: 'No se pudo actualizar el nivel de registro.',
     recommendations: 'Recomendaciones personalizadas',
     recommendationsHint:
-      'Descubrir en Inicio usa artistas parecidos a lo que escuchas realmente, consultados en MusicBrainz, ListenBrainz y Deezer - esto comparte con ellos uno o dos nombres de artista de tu biblioteca. Desactivado muestra álbumes al azar; abrir la página de un artista sigue consultando a ese artista en cualquier caso. Con varios servidores multimedia, la radio de la canción, la radio del artista y la reproducción automática también consultan artistas parecidos en MusicBrainz y ListenBrainz.',
+      'Descubrir en Inicio propone artistas parecidos a lo que escuchas, consultados en MusicBrainz, ListenBrainz y Deezer con uno o dos nombres de artista de tu biblioteca. Desactivado, muestra álbumes al azar. Con varios servidores multimedia, la radio de canciones, la de artistas y la reproducción automática también consultan MusicBrainz y ListenBrainz.',
     fanartEnabled: 'Imágenes de artistas de Fanart.tv',
     fanartEnabledHint:
-      'Muestra los fondos y logos de artista de Fanart.tv en las páginas de artista y en «Sonando ahora». Beacon se identifica con su propia clave de proyecto, así que funciona sin configurar nada; una clave personal mantiene las peticiones en tu propio límite.',
+      'Fondos y logos de artista en las páginas de artista y en «Sonando ahora». Funciona sin clave propia; con una, las peticiones cuentan en tu propio límite.',
     listenbrainzUsername: 'Usuario de ListenBrainz',
     listenbrainzHint:
-      'Tu nombre público de ListenBrainz. Rellena la estantería «Recomendado para ti» en Inicio y se ofrece como valor predeterminado en el generador de listas. No hace falta contraseña.',
+      'Tu nombre público de ListenBrainz, sin contraseña: rellena «Recomendado para ti» en Inicio y es el valor predeterminado del generador de listas.',
     lyricsProvidersTitle: 'Proveedores de letras',
-    lyricsProvidersHint:
-      'Las letras guardadas en el propio archivo se intentan siempre primero y nunca salen de tu servidor. Todos los proveedores de abajo están activados por defecto - desmarca aquellos a los que prefieras que Beacon no envíe el título y el artista de una canción.',
-    lyricsProvidersEmptyHint:
-      'Ningún proveedor seleccionado - solo se muestran las letras guardadas en el propio archivo.',
-    lyricsProvidersActiveHint:
-      'Si el archivo no tiene letra, se envían el título y el artista a los proveedores seleccionados para buscar una coincidencia. El álbum y la duración nunca salen de tu servidor; solo se usan aquí, para elegir el resultado más parecido.',
+    lyricsProvidersHint: 'Las letras del propio archivo van primero y nunca salen de tu servidor.',
+    lyricsProvidersEmptyHint: 'Ninguno elegido: solo se muestran las letras del archivo.',
     playbackTitle: 'Reproducción',
     replayGain: 'ReplayGain',
     replayGainOff: 'Desactivado',
@@ -2057,7 +2053,7 @@ export default {
       recommendations: 'Se puede desactivar en Ajustes > Servicios',
       recommendationsPartial: 'Se puede desactivar en parte en Ajustes > Servicios',
       fanart: 'Se puede desactivar en Ajustes > Servicios',
-      libraryExternal: 'Se puede desactivar en Ajustes > Biblioteca',
+      libraryExternal: 'Se puede desactivar en Ajustes > Servicios',
     },
     disabled: 'Desactivado por ahora, no se contacta',
     services: {

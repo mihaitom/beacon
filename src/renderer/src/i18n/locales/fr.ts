@@ -1314,7 +1314,7 @@ export default {
     apiKeyFailed: "Impossible d'enregistrer la clé",
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      "Laisse AudioMuse-AI choisir les titres selon leur son et le sujet de leurs paroles : lecture automatique, radio du titre et de l'artiste, radio découverte et un chemin vers un titre dans les menus des titres, recherche par le son et par les paroles, mix par ambiance et par thème sur l'accueil, playlists dans le générateur de playlists, et artistes au son proche. Sans lui, tout fonctionne comme avant. La bibliothèque propre de Beacon le transmet aussi aux autres applis.",
+      "Choisit les titres selon leur son et le sujet de leurs paroles : lecture automatique, les radios, chemins entre titres, recherche par son et par paroles, mix de l'accueil, générateur de playlists et artistes similaires. La bibliothèque propre de Beacon le transmet aussi aux autres applis. Sans AudioMuse-AI, tout fonctionne comme avant.",
     audiomuseHelp: 'Aide',
     audiomuseUrlLabel: 'Adresse',
     audiomuseKeyLabel: "Jeton d'API",
@@ -1491,7 +1491,7 @@ export default {
       externalInfo: {
         title: "Titres similaires et photos d'artistes",
         label: 'Bibliothèque : interroger Deezer et ListenBrainz',
-        hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz à Deezer et ListenBrainz, pour tous les comptes et pour les autres applis. Désactivé, elle répond uniquement à partir de votre musique.",
+        hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz, pour tous les comptes et les autres applis. Désactivé, elle répond uniquement à partir de votre musique.",
       },
       scrobbling: {
         title: 'Scrobbling',
@@ -1662,20 +1662,17 @@ export default {
     logLevelChangeFailed: 'Impossible de mettre à jour le niveau de journalisation.',
     recommendations: 'Recommandations personnalisées',
     recommendationsHint:
-      "Découvrir sur l'accueil s'appuie sur des artistes proches de ce que vous écoutez vraiment, recherchés auprès de MusicBrainz, ListenBrainz et Deezer - cela leur transmet un ou deux noms d'artistes de votre bibliothèque. Désactivé, des albums au hasard sont proposés ; ouvrir la page d'un artiste consulte toujours cet artiste, dans un cas comme dans l'autre. Avec plusieurs serveurs multimédias, la radio du titre, la radio de l’artiste et la lecture automatique recherchent aussi des artistes proches auprès de MusicBrainz et ListenBrainz.",
+      "Découvrir sur l'accueil propose des artistes proches de ce que vous écoutez, recherchés auprès de MusicBrainz, ListenBrainz et Deezer avec un ou deux noms d'artistes de votre bibliothèque. Désactivé, il propose des albums au hasard. Avec plusieurs serveurs multimédias, la radio de titres, la radio d'artiste et la lecture automatique interrogent aussi MusicBrainz et ListenBrainz.",
     fanartEnabled: 'Visuels d’artiste de Fanart.tv',
     fanartEnabledHint:
-      "Affiche les fonds et logos d'artiste de Fanart.tv sur les pages d'artiste et dans « Lecture en cours ». Beacon s'identifie avec sa propre clé de projet, donc cela fonctionne sans rien configurer ; une clé personnelle garde les requêtes sur votre propre limite.",
+      "Fonds et logos d'artiste sur les pages d'artiste et dans « Lecture en cours ». Fonctionne sans clé personnelle ; avec une, les requêtes comptent sur votre propre limite.",
     listenbrainzUsername: 'Nom d’utilisateur ListenBrainz',
     listenbrainzHint:
-      "Votre nom public ListenBrainz. Il remplit la rangée « Recommandé pour vous » sur l'accueil et sert de valeur par défaut dans le générateur de playlists. Aucun mot de passe requis.",
+      "Votre nom public ListenBrainz, sans mot de passe : il remplit « Recommandé pour vous » sur l'accueil et sert de valeur par défaut au générateur de playlists.",
     lyricsProvidersTitle: 'Fournisseurs de paroles',
     lyricsProvidersHint:
-      "Les paroles enregistrées dans le fichier lui-même sont toujours essayées en premier et ne quittent jamais votre serveur. Tous les fournisseurs ci-dessous sont activés par défaut - décochez ceux auxquels vous préférez que Beacon n'envoie pas le titre et l'artiste d'un morceau.",
-    lyricsProvidersEmptyHint:
-      'Aucun fournisseur sélectionné - seules les paroles enregistrées dans le fichier lui-même sont affichées.',
-    lyricsProvidersActiveHint:
-      "Si le fichier ne contient pas de paroles, le titre et l'artiste sont envoyés aux fournisseurs sélectionnés pour trouver une correspondance. L'album et la durée ne quittent jamais votre serveur ; ils servent uniquement ici, à retenir le résultat le plus proche.",
+      'Les paroles du fichier passent en premier et ne quittent jamais votre serveur.',
+    lyricsProvidersEmptyHint: 'Aucun choisi : seules les paroles du fichier sont affichées.',
     playbackTitle: 'Lecture',
     replayGain: 'ReplayGain',
     replayGainOff: 'Désactivé',
@@ -2068,7 +2065,7 @@ export default {
       recommendations: 'Désactivable dans Paramètres > Services',
       recommendationsPartial: 'Partiellement désactivable dans Paramètres > Services',
       fanart: 'Désactivable dans Paramètres > Services',
-      libraryExternal: 'Désactivable dans Paramètres > Bibliothèque',
+      libraryExternal: 'Désactivable dans Paramètres > Services',
     },
     disabled: 'Désactivé pour le moment, jamais contacté',
     services: {

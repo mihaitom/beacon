@@ -1289,7 +1289,7 @@ export default {
     apiKeyFailed: 'Could not save the key',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      "Lets AudioMuse-AI pick songs by how they sound and what their lyrics are about: Autoplay, Song and Artist Radio, Discovery Radio and a path to a song in the song menus, search by sound and by lyrics, mixes by mood and theme on Home, playlists in the playlist builder, and similar-sounding artists. Without it, everything works as before. Beacon's own library passes it on to other apps too.",
+      "Picks songs by how they sound and what their lyrics are about: Autoplay, the radios, paths between songs, search by sound and lyrics, Home's mixes, the playlist builder and similar artists. Beacon's own library passes it on to other apps too. Without it, everything works as before.",
     audiomuseHelp: 'Help',
     audiomuseUrlLabel: 'Address',
     audiomuseKeyLabel: 'API token',
@@ -1462,7 +1462,7 @@ export default {
       externalInfo: {
         title: 'Similar songs and artist pictures',
         label: 'Library: ask Deezer and ListenBrainz',
-        hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids to Deezer and ListenBrainz, for every account and for other apps. Off, it answers from your music alone.',
+        hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids, for every account and other apps. Off, it answers from your music alone.',
       },
       scrobbling: {
         title: 'Scrobbling',
@@ -1630,20 +1630,16 @@ export default {
     logLevelChangeFailed: "Couldn't update the log level.",
     recommendations: 'Personalized recommendations',
     recommendationsHint:
-      "Discover on Home uses artists similar to what you actually listen to, looked up at MusicBrainz, ListenBrainz and Deezer - this shares a library artist name or two with them. Off falls back to random albums; opening an artist's own page still looks up that one artist either way. With several media servers, Song Radio, Artist Radio and Autoplay look up similar artists at MusicBrainz and ListenBrainz too.",
+      'Discover on Home suggests artists like the ones you play, looked up at MusicBrainz, ListenBrainz and Deezer with an artist name or two from your library. Off, it shows random albums. With several media servers, Song Radio, Artist Radio and Autoplay ask MusicBrainz and ListenBrainz too.',
     fanartEnabled: 'Artist artwork from Fanart.tv',
     fanartEnabledHint:
-      "Shows Fanart.tv's artist backgrounds and logos on artist pages and in Now Playing. Beacon identifies itself with its own project key, so this works with no setup; a personal key keeps the requests on your own limit.",
+      'Artist backgrounds and logos on artist pages and in Now Playing. Works without a key of your own; with one, the requests count against your own limit.',
     listenbrainzUsername: 'ListenBrainz username',
     listenbrainzHint:
-      'Your public ListenBrainz name. It fills the "Recommended for you" shelf on Home and is offered as the default in the playlist builder. No password needed.',
+      "Your public ListenBrainz name, no password: it fills “Recommended for you” on Home and is the playlist builder's default.",
     lyricsProvidersTitle: 'Lyrics providers',
-    lyricsProvidersHint:
-      "Lyrics stored with the song file itself are always tried first and never leave your server. Every provider below is enabled by default - deselect any you'd rather Beacon not send a song's title and artist to.",
-    lyricsProvidersEmptyHint:
-      'No providers selected - only lyrics stored in the file itself are shown.',
-    lyricsProvidersActiveHint:
-      "When the file has no lyrics, the song's title and artist are sent to the selected provider(s) to find a match. Its album and length never leave your server; they are only used here, to pick the closest of the results.",
+    lyricsProvidersHint: 'Lyrics in the song file come first and never leave your server.',
+    lyricsProvidersEmptyHint: 'None chosen: only lyrics in the file are shown.',
     playbackTitle: 'Playback',
     replayGain: 'ReplayGain',
     replayGainOff: 'Off',
@@ -2030,7 +2026,7 @@ export default {
       recommendations: 'Can be switched off under Settings > Services',
       recommendationsPartial: 'Partly switchable under Settings > Services',
       fanart: 'Can be switched off under Settings > Services',
-      libraryExternal: 'Can be switched off under Settings > Library',
+      libraryExternal: 'Can be switched off under Settings > Services',
     },
     disabled: 'Currently switched off, not contacted',
     services: {

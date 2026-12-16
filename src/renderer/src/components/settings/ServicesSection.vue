@@ -54,7 +54,7 @@
 
       <!-- An opt-out: see stores/lyricsProviders.ts on why every provider
          - is selected by default. Empty is a deliberate state (fully opted
-         - out), not an error, so the hint explains it instead. -->
+         - out), not an error, so a hint says what that leaves. -->
       <div class="setting">
         <p class="setting__description">{{ $t('settings.lyricsProvidersHint') }}</p>
         <v-select
@@ -68,12 +68,10 @@
           hide-details
           @update:model-value="lyricsProvidersStore.setEnabled($event)"
         />
-        <p class="setting__hint">
-          {{
-            lyricsProvidersStore.enabled.length === 0
-              ? $t('settings.lyricsProvidersEmptyHint')
-              : $t('settings.lyricsProvidersActiveHint')
-          }}
+        <!-- What goes to each provider is in Privacy (About Beacon), with
+           - the rest of what leaves the server, rather than here. -->
+        <p v-if="lyricsProvidersStore.enabled.length === 0" class="setting__hint">
+          {{ $t('settings.lyricsProvidersEmptyHint') }}
         </p>
       </div>
     </div>

@@ -1304,7 +1304,7 @@ export default {
     apiKeyFailed: 'Impossibile salvare la chiave',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      "Lascia che AudioMuse-AI scelga i brani in base al loro suono e a ciò di cui parlano i testi: riproduzione automatica, radio del brano e dell'artista, radio scoperta e un percorso verso un brano nei menu dei brani, ricerca per suono e per testi, mix per atmosfera e tema nella Home, playlist nel generatore di playlist, e artisti dal suono simile. Senza, tutto funziona come prima. La libreria di Beacon lo passa anche alle altre app.",
+      'Sceglie i brani in base al suono e a ciò di cui parlano i testi: riproduzione automatica, le radio, percorsi tra brani, ricerca per suono e per testo, i mix della Home, il generatore di playlist e artisti simili. La libreria di Beacon lo passa anche alle altre app. Senza AudioMuse-AI tutto funziona come prima.',
     audiomuseHelp: 'Aiuto',
     audiomuseUrlLabel: 'Indirizzo',
     audiomuseKeyLabel: 'Token API',
@@ -1481,7 +1481,7 @@ export default {
       externalInfo: {
         title: 'Brani simili e immagini degli artisti',
         label: 'Libreria: chiedi a Deezer e ListenBrainz',
-        hint: 'Per la radio dei brani, i brani più ascoltati, gli artisti simili e le immagini degli artisti, la libreria invia nomi di artisti e ID MusicBrainz a Deezer e ListenBrainz, per tutti gli account e per le altre app. Disattivata, risponde solo con la tua musica.',
+        hint: 'Per la radio dei brani, i brani più ascoltati, gli artisti simili e le immagini degli artisti, la libreria invia nomi di artisti e ID MusicBrainz, per tutti gli account e le altre app. Disattivata, risponde solo con la tua musica.',
       },
       scrobbling: {
         title: 'Scrobbling',
@@ -1651,20 +1651,16 @@ export default {
     logLevelChangeFailed: 'Impossibile aggiornare il livello di log.',
     recommendations: 'Consigli personalizzati',
     recommendationsHint:
-      'Scopri nella Home usa artisti simili a ciò che ascolti davvero, cercati su MusicBrainz, ListenBrainz e Deezer - questo condivide con loro uno o due nomi di artisti della tua libreria. Disattivato mostra album casuali; aprire la pagina di un artista continua comunque a cercare quel singolo artista. Con più server multimediali, anche la radio del brano, la radio dell’artista e la riproduzione automatica cercano artisti simili su MusicBrainz e ListenBrainz.',
+      "Scopri nella Home propone artisti simili a ciò che ascolti, cercati su MusicBrainz, ListenBrainz e Deezer con uno o due nomi di artisti della tua libreria. Disattivato, mostra album casuali. Con più server multimediali, anche la radio del brano, la radio dell'artista e la riproduzione automatica chiedono a MusicBrainz e ListenBrainz.",
     fanartEnabled: 'Immagini artista da Fanart.tv',
     fanartEnabledHint:
-      'Mostra sfondi e loghi artista di Fanart.tv nelle pagine artista e in «In riproduzione». Beacon si identifica con la propria chiave di progetto, quindi funziona senza configurare nulla; una chiave personale tiene le richieste sul tuo limite.',
+      'Sfondi e loghi artista nelle pagine artista e in «In riproduzione». Funziona senza una chiave tua; con una, le richieste contano sul tuo limite.',
     listenbrainzUsername: 'Nome utente ListenBrainz',
     listenbrainzHint:
-      'Il tuo nome pubblico su ListenBrainz. Riempie la sezione «Consigliati per te» nella Home e viene proposto come predefinito nel generatore di playlist. Nessuna password richiesta.',
+      'Il tuo nome pubblico su ListenBrainz, senza password: riempie «Consigliati per te» nella Home ed è il predefinito del generatore di playlist.',
     lyricsProvidersTitle: 'Provider di testi',
-    lyricsProvidersHint:
-      'I testi salvati nel file stesso vengono sempre provati per primi e non lasciano mai il tuo server. Tutti i fornitori qui sotto sono attivi per impostazione predefinita - deseleziona quelli a cui preferisci che Beacon non invii titolo e artista di un brano.',
-    lyricsProvidersEmptyHint:
-      'Nessun provider selezionato - vengono mostrati solo i testi salvati nel file stesso.',
-    lyricsProvidersActiveHint:
-      'Se il file non ha testo, titolo e artista vengono inviati ai fornitori selezionati per trovare una corrispondenza. Album e durata non lasciano mai il tuo server; servono solo qui, per scegliere il risultato più vicino.',
+    lyricsProvidersHint: 'I testi nel file vengono prima e non lasciano mai il tuo server.',
+    lyricsProvidersEmptyHint: 'Nessuno scelto: vengono mostrati solo i testi del file.',
     playbackTitle: 'Riproduzione',
     replayGain: 'ReplayGain',
     replayGainOff: 'Disattivato',
@@ -2054,7 +2050,7 @@ export default {
       recommendations: 'Disattivabile in Impostazioni > Servizi',
       recommendationsPartial: 'Disattivabile in parte in Impostazioni > Servizi',
       fanart: 'Disattivabile in Impostazioni > Servizi',
-      libraryExternal: 'Disattivabile in Impostazioni > Libreria',
+      libraryExternal: 'Disattivabile in Impostazioni > Servizi',
     },
     disabled: 'Al momento disattivato, non viene contattato',
     services: {
