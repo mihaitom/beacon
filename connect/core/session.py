@@ -1028,6 +1028,12 @@ def build_status_dict(
         # sent transport commands never corrected it, watched the queue grow
         # anyway, and had no way to find out why.
         "autoplay_enabled": st.autoplay_enabled,
+        # The newest dispatch this session took (play_seq). A client numbers
+        # its next request above it: connect sets it from its own clock when
+        # it moves the queue itself (core/queue_jump.py), and a client whose
+        # clock runs behind would otherwise have its clicks dropped as stale
+        # until its clock caught up - Autoplay switching itself back off.
+        "play_seq": session.play_seq,
         # With transitions on: the song after the current one is settled in
         # the mix, so clients keep it where it is (stores/playback.ts's
         # lockedNextIndex).

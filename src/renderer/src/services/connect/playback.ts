@@ -117,6 +117,18 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
 const DISPATCH_SEQ_KEY = 'beacon.dispatchSeq'
 let dispatchSeq = Number(localStorage.getItem(DISPATCH_SEQ_KEY)) || 0
 
+/** The session's newest dispatch, from a status: connect numbers its own
+ * moves of the queue by the server's clock (core/queue_jump.py), and a
+ * device whose clock runs behind it would number every request below
+ * that one until it caught up, each of them dropped as stale. A request
+ * made after this status is newer than what it reports, so it is numbered
+ * above it. */
+export function noteSessionSeq(seq: number | undefined): void {
+  if (typeof seq !== 'number' || seq <= dispatchSeq) return
+  dispatchSeq = seq
+  localStorage.setItem(DISPATCH_SEQ_KEY, String(dispatchSeq))
+}
+
 function nextSeq(): number {
   // max(), not a bare Date.now() — two dispatches from *this* device
   // landing in the same millisecond (back-to-back calls, no network delay

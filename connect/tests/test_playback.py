@@ -833,6 +833,30 @@ def test_update_queue_rejects_stale_seq(client, default_session):
     assert default_session.state.queue == ["1", "2"]
 
 
+def test_status_reports_the_newest_dispatch_so_a_late_clock_is_not_stale(client, default_session):
+    """connect numbers its own moves of the queue by the server's clock
+    (core/queue_jump.py). A device whose clock runs behind numbered its
+    clicks below that and had them dropped, Autoplay switching itself back
+    off (#121). The status says what the session took, and a request
+    numbered above it goes through."""
+    client.post("/config", json={"url": "http://nav:4533", "credential": "x"})
+    track = Track(id="1", title="Song", artist="Artist", duration=180, cover_art_id="c")
+    with patch.object(default_session.media, "get_track", return_value=track):
+        client.post("/play", json={"song_ids": ["1", "2"], "seq": 10})
+    # What a jump from Home Assistant leaves behind: the server's time.
+    default_session.play_seq = 2_000_000_000_000
+
+    reported = client.get("/status").json()["play_seq"]
+    r = client.post(
+        "/queue",
+        json={"song_ids": ["1", "2"], "autoplay_enabled": True, "seq": reported + 1},
+    )
+
+    assert reported == 2_000_000_000_000
+    assert r.json()["status"] == "ok"
+    assert default_session.state.autoplay_enabled is True
+
+
 def test_status_reports_queue(client, default_session):
     """build_status_dict() (GET /status and the SSE /events stream) surfaces
     the full queue/current index/count so every client sharing this session

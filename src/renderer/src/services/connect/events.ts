@@ -1,4 +1,5 @@
 import type { ConnectStatus } from './types'
+import { noteSessionSeq } from './playback'
 import { ReconnectingEventSource, type HeartbeatOptions } from './reconnectingEventSource'
 
 /** /events sends status or a heartbeat every 2s (connect/routes/stream.py's
@@ -35,6 +36,7 @@ export class ConnectEventSource {
         onMessage: (event) => {
           try {
             const status = JSON.parse(event.data) as ConnectStatus
+            noteSessionSeq(status.play_seq)
             this.onStatus?.(status)
           } catch {
             // Heartbeats are a named event and never reach onmessage — this

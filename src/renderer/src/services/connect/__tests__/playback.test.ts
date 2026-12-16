@@ -216,6 +216,30 @@ describe('connect playback dispatch', () => {
       expect(Number(localStorage.getItem(DISPATCH_SEQ_KEY))).toBe(body().seq)
     })
 
+    // connect numbers its own moves of the queue by the server's clock; a
+    // device whose clock runs behind had every click dropped as stale until
+    // it caught up (#121: Autoplay switching itself back off).
+    it('numbers the next request above what a status says the session took', async () => {
+      const { noteSessionSeq, updateQueue } = await freshModule()
+      const serverAhead = Date.now() + 5_000
+
+      noteSessionSeq(serverAhead)
+      await updateQueue(['a'], 0)
+
+      expect(body().seq as number).toBeGreaterThan(serverAhead)
+    })
+
+    it('is not pulled back by a status older than its own last request', async () => {
+      const { noteSessionSeq, play } = await freshModule()
+
+      await play('a')
+      noteSessionSeq(1)
+      noteSessionSeq(undefined)
+      await play('b')
+
+      expect(body(1).seq as number).toBeGreaterThan(body(0).seq as number)
+    })
+
     it('still rises for two dispatches landing in the same millisecond', async () => {
       const { play, updateQueue } = await freshModule()
 
