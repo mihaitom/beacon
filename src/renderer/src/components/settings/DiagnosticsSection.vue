@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.diagnosticsHint') }}</p>
@@ -39,7 +42,6 @@
           hide-details
           @update:model-value="onLogLevelChange"
         />
-        <setting-scope scope="everyone" />
       </div>
     </div>
     <DiagnosticsSummaryDialog v-model="summaryOpen" :compact="compact" />
@@ -53,7 +55,7 @@ import DiagnosticsSummaryDialog from './DiagnosticsSummaryDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logLevel'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * The two halves of a bug report - the setup summary, and connect's log for
@@ -64,7 +66,7 @@ import SettingScope from './SettingScope.vue'
  */
 export default {
   name: 'DiagnosticsSection',
-  components: { SettingScope, DiagnosticsLogDialog, DiagnosticsSummaryDialog },
+  components: { SettingScopes, DiagnosticsLogDialog, DiagnosticsSummaryDialog },
   data() {
     return {
       logLevel: null as LogLevel | null,
@@ -81,6 +83,9 @@ export default {
     if (this.authStore.capabilities.logLevelControl) void this.loadLogLevel()
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return this.authStore.capabilities.logLevelControl ? [{ scope: 'everyone' }] : []
+    },
     authStore() {
       return useAuthStore()
     },

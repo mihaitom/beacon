@@ -1336,9 +1336,10 @@ export default {
       'El puerto {port} estaba ocupado al iniciar, así que Beacon usa el puerto {current} por ahora.',
     fixedPortFromEnvironment: 'Fijado en {port} por BEACON_PORT.',
     scope: {
-      device: 'Solo este dispositivo',
-      everyone: 'Para todas las cuentas',
-      shared: 'Sincronizado con tu servidor de Beacon',
+      device: 'Solo se aplica a este dispositivo',
+      everyone: 'Se aplica a todas las cuentas',
+      shared: 'Se sincroniza con tu servidor de Beacon',
+      lent: 'Viene de tu servidor de Beacon y se cambia allí',
     },
     serverLinkTitle: 'Servidor de Beacon',
     serverLinkWhat:

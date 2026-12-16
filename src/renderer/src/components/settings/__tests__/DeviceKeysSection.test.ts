@@ -48,6 +48,7 @@ async function mountSection() {
 
 describe('DeviceKeysSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.mocked(listDeviceKeys).mockReset().mockResolvedValue([EXISTING])
     vi.mocked(revokeDeviceKey).mockReset().mockResolvedValue({})
   })

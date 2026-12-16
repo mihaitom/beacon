@@ -1336,9 +1336,10 @@ export default {
       'Port {port} war beim Start belegt, deshalb läuft Beacon vorerst auf Port {current}.',
     fixedPortFromEnvironment: 'Durch BEACON_PORT auf {port} festgelegt.',
     scope: {
-      device: 'Nur dieses Gerät',
-      everyone: 'Für alle Konten',
-      shared: 'Mit dem Beacon-Server abgeglichen',
+      device: 'Gilt nur auf diesem Gerät',
+      everyone: 'Gilt für alle Konten',
+      shared: 'Wird mit deinem Beacon-Server abgeglichen',
+      lent: 'Kommt von deinem Beacon-Server und wird dort geändert',
     },
     serverLinkTitle: 'Beacon-Server',
     serverLinkWhat:

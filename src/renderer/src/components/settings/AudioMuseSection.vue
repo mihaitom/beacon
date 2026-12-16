@@ -1,9 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.audiomuseTitle') }}
-      <setting-scope scope="everyone" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.audiomuseTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.audiomuseWhat') }}</p>
@@ -81,7 +81,7 @@ import {
 } from '@/services/connect/audiomuse'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import QualityTips from './QualityTips.vue'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 const REASON_KEYS: Record<AudioMuseReason, string> = {
   'not-configured': 'settings.audiomuseNotConfigured',
@@ -100,7 +100,7 @@ const REASON_KEYS: Record<AudioMuseReason, string> = {
  */
 export default {
   name: 'AudioMuseSection',
-  components: { SettingScope, QualityTips },
+  components: { SettingScopes, QualityTips },
   data() {
     return {
       settings: null as AudioMuseSettings | null,
@@ -110,6 +110,15 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      const settings = this.settings
+      return [
+        {
+          scope: 'everyone',
+          lent: !!settings && (settings.urlFromServer || settings.key.fromServer),
+        },
+      ]
+    },
     audiomuse() {
       return useAudioMuseStore()
     },

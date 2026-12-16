@@ -1,9 +1,15 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.playbackTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.playbackTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
-        <p class="setting__label">{{ $t('settings.replayGain') }}</p>
+        <div class="setting__label-row">
+          <p class="setting__label setting__label--inline">{{ $t('settings.replayGain') }}</p>
+          <setting-scopes :items="scopeItems" part="replayGain" />
+        </div>
         <segmented-control
           v-model="replayGainMode"
           :options="replayGainOptions"
@@ -43,11 +49,13 @@
         <p v-if="!hasLocalGain && !mixAppliesGain" class="setting__hint">
           {{ $t('settings.replayGainMobileHint') }}
         </p>
-        <setting-scope shared="replayGain" />
       </div>
 
       <div class="setting">
-        <p class="setting__label">{{ $t('settings.transitions') }}</p>
+        <div class="setting__label-row">
+          <p class="setting__label setting__label--inline">{{ $t('settings.transitions') }}</p>
+          <setting-scopes :items="scopeItems" part="transitions" />
+        </div>
         <segmented-control
           v-model="transitionMode"
           :options="transitionOptions"
@@ -83,7 +91,6 @@
           />
         </div>
         <p class="setting__hint">{{ $t('settings.transitionsHint') }}</p>
-        <setting-scope shared="transitions" />
       </div>
 
       <div class="setting">
@@ -98,6 +105,7 @@
             {{ $t('settings.localQuality') }}
           </p>
           <quality-tips :lines="localQualityTips" />
+          <setting-scopes :items="scopeItems" part="quality" />
         </div>
         <div class="quality-row">
           <v-select
@@ -133,7 +141,6 @@
             {{ $t('help.conversion') }}
           </v-btn>
         </div>
-        <setting-scope scope="device" />
       </div>
     </div>
   </section>
@@ -160,7 +167,7 @@ import {
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import TouchVolumeSlider from '@/components/mobile/TouchVolumeSlider.vue'
 import QualityTips from './QualityTips.vue'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * How audio is played here: ReplayGain, transitions between songs and the
@@ -169,8 +176,15 @@ import SettingScope from './SettingScope.vue'
  */
 export default {
   name: 'PlaybackSection',
-  components: { SettingScope, QualityTips, SegmentedControl, TouchVolumeSlider },
+  components: { SettingScopes, QualityTips, SegmentedControl, TouchVolumeSlider },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [
+        { id: 'replayGain', shared: 'replayGain' },
+        { id: 'transitions', shared: 'transitions' },
+        { id: 'quality', scope: 'device' },
+      ]
+    },
     playbackStore() {
       return usePlaybackStore()
     },

@@ -209,7 +209,7 @@ export default {
     }
   },
   computed: {
-    // In the store, so the settings it shares can say so (SettingScope.vue).
+    // In the store, so the settings it shares can say so (SettingScopes.vue).
     link: {
       get(): ServerLinkStatus | null {
         return useServerLinkStore().status

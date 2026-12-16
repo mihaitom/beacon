@@ -1,9 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.castingTitle') }}
-      <setting-scope :shared="['speakerFormats', 'castRadioDirectly']" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.castingTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <device-formats-setting />
 
@@ -25,7 +25,7 @@
 <script lang="ts">
 import { useRadioSettingsStore } from '@/stores/radioSettings'
 import DeviceFormatsSetting from './DeviceFormatsSetting.vue'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * What only concerns casting: the formats each speaker plays reliably, and
@@ -34,8 +34,11 @@ import SettingScope from './SettingScope.vue'
  */
 export default {
   name: 'CastingSection',
-  components: { SettingScope, DeviceFormatsSetting },
+  components: { SettingScopes, DeviceFormatsSetting },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ shared: 'speakerFormats' }, { shared: 'castRadioDirectly' }]
+    },
     radioSettingsStore() {
       return useRadioSettingsStore()
     },

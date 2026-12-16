@@ -1,34 +1,40 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.appearanceTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.appearanceTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
-        <v-select
-          :model-value="appearance.theme"
-          :items="themeItems"
-          :label="$t('settings.theme')"
-          variant="solo-filled"
-          hide-details
-          @update:model-value="appearance.setTheme($event)"
-        >
-          <template #selection="{ item }">
-            <span class="theme-option">
-              <theme-swatch :colors="swatchOf(item.value!)" />
-              {{ item.title }}
-            </span>
-          </template>
-          <template #item="{ item, props: itemProps }">
-            <v-list-item v-bind="itemProps" :subtitle="item.subtitle">
-              <template #prepend>
-                <theme-swatch class="theme-option__swatch" :colors="swatchOf(item.value!)" />
-              </template>
-            </v-list-item>
-          </template>
-          <template #subheader="{ props: headerProps }">
-            <v-list-subheader>{{ headerProps.title }}</v-list-subheader>
-          </template>
-        </v-select>
-        <setting-scope scope="device" />
+        <div class="scoped-row">
+          <v-select
+            :model-value="appearance.theme"
+            class="scoped-row__control"
+            :items="themeItems"
+            :label="$t('settings.theme')"
+            variant="solo-filled"
+            hide-details
+            @update:model-value="appearance.setTheme($event)"
+          >
+            <template #selection="{ item }">
+              <span class="theme-option">
+                <theme-swatch :colors="swatchOf(item.value!)" />
+                {{ item.title }}
+              </span>
+            </template>
+            <template #item="{ item, props: itemProps }">
+              <v-list-item v-bind="itemProps" :subtitle="item.subtitle">
+                <template #prepend>
+                  <theme-swatch class="theme-option__swatch" :colors="swatchOf(item.value!)" />
+                </template>
+              </v-list-item>
+            </template>
+            <template #subheader="{ props: headerProps }">
+              <v-list-subheader>{{ headerProps.title }}</v-list-subheader>
+            </template>
+          </v-select>
+          <setting-scopes :items="scopeItems" part="theme" />
+        </div>
         <v-btn
           variant="text"
           rounded="pill"
@@ -42,23 +48,29 @@
       </div>
 
       <div class="setting">
-        <v-switch
-          :model-value="appearance.adaptiveAccent"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="$t('settings.adaptiveAccent')"
-          @update:model-value="appearance.setAdaptiveAccent(!!$event)"
-        />
+        <div class="scoped-row">
+          <v-switch
+            :model-value="appearance.adaptiveAccent"
+            class="scoped-row__control"
+            color="primary"
+            density="compact"
+            hide-details
+            :label="$t('settings.adaptiveAccent')"
+            @update:model-value="appearance.setAdaptiveAccent(!!$event)"
+          />
+          <setting-scopes :items="scopeItems" part="accent" />
+        </div>
         <p class="setting__hint">{{ $t('settings.adaptiveAccentHint') }}</p>
-        <setting-scope scope="device" />
       </div>
 
       <!-- Only the two colours a theme is recognisable by: everything else
          - (the surfaces, the frame, whether text is light or dark) follows
          - from the background, the way the presets' own steps do. -->
       <div v-if="selected" class="setting">
-        <p class="setting__label">{{ $t('settings.customTheme') }}</p>
+        <div class="setting__label-row">
+          <p class="setting__label setting__label--inline">{{ $t('settings.customTheme') }}</p>
+          <setting-scopes :items="scopeItems" part="customThemes" />
+        </div>
         <v-text-field
           :model-value="selected.name"
           :label="$t('settings.customThemeName')"
@@ -102,7 +114,6 @@
             {{ $t('settings.customThemeDelete') }}
           </v-btn>
         </div>
-        <setting-scope shared="customThemes" />
       </div>
     </div>
   </section>
@@ -121,7 +132,7 @@ import {
 } from '@/plugins/theme'
 import { contrast, isHexColor } from '@/services/themeColors'
 import ThemeSwatch from '@/components/settings/ThemeSwatch.vue'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /** A row of the theme menu: a theme, or Vuetify's subheader/divider. */
 interface ThemeItem {
@@ -143,8 +154,15 @@ const MIN_ACCENT_CONTRAST = 3
  */
 export default {
   name: 'AppearanceSection',
-  components: { SettingScope, ThemeSwatch },
+  components: { SettingScopes, ThemeSwatch },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [
+        { id: 'theme', scope: 'device' },
+        { id: 'accent', scope: 'device' },
+        { id: 'customThemes', shared: 'customThemes' },
+      ]
+    },
     appearance() {
       return useAppearanceStore()
     },
@@ -215,6 +233,19 @@ export default {
 </script>
 
 <style scoped>
+/* A control with the marks of where it holds at its end, for a setting
+ * whose control is its own heading. */
+.scoped-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scoped-row__control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .theme-option {
   display: inline-flex;
   align-items: center;

@@ -1,9 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.profilesTitle') }}
-      <setting-scope shared="listenbrainzUsername" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.profilesTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <!-- The name behind the personalized "Recommended for you" shelf on
          - Home, and the default the playlist builder starts from. A public
@@ -29,7 +29,7 @@
 
 <script lang="ts">
 import { useListenbrainzStore } from '@/stores/listenbrainz'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * This account's public name on ListenBrainz, which Home's shelves, the
@@ -38,7 +38,7 @@ import SettingScope from './SettingScope.vue'
  */
 export default {
   name: 'ProfilesSection',
-  components: { SettingScope },
+  components: { SettingScopes },
   data() {
     return {
       // Draft of the store's value, saved on blur/enter rather than on
@@ -50,6 +50,9 @@ export default {
     this.listenbrainzUsername = this.listenbrainzStore.username
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ shared: 'listenbrainzUsername' }]
+    },
     listenbrainzStore() {
       return useListenbrainzStore()
     },

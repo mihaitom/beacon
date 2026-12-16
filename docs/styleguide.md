@@ -830,24 +830,30 @@ and is weighing compatibility instead.
 
 ## Where a setting holds
 
-A setting that does not simply belong to the account says so in one quiet
-line, `components/settings/SettingScope.vue`: an icon and a few words in
-body-small, medium emphasis. "This device only" (`scope="device"`), "For all
-accounts" (`scope="everyone"`, what an administrator sets), and, on a
-desktop app paired with a Beacon server, "Synced with your Beacon server"
-(`shared="<account setting>"`). A setting of the account carries nothing:
-that is most of them, and marking the rule would only be noise.
+A section whose settings do not simply belong to the account says so with
+icons at the end of its heading, `components/settings/SettingScopes.vue` in
+a `.section-head` row: this device only (`scope: 'device'`), all accounts
+(`scope: 'everyone'`, what an administrator sets), synced with the paired
+Beacon server (`shared: '<account setting>'`, or `synced` for something with
+its own record of that), and lent by that server and changed there (`lent`).
+A setting of the account carries nothing: that is most of them, and marking
+the rule would only be noise.
 
-Words rather than an icon with a tooltip, since a tooltip does not open on a
-phone. `everyone` is the installation's, so on the desktop app, whose
-backend serves nobody else, it reads as this device. Whether a pairing
-shares a setting comes from the server-link status (`shared_settings`,
-connect's `LINKED_FIELDS`), not from a list kept here.
+Only icons, so a heading stays a heading; what each one means is its
+tooltip and its accessible name, with `open-on-click` for a phone, the way
+the info buttons do it. While every setting of a section holds alike, the
+icon sits at the end of the section heading. Where they differ (Playback,
+Appearance), the section heading carries none, and each setting carries its
+own at the end of its own heading (`part` with the setting's `id`): the
+label row, or for a select or a switch that is its own heading, the row of
+the control. The marks sit outside the `h2`, so the heading's name is the
+title alone.
 
-Where every setting of a section holds alike, the line sits once beside the
-section title (`inline`, and `shared` takes a list then); in a mixed section
-(Playback, Appearance) it is the last line of each setting it applies to. A
-hint does not repeat what the line says.
+`everyone` is the installation's, so on the desktop app, whose backend
+serves nobody else, it reads as this device, unless the value comes from
+the paired server. Whether a pairing shares a setting comes from the
+server-link status (`shared_settings`, connect's `LINKED_FIELDS`), not from a
+list kept here. A hint does not repeat what a mark says.
 
 ## Dialogs
 

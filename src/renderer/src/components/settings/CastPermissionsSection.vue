@@ -4,10 +4,10 @@
      - docs/plans/cast-permissions.md). window.api is the same web-build test
      - useIsMobileWeb.ts uses. -->
   <section v-if="visible" class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.castPermissionsTitle') }}
-      <setting-scope scope="everyone" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.castPermissionsTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <p v-if="loadFailed" class="setting__hint">
         {{ $t('settings.castPermissionsLoadFailed') }}
@@ -123,7 +123,7 @@ import {
   type OutsideCastMode,
 } from '@/services/connect/castPermissions'
 import { ConnectApiError } from '@/services/connect/http'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 type CastPolicy = 'everyone' | 'allowlist' | 'blocklist' | 'nobody'
 
@@ -177,7 +177,7 @@ function invalidNetwork(error: unknown): string | null {
  */
 export default {
   name: 'CastPermissionsSection',
-  components: { SettingScope },
+  components: { SettingScopes },
   data() {
     return {
       accounts: [] as string[],
@@ -195,6 +195,9 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ scope: 'everyone' }]
+    },
     authStore() {
       return useAuthStore()
     },

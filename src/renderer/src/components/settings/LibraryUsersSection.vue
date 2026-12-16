@@ -1,9 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.ownLibrary.usersTitle') }}
-      <setting-scope scope="everyone" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.ownLibrary.usersTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel beacon-panel--flush library-users">
       <div class="library-users__head">
         <span class="library-users__badge" aria-hidden="true">
@@ -134,7 +134,7 @@ import {
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * Who may sign in to Beacon's own library, for its administrators: made,
@@ -144,7 +144,7 @@ import SettingScope from './SettingScope.vue'
  */
 export default {
   name: 'LibraryUsersSection',
-  components: { SettingScope, LibraryPasswordDialog, LibraryUserDialog },
+  components: { SettingScopes, LibraryPasswordDialog, LibraryUserDialog },
   data() {
     return {
       users: [] as LibraryUser[],
@@ -168,6 +168,9 @@ export default {
     this.$emitter.off('ownLibraryAccessChanged', this.onAccessChanged)
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ scope: 'everyone' }]
+    },
     /** The library keeps at least one administrator; it refuses the
      * change too (last_admin). */
     onlyAdmin(): boolean {

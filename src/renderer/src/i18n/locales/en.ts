@@ -1317,9 +1317,10 @@ export default {
     fixedPortTaken: 'Port {port} was in use at start, so Beacon is on port {current} for now.',
     fixedPortFromEnvironment: 'Set to {port} by BEACON_PORT.',
     scope: {
-      device: 'This device only',
-      everyone: 'For all accounts',
+      device: 'Applies to this device only',
+      everyone: 'Applies to all accounts',
       shared: 'Synced with your Beacon server',
+      lent: 'Comes from your Beacon server and is changed there',
     },
     serverLinkTitle: 'Beacon server',
     serverLinkWhat:

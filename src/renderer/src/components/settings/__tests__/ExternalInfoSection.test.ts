@@ -2,6 +2,7 @@
 // what the library says, and goes back when a change fails.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -33,6 +34,7 @@ function mountIt() {
 
 describe('ExternalInfoSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.mocked(getOwnLibrarySettings).mockReset().mockResolvedValue({ externalInfo: true })
     vi.mocked(changeOwnLibrarySettings).mockReset()
   })

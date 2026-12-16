@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.deviceKeysTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.deviceKeysTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel beacon-panel--flush device-keys">
       <div class="device-keys__head">
         <span class="device-keys__badge" aria-hidden="true">
@@ -83,6 +86,7 @@
 </template>
 
 <script lang="ts">
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 import ConnectPortSetting from '@/components/settings/ConnectPortSetting.vue'
 import DeviceKeyDialog from '@/components/settings/DeviceKeyDialog.vue'
 import { pollingAllowed } from '@/services/connect/pollGate'
@@ -129,7 +133,7 @@ const DESKTOP_RIGHTS: { scope: DeviceKeyScope; label: string; icon: string }[] =
  */
 export default {
   name: 'DeviceKeysSection',
-  components: { ConnectPortSetting, DeviceKeyDialog },
+  components: { SettingScopes, ConnectPortSetting, DeviceKeyDialog },
   props: {
     /** The own library's music apps are listed above, with app passwords. */
     musicAppsAbove: { type: Boolean, default: false },
@@ -145,6 +149,10 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      // On the desktop app the keys and the port reach this computer only.
+      return this.isElectron ? [{ scope: 'device' }] : []
+    },
     isElectron(): boolean {
       return !!window.api
     },

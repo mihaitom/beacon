@@ -1,9 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">
-      {{ $t('settings.apiKeysTitle') }}
-      <setting-scope scope="everyone" inline />
-    </h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.apiKeysTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div v-for="service in services" :key="service.id" class="beacon-panel api-key-panel">
       <div class="setting">
         <p class="setting__description">{{ service.what }}</p>
@@ -40,6 +40,7 @@
            - of them pushes the rest of the page down for everyone who
            - already does. See the styleguide, "Advice on a setting". -->
           <quality-tips :lines="service.steps" />
+          <setting-scopes :items="scopeItems" :part="service.id" />
         </div>
 
         <div class="api-key-actions">
@@ -93,7 +94,7 @@ import {
   type ApiKeyStatuses,
 } from '@/services/connect/apiKeys'
 import QualityTips from './QualityTips.vue'
-import SettingScope from './SettingScope.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 // Where a key is requested, per service. Opened from the button next to the
 // field, so nobody has to copy the address out of a tooltip by hand.
@@ -125,7 +126,7 @@ function emptyStatuses(): ApiKeyStatuses {
  */
 export default {
   name: 'ApiKeysSection',
-  components: { SettingScope, QualityTips },
+  components: { SettingScopes, QualityTips },
   data() {
     return {
       statuses: emptyStatuses(),
@@ -134,6 +135,13 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return this.services.map((service) => ({
+        id: service.id,
+        scope: 'everyone',
+        lent: this.statusFor(service.id).fromServer,
+      }))
+    },
     services(): ApiKeyServiceEntry[] {
       return [
         {
