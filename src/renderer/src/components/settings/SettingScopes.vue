@@ -48,7 +48,7 @@ export interface ScopeItem {
 
 const ICONS: Record<Kind, string> = {
   device: 'mdi-monitor-cellphone',
-  everyone: 'mdi-account-group-outline',
+  everyone: 'mdi-shield-account-outline',
   shared: 'mdi-sync',
   lent: 'mdi-cloud-arrow-down-outline',
 }

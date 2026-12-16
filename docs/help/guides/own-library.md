@@ -268,9 +268,9 @@ its favourites, ratings, play counts and playlists along when it is ready:
    the old server is still there.
 3. Move your other apps one by one: new server address if it differs, your
    Beacon user name and an app password.
-4. Signed in to the library, add the old server under Settings > General >
-   More media servers (Navidrome, Jellyfin or Plex), and choose "Move into
-   the library" in its menu. The check reads what you have there and shows
+4. In the browser, signed in to the library, add the old server under
+   Settings > General > More media servers (Navidrome, Jellyfin or Plex), and
+   choose "Move into the library" in its menu. The check reads what you have there and shows
    what is new to the library; nothing changes until you confirm. Untick
    what you do not want, single playlists included: it is offered again next
    time. Songs it did not find are listed.
@@ -302,9 +302,9 @@ library has its own. Three things to know:
 - Beacon keeps all this by the server's address. Add the old server with the
   address you used to sign in to it, or Beacon finds no history; the check
   says so.
-- Move in on the Beacon that has the history: in the browser for what you
-  played there, in the desktop app for a desktop app never connected to a
-  Beacon server.
+- Moving in happens in the browser, and brings the history this Beacon has.
+  The desktop app is a player that gets its data from the server, so it does
+  not move in itself.
 - Paired desktop apps and apps with a key from Beacon's settings have to be
   connected to the library again.
 

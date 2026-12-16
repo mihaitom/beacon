@@ -1,5 +1,5 @@
 // The list of linked media servers in Settings.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -10,6 +10,7 @@ import LinkedServersSection from '../LinkedServersSection.vue'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
+import { useAuthStore } from '@/stores/auth'
 import type { LinkedServer } from '@/services/connect/linkedServers'
 
 const vuetify = createVuetify({ components, directives })
@@ -35,6 +36,7 @@ function mountSection(state: { allowed?: boolean; confirmed?: boolean; servers?:
   const emit = vi.fn()
   const open = vi.fn()
   const wrapper = mount(LinkedServersSection, {
+    attachTo: document.body,
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit } },
@@ -50,6 +52,19 @@ beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
 })
+
+afterEach(() => {
+  delete (window as unknown as { api?: unknown }).api
+})
+
+/** Whether the server's menu, once open, offers to move it in. */
+async function offersMoveIn(wrapper: ReturnType<typeof mountSection>['wrapper']): Promise<boolean> {
+  await wrapper.get('.v-btn[aria-haspopup="menu"]').trigger('click')
+  await flushPromises()
+  const offered = document.body.textContent!.includes(i18n.global.t('settings.moveIn.menu'))
+  wrapper.unmount()
+  return offered
+}
 
 describe('LinkedServersSection', () => {
   it('is not there where this Beacon is kept to one server', () => {
@@ -75,6 +90,19 @@ describe('LinkedServersSection', () => {
       .find((entry) => entry.text() === i18n.global.t('settings.linkSignIn'))
     await button!.trigger('click')
     expect(open).toHaveBeenCalledWith(expired)
+  })
+
+  it('offers to move a server into the own library in the browser beside it', async () => {
+    const auth = useAuthStore()
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    expect(await offersMoveIn(mountSection({ servers: [ATTIC] }).wrapper)).toBe(true)
+  })
+
+  it('leaves moving in to the server in the desktop app, a player that gets the data from there', async () => {
+    ;(window as unknown as { api: unknown }).api = {}
+    const auth = useAuthStore()
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    expect(await offersMoveIn(mountSection({ servers: [ATTIC] }).wrapper)).toBe(false)
   })
 
   it('removes a server only once that is confirmed, and reports a failure', async () => {

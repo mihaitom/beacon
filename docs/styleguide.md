@@ -833,7 +833,7 @@ and is weighing compatibility instead.
 A section whose settings do not simply belong to the account says so with
 icons at the end of its heading, `components/settings/SettingScopes.vue` in
 a `.section-head` row: this device only (`scope: 'device'`), all accounts
-(`scope: 'everyone'`, what an administrator sets), synced with the paired
+(`scope: 'everyone'`, what an administrator sets, a shield), synced with the paired
 Beacon server (`shared: '<account setting>'`, or `synced` for something with
 its own record of that), and lent by that server and changed there (`lent`).
 A setting of the account carries nothing: that is most of them, and marking

@@ -77,9 +77,11 @@
                 :title="$t('settings.linkSignIn')"
                 @click="signIn(server)"
               />
-              <!-- Into Beacon's own library, which this session is signed in to. -->
+              <!-- Into Beacon's own library, which this session is signed in to:
+                 - in the browser on the server, since the desktop app is a
+                 - player that gets its account's data from there. -->
               <v-list-item
-                v-if="isOwnLibrary"
+                v-if="movesIn"
                 prepend-icon="mdi-import"
                 :title="$t(`settings.moveIn.${server.moved_in ? 'menuAgain' : 'menu'}`)"
                 @click="openMoveIn(server)"
@@ -227,8 +229,8 @@ export default {
     store() {
       return useLinkedServersStore()
     },
-    isOwnLibrary(): boolean {
-      return useAuthStore().isOwnLibrary
+    movesIn(): boolean {
+      return useAuthStore().ownLibraryBeside
     },
     offered(): OfferedServer[] {
       return this.store.allowed && this.store.accountConfirmed ? this.store.offered : []

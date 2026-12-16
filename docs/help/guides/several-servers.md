@@ -88,8 +88,8 @@ where music comes from:
 - **Add to library** in the menu of a song, album or artist copies the files
   into the library, see
   [Adding music from another server](own-library.md#adding-music-from-another-server).
-- **Move into the library** in the server's menu under Settings brings your
-  favourites, ratings, plays and playlists over, see
+- **Move into the library** in the server's menu under Settings, in the
+  browser, brings your favourites, ratings, plays and playlists over, see
   [Moving over](own-library.md#moving-over-from-navidrome-jellyfin-or-plex).
 
 ## Party mode
