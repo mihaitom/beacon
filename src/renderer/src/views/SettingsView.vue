@@ -109,7 +109,9 @@
         <v-tabs-window-item value="services" eager>
           <services-section />
           <profiles-section />
-          <scrobbling-section v-if="authStore.isOwnLibrary" />
+          <!-- The library's, for the account: set where the library is, the
+             - way Navidrome's is set in Navidrome. -->
+          <scrobbling-section v-if="authStore.isOwnLibrary && !isDesktopApp" />
           <!-- Installation-wide; left out rather than hidden so they do not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
@@ -252,6 +254,9 @@ export default {
     },
     authStore() {
       return useAuthStore()
+    },
+    isDesktopApp(): boolean {
+      return !!window.api
     },
     tabGroups(): (typeof TABS)[number][][] {
       return TAB_GROUPS.map((group) =>

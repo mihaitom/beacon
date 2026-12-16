@@ -131,8 +131,8 @@ account password itself is only ever checked, never stored readable.
 Favourites, ratings, playlists (smart ones too), play counts and bookmarks are
 kept per account in the library, as a media server keeps them. Plays can be
 scrobbled to ListenBrainz or a service with its API (Maloja, for example), set
-up per account under Settings > Services, and they count plays other apps
-report too.
+up per account under Settings > Services in the browser, and they count plays
+other apps report too.
 
 ## Other apps
 
