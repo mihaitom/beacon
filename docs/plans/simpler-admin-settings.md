@@ -1,8 +1,9 @@
 # Plan: simpler settings for administrators
 
-Status: sections 1, 3 and 4 built on `feature/simpler-admin-settings`
-(2026-12-16), covered by the suites, not yet tried between two real Beacons.
-Section 5 has a preview; section 2 is open.
+Status: sections 1 to 4 built on `feature/simpler-admin-settings`
+(sections 1, 3 and 4 in commits 3b0e0a7b and 651cde29, section 2 after
+them), covered by the suites, not yet tried between two real Beacons.
+Section 5 is open and has a preview. See "Handover" at the end.
 
 ## What it is for
 
@@ -83,8 +84,9 @@ server's user makes there.
 On the server, "Music apps" (`AppPasswordsSection`), "Beacon apps and
 automation" (`DeviceKeysSection`) and "Where you are signed in"
 (`SignInsSection`) answer one question: what has access to my account, and
-how do I take it away. They become one section, **Devices and apps**, on the
-Connections tab:
+how do I take it away. They become one section, **Apps and devices**, on the
+Connections tab (the name it had in 1.15.0, before it was renamed in this
+cycle):
 
 - One list, most recently used first, an icon per kind (browser, music app,
   Beacon desktop app, automation or own app), when last used, Revoke.
@@ -213,3 +215,86 @@ Tests:
   failed pairing not failing the login; the list revoking each kind where it
   lives; the player line shown for another Beacon's library and not for the
   one beside or for a Navidrome.
+
+## Handover (2026-12-16)
+
+### What is built
+
+- **Section 1.** `POST /device-link/pair` (`routes/device_link.py`, private
+  to the desktop app, not under `/v1/`) takes the token login of a sign-in
+  to the library beside it (`SubsonicClient.token_login`), has the library's
+  `/library/v1/account` check it (sign-in passwords only, an app password
+  gets 403) and makes a sync key, with `sources` for an administrator. The
+  limits are connect's alone: the library counts nothing asked from
+  loopback. The body is read after the address limit, at most 4 KB. The
+  desktop side is `PUT /server-link/by-sign-in` (`routes/server_link.py`),
+  under a lock from the "not paired yet" check to the write; a key it
+  cannot use goes back through `DELETE /device-link/self`. 429 and 409
+  (too many keys) have states of their own. The login waits for the
+  pairing and for `syncWithAccount()` before the app opens.
+- **Section 3.** "Sync with a Beacon server" in all five languages; More
+  media servers on the Library tab, which is offered to whoever may add a
+  server or has one (`libraryVisible`).
+- **Section 4.** Not a card above the tabs (tried and dropped: it belongs
+  to the account) but a line in the Account panel, `.account-elsewhere` in
+  `AccountSection.vue`, from `libraryElsewhere` in the auth store, which
+  needs `session_library_beside === false` (an older connect says nothing).
+
+### To try live
+
+A desktop app signing in to a Docker Beacon with its own library, the box
+ticked: the key appears under Beacon apps and automation named after the
+computer, Settings shows the pairing, the server's settings arrive before
+the app opens. Then once with the box cleared, and once behind Authentik
+(`/device-link/` is let through already).
+
+### Section 2, built
+
+`DevicesAndAppsSection.vue` replaces `AppPasswordsSection`,
+`SignInsSection` and `DeviceKeysSection`, under the title 1.15.0 had,
+"Apps and devices" (`deviceKeysTitle`), so the changelog's rename entry
+went and only the desktop's "Sync with a Beacon server" stays in it. One
+list: this sign-in first and without a button, then a live key, then by
+last use (the time made for one never used, so a new one is at the top),
+folded past seven. The kind is in the icon and the status line; the stream
+choice of a music app and the rights of a key sit under the name. Add is a
+menu of the kinds (music app only with the library beside); the desktop
+app has one kind, so its Add opens the key dialog directly, and keeps the
+port setting. `DeviceKeyDialog` takes the kind as a prop and lost its own
+choice. Help pages and the Home Assistant integration's texts say
+"Apps and devices" and "Add".
+
+### Section 5, next
+
+`docs/plans/admin-settings-figures-preview.html` is the agreed direction.
+Open it from the repository root with
+`python3 -m http.server -b 127.0.0.1 8765` and
+`http://127.0.0.1:8765/docs/plans/admin-settings-figures-preview.html`
+(it takes the icons and Inter from `node_modules`). Decided:
+
+- Each side a stack of rows whose lines run into a rail, the rail meeting
+  the centre box at its middle; the box at its natural height; sides
+  centred on their own; no arrowheads, the column heads give the direction.
+- The kind of access as an icon on the line, as text in the box, and in a
+  legend of the kinds the figure uses.
+- Flat fills, no gradients. Warnings in the warning colour, line and dot.
+- On a phone (container query, about 560px) one column: the centre box
+  first, then each side as a list along a vertical line, dashed for sync.
+- Motion: the server link card's travelling dot (`link-pulse`) on live
+  lines, the move-in dialog's marching dashes (`move-in-travel`) on sync,
+  nothing on a line with a problem, none with reduced motion. **Not
+  settled**: the owner wants to see it in the app first, so keep it easy to
+  turn down or off.
+- Hovering or focusing a row lights it and its line and dims the rest a
+  little.
+
+Build it as shared components (say `components/figures/`), one for the
+rows-and-rails figure and one for the "stays where" lists, with every text
+through i18n. The live figure goes at the top of the Connections tab, fed
+by the auth, linked-servers and server-link stores and the lists of section
+2, each box leading to its section. In the help, a Markdown container
+(`::: figure own-library`) renders a placeholder that `HelpDialog.vue`
+mounts the component into; markdown-it has HTML off and stays so. The
+narrow layout is computed layout, so it belongs in a `*.browser.test.ts`,
+behaviour (which boxes for which state, where a click goes) in jsdom. The
+styleguide gets a section for the figures once they are built.

@@ -81,11 +81,12 @@ computer`: a server has no computer of its own to play on.
 
 ## 1. Create a key in Beacon
 
-In Beacon, open **Settings > Connections > Beacon apps and automation**, in the desktop
+In Beacon, open **Settings > Connections > Apps and devices**, in the desktop
 app or in a browser on the server, signed in with the account Home
 Assistant should steer.
 
-1. **New key**, **Own app**, a name such as "Home Assistant", and switch on
+1. **Add**, **Home Assistant or own app** (the desktop app goes straight
+   there), a name such as "Home Assistant", and switch on
    **Steer playback** and **Browse the library and start music** (the
    media browser and starting playlists need that one). The key is shown
    **only this once**: copy it somewhere for step 3. If you lose it, make a

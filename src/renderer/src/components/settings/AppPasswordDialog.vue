@@ -73,7 +73,7 @@ import { createAppPassword, ownLibraryErrorKey } from '@/services/connect/ownLib
 import { useAuthStore } from '@/stores/auth'
 
 /** Makes a password for another app, and shows it the one time it is ever
- * shown (AppPasswordsSection.vue). */
+ * shown (DevicesAndAppsSection.vue). */
 export default {
   name: 'AppPasswordDialog',
   props: {

@@ -50,16 +50,18 @@ describe("SettingsView, the account's settings in the own library", () => {
   })
 
   it('are offered in the browser on the server', async () => {
-    const { titles, buttons } = await mountSettings(true)
+    const { wrapper, titles, buttons } = await mountSettings(true)
     expect(titles).toContain(t('settings.ownLibrary.scrobbling.title'))
-    expect(titles).toContain(t('settings.ownLibrary.passwordsTitle'))
+    expect(wrapper.findComponent({ name: 'DevicesAndAppsSection' }).props('withLibrary')).toBe(true)
     expect(buttons).toContain(t('settings.ownLibrary.changePassword'))
   })
 
   it('are left to the server from afar: the desktop app, another Beacon', async () => {
-    const { titles, buttons } = await mountSettings(false)
+    const { wrapper, titles, buttons } = await mountSettings(false)
     expect(titles).not.toContain(t('settings.ownLibrary.scrobbling.title'))
-    expect(titles).not.toContain(t('settings.ownLibrary.passwordsTitle'))
+    expect(wrapper.findComponent({ name: 'DevicesAndAppsSection' }).props('withLibrary')).toBe(
+      false,
+    )
     expect(buttons).not.toContain(t('settings.ownLibrary.changePassword'))
   })
 })

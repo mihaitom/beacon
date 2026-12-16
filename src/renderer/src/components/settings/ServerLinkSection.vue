@@ -183,7 +183,7 @@ const SHARED_ITEMS = [
 /**
  * Pairing this desktop app with a Beacon server, so both show the same
  * listening history and settings. Desktop only: a browser is already
- * talking to the server (DeviceKeysSection.vue is that side).
+ * talking to the server (DevicesAndAppsSection.vue is that side).
  */
 export default {
   name: 'ServerLinkSection',

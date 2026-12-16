@@ -83,7 +83,6 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
-          <sign-ins-section v-if="authStore.ownLibraryBeside" />
           <library-users-section v-if="authStore.administersOwnLibrary" />
           <language-section />
           <appearance-section />
@@ -120,8 +119,7 @@
 
         <v-tabs-window-item value="connections" eager>
           <server-link-section />
-          <app-passwords-section v-if="authStore.ownLibraryBeside" />
-          <device-keys-section :music-apps-above="authStore.ownLibraryBeside" />
+          <devices-and-apps-section :with-library="authStore.ownLibraryBeside" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="system" eager>
@@ -148,14 +146,12 @@ import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
-import AppPasswordsSection from '@/components/settings/AppPasswordsSection.vue'
 import ScrobblingSection from '@/components/settings/ScrobblingSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
 import CastingSection from '@/components/settings/CastingSection.vue'
 import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
-import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
-import SignInsSection from '@/components/settings/SignInsSection.vue'
+import DevicesAndAppsSection from '@/components/settings/DevicesAndAppsSection.vue'
 import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
@@ -212,14 +208,12 @@ export default {
     NewReleaseCard,
     AccountSection,
     ApiKeysSection,
-    AppPasswordsSection,
     ScrobblingSection,
     AppearanceSection,
     AudioMuseSection,
     CastingSection,
     CastPermissionsSection,
-    DeviceKeysSection,
-    SignInsSection,
+    DevicesAndAppsSection,
     DiagnosticsSection,
     ExternalSourceSection,
     LanguageSection,

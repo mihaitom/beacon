@@ -150,7 +150,7 @@ export default {
 </script>
 
 <style scoped>
-/* The shape of AppPasswordsSection: a list of what this account is
+/* The shape of DevicesAndAppsSection: a list of what this account is
  * connected to. */
 .scrobbling {
   container-type: inline-size;

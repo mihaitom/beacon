@@ -148,8 +148,9 @@ Phone apps, other players and tools reach the library the way they reach a
 Navidrome: the server's address as you use it for Beacon, your user name, and
 an **app password**, never the account password.
 
-1. In Beacon in the browser, open Settings > Connections > Music apps and
-   create one, named after the app. It is shown once.
+1. In Beacon in the browser, open Settings > Connections > Apps and devices,
+   choose **Add** and **Music app**, and name it after the app. It is shown
+   once.
 2. In the app, choose Navidrome, Subsonic or OpenSubsonic as the server type
    and enter the address, your user name and that password.
 

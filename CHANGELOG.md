@@ -33,7 +33,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 
 ### Added
 
-- Beacon's own library (beta, Docker image), as an option beside Navidrome, Jellyfin and Plex: mount your music folder at `/music` and Beacon can play it itself. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made in Beacon's settings, which open only the music. A new account password signs the account out everywhere else
+- Beacon's own library (beta, Docker image), as an option beside Navidrome, Jellyfin and Plex: mount your music folder at `/music` and Beacon can play it itself. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made under Settings > Connections > Apps and devices, which open only the music and are listed there with every browser signed in, each to revoke on its own. A new account password signs the account out everywhere else
 - Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. A check shows what you have there, and you choose what comes along: favourites, ratings, plays with your listening history, single playlists, bookmarks, settings and more. It is added to what the library has, and the old server is only read. You can go on listening there and bring over what is new at any time, and nothing is counted twice
 - The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
 - Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads. Songs already in the library are left out, and a message says what came
@@ -58,7 +58,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - The data folder is tidied up at the first start: a folder for each server and its users, settings and keys in one file each, and everything that can be left out of a backup in `beacon-cache/`. Beacon checks that everything arrived and keeps the old files in `migration-backup-<date>/`. To go back to an older version, copy its contents back into the data folder; once you are happy, delete it, since it holds logins
 - Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
 - Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
-- Settings > Connections > Apps and devices is now called Beacon apps and automation, which says better what its keys are for: pairing a Beacon desktop app and apps such as Home Assistant. In the desktop app, Beacon server is now Sync with a Beacon server, so it is not taken for the server you sign in to
+- In the desktop app, Settings > Connections > Beacon server is now Sync with a Beacon server, so it is not taken for the server you sign in to
 
 ### Removed
 

@@ -107,9 +107,9 @@ Once it is merged, the app shows up in **Find apps** for everyone, whatever
 version of Beacon they run. `community/README.md` in the repository has the
 details.
 
-## Is the token a key from Beacon apps and automation?
+## Is the token a key from Apps and devices?
 
-No, it goes the other way. A key from Beacon apps and automation lets an app into Beacon.
+No, it goes the other way. A key from Apps and devices lets an app into Beacon.
 The token here lets Beacon into your app: you choose it in your app's settings
 and enter the same value in Beacon, which sends it along whenever it fetches
 the app's page. An app that does not ask for one needs none.

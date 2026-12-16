@@ -79,7 +79,7 @@ make the server stop checking for a few minutes.
 
 Signed in to the server's own library, the login has done this already if the
 box was ticked. The key it made is listed on the server under Settings >
-Connections > Beacon apps and automation, named after the computer. It gets
+Connections > Apps and devices, named after the computer. It gets
 neither the server's Fanart and AudioMuse keys nor the external sources'
 tokens: for those, connect with a key as below instead.
 
@@ -87,10 +87,10 @@ With a Navidrome, Jellyfin or Plex behind the server, or to decide what the
 device gets:
 
 1. Open Beacon on the server in a browser, signed in with your account, and
-   go to Settings > Connections > Beacon apps and automation.
-2. Choose **New key**, give it a name, decide whether this device also gets the server's
-   Fanart and AudioMuse keys and the external sources' tokens, and create it. The
-   key is shown once, and changing those decisions takes a new key.
+   go to Settings > Connections > Apps and devices.
+2. Choose **Add** and **Beacon desktop app**, give it a name, decide whether
+   this device also gets the server's Fanart and AudioMuse keys and the
+   external sources' tokens, and create it. The key is shown once, and changing those decisions takes a new key.
 3. In the desktop app, signed in with the same account, go to Settings >
    Connections > Sync with a Beacon server and enter the server's address and
    the key.

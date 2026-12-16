@@ -272,10 +272,9 @@ export default {
 </script>
 
 <style scoped>
-/* The shape of the list sections on the Connections tab (DeviceKeysSection,
- * AppPasswordsSection), with a menu in place of a button: an account has
- * three things to do to it, and three pills would leave a phone no room
- * for the name. */
+/* The shape of the list on the Connections tab (DevicesAndAppsSection),
+ * with a menu in place of a button: an account has three things to do to
+ * it, and three pills would leave a phone no room for the name. */
 .library-users {
   container-type: inline-size;
 }
