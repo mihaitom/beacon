@@ -57,6 +57,9 @@ export interface LinkRequest {
   access?: LoginAccess
   /** The key of a linked server to sign in to again, or of an offered one. */
   replaces?: string
+  /** `credential` is a sign-in another Beacon just made for this link:
+   * connect revokes it there if the link is not made. */
+  fresh_sign_in?: boolean
 }
 
 const LINK_REFUSALS = [

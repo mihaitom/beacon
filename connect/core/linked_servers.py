@@ -207,6 +207,9 @@ def shared_list(account: Account) -> list[dict]:
             "server_type": server.server_type,
             "url": server.url,
             "username": server.username,
+            # "beacon" for another Beacon's library, which a desktop signs in
+            # to with a sign-in of its own rather than the account password.
+            "software": server.software,
             "has_access": bool(server.access),
             "moved_in": server.moved_in,
         }
@@ -561,7 +564,7 @@ async def link(
     await asyncio.to_thread(_change, account, replace)
     stored = known.get(key)
     if stored is not None and stored.credential != server.credential:
-        await asyncio.to_thread(_sign_out_of_beacon, stored)
+        await asyncio.to_thread(sign_out_of_beacon, stored)
     server.state = "ok"
     _attach_everywhere(account)
     # What was attached before carried its old state over.
@@ -590,11 +593,12 @@ async def rename(session: SessionState, key: str, name: str) -> None:
     _attach_everywhere(account)
 
 
-def _sign_out_of_beacon(server: LinkedServer) -> None:
+def sign_out_of_beacon(server: LinkedServer) -> None:
     """Another Beacon's library gave the link a sign-in password of its own,
     listed there under the account's sign-ins: revoked once the link no
-    longer uses it. Only for one stored here, never one the paired server
-    lends. A library that cannot be reached keeps it until revoked there."""
+    longer uses it, or failed to be made with it. Only for one stored here
+    or just made, never one the paired server lends. A library that cannot
+    be reached keeps it until revoked there."""
     if server.software != "beacon":
         return
     try:
@@ -618,7 +622,7 @@ async def unlink(session: SessionState, key: str) -> None:
     )
     _attach_everywhere(account)
     if stored is not None:
-        await asyncio.to_thread(_sign_out_of_beacon, stored)
+        await asyncio.to_thread(sign_out_of_beacon, stored)
 
 
 def listed(session: SessionState) -> list[dict]:

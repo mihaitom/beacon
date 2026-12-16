@@ -7,6 +7,7 @@ session having ended and signs the user out of Beacon.
 
 import asyncio
 import logging
+from dataclasses import replace
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -40,6 +41,9 @@ class LinkRequest(BaseModel):
     access: dict | None = None
     #: The key of a linked server to sign in to again, or of an offered one.
     replaces: str = ""
+    #: `credential` is a sign-in password another Beacon's library has just
+    #: made for this link: revoked there if the link is not made.
+    fresh_sign_in: bool = False
 
 
 class QuickConnectRequest(BaseModel):
@@ -113,15 +117,20 @@ async def post_linked(
         machine_identifier=req.machine_identifier,
         access=req.access,
     )
+    unused = replace(server, software="beacon") if req.fresh_sign_in else None
     try:
         linked = await linked_servers.link(
             session, server, req.replaces, req.password, req.plex_account_token
         )
+        unused = None
     except LinkRefused as e:
         return _refused(e)
     except LoginFailed as e:
         logger.warning(f"[linked-servers] Not linked: {e.reason}")
         return _not_signed_in(e)
+    finally:
+        if unused is not None:
+            await asyncio.to_thread(linked_servers.sign_out_of_beacon, unused)
     return {**_answer(session), "key": linked.key}
 
 

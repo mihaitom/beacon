@@ -226,6 +226,26 @@ async def test_another_beacons_smart_playlists_come_with_their_rules(server):
     }
     linked.navidrome_login.assert_not_called()
 
+    # An id that reaches for another path stays in its segment.
+    asked = []
+    linked.own_library_request.side_effect = lambda method, path: (
+        asked.append(path) or httpx.Response(404)
+    )
+    odd = "../account?x=1"
+    server(
+        getPlaylists={"playlists": {"playlist": [{"id": odd, "name": "S"}]}},
+        **{f"playlist:{odd}": {"playlist": {}}},
+    )
+    await move_in.read(linked, "thomas", now=NOW)
+    assert asked == ["playlists/..%2Faccount%3Fx%3D1"]
+    linked.own_library_request.side_effect = lambda method, path: answers[path]
+    server(
+        getPlaylists={
+            "playlists": {"playlist": [{"id": "smart", "name": "S"}, {"id": "plain", "name": "P"}]}
+        },
+        **{"playlist:smart": {"playlist": {}}, "playlist:plain": {"playlist": {}}},
+    )
+
     # One it cannot read comes as its songs, and the rest still with rules.
     answers["playlists/smart"] = httpx.Response(500)
     got = await move_in.read(linked, "thomas", now=NOW)

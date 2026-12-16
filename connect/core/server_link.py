@@ -794,6 +794,7 @@ def _remote_linked_servers(url: str, key: str) -> list[dict]:
     return [
         {
             **{field: entry[field] for field in _SERVER_FIELDS},
+            "software": entry["software"] if isinstance(entry.get("software"), str) else "",
             "has_access": entry.get("has_access") is True,
             "moved_in": _moved_in(entry),
         }

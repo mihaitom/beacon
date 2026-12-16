@@ -4013,6 +4013,7 @@ ATTIC = {
     "server_type": "jellyfin",
     "url": "https://attic.example",
     "username": "alice",
+    "software": "",
     "has_access": True,
     "moved_in": 0,
 }
@@ -4040,6 +4041,14 @@ def test_the_servers_list_comes_with_pairing_and_every_pass(server):
     assert server_link.linked_servers_of(ALICE._replace(username="bob")) == []
     server_link.unpair()
     assert server_link.linked_servers_of(ALICE) == []
+
+
+def test_another_beacon_is_offered_as_one(server):
+    """So the desktop signs in to it the way it signs in to a Beacon."""
+    beacon = {**ATTIC, "server_type": "subsonic", "software": "beacon"}
+    server.linked = {"servers": [beacon, {**ATTIC, "key": "k2", "software": 7}]}
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert [s["software"] for s in server_link.linked_servers_of(ALICE)] == ["beacon", ""]
 
 
 def test_a_server_without_linked_servers_does_not_hold_up_the_sync(server):

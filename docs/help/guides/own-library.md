@@ -21,6 +21,8 @@ under More media servers it can be added beside the server signed in to. A
 Beacon without a library of its own offers only that. Signed in this way,
 that Beacon is a player of this library: the account's password, app
 passwords, scrobbling, moving in and the tools stay here, in the browser.
+What it plays counts here too: in the play counts, for scrobbling and on
+the Stats page.
 
 ## Switching it on
 
@@ -282,7 +284,8 @@ its favourites, ratings, play counts and playlists along when it is ready:
    time. Songs it did not find are listed.
 5. On a Navidrome, enter your password in the check to bring the rules of
    your smart playlists along; without it they come as the songs they have
-   now. From another Beacon they come along without it. An administrator
+   now. From another Beacon added with the Beacon tile they come along
+   without it. An administrator
    brings the radio stations too.
 
 Moving in only ever adds, so you can go on listening on the old server and

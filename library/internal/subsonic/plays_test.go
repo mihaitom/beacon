@@ -2,10 +2,13 @@ package subsonic
 
 import (
 	"image/png"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/loginlimit"
 )
 
 func song(r map[string]any) map[string]any { return r["song"].(map[string]any) }
@@ -155,6 +158,37 @@ func TestOnlyOtherAppsPlaysAreForBeaconsHistory(t *testing.T) {
 	}
 	if woken != 1 {
 		t.Errorf("woken %d times, want once", woken)
+	}
+}
+
+// A Beacon signed in from outside - a desktop app, another Beacon - keeps
+// its own history: its plays reach this one's from here, like an app's.
+func TestABeaconSignedInFromOutsideIsAnotherAppsPlays(t *testing.T) {
+	e := newEnv(t)
+	woken := 0
+	e.api.OnPlays(func(fromBeacon bool) {
+		if !fromBeacon {
+			woken++
+		}
+	})
+	req, err := http.NewRequest("GET", e.srv.URL+"/rest/scrobble?"+
+		auth(owner, ownerPw, "id", e.ids["Opening"]).Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(loginlimit.OutsideHeader, "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	var forConnect bool
+	if err := e.store.DB().QueryRow(`SELECT for_connect FROM play`).Scan(&forConnect); err != nil {
+		t.Fatal(err)
+	}
+	if !forConnect || woken != 1 {
+		t.Errorf("for connect %v, woken %d", forConnect, woken)
 	}
 }
 

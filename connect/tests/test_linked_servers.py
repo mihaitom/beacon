@@ -809,6 +809,26 @@ def test_signing_in_to_another_beacon_again_revokes_the_old_sign_in(browser, oth
     assert [entry.credential for entry in linked_servers.stored_for(account)] == [new_login]
 
 
+def test_a_fresh_sign_in_the_link_could_not_use_is_revoked_there(browser, other_server):
+    other_server.software = "beacon"
+    key = _link(browser, other_server.url).json()["key"]
+    other_server.requests.clear()
+
+    # Already linked: the password just made for this attempt goes again.
+    answer = _link(browser, other_server.url, fresh_sign_in=True)
+    assert answer.json()["reason"] == "already_linked"
+    [params] = _sign_outs(other_server)
+    assert ("t", "linkedtoken") in params
+    # The link made before keeps its own.
+    assert [s["key"] for s in browser.get("/linked-servers").json()["servers"]] == [key]
+
+
+def test_a_sign_in_that_links_is_kept(browser, other_server):
+    other_server.software = "beacon"
+    assert _link(browser, other_server.url, fresh_sign_in=True).status_code == 200
+    assert _sign_outs(other_server) == []
+
+
 def test_removing_a_navidrome_asks_it_nothing(browser, key, other_server):
     browser.delete(f"/linked-servers/{key}")
     assert other_server.requests == []
@@ -1082,6 +1102,11 @@ def test_an_offered_server_waits_for_its_login(browser, offer):
     assert answer["servers"] == []
     assert [(s["key"], s["name"]) for s in answer["offered"]] == [("k3f9a0", "Attic")]
     assert answer["offered"][0]["has_access"] is True
+
+
+def test_another_beacon_is_offered_as_one(browser, offer):
+    offer[0]["software"] = "beacon"
+    assert browser.get("/linked-servers").json()["offered"][0]["software"] == "beacon"
 
 
 def test_signing_in_takes_over_key_and_name_at_another_address(browser, offer, other_server):

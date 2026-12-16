@@ -379,6 +379,7 @@ export default {
         url,
         username: signedIn.username,
         credential: buildSubsonicCredential(signedIn.username, signedIn.password),
+        fresh_sign_in: true,
       })
     },
     /** Runs a step of signing in and says what went wrong with it. */

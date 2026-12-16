@@ -95,7 +95,7 @@ describe('LinkServerDialog', () => {
       }),
     )
     const request = link.mock.calls[0]![0]
-    expect(request).toMatchObject({ server_type: 'subsonic', username: 'Sam' })
+    expect(request).toMatchObject({ server_type: 'subsonic', username: 'Sam', fresh_sign_in: true })
     expect(request.credential).toContain('u=Sam')
     expect(JSON.stringify(request)).not.toContain('hunter2')
     expect(vm.visible).toBe(false)

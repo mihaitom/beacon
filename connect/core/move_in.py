@@ -20,6 +20,7 @@ import asyncio
 import logging
 from collections.abc import Collection
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 from media import linked_bridge
 
@@ -140,7 +141,9 @@ def _beacon_rules(linked, ids: list[str]) -> dict[str, object]:
     rules = {}
     for playlist_id in ids:
         try:
-            response = linked.own_library_request("GET", f"playlists/{playlist_id}")
+            # The id comes from that server: kept to one path segment.
+            path = f"playlists/{quote(str(playlist_id), safe='')}"
+            response = linked.own_library_request("GET", path)
             found = response.json().get("rules") if response.status_code == 200 else None
         except Exception as e:
             logger.info(f"[move-in] the rules of playlist {playlist_id} not read: {e}")

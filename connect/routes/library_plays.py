@@ -3,8 +3,9 @@
   POST /library-plays    from the library only (library/internal/playreport)
 
 Beacon writes its own plays into the play history itself; an app like
-Symfonium or a paired desktop reports only to the library, which hands its
-plays on here so the Stats page counts them too. Filed under the account
+Symfonium, or a Beacon signed in from outside (a desktop app, another
+Beacon), reports only to the library, which hands its plays on here so the
+Stats page counts them too. Filed under the account
 of that name on the own library, which every session signs in to at the
 same address. A play already there, from this or another path, is not
 stored twice (play_history.receive_listens).

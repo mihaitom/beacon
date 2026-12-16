@@ -39,6 +39,13 @@ few places where Beacon's library behaves differently on purpose.
 That is all. Browsing, playing, transcoding, the queue and favourites work
 as with a Navidrome.
 
+Plays count where the library is, as on a Navidrome. The library also hands
+them to the play history of the Beacon beside it, as it does for other apps,
+since a Beacon signed in from outside (`loginlimit.FromOutside`) keeps its
+own history; only the Beacon beside the library writes its plays there
+itself. A paired desktop also sends its plays there, and the history takes
+the same play only once (same song within a minute).
+
 ## Login page
 
 - The Beacon tile is always there, in Docker too, unless the login is
@@ -73,10 +80,12 @@ they should work as from a Navidrome. The rules of smart playlists are the
 one exception: `core/move_in.py` reads them from Navidrome's own API
 (`_navidrome_rules`, with the account password typed into the check). The
 library hands out the same rules at `GET /library/v1/playlists/{id}`, in
-Navidrome's JSON, to any account, and with the Subsonic credential the link
-already holds (`own_library_request`). So for `software: "beacon"` connect
-asks there instead, without a password field in the check. Nothing to build
-in Go.
+Navidrome's JSON, to any account signed in with a sign-in password, which a
+link made with the Beacon tile holds (`own_library_request`). So for
+`software: "beacon"` connect asks there instead, without a password field in
+the check. Nothing to build in Go. A Beacon linked as a Navidrome with an app
+password gets no rules: `/library/v1/` takes no app passwords (`forApps`),
+and its smart playlists come as their songs.
 
 ## Not part of it
 
