@@ -380,6 +380,7 @@ export default {
         move_failed: 'A file could not be moved; nothing was deleted. The log says why.',
       },
     },
+    download: 'Download',
     saveToDevice: {
       menu: 'Download to this device',
       preparing: 'Preparing the download',

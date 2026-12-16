@@ -382,6 +382,7 @@ export default {
           'Non è stato possibile spostare un file; non è stato eliminato nulla. Il log dice perché.',
       },
     },
+    download: 'Scarica',
     saveToDevice: {
       menu: 'Scarica su questo dispositivo',
       preparing: 'Preparazione del download',

@@ -77,26 +77,13 @@
             >
               {{ $t(showMissing ? 'library.hideMissingTracks' : 'library.showMissingTracks') }}
             </v-btn>
-            <v-btn
-              v-if="takeInFrom"
-              variant="tonal"
-              rounded="pill"
-              size="large"
-              prepend-icon="mdi-import"
+            <download-button
+              :take-in="!!takeInFrom"
+              :save="savable"
               :loading="takeInRunning"
-              :title="$t('library.takeIn.hint')"
-              @click="download"
-            >
-              {{ $t('library.takeIn.button') }}
-            </v-btn>
-            <v-btn
-              v-if="savable"
-              icon="mdi-download"
-              variant="tonal"
-              size="default"
-              :title="$t('library.saveToDevice.menu')"
-              :aria-label="$t('library.saveToDevice.menu')"
-              @click="saveFiles"
+              size="large"
+              @take-in="download"
+              @save="saveFiles"
             />
           </div>
         </template>
@@ -144,6 +131,7 @@ import {
 import { getAlbumBio, type ArtistBio as ArtistBioData } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import DownloadButton from '@/components/library/DownloadButton.vue'
 import { preloadImage } from '@/services/preloadImage'
 import { getDeezerAlbum } from '@/services/connect/deezer'
 import {
@@ -161,7 +149,15 @@ const MAX_GENRES = 3
 
 export default {
   name: 'AlbumDetailView',
-  components: { DetailHero, DetailPageBackdrop, SongTable, PageLoader, ArtistBio, PreviewButton },
+  components: {
+    DetailHero,
+    DetailPageBackdrop,
+    SongTable,
+    PageLoader,
+    ArtistBio,
+    PreviewButton,
+    DownloadButton,
+  },
   data() {
     return {
       album: null as Awaited<ReturnType<ReturnType<typeof useLibraryStore>['fetchAlbum']>> | null,

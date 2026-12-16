@@ -384,6 +384,7 @@ export default {
         move_failed: 'No se pudo mover un archivo; no se borró nada. El registro dice por qué.',
       },
     },
+    download: 'Descargar',
     saveToDevice: {
       menu: 'Descargar en este dispositivo',
       preparing: 'Preparando la descarga',

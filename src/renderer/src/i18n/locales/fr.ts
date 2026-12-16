@@ -383,6 +383,7 @@ export default {
           'Un fichier n’a pas pu être déplacé ; rien n’a été supprimé. Le journal dit pourquoi.',
       },
     },
+    download: 'Télécharger',
     saveToDevice: {
       menu: 'Télécharger sur cet appareil',
       preparing: 'Préparation du téléchargement',

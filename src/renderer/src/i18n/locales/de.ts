@@ -381,6 +381,7 @@ export default {
           'Eine Datei ließ sich nicht verschieben; gelöscht wurde nichts. Das Log sagt, warum.',
       },
     },
+    download: 'Herunterladen',
     saveToDevice: {
       menu: 'Auf dieses Gerät herunterladen',
       preparing: 'Download wird vorbereitet',

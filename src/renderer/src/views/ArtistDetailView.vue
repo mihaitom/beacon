@@ -56,25 +56,12 @@
              - the next, and one without previews must not leave it off. -->
             <preview-button :key="artist.id" :load="loadPreview" tracks />
             <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
-            <v-btn
-              v-if="takeInId"
-              variant="tonal"
-              rounded="pill"
-              prepend-icon="mdi-import"
+            <download-button
+              :take-in="!!takeInId"
+              :save="!!savableId"
               :loading="takeInRunning"
-              :title="$t('library.takeIn.hint')"
-              @click="download"
-            >
-              {{ $t('library.takeIn.button') }}
-            </v-btn>
-            <v-btn
-              v-if="savableId"
-              icon="mdi-download"
-              variant="tonal"
-              size="small"
-              :title="$t('library.saveToDevice.menu')"
-              :aria-label="$t('library.saveToDevice.menu')"
-              @click="saveFiles"
+              @take-in="download"
+              @save="saveFiles"
             />
           </div>
         </template>
@@ -171,6 +158,7 @@ import {
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import DownloadButton from '@/components/library/DownloadButton.vue'
 import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import {
@@ -200,6 +188,7 @@ const ALBUM_GRID_VIEW_KEY = 'beacon.artistGridView.albums'
 export default {
   name: 'ArtistDetailView',
   components: {
+    DownloadButton,
     DetailHero,
     DetailPageBackdrop,
     AlbumShelf,
