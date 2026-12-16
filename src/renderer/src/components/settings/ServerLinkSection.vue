@@ -160,8 +160,8 @@ import { useServerLinkStore } from '@/stores/serverLink'
 import {
   getServerLink,
   pairServerLink,
+  SERVER_LINK_STATE_TEXT,
   unpairServerLink,
-  type ServerLinkState,
   type ServerLinkStatus,
 } from '@/services/connect/serverLink'
 
@@ -179,18 +179,6 @@ const SHARED_ITEMS = [
   { icon: 'mdi-server-network', label: 'settings.serverLinkSharedServers' },
   { icon: 'mdi-speaker-wireless', label: 'settings.serverLinkSharedSpeakers' },
 ] as const
-
-const STATE_TEXT: Record<ServerLinkState, string> = {
-  connected: 'settings.serverLinkConnected',
-  wrong_key: 'settings.serverLinkWrongKey',
-  unreachable: 'settings.serverLinkUnreachable',
-  server_too_old: 'settings.serverLinkTooOld',
-  blocked: 'settings.serverLinkBlocked',
-  other_account: 'settings.serverLinkOtherAccount',
-  key_of_another_account: 'settings.serverLinkKeyOfAnotherAccount',
-  invalid_url: 'settings.serverLinkInvalidUrl',
-  insecure_url: 'settings.serverLinkInsecureUrl',
-}
 
 /**
  * Pairing this desktop app with a Beacon server, so both show the same
@@ -231,7 +219,7 @@ export default {
       return !this.busy && !!this.url.trim() && !!this.key.trim()
     },
     stateText(): string {
-      return this.$t(STATE_TEXT[this.link?.state ?? 'connected'])
+      return this.$t(SERVER_LINK_STATE_TEXT[this.link?.state ?? 'connected'])
     },
     lastSyncText(): string {
       const at = this.link?.last_sync_at
@@ -294,7 +282,7 @@ export default {
       try {
         const answer = await pairServerLink(this.url.trim(), this.key.trim())
         if (answer.error) {
-          this.refusal = this.$t(STATE_TEXT[answer.error])
+          this.refusal = this.$t(SERVER_LINK_STATE_TEXT[answer.error])
           return
         }
         this.link = answer

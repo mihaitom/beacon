@@ -238,6 +238,19 @@
                   />
                 </template>
 
+                <!-- Signing in to another Beacon from the desktop already
+                   - proves the account's password there, so the same step
+                   - can connect the two instead of a key copied over. -->
+                <v-checkbox
+                  v-if="offersSharing"
+                  v-model="shareWithServer"
+                  :label="$t('auth.shareWithServer')"
+                  color="primary"
+                  density="compact"
+                  hide-details
+                  class="login-share"
+                />
+
                 <!-- Also while a Quick Connect code shows: the address is
                  - sent once the code is approved. -->
                 <div v-if="showAdvancedToggle" class="login-advanced">
@@ -338,9 +351,15 @@ import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
 import OwnLibrarySetup from '@/components/auth/OwnLibrarySetup.vue'
 import {
   getOwnLibrarySetup,
+  signInName,
   type OwnLibrarySetupState,
   type OwnLibrarySignIn,
 } from '@/services/connect/ownLibrary'
+import { ConnectApiError } from '@/services/connect/http'
+import { pairServerLinkBySignIn, SERVER_LINK_STATE_TEXT } from '@/services/connect/serverLink'
+import { syncWithAccount } from '@/services/accountScopedStores'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { useServerLinkStore } from '@/stores/serverLink'
 import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
 import ServerTypeTiles from '@/components/auth/ServerTypeTiles.vue'
 import {
@@ -393,6 +412,10 @@ function loadRecentServerUrls(): string[] {
   } catch {
     return []
   }
+}
+
+function detailOf(body: unknown): unknown {
+  return body !== null && typeof body === 'object' ? (body as { detail?: unknown }).detail : null
 }
 
 function saveRecentServerUrls(urls: string[]): void {
@@ -456,6 +479,8 @@ export default {
       // Beside it, the Beacon tile signs in to it ('here') or to another
       // Beacon's library by its address ('elsewhere').
       beaconTarget: 'here' as 'here' | 'elsewhere',
+      // The desktop app signing in to another Beacon also pairs with it.
+      shareWithServer: true,
       // What it offers instead of the login: its first account, or a reset.
       setupState: '' as OwnLibrarySetupState,
       resetting: false,
@@ -544,6 +569,9 @@ export default {
     /** The desktop app has no library beside it, nor a way to get one. */
     isDesktopApp(): boolean {
       return !!window.api
+    },
+    offersSharing(): boolean {
+      return this.isDesktopApp && this.selectedServerType === 'beacon' && !this.ownLibraryMode
     },
     beaconTargetOptions() {
       return [
@@ -782,6 +810,9 @@ export default {
         // accumulating both forms of the same URL as separate entries. Not
         // the own library's, which nobody types.
         if (!this.ownLibraryMode) this.rememberServerUrl(this.authStore.serverUrl)
+        // Before leaving the page: pairing brings the server's settings,
+        // which should be there when the app opens rather than arrive later.
+        if (this.offersSharing && this.shareWithServer) await this.shareWithSignedInServer()
         this.goToRedirect()
       } catch (error) {
         this.showWhatIsMissing(error)
@@ -789,6 +820,30 @@ export default {
       } finally {
         this.submitting = false
       }
+    },
+    /** Pairs with the Beacon just signed in to. A refusal does not undo the
+     * login: it says why, and where the key form is. */
+    async shareWithSignedInServer() {
+      let reason = ''
+      try {
+        const answer = await pairServerLinkBySignIn(signInName(navigator.userAgent, false))
+        if (!answer.error) {
+          useServerLinkStore().status = answer
+          void syncWithAccount()
+          void useLinkedServersStore().load()
+          return
+        }
+        reason = this.$t(SERVER_LINK_STATE_TEXT[answer.error])
+      } catch (error) {
+        // Paired already, with this server or another: left as it is.
+        if (error instanceof ConnectApiError && detailOf(error.body) === 'already_paired') return
+        console.error('[login] Pairing with the server failed:', error)
+      }
+      this.$emitter.emit('toast', {
+        level: 'information',
+        title: this.$t('auth.shareWithServerFailed'),
+        message: [reason, this.$t('auth.shareWithServerLater')].filter(Boolean).join(' '),
+      })
     },
     // replace(), not push(): the login screen must not stay behind the
     // page it hands over to, or the app bar's own back arrow (see
@@ -1259,6 +1314,10 @@ export default {
 
 .login-auth-mode {
   margin-bottom: 16px;
+}
+
+.login-share {
+  margin-bottom: 12px;
 }
 
 .quick-connect-panel__hint {

@@ -30,7 +30,7 @@ the computer and sent when it can be reached again.
   side. A desktop app that is closed mid-cast frees its speakers on the
   server after about a minute and a half.
 - **The media servers you added,** but not their logins. A server added on the
-  Beacon server shows up in the desktop app's Settings, below your account, and
+  Beacon server shows up in the desktop app under Settings > Library, and
   you log in to it there once. If the computer reaches it at another address,
   change the address while logging in. What gets Beacon past a login page in
   front of it, or a client certificate, has to be entered again too, under
@@ -60,20 +60,31 @@ If the Beacon server plays your music folder itself, with no Navidrome,
 Jellyfin or Plex behind it, the desktop app signs in to it directly: choose
 **Beacon** on the login page, enter the server's address, and sign in with
 your Beacon user name and password - the same ones as in the browser. Nothing
-has to be set up for it on the server first, so this is also the sign-in to
-use before connecting the two as below.
+has to be set up for it on the server first. With **Also share listening
+history and settings with this server** ticked, which it is unless you clear
+it, the same sign-in also connects the two as described below, without a key.
 
 The desktop app is a player, as it is for a Navidrome: you get the music and
 smart playlists, and an administrator can rescan and manage radio stations.
 What the library keeps for your account - your password, where you are signed
 in, the passwords for other apps and where your plays are scrobbled to - stays
 in the browser on the server, as does managing the library itself: its users,
-its folders and the tools page.
+its folders and the tools page. Settings says so at the top, with a link to the
+server.
 
 Ten wrong passwords in five minutes, from one address or for one account,
 make the server stop checking for a few minutes.
 
 ## Connecting
+
+Signed in to the server's own library, the login has done this already if the
+box was ticked. The key it made is listed on the server under Settings >
+Connections > Beacon apps and automation, named after the computer. It gets
+neither the server's Fanart and AudioMuse keys nor the external sources'
+tokens: for those, connect with a key as below instead.
+
+With a Navidrome, Jellyfin or Plex behind the server, or to decide what the
+device gets:
 
 1. Open Beacon on the server in a browser, signed in with your account, and
    go to Settings > Connections > Beacon apps and automation.
@@ -81,7 +92,8 @@ make the server stop checking for a few minutes.
    Fanart and AudioMuse keys and the external sources' tokens, and create it. The
    key is shown once, and changing those decisions takes a new key.
 3. In the desktop app, signed in with the same account, go to Settings >
-   Connections > Beacon server and enter the server's address and the key.
+   Connections > Sync with a Beacon server and enter the server's address and
+   the key.
 
 The first time, plays already on the computer are sent over, and the server's
 settings replace the desktop app's wherever the server has one. A setting only

@@ -49,6 +49,7 @@ from core.session import SessionState, require_authenticated_session, session_ac
 from core.trusted_proxies import client_ip
 from lyrics.lookup import auto_for_party
 from lyrics.shared import CONNECT_VERSION
+from media import http_client
 from media.base import UnknownServer
 from media.linked_bridge import LinkedServerFailed
 from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login_error
@@ -256,6 +257,95 @@ def get_info(owner: KeyOwner = Depends(_require_key)) -> dict:
         "username": owner.account.username,
         "scopes": sorted(owner.scopes),
     }
+
+
+class PairBySignIn(BaseModel):
+    # The Subsonic token login of a sign-in to the library beside this
+    # connect, as the desktop app holds it: never the account password.
+    u: str = Field(min_length=1, max_length=200)
+    t: str = Field(min_length=1, max_length=64)
+    s: str = Field(min_length=1, max_length=64)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+# Wrong logins before this stops asking the library, as for the sign-in
+# (routes/own_library.py): per address, and per account for a guesser
+# that changes address.
+_PAIR_FAILURES_PER_ADDRESS = (10, 300.0)
+_PAIR_FAILURES_PER_ACCOUNT = (10, 300.0)
+
+
+def _library_sign_in_owner(req: PairBySignIn, client: str) -> tuple[str, bool] | None:
+    """The account a sign-in to the library beside belongs to, and whether
+    it is an administrator. None for a login the library refuses. The
+    library's /account takes sign-in passwords only, so an app password
+    (Amperfy's, say) cannot make itself a key."""
+    response = http_client.get(
+        f"{media_login.own_library_url()}/library/v1/account",
+        params={"u": req.u, "t": req.t, "s": req.s, "v": "1.16.1", "c": "beacon"},
+        # The library counts wrong logins by the address in it.
+        headers={"X-Real-IP": client},
+        timeout=10,
+    )
+    if response.status_code == 429:
+        raise HTTPException(status_code=429, detail="Too many attempts - try again later")
+    if response.status_code in (401, 403):
+        return None
+    response.raise_for_status()
+    answer = response.json()
+    return str(answer["username"]), bool(answer.get("admin"))
+
+
+@router.post("/pair")
+async def pair_by_sign_in(req: PairBySignIn, request: Request) -> dict:
+    """A desktop app that has just signed in to the library beside this
+    connect asks for its key here, instead of someone making one in the
+    browser and copying it over: the sign-in already proved the account's
+    password. Only for that library, since a password for a Navidrome,
+    Jellyfin or Plex taken here would let guessing past a forward auth
+    that lets /device-link/ through. 404 elsewhere, as on an older server."""
+    if not media_login.own_library_url():
+        raise HTTPException(status_code=404, detail="No library beside this Beacon")
+    peer = request.client.host if request.client else ""
+    client = client_ip(peer, request.headers.get("x-forwarded-for"))
+    buckets = (
+        (f"pair:{client}", _PAIR_FAILURES_PER_ADDRESS),
+        (f"pair-user:{req.u.casefold()}", _PAIR_FAILURES_PER_ACCOUNT),
+    )
+    if any(limiter.exceeded(key, *budget) for key, budget in buckets):
+        raise HTTPException(status_code=429, detail="Too many attempts - try again later")
+    try:
+        owner = await asyncio.to_thread(_library_sign_in_owner, req, client)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"[device-keys] The library did not answer for a pairing: {e}")
+        raise HTTPException(status_code=502, detail="own_library_unreachable") from e
+    if owner is None:
+        for key, budget in buckets:
+            limiter.hit(key, *budget)
+            limiter.prune(budget[1])
+        raise HTTPException(status_code=401, detail=server_link.SIGN_IN_REFUSED_DETAIL)
+    username, is_admin = owner
+    # Filed where a browser signed in to this library files the account,
+    # or the desktop's plays and settings would not meet the browser's.
+    library = media_login.own_library_url()
+    account = play_history.Account("subsonic", library, username)
+    scopes = {device_keys.SYNC}
+    if is_admin:
+        scopes.add(device_keys.SOURCES)
+    try:
+        made = await asyncio.to_thread(
+            device_keys.create,
+            account,
+            req.label,
+            ("subsonic", library, username),
+            scopes=scopes,
+        )
+    except device_keys.TooManyKeys as e:
+        raise HTTPException(status_code=409, detail="Too many device keys") from e
+    logger.info(f"[device-keys] {username} paired a desktop app by its sign-in: {req.label}")
+    return {"key": made["key"]}
 
 
 _REFUSALS = {

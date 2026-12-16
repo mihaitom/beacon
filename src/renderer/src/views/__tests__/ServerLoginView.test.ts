@@ -15,10 +15,18 @@ import type { PlexServer } from '@/services/connect/types'
 import ServerLoginView from '../ServerLoginView.vue'
 import OwnLibrarySetup from '@/components/auth/OwnLibrarySetup.vue'
 import { getOwnLibrarySetup } from '@/services/connect/ownLibrary'
+import { pairServerLinkBySignIn } from '@/services/connect/serverLink'
+import { syncWithAccount } from '@/services/accountScopedStores'
+import { useServerLinkStore } from '@/stores/serverLink'
 
 // created() calls this before the form is ever shown; a real one would try
 // to reach the connect backend from jsdom.
 vi.mock('@/services/connect/config', () => ({ getHealth: vi.fn() }))
+vi.mock('@/services/connect/serverLink', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/serverLink')>()),
+  pairServerLinkBySignIn: vi.fn(),
+}))
+vi.mock('@/services/accountScopedStores', () => ({ syncWithAccount: vi.fn() }))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
   getOwnLibrarySetup: vi.fn(),
@@ -114,9 +122,12 @@ async function mountLogin(
   // form sitting behind it in the history (see goToRedirect()).
   const navigate = vi.spyOn(router, 'replace')
 
-  const wrapper = mount(ServerLoginView, { global: { plugins: [vuetify, i18n, router] } })
+  const emit = vi.fn()
+  const wrapper = mount(ServerLoginView, {
+    global: { plugins: [vuetify, i18n, router], mocks: { $emitter: { emit } } },
+  })
   await flushPromises()
-  return { wrapper, auth, navigate, vm: wrapper.vm as unknown as LoginVm }
+  return { wrapper, auth, navigate, emit, vm: wrapper.vm as unknown as LoginVm }
 }
 
 beforeEach(() => {
@@ -124,6 +135,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   vi.mocked(getOwnLibrarySetup).mockResolvedValue('')
+  vi.mocked(pairServerLinkBySignIn).mockResolvedValue({ available: true, linked: true })
 })
 
 afterEach(() => {
@@ -852,5 +864,109 @@ describe('ServerLoginView and the own library', () => {
     expect(auth.login).toHaveBeenCalledWith(
       expect.objectContaining({ serverUrl: 'https://beacon.example', serverType: 'subsonic' }),
     )
+  })
+})
+
+describe('ServerLoginView sharing with the Beacon signed in to', () => {
+  const w = window as unknown as { api?: unknown }
+  const PAIRED = { available: true, linked: true, url: 'https://beacon.example' }
+
+  beforeEach(() => {
+    w.api = {}
+  })
+  afterEach(() => {
+    delete w.api
+  })
+
+  async function signInToABeacon(opts: { health?: Partial<Health> } = {}) {
+    const mounted = await mountLogin({ health: opts.health ?? {} })
+    await mounted.wrapper.findAll('.server-type-tile')[0]!.trigger('click')
+    Object.assign(mounted.vm, {
+      serverUrl: 'https://beacon.example',
+      username: 'thomas',
+      password: 'pw',
+    })
+    await flushPromises()
+    return mounted
+  }
+
+  it('pairs with it in the same step, before the app opens', async () => {
+    let answer!: (status: typeof PAIRED) => void
+    vi.mocked(pairServerLinkBySignIn).mockReturnValue(new Promise((done) => (answer = done)))
+    const { wrapper, vm, navigate } = await signInToABeacon()
+    expect(wrapper.find('.login-share input').element).toHaveProperty('checked', true)
+
+    const submitted = vm.submit()
+    await flushPromises()
+    // The server's settings replace these, so the app waits for them.
+    expect(navigate).not.toHaveBeenCalled()
+    answer(PAIRED)
+    await submitted
+
+    expect(pairServerLinkBySignIn).toHaveBeenCalledWith(expect.stringContaining('Beacon'))
+    expect(useServerLinkStore().status).toEqual(PAIRED)
+    expect(syncWithAccount).toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalled()
+  })
+
+  it('leaves the server alone when the box is cleared', async () => {
+    const { wrapper, vm, navigate } = await signInToABeacon()
+    await wrapper.find('.login-share input').setValue(false)
+    await vm.submit()
+    expect(pairServerLinkBySignIn).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalled()
+  })
+
+  it('does not pair when the login itself fails', async () => {
+    const { vm, auth } = await signInToABeacon()
+    auth.login = vi.fn().mockRejectedValue(new Error('wrong password'))
+    await vm.submit()
+    expect(pairServerLinkBySignIn).not.toHaveBeenCalled()
+  })
+
+  it('says why when the server would not pair, and signs in anyway', async () => {
+    vi.mocked(pairServerLinkBySignIn).mockResolvedValue({
+      available: true,
+      linked: false,
+      error: 'unreachable',
+    })
+    const { vm, navigate, emit } = await signInToABeacon()
+    await vm.submit()
+    expect(navigate).toHaveBeenCalled()
+    expect(useServerLinkStore().status).toBeNull()
+    const [, toast] = emit.mock.lastCall!
+    expect(toast.message).toContain(i18n.global.t('settings.serverLinkUnreachable'))
+    expect(toast.message).toContain(i18n.global.t('auth.shareWithServerLater'))
+  })
+
+  it('says nothing when the desktop is paired already', async () => {
+    vi.mocked(pairServerLinkBySignIn).mockRejectedValue(
+      new ConnectApiError('409', { detail: 'already_paired' }),
+    )
+    const { vm, navigate, emit } = await signInToABeacon()
+    await vm.submit()
+    expect(navigate).toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalledWith('toast', expect.anything())
+  })
+
+  it('still signs in when the pairing request fails outright', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(pairServerLinkBySignIn).mockRejectedValue(new Error('connect down'))
+    const { vm, navigate, emit } = await signInToABeacon()
+    await vm.submit()
+    expect(navigate).toHaveBeenCalled()
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'information' }))
+  })
+
+  it('is not offered for a Navidrome, nor in a browser', async () => {
+    const { wrapper, vm } = await signInToABeacon()
+    await wrapper.findAll('.server-type-tile')[1]!.trigger('click')
+    expect(wrapper.find('.login-share').exists()).toBe(false)
+    await vm.submit()
+    expect(pairServerLinkBySignIn).not.toHaveBeenCalled()
+
+    delete w.api
+    const browser = await signInToABeacon()
+    expect(browser.wrapper.find('.login-share').exists()).toBe(false)
   })
 })

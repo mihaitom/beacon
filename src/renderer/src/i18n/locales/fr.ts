@@ -77,6 +77,9 @@ export default {
     beaconTarget: 'Bibliothèque',
     beaconHere: 'Ce Beacon',
     beaconElsewhere: 'Un autre Beacon',
+    shareWithServer: "Partager aussi l'historique d'écoute et les réglages avec ce serveur",
+    shareWithServerFailed: 'Pas encore partagé avec le serveur',
+    shareWithServerLater: 'Vous pourrez le connecter plus tard dans Réglages > Connexions.',
     beaconNoLibrary:
       "Ce Beacon aura sa propre bibliothèque dès que de la musique sera montée sur /music dans l'image Docker. D'ici là, connectez-vous ici à un autre Beacon.",
     serverUrlJellyfin: 'URL Jellyfin',
@@ -1355,7 +1358,7 @@ export default {
       shared: 'Synchronisé avec votre serveur Beacon',
       lent: 'Vient de votre serveur Beacon et se modifie là-bas',
     },
-    serverLinkTitle: 'Serveur Beacon',
+    serverLinkTitle: 'Synchroniser avec un serveur Beacon',
     serverLinkWhat:
       "Relie cette application à votre serveur Beacon, pour que les deux affichent le même historique d'écoute et suivent les mêmes réglages. La lecture ne l'attend jamais, et ce que vous écoutez en son absence est envoyé plus tard.",
     serverLinkUrl: 'Adresse du serveur',
@@ -1376,6 +1379,8 @@ export default {
     serverLinkKeyOfAnotherAccount: 'Cette clé appartient à un autre compte que celui connecté ici.',
     serverLinkInvalidUrl: "Cette adresse de serveur n'est pas valide.",
     serverLinkInsecureUrl: 'Un serveur sur internet nécessite https.',
+    serverLinkSignInRefused:
+      "Le serveur n'a pas accepté cette connexion pour le partage. Reconnectez-vous et réessayez.",
     serverLinkPairedWith: 'en tant que {name}',
     serverLinkLastSync: 'Dernière synchronisation',
     serverLinkUnsent: 'En attente d’envoi',
@@ -1553,7 +1558,7 @@ export default {
     deviceKeysCopy: 'Copier la clé',
     deviceKeysShownTitle: 'Clé pour {name}',
     deviceKeysOnce:
-      "Affichée uniquement maintenant. Saisissez-la dans l'application de bureau, sous Connexions > Serveur Beacon ; si vous la perdez, créez-en une autre.",
+      "Affichée uniquement maintenant. Saisissez-la dans l'application de bureau, sous Connexions > Synchroniser avec un serveur Beacon ; si vous la perdez, créez-en une autre.",
     deviceKeysOnceApp:
       'Affichée uniquement maintenant. Saisissez-la dans votre application ; si vous la perdez, créez-en une autre.',
     deviceKeysEmpty: 'Aucune app ni aucun appareil connecté pour le moment.',
@@ -1733,6 +1738,10 @@ export default {
       "Sans blanc enchaîne les morceaux sans pause. Le fondu enchaîné fait passer un morceau dans le suivant : quand le rythme le permet, Beacon mixe sur le tempo - il accorde le tempo, fait entrer la basse du morceau suivant sur le temps puis estompe le précédent. Sinon, il fait un fondu normal. Le fondu se règle en secondes, le mix sur le tempo en mesures - moins quand un morceau ne leur laisse pas la place. Les morceaux qui se suivent sur un album s'enchaînent toujours sans blanc. Dans les deux cas, la musique passe par Beacon sous forme d'un flux continu, sur cet appareil comme sur les enceintes.",
     about: 'À propos de Beacon',
     whatsNew: 'Quoi de neuf ?',
+    libraryHomeTitle: 'Cette bibliothèque appartient à {host}',
+    libraryHomeText:
+      'Votre mot de passe, les mots de passe des autres applications et le scrobbling se règlent là-bas dans le navigateur, tout comme les comptes et les outils de la bibliothèque.',
+    libraryHomeOpen: 'Ouvrir',
     ffmpegFound: 'ffmpeg trouvé',
     ffmpegMissing: 'ffmpeg est manquant - la diffusion ne fonctionnera pas sans lui.',
     version: 'Version {version}',

@@ -9,6 +9,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useUpdateStore } from '@/stores/update'
 import SettingsView from '../SettingsView.vue'
 
@@ -124,6 +125,28 @@ describe('SettingsView Library tab', () => {
     const { wrapper } = await mountAt('/settings')
 
     useExternalSourceStore().mayConfigure = true
+    await flushPromises()
+
+    expect(libraryTab(wrapper)).toBe(true)
+  })
+
+  it('is offered to an account that may add more media servers', async () => {
+    asNavidromeUser(false)
+    const { wrapper } = await mountAt('/settings')
+
+    useLinkedServersStore().allowed = true
+    await flushPromises()
+
+    expect(libraryTab(wrapper)).toBe(true)
+  })
+
+  it('is offered to an account that is lent servers it may not add itself', async () => {
+    asNavidromeUser(false)
+    const { wrapper } = await mountAt('/settings')
+
+    const linked = useLinkedServersStore()
+    linked.allowed = false
+    linked.servers = [{ key: 'k1' } as (typeof linked.servers)[number]]
     await flushPromises()
 
     expect(libraryTab(wrapper)).toBe(true)

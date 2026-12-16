@@ -500,6 +500,8 @@ class FakeServer:
         self.username = "Alice"
         self.fail: httpx.Response | Exception | None = None
         self.on_request = None
+        # What POST /pair answers: a key made for a sign-in.
+        self.pair_answer = httpx.Response(200, json={"key": "made-key"})
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -514,6 +516,8 @@ class FakeServer:
             body = json.loads(request.content) if request.method == "PUT" else None
             self.reported.append(body)
             return httpx.Response(200, json={"wanted": self.wants_now_playing})
+        if path == "/pair" and request.method == "POST":
+            return self.pair_answer
         if path == "/info":
             return httpx.Response(
                 200, json={"device_link": 1, "username": self.username, "scopes": self.scopes}
@@ -4056,3 +4060,205 @@ def test_a_server_without_linked_servers_does_not_hold_up_the_sync(server):
     server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     assert server_link.send_once(now=NOW) is True
     assert server_link.linked_servers_of(ALICE) == []
+
+
+# ── pairing by a sign-in to the library beside ───────────────────────────
+
+LIBRARY = "http://127.0.0.1:4533"
+SIGN_IN = {"u": "alice", "t": "0123abcd", "s": "salt12"}
+
+
+class FakeLibrary:
+    """The library beside a server, answering GET /library/v1/account."""
+
+    def __init__(self):
+        self.status = 200
+        self.admin = False
+        self.calls: list[dict] = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "params": params, "headers": headers})
+        if isinstance(self.status, Exception):
+            raise self.status
+        request = httpx.Request("GET", url)
+        if self.status != 200:
+            return httpx.Response(self.status, json={"error": "login"}, request=request)
+        # Spelled as the library spells it, not as the sign-in did.
+        body = {"id": "u1", "username": "Alice", "admin": self.admin}
+        return httpx.Response(200, json=body, request=request)
+
+
+@pytest.fixture
+def library(monkeypatch):
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", LIBRARY)
+    fake = FakeLibrary()
+    monkeypatch.setattr(device_link.http_client, "get", fake)
+    return fake
+
+
+def ask_to_pair(public, **over):
+    return public.post("/device-link/pair", json={**SIGN_IN, "label": "Laptop", **over})
+
+
+def test_a_sign_in_to_the_library_beside_gets_a_key_filed_like_the_browsers(public, library):
+    answer = ask_to_pair(public)
+    assert answer.status_code == 200
+    owner = device_keys.resolve(answer.json()["key"])
+    # Where a browser signed in to this library files the account, so the
+    # desktop's plays and settings meet the browser's.
+    assert owner.account == Account("subsonic", LIBRARY, "Alice")
+    assert owner.settings_identity == ("subsonic", LIBRARY, "Alice")
+    assert owner.scopes == frozenset({device_keys.SYNC})
+    assert [k["label"] for k in device_keys.list_keys(owner.account)] == ["Laptop"]
+
+
+def test_the_library_is_asked_with_the_token_never_a_password(public, library):
+    ask_to_pair(public)
+    (call,) = library.calls
+    assert call["url"] == f"{LIBRARY}/library/v1/account"
+    assert {k: call["params"][k] for k in ("u", "t", "s")} == SIGN_IN
+    assert "p" not in call["params"]
+    # The library counts wrong logins by this address.
+    assert call["headers"]["X-Real-IP"]
+
+
+def test_an_administrators_key_may_set_up_the_sources(public, library):
+    library.admin = True
+    owner = device_keys.resolve(ask_to_pair(public).json()["key"])
+    assert owner.scopes == frozenset({device_keys.SYNC, device_keys.SOURCES})
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_login_the_library_refuses_makes_no_key(public, library, status):
+    """403: an app password, which the library's /account does not take."""
+    library.status = status
+    answer = ask_to_pair(public)
+    assert answer.status_code == 401
+    assert answer.json()["detail"] == server_link.SIGN_IN_REFUSED_DETAIL
+    assert device_keys.list_keys(Account("subsonic", LIBRARY, "Alice")) == []
+
+
+def test_wrong_sign_ins_are_slowed_down(public, library):
+    library.status = 401
+    for _ in range(10):
+        assert ask_to_pair(public).status_code == 401
+    assert ask_to_pair(public).status_code == 429
+    # Stopped before the library is asked again.
+    assert len(library.calls) == 10
+
+
+def test_a_library_that_says_too_many_is_passed_on(public, library):
+    library.status = 429
+    assert ask_to_pair(public).status_code == 429
+
+
+def test_a_library_that_does_not_answer_is_not_a_wrong_sign_in(public, library):
+    library.status = httpx.ConnectError("down")
+    assert ask_to_pair(public).status_code == 502
+    library.status = 401
+    # The failure above was not counted against the account.
+    for _ in range(10):
+        assert ask_to_pair(public).status_code == 401
+
+
+def test_a_server_without_a_library_beside_has_no_pairing(public, library, monkeypatch):
+    """Its media server's passwords are not taken here: /device-link/ is
+    let past a forward auth."""
+    monkeypatch.delenv("BEACON_OWN_LIBRARY")
+    assert ask_to_pair(public).status_code == 404
+    assert library.calls == []
+
+
+def test_the_desktop_asks_for_a_key_with_its_sign_in_and_pairs_with_it(server):
+    answer = server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    assert answer["linked"] is True
+    asked, *rest = server.requests
+    assert asked.url.path == "/device-link/pair"
+    assert server_link.KEY_HEADER.lower() not in asked.headers
+    assert json.loads(asked.content) == {**SIGN_IN, "label": "Laptop"}
+    # Everything after that goes with the key the server made.
+    assert {r.headers[server_link.KEY_HEADER] for r in rest} == {"made-key"}
+
+
+@pytest.mark.parametrize(
+    "response,state",
+    [
+        (
+            httpx.Response(401, json={"detail": server_link.SIGN_IN_REFUSED_DETAIL}),
+            server_link.SIGN_IN_REFUSED,
+        ),
+        # A server older than this, or one without a library beside it.
+        (httpx.Response(404, json={"detail": "Not Found"}), server_link.SERVER_TOO_OLD),
+        (httpx.Response(200, json={"status": "ok"}), server_link.SERVER_TOO_OLD),
+        (httpx.Response(401, text="Authentik says no"), server_link.BLOCKED),
+    ],
+)
+def test_a_key_the_server_will_not_make_leaves_the_desktop_unpaired(server, response, state):
+    server.pair_answer = response
+    with pytest.raises(server_link.LinkError) as caught:
+        server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    assert caught.value.state == state
+    assert server_link.current() is None
+
+
+@pytest.fixture
+def signed_in_to_a_beacon(signed_in):
+    media = SubsonicClient(URL, credential="u=alice&t=0123abcd&s=salt12")
+    media.server_software = "beacon"
+    signed_in.media = media
+    signed_in.account_server_url = URL
+    return signed_in
+
+
+def test_the_desktop_pairs_with_the_beacon_it_signed_in_to(client, signed_in_to_a_beacon, server):
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"}).json()
+    assert answer["linked"] is True
+    assert server_link.current()["url"] == URL
+    assert json.loads(server.requests[0].content)["t"] == "0123abcd"
+
+
+def test_pairing_by_sign_in_needs_a_beacon(client, signed_in, server):
+    signed_in.media.server_software = "navidrome"
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 404
+    assert server.requests == []
+
+
+def test_pairing_by_sign_in_leaves_an_existing_pairing_alone(client, signed_in_to_a_beacon, server):
+    server_link.pair(ALICE, ALICE_SETTINGS, "https://other.example", "the-key")
+    server.requests.clear()
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 409
+    assert server.requests == []
+    assert server_link.current()["url"] == "https://other.example"
+
+
+def test_a_refused_pairing_by_sign_in_says_why(client, signed_in_to_a_beacon, server):
+    server.pair_answer = httpx.Response(401, json={"detail": server_link.SIGN_IN_REFUSED_DETAIL})
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"}).json()
+    assert answer == {"available": True, "linked": False, "error": server_link.SIGN_IN_REFUSED}
+
+
+def test_a_docker_server_does_not_pair_by_sign_in(client, signed_in_to_a_beacon, monkeypatch):
+    monkeypatch.setattr(server_link, "AVAILABLE", False)
+    assert client.put("/server-link/by-sign-in", json={"label": "L"}).status_code == 404
+
+
+def test_a_token_login_is_handed_on_as_it_is():
+    media = SubsonicClient(URL, credential="u=alice&t=0123abcd&s=salt12")
+    assert media.token_login() == SIGN_IN
+
+
+@pytest.mark.parametrize("password", ["secret", "enc:736563726574"])
+def test_a_password_login_is_handed_on_as_a_token(password):
+    media = SubsonicClient(URL, credential=f"u=alice&p={password}")
+    login = media.token_login()
+    assert login["u"] == "alice"
+    assert "p" not in login
+    assert login["t"] == hashlib.md5(f"secret{login['s']}".encode()).hexdigest()
+
+
+@pytest.mark.parametrize("credential", ["apiKey=abc", "u=alice", "u=alice&p=enc:zz"])
+def test_a_login_without_a_password_has_nothing_to_hand_on(credential):
+    assert SubsonicClient(URL, credential=credential).token_login() is None

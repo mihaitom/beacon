@@ -150,6 +150,14 @@ export const useAuthStore = defineStore('auth', {
     ownLibraryBeside(state): boolean {
       return state.health?.session_library_beside === true
     },
+    /** Signed in to another Beacon's library: this Beacon, or the desktop
+     * app, is a player of it, and Settings says where the rest is. */
+    libraryElsewhere(state): boolean {
+      return (
+        state.health?.session_server_software === 'beacon' &&
+        state.health?.session_library_beside !== true
+      )
+    },
     /** An administrator of Beacon's own library, signed in beside it. The
      * library lets its administration and tools in only through the connect
      * next to it (library/internal/api, fromOutside): the desktop app has

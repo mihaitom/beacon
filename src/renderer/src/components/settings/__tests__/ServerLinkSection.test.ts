@@ -17,7 +17,8 @@ import {
 import { syncWithAccount } from '@/services/accountScopedStores'
 import { useServerLinkStore } from '@/stores/serverLink'
 
-vi.mock('@/services/connect/serverLink', () => ({
+vi.mock('@/services/connect/serverLink', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/serverLink')>()),
   getServerLink: vi.fn(),
   pairServerLink: vi.fn(),
   unpairServerLink: vi.fn(),

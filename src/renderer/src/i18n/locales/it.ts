@@ -77,6 +77,9 @@ export default {
     beaconTarget: 'Libreria',
     beaconHere: 'Questo Beacon',
     beaconElsewhere: 'Un altro Beacon',
+    shareWithServer: 'Condividi anche la cronologia di ascolto e le impostazioni con questo server',
+    shareWithServerFailed: 'Non ancora condiviso con il server',
+    shareWithServerLater: 'Puoi collegarlo più tardi in Impostazioni > Connessioni.',
     beaconNoLibrary:
       "Questo Beacon avrà una libreria propria non appena la musica sarà montata in /music nell'immagine Docker. Fino ad allora, accedi qui a un altro Beacon.",
     serverUrlJellyfin: 'URL Jellyfin',
@@ -1344,7 +1347,7 @@ export default {
       shared: 'Sincronizzato con il tuo server Beacon',
       lent: 'Arriva dal tuo server Beacon e si cambia lì',
     },
-    serverLinkTitle: 'Server Beacon',
+    serverLinkTitle: 'Sincronizza con un server Beacon',
     serverLinkWhat:
       'Collega questa app al tuo server Beacon, così entrambi mostrano la stessa cronologia di ascolto e seguono le stesse impostazioni. La riproduzione non lo aspetta mai e ciò che ascolti mentre non è raggiungibile viene inviato dopo.',
     serverLinkUrl: 'Indirizzo del server',
@@ -1367,6 +1370,8 @@ export default {
       "Collegato per un account diverso da quello con cui hai effettuato l'accesso.",
     serverLinkInvalidUrl: 'Questo indirizzo del server non è valido.',
     serverLinkInsecureUrl: 'Un server su internet richiede https.',
+    serverLinkSignInRefused:
+      'Il server non ha accettato questo accesso per la condivisione. Accedi di nuovo e riprova.',
     serverLinkPairedWith: 'come {name}',
     serverLinkLastSync: 'Ultima sincronizzazione',
     serverLinkUnsent: 'In attesa di invio',
@@ -1542,7 +1547,7 @@ export default {
     deviceKeysCopy: 'Copia chiave',
     deviceKeysShownTitle: 'Chiave per {name}',
     deviceKeysOnce:
-      "Mostrata solo ora. Inseriscila nell'app desktop, in Connessioni > Server Beacon; se la perdi, creane un'altra.",
+      "Mostrata solo ora. Inseriscila nell'app desktop, in Connessioni > Sincronizza con un server Beacon; se la perdi, creane un'altra.",
     deviceKeysOnceApp:
       "Mostrata solo ora. Inseriscila nella tua app; se la perdi, creane un'altra.",
     deviceKeysEmpty: 'Nessuna app né dispositivo ancora connesso.',
@@ -1722,6 +1727,10 @@ export default {
       "Senza pause riproduce i brani uno dopo l'altro senza silenzio. La dissolvenza incrociata fa sfumare un brano nel successivo: dove il ritmo lo consente, Beacon mixa a tempo: allinea il tempo, fa entrare il basso del brano successivo a tempo e poi sfuma il precedente. Altrimenti fa una dissolvenza normale. La dissolvenza si imposta in secondi, il mix a tempo in battute - meno quando un brano non lascia loro spazio. I brani che si susseguono in un album vengono sempre riprodotti senza pause. In entrambi i casi la musica passa da Beacon come un unico flusso continuo, su questo dispositivo come sugli altoparlanti.",
     about: 'Informazioni su Beacon',
     whatsNew: 'Novità?',
+    libraryHomeTitle: 'Questa libreria appartiene a {host}',
+    libraryHomeText:
+      'La tua password, le password per le altre app e lo scrobbling si impostano lì nel browser, così come gli account e gli strumenti della libreria.',
+    libraryHomeOpen: 'Apri',
     ffmpegFound: 'ffmpeg trovato',
     ffmpegMissing: 'ffmpeg mancante: la trasmissione non funzionerà senza di esso.',
     version: 'Versione {version}',

@@ -277,7 +277,7 @@ its favourites, ratings, play counts and playlists along when it is ready:
 3. Move your other apps one by one: new server address if it differs, your
    Beacon user name and an app password.
 4. In the browser, signed in to the library, add the old server under
-   Settings > General > More media servers (Navidrome, Jellyfin or Plex), and
+   Settings > Library > More media servers (Navidrome, Jellyfin or Plex), and
    choose "Move into the library" in its menu. The check reads what you have there and shows
    what is new to the library; nothing changes until you confirm. Untick
    what you do not want, single playlists included: it is offered again next
@@ -323,7 +323,7 @@ to analyse everything again, see [its FAQ](../faq/audiomuse.md).
 
 ## Adding music from another server
 
-Songs, albums and artists of a server you added under Settings > General >
+Songs, albums and artists of a server you added under Settings > Library >
 More media servers can be copied into the library as files: **Add to
 library** in their menu, then pick the library they go into. Beacon fetches
 the original files and files them into that library's folder as

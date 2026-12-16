@@ -77,6 +77,9 @@ export default {
     beaconTarget: 'Biblioteca',
     beaconHere: 'Este Beacon',
     beaconElsewhere: 'Otro Beacon',
+    shareWithServer: 'Compartir también el historial de escucha y los ajustes con este servidor',
+    shareWithServerFailed: 'Aún no se comparte con el servidor',
+    shareWithServerLater: 'Puedes conectarlo más tarde en Ajustes > Conexiones.',
     beaconNoLibrary:
       'Este Beacon tendrá su propia biblioteca en cuanto se monte música en /music en la imagen Docker. Hasta entonces, inicia sesión aquí en otro Beacon.',
     serverUrlJellyfin: 'URL de Jellyfin',
@@ -1347,7 +1350,7 @@ export default {
       shared: 'Se sincroniza con tu servidor de Beacon',
       lent: 'Viene de tu servidor de Beacon y se cambia allí',
     },
-    serverLinkTitle: 'Servidor de Beacon',
+    serverLinkTitle: 'Sincronizar con un servidor de Beacon',
     serverLinkWhat:
       'Conecta esta aplicación con tu servidor de Beacon para que ambos muestren el mismo historial de escucha y sigan los mismos ajustes. La reproducción nunca lo espera, y lo que escuches mientras no esté disponible se envía después.',
     serverLinkUrl: 'Dirección del servidor',
@@ -1369,6 +1372,8 @@ export default {
       'Esta clave pertenece a una cuenta distinta de la que ha iniciado sesión aquí.',
     serverLinkInvalidUrl: 'Esa dirección de servidor no es válida.',
     serverLinkInsecureUrl: 'Un servidor en internet necesita https.',
+    serverLinkSignInRefused:
+      'El servidor no aceptó este inicio de sesión para compartir. Vuelve a iniciar sesión e inténtalo de nuevo.',
     serverLinkPairedWith: 'como {name}',
     serverLinkLastSync: 'Última sincronización',
     serverLinkUnsent: 'Pendiente de envío',
@@ -1545,7 +1550,7 @@ export default {
     deviceKeysCopy: 'Copiar clave',
     deviceKeysShownTitle: 'Clave para {name}',
     deviceKeysOnce:
-      'Solo se muestra ahora. Introdúcela en la aplicación de escritorio, en Conexiones > Servidor de Beacon; si la pierdes, crea otra.',
+      'Solo se muestra ahora. Introdúcela en la aplicación de escritorio, en Conexiones > Sincronizar con un servidor de Beacon; si la pierdes, crea otra.',
     deviceKeysOnceApp:
       'Solo se muestra ahora. Introdúcela en tu aplicación; si la pierdes, crea otra.',
     deviceKeysEmpty: 'Todavía no hay ninguna app ni dispositivo conectado.',
@@ -1727,6 +1732,10 @@ export default {
       'Sin pausas reproduce las canciones una tras otra sin silencio entre ellas. Fundido mezcla una canción con la siguiente: cuando el ritmo lo permite, Beacon mezcla a tempo: iguala el tempo, introduce el bajo de la siguiente canción a tiempo y luego desvanece la anterior. Si no, hace un fundido normal. El fundido se ajusta en segundos y la mezcla a tempo en compases, menos cuando una canción no deja sitio para ellos. Las canciones que se siguen en un álbum siempre suenan sin pausas. En ambos casos la música pasa por Beacon como un único stream continuo, tanto en este dispositivo como en los altavoces.',
     about: 'Acerca de Beacon',
     whatsNew: '¿Qué hay de nuevo?',
+    libraryHomeTitle: 'Esta biblioteca pertenece a {host}',
+    libraryHomeText:
+      'Tu contraseña, las contraseñas para otras apps y el scrobbling se configuran allí en el navegador, igual que las cuentas y las herramientas de la biblioteca.',
+    libraryHomeOpen: 'Abrir',
     ffmpegFound: 'ffmpeg encontrado',
     ffmpegMissing: 'Falta ffmpeg - la transmisión no funcionará sin él.',
     version: 'Versión {version}',

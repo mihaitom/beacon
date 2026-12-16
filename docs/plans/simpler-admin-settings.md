@@ -1,6 +1,8 @@
 # Plan: simpler settings for administrators
 
-Status: planned 2026-12-16, nothing built yet.
+Status: sections 1, 3 and 4 built on `feature/simpler-admin-settings`
+(2026-12-16), covered by the suites, not yet tried between two real Beacons.
+Section 5 has a preview; section 2 is open.
 
 ## What it is for
 

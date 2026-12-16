@@ -21,10 +21,11 @@ vi.mock('@/services/connect/ownLibrary', async (importOriginal) => ({
 const vuetify = createVuetify({ components, directives })
 const t = (key: string) => i18n.global.t(key)
 
-async function mountSettings(beside: boolean) {
+async function mountSettings(beside: boolean, software = 'beacon') {
   const auth = useAuthStore()
+  auth.serverUrl = 'https://beacon.example'
   auth.health = {
-    session_server_software: 'beacon',
+    session_server_software: software,
     session_library_beside: beside,
   } as typeof auth.health
   const wrapper = mount(SettingsView, {
@@ -36,6 +37,7 @@ async function mountSettings(beside: boolean) {
   })
   await flushPromises()
   return {
+    wrapper,
     titles: wrapper.findAll('.section-title').map((h) => h.text()),
     buttons: wrapper.findAll('button').map((b) => b.text()),
   }
@@ -59,5 +61,30 @@ describe("SettingsView, the account's settings in the own library", () => {
     expect(titles).not.toContain(t('settings.ownLibrary.scrobbling.title'))
     expect(titles).not.toContain(t('settings.ownLibrary.passwordsTitle'))
     expect(buttons).not.toContain(t('settings.ownLibrary.changePassword'))
+  })
+})
+
+describe('SettingsView, saying where the library is managed', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('points to the other Beacon when signed in to its library', async () => {
+    const { wrapper } = await mountSettings(false)
+    const card = wrapper.find('.library-home')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('beacon.example')
+    expect(card.find('a').attributes('href')).toBe('https://beacon.example')
+  })
+
+  it('says nothing beside the library, where it is managed', async () => {
+    const { wrapper } = await mountSettings(true)
+    expect(wrapper.find('.library-home').exists()).toBe(false)
+  })
+
+  it('says nothing for a Navidrome, whose accounts are plainly its own', async () => {
+    const { wrapper } = await mountSettings(false, 'navidrome')
+    expect(wrapper.find('.library-home').exists()).toBe(false)
   })
 })

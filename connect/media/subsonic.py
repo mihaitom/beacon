@@ -66,6 +66,28 @@ class SubsonicClient:
             "f": "json",
         }
 
+    def token_login(self) -> dict | None:
+        """The login as user, token and salt, for handing on without the
+        password itself; None for a credential that has neither a token nor
+        a password (an apiKey)."""
+        params = self._auth_params()
+        user = params.get("u", "")
+        if not user:
+            return None
+        if params.get("t") and params.get("s"):
+            return {"u": user, "t": params["t"], "s": params["s"]}
+        password = params.get("p", "")
+        if password.startswith("enc:"):
+            try:
+                password = bytes.fromhex(password[4:]).decode()
+            except ValueError:
+                return None
+        if not password:
+            return None
+        salt = secrets.token_hex(6)
+        token = hashlib.md5(f"{password}{salt}".encode()).hexdigest()
+        return {"u": user, "t": token, "s": salt}
+
     def _get(self, endpoint: str, **params) -> dict:
         url = f"{self.internal_url}/rest/{endpoint}"
         response = http_client.get(url, params={**self._auth_params(), **params}, timeout=10)

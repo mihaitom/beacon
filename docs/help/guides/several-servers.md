@@ -5,7 +5,7 @@ order: 2
 
 # Several media servers
 
-The server you sign in to is your main server. Under **Settings > General >
+The server you sign in to is your main server. Under **Settings > Library >
 More media servers**, **Add server** adds further ones: another Beacon's own library, Navidrome or
 another Subsonic server, Jellyfin and Plex, in any mix. Another Beacon takes
 your user name and password there, like its login page; it lists the sign-in

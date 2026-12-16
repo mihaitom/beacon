@@ -50,6 +50,8 @@ _FILENAME = "server-link.json"
 
 KEY_HEADER = "X-Beacon-Device-Key"
 INVALID_KEY_DETAIL = "Invalid device key"
+# The server refused the sign-in a key was asked for with (pair_by_sign_in).
+SIGN_IN_REFUSED_DETAIL = "Wrong sign-in"
 # What a key needs to be a desktop app's: core/device_keys.py has the others.
 SYNC_SCOPE = "sync"
 # Set up the server's external sources from here; only an admin's key has it.
@@ -65,6 +67,7 @@ OTHER_ACCOUNT = "other_account"
 KEY_OF_ANOTHER_ACCOUNT = "key_of_another_account"
 INVALID_URL = "invalid_url"
 INSECURE_URL = "insecure_url"
+SIGN_IN_REFUSED = "sign_in_refused"
 
 _PENDING_FIELDS = (
     "pending_settings",
@@ -212,7 +215,7 @@ def clean_url(url: str) -> str:
 
 def _call(
     url: str,
-    key: str,
+    key: str | None,
     method: str,
     path: str,
     body: dict | None = None,
@@ -220,8 +223,9 @@ def _call(
     upload: BinaryIO | None = None,
 ) -> dict:
     """Raises LinkError saying what stands in the way. `upload` is sent as
-    the raw body instead of `body` as JSON."""
-    headers = {KEY_HEADER: key}
+    the raw body instead of `body` as JSON. Without a key only for asking
+    for one (pair_by_sign_in)."""
+    headers = {KEY_HEADER: key} if key else {}
     if upload is not None:
         headers["Content-Type"] = "application/zip"
     # Redirects are not followed: with forward auth, one is the login page.
@@ -243,7 +247,9 @@ def _call(
         raise LinkError(BLOCKED)
     if response.status_code in (401, 403):
         detail = _detail(response)
-        raise LinkError(WRONG_KEY if detail == INVALID_KEY_DETAIL else BLOCKED)
+        if detail == INVALID_KEY_DETAIL:
+            raise LinkError(WRONG_KEY)
+        raise LinkError(SIGN_IN_REFUSED if detail == SIGN_IN_REFUSED_DETAIL else BLOCKED)
     if response.status_code == 404:
         raise LinkError(SERVER_TOO_OLD)
     if not response.is_success:
@@ -394,6 +400,25 @@ def pair(
     logger.info(f"[server-link] Paired with {url}")
     wake(force=True)
     return status(account)
+
+
+def pair_by_sign_in(
+    account: Account,
+    settings_identity: tuple[str, str, str] | None,
+    url: str,
+    login: dict,
+    label: str,
+) -> dict:
+    """pair() with a key the server makes for a sign-in to its own library,
+    which `login` (user, token, salt) proves, instead of one copied from its
+    Settings. Raises LinkError as pair() does; SERVER_TOO_OLD also for a
+    server without a library beside it, which keeps the key form."""
+    url = clean_url(url)
+    answer = _call(url, None, "POST", "/pair", body={**login, "label": label})
+    key = answer.get("key")
+    if not isinstance(key, str) or not key:
+        raise LinkError(SERVER_TOO_OLD)
+    return pair(account, settings_identity, url, key)
 
 
 def unpair() -> None:

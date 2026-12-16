@@ -27,6 +27,7 @@
         <h1 class="page-title mobile-header__title">{{ $t('settings.title') }}</h1>
       </div>
       <new-release-card class="settings-release" />
+      <library-home-card class="settings-release" />
 
       <nav v-if="!phoneTab" class="settings-list" :aria-label="$t('settings.title')">
         <div v-for="(group, index) in tabGroups" :key="index" class="settings-list__group">
@@ -53,6 +54,7 @@
       <template v-if="!isMobileWeb">
         <h1 class="page-title settings-layout__title">{{ $t('settings.title') }}</h1>
         <new-release-card class="settings-release" />
+        <library-home-card class="settings-release" />
 
         <!-- v-tabs is mandatory: a tab this account is not offered (a link to
          - Library with nothing in it) falls back to the first one. -->
@@ -85,7 +87,6 @@
           <account-section />
           <sign-ins-section v-if="authStore.ownLibraryBeside" />
           <library-users-section v-if="authStore.administersOwnLibrary" />
-          <linked-servers-section />
           <language-section />
           <appearance-section />
         </v-tabs-window-item>
@@ -101,6 +102,7 @@
 
         <v-tabs-window-item value="library" eager>
           <libraries-section v-if="authStore.administersOwnLibrary" />
+          <linked-servers-section />
           <external-info-section v-if="authStore.administersOwnLibrary" />
           <library-section />
           <external-source-section />
@@ -146,6 +148,7 @@ import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
+import LibraryHomeCard from '@/components/settings/LibraryHomeCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import AppPasswordsSection from '@/components/settings/AppPasswordsSection.vue'
@@ -210,6 +213,7 @@ export default {
   components: {
     AboutSection,
     NewReleaseCard,
+    LibraryHomeCard,
     AccountSection,
     ApiKeysSection,
     AppPasswordsSection,
@@ -269,12 +273,14 @@ export default {
         : null
     },
     /** The scan is the server admin's (the own library's libraries go with
-     * it), external sources whoever may set them up; a non-admin Navidrome
-     * account may have neither. */
+     * it), more media servers whoever may add one or has some, external
+     * sources whoever may set them up. */
     libraryVisible(): boolean {
+      const linked = useLinkedServersStore()
       return (
         libraryHasSettings(this.authStore) ||
-        useLinkedServersStore().servers.some((server) => server.is_admin) ||
+        linked.allowed === true ||
+        linked.servers.length > 0 ||
         useExternalSourceStore().mayConfigure
       )
     },

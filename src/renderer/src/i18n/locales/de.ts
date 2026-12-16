@@ -75,6 +75,9 @@ export default {
     beaconTarget: 'Bibliothek',
     beaconHere: 'Dieser Beacon',
     beaconElsewhere: 'Anderer Beacon',
+    shareWithServer: 'Auch Hörverlauf und Einstellungen mit diesem Server teilen',
+    shareWithServerFailed: 'Noch nicht mit dem Server geteilt',
+    shareWithServerLater: 'Verbinden kannst du später unter Einstellungen > Verbindungen.',
     beaconNoLibrary:
       'Eine eigene Bibliothek bekommt dieser Beacon, sobald im Docker-Image Musik unter /music eingebunden ist. Bis dahin meldest du dich hier bei einem anderen Beacon an.',
     serverUrlJellyfin: 'Jellyfin-URL',
@@ -1347,7 +1350,7 @@ export default {
       shared: 'Wird mit deinem Beacon-Server abgeglichen',
       lent: 'Kommt von deinem Beacon-Server und wird dort geändert',
     },
-    serverLinkTitle: 'Beacon-Server',
+    serverLinkTitle: 'Abgleich mit Beacon-Server',
     serverLinkWhat:
       'Verbindet diese App mit deinem Beacon-Server, damit beide denselben Hörverlauf zeigen und denselben Einstellungen folgen. Die Wiedergabe wartet nie darauf, und was du hörst, während er nicht erreichbar ist, wird nachgereicht.',
     serverLinkUrl: 'Serveradresse',
@@ -1370,6 +1373,8 @@ export default {
       'Dieser Schlüssel gehört zu einem anderen Konto als dem hier angemeldeten.',
     serverLinkInvalidUrl: 'Das ist keine gültige Serveradresse.',
     serverLinkInsecureUrl: 'Ein Server im Internet braucht https.',
+    serverLinkSignInRefused:
+      'Der Server hat diese Anmeldung zum Teilen nicht angenommen. Melde dich neu an und versuch es noch einmal.',
     serverLinkPairedWith: 'als {name}',
     serverLinkLastSync: 'Zuletzt abgeglichen',
     serverLinkUnsent: 'Wartet auf Versand',
@@ -1548,7 +1553,7 @@ export default {
     deviceKeysCopy: 'Schlüssel kopieren',
     deviceKeysShownTitle: 'Schlüssel für {name}',
     deviceKeysOnce:
-      'Wird nur jetzt angezeigt. Trage ihn in der Desktop-App unter Verbindungen > Beacon-Server ein. Geht er verloren, erstelle einen neuen.',
+      'Wird nur jetzt angezeigt. Trage ihn in der Desktop-App unter Verbindungen > Abgleich mit Beacon-Server ein. Geht er verloren, erstelle einen neuen.',
     deviceKeysOnceApp:
       'Wird nur jetzt angezeigt. Trage ihn in deiner App ein. Geht er verloren, erstelle einen neuen.',
     deviceKeysEmpty: 'Noch keine App und kein Gerät verbunden.',
@@ -1728,6 +1733,10 @@ export default {
       'Lückenlos spielt die Titel ohne Pause hintereinander. Überblenden lässt einen Titel in den nächsten übergehen: Wo der Beat es zulässt, mixt Beacon im Takt - es gleicht das Tempo an, holt den Bass des nächsten Titels auf dem Beat rein und blendet den vorigen dann aus. Sonst blendet es normal über. Die Überblendung wird in Sekunden eingestellt, der Beat-Mix in Takten - in weniger, wo ein Titel keinen Platz dafür lässt. Titel, die auf einem Album aufeinander folgen, laufen immer lückenlos. In beiden Fällen läuft die Musik als ein durchgehender Stream über Beacon, auf diesem Gerät wie auf Lautsprechern.',
     about: 'Über Beacon',
     whatsNew: 'Was ist neu?',
+    libraryHomeTitle: 'Diese Bibliothek gehört zu {host}',
+    libraryHomeText:
+      'Dein Passwort, die Passwörter für andere Apps und Scrobbling stellst du dort im Browser ein, ebenso die Konten und Werkzeuge der Bibliothek.',
+    libraryHomeOpen: 'Öffnen',
     ffmpegFound: 'ffmpeg gefunden',
     ffmpegMissing: 'ffmpeg fehlt - Casting funktioniert nicht ohne.',
     version: 'Version {version}',
