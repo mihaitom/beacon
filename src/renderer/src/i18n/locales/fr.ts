@@ -1314,7 +1314,7 @@ export default {
     apiKeyFailed: "Impossible d'enregistrer la clé",
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      "Laisse AudioMuse-AI choisir les titres selon leur son et le sujet de leurs paroles : lecture automatique, radio du titre et de l'artiste, radio découverte et un chemin vers un titre dans les menus des titres, recherche par le son et par les paroles, mix par ambiance et par thème sur l'accueil, playlists dans le générateur de playlists, et artistes au son proche. Sans lui, tout fonctionne comme avant.",
+      "Laisse AudioMuse-AI choisir les titres selon leur son et le sujet de leurs paroles : lecture automatique, radio du titre et de l'artiste, radio découverte et un chemin vers un titre dans les menus des titres, recherche par le son et par les paroles, mix par ambiance et par thème sur l'accueil, playlists dans le générateur de playlists, et artistes au son proche. Sans lui, tout fonctionne comme avant. La bibliothèque propre de Beacon le transmet aussi aux autres applis.",
     audiomuseHelp: 'Aide',
     audiomuseUrlLabel: 'Adresse',
     audiomuseKeyLabel: "Jeton d'API",
@@ -1490,8 +1490,8 @@ export default {
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
       externalInfo: {
         title: "Titres similaires et photos d'artistes",
-        label: 'Interroger Deezer et ListenBrainz',
-        hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz à Deezer et ListenBrainz. Désactivé, elle répond uniquement à partir de votre musique.",
+        label: 'Bibliothèque : interroger Deezer et ListenBrainz',
+        hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz à Deezer et ListenBrainz, pour tous les comptes et pour les autres applis. Désactivé, elle répond uniquement à partir de votre musique.",
       },
       scrobbling: {
         title: 'Scrobbling',

@@ -49,6 +49,7 @@
           @keyup.enter="saveListenbrainzUsername"
         />
         <p class="setting__hint">{{ $t('settings.listenbrainzHint') }}</p>
+        <external-info-setting v-if="authStore.administersOwnLibrary" />
       </div>
 
       <!-- An opt-out: see stores/lyricsProviders.ts on why every provider
@@ -85,6 +86,7 @@ import { useFanartStore } from '@/stores/fanart'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { LYRIC_PROVIDERS, useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useRecommendationsStore } from '@/stores/recommendations'
+import ExternalInfoSetting from './ExternalInfoSetting.vue'
 import FanartKeySetting from './FanartKeySetting.vue'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
@@ -92,12 +94,12 @@ import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
  * What Beacon may look up outside the library and the media server, one
  * block per service with all that belongs to it: artist images from
  * Fanart.tv and the installation's key for it, recommendations and the
- * ListenBrainz name they read, and which lyrics services a song's title
- * and artist go to.
+ * ListenBrainz name they read, with what the own library looks up for
+ * everyone, and which lyrics services a song's title and artist go to.
  */
 export default {
   name: 'ServicesSection',
-  components: { FanartKeySetting, SettingScopes },
+  components: { ExternalInfoSetting, FanartKeySetting, SettingScopes },
   data() {
     return {
       // Draft of the store's value, saved on blur/enter rather than on

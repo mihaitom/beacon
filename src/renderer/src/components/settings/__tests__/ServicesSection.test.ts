@@ -16,6 +16,11 @@ vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
 }))
 
+vi.mock('@/services/connect/ownLibrary', () => ({
+  getOwnLibrarySettings: vi.fn().mockResolvedValue({ externalInfo: true }),
+  changeOwnLibrarySettings: vi.fn(),
+}))
+
 vi.mock('@/services/connect/apiKeys', () => ({
   getApiKeyStatuses: vi.fn().mockResolvedValue({
     fanart: { configured: false, fromEnvironment: false, fromServer: false },
@@ -134,5 +139,26 @@ describe('ServicesSection ListenBrainz name', () => {
     field.listenbrainzUsername = ''
     field.saveListenbrainzUsername()
     expect(useListenbrainzStore().username).toBe('')
+  })
+})
+
+describe('ServicesSection library lookups', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  // The library's own lookups serve every account and other apps, so they
+  // sit under the account's switch only for whoever administers it.
+  it('offers the library switch to its administrator, and to nobody else', () => {
+    const auth = useAuthStore()
+    auth.isAdmin = true
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
+
+    auth.health = { session_library_beside: true } as typeof auth.health
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(true)
+
+    auth.isAdmin = false
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
   })
 })

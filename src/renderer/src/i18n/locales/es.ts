@@ -1306,7 +1306,7 @@ export default {
     apiKeyFailed: 'No se ha podido guardar la clave',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      'Permite que AudioMuse-AI elija canciones por cómo suenan y de qué tratan sus letras: reproducción automática, radio de la canción y del artista, radio de descubrimiento y un camino hasta una canción en los menús de canciones, búsqueda por sonido y por letras, mezclas por estado de ánimo y tema en Inicio, listas en el generador de listas, y artistas que suenan parecido. Sin él, todo funciona como antes.',
+      'Permite que AudioMuse-AI elija canciones por cómo suenan y de qué tratan sus letras: reproducción automática, radio de la canción y del artista, radio de descubrimiento y un camino hasta una canción en los menús de canciones, búsqueda por sonido y por letras, mezclas por estado de ánimo y tema en Inicio, listas en el generador de listas, y artistas que suenan parecido. Sin él, todo funciona como antes. La biblioteca propia de Beacon también lo ofrece a otras apps.',
     audiomuseHelp: 'Ayuda',
     audiomuseUrlLabel: 'Dirección',
     audiomuseKeyLabel: 'Token de API',
@@ -1483,8 +1483,8 @@ export default {
       lastAdmin: 'La biblioteca necesita al menos un administrador',
       externalInfo: {
         title: 'Canciones similares e imágenes de artistas',
-        label: 'Consultar Deezer y ListenBrainz',
-        hint: 'Para la radio de canciones, las canciones más escuchadas, los artistas similares y las imágenes de artistas, la biblioteca envía nombres de artistas e identificadores de MusicBrainz a Deezer y ListenBrainz. Desactivado, responde solo con tu música.',
+        label: 'Biblioteca: consultar Deezer y ListenBrainz',
+        hint: 'Para la radio de canciones, las canciones más escuchadas, los artistas similares y las imágenes de artistas, la biblioteca envía nombres de artistas e identificadores de MusicBrainz a Deezer y ListenBrainz, para todas las cuentas y para otras apps. Desactivado, responde solo con tu música.',
       },
       scrobbling: {
         title: 'Scrobbling',

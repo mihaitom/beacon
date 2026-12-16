@@ -1307,7 +1307,7 @@ export default {
     apiKeyFailed: 'Schlüssel konnte nicht gespeichert werden',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      'Lässt AudioMuse-AI Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln: Autoplay, Song- und Künstler-Radio, Entdeckungs-Radio und den Weg zu einem Song in den Song-Menüs, die Suche nach Klang und nach Songtexten, Mixe nach Stimmung und Thema auf Home, Playlists im Playlist-Baukasten und ähnlich klingende Künstler. Ohne AudioMuse-AI funktioniert alles wie bisher.',
+      'Lässt AudioMuse-AI Songs danach auswählen, wie sie klingen und wovon ihre Texte handeln: Autoplay, Song- und Künstler-Radio, Entdeckungs-Radio und den Weg zu einem Song in den Song-Menüs, die Suche nach Klang und nach Songtexten, Mixe nach Stimmung und Thema auf Home, Playlists im Playlist-Baukasten und ähnlich klingende Künstler. Ohne AudioMuse-AI funktioniert alles wie bisher. Beacons eigene Bibliothek gibt es auch an andere Apps weiter.',
     audiomuseHelp: 'Hilfe',
     audiomuseUrlLabel: 'Adresse',
     audiomuseKeyLabel: 'API-Token',
@@ -1485,8 +1485,8 @@ export default {
       lastAdmin: 'Die Bibliothek braucht mindestens einen Administrator',
       externalInfo: {
         title: 'Ähnliche Songs und Künstlerbilder',
-        label: 'Deezer und ListenBrainz fragen',
-        hint: 'Für Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder schickt die Bibliothek Künstlernamen und MusicBrainz-IDs an Deezer und ListenBrainz. Ausgeschaltet antwortet sie nur aus deiner Musik.',
+        label: 'Bibliothek: Deezer und ListenBrainz fragen',
+        hint: 'Für Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder schickt die Bibliothek Künstlernamen und MusicBrainz-IDs an Deezer und ListenBrainz, für alle Konten und für andere Apps. Ausgeschaltet antwortet sie nur aus deiner Musik.',
       },
       scrobbling: {
         title: 'Scrobbeln',

@@ -7,7 +7,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import ExternalInfoSection from '../ExternalInfoSection.vue'
+import ExternalInfoSetting from '../ExternalInfoSetting.vue'
 import { changeOwnLibrarySettings, getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 
 vi.mock('@/services/connect/ownLibrary', () => ({
@@ -19,7 +19,7 @@ const vuetify = createVuetify({ components, directives })
 
 function mountIt() {
   const emit = vi.fn()
-  const wrapper = mount(ExternalInfoSection, {
+  const wrapper = mount(ExternalInfoSetting, {
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
@@ -32,7 +32,7 @@ function mountIt() {
   }
 }
 
-describe('ExternalInfoSection', () => {
+describe('ExternalInfoSetting', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(getOwnLibrarySettings).mockReset().mockResolvedValue({ externalInfo: true })

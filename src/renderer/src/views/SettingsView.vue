@@ -100,7 +100,6 @@
         <v-tabs-window-item value="library" eager>
           <libraries-section v-if="authStore.administersOwnLibrary" />
           <linked-servers-section />
-          <external-info-section v-if="authStore.administersOwnLibrary" />
           <library-section />
           <external-source-section />
         </v-tabs-window-item>
@@ -155,7 +154,6 @@ import LanguageSection from '@/components/settings/LanguageSection.vue'
 import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
 import LibrariesSection from '@/components/settings/LibrariesSection.vue'
-import ExternalInfoSection from '@/components/settings/ExternalInfoSection.vue'
 import LibraryUsersSection from '@/components/settings/LibraryUsersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
@@ -214,7 +212,6 @@ export default {
     LanguageSection,
     LibrarySection,
     LibrariesSection,
-    ExternalInfoSection,
     LibraryUsersSection,
     LinkedServersSection,
     PlaybackSection,

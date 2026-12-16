@@ -1304,7 +1304,7 @@ export default {
     apiKeyFailed: 'Impossibile salvare la chiave',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      "Lascia che AudioMuse-AI scelga i brani in base al loro suono e a ciò di cui parlano i testi: riproduzione automatica, radio del brano e dell'artista, radio scoperta e un percorso verso un brano nei menu dei brani, ricerca per suono e per testi, mix per atmosfera e tema nella Home, playlist nel generatore di playlist, e artisti dal suono simile. Senza, tutto funziona come prima.",
+      "Lascia che AudioMuse-AI scelga i brani in base al loro suono e a ciò di cui parlano i testi: riproduzione automatica, radio del brano e dell'artista, radio scoperta e un percorso verso un brano nei menu dei brani, ricerca per suono e per testi, mix per atmosfera e tema nella Home, playlist nel generatore di playlist, e artisti dal suono simile. Senza, tutto funziona come prima. La libreria di Beacon lo passa anche alle altre app.",
     audiomuseHelp: 'Aiuto',
     audiomuseUrlLabel: 'Indirizzo',
     audiomuseKeyLabel: 'Token API',
@@ -1480,8 +1480,8 @@ export default {
       lastAdmin: 'La libreria ha bisogno di almeno un amministratore',
       externalInfo: {
         title: 'Brani simili e immagini degli artisti',
-        label: 'Chiedi a Deezer e ListenBrainz',
-        hint: 'Per la radio dei brani, i brani più ascoltati, gli artisti simili e le immagini degli artisti, la libreria invia nomi di artisti e ID MusicBrainz a Deezer e ListenBrainz. Disattivata, risponde solo con la tua musica.',
+        label: 'Libreria: chiedi a Deezer e ListenBrainz',
+        hint: 'Per la radio dei brani, i brani più ascoltati, gli artisti simili e le immagini degli artisti, la libreria invia nomi di artisti e ID MusicBrainz a Deezer e ListenBrainz, per tutti gli account e per le altre app. Disattivata, risponde solo con la tua musica.',
       },
       scrobbling: {
         title: 'Scrobbling',

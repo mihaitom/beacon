@@ -1,31 +1,23 @@
 <template>
-  <section class="settings-section">
-    <div class="section-head">
-      <h2 class="section-title">{{ $t('settings.ownLibrary.externalInfo.title') }}</h2>
+  <!-- Under the recommendations switch, for whoever administers the library
+     - beside this Beacon: the library's own lookups, which serve every
+     - account and other apps whatever one account's switch above says. -->
+  <div class="external-info">
+    <div class="external-info__row">
+      <v-switch
+        :model-value="on"
+        :loading="busy"
+        :disabled="busy || on === null"
+        color="primary"
+        density="compact"
+        hide-details
+        :label="$t('settings.ownLibrary.externalInfo.label')"
+        @update:model-value="change(!!$event)"
+      />
       <setting-scopes :items="scopeItems" />
     </div>
-    <div class="beacon-panel">
-      <label class="external-info">
-        <span class="external-info__text">
-          <span class="text-body-medium">{{ $t('settings.ownLibrary.externalInfo.label') }}</span>
-          <span class="setting__hint setting__hint--inline">
-            {{ $t('settings.ownLibrary.externalInfo.hint') }}
-          </span>
-        </span>
-        <v-switch
-          :model-value="on"
-          :loading="busy"
-          :disabled="busy || on === null"
-          color="primary"
-          density="compact"
-          hide-details
-          inset
-          class="external-info__switch"
-          @update:model-value="change(!!$event)"
-        />
-      </label>
-    </div>
-  </section>
+    <p class="setting__hint">{{ $t('settings.ownLibrary.externalInfo.hint') }}</p>
+  </div>
 </template>
 
 <script lang="ts">
@@ -36,7 +28,7 @@ import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
  * songs, top songs, similar artists and artist pictures. Off, the library
  * answers from what it holds alone. */
 export default {
-  name: 'ExternalInfoSection',
+  name: 'ExternalInfoSetting',
   components: { SettingScopes },
   data() {
     return {
@@ -81,21 +73,12 @@ export default {
 
 <style scoped>
 .external-info {
+  margin-top: 18px;
+}
+
+.external-info__row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  cursor: pointer;
-}
-
-.external-info__text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
   gap: 4px;
-  min-width: 0;
-}
-
-.external-info__switch {
-  flex: none;
 }
 </style>

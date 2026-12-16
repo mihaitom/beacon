@@ -1289,7 +1289,7 @@ export default {
     apiKeyFailed: 'Could not save the key',
     audiomuseTitle: 'AudioMuse-AI',
     audiomuseWhat:
-      'Lets AudioMuse-AI pick songs by how they sound and what their lyrics are about: Autoplay, Song and Artist Radio, Discovery Radio and a path to a song in the song menus, search by sound and by lyrics, mixes by mood and theme on Home, playlists in the playlist builder, and similar-sounding artists. Without it, everything works as before.',
+      "Lets AudioMuse-AI pick songs by how they sound and what their lyrics are about: Autoplay, Song and Artist Radio, Discovery Radio and a path to a song in the song menus, search by sound and by lyrics, mixes by mood and theme on Home, playlists in the playlist builder, and similar-sounding artists. Without it, everything works as before. Beacon's own library passes it on to other apps too.",
     audiomuseHelp: 'Help',
     audiomuseUrlLabel: 'Address',
     audiomuseKeyLabel: 'API token',
@@ -1461,8 +1461,8 @@ export default {
       lastAdmin: 'The library needs at least one administrator',
       externalInfo: {
         title: 'Similar songs and artist pictures',
-        label: 'Ask Deezer and ListenBrainz',
-        hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids to Deezer and ListenBrainz. Off, it answers from your music alone.',
+        label: 'Library: ask Deezer and ListenBrainz',
+        hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids to Deezer and ListenBrainz, for every account and for other apps. Off, it answers from your music alone.',
       },
       scrobbling: {
         title: 'Scrobbling',
