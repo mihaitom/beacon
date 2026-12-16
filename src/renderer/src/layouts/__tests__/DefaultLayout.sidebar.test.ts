@@ -9,6 +9,8 @@ import { i18n } from '@/i18n'
 import { VNavigationDrawer } from 'vuetify/components'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useExternalSourceStore } from '@/stores/externalSource'
+import type { ExternalSource } from '@/services/connect/externalSource'
 import { saveSidebarCollapsed } from '@/services/sidebarSetting'
 import DefaultLayout from '../DefaultLayout.vue'
 
@@ -163,5 +165,27 @@ describe('DefaultLayout back/forward arrows', () => {
 
     expect(links[0]).toBe('/now-playing')
     expect(links).toContain('/')
+  })
+
+  // The places come in groups; a source added later joins the outside
+  // group rather than splitting the library from its favourites.
+  describe('groups', () => {
+    const groupsOf = (wrapper: Awaited<ReturnType<typeof mountLayout>>) =>
+      wrapper
+        .findAll('.v-navigation-drawer__content > .v-list')
+        .map((list) => list.findAll('a').map((link) => link.attributes('href')))
+
+    it('keeps the favourites with the library, and the sources apart', async () => {
+      useAuthStore().serverType = 'subsonic'
+      useExternalSourceStore().sources = [
+        { id: 'tube', name: 'Tube', icon: 'mdi-earth' } as ExternalSource,
+      ]
+      const groups = groupsOf(await mountLayout())
+
+      const library = groups.find((group) => group.includes('/albums'))!
+      expect(library).toContain('/favorites')
+      expect(library).not.toContain('/external/tube')
+      expect(groups.find((group) => group.includes('/external/tube'))).toContain('/radio')
+    })
   })
 })
