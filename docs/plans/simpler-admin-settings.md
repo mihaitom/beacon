@@ -1,9 +1,8 @@
 # Plan: simpler settings for administrators
 
-Status: sections 1 to 4 built on `feature/simpler-admin-settings`
-(sections 1, 3 and 4 in commits 3b0e0a7b and 651cde29, section 2 after
-them), covered by the suites, not yet tried between two real Beacons.
-Section 5 is open and has a preview. See "Handover" at the end.
+Status: all five sections built on `feature/simpler-admin-settings`,
+covered by the suites, not yet tried between two real Beacons. Section 5
+became the help's pictures only. See "Handover" at the end.
 
 ## What it is for
 
@@ -264,37 +263,23 @@ port setting. `DeviceKeyDialog` takes the kind as a prop and lost its own
 choice. Help pages and the Home Assistant integration's texts say
 "Apps and devices" and "Add".
 
-### Section 5, next
+### Section 5, built (the help's pictures only)
 
-`docs/plans/admin-settings-figures-preview.html` is the agreed direction.
-Open it from the repository root with
-`python3 -m http.server -b 127.0.0.1 8765` and
-`http://127.0.0.1:8765/docs/plans/admin-settings-figures-preview.html`
-(it takes the icons and Inter from `node_modules`). Decided:
+The live picture at the top of the Connections tab was built and taken out
+again (2026-12-16): on a server with many accounts and devices it grows
+long, and the owner did not like it there. The help keeps its fixed
+pictures, without motion.
 
-- Each side a stack of rows whose lines run into a rail, the rail meeting
-  the centre box at its middle; the box at its natural height; sides
-  centred on their own; no arrowheads, the column heads give the direction.
-- The kind of access as an icon on the line, as text in the box, and in a
-  legend of the kinds the figure uses.
-- Flat fills, no gradients. Warnings in the warning colour, line and dot.
-- On a phone (container query, about 560px) one column: the centre box
-  first, then each side as a list along a vertical line, dashed for sync.
-- Motion: the server link card's travelling dot (`link-pulse`) on live
-  lines, the move-in dialog's marching dashes (`move-in-travel`) on sync,
-  nothing on a line with a problem, none with reduced motion. **Not
-  settled**: the owner wants to see it in the app first, so keep it easy to
-  turn down or off.
-- Hovering or focusing a row lights it and its line and dims the rest a
-  little.
-
-Build it as shared components (say `components/figures/`), one for the
-rows-and-rails figure and one for the "stays where" lists, with every text
-through i18n. The live figure goes at the top of the Connections tab, fed
-by the auth, linked-servers and server-link stores and the lists of section
-2, each box leading to its section. In the help, a Markdown container
-(`::: figure own-library`) renders a placeholder that `HelpDialog.vue`
-mounts the component into; markdown-it has HTML off and stays so. The
-narrow layout is computed layout, so it belongs in a `*.browser.test.ts`,
-behaviour (which boxes for which state, where a click goes) in jsdom. The
-styleguide gets a section for the figures once they are built.
+`components/figures/`: `SetupFigure.vue` (rows and rails, a short line
+between rail and box, a fan without a right side, legend of the kinds
+used), `StaysWhere.vue`, `FriendsFigure.vue` (friends sharing their music, in
+the own library's guide), `HelpFigure.vue` and `helpFigures.ts` with the five
+pictures, all in English. In the help the marker is `<!-- figure name -->`
+rather than the planned `::: figure name`: the same form as the tab groups'
+markers, and GitHub hides it. `HelpDialog.vue` mounts `HelpFigure` into the
+placeholder and unmounts it on the next page. With this the whole help
+dialog went English (its texts in `HELP_TEXT`, `services/help/docs.ts`):
+German headings over English pages read as a mistake. Tests: behaviour in
+jsdom (`SetupFigure.test.ts`, the help's placeholders and their names), the
+one-column layout, the rail and the gap in
+`SetupFigure.layout.browser.test.ts`. The preview HTML can go.

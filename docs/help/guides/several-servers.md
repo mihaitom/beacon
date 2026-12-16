@@ -13,6 +13,8 @@ under Settings > Connections > Apps and devices, and removing the server
 here signs it out there. Their music then shows up next to your
 own, in browsing, search, Home and the queue, and plays on the same speakers.
 
+<!-- figure several-servers -->
+
 Added servers belong to your account. They are there on all your devices, and
 nobody else who uses this Beacon sees them.
 

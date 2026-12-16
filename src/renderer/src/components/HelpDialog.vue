@@ -11,31 +11,31 @@
           icon="mdi-arrow-left"
           variant="text"
           size="small"
-          :aria-label="$t('help.back')"
-          :title="$t('help.back')"
+          :aria-label="text.back"
+          :title="text.back"
           @click="back"
         />
-        <v-card-title class="help-dialog__title">{{ $t('help.title') }}</v-card-title>
+        <v-card-title class="help-dialog__title">{{ text.title }}</v-card-title>
         <v-btn
           v-if="compact"
           :icon="navOpen ? 'mdi-text-box-outline' : 'mdi-format-list-bulleted'"
           variant="text"
           size="small"
-          :aria-label="$t('help.contents')"
-          :title="$t('help.contents')"
+          :aria-label="text.contents"
+          :title="text.contents"
           :aria-pressed="navOpen"
           @click="navOpen = !navOpen"
         />
       </header>
       <v-divider />
       <div class="help-dialog__columns">
-        <nav class="help-dialog__nav" :aria-label="$t('help.contents')">
+        <nav class="help-dialog__nav" :aria-label="text.contents">
           <v-text-field
             ref="search"
             v-model="query"
             prepend-inner-icon="mdi-magnify"
-            :placeholder="$t('help.search')"
-            :aria-label="$t('help.search')"
+            :placeholder="text.search"
+            :aria-label="text.search"
             variant="solo-filled"
             density="compact"
             flat
@@ -49,13 +49,10 @@
               <kbd class="help-dialog__kbd">{{ searchShortcut }}</kbd>
             </template>
           </v-text-field>
-          <p v-if="$i18n.locale !== 'en'" class="help-dialog__note text-body-small">
-            {{ $t('help.englishOnly') }}
-          </p>
 
           <div v-if="searching" class="help-dialog__results">
             <p v-if="!results.length" class="help-dialog__empty text-body-medium">
-              {{ $t('help.noResults') }}
+              {{ text.noResults }}
             </p>
             <button
               v-for="(result, i) in results"
@@ -114,6 +111,7 @@
         <div ref="body" class="help-dialog__content" @scroll.passive="onScroll">
           <!-- eslint-disable-next-line vue/no-v-html -- our own docs/help/, rendered by markdown-it with html off, never user input -->
           <div
+            ref="content"
             class="beacon-markdown beacon-markdown--sections"
             @click="onContentClick"
             v-html="html"
@@ -129,22 +127,25 @@
           rel="noopener noreferrer"
           append-icon="mdi-open-in-new"
         >
-          {{ $t('help.openOnGitHub') }}
+          {{ text.openOnGitHub }}
         </v-btn>
         <v-spacer />
-        <v-btn variant="text" @click="visible = false">{{ $t('common.close') }}</v-btn>
+        <v-btn variant="text" @click="visible = false">{{ text.close }}</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
 
 <script lang="ts">
+import { h, render } from 'vue'
+import HelpFigure from '@/components/figures/HelpFigure.vue'
 import { emitter } from '@/emitter'
 import packageJson from '../../../../package.json'
 import {
   FEATURES_PAGE,
   HELP_GROUPS,
   HELP_PAGES,
+  HELP_TEXT,
   findHelpPage,
   pageFor,
   renderHelpPage,
@@ -219,8 +220,11 @@ export default {
   },
   data() {
     return {
+      text: HELP_TEXT,
       visible: false,
       navOpen: false,
+      /** Placeholders with a picture mounted in them, to unmount. */
+      figureSlots: [] as HTMLElement[],
       pageId: FEATURES_PAGE.id,
       query: '',
       activeAnchor: null as string | null,
@@ -261,6 +265,9 @@ export default {
     },
   },
   watch: {
+    // The pictures go into the placeholders the page was rendered with.
+    html: { handler: 'mountFigures', flush: 'post' },
+    visible: { handler: 'mountFigures', flush: 'post' },
     pageId() {
       this.activeAnchor = null
       this.jumped = null
@@ -271,10 +278,28 @@ export default {
     emitter.on('openHelp', this.listener)
   },
   beforeUnmount() {
+    this.unmountFigures()
     if (this.listener) emitter.off('openHelp', this.listener)
     window.clearTimeout(this.flashTimer)
   },
   methods: {
+    /** markdown-it keeps HTML off, so a page's pictures are components put
+     * into the empty placeholders services/help/docs.ts leaves for them. */
+    mountFigures() {
+      this.unmountFigures()
+      const content = this.$refs.content as HTMLElement | undefined
+      if (!content) return
+      for (const slot of content.querySelectorAll<HTMLElement>('[data-help-figure]')) {
+        const figure = h(HelpFigure, { name: slot.dataset.helpFigure ?? '' })
+        figure.appContext = this.$.appContext
+        render(figure, slot)
+        this.figureSlots.push(slot)
+      }
+    },
+    unmountFigures() {
+      for (const slot of this.figureSlots) render(null, slot)
+      this.figureSlots = []
+    },
     open(target: string | HelpTarget) {
       const anchor = typeof target === 'string' ? null : target.anchor
       this.history = []
@@ -321,7 +346,7 @@ export default {
       return highlightRuns(text, this.query)
     },
     groupTitle(group: string): string {
-      return this.$t(`help.group_${group}`)
+      return HELP_TEXT.groups[group as keyof typeof HELP_TEXT.groups]
     },
     pageLabel(id: string): string {
       const page = findHelpPage(id)
@@ -330,7 +355,7 @@ export default {
     /** The README's heading ("Features") reads like a section of it, not
      * like the page it is here - so this one has a title of its own. */
     pageTitle(page: HelpPage): string {
-      return page === FEATURES_PAGE ? this.$t('features.title') : page.title
+      return page === FEATURES_PAGE ? HELP_TEXT.features : page.title
     },
     onKeydown(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -373,7 +398,7 @@ export default {
     onContentClick(event: MouseEvent) {
       const copy = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-help-copy]')
       if (copy) {
-        void copyCode(copy, this.$t('help.codeCopied'), this.$t('help.copyCode'))
+        void copyCode(copy, HELP_TEXT.codeCopied, HELP_TEXT.copyCode)
         return
       }
       const tab = (event.target as Element | null)?.closest<HTMLElement>('[data-help-tab]')
@@ -518,11 +543,6 @@ export default {
   font-size: 0.75rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   white-space: nowrap;
-}
-
-.help-dialog__note {
-  margin: 8px 4px 0;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .help-dialog__toc {

@@ -1031,6 +1031,37 @@ rather than getting a look of its own.
 - **Every panel can copy its reading** as one timestamped snapshot, and the
   legend, where there is one, starts folded away.
 
+## Figures
+
+A picture of how things are set up, in the help, is boxes and lines
+(`components/figures/SetupFigure.vue`, the pictures themselves in
+`helpFigures.ts`, placed with `<!-- figure name -->`). In English, like the
+pages around it:
+
+- Each side is a stack of rows whose lines run into a rail on the side
+  facing the box. A short line joins the rail to the box at its middle, so
+  the rail never runs along the box's edge; the box keeps its natural
+  height. No arrowheads: the column heads say which way it goes. Without a
+  right side the figure is a fan into the box.
+- A media server is drawn with its logo (`FigureIcon.vue`, `logo:navidrome`,
+  `logo:navidrome+jellyfin+plex` for "one of these"), the same marks as on
+  the login page; everything else with a Material icon.
+- The kind of access is an icon on the line, the same word in the box, and a
+  legend of the kinds the figure uses. Sync is dashed.
+- Flat fills, no gradients, and no motion: it is a diagram to read, not a
+  state to watch.
+- Under 560px of its own width it is one column: the box first, then each
+  side as a list along a vertical line.
+- Pointing at a row lights it and its line and dims the others.
+
+Where there is no single box in the middle, such as friends sharing their
+music between their servers, the picture is cards instead
+(`FriendsFigure.vue`): one per household, what it shares and whose music
+it plays, side by side and on a phone one below the other. Lines between
+equals cross and do not fit a phone.
+
+Who keeps what next to such a figure is `StaysWhere.vue`, two columns.
+
 ## Motion
 
 Two speeds carry almost everything, and a new component should reach for one

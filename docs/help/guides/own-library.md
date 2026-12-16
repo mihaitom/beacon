@@ -12,6 +12,8 @@ answers other apps the way Navidrome does. On the login page it is the
 **Beacon** tile, beside the other servers, which stay available: you can keep
 using Navidrome, Jellyfin or Plex next to it, or several of them at once.
 
+<!-- figure own-library -->
+
 It is still a beta. It runs in the Docker image only; the desktop app signs in
 to a Beacon server's library instead (see
 [Desktop app and Beacon server](desktop-and-server.md#signing-in-to-the-servers-own-library)).
@@ -23,6 +25,23 @@ that Beacon is a player of this library: the account's password, app
 passwords, scrobbling, moving in and the tools stay here, in the browser.
 What it plays counts here too: in the play counts, for scrobbling and on
 the Stats page.
+
+## Sharing music with friends
+
+Friends can listen to each other's music, each with their own Beacon. Whoever
+shares makes an account on their server for each of the others, and the
+others add that server under Settings > Library > More media servers (see
+[Several media servers](several-servers.md)). What is shared is always a
+server: a Beacon's own library, a Navidrome, a Jellyfin or a Plex. A Beacon
+without a library of its own, such as a desktop app in front of a Navidrome,
+shares the Navidrome behind it. A friend with only a Jellyfin shares too, but
+cannot bring the others' music into it the way Beacon does: they sign in to
+each of the others' servers on its own, in its web page or with a music app
+that speaks to it, for a Beacon's own library with an
+[app password](#other-apps) made there. That makes three places to listen,
+each with its own search and queue, where Beacon has one.
+
+<!-- figure sharing-with-friends -->
 
 ## Switching it on
 

@@ -13,6 +13,8 @@ same settings.
 Playing never waits for the server. What you hear while it is away is kept on
 the computer and sent when it can be reached again.
 
+<!-- figure desktop-and-server -->
+
 ## What is shared
 
 - **Your listening history**, in both directions as far as the Stats page is

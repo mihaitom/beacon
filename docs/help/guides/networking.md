@@ -12,6 +12,8 @@ back to it and keeps that connection open for the whole song. So the speaker
 has to be able to reach Beacon, not just the other way round, and nothing
 between the two may cut a connection that stays open for minutes.
 
+<!-- figure in-front -->
+
 Most casting problems that look like a broken speaker are one of those two
 things. A song that breaks off or starts over after the same half a minute
 every time is almost always the network.

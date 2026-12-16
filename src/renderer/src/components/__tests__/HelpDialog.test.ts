@@ -3,9 +3,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
-import { i18n } from '@/i18n'
+import { applyLocale, i18n } from '@/i18n'
 import { emitter } from '@/emitter'
-import { HELP_PAGES, pageFor } from '@/services/help/docs'
+import { HELP_PAGES, HELP_TEXT, pageFor } from '@/services/help/docs'
 import HelpDialog from '../HelpDialog.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -46,6 +46,33 @@ describe('HelpDialog', () => {
     expect(copied).toContain('<!doctype html>')
     expect(button.querySelector('.mdi-check')).not.toBeNull()
     vi.unstubAllGlobals()
+  })
+
+  it('puts the pictures a page marks into it, and takes them out again', async () => {
+    const wrapper = await openOn('guides/own-library')
+    const slot = content().querySelector('[data-help-figure="own-library"]')!
+    expect(slot.querySelector('.setup-figure')).not.toBeNull()
+
+    emitter.emit('openHelp', 'guides/party-mode')
+    await flushPromises()
+    expect(content().querySelector('.setup-figure')).toBeNull()
+    // Unmounted, not only gone from the page.
+    expect(slot.innerHTML).toBe('')
+    expect((wrapper.vm as unknown as { figureSlots: HTMLElement[] }).figureSlots).toEqual([])
+  })
+
+  // The pages are English, so the dialog around them is too.
+  it('is in English whatever language the app is in', async () => {
+    applyLocale('de')
+    try {
+      await openOn('guides/own-library')
+      const dialog = document.querySelector('.help-dialog')!.textContent!
+      expect(dialog).toContain(HELP_TEXT.groups.connecting)
+      expect(dialog).toContain('Who reaches it')
+      expect(dialog).not.toContain('Wer zugreift')
+    } finally {
+      applyLocale('en')
+    }
   })
 
   it('opens on the doc it was asked for', async () => {
@@ -148,7 +175,7 @@ describe('HelpDialog', () => {
     const wrapper = await openOn('faq')
     const entry = [
       ...document.querySelectorAll<HTMLElement>('.help-dialog__toc .v-list-item'),
-    ].find((item) => item.textContent?.trim() === i18n.global.t('features.title'))!
+    ].find((item) => item.textContent?.trim() === HELP_TEXT.features)!
     entry.click()
     await flushPromises()
     expect((wrapper.vm as unknown as { pageId: string }).pageId).toBe('features')

@@ -50,6 +50,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - Casting permissions can treat the home network and outside differently: from outside, casting can be left as at home or limited to selected accounts, to administrators, or switched off. Further home networks, such as an IPv6 prefix, can be added, and the settings show whether your own address counts as home
 - Settings > System can prepare a bug report: a summary of your setup to copy, where you tick what goes in - your media servers and their versions, this device and browser, the speaker models Beacon found, your playback settings and how Beacon is installed - without addresses or names. Next to it the log, which keeps up while it is open, shows on a timeline when warnings and errors happened, narrows down by warnings and errors, area, time span (also by dragging across the timeline) and search, marks where Beacon restarted, replaces addresses, accounts and speakers unless you switch that off, and downloads what it shows; in the desktop app also the app's own log of this start and the one before. On a server for administrators only
 - ReplayGain has a preamp under Settings > Playback that raises every song alike. ReplayGain levels to a quieter reference than the streaming services; about +4 to +6 dB comes close to their level
+- The guides for the own library, Beacon in front of a media server, the desktop app with a server and several servers each have a picture of that setup: who reaches what, and with which password or key. The own library's guide also shows friends sharing their music between their servers
 - Icons at the headings in Settings show what applies to this device only and what an administrator sets for every account, and in a desktop app paired with a Beacon server, what is synced with it or comes from it. Pointing at one says what it means; everything else follows your account
 - The login page shows photos of your artists in the background, or of artists from the charts on a new installation
 
@@ -59,6 +60,7 @@ It was built to manage your music from Beacon itself: measuring it into the tags
 - Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
 - Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
 - In the desktop app, Settings > Connections > Beacon server is now Sync with a Beacon server, so it is not taken for the server you sign in to
+- The help is in English throughout, its menu and search included, to match its pages
 
 ### Removed
 

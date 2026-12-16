@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import dockerfile from '../../../../../../Dockerfile?raw'
 import dockerignore from '../../../../../../.dockerignore?raw'
+import { HELP_FIGURES } from '@/components/figures/helpFigures'
 import {
   FEATURES_PAGE,
   HELP_GROUPS,
@@ -261,5 +262,34 @@ describe('tab groups', () => {
 
   it('leave what follows the group as it was', () => {
     expect(page.getElementById('client-addresses')?.closest('.help-tabs')).toBeNull()
+  })
+})
+
+describe('pictures', () => {
+  const slots = HELP_PAGES.flatMap((page) =>
+    [...parse(renderHelpPage(page)).querySelectorAll<HTMLElement>('[data-help-figure]')].map(
+      (slot) => ({ page: page.id, name: slot.dataset.helpFigure! }),
+    ),
+  )
+
+  it('leave a placeholder where a page marks one', () => {
+    expect(slots).toContainEqual({ page: 'guides/own-library', name: 'own-library' })
+  })
+
+  // A misspelt name would leave an empty gap on the page and nothing else.
+  it('are each one there is', () => {
+    for (const { page, name } of slots) expect(Object.keys(HELP_FIGURES), page).toContain(name)
+    expect(new Set(slots.map((slot) => slot.name))).toEqual(new Set(Object.keys(HELP_FIGURES)))
+  })
+})
+
+// A box lights up by its id: one shared by two boxes lights both.
+describe('the pictures themselves', () => {
+  it('give every box an id of its own', () => {
+    for (const [name, figure] of Object.entries(HELP_FIGURES)) {
+      const boxes = 'friends' in figure ? figure.friends : [...figure.left, ...(figure.right ?? [])]
+      const ids = boxes.map((box) => box.id)
+      expect(new Set(ids).size, name).toBe(ids.length)
+    }
   })
 })
