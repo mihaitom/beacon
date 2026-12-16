@@ -160,6 +160,12 @@ func (s *Server) changeAccount(r *http.Request, c *caller) (any, error) {
 	if req.Password == "" {
 		return nil, badBody("the password is empty")
 	}
+	// An app password is kept readable; the account password must not be.
+	if taken, err := s.store.HasAppPassword(r.Context(), c.user.ID, req.Password); err != nil {
+		return nil, err
+	} else if taken {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyPasswordTaken}
+	}
 	change := store.UserChange{Password: &req.Password, KeepSignIn: c.login.ID}
 	if err := storeError(s.store.ChangeUser(r.Context(), c.user.ID, change)); err != nil {
 		return nil, err
@@ -235,6 +241,8 @@ func (s *Server) passwords(r *http.Request, c *caller) (any, error) {
 // NewPassword is POST /library/v1/account/passwords.
 type NewPassword struct {
 	Name string `json:"name"`
+	// Password is one the account chose; empty for one Beacon makes.
+	Password string `json:"password"`
 	// ForBeacon is connect asking for a paired Beacon's (a device key).
 	ForBeacon bool `json:"forBeacon"`
 }
@@ -254,6 +262,9 @@ func (s *Server) createPassword(r *http.Request, c *caller) (any, error) {
 	if name == "" {
 		return nil, badBody("the name is empty")
 	}
+	if req.Password != "" && !req.ForBeacon {
+		return s.createChosenPassword(r, c, name, req.Password)
+	}
 	create := s.store.CreateAppPassword
 	if req.ForBeacon {
 		create = func(ctx context.Context, userID string, _ store.PasswordKind, name string) (*store.AppPassword, string, error) {
@@ -265,6 +276,53 @@ func (s *Server) createPassword(r *http.Request, c *caller) (any, error) {
 		return nil, storeError(err)
 	}
 	return CreatedPassword{Password: toPassword(*p, c), Secret: secret}, nil
+}
+
+// Chosen app passwords are at least this long, in characters: a password
+// to remember and type into a phone, guessed only online and against
+// the limit of wrong passwords.
+const (
+	minChosenPassword = 8
+	maxChosenPassword = 128
+)
+
+func (s *Server) createChosenPassword(r *http.Request, c *caller, name, secret string) (any, error) {
+	if err := validChosenPassword(secret); err != nil {
+		return nil, err
+	}
+	key := "account:" + c.user.ID
+	if s.chosen.Exceeded(key) {
+		return nil, &Error{Status: http.StatusTooManyRequests, Key: KeyTooMany}
+	}
+	s.chosen.Hit(key)
+	// It is kept readable, which the account password must never be.
+	if c.user.CheckPassword(secret) {
+		return nil, &Error{Status: http.StatusBadRequest, Key: KeyAccountPassword}
+	}
+	p, err := s.store.CreateChosenAppPassword(r.Context(), c.user.ID, name, secret)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return CreatedPassword{Password: toPassword(*p, c), Secret: secret}, nil
+}
+
+// validChosenPassword refuses what another app could not send or a phone
+// keyboard would quietly change: control signs, spaces at either end.
+func validChosenPassword(secret string) error {
+	n := utf8.RuneCountInString(secret)
+	switch {
+	case !utf8.ValidString(secret):
+		return badBody("the password is not UTF-8")
+	case n < minChosenPassword:
+		return badBody("the password is too short")
+	case n > maxChosenPassword:
+		return badBody("the password is too long")
+	case strings.TrimSpace(secret) != secret:
+		return badBody("the password starts or ends with a space")
+	case strings.IndexFunc(secret, unicode.IsControl) >= 0:
+		return badBody("the password has a control sign")
+	}
+	return nil
 }
 
 func (s *Server) revokePassword(r *http.Request, c *caller) (any, error) {
@@ -404,6 +462,8 @@ func storeError(err error) error {
 		return &Error{Status: http.StatusConflict, Key: KeyUserExists}
 	case errors.Is(err, store.ErrLastAdmin):
 		return &Error{Status: http.StatusConflict, Key: KeyLastAdmin}
+	case errors.Is(err, store.ErrPasswordTaken):
+		return &Error{Status: http.StatusConflict, Key: KeyPasswordTaken}
 	case errors.Is(err, store.ErrTooManyPasswords):
 		return &Error{Status: http.StatusConflict, Key: KeyTooManyPasswords}
 	case errors.Is(err, store.ErrUnknownLibrary):

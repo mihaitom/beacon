@@ -58,7 +58,7 @@ describe('AppPasswordDialog', () => {
     await vm.create()
     await flushPromises()
 
-    expect(createAppPassword).toHaveBeenCalledWith('Phone')
+    expect(createAppPassword).toHaveBeenCalledWith('Phone', '')
     expect(document.body.textContent).toContain('abcde-fghij')
     const [created] = wrapper.emitted('created')![0] as [Record<string, unknown>]
     expect(created).not.toHaveProperty('password')
@@ -81,6 +81,70 @@ describe('AppPasswordDialog', () => {
     )
     expect(i18n.global.t('settings.ownLibrary.tooManyPasswords')).not.toBe(
       i18n.global.t('settings.ownLibrary.failed'),
+    )
+    wrapper.unmount()
+  })
+
+  it('keeps a password the account chose, and says it is no API key', async () => {
+    vi.mocked(createAppPassword).mockResolvedValue({ ...PHONE, password: 'handy-musik' })
+    const { wrapper } = mountIt(AppPasswordDialog, { modelValue: true })
+    const vm = wrapper.vm as unknown as {
+      name: string
+      ownPassword: string
+      create(): Promise<void>
+    }
+    vm.name = 'Phone'
+    vm.ownPassword = 'handy-musik'
+    await vm.create()
+    await flushPromises()
+
+    expect(createAppPassword).toHaveBeenCalledWith('Phone', 'handy-musik')
+    // Its own last sentence: the start is the same as for a made one.
+    const noKey = i18n.global
+      .t('settings.ownLibrary.onceChosen', { username: 'x' })
+      .split('(x). ')[1]!
+    expect(document.body.textContent).toContain(noKey)
+    wrapper.unmount()
+  })
+
+  it('does not send a chosen password shorter than the library takes', async () => {
+    const { wrapper } = mountIt(AppPasswordDialog, { modelValue: true })
+    const vm = wrapper.vm as unknown as {
+      name: string
+      ownPassword: string
+      create(): Promise<void>
+    }
+    vm.name = 'Phone'
+    vm.ownPassword = 'short'
+    await vm.create()
+
+    expect(createAppPassword).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain(
+      i18n.global.t('settings.ownLibrary.passwordOwnShort'),
+    )
+    wrapper.unmount()
+  })
+
+  it('says so when the chosen password is the account password', async () => {
+    vi.mocked(createAppPassword).mockRejectedValue(
+      new ConnectApiError('400', { detail: 'account_password' }),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper, emit } = mountIt(AppPasswordDialog, { modelValue: true })
+    const vm = wrapper.vm as unknown as {
+      name: string
+      ownPassword: string
+      create(): Promise<void>
+    }
+    vm.name = 'Phone'
+    vm.ownPassword = 'my account password'
+    await vm.create()
+
+    expect(emit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({
+        message: i18n.global.t('settings.ownLibrary.passwordIsAccount'),
+      }),
     )
     wrapper.unmount()
   })

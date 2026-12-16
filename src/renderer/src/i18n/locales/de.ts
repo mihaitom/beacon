@@ -1439,6 +1439,16 @@ export default {
       passwordsAdd: 'Neues App-Passwort',
       passwordName: 'Name',
       passwordNameHint: 'z. B. Handy, Auto',
+      passwordOwn: 'Eigenes Passwort (optional)',
+      passwordOwnHint:
+        'Leer lassen, dann erzeugt Beacon eins. Mindestens 8 Zeichen, nicht dein Kontopasswort.',
+      passwordOwnShort: 'Mindestens 8 Zeichen',
+      passwordIsAccount: 'Das ist dein Kontopasswort. Wähle für die App ein anderes.',
+      passwordTaken: 'Eine andere deiner Apps nutzt dieses Passwort schon.',
+      passwordTooManyChosen:
+        'Zu viele selbst gewählte Passwörter innerhalb einer Stunde. Versuch es später noch einmal.',
+      onceChosen:
+        'Gib es in der App zusammen mit deinem Benutzernamen ({username}) ein. Ein selbst gewähltes Passwort taugt nicht als API-Schlüssel.',
       create: 'Anlegen',
       shownTitle: 'Passwort für {name}',
       copy: 'Passwort kopieren',

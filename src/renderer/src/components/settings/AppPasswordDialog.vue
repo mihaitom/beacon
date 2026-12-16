@@ -27,7 +27,9 @@
         </div>
         <p class="app-password-dialog__once text-body-medium">
           <v-icon icon="mdi-alert-circle-outline" color="primary" size="20" />
-          <span>{{ $t('settings.ownLibrary.once', { username }) }}</span>
+          <span>{{
+            $t(chosen ? 'settings.ownLibrary.onceChosen' : 'settings.ownLibrary.once', { username })
+          }}</span>
         </p>
       </v-card-text>
       <v-card-actions class="app-password-dialog__actions">
@@ -53,6 +55,21 @@
           autofocus
           @keyup.enter="create"
         />
+        <!-- Plain text, not masked: it is typed into a phone next, and the
+           - next screen shows it anyway. -->
+        <v-text-field
+          v-model="ownPassword"
+          :label="$t('settings.ownLibrary.passwordOwn')"
+          :hint="$t('settings.ownLibrary.passwordOwnHint')"
+          :error-messages="ownPasswordError"
+          variant="solo-filled"
+          maxlength="128"
+          persistent-hint
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          @keyup.enter="create"
+        />
       </v-card-text>
       <v-card-actions class="app-password-dialog__actions">
         <v-spacer />
@@ -72,8 +89,19 @@ import { copyToClipboard } from '@/services/clipboard'
 import { createAppPassword, ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import { useAuthStore } from '@/stores/auth'
 
-/** Makes a password for another app, and shows it the one time it is ever
- * shown (DevicesAndAppsSection.vue). */
+/** The library's own limits (library/internal/api/accounts.go). */
+const MIN_OWN_PASSWORD = 8
+
+const FAILED = 'settings.ownLibrary.failed'
+const ERROR_MESSAGES: Record<string, string> = {
+  too_many_passwords: 'settings.ownLibrary.tooManyPasswords',
+  account_password: 'settings.ownLibrary.passwordIsAccount',
+  password_taken: 'settings.ownLibrary.passwordTaken',
+  too_many_tries: 'settings.ownLibrary.passwordTooManyChosen',
+}
+
+/** Makes a password for another app, or keeps one chosen for it, and
+ * shows it the one time it is ever shown (DevicesAndAppsSection.vue). */
 export default {
   name: 'AppPasswordDialog',
   props: {
@@ -83,8 +111,10 @@ export default {
   data() {
     return {
       name: '',
+      ownPassword: '',
       busy: false,
       secret: '',
+      chosen: false,
       createdName: '',
       copied: false,
       copiedTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -92,7 +122,15 @@ export default {
   },
   computed: {
     canCreate(): boolean {
-      return !this.busy && !!this.name.trim()
+      return !this.busy && !!this.name.trim() && !this.ownPasswordError
+    },
+    /** Counted as the library counts, in characters, not UTF-16 units. */
+    ownPasswordError(): string {
+      const length = [...this.ownPassword].length
+      if (length > 0 && length < MIN_OWN_PASSWORD) {
+        return this.$t('settings.ownLibrary.passwordOwnShort')
+      }
+      return ''
     },
     username(): string {
       return useAuthStore().username
@@ -104,6 +142,8 @@ export default {
   methods: {
     reset() {
       this.name = ''
+      this.ownPassword = ''
+      this.chosen = false
       this.secret = ''
       this.createdName = ''
       this.copied = false
@@ -112,18 +152,16 @@ export default {
       if (!this.canCreate) return
       this.busy = true
       try {
-        const { password, ...entry } = await createAppPassword(this.name.trim())
+        const { password, ...entry } = await createAppPassword(this.name.trim(), this.ownPassword)
         this.secret = password
+        this.chosen = !!this.ownPassword
         this.createdName = entry.name
         this.$emit('created', entry)
       } catch (error) {
         this.$emitter.emit('toast', {
           level: 'error',
           title: this.$t('settings.ownLibrary.passwordsTitle'),
-          message:
-            ownLibraryErrorKey(error) === 'too_many_passwords'
-              ? this.$t('settings.ownLibrary.tooManyPasswords')
-              : this.$t('settings.ownLibrary.failed'),
+          message: this.$t(ERROR_MESSAGES[ownLibraryErrorKey(error) ?? ''] ?? FAILED),
         })
         console.error('[settings] Creating an app password failed:', error)
       } finally {

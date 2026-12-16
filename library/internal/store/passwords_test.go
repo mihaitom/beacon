@@ -204,3 +204,27 @@ func TestHashKeysSkipsAPasswordTheKeyDoesNotOpen(t *testing.T) {
 		t.Errorf("with the right key again: %v %v", p, err)
 	}
 }
+
+func TestAChosenPasswordNeverBecomesAKey(t *testing.T) {
+	// HashKeys fills the key_hash every password made before API keys
+	// lacks; a chosen one lacks it on purpose and has to stay so.
+	ctx := context.Background()
+	st := openTestStore(t, bytes.Repeat([]byte{1}, 32))
+	u, _ := st.CreateUser(ctx, "someone", "pw", false)
+	if _, err := st.CreateChosenAppPassword(ctx, u.ID, "phone", "handy-musik"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.HashKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppPasswordByKey(ctx, "handy-musik"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a chosen password opens as an apiKey: %v", err)
+	}
+	if _, err := st.CreateChosenAppPassword(ctx, u.ID, "tablet", "handy-musik"); !errors.Is(err, ErrPasswordTaken) {
+		t.Errorf("the same password twice: %v", err)
+	}
+	other, _ := st.CreateUser(ctx, "other", "pw", false)
+	if _, err := st.CreateChosenAppPassword(ctx, other.ID, "phone", "handy-musik"); err != nil {
+		t.Errorf("another account cannot choose it too: %v", err)
+	}
+}

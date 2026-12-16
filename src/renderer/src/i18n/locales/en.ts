@@ -1417,6 +1417,15 @@ export default {
       passwordsAdd: 'New app password',
       passwordName: 'Name',
       passwordNameHint: 'e.g. Phone, Car',
+      passwordOwn: 'Own password (optional)',
+      passwordOwnHint:
+        'Leave empty and Beacon makes one. At least 8 characters, not your account password.',
+      passwordOwnShort: 'At least 8 characters',
+      passwordIsAccount: 'That is your account password. Choose another one for the app.',
+      passwordTaken: 'Another of your apps already uses this password.',
+      passwordTooManyChosen: 'Too many passwords chosen within an hour. Try again later.',
+      onceChosen:
+        'Enter it in the app together with your user name ({username}). A password you chose does not work as an API key.',
       create: 'Create',
       shownTitle: 'Password for {name}',
       copy: 'Copy password',

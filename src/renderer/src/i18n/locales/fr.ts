@@ -1444,6 +1444,15 @@ export default {
       passwordsAdd: 'Nouveau mot de passe d’application',
       passwordName: 'Nom',
       passwordNameHint: 'p. ex. Téléphone, Voiture',
+      passwordOwn: 'Mot de passe personnel (facultatif)',
+      passwordOwnHint:
+        'Laisse vide et Beacon en crée un. Au moins 8 caractères, pas le mot de passe de ton compte.',
+      passwordOwnShort: 'Au moins 8 caractères',
+      passwordIsAccount: "C'est le mot de passe de ton compte. Choisis-en un autre pour l'app.",
+      passwordTaken: 'Une autre de tes apps utilise déjà ce mot de passe.',
+      passwordTooManyChosen: 'Trop de mots de passe choisis en une heure. Réessaie plus tard.',
+      onceChosen:
+        "Saisis-le dans l'app avec ton nom d'utilisateur ({username}). Un mot de passe choisi ne sert pas de clé d'API.",
       create: 'Créer',
       shownTitle: 'Mot de passe pour {name}',
       copy: 'Copier le mot de passe',

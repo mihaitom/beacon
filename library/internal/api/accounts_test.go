@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -211,5 +212,71 @@ func TestAUserNameOtherAppsChokeOnIsRefused(t *testing.T) {
 	}
 	if got, err := validUsername("  Zoë  "); err != nil || got != "Zoë" {
 		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestAnAccountChoosesAnAppPasswordOfItsOwn(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const accountPw = "long account password"
+	if _, err := e.store.EnsureUser(ctx, "guest", accountPw, false); err != nil {
+		t.Fatal(err)
+	}
+	_, in := e.signIn("guest", accountPw)
+	creds := credentials("guest", in["password"].(string))
+
+	code, out := e.do("POST", "/account/passwords", creds, `{"name": "Phone", "password": "handy-musik"}`)
+	if code != http.StatusOK || out["password"] != "handy-musik" || out["kind"] != "app" {
+		t.Fatalf("%d %v", code, out)
+	}
+	if p, _ := e.store.MatchAppPassword(ctx, e.userID("guest"),
+		func(s string) bool { return s == "handy-musik" }); p == nil || p.ID != out["id"] {
+		t.Fatalf("the chosen password does not sign in: %v", p)
+	}
+	// A key comes without a user name: one short enough to remember would
+	// be guessed across all accounts at once.
+	if _, err := e.store.AppPasswordByKey(ctx, "handy-musik"); err != store.ErrNotFound {
+		t.Errorf("a chosen password works as an apiKey: %v", err)
+	}
+
+	refused := map[string]string{
+		`"short"`:             KeyBadBody,
+		`" handy-musik2"`:     KeyBadBody,
+		`"tab\there-it-is"`:   KeyBadBody,
+		`"handy-musik"`:       KeyPasswordTaken,
+		`"` + accountPw + `"`: KeyAccountPassword,
+	}
+	for pw, key := range refused {
+		code, out := e.do("POST", "/account/passwords", creds, `{"name": "Tablet", "password": `+pw+`}`)
+		if code < 400 || out["error"] != key {
+			t.Errorf("%s: %d %v, want %s", pw, code, out, key)
+		}
+	}
+	// The other way round: an app's password does not become the account's.
+	code, out = e.do("PATCH", "/account", creds,
+		`{"currentPassword": "`+accountPw+`", "password": "handy-musik"}`)
+	if code != http.StatusConflict || out["error"] != KeyPasswordTaken {
+		t.Errorf("account password set to an app's: %d %v", code, out)
+	}
+}
+
+func TestChosenAppPasswordsHaveALimitPerHour(t *testing.T) {
+	// Each is compared with the account password: a stolen sign-in must not
+	// make that a way to guess it.
+	e := newEnv(t)
+	creds := credentials(member, memberPw)
+	for i := range chosenPasswords {
+		body := fmt.Sprintf(`{"name": "App %d", "password": "guess-number-%d"}`, i, i)
+		if code, out := e.do("POST", "/account/passwords", creds, body); code != http.StatusOK {
+			t.Fatalf("%d: %d %v", i, code, out)
+		}
+	}
+	code, out := e.do("POST", "/account/passwords", creds, `{"name": "One more", "password": "guess-number-x"}`)
+	if code != http.StatusTooManyRequests || out["error"] != KeyTooMany {
+		t.Errorf("past the limit: %d %v", code, out)
+	}
+	// A made one is not compared with anything and stays possible.
+	if code, _ := e.do("POST", "/account/passwords", creds, `{"name": "Made"}`); code != http.StatusOK {
+		t.Errorf("a made one past the limit: %d", code)
 	}
 }

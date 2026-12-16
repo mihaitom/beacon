@@ -57,6 +57,8 @@ type Server struct {
 	settingsChanged func()
 	// Wrong account passwords from outside, per address and per account.
 	signIns *loginlimit.Limiter
+	// App passwords chosen, per account (createPassword).
+	chosen *loginlimit.Limiter
 }
 
 // Wrong account passwords let through from outside in the window, per
@@ -66,6 +68,14 @@ type Server struct {
 const (
 	signInFailures = 10
 	signInWindow   = 5 * time.Minute
+)
+
+// Chosen app passwords per account in the window. Each is compared with
+// the account password, and a stolen sign-in must not turn that into a
+// way to guess it; nobody sets up more apps than this in an hour.
+const (
+	chosenPasswords      = 10
+	chosenPasswordWindow = time.Hour
 )
 
 // fromOutside are the routes nginx lets in from outside, for a desktop app
@@ -102,7 +112,8 @@ var forApps = map[string]bool{"POST /sign-out": true}
 // it runs until the service stops, not until the request ends.
 func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job, version string, log *slog.Logger) *Server {
 	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log,
-		signIns: loginlimit.New(signInFailures, signInWindow)}
+		signIns: loginlimit.New(signInFailures, signInWindow),
+		chosen:  loginlimit.New(chosenPasswords, chosenPasswordWindow)}
 }
 
 // WithSetup gives the API what the first start and a reset need.
@@ -231,6 +242,10 @@ const (
 	KeyAppPassword = "app_password"
 	// KeyTooManyPasswords is an account with store.MaxAppPasswords.
 	KeyTooManyPasswords = "too_many_passwords"
+	// KeyAccountPassword is the account password chosen as an app's.
+	KeyAccountPassword = "account_password"
+	// KeyPasswordTaken is an app password the account has already.
+	KeyPasswordTaken = "password_taken"
 )
 
 // Handler serves everything below Prefix.

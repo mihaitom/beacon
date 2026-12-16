@@ -169,18 +169,62 @@ func newPassword() (string, error) {
 // CreateAppPassword makes a password for the account and returns it: the
 // only time it is shown.
 func (s *Store) CreateAppPassword(ctx context.Context, userID string, kind PasswordKind, name string) (*AppPassword, string, error) {
-	return s.createPassword(ctx, userID, kind, name, false)
+	return s.createPassword(ctx, userID, kind, name, false, "")
+}
+
+// ErrPasswordTaken means the account already has an app password that is
+// the one chosen: a sign-in could not tell the two apps apart.
+var ErrPasswordTaken = errors.New("the account has this app password already")
+
+// CreateChosenAppPassword keeps a password the account chose for an app.
+// It opens /rest/ like a made one, but is no apiKey (see migration 0027).
+func (s *Store) CreateChosenAppPassword(ctx context.Context, userID, name, secret string) (*AppPassword, error) {
+	taken, err := s.HasAppPassword(ctx, userID, secret)
+	if err != nil {
+		return nil, err
+	}
+	if taken {
+		return nil, ErrPasswordTaken
+	}
+	p, _, err := s.createPassword(ctx, userID, KindApp, name, false, secret)
+	return p, err
+}
+
+// HasAppPassword says whether one of the account's passwords is `secret`,
+// without noting it as used.
+func (s *Store) HasAppPassword(ctx context.Context, userID, secret string) (bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, sealed FROM app_password WHERE user_id = ?`, userID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, sealed string
+		if err := rows.Scan(&id, &sealed); err != nil {
+			return false, err
+		}
+		if open, err := s.openSecret(sealed, id); err == nil &&
+			subtle.ConstantTimeCompare([]byte(open), []byte(secret)) == 1 {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // CreateBeaconKeyPassword is an app password for a paired Beacon.
 func (s *Store) CreateBeaconKeyPassword(ctx context.Context, userID, name string) (*AppPassword, string, error) {
-	return s.createPassword(ctx, userID, KindApp, name, true)
+	return s.createPassword(ctx, userID, KindApp, name, true, "")
 }
 
-func (s *Store) createPassword(ctx context.Context, userID string, kind PasswordKind, name string, forBeacon bool) (*AppPassword, string, error) {
-	secret, err := newPassword()
-	if err != nil {
-		return nil, "", err
+// createPassword makes the password, or keeps `chosen` when it is not empty.
+func (s *Store) createPassword(ctx context.Context, userID string, kind PasswordKind, name string, forBeacon bool, chosen string) (*AppPassword, string, error) {
+	secret := chosen
+	if secret == "" {
+		made, err := newPassword()
+		if err != nil {
+			return nil, "", err
+		}
+		secret = made
 	}
 	p := &AppPassword{ID: NewID(), UserID: userID, Kind: kind, Name: name, Created: time.Unix(time.Now().Unix(), 0), ForBeacon: forBeacon}
 	sealed, err := s.sealSecret(secret, p.ID)
@@ -202,8 +246,12 @@ func (s *Store) createPassword(ctx context.Context, userID string, kind Password
 			return nil, "", ErrTooManyPasswords
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash, for_beacon)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), keyHash(secret), forBeacon); err != nil {
+	var key any = keyHash(secret)
+	if chosen != "" {
+		key = nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_password (id, user_id, kind, name, sealed, created_at, key_hash, for_beacon, chosen)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.ID, userID, kind, name, sealed, p.Created.Unix(), key, forBeacon, chosen != ""); err != nil {
 		return nil, "", err
 	}
 	if kind == KindSignIn {
@@ -231,7 +279,7 @@ func keyHash(secret string) string {
 // HashKeys gives the passwords made before API keys their key_hash, those
 // the key opens.
 func (s *Store) HashKeys(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, sealed FROM app_password WHERE key_hash IS NULL`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, sealed FROM app_password WHERE key_hash IS NULL AND NOT chosen`)
 	if err != nil {
 		return err
 	}

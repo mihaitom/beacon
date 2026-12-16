@@ -1434,6 +1434,15 @@ export default {
       passwordsAdd: 'Nuova password per app',
       passwordName: 'Nome',
       passwordNameHint: 'es. Telefono, Auto',
+      passwordOwn: 'Password personale (facoltativa)',
+      passwordOwnHint:
+        "Lascia vuoto e Beacon ne crea una. Almeno 8 caratteri, non la password dell'account.",
+      passwordOwnShort: 'Almeno 8 caratteri',
+      passwordIsAccount: "È la password del tuo account. Scegline un'altra per l'app.",
+      passwordTaken: 'Un’altra delle tue app usa già questa password.',
+      passwordTooManyChosen: "Troppe password scelte in un'ora. Riprova più tardi.",
+      onceChosen:
+        "Inseriscila nell'app insieme al tuo nome utente ({username}). Una password scelta da te non vale come chiave API.",
       create: 'Crea',
       shownTitle: 'Password per {name}',
       copy: 'Copia password',

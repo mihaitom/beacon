@@ -168,15 +168,19 @@ Navidrome: the server's address as you use it for Beacon, your user name, and
 an **app password**, never the account password.
 
 1. In Beacon in the browser, open Settings > Connections > Apps and devices,
-   choose **Add** and **Music app**, and name it after the app. It is shown
-   once.
+   choose **Add** and **Music app**, and name it after the app. Beacon makes
+   the password and shows it once, or you choose one yourself that is easier
+   to type into a phone: at least 8 characters, and not your account
+   password.
 2. In the app, choose Navidrome, Subsonic or OpenSubsonic as the server type
    and enter the address, your user name and that password.
 
 Each app gets its own, so one can be revoked without touching the others. An
 app password can also carry a format and highest bit rate for that app, for
 a phone on mobile data for example; Beacon then converts what it streams. An
-app password also works as an OpenSubsonic API key.
+app password Beacon made also works as an OpenSubsonic API key; one you chose
+does not, since a key is sent without a user name and a password short enough
+to remember could be guessed against every account at once.
 
 Navidrome takes the account password in other apps too; Beacon does not, on
 purpose. Subsonic's sign-in sends a checksum of the password that the server

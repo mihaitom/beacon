@@ -154,9 +154,16 @@ export function listAppPasswords(): Promise<AppPassword[]> {
   return fetchConnect<AppPassword[]>('/own-library/account/passwords')
 }
 
-/** The password is in the answer this once, never again. */
-export function createAppPassword(name: string): Promise<AppPassword & { password: string }> {
-  return fetchConnect('/own-library/account/passwords', { method: 'POST', body: { name } })
+/** The password is in the answer this once, never again. `password` is
+ * one the account chose; left empty, the library makes one. */
+export function createAppPassword(
+  name: string,
+  password = '',
+): Promise<AppPassword & { password: string }> {
+  return fetchConnect('/own-library/account/passwords', {
+    method: 'POST',
+    body: password ? { name, password } : { name },
+  })
 }
 
 /** Only an app's password has one: Beacon transcodes in connect. */
