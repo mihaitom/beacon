@@ -2,6 +2,7 @@ import type de from './de'
 
 export default {
   common: {
+    projectLink: 'Beacon on GitHub',
     moreActions: 'More actions',
     scrollBack: 'Scroll back',
     scrollForward: 'Scroll forward',
@@ -888,7 +889,6 @@ export default {
     listenConnecting: 'Connecting…',
     listenFailed: "The stream isn't playing - tap to try again.",
     live: 'Live',
-    project: 'Beacon on GitHub',
   },
   remoteControl: {
     title: 'Remote Control',

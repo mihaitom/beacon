@@ -2,6 +2,7 @@ import type de from './de'
 
 export default {
   common: {
+    projectLink: 'Beacon sur GitHub',
     moreActions: "Plus d'actions",
     scrollBack: 'Défiler en arrière',
     scrollForward: 'Défiler en avant',
@@ -904,7 +905,6 @@ export default {
     listenConnecting: 'Connexion…',
     listenFailed: 'Le flux ne joue pas - touche pour réessayer.',
     live: 'En direct',
-    project: 'Beacon sur GitHub',
   },
   remoteControl: {
     title: 'Contrôle à distance',

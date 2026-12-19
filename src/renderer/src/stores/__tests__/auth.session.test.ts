@@ -349,6 +349,28 @@ describe('auth session handling', () => {
       expect(localStorage.getItem(STORAGE_KEY)).not.toContain('account-pw')
     })
 
+    it('opens the access connect kept at the sign-in by its key', async () => {
+      vi.stubGlobal('isSecureContext', true)
+      const auth = useAuthStore()
+      stubAdminLookup()
+      vi.mocked(signInToOwnLibrary).mockResolvedValue({
+        username: 'Thomas',
+        password: 'gen-pw',
+        admin: true,
+        access_key: 'key',
+      })
+      const access = { kind: 'basic' as const, username: 'me', password: 'app' }
+
+      await auth.login({ ...form, access })
+
+      expect(signInToOwnLibrary).toHaveBeenCalledWith(expect.objectContaining({ access }))
+      const request = vi.mocked(postConfig).mock.lastCall![0]
+      expect(request.access_key).toBe('key')
+      expect(request).not.toHaveProperty('access')
+      expect(request).not.toHaveProperty('password')
+      vi.unstubAllGlobals()
+    })
+
     it('takes the sign-in a setup already made, without signing in again', async () => {
       const auth = useAuthStore()
       stubAdminLookup()

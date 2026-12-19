@@ -17,6 +17,7 @@ from core import accounts, login_access, media_gate, media_login
 from core.log_redaction import redact
 from media import JellyfinClient, SubsonicClient
 from media.login_errors import LoginFailed
+from routes import own_library
 
 SERVER = "https://music.example"
 LOGIN_PAGE = "https://auth.example/login"
@@ -692,6 +693,59 @@ def test_server_lock_allows_no_access(signing_in, client, world, monkeypatch):
     assert _config(client, "secret", access_key=key).json()["reason"] == "login_page"
     body = {"url": SERVER, "username": "alice", "password": "secret", "access": BASIC}
     assert client.post("/jellyfin/login", json=body).status_code == 403
+
+
+@pytest.fixture
+def another_beacon(signing_in, world):
+    """A Beacon's library behind the login page."""
+    own_library.limiter.clear()
+    answer = {"status": "failed", "type": "beacon", "error": {"code": 10}}
+    world.answers["/rest/ping.view"] = httpx.Response(200, json={"subsonic-response": answer})
+    generated = {"username": "alice", "password": "generated", "admin": False}
+    world.answers["/library/v1/sign-in"] = httpx.Response(200, json=generated)
+    return world
+
+
+def _beacon(client, **fields):
+    body = {"url": SERVER, "username": "alice", "password": "secret", **fields}
+    return client.post("/own-library/sign-in", json=body)
+
+
+def test_another_beacon_signs_in_through_the_login_page(another_beacon, client, default_session):
+    assert _beacon(client).status_code == 404
+    signed_in = _beacon(client, access=BASIC).json()
+    assert signed_in["password"] == "generated"
+
+    # The generated password opens nothing: the key has to.
+    del another_beacon.answers["/rest/ping.view"]
+    another_beacon.users["alice"] = "generated"
+    r = _config(client, "generated", access_key=signed_in["access_key"])
+    assert r.status_code == 200, r.text
+    assert media_gate.is_gate_address(default_session.media.internal_url)
+
+
+def test_another_beacon_needs_only_the_password_on_a_new_device(another_beacon, client):
+    first = _beacon(client, access=BASIC).json()
+    assert _beacon(client).json()["access_key"] == first["access_key"]
+
+
+def test_another_beacon_refusing_the_password_keeps_no_access(another_beacon, client):
+    another_beacon.answers["/library/v1/sign-in"] = httpx.Response(401, json={"error": "login"})
+    assert _beacon(client, access=BASIC).json()["reason"] == "rejected"
+    assert _by_password() is None
+
+
+def test_an_access_for_another_beacon_has_to_work_despite_an_internal_address(
+    another_beacon, client
+):
+    wrong = {**BASIC, "password": "wrong"}
+    assert _beacon(client, access=wrong, internal_url="http://nd.lan:7070").status_code == 404
+    assert _by_password() is None
+
+
+def test_server_lock_allows_no_access_to_another_beacon(another_beacon, client, monkeypatch):
+    monkeypatch.setenv("SERVER_LOCK", "true")
+    assert _beacon(client, access=BASIC).status_code == 403
 
 
 def _jellyfin(client, password="secret", **fields):

@@ -5,7 +5,7 @@
     </div>
 
     <div v-else-if="store.phase === 'message'" class="guest-app__center">
-      <guest-project-link :compact="compact" />
+      <project-link :compact="compact" />
       <v-icon icon="mdi-lighthouse-on" color="primary" size="56" />
       <h1 class="display-title">{{ $t(`partyGuest.${store.message}Title`) }}</h1>
       <p class="text-body-medium text-medium-emphasis">
@@ -61,7 +61,7 @@
           'guest-app__page--immersive': immersive,
         }"
       >
-        <guest-project-link v-if="tab === 'now'" compact />
+        <project-link v-if="tab === 'now'" compact />
         <now-playing-presentation v-if="tab === 'now'" compact :landscape="phoneLandscape">
           <template #toolbar-actions>
             <guest-skip-button @notify="notify" />
@@ -98,7 +98,7 @@
     <!-- A larger screen: Now Playing as the stage, what's next and the
      - search beside it. -->
     <div v-else class="guest-app__desktop" :class="{ 'guest-app__desktop--online': online }">
-      <guest-project-link />
+      <project-link />
       <now-playing-presentation class="guest-app__stage">
         <template #toolbar-actions>
           <guest-skip-button @notify="notify" />
@@ -142,7 +142,7 @@ import { nowPlayingSourceKey } from '@/components/now-playing/source'
 import NowPlayingPresentation from '@/components/now-playing/NowPlayingPresentation.vue'
 import GuestSkipButton from './components/GuestSkipButton.vue'
 import GuestPlayerBar from './components/GuestPlayerBar.vue'
-import GuestProjectLink from './components/GuestProjectLink.vue'
+import ProjectLink from '@/components/ProjectLink.vue'
 import GuestQueue from './components/GuestQueue.vue'
 import GuestRadioHint from './components/GuestRadioHint.vue'
 import GuestWish from './components/GuestWish.vue'
@@ -155,7 +155,7 @@ export default {
     NowPlayingPresentation,
     GuestSkipButton,
     GuestPlayerBar,
-    GuestProjectLink,
+    ProjectLink,
     GuestQueue,
     GuestRadioHint,
     GuestWish,

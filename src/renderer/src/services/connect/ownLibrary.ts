@@ -1,5 +1,6 @@
 import { browserName, systemName } from '@/services/userAgent'
 import { ConnectApiError, fetchConnect } from './http'
+import type { LoginAccess } from './types'
 
 /** Beacon's own library's accounts, through connect (connect/routes/
  * own_library.py, library/internal/api/accounts.go). The library takes the
@@ -13,6 +14,8 @@ export interface OwnLibrarySignIn {
   /** Generated for this sign-in: what the Subsonic credential is built from. */
   password: string
   admin: boolean
+  /** This device's key to the access for a login page in front of it. */
+  access_key?: string
 }
 
 /** The account password for a generated one, or null when the server is
@@ -23,6 +26,7 @@ export async function signInToOwnLibrary(req: {
   password: string
   name: string
   internalUrl?: string
+  access?: LoginAccess
 }): Promise<OwnLibrarySignIn | null> {
   try {
     return await fetchConnect<OwnLibrarySignIn>('/own-library/sign-in', {
@@ -34,6 +38,7 @@ export async function signInToOwnLibrary(req: {
         password: req.password,
         name: req.name,
         internal_url: req.internalUrl ?? '',
+        ...(req.access ? { access: req.access } : {}),
       },
     })
   } catch (error) {

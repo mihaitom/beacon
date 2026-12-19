@@ -253,7 +253,7 @@
 
                 <!-- Also while a Quick Connect code shows: the address is
                  - sent once the code is approved. -->
-                <div v-if="showAdvancedToggle" class="login-advanced">
+                <div v-if="takesConnectionOptions" class="login-advanced">
                   <v-btn
                     variant="text"
                     size="small"
@@ -559,12 +559,10 @@ export default {
         : 'https://navidrome.example.com'
     },
     internalUrlPlaceholder() {
+      if (this.selectedServerType === 'beacon') return 'http://192.168.0.10:7070'
       return this.selectedServerType === 'jellyfin'
         ? 'http://192.168.0.10:8096'
         : 'http://192.168.0.10:4533'
-    },
-    showAdvancedToggle(): boolean {
-      return !this.locked && !this.plexMode && this.selectedServerType !== 'beacon'
     },
     /** The desktop app has no library beside it, nor a way to get one. */
     isDesktopApp(): boolean {
@@ -579,9 +577,10 @@ export default {
         { title: this.$t('auth.beaconElsewhere'), value: 'elsewhere' },
       ]
     },
-    takesInternalUrl(): boolean {
-      const type = this.selectedServerType
-      return !this.locked && (type === 'subsonic' || type === 'jellyfin')
+    /** Whether there is anything under Advanced: not for the library beside
+     * this Beacon, which nothing stands in front of. */
+    takesConnectionOptions(): boolean {
+      return !this.locked && !this.plexMode && !this.ownLibraryMode
     },
     ownLibraryMode(): boolean {
       return (
@@ -630,6 +629,7 @@ export default {
     /** Left empty counts too: the account may have an access stored, and the
      * fields open by themselves when a login page answers. */
     accessComplete(): boolean {
+      if (!this.takesConnectionOptions) return true
       const { username, password, clientId, clientSecret } = this.accessFields
       if (this.accessKind === 'basic') return !username?.trim() === !password?.trim()
       if (this.accessKind === 'cloudflare') return !clientId?.trim() === !clientSecret?.trim()
@@ -730,12 +730,12 @@ export default {
      * device showed: on a new device it just means nobody opened Advanced,
      * and the account's address stays. */
     internalUrlToSend(): string | undefined {
-      if (!this.takesInternalUrl) return undefined
+      if (!this.takesConnectionOptions) return undefined
       const entered = (this.internalUrl ?? '').trim()
       return entered || (internalAddressOf(this.serverUrl) ? '' : undefined)
     },
     async accessToSend(): Promise<LoginAccess | undefined> {
-      if (!this.takesInternalUrl || !this.accessPossible) return undefined
+      if (!this.takesConnectionOptions || !this.accessPossible) return undefined
       const certificate = this.ownCertificate
         ? await certificateToSend(this.certificateFiles, this.certificatePassword)
         : undefined
@@ -753,7 +753,7 @@ export default {
     /** Opens what the form needs to get past the reason a login failed. */
     showWhatIsMissing(error: unknown) {
       const reason = loginFailureReason(error)
-      if (!reason || !this.takesInternalUrl) return
+      if (!reason || !this.takesConnectionOptions) return
       const aboutCertificate = reason.startsWith('certificate_')
       if (!aboutCertificate && reason !== 'login_page') return
       this.advancedOpen = true

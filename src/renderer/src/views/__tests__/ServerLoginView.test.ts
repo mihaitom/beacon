@@ -849,6 +849,39 @@ describe('ServerLoginView and the own library', () => {
     )
   })
 
+  it('offers what another Beacon may need under Advanced, not the one beside it', async () => {
+    vi.stubGlobal('isSecureContext', true)
+    const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })
+    expect(wrapper.find('.login-options').exists()).toBe(false)
+
+    vm.beaconTarget = 'elsewhere'
+    vm.serverUrl = 'https://beacon.example'
+    await flushPromises()
+    expect(wrapper.find('.login-options').exists()).toBe(true)
+
+    Object.assign(vm, { username: 'thomas', password: 'pw', internalUrl: 'http://lan:7070' })
+    vm.accessKind = 'basic'
+    vm.accessFields.username = 'me'
+    await flushPromises()
+    const submit = () => wrapper.find('button[type="submit"]').attributes('disabled')
+    expect(submit()).toBeDefined()
+    vm.accessFields.password = 'app'
+    await vm.submit()
+    expect(auth.login).toHaveBeenCalledWith(
+      expect.objectContaining({
+        internalUrl: 'http://lan:7070',
+        access: { kind: 'basic', username: 'me', password: 'app' },
+      }),
+    )
+
+    // Left half filled in, it does not hold up the library beside it.
+    vm.accessFields.password = ''
+    vm.beaconTarget = 'here'
+    await flushPromises()
+    expect(submit()).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
   it("signs in to another Beacon's library beside its own, without the setup", async () => {
     vi.mocked(getOwnLibrarySetup).mockResolvedValue('first')
     const { wrapper, vm, auth } = await mountLogin({ health: BESIDE })

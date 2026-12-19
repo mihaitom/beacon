@@ -3,9 +3,9 @@
     :href="url"
     target="_blank"
     rel="noopener noreferrer"
-    class="text-body-small guest-project-link"
-    :class="{ 'guest-project-link--compact': compact }"
-    :title="$t('partyGuest.project')"
+    class="text-body-small project-link"
+    :class="{ 'project-link--compact': compact }"
+    :title="$t('common.projectLink')"
   >
     <v-icon icon="mdi-github" size="14" />
     <span>Beacon</span>
@@ -15,10 +15,10 @@
 <script lang="ts">
 import { GITHUB_URL } from '@/services/project'
 
-/** Where Beacon comes from, kept quiet in the top-left corner of whatever
- * guest screen it sits on. The parent has to be positioned. */
+/** Where Beacon comes from, kept quiet in the top-left corner of the login
+ * page and the party guests' screens. The parent has to be positioned. */
 export default {
-  name: 'GuestProjectLink',
+  name: 'ProjectLink',
   props: {
     /** A phone: closer to the corner, as Now Playing's own toolbar is. */
     compact: { type: Boolean, default: false },
@@ -32,7 +32,7 @@ export default {
 <style scoped>
 /* Opposite the Now Playing toolbar, on the same translucent pill so it
  * reads over a photo. */
-.guest-project-link {
+.project-link {
   position: absolute;
   top: 24px;
   left: 24px;
@@ -50,12 +50,12 @@ export default {
   transition: opacity 0.15s;
 }
 
-.guest-project-link:hover,
-.guest-project-link:focus-visible {
+.project-link:hover,
+.project-link:focus-visible {
   opacity: 1;
 }
 
-.guest-project-link.guest-project-link--compact {
+.project-link.project-link--compact {
   top: 8px;
   left: 8px;
 }

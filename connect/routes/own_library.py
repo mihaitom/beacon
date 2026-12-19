@@ -34,7 +34,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from core import linked_servers, media_login, move_in, move_in_beacon, play_history
+from core import (
+    linked_servers,
+    login_access,
+    media_gate,
+    media_login,
+    move_in,
+    move_in_beacon,
+    play_history,
+)
 from core.auth import require_token
 from core.party import RateLimiter
 from core.session import SessionState, require_authenticated_session
@@ -85,6 +93,8 @@ class SignInRequest(BaseModel):
     name: str = ""
     # Where connect reaches the server instead of `url`, as for /config.
     internal_url: str = ""
+    # For a login page in front of the server, see ConfigRequest.access.
+    access: dict | None = None
 
 
 def _sign_in_address(req: SignInRequest) -> str:
@@ -129,9 +139,23 @@ _FAILURES_PER_ACCOUNT = (10, 300.0)
 limiter = RateLimiter()
 
 
+def _past_login_page(address: str, req: SignInRequest) -> tuple[str, dict | None, str]:
+    """(address to ask, access, device key). An access just entered is used
+    even with an internal address, so that only one that works is kept. A
+    stored one is only needed without."""
+    access, key = media_login.access_for(
+        "subsonic", req.url, req.username, req.access, "", req.password
+    )
+    if access and (req.access or address == req.url.rstrip("/")):
+        login_target.check(req.url)
+        return media_gate.address_for(req.url, access), access, key
+    return address, access, key
+
+
 def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
     if address != media_login.own_library_url():
         login_target.check(address, internal=bool(req.internal_url.strip()))
+    address, access, access_key = _past_login_page(address, req)
     if not _is_own_library(address):
         raise HTTPException(status_code=404, detail=NOT_OWN_LIBRARY)
     buckets = (
@@ -171,14 +195,22 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, "not the library's answer") from e
     if not isinstance(answer, dict) or not answer.get("password"):
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, "not the library's answer")
-    return answer
+    # Kept here: /config only sees the generated password, and other devices
+    # open the access with the account's.
+    if access and not access_key:
+        access_key = login_access.store("subsonic", req.url, req.username, req.password, access)
+    return {**answer, "access_key": access_key} if access_key else answer
 
 
 @router.post("/sign-in")
 async def sign_in(req: SignInRequest, request: Request):
     """404 not_own_library for any other server: the login then goes on as
     it always has. Otherwise the library's answer, the generated password
-    in it."""
+    in it, and the key to the access if one was needed."""
+    if req.access and media_login.server_locked():
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an access of one's own"
+        )
     address = _sign_in_address(req)
     peer = request.client.host if request.client else ""
     client = client_ip(peer, request.headers.get("x-forwarded-for"))

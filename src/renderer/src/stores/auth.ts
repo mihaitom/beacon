@@ -367,18 +367,23 @@ export const useAuthStore = defineStore('auth', {
               password: this.password,
               name: signInName(navigator.userAgent, navigator.maxTouchPoints > 1),
               internalUrl: params.internalUrl,
+              access,
             }))
           if (own) {
             this.username = own.username
             this.password = own.password
+            this.accessKey = own.access_key ?? ''
             forgetReplacedLibrary(own.id)
           }
           this.credential = buildSubsonicCredential(this.username, this.password)
           this.userId = ''
         }
 
+        // With a key, connect has kept the access already.
         const entered =
-          access && this.serverType === 'subsonic' ? { access, password: params.password } : {}
+          access && this.serverType === 'subsonic' && !this.accessKey
+            ? { access, password: params.password }
+            : {}
         await this._authenticate('', params.internalUrl, entered)
         await this.persist()
       } catch (error) {
