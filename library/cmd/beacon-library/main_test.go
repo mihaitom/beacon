@@ -100,35 +100,35 @@ func TestSetupCodeGivesANewCodeForWhatIsWaiting(t *testing.T) {
 	}
 }
 
-// The log says the code again while it waits, and stops once it is used.
-func TestTheLogRepeatsTheSetupCodeUntilItIsUsed(t *testing.T) {
-	old := setupReminder
-	setupReminder = 20 * time.Millisecond
-	t.Cleanup(func() { setupReminder = old })
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+// The start logs a code that works, and none once there is an account.
+func TestTheStartLogsASetupCodeUntilThereIsAnAccount(t *testing.T) {
+	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	var buf safeBuffer
-	log := slog.New(slog.NewTextHandler(&buf, nil))
-	if err := announceSetup(ctx, st, log); err != nil {
+	announced := func() string {
+		var buf bytes.Buffer
+		if err := announceSetup(ctx, st, slog.New(slog.NewTextHandler(&buf, nil))); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+
+	m := regexp.MustCompile(`setup_code=(\S+)`).FindStringSubmatch(announced())
+	if m == nil {
+		t.Fatal("no code in the log")
+	}
+	if ok, err := st.CheckSetupCode(ctx, store.SetupFirst, m[1]); err != nil || !ok {
+		t.Errorf("the logged code does not work: %v", err)
+	}
+
+	if _, err := st.CreateUser(ctx, "owner", "secret", true); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(150 * time.Millisecond)
-	if n := strings.Count(buf.String(), "setup_code="); n < 3 {
-		t.Fatalf("said %d times", n)
-	}
-	if err := st.ClearSetupCode(ctx); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(60 * time.Millisecond)
-	said := strings.Count(buf.String(), "setup_code=")
-	time.Sleep(100 * time.Millisecond)
-	if strings.Count(buf.String(), "setup_code=") != said {
-		t.Error("still repeated after the code was used")
+	if said := announced(); strings.Contains(said, "setup_code=") {
+		t.Errorf("a code despite an account: %q", said)
 	}
 }
 

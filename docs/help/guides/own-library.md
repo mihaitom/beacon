@@ -103,10 +103,10 @@ refused for it.
 
 ## The first account
 
-On the first start the log shows a **setup code**, framed so it stands out,
-and repeats it every two minutes until an account exists. Open Beacon, choose
-**Beacon** and enter the code. Then pick the folder of the first library and
-choose the administrator's name and password, and you are signed in.
+On every start until an account exists, the log shows a new **setup code**,
+framed so it stands out. Open Beacon, choose **Beacon** and enter the code.
+Then pick the folder of the first library and choose the administrator's name
+and password, and you are signed in.
 
 A long first scan can push the code out of sight. Get a new one at any time:
 

@@ -1247,10 +1247,10 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   first, which unlocks the folders below the music root, then
   administrator, password, library name and folder. Administrator and
   library are made in one transaction, and the answer is a sign-in, so
-  the form logs straight in. While no account exists the log repeats
-  the code every two minutes, framed and in colour below the log line
-  (`NO_COLOR` turns the colour off), as a first scan pushes it out of sight, and
-  `beacon-library setup-code` gives a new one in its place. With an
+  the form logs straight in. The code stands framed
+  and in colour below the log line (`NO_COLOR` turns the colour off). Where
+  a first scan has pushed it out of sight, `beacon-library setup-code`
+  gives a new one in its place. With an
   account, `setup-code` writes a reset code that lasts an hour; while it waits, the login page offers "Reset
   administrator password". A wrong code costs a second in the library and
   counts against the address in connect (10 in 5 minutes). connect sends the setup only to a locked server

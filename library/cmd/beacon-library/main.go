@@ -385,7 +385,6 @@ func announceSetup(ctx context.Context, st *store.Store, log *slog.Logger) error
 		return err
 	}
 	showSetupCode(log, code)
-	go remindOfSetup(ctx, st, log, code)
 	return nil
 }
 
@@ -430,27 +429,6 @@ func setupCode(args []string, out io.Writer) error {
 	fmt.Fprintf(out, "Setup code: %s\nOpen Beacon's login page, choose \"Reset administrator password\" "+
 		"and enter it within %s.\n", code, store.ResetCodeLifetime)
 	return nil
-}
-
-// setupReminder is how often the log repeats the setup code while it waits:
-// a first scan writes enough to push it out of sight.
-var setupReminder = 2 * time.Minute
-
-// remindOfSetup repeats the code in the log until it is used or replaced.
-func remindOfSetup(ctx context.Context, st *store.Store, log *slog.Logger, code string) {
-	t := time.NewTicker(setupReminder)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		if ok, err := st.CheckSetupCode(ctx, store.SetupFirst, code); err != nil || !ok {
-			return
-		}
-		showSetupCode(log, code)
-	}
 }
 
 // showSetupCode logs the code, and below it the code alone, framed and in
