@@ -2,6 +2,7 @@
 library in Home Assistant's media browser."""
 
 import logging
+import re
 import unicodedata
 
 from homeassistant.components.media_player import (
@@ -38,6 +39,23 @@ def album_letter(name: str) -> str:
         if char.isalnum():
             return "#"
     return "#"
+
+
+# Ids can have colons of their own: "srv:<server>:<id>" for what is on a
+# linked media server. A name given instead of an id may have them as well.
+_PLAYLIST_ENTRY = re.compile(r"(srv:[^:]+:[^:]+|(?!srv:)[^:]+):(\d+)(?::(.*))?")
+
+
+def split_list_entry(kind: str, rest: str) -> tuple[str, int | None, str]:
+    """(list id, index in it, song id) of a "queue:..." or "playlist:..."
+    content id, with None and "" for what it leaves out."""
+    if kind == "queue":
+        index, _, song_id = rest.partition(":")
+        return "", int(index), song_id
+    match = _PLAYLIST_ENTRY.fullmatch(rest) if kind == "playlist" else None
+    if match is None:
+        return rest, None, ""
+    return match[1], int(match[2]), match[3] or ""
 
 
 _FEATURES = (
@@ -231,14 +249,11 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
         **kwargs,
     ) -> None:
         kind, _, rest = media_id.partition(":")
+        list_id, index, song_id = split_list_entry(kind, rest)
         queueing = enqueue in (MediaPlayerEnqueue.ADD, MediaPlayerEnqueue.NEXT)
-        parts = rest.split(":")
         # A song picked out of a list is queued as that song.
-        song_in_list = (kind == "queue" and len(parts) >= 2) or (
-            kind == "playlist" and len(parts) >= 3
-        )
-        if queueing and song_in_list and parts[-1]:
-            kind, rest = "song", parts[-1]
+        if queueing and song_id:
+            kind, rest = "song", song_id
         if kind == "song":
             if enqueue == MediaPlayerEnqueue.NEXT:
                 await self._send("queue-next", {"songId": rest})
@@ -250,11 +265,11 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
         if queueing:
             raise HomeAssistantError("Beacon can only queue single songs")
         if kind == "queue":
-            await self._send("queue-jump", {"index": int(parts[0])})
+            await self._send("queue-jump", {"index": index})
         elif kind == "playlist":
-            payload: dict = {"playlistId": await self._resolve("playlists", parts[0])}
-            if len(parts) > 1:
-                payload["startIndex"] = int(parts[1])
+            payload: dict = {"playlistId": await self._resolve("playlists", list_id)}
+            if index is not None:
+                payload["startIndex"] = index
             await self._send("play-playlist", payload)
         elif kind == "album":
             await self._send("play-album", {"albumId": rest})

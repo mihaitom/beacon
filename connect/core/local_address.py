@@ -11,8 +11,12 @@ docs/investigations/casting/sonos-stops-reading-the-stream.md).
 """
 
 import ipaddress
+import os
 import socket
 from urllib.parse import SplitResult, urlsplit
+
+# The port Beacon serves on, the same on every address.
+PORT = int(os.getenv("PORT", "7071"))
 
 # Stands for "no device in particular": the route to it is the default
 # route. Nothing is ever sent there (see local_ip_towards()).

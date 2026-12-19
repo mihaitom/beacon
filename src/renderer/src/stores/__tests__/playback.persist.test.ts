@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
+import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { clearPersistedPlayback, usePlaybackStore } from '../playback'
 import { getAudioEngine } from '@/services/audioEngine'
@@ -31,7 +32,6 @@ function snapshot(overrides: Record<string, unknown> = {}): string {
     shuffle: false,
     repeatMode: 'off',
     volume: 0.5,
-    replayGainMode: 'track',
     localPosition: 42,
     ...overrides,
   })
@@ -116,7 +116,6 @@ describe('playback persistence', () => {
       expect(playback.currentIndex).toBe(1)
       expect(playback.localPosition).toBe(42)
       expect(playback.volume).toBe(0.5)
-      expect(playback.replayGainMode).toBe('track')
       expect(playback.isPlaying).toBe(false)
     })
 
@@ -148,15 +147,6 @@ describe('playback persistence', () => {
       expect(playback.localPosition).toBe(0)
     })
 
-    it('falls back to ReplayGain off for a snapshot written before that setting existed', () => {
-      localStorage.setItem(PERSIST_KEY, snapshot({ replayGainMode: undefined }))
-      const playback = usePlaybackStore()
-
-      playback.restoreFromStorage()
-
-      expect(playback.replayGainMode).toBe('off')
-    })
-
     it('starts empty when there is nothing stored', () => {
       const playback = usePlaybackStore()
 
@@ -176,15 +166,21 @@ describe('playback persistence', () => {
   })
 
   describe('once init() has run', () => {
+    function startApp(): ReturnType<typeof usePlaybackStore> {
+      vi.mocked(getAudioEngine).mockReturnValue({
+        setVolume: vi.fn(),
+        setEqualizer: vi.fn(),
+      } as unknown as ReturnType<typeof getAudioEngine>)
+      const playback = usePlaybackStore()
+      playback.init()
+      return playback
+    }
+
     it('saves a change on its own, so a reload finds the latest queue', async () => {
       vi.useFakeTimers()
       try {
-        vi.mocked(getAudioEngine).mockReturnValue({
-          setVolume: vi.fn(),
-          setEqualizer: vi.fn(),
-        } as unknown as ReturnType<typeof getAudioEngine>)
-        const playback = usePlaybackStore()
-        playback.init()
+        useAuthStore().authenticated = true
+        const playback = startApp()
 
         playback.setQueue([makeSong('a'), makeSong('b')], 1)
         await nextTick()
@@ -192,6 +188,34 @@ describe('playback persistence', () => {
 
         expect((persisted().queue as { id: string }[]).map((s) => s.id)).toEqual(['a', 'b'])
         expect(persisted().currentIndex).toBe(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('leaves the snapshot of an account alone while signing in to it', async () => {
+      // restore() names the account a while before it is signed in. The
+      // store still holds its empty boot state then, and saved into that
+      // account's snapshot it was what reloadAccountScoped() read back:
+      // queue, volume and ReplayGain gone on every start.
+      vi.useFakeTimers()
+      try {
+        const scopedKey = 'beacon.playback::subsonic|https://music.example|me'
+        localStorage.setItem(scopedKey, snapshot())
+        const playback = startApp()
+        const auth = useAuthStore()
+        auth.serverType = 'subsonic'
+        auth.serverUrl = 'https://music.example'
+        auth.username = 'me'
+
+        playback.bufferedPosition = 12
+        await nextTick()
+        vi.advanceTimersByTime(1000)
+        auth.authenticated = true
+        playback.reloadAccountScoped()
+
+        expect(playback.queue.map((s) => s.id)).toEqual(['a', 'b'])
+        expect(playback.volume).toBe(0.5)
       } finally {
         vi.useRealTimers()
       }

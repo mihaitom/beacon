@@ -68,7 +68,9 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
     this.mixNextLocked = false
     this.mixTransitions = []
     this.isPlaying = true
-    const songs = preview.picks.map((i, k) => mixSong(preview.songs[i]!, k, this.replayGainMode))
+    const songs = preview.picks.map((i, k) =>
+      mixSong(preview.songs[i]!, k, this.replayGainSettings),
+    )
     if (this.isCasting) {
       castPreviewRequests++
       try {

@@ -1,6 +1,6 @@
 ---
 group: listening
-order: 5
+order: 6
 ---
 
 # AudioMuse-AI
@@ -26,7 +26,7 @@ AudioMuse-AI has to run and to have analysed your library first. On a large libr
 1. In AudioMuse-AI, open Administration > Setup Wizard and set an API token (`API_TOKEN`) if there is none yet.
 2. In Beacon, open Settings > Services > AudioMuse-AI, enter the address under which your Beacon reaches AudioMuse-AI (for example `http://audiomuse:8000` inside Docker, or the computer's address and port), paste the token and save.
 
-The line above the fields says at once whether it worked. On a Beacon server, the address and token can also be set as `AUDIOMUSE_URL` and `AUDIOMUSE_API_KEY` in its environment; what is entered in Settings takes precedence.
+The line above the fields says at once whether it worked.
 
 ## What do the messages in Settings mean?
 
@@ -39,6 +39,10 @@ The line above the fields says at once whether it worked. On a Beacon server, th
 
 Yes, as long as AudioMuse-AI has that server among its own and has analysed it. If AudioMuse-AI knows several servers, Beacon finds the one you are logged in to by itself: it looks up one song AudioMuse-AI knows on your media server and checks that the title matches. Navidrome is the one that has been tried most; if something seems off with Jellyfin or Plex, please [report it](reporting.md).
 
+## What if I added several media servers to Beacon?
+
+Song Radio, Artist Radio, Discovery Radio and Autoplay ask AudioMuse-AI about the server the song is on, so AudioMuse-AI has to know that server and have analysed it. What they play then comes from that one server. "Path to this song" needs both songs on the same server. Moods, themes and the searches by sound and by lyrics cover your main server only.
+
 ## Why do I not see Moods & themes, or the search by sound?
 
 All of it appears only while AudioMuse-AI answers - check the line in Settings first. Beyond that, each part needs its own analysis in AudioMuse-AI:
@@ -50,6 +54,15 @@ All of it appears only while AudioMuse-AI answers - check the line in Settings f
 ## Why are some songs never in the mixes?
 
 AudioMuse-AI can only suggest songs it has analysed. Songs added since its last analysis run turn up once it has run again, and songs from external sources (Settings > Library > External sources) are never part of it, which is also why "Path to this song" is not offered for them.
+
+## I am moving to Beacon's own library. Does AudioMuse-AI have to analyse everything again?
+
+No. AudioMuse-AI keeps its analysis by the songs themselves, not by a server's ids, and offers two ways over:
+
+- **Add the library as another server** (Administration > Setup Wizard, server type Navidrome, your Beacon's address). The next analysis run recognises songs it already analysed on the old server and only maps them, so only songs it has never heard are analysed. The old server can stay connected until you no longer need it.
+- **Switch the server over** with Administration > Provider Migration. It moves the analysis from the old server to the new one; its dry run shows first which songs it matched and lets you match or skip the rest by hand.
+
+Either way, back up AudioMuse-AI's database first (Administration > Backup). Moving your own favourites, ratings, play counts and playlists into the library is a separate step in Beacon, see [Beacon's own library](../guides/own-library.md).
 
 ## Does the desktop app take the settings from my Beacon server?
 

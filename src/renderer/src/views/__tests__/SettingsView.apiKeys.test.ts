@@ -1,7 +1,7 @@
-// The installation-wide API keys (Last.fm, Fanart.tv) sit in the Library &
-// sources tab, for an account that may change them. There is no separate
-// "show advanced features" switch to find first — this holds down that the
-// section is still wired into the page.
+// The installation's Fanart.tv key sits under the Fanart.tv switch in the
+// Services tab, for an account that may change it. There is no separate
+// "show advanced features" switch to find first: this holds down that it is
+// still wired into the page.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -19,8 +19,7 @@ vi.mock('@/services/connect/apiKeys', () => ({
 }))
 
 const NONE_SET = {
-  lastfm: { configured: false, fromEnvironment: false, fromServer: false },
-  fanart: { configured: false, fromEnvironment: false, fromServer: false },
+  fanart: { configured: false, fromServer: false },
 }
 
 const vuetify = createVuetify({ components, directives })
@@ -47,10 +46,10 @@ describe('SettingsView API keys', () => {
     vi.mocked(setApiKey).mockReset().mockResolvedValue(NONE_SET)
   })
 
-  it('offers the API key section without a switch to find first', async () => {
+  it('offers the Fanart.tv key without a switch to find first', async () => {
     const wrapper = await mountSettings()
     const label = wrapper.vm.$t('settings.apiKeyLabel', {
-      service: wrapper.vm.$t('settings.lastfmTitle'),
+      service: wrapper.vm.$t('settings.fanartTitle'),
     })
 
     const field = wrapper
@@ -58,8 +57,5 @@ describe('SettingsView API keys', () => {
       .find((c) => c.props('label') === label)
 
     expect(field).toBeDefined()
-    expect(wrapper.findAll('.section-title').map((h) => h.text())).toContain(
-      wrapper.vm.$t('settings.apiKeysTitle'),
-    )
   })
 })

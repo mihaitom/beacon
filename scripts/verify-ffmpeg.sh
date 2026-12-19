@@ -118,6 +118,11 @@ fi
 # and a mid-track start.
 smoke "decode to s16le"        -i "$t" -vn -ac 1 -ar 11025 -f s16le "$work/out"
 smoke "decode with ReplayGain" -ss 0.2 -i "$t" -vn -af volume=0.7 -ac 1 -ar 11025 -f s16le "$work/out"
+# The library's loudness measurement (library/internal/loudness).
+smoke "decode to f32le"        -i "$t" -vn -ac 2 -ar 44100 -f f32le "$work/out"
+# The library's fingerprints (library/internal/duplicates/fingerprint.go):
+# chromaprint wants a few seconds, so the tone goes round eight times.
+smoke "fingerprint"            -stream_loop 7 -i "$t" -vn -map 0:a:0 -ac 2 -f chromaprint -fp_format raw "$work/out"
 # core/equalizer.py's chain: ReplayGain and headroom in one volume filter,
 # then one band per filter - shelves for an imported headphone profile.
 smoke "encode with equalizer"  -i "$t" -vn -af "volume=0.5,equalizer=f=62:t=q:w=1.41:g=6,equalizer=f=8000:t=q:w=1.41:g=-3" -acodec libmp3lame -b:a 192k -f mp3 "$work/out"

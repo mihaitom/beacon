@@ -494,7 +494,7 @@ export default {
      * phone has its own (MobileSearchView.vue).
      *
      * The entry's own spelling is not the file's, so the library matcher
-     * resolves it first (see stores/library.ts's findLibrarySong). When the
+     * resolves it first (see stores/library/search.ts's findLibrarySong). When the
      * library has the song, the search opens on the library's own artist and
      * title, which is what makes the exact row show up; when it does not, the
      * track title alone is used, which returns the song plus its neighbours

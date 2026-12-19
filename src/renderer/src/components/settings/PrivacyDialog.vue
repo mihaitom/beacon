@@ -80,6 +80,8 @@
 </template>
 
 <script lang="ts">
+import { GITHUB_URL } from '@/services/project'
+
 // What Beacon says out loud about the connections it makes to services
 // that are not yours. Deliberately not called a privacy policy: that is a
 // legal document making commitments on someone's behalf, and this is a
@@ -98,18 +100,18 @@ const SERVICES = {
     {
       key: 'updateCheck',
       host: 'api.github.com',
-      url: 'https://github.com/mihaitom/beacon/releases',
+      url: `${GITHUB_URL}/releases`,
     },
     {
       key: 'changelog',
       host: 'raw.githubusercontent.com',
-      url: 'https://github.com/mihaitom/beacon/blob/development/CHANGELOG.md',
+      url: `${GITHUB_URL}/blob/development/CHANGELOG.md`,
     },
     {
       key: 'contributorAvatars',
       // github.com/<login>.png answers with a redirect to the picture itself.
       host: 'github.com, avatars.githubusercontent.com',
-      url: 'https://github.com/mihaitom/beacon/graphs/contributors',
+      url: `${GITHUB_URL}/graphs/contributors`,
     },
     { key: 'radioStream', host: '', url: '' },
   ],
@@ -157,12 +159,8 @@ const SERVICES = {
       host: 'coverartarchive.org',
       url: 'https://coverartarchive.org/',
     },
-    // No opt-out chip: it is only contacted for a profile name someone
-    // entered themselves, by the playlist builder or the one import that
-    // fills the listening year. Not entering a name is the opt-out.
-    { key: 'lastfm', host: 'ws.audioscrobbler.com', url: 'https://www.last.fm/' },
-    // Same terms as the Last.fm entry above: only for the artist page that
-    // is open (and Now Playing), and switchable off under Library.
+    // Only for the artist page that is open (and Now Playing), and
+    // switchable off under Library.
     {
       key: 'fanart',
       host: 'webservice.fanart.tv',
@@ -181,6 +179,16 @@ const SERVICES = {
     { key: 'wikidata', host: 'www.wikidata.org', url: 'https://www.wikidata.org/' },
     { key: 'wikipedia', host: 'wikipedia.org', url: 'https://www.wikipedia.org/' },
     { key: 'plexAuth', host: 'plex.tv', url: 'https://www.plex.tv/' },
+    // Beacon's own library asks these for other apps as much as for Beacon,
+    // so they are listed apart from Beacon's own Deezer and ListenBrainz.
+    {
+      key: 'libraryExternal',
+      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org',
+      url: 'https://www.deezer.com/',
+      optOut: 'libraryExternal',
+    },
+    // Only once an account adds a service: not adding one is the opt-out.
+    { key: 'libraryScrobbling', host: 'api.listenbrainz.org', url: 'https://listenbrainz.org/' },
     // Only when someone presses "Test setup" for an online party, so no
     // chip either: not pressing it is the opt-out.
     { key: 'publicDns', host: 'cloudflare-dns.com', url: 'https://one.one.one.one/' },

@@ -8,8 +8,13 @@ import {
   nextMoment,
   reachedMilestones,
   RECORD_GROOVES,
+  recordDetails,
   recordProgress,
+  milestoneValues,
+  momentSubtitle,
+  type Moment,
 } from '../statsMilestones'
+import type { Translate } from '../statsFormat'
 
 const zero = { plays: 0, hours: 0, streak: 0 }
 
@@ -303,5 +308,54 @@ describe('milestoneRings', () => {
   it('stops at the end of the record', () => {
     const rings = milestoneRings(100000, platinum)
     expect(rings.at(-1)).toMatchObject({ groove: RECORD_GROOVES, value: 15000 })
+  })
+})
+
+describe('milestoneValues', () => {
+  it('counts whole hours and finished records', () => {
+    expect(milestoneValues(2500, 3599 + 3600 * 99, 4)).toEqual({
+      plays: 2500,
+      hours: 99,
+      streak: 4,
+      records: recordProgress(2500).finished,
+    })
+  })
+})
+
+describe('momentSubtitle', () => {
+  const t: Translate = (key, params, plural) =>
+    `${key} ${JSON.stringify(params ?? {})}${plural === undefined ? '' : ` #${plural}`}`
+  const streak = { current: 5, longest: 12 }
+
+  it('says how many plays the new record holds, and of which metal', () => {
+    const { tier, holds } = recordDetails(5)
+    const moment: Moment = { kind: 'pressing', value: 5, size: 'l', tier }
+    expect(momentSubtitle(moment, streak, 'en', t)).toBe(
+      t('stats.milestonePressingSub', {
+        record: t(`stats.tiers.${tier}`),
+        n: holds.toLocaleString('en'),
+      }),
+    )
+  })
+
+  it('puts hours in days, with the plural for that count', () => {
+    const moment: Moment = { kind: 'hours', value: 1000, size: 'l' }
+    expect(momentSubtitle(moment, streak, 'en', t)).toBe(
+      t('stats.milestoneHoursSub', { n: '42' }, 42),
+    )
+  })
+
+  it('counts the days left to the longest streak', () => {
+    const moment: Moment = { kind: 'streak', value: 5, size: 's' }
+    expect(momentSubtitle(moment, streak, 'en', t)).toBe(
+      t('stats.milestoneStreakSub', { n: '7' }, 7),
+    )
+  })
+
+  it('calls a streak at its longest the best', () => {
+    const moment: Moment = { kind: 'streak', value: 12, size: 's' }
+    expect(momentSubtitle(moment, { current: 12, longest: 12 }, 'en', t)).toBe(
+      t('stats.milestoneStreakBest'),
+    )
   })
 })

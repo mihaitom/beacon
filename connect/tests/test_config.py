@@ -23,8 +23,6 @@ def server_lock_env(monkeypatch):
     yield
     monkeypatch.delenv("SERVER_LOCK", raising=False)
     monkeypatch.delenv("SERVER_URL", raising=False)
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
-    monkeypatch.delenv("JELLYFIN_INTERNAL_URL", raising=False)
     monkeypatch.delenv("SERVER_TYPE", raising=False)
     _reload_devices()
 
@@ -197,79 +195,52 @@ def test_config_rejects_a_server_that_does_not_accept_the_login(
 # ── internal_url resolution ──────────────────────────────────────────────────
 
 
-def test_config_subsonic_uses_navidrome_internal_url(
-    client, default_session, monkeypatch, server_lock_env
+@pytest.mark.parametrize(
+    "server_type, variable",
+    [("subsonic", "NAVIDROME_INTERNAL_URL"), ("jellyfin", "JELLYFIN_INTERNAL_URL")],
+)
+def test_config_reads_no_internal_address_from_the_environment(
+    client, default_session, monkeypatch, server_lock_env, server_type, variable
 ):
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://nav-internal:4533")
-    _reload_devices()
-
-    client.post(
-        "/config",
-        json={"url": "https://nav.example.com", "credential": "x", "server_type": "subsonic"},
-    )
-    assert default_session.media.internal_url == "http://nav-internal:4533"
-
-
-def test_config_jellyfin_ignores_navidrome_internal_url(
-    client, default_session, monkeypatch, server_lock_env
-):
-    # Regression test: /config used to always read NAVIDROME_INTERNAL_URL
-    # regardless of server_type, so a Jellyfin session would silently ping
-    # whatever Navidrome server NAVIDROME_INTERNAL_URL pointed at instead of
-    # the actual Jellyfin server — always rejecting the login, since
-    # Navidrome has no /Users/Me endpoint for JellyfinClient.ping() to hit.
-    # Jellyfin has its own JELLYFIN_INTERNAL_URL var now (see the test
-    # below) — NAVIDROME_INTERNAL_URL specifically must stay Navidrome-only.
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "https://navidrome.example.com")
+    """Each account enters its own on the login page; the old variables would
+    otherwise send everybody's login to one address."""
+    monkeypatch.setenv(variable, "http://inside:4533")
     _reload_devices()
 
     client.post(
         "/config",
         json={
-            "url": "https://jf.example.com",
-            "credential": "tok",
-            "server_type": "jellyfin",
+            "url": "https://media.example.com",
+            "credential": "x",
+            "server_type": server_type,
             "user_id": "u1",
         },
     )
-    assert default_session.media.internal_url == "https://jf.example.com"
+    assert default_session.media.internal_url == "https://media.example.com"
 
 
-def test_config_jellyfin_uses_jellyfin_internal_url(
+def test_config_own_library_is_reached_where_it_runs(
     client, default_session, monkeypatch, server_lock_env
 ):
-    monkeypatch.setenv("JELLYFIN_INTERNAL_URL", "http://jf-internal:8096")
+    """The own library is reached at its own address: one entered for it is
+    not taken."""
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
     _reload_devices()
 
-    client.post(
+    r = client.post(
         "/config",
         json={
-            "url": "https://jf.example.com",
-            "credential": "tok",
-            "server_type": "jellyfin",
-            "user_id": "u1",
+            "url": "http://127.0.0.1:7072",
+            "credential": "x",
+            "server_type": "subsonic",
+            "internal_url": "http://elsewhere:1",
         },
     )
-    assert default_session.media.internal_url == "http://jf-internal:8096"
 
-
-def test_config_plex_ignores_navidrome_internal_url(
-    client, default_session, monkeypatch, server_lock_env
-):
-    # Plex has no internal-URL env var at all (see routes/devices.py's
-    # comment) — its address always comes from the login/server-picker URL.
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "https://navidrome.example.com")
-    _reload_devices()
-
-    client.post(
-        "/config",
-        json={
-            "url": "https://plex.example.com",
-            "credential": "tok",
-            "server_type": "plex",
-        },
-    )
-    assert default_session.media.internal_url == "https://plex.example.com"
+    assert r.status_code == 200
+    assert default_session.media.internal_url == "http://127.0.0.1:7072"
+    assert default_session.account_server_url == "http://127.0.0.1:7072"
 
 
 # ── SERVER_LOCK ──────────────────────────────────────────────────────────────

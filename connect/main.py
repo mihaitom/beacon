@@ -20,14 +20,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 # Must run before any core.*/routes.* import below — several of them read
-# their config (NAVIDROME_INTERNAL_URL, ...) from os.environ at
+# their config (SERVER_LOCK, ...) from os.environ at
 # *module import time*, not lazily. Loading .env after those imports meant
 # it was silently ignored — only working when the same variables happened
 # to already be set as real shell/process env vars (e.g. via docker-compose,
 # or exported manually), never via a plain .env file alone.
 load_dotenv()
 
-from core import client_cert, local_mixes, mdns, server_link, shared_claims
+from core import (
+    account_settings,
+    api_keys,
+    audiomuse,
+    client_cert,
+    data_migration,
+    local_mixes,
+    mdns,
+    media_gate,
+    server_link,
+    shared_claims,
+)
+from core.client_origin import ClientOriginMiddleware
 from core.device_volume import capture_main_loop
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
 from core.http_diagnostics import UVICORN_INVALID_REQUEST_MESSAGE, DiagnosticHTTPProtocol
@@ -35,16 +47,17 @@ from core.log_level import TRACE as _TRACE_LEVEL
 from core.log_level import apply as _apply_log_level
 from core.log_level import initial_level as _initial_log_level
 from core.log_level import is_at_least
+from core.log_reader import START_MARKER
 from core.log_redaction import redact
 from core.loop_health import monitor_loop_lag
 from core.party import party, reap_stale_party
-from core.paths import data_dir
+from core.paths import log_file
 from core.remote import reap_stale_remote, remote
 from core.session import reap_stale_sessions, registry
 from core.state import PORT, get_local_ip
 from core.upnp_events import renew_due_subscriptions
 from lights.controller import controller as light_controller
-from media import jellyfin_bridge, plex_bridge
+from media import jellyfin_bridge, linked_bridge, plex_bridge
 from media.login_errors import LoginFailed
 from routes.account_settings import router as account_settings_router
 from routes.api_keys import router as api_keys_router
@@ -58,26 +71,34 @@ from routes.device_link import keys_router as device_keys_router
 from routes.device_link import router as device_link_router
 from routes.device_link import v1_router as device_link_v1_router
 from routes.devices import router as devices_router
+from routes.diagnostics import router as diagnostics_router
 from routes.discovery import discover_all
 from routes.discovery import router as discovery_router
+from routes.downloads import router as downloads_router
 from routes.external_source import close as close_external_source_client
 from routes.external_source import router as external_source_router
 from routes.external_source import ui_router as external_ui_router
 from routes.fanart import router as fanart_router
 from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
-from routes.lastfm import router as lastfm_router
+from routes.library_audiomuse import router as library_audiomuse_router
+from routes.library_plays import router as library_plays_router
+from routes.library_take_in import router as library_take_in_router
 from routes.lights import router as lights_router
+from routes.linked_servers import router as linked_servers_router
 from routes.listenbrainz import router as listenbrainz_router
 from routes.local_mix import router as local_mix_router
 from routes.local_stream import reset_hls_encodes
 from routes.local_stream import router as local_stream_router
 from routes.log_level import router as log_level_router
+from routes.loudness import router as loudness_router
 from routes.lyrics import router as lyrics_router
 from routes.lyrics_offsets import router as lyrics_offsets_router
+from routes.media_gate import router as media_gate_router
 from routes.milkdrop_presets import router as milkdrop_presets_router
 from routes.navidrome import router as navidrome_router
 from routes.now_playing import router as now_playing_router
+from routes.own_library import router as own_library_router
 from routes.pairing import reap_stale_pairings
 from routes.pairing import router as pairing_router
 from routes.party import add_security_headers as add_party_security_headers
@@ -93,6 +114,7 @@ from routes.recommendations import router as recommendations_router
 from routes.remote import router as remote_router
 from routes.server_link import router as server_link_router
 from routes.stream import router as stream_router
+from routes.take_in import router as take_in_router
 from routes.upnp import router as upnp_router
 from routes.volume import router as volume_router
 from routes.waveform import router as waveform_router
@@ -182,7 +204,7 @@ _LOG_FILE_BACKUPS = 1
 
 
 def _log_file_handler() -> logging.Handler | None:
-    path = os.path.join(data_dir(), "logs", "connect.log")
+    path = log_file()
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         handler = RotatingFileHandler(
@@ -208,6 +230,22 @@ logging.basicConfig(
     handlers=[_root_handler] + ([_file_handler] if _file_handler else []),
 )
 logger = logging.getLogger("connect")
+# First, so the log view can mark where connect started again.
+logger.info(START_MARKER)
+
+# Before anything below reads a file.
+try:
+    data_migration.run()
+except data_migration.MigrationFailed as e:
+    logger.critical(f"The data directory could not be moved to its new layout: {e}")
+    logger.critical("Nothing is lost: the files are where they were. Connect stops here.")
+    raise SystemExit(1) from e
+# What features Beacon dropped left behind (Last.fm's key and name).
+api_keys.forget_retired()
+account_settings.forget_retired()
+# Settings that were environment variables once (FANART_API_KEY, AUDIOMUSE_*).
+api_keys.adopt_environment()
+audiomuse.adopt_environment()
 
 # The level Settings' log-level dropdown last persisted, falling back to
 # the LOG_LEVEL env var only when nothing's been persisted yet — see
@@ -316,12 +354,29 @@ async def _renew_upnp_subscriptions() -> None:
 
 
 async def _periodic_discovery() -> None:
+    # The first scan right at the start: otherwise the first speaker list
+    # anyone opens waits for a whole scan, 12s measured after an update.
     while True:
-        await asyncio.sleep(_DISCOVERY_INTERVAL)
         try:
             await discover_all()
         except Exception:
             logger.exception("[discover] Periodic scan failed")
+        await asyncio.sleep(_DISCOVERY_INTERVAL)
+
+
+_INTERNAL_ADDRESS = "enter the internal address on the login page, under Advanced"
+# Read no more, with what to do instead.
+_RETIRED_SETTINGS = {
+    "NAVIDROME_INTERNAL_URL": _INTERNAL_ADDRESS,
+    "JELLYFIN_INTERNAL_URL": _INTERNAL_ADDRESS,
+    "LASTFM_API_KEY": "Beacon no longer uses Last.fm, the line can go",
+}
+
+
+def _warn_about_retired_settings() -> None:
+    for name, instead in _RETIRED_SETTINGS.items():
+        if os.getenv(name):
+            logger.warning(f"⚠️  {name} is no longer read: {instead}")
 
 
 @asynccontextmanager
@@ -340,6 +395,7 @@ async def lifespan(_: FastAPI):
     else:
         logger.error(f"❌ ffmpeg NOT FOUND at '{FFMPEG_BIN}' — streaming will fail!")
     client_cert.check_at_startup()
+    _warn_about_retired_settings()
 
     logger.info("⏳ Waiting for /config (media server credentials)")
 
@@ -392,6 +448,8 @@ async def lifespan(_: FastAPI):
         await close_proxy_client()
         await close_external_source_client()
         await jellyfin_bridge.close()
+        await linked_bridge.close()
+        await media_gate.close()
         await plex_bridge.close()
         reset_hls_encodes()
         local_mixes.stop_all()
@@ -428,6 +486,9 @@ app = FastAPI(
     openapi_url=None,
     redoc_url=None,
 )
+# Who is asking, home network or outside, for the cast permission check
+# (core/client_origin.py).
+app.add_middleware(ClientOriginMiddleware)
 _ALLOWED_ORIGIN_REGEX = r"http://localhost(:[0-9]+)?"
 # Electron's file:// page and the dev servers on localhost are the only
 # cross-origin callers; the Docker build is same-origin behind nginx, and
@@ -527,7 +588,9 @@ app.include_router(discovery_router)
 app.include_router(volume_router)
 app.include_router(join_router)
 app.include_router(log_level_router)
+app.include_router(diagnostics_router)
 app.include_router(lights_router)
+app.include_router(linked_servers_router)
 app.include_router(account_settings_router)
 app.include_router(cast_permissions_router)
 app.include_router(api_keys_router)
@@ -538,11 +601,18 @@ app.include_router(lyrics_offsets_router)
 app.include_router(milkdrop_presets_router)
 app.include_router(now_playing_router)
 app.include_router(waveform_router)
+app.include_router(loudness_router)
 app.include_router(radio_router)
 app.include_router(recommendations_router)
 app.include_router(fanart_router)
-app.include_router(lastfm_router)
 app.include_router(navidrome_router)
+# Before own_library_router: its last route passes every other path on.
+app.include_router(take_in_router)
+app.include_router(downloads_router)
+app.include_router(own_library_router)
+app.include_router(library_plays_router)
+app.include_router(library_audiomuse_router)
+app.include_router(library_take_in_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)
 app.include_router(device_keys_router)
@@ -554,6 +624,7 @@ app.include_router(external_source_router)
 app.include_router(external_ui_router)
 app.include_router(coverart_router)
 app.include_router(upnp_router)
+app.include_router(media_gate_router)
 # Diagnostic-only (routes/debug.py) — registered at Debug log level or
 # louder (see _INITIAL_LOG_LEVEL's own comment), not something a real
 # deployment running at its default Info needs exposed. A startup-time

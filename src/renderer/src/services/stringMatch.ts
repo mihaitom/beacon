@@ -1,7 +1,7 @@
 /**
  * Shared string matching: the normalisation and similarity that the in-app
  * filter fields (services/textSearch.ts) and the library matcher
- * (services/library/lastfmMatcher.ts) compare names with.
+ * (services/library/trackMatcher.ts) compare names with.
  *
  * Exists so the two cannot drift. Both answer the same question — "is this
  * the same name, spelled a little differently?" — and a second, subtly

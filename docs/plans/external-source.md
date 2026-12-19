@@ -52,7 +52,7 @@ playback store, as for any song  ->  /rest/stream?id=ext:...  ->  connect --GET 
 - **Audio is pulled, not pushed.** connect fetches the URL itself as often as it
   needs to: a speaker reconnecting, a seek, the waveform, beat analysis, a queue
   restored after a reload. A stream pushed once could serve none of these.
-- **`ext:` ids through the media clients.** `media/base.py`'s `routes_external`
+- **`ext:` ids through the media clients.** `media/base.py`'s `routes_by_id`
   decorates `get_track`, `get_stream_url` and `get_cover_art_url` on all three
   clients, so the ~20 call sites (casting, transitions, waveform, visualizer,
   lights, party host) need no change. A wrapper around `session.media` was
@@ -61,7 +61,8 @@ playback store, as for any song  ->  /rest/stream?id=ext:...  ->  connect --GET 
   Jellyfin/Plex/Subsonic dispatch: getSong/stream/getCoverArt from the stored
   item, scrobble swallowed, star/unstar/setRating refused, lyrics and similar
   songs empty, `ext:` ids taken out of createPlaylist/updatePlaylist/
-  savePlayQueue. In the proxy, so the remote control and the app API get the
+  savePlayQueue (the renderer does not save a queue with such songs at all:
+  shortened, it would look like another device's). In the proxy, so the remote control and the app API get the
   same rules as the renderer.
 - **Several sources**, up to twelve, each `{id, name, icon, base_url, token}`
   in `external_sources.json`; the single `external_source.json` of the first

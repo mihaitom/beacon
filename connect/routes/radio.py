@@ -65,7 +65,7 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from core.auth import require_token
-from core.paths import data_dir
+from core.paths import cache_dir
 from core.playlist_url import resolve_stream_url
 from core.radio_browser import (
     list_countries,
@@ -79,7 +79,7 @@ from core.session import SessionState, require_authenticated_session
 logger = logging.getLogger("connect.radio")
 router = APIRouter(dependencies=[Depends(require_token)])
 
-# Shared client, same reasoning as routes/proxy.py's _get_client() — reused
+# Shared client, same reasoning as routes/proxy.py's get_client() — reused
 # across requests instead of paying a fresh connection setup per favicon.
 _client = httpx.AsyncClient(follow_redirects=True, timeout=5.0)
 
@@ -914,7 +914,7 @@ def _cache_put(key: _ResultKey, value: _Fetched | None, expires: float | None = 
 # only its own file, so a batch resolving fifty stations doesn't rewrite a
 # growing file fifty times, and a file that ends up corrupt (a power cut
 # mid-write) costs exactly one station's logo rather than all of them.
-_DISK_DIR = os.path.join(data_dir(), "radio-favicons")
+_DISK_DIR = os.path.join(cache_dir(), "radio-favicons")
 
 # Far below the in-memory budget on purpose. This holds what a real station
 # list actually needs (a handful of KB per station per size), not a slice of
@@ -1136,6 +1136,15 @@ _MAX_BATCH_STATIONS = 200
 # hit rather than a repeat of the work.
 _BATCH_DEADLINE = 2.5
 
+# What is ready is not held back for what is not: once a batch has anything
+# to show (a cached icon, or a lookup that finished), it answers as soon as
+# this long passes without another lookup finishing. One unreachable station
+# used to keep every logo in the list - cached ones included - waiting the
+# whole deadline (measured 2026-12-09). A batch with nothing ready yet still
+# waits up to _BATCH_DEADLINE, so the client's follow-up asks keep their
+# patience for a slow station.
+_BATCH_SETTLE = 0.3
+
 
 class FaviconBatchStation(BaseModel):
     """One station in a batch. `key` is the caller's own handle for it and
@@ -1168,6 +1177,26 @@ def _batch_entry(fetched: _Fetched | None) -> dict[str, object] | None:
     }
 
 
+async def _wait_for_lookups(running: set[asyncio.Task[_Fetched | None]], ready: bool) -> None:
+    """Waits for a batch's lookups, up to _BATCH_DEADLINE, and only up to
+    _BATCH_SETTLE past the last one to finish once something is ready.
+    Leaves whatever is still running running: wait() cancels nothing."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _BATCH_DEADLINE
+    while running:
+        timeout = deadline - loop.time()
+        if ready:
+            timeout = min(timeout, _BATCH_SETTLE)
+        if timeout <= 0:
+            return
+        done, running = await asyncio.wait(
+            running, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not done:
+            return
+        ready = True
+
+
 @router.post("/radio-favicon/batch")
 async def radio_favicon_batch(request: FaviconBatchRequest) -> JSONResponse:
     """Resolves a whole list of station logos in one request.
@@ -1182,7 +1211,7 @@ async def radio_favicon_batch(request: FaviconBatchRequest) -> JSONResponse:
 
     `results` maps each caller key to its icon, or to null for a station
     that genuinely has none. `pending` lists the keys whose lookup did not
-    finish inside _BATCH_DEADLINE and are worth asking for again shortly —
+    finish in time (see _BATCH_SETTLE) and are worth asking for again shortly —
     the work continues in the background, so the next ask is a cache hit.
     A key appears in exactly one of the two."""
     results: dict[str, dict[str, object] | None] = {}
@@ -1207,9 +1236,7 @@ async def radio_favicon_batch(request: FaviconBatchRequest) -> JSONResponse:
         started[station.key] = _resolution(key)
 
     if started:
-        # Not asyncio.gather: the point is to wait *up to* the deadline and
-        # leave whatever is still running running. wait() cancels nothing.
-        await asyncio.wait(started.values(), timeout=_BATCH_DEADLINE)
+        await _wait_for_lookups(set(started.values()), ready=bool(results))
 
     pending = []
     for caller_key, task in started.items():

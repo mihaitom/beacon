@@ -12,7 +12,7 @@
  * Call initAccountScopedStores() exactly once, from App.vue's created() —
  * after that, no call site anywhere else needs to think about this again.
  * Stores that already read localStorage fresh on every access (e.g.
- * services/streamQuality.ts's own load()/save(), stores/library.ts's
+ * services/streamQuality.ts's own load()/save(), services/library/libraryCache.ts's
  * cache, stores/lyrics.ts's per-song offset corrections) don't need an
  * entry here at all — only ones with their own caching layer do.
  *
@@ -38,7 +38,6 @@ import { useRadioSettingsStore } from '@/stores/radioSettings'
 import { useTransitionsStore, type TransitionSettings } from '@/stores/transitions'
 import { useEqualizerStore } from '@/stores/equalizer'
 import { useDeviceFormatsStore } from '@/stores/deviceFormats'
-import { useLastfmStore } from '@/stores/lastfm'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
 import { useMilkdropStore } from '@/stores/milkdrop'
@@ -51,6 +50,7 @@ import {
 import { useAutoplayStore } from '@/stores/autoplay'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { usePartyStore } from '@/stores/party'
 import { sanitizeColumns, useLibraryColumnsStore } from '@/stores/libraryColumns'
@@ -114,6 +114,10 @@ async function pullAccountSettings(): Promise<void> {
       useTransitionsStore().set(remote.transitions as Partial<TransitionSettings>)
     }
 
+    if (remote.replayGain && typeof remote.replayGain === 'object') {
+      usePlaybackStore().adoptReplayGain(remote.replayGain)
+    }
+
     if (remote.speakerEqualizers && typeof remote.speakerEqualizers === 'object') {
       useEqualizerStore().setSpeakers(remote.speakerEqualizers)
     }
@@ -130,10 +134,6 @@ async function pullAccountSettings(): Promise<void> {
       useAppearanceStore().adoptCustomThemes(remote.customThemes)
     } else {
       useAppearanceStore().shareCustomThemes()
-    }
-
-    if (typeof remote.lastfmUsername === 'string') {
-      useLastfmStore().setUsername(remote.lastfmUsername)
     }
 
     if (typeof remote.listenbrainzUsername === 'string') {
@@ -243,9 +243,9 @@ export function initAccountScopedStores(): void {
     useDeviceFormatsStore().reloadForAccount()
     useDrawersStore().reloadForAccount()
     useSongColumnsStore().reloadForAccount()
+    useLinkedServersStore().reloadForAccount()
     useLibraryFoldersStore().reloadForAccount()
     useLibraryColumnsStore().reloadForAccount()
-    useLastfmStore().reloadForAccount()
     useListenbrainzStore().reloadForAccount()
     useFanartStore().reloadForAccount()
     useMilkdropStore().reloadForAccount()

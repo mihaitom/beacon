@@ -16,8 +16,7 @@ or only these:
 
     uv run pytest -m live tests/test_external_apis_live.py
 
-Last.fm is skipped unless a key is set (Settings, or LASTFM_API_KEY in
-connect/.env). Nothing is written to connect's real caches: they are
+Nothing is written to connect's real caches: they are
 pointed at a temporary directory for the run.
 """
 
@@ -26,7 +25,7 @@ import asyncio
 import httpx
 import pytest
 
-from core import deezer, fanart, lastfm, listenbrainz, party_probe, radio_browser, recommendations
+from core import deezer, fanart, listenbrainz, party_probe, radio_browser, recommendations
 from media import plex
 
 pytestmark = pytest.mark.live
@@ -45,7 +44,7 @@ async def _isolated(monkeypatch, tmp_path):
     new loop), and the on-disk and in-memory caches emptied, so every call
     really reaches the service."""
     clients = []
-    for module in (deezer, fanart, lastfm, listenbrainz, radio_browser, recommendations):
+    for module in (deezer, fanart, listenbrainz, radio_browser, recommendations):
         old = module._client
         fresh = httpx.AsyncClient(timeout=old.timeout, headers=old.headers)
         clients.append(fresh)
@@ -187,29 +186,6 @@ async def test_listenbrainz_artist_top():
 async def test_fanart_artist_art():
     art = await fanart.get_artist_art(ARTIST)
     assert art and (art["background"] or art["banner"])
-
-
-# --- Last.fm -----------------------------------------------------------------
-
-
-@pytest.fixture
-def _lastfm_key():
-    if not lastfm.is_configured():
-        pytest.skip("no Last.fm key (Settings or LASTFM_API_KEY)")
-
-
-@pytest.mark.usefixtures("_lastfm_key")
-async def test_lastfm_artist_top_and_similar():
-    top = await lastfm.get_artist_top_tracks(ARTIST, 5)
-    assert top
-
-    similar = await lastfm.get_similar_tracks(ARTIST, TRACK, 5)
-    assert similar
-
-
-@pytest.mark.usefixtures("_lastfm_key")
-async def test_lastfm_global_chart():
-    assert await lastfm.get_global_top_tracks(5)
 
 
 # --- plex.tv -----------------------------------------------------------------

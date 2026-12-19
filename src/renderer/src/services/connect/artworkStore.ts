@@ -23,6 +23,8 @@
  * Nothing here is on the critical path twice: a miss costs one indexed
  * lookup before the request that was going to happen anyway. */
 
+import { IdbStore } from '../idbStore'
+
 const DB_NAME = 'beacon-artwork'
 const DB_VERSION = 1
 const STORE = 'images'
@@ -70,68 +72,22 @@ interface StoredArtwork {
   bytes: number
 }
 
-let database: Promise<IDBDatabase | null> | null = null
+// Everything this store does in bulk (drop what has expired, drop the
+// oldest when over budget) goes "in the order they were stored".
+const idb = new IdbStore({
+  dbName: DB_NAME,
+  version: DB_VERSION,
+  store: STORE,
+  savedAtIndex: true,
+})
+const open = () => idb.open()
+const run = idb.run.bind(idb)
+
 let writesSinceMaintenance = 0
 // Bumped by clear(). A read or write that started before a wipe must not
 // resurrect what the wipe was for (another account's artwork), so anything
 // that crosses one is dropped on the floor.
 let generation = 0
-
-/** The open database, or null if this browser won't give us one. Opened
- * once and reused; a failure is remembered as "no persistence" rather than
- * retried per request, since every reason for it (file:// origin, blocked
- * site data, private mode) lasts as long as the page does. */
-function open(): Promise<IDBDatabase | null> {
-  if (database) return database
-  database = new Promise<IDBDatabase | null>((resolve) => {
-    try {
-      if (typeof indexedDB === 'undefined') {
-        resolve(null)
-        return
-      }
-      const request = indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
-        const db = request.result
-        if (db.objectStoreNames.contains(STORE)) return
-        const store = db.createObjectStore(STORE, { keyPath: 'key' })
-        // Everything this store has to do in bulk — drop what has expired,
-        // drop the oldest when there are too many — is "in the order they
-        // were stored", so that order is the one index it keeps.
-        store.createIndex('savedAt', 'savedAt')
-      }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      // Another tab is holding an older version open. Rather than wait for
-      // it, this tab simply goes without — artwork is not worth blocking on.
-      request.onblocked = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-  return database
-}
-
-/** Runs one request inside its own transaction, resolving to null for
- * anything that goes wrong. Storage is a convenience here, never a
- * correctness requirement, so no caller has to handle a failure. */
-function run<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T | null> {
-  return new Promise<T | null>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, mode)
-      const request = work(transaction.objectStore(STORE))
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-      transaction.onabort = () => resolve(null)
-      transaction.onerror = () => resolve(null)
-    } catch {
-      resolve(null)
-    }
-  })
-}
 
 /** The stored image for `key`, or null — for a miss, for an entry that has
  * aged out, and for a browser that has no store to read from. */
@@ -196,68 +152,25 @@ export function clearArtwork(): Promise<void> {
  * writing a quarter of a gigabyte first. */
 async function maintain(db: IDBDatabase, budget: number = MAX_BYTES): Promise<void> {
   await expire(db)
-  await trimToBudget(db, budget)
+  await idb.trimToBudget(db, budget)
 }
 
 /** Deletes everything stored longer ago than the TTL. Walks the savedAt
  * index, which is ordered oldest-first, so it stops at the first entry that
  * is still good. */
 function expire(db: IDBDatabase): Promise<void> {
-  return new Promise<void>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, 'readwrite')
-      const index = transaction.objectStore(STORE).index('savedAt')
-      // openKeyCursor, not openCursor: this only needs to know *which*
-      // records to delete, and reading the values would pull every image it
-      // walks past out of storage just to throw it away.
-      const request = index.openKeyCursor(IDBKeyRange.upperBound(Date.now() - TTL_MS))
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor) return
-        transaction.objectStore(STORE).delete(cursor.primaryKey)
-        cursor.continue()
-      }
-      transaction.oncomplete = () => resolve()
-      transaction.onabort = () => resolve()
-      transaction.onerror = () => resolve()
-    } catch {
-      resolve()
-    }
-  })
-}
-
-/** Keeps the newest entries that fit in `budget` and deletes the rest.
- *
- * Walks the savedAt index backwards, newest first, adding up what it has
- * kept — the moment the budget is used up, everything older than that point
- * goes. One pass, and no need to total the store up first. It reads values
- * rather than keys alone (unlike expire above) because the byte count lives
- * in the record; the images themselves stay in storage, since a Blob read
- * out of IndexedDB is a handle to it rather than its contents. */
-function trimToBudget(db: IDBDatabase, budget: number): Promise<void> {
-  return new Promise<void>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE, 'readwrite')
-      const request = transaction.objectStore(STORE).index('savedAt').openCursor(null, 'prev')
-      let kept = 0
-      let full = false
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor) return
-        const bytes = (cursor.value as StoredArtwork | undefined)?.bytes ?? 0
-        if (full || kept + bytes > budget) {
-          full = true
-          cursor.delete()
-        } else {
-          kept += bytes
-        }
-        cursor.continue()
-      }
-      transaction.oncomplete = () => resolve()
-      transaction.onabort = () => resolve()
-      transaction.onerror = () => resolve()
-    } catch {
-      resolve()
+  return idb.transact(db, (images) => {
+    // openKeyCursor, not openCursor: this only needs to know *which*
+    // records to delete, and reading the values would pull every image it
+    // walks past out of storage just to throw it away.
+    const request = images
+      .index('savedAt')
+      .openKeyCursor(IDBKeyRange.upperBound(Date.now() - TTL_MS))
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      images.delete(cursor.primaryKey)
+      cursor.continue()
     }
   })
 }
@@ -271,11 +184,8 @@ function trimToBudget(db: IDBDatabase, budget: number): Promise<void> {
 /** The open database and the counters outlive any one test. */
 export async function _resetArtworkStore(): Promise<void> {
   const db = await open()
-  if (db) {
-    await run(db, 'readwrite', (store) => store.clear())
-    db.close()
-  }
-  database = null
+  if (db) await run(db, 'readwrite', (images) => images.clear())
+  await idb.close()
   writesSinceMaintenance = 0
   generation = 0
 }

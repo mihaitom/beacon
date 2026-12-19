@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.storageTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.storageTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.clearCacheHint') }}</p>
@@ -24,6 +27,8 @@ import { useLibraryStore } from '@/stores/library'
 import { clearLyricsCache } from '@/stores/lyrics'
 import { clearCoverArtCache } from '@/services/connect/coverArtBatch'
 import { clearRadioFaviconCache } from '@/services/connect/radioFaviconBatch'
+import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * Throwing away what Beacon keeps locally: the library, lyrics, artwork
@@ -36,12 +41,16 @@ import { clearRadioFaviconCache } from '@/services/connect/radioFaviconBatch'
  */
 export default {
   name: 'StorageSection',
+  components: { SettingScopes },
   data() {
     return {
       clearingCache: false,
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ scope: 'device' }]
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -54,6 +63,7 @@ export default {
           this.libraryStore.invalidateCache(),
           clearLyricsCache(),
           clearCoverArtCache(),
+          usePlaylistSummariesStore().clear(),
         ])
         clearRadioFaviconCache()
       } finally {

@@ -1,8 +1,6 @@
 """Tests for media/jellyfin_bridge.py and routes/proxy.py's dispatch to it."""
 
-import tempfile
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -326,26 +324,13 @@ def test_proxy_dispatches_jellyfin_session_to_bridge(client, jellyfin_session, m
 
 
 def test_proxy_dispatches_subsonic_session_to_passthrough(client, default_session, monkeypatch):
-    # default_session (conftest.py) is a SubsonicClient. Force
-    # NAVIDROME_INTERNAL_URL empty and reload routes/proxy.py (same pattern as
-    # test_proxy.py's _reload_proxy) so the passthrough branch's behavior is
-    # deterministic regardless of the ambient dev .env — this only needs to
-    # prove the *other* branch ran (the passthrough's own "not configured"
-    # 503), not exercise a real Navidrome round-trip.
-    import importlib
-
-    import routes.proxy as proxy_mod
-
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "")
-    importlib.reload(proxy_mod)
-
+    # default_session (conftest.py) is an unconfigured SubsonicClient: this
+    # only needs to prove the passthrough ran (its own "not configured" 503),
+    # not a real Navidrome round-trip.
     assert isinstance(default_session.media, SubsonicClient)
     r = client.get("/rest/getSong.view?id=1")
     assert r.status_code == 503
     assert "subsonic-response" not in r.json()
-
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
-    importlib.reload(proxy_mod)
 
 
 # ── Unmatched / unbridged endpoints ──────────────────────────────────────────
@@ -681,6 +666,31 @@ def test_artist_album_counts_come_from_their_albums(client, jellyfin_session, mo
         assert scoped == ["a1,b1"], url
 
 
+def test_many_artists_are_counted_in_batches_jellyfin_accepts(
+    client, jellyfin_session, monkeypatch
+):
+    """250 favourite artists in one URL came back 414 URI Too Long, which
+    also stopped moving in from Jellyfin."""
+    ids = [f"a{n:03}" for n in range(250)]
+    artists = {"Items": [{"Id": i, "Name": i, "Type": "MusicArtist"} for i in ids]}
+    # Every batch answers with it: credited to artists of two batches.
+    albums = {
+        "Items": [{"Id": "al1", "AlbumArtists": [{"Id": "a000"}], "ArtistItems": [{"Id": "a150"}]}]
+    }
+    fake_client, calls = _fake_jf_client(
+        {"/Items?IncludeItemTypes=MusicAlbum": albums, "/Items": artists}
+    )
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    body = client.get("/rest/getStarred2.view").json()["subsonic-response"]["starred2"]
+
+    batches = [c[2]["ArtistIds"].split(",") for c in calls if "ArtistIds" in (c[2] or {})]
+    assert max(len(b) for b in batches) <= 100
+    assert sorted(i for b in batches for i in b) == ids
+    counts = {a["id"]: a["albumCount"] for a in body["artist"]}
+    assert (counts["a000"], counts["a150"], counts["a001"]) == (1, 1, 0)
+
+
 def test_get_artist_counts_the_albums_it_lists(client, jellyfin_session, monkeypatch):
     fake_client, _ = _fake_jf_client(
         {
@@ -883,6 +893,22 @@ def test_add_to_playlist_via_update_playlist(client, jellyfin_session, monkeypat
     assert params["Ids"] == "s1,s2"
 
 
+def test_many_songs_are_added_to_a_playlist_in_batches_and_in_order(
+    client, jellyfin_session, monkeypatch
+):
+    fake_client, calls = _fake_jf_client()
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+    songs = [f"s{n:03}" for n in range(250)]
+
+    query = "&".join(f"songIdToAdd={song}" for song in songs)
+    r = client.get(f"/rest/updatePlaylist.view?playlistId=p1&{query}")
+
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    batches = [c[2]["Ids"].split(",") for c in calls if c[0] == "POST"]
+    assert max(len(b) for b in batches) <= 100
+    assert [i for b in batches for i in b] == songs
+
+
 def test_remove_from_playlist_translates_index_to_playlist_item_id(
     client, jellyfin_session, monkeypatch
 ):
@@ -1018,17 +1044,9 @@ def test_delete_playlist_hits_items_endpoint(client, jellyfin_session, monkeypat
 # ── Internet radio stations (self-hosted, not a Jellyfin API call) ──────────
 
 
-def _isolated_station_store():
-    d = tempfile.TemporaryDirectory()
-    path = str(Path(d.name) / "test_stations.json")
-    return d, patch.object(radio_stations, "_PATH", path)
-
-
 def test_get_internet_radio_stations_maps_stored_list(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        radio_stations.create("KEXP", "https://stream.kexp.org", "https://kexp.org")
-        r = client.get("/rest/getInternetRadioStations.view")
+    radio_stations.create("KEXP", "https://stream.kexp.org", "https://kexp.org")
+    r = client.get("/rest/getInternetRadioStations.view")
     assert r.status_code == 200
     stations = r.json()["subsonic-response"]["internetRadioStations"]["internetRadioStation"]
     assert len(stations) == 1
@@ -1038,61 +1056,51 @@ def test_get_internet_radio_stations_maps_stored_list(client, jellyfin_session):
 
 
 def test_create_internet_radio_station_persists(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get(
-            "/rest/createInternetRadioStation.view"
-            "?name=KEXP&streamUrl=https://stream.kexp.org&homepageUrl=https://kexp.org"
-        )
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        stored = radio_stations.list_stations()
+    r = client.get(
+        "/rest/createInternetRadioStation.view"
+        "?name=KEXP&streamUrl=https://stream.kexp.org&homepageUrl=https://kexp.org"
+    )
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    stored = radio_stations.list_stations()
     assert len(stored) == 1
     assert stored[0]["name"] == "KEXP"
     assert stored[0]["homePageUrl"] == "https://kexp.org"
 
 
 def test_update_internet_radio_station(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        station = radio_stations.create("Old", "https://old.example")
-        r = client.get(
-            f"/rest/updateInternetRadioStation.view?id={station['id']}"
-            "&name=New&streamUrl=https://new.example&homepageUrl=https://new.example/home"
-        )
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        stored = radio_stations.list_stations()
+    station = radio_stations.create("Old", "https://old.example")
+    r = client.get(
+        f"/rest/updateInternetRadioStation.view?id={station['id']}"
+        "&name=New&streamUrl=https://new.example&homepageUrl=https://new.example/home"
+    )
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    stored = radio_stations.list_stations()
     assert stored[0]["name"] == "New"
     assert stored[0]["streamUrl"] == "https://new.example"
 
 
 def test_update_unknown_radio_station_fails_cleanly(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get(
-            "/rest/updateInternetRadioStation.view?id=no-such&name=X&streamUrl=https://x.example"
-        )
+    r = client.get(
+        "/rest/updateInternetRadioStation.view?id=no-such&name=X&streamUrl=https://x.example"
+    )
     assert r.status_code == 200
     assert r.json()["subsonic-response"]["status"] == "failed"
 
 
 def test_delete_internet_radio_station(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        station = radio_stations.create("Gone Soon", "https://gone.example")
-        r = client.get(f"/rest/deleteInternetRadioStation.view?id={station['id']}")
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "ok"
-        assert radio_stations.list_stations() == []
+    station = radio_stations.create("Gone Soon", "https://gone.example")
+    r = client.get(f"/rest/deleteInternetRadioStation.view?id={station['id']}")
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "ok"
+    assert radio_stations.list_stations() == []
 
 
 def test_delete_unknown_radio_station_fails_cleanly(client, jellyfin_session):
-    d, patcher = _isolated_station_store()
-    with d, patcher:
-        r = client.get("/rest/deleteInternetRadioStation.view?id=does-not-exist")
-        assert r.status_code == 200
-        assert r.json()["subsonic-response"]["status"] == "failed"
+    r = client.get("/rest/deleteInternetRadioStation.view?id=does-not-exist")
+    assert r.status_code == 200
+    assert r.json()["subsonic-response"]["status"] == "failed"
 
 
 # ── Track/Artist Radio (InstantMix) ─────────────────────────────────────────
@@ -1603,12 +1611,21 @@ def test_get_user_reports_whether_the_account_may_scan(client, jellyfin_session,
     getUser.view is the one bit deciding whether Settings offers a library
     rescan, and Jellyfin keeps that in the user's policy."""
     fake_client, calls = _fake_jf_client(
-        {"/Users/Me": {"Name": "thomas", "Policy": {"IsAdministrator": True}}}
+        {
+            "/Users/Me": {
+                "Name": "thomas",
+                "Policy": {"IsAdministrator": True, "EnableContentDownloading": True},
+            }
+        }
     )
     monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
 
     r = client.get("/rest/getUser.view?username=thomas")
-    assert r.json()["subsonic-response"]["user"] == {"username": "thomas", "adminRole": True}
+    assert r.json()["subsonic-response"]["user"] == {
+        "username": "thomas",
+        "adminRole": True,
+        "downloadRole": True,
+    }
     # /Users/Me, not /Users/{id}: it answers for whoever the token belongs
     # to and needs no elevation.
     assert calls[0][1].endswith("/Users/Me")
@@ -1619,7 +1636,9 @@ def test_get_user_reports_an_ordinary_listener_as_such(client, jellyfin_session,
     monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
 
     r = client.get("/rest/getUser.view?username=rita")
-    assert r.json()["subsonic-response"]["user"]["adminRole"] is False
+    user = r.json()["subsonic-response"]["user"]
+    # Downloading is a policy of its own, off unless granted.
+    assert user["adminRole"] is False and user["downloadRole"] is False
 
 
 def test_get_users_lists_the_servers_accounts(client, jellyfin_session, monkeypatch):
@@ -2220,3 +2239,14 @@ def test_folder_ids_reads_query_params_and_plain_dicts():
     assert bridge.folder_ids({"musicFolderId": "3"}) == ["3"]
     assert bridge.folder_ids({"musicFolderId": ""}) == []
     assert bridge.folder_ids({}) == []
+
+
+def test_the_musicbrainz_ids_are_the_recordings_and_the_artists():
+    # Since 10.9 MusicBrainzTrack is the release track; the recording, which
+    # Subsonic's musicBrainzId means, is MusicBrainzRecording.
+    ids = {"MusicBrainzRecording": "rec-1", "MusicBrainzTrack": "track-1"}
+    song = jellyfin_bridge._map_song({"Id": "s", "ProviderIds": ids})
+    assert song["musicBrainzId"] == "rec-1"
+    artist = jellyfin_bridge._map_artist({"Id": "a", "ProviderIds": {"MusicBrainzArtist": "art-1"}})
+    assert artist["musicBrainzId"] == "art-1"
+    assert "ProviderIds" in jellyfin_bridge._SONG_LIST_FIELDS.split(",")

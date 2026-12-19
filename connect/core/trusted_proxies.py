@@ -6,7 +6,8 @@ connect. Behind a proxy of your own (Traefik, Nginx Proxy Manager, Caddy),
 add the address it reaches Beacon from, or every client counts as that
 proxy. Party mode and the limit on failed device keys act on a client's
 address: neither a guest nor somebody trying keys has a login, so the address
-is what tells them apart.
+is what tells them apart. Cast permissions act on it too, to tell the home
+network from outside (core/client_origin.py).
 """
 
 import ipaddress

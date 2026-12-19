@@ -1,11 +1,36 @@
 <template>
-  <!-- Shown only to an account the server lets change it
-     - (capabilities.logLevelControl); for anyone else there is nothing to
-     - show and no empty panel to show it in. -->
-  <section v-if="authStore.capabilities.logLevelControl" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
+  <section class="settings-section">
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.diagnosticsTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
+        <p class="setting__description">{{ $t('settings.diagnosticsHint') }}</p>
+        <div class="diagnostics-actions">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-clipboard-text-outline"
+            @click="open('summary')"
+          >
+            {{ $t('settings.diagnosticsSummary') }}
+          </v-btn>
+          <!-- Only for whoever connect lets read it - see
+             - connect/routes/diagnostics.py. -->
+          <v-btn
+            v-if="mayReadLog"
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-text-box-search-outline"
+            @click="open('log')"
+          >
+            {{ $t('settings.diagnosticsShowLog') }}
+          </v-btn>
+        </div>
+      </div>
+      <!-- Only for an account the server lets change it. -->
+      <div v-if="authStore.capabilities.logLevelControl" class="setting">
         <p class="setting__description">{{ $t('settings.logLevelHint') }}</p>
         <v-select
           v-model="logLevel"
@@ -19,23 +44,36 @@
         />
       </div>
     </div>
+    <DiagnosticsSummaryDialog v-model="summaryOpen" :compact="compact" />
+    <DiagnosticsLogDialog v-if="mayReadLog" v-model="logOpen" :compact="compact" />
   </section>
 </template>
 
 <script lang="ts">
+import DiagnosticsLogDialog from './DiagnosticsLogDialog.vue'
+import DiagnosticsSummaryDialog from './DiagnosticsSummaryDialog.vue'
 import { useAuthStore } from '@/stores/auth'
+import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 import { getLogLevel, setLogLevel, type LogLevel } from '@/services/connect/logLevel'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
- * The backend's log verbosity, installation-wide. It answers to the media
- * server's own admin flag (capabilities.logLevelControl).
+ * The two halves of a bug report - the setup summary, and connect's log for
+ * whoever may read it - each in a dialog of its own, since one is a short
+ * form and the other a wide reader. Plus the backend's log verbosity, which
+ * is installation-wide and answers to the media server's own admin flag
+ * (capabilities.logLevelControl).
  */
 export default {
   name: 'DiagnosticsSection',
+  components: { SettingScopes, DiagnosticsLogDialog, DiagnosticsSummaryDialog },
   data() {
     return {
       logLevel: null as LogLevel | null,
       logLevelBusy: false,
+      summaryOpen: false,
+      logOpen: false,
+      compact: false,
     }
   },
   created() {
@@ -45,8 +83,16 @@ export default {
     if (this.authStore.capabilities.logLevelControl) void this.loadLogLevel()
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return this.authStore.capabilities.logLevelControl ? [{ scope: 'everyone' }] : []
+    },
     authStore() {
       return useAuthStore()
+    },
+    /** The desktop app reads its own connect's log; on a server, the media
+     * server's administrators do. connect checks this itself. */
+    mayReadLog(): boolean {
+      return !!window.api || this.authStore.isAdmin === true
     },
     logLevelOptions() {
       return [
@@ -59,6 +105,12 @@ export default {
     },
   },
   methods: {
+    open(dialog: 'summary' | 'log') {
+      // Measured on open: the phone shell shows them fullscreen.
+      this.compact = isMobileWebNow()
+      if (dialog === 'summary') this.summaryOpen = true
+      else this.logOpen = true
+    },
     async loadLogLevel() {
       try {
         const { level } = await getLogLevel()
@@ -91,3 +143,11 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>

@@ -30,7 +30,6 @@
         </v-btn>
         <v-btn
           color="primary"
-          rounded="pill"
           class="ai-instructions__copy"
           :prepend-icon="copied ? 'mdi-check' : 'mdi-content-copy'"
           @click="copy"

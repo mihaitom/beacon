@@ -4,19 +4,59 @@
     <div class="beacon-panel">
       <div class="account-strip">
         <div class="account-badge">
-          <NavidromeIcon v-if="authStore.serverType === 'subsonic'" />
+          <v-icon v-if="authStore.isOwnLibrary" icon="mdi-lighthouse-on" color="primary" />
+          <NavidromeIcon v-else-if="authStore.serverType === 'subsonic'" />
           <PlexIcon v-else-if="authStore.serverType === 'plex'" />
           <JellyfinIcon v-else />
         </div>
         <div class="account-info">
-          <p class="account-info__url">{{ serverUrl }}</p>
+          <!-- The own library's address beside connect is 127.0.0.1. -->
+          <p class="account-info__url">
+            {{ authStore.ownLibraryBeside ? $t('settings.ownLibrary.accountServer') : serverUrl }}
+          </p>
           <p class="account-info__user text-medium-emphasis">{{ username }}</p>
         </div>
+        <!-- The password is the library's: changed there, in the browser. -->
+        <v-btn
+          v-if="authStore.ownLibraryBeside"
+          variant="text"
+          rounded="pill"
+          size="small"
+          @click="changingPassword = true"
+        >
+          {{ $t('settings.ownLibrary.changePassword') }}
+        </v-btn>
         <v-btn variant="text" rounded="pill" color="error" size="small" @click="logout">
           {{ $t('settings.logout') }}
         </v-btn>
       </div>
+      <!-- A player of another Beacon's library: what that library keeps for
+         - the account is left out here and set there. The link goes to the
+         - system browser in the desktop app (main/index.ts). -->
+      <div v-if="authStore.libraryElsewhere" class="account-elsewhere">
+        <p class="setting__hint account-elsewhere__text">{{ $t('settings.libraryHomeText') }}</p>
+        <v-btn
+          :href="authStore.serverUrl"
+          target="_blank"
+          rel="noopener"
+          variant="text"
+          rounded="pill"
+          size="small"
+          append-icon="mdi-open-in-new"
+        >
+          {{ $t('settings.libraryHomeOpen') }}
+        </v-btn>
+      </div>
     </div>
+    <library-password-dialog
+      v-if="authStore.ownLibraryBeside"
+      v-model="changingPassword"
+      ask-current
+      :title="$t('settings.ownLibrary.changePassword')"
+      :hint="$t('settings.ownLibrary.passwordChangeHint')"
+      :save="changeOwnPassword"
+      @saved="onPasswordChanged"
+    />
   </section>
 </template>
 
@@ -25,6 +65,8 @@ import { useAuthStore } from '@/stores/auth'
 import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
 import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
 import PlexIcon from '@/components/auth/PlexIcon.vue'
+import LibraryPasswordDialog from '@/components/settings/LibraryPasswordDialog.vue'
+import { changeOwnPassword } from '@/services/connect/ownLibrary'
 /**
  * Who is signed in, and where. The badge echoes
  * ServerLoginView's lit server mark - the same signal that confirmed which
@@ -32,11 +74,12 @@ import PlexIcon from '@/components/auth/PlexIcon.vue'
  */
 export default {
   name: 'AccountSection',
-  components: { NavidromeIcon, PlexIcon, JellyfinIcon },
+  components: { NavidromeIcon, PlexIcon, JellyfinIcon, LibraryPasswordDialog },
   data() {
     return {
       serverUrl: '',
       username: '',
+      changingPassword: false,
     }
   },
   created() {
@@ -49,6 +92,14 @@ export default {
     },
   },
   methods: {
+    changeOwnPassword,
+    onPasswordChanged() {
+      this.$emitter.emit('toast', {
+        level: 'success',
+        title: this.$t('settings.ownLibrary.changePassword'),
+        message: this.$t('settings.ownLibrary.passwordChanged'),
+      })
+    },
     async logout() {
       await this.authStore.logout()
       this.$router.push('/login')
@@ -58,6 +109,21 @@ export default {
 </script>
 
 <style scoped>
+.account-elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.account-elsewhere__text {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
 /* Echoes ServerLoginView.vue's lit account badge — the same signal that
  * confirmed which server you signed into now confirms who you're signed in
  * as, a deliberate bookend rather than a plain read-only form field. No

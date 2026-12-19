@@ -1,8 +1,8 @@
-// The playlist builder's wiring: which service and query it sends for the
-// chosen source, that the result step reports what the library does and
-// doesn't have, and that creating the playlist sends the matched ids. The
-// matching itself has its own test next to it
-// (services/library/lastfmMatcher.ts).
+// The playlist builder's wiring: that the form reaches the service, that the
+// result step reports what the library does and doesn't have, and that
+// creating the playlist sends the matched ids. What each query asks for and
+// what the result is named is services/library/playlistBuilder.ts's, the
+// matching trackMatcher.ts's - both tested next to them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -13,13 +13,11 @@ import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
-import { useLastfmStore } from '@/stores/lastfm'
 import { usePlaybackStore } from '@/stores/playback'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import { usePartyStore } from '@/stores/party'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import PlaylistBuilderDialog from '../PlaylistBuilderDialog.vue'
-import * as lastfmApi from '@/services/connect/lastfm'
 import * as listenbrainzApi from '@/services/connect/listenbrainz'
 import * as deezerApi from '@/services/connect/deezer'
 import * as audiomuseApi from '@/services/connect/audiomuse'
@@ -49,7 +47,7 @@ function rowTexts(selector: string): string[] {
 async function openDialog() {
   const wrapper = mount(PlaylistBuilderDialog, { global: globalOptions })
   const vm = wrapper.vm as unknown as Record<string, unknown> & { open: (s?: string) => void }
-  vm.open('lastfm')
+  vm.open('listenbrainz')
   await flushPromises()
   return { wrapper, vm }
 }
@@ -72,14 +70,11 @@ describe('PlaylistBuilderDialog', () => {
     // reject on the missing getPlaylists(), and the ones that stub no
     // client at all would reach the real one and its localhost URL.
     vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue(undefined)
-    // A key is on file unless a test says otherwise, so a Last.fm test is
-    // not switched over to Deezer by the availability check.
-    useLastfmStore().configured = true
     vi.spyOn(deezerApi, 'getDeezerGenres').mockResolvedValue([])
     // AudioMuse is not set up unless a test says otherwise.
     vi.spyOn(audiomuseApi, 'getAudioMuseStatus').mockResolvedValue({ available: false })
-    // The recent-countries list lives here and would otherwise leak from
-    // one test into the next.
+    // The remembered service lives here and would otherwise leak from one
+    // test into the next.
     localStorage.clear()
   })
 
@@ -88,113 +83,17 @@ describe('PlaylistBuilderDialog', () => {
     document.body.innerHTML = ''
   })
 
-  it('asks for the global chart when the scope is worldwide', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    // A country left in the field from before switching to worldwide is
-    // what makes this worth asserting: sending it anyway would quietly
-    // fetch that country's chart instead.
-    vm.country = 'spain'
-    vm.chartScope = 'global'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(expect.objectContaining({ op: 'charts', country: '' }))
-  })
-
-  it('sends the country for a country chart', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    vm.chartScope = 'country'
-    vm.country = 'Spain'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'charts', country: 'Spain' }),
-    )
-  })
-
-  it('offers the bundled Last.fm country names, not the directory spelling', async () => {
-    // geo.getTopTracks takes a country name, but its accepted spellings are
-    // its own: the station directory calls the same country "The United
-    // States Of America" and Last.fm rejects that. The picker sends the
-    // bundled `value`, never the ISO code or the directory's name.
-    stubSearch([])
-    const { wrapper } = await openDialog()
-
-    const picker = wrapper.findComponent({ name: 'VAutocomplete' })
-    const items = picker.props('items') as { name: string; value: string; code: string }[]
-    expect(items.find((item) => item.code === 'US')).toMatchObject({
-      name: 'United States',
-      value: 'United States',
-    })
-    expect(picker.props('itemValue')).toBe('value')
-  })
-
-  it('pins countries picked before above the rest', async () => {
-    // The same list the radio station directory keeps, so a country
-    // picked there is one glance away here too.
-    localStorage.setItem('beacon.radioDiscoverRecentCountries', JSON.stringify(['ES']))
-    stubSearch([])
-    const { wrapper } = await openDialog()
-
-    const items = wrapper.findComponent({ name: 'VAutocomplete' }).props('items') as {
-      name?: string
-      type?: string
-    }[]
-    expect(items[0]?.name).toBe('Spain')
-    expect(items[1]?.type).toBe('divider')
-    // The rest stays alphabetical, and the pinned country is *moved*
-    // rather than copied - so it never turns up twice.
-    expect(items.filter((item) => item.name === 'Spain')).toHaveLength(1)
-    expect(items.findIndex((item) => item.name === 'Germany')).toBeGreaterThan(1)
-  })
-
-  it('remembers the country it actually searched with', async () => {
-    stubSearch([])
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    const { vm } = await openDialog()
-
-    vm.chartScope = 'country'
-    vm.country = 'Germany'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    // Stored as the ISO code, which is what the radio dialog's list holds.
-    expect(JSON.parse(localStorage.getItem('beacon.radioDiscoverRecentCountries') ?? '[]')).toEqual(
-      ['DE'],
-    )
-  })
-
-  it('does not remember a country for a worldwide chart', async () => {
-    // The field can still hold a name from before the scope was switched.
-    stubSearch([])
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    const { vm } = await openDialog()
-
-    vm.country = 'Germany'
-    vm.chartScope = 'global'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(localStorage.getItem('beacon.radioDiscoverRecentCountries')).toBeNull()
-  })
-
-  it('survives the country field being cleared', async () => {
-    stubSearch([])
-    const { vm } = await openDialog()
-    vm.countryValue = 'Germany'
-    vm.countryValue = null
-
-    expect(vm.country).toBe('')
-    expect(vm.canSearch).toBe(false)
-  })
-
   it('reports how much of the list the library has', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Nothing Here', artist: 'Nobody', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      {
+        title: 'Nothing Here',
+        artist: 'Nobody',
+        mbid: '',
+        album: '',
+        coverArtUrl: '',
+        duration: 0,
+      },
     ])
     // Only the first has a match in the library.
     const search3 = vi.fn(async (query: string) =>
@@ -220,9 +119,9 @@ describe('PlaylistBuilderDialog', () => {
       value: { writeText },
       configurable: true,
     })
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Missing One', artist: 'Nobody', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      { title: 'Missing One', artist: 'Nobody', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     const search3 = vi.fn(async (query: string) =>
       query.startsWith('Cher')
@@ -247,24 +146,6 @@ describe('PlaylistBuilderDialog', () => {
     expect(vm.copiedIndex).toBe(1)
   })
 
-  it('does not write a Last.fm name typed in the builder back to settings', async () => {
-    const store = useLastfmStore()
-    store.setUsername('settings-name')
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Anything', artist: 'Anyone', mbid: '' },
-    ])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    ;(vm as unknown as { open: (source: string) => void }).open('lastfm')
-    vm.op = 'mytop'
-    vm.username = 'someone-else'
-    await (vm as unknown as { search: () => Promise<void> }).search()
-    await flushPromises()
-
-    expect(store.username).toBe('settings-name')
-  })
-
   it('does not write a ListenBrainz name typed in the builder back to settings', async () => {
     // The settings value also fills Home's "Recommended for you" shelf, so
     // looking at someone else's charts from here must not repoint it.
@@ -286,12 +167,12 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('numbers every entry by chart position, gaps included', async () => {
-    // Renumbering around the misses would claim a ranking Last.fm never
+    // Renumbering around the misses would claim a ranking the service never
     // gave: the third chart entry stays 3 even if the library lacks 1.
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Missing One', artist: 'Nobody', mbid: '' },
-      { title: 'Missing Two', artist: 'Nobody', mbid: '' },
-      { title: 'Believe', artist: 'Cher', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Missing One', artist: 'Nobody', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      { title: 'Missing Two', artist: 'Nobody', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     const search3 = vi.fn(async (query: string) =>
       query.startsWith('Cher')
@@ -309,11 +190,11 @@ describe('PlaylistBuilderDialog', () => {
     expect(rowTexts('.track__rank')).toEqual(['1', '2', '3'])
   })
 
-  it('puts the library song next to the Last.fm one, with its album', async () => {
+  it("puts the library song next to the service's one, with its album", async () => {
     // The whole point of the comparison: a close match is either
     // recognised as the right song here, or spotted as the wrong one.
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     const search3 = vi.fn(async () => ({
       songs: [
@@ -343,9 +224,9 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('opens the song menu for the matched song on right-click', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Strong Enough', artist: 'Cher', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      { title: 'Strong Enough', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     const search3 = vi.fn(async (query: string) => ({
       songs: query.includes('Strong')
@@ -369,9 +250,9 @@ describe('PlaylistBuilderDialog', () => {
     expect(dialogText()).toContain(i18n.global.t('library.playNext'))
   })
 
-  it('shows the Last.fm side even for a track the library does not have', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Obscurity', artist: 'Nobody', mbid: '' },
+  it("shows the service's side even for a track the library does not have", async () => {
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Obscurity', artist: 'Nobody', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     stubSearch([])
 
@@ -385,8 +266,8 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('labels the two columns, so which side is which is not a guess', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
     ])
     stubSearch([makeSong('s1', { title: 'Believe', artist: 'Cher' })])
 
@@ -395,14 +276,21 @@ describe('PlaylistBuilderDialog', () => {
     await flushPromises()
 
     const head = document.querySelector('.tracks-head')?.textContent ?? ''
-    expect(head).toContain('Last.fm')
-    expect(head).toContain(wrapper.vm.$t('lastfm.columnLibrary'))
+    expect(head).toContain('ListenBrainz')
+    expect(head).toContain(wrapper.vm.$t('builder.columnLibrary'))
   })
 
   it('creates the playlist with the matched song ids only', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Nothing Here', artist: 'Nobody', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      {
+        title: 'Nothing Here',
+        artist: 'Nobody',
+        mbid: '',
+        album: '',
+        coverArtUrl: '',
+        duration: 0,
+      },
     ])
     const search3 = vi.fn(async (query: string) =>
       query.startsWith('Cher')
@@ -425,9 +313,16 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('sends the found tracks to the queue instead of saving a playlist', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Nothing Here', artist: 'Nobody', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      {
+        title: 'Nothing Here',
+        artist: 'Nobody',
+        mbid: '',
+        album: '',
+        coverArtUrl: '',
+        duration: 0,
+      },
     ])
     const search3 = vi.fn(async (query: string) =>
       query.startsWith('Cher')
@@ -459,9 +354,16 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('appends the found tracks to the queue without replacing it', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-      { title: 'Believe', artist: 'Cher', mbid: '' },
-      { title: 'Nothing Here', artist: 'Nobody', mbid: '' },
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+      { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+      {
+        title: 'Nothing Here',
+        artist: 'Nobody',
+        mbid: '',
+        album: '',
+        coverArtUrl: '',
+        duration: 0,
+      },
     ])
     const search3 = vi.fn(async (query: string) =>
       query.startsWith('Cher')
@@ -485,7 +387,7 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('offers genre suggestions but takes a tag that is not among them', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
+    const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
     stubSearch([])
 
     const { wrapper, vm } = await openDialog()
@@ -494,7 +396,7 @@ describe('PlaylistBuilderDialog', () => {
 
     const combobox = wrapper.findComponent({ name: 'VCombobox' })
     expect(combobox.props('items')).toContain('Trance')
-    // Last.fm has a tag for nearly anything, so the list must not be the
+    // ListenBrainz has a tag for nearly anything, so the list must not be the
     // only thing that can be searched for.
     vm.genreTag = 'vaporwave'
     await (vm as unknown as { search: () => Promise<void> }).search()
@@ -514,37 +416,13 @@ describe('PlaylistBuilderDialog', () => {
     expect(vm.canSearch).toBe(false)
   })
 
-  it('sends the picked library song as the seed for a similar-tracks list', async () => {
-    const getTracks = vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    vm.op = 'similar'
-    vm.seedSong = makeSong('s1', { title: 'Roads', artist: 'Portishead' })
-    await (vm as unknown as { search: () => Promise<void> }).search()
-
-    expect(getTracks).toHaveBeenCalledWith(
-      expect.objectContaining({ op: 'similar', artist: 'Portishead', track: 'Roads' }),
-    )
-  })
-
-  it('cannot search for similar tracks until a seed song is picked', async () => {
-    stubSearch([])
-    const { vm } = await openDialog()
-    vm.op = 'similar'
-
-    expect(vm.canSearch).toBe(false)
-    vm.seedSong = makeSong('s1', { title: 'Roads', artist: 'Portishead' })
-    expect(vm.canSearch).toBe(true)
-  })
-
   describe('an existing playlist of the same name', () => {
     /** Runs a search that finds two songs, with `playlists` already in the
      * store, and returns the dialog ready at the result step. */
     async function searchWithPlaylists(playlists: { id: string; name: string }[]) {
-      vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([
-        { title: 'Believe', artist: 'Cher', mbid: '' },
-        { title: 'Roads', artist: 'Portishead', mbid: '' },
+      vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([
+        { title: 'Believe', artist: 'Cher', mbid: '', album: '', coverArtUrl: '', duration: 0 },
+        { title: 'Roads', artist: 'Portishead', mbid: '', album: '', coverArtUrl: '', duration: 0 },
       ])
       const search3 = vi.fn(async (query: string) =>
         query.startsWith('Cher')
@@ -647,10 +525,10 @@ describe('PlaylistBuilderDialog', () => {
       expect(vm.createLabel).toBe(wrapper.vm.$t('common.create'))
 
       vm.playlistName = 'Weekly Charts'
-      expect(vm.createLabel).toBe(wrapper.vm.$t('lastfm.appendAction'))
+      expect(vm.createLabel).toBe(wrapper.vm.$t('builder.appendAction'))
 
       vm.updateMode = 'replace'
-      expect(vm.createLabel).toBe(wrapper.vm.$t('lastfm.replaceAction'))
+      expect(vm.createLabel).toBe(wrapper.vm.$t('builder.replaceAction'))
     })
 
     it('offers the existing playlist names to pick from', async () => {
@@ -679,7 +557,7 @@ describe('PlaylistBuilderDialog', () => {
 
   it('shows the backend reason for a failed lookup and stays on the form', async () => {
     const { ConnectApiError } = await import('@/services/connect/http')
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockRejectedValue(
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockRejectedValue(
       new ConnectApiError('failed', { detail: 'User not found' }),
     )
     stubSearch([])
@@ -694,22 +572,8 @@ describe('PlaylistBuilderDialog', () => {
     expect(vm.step).toBe('form')
   })
 
-  it("explains a key without Last.fm Pro in the user's language", async () => {
-    const { ConnectApiError } = await import('@/services/connect/http')
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockRejectedValue(
-      new ConnectApiError('failed', { detail: 'lastfm_pro_required' }),
-    )
-    stubSearch([])
-
-    const { vm } = await openDialog()
-    await (vm as unknown as { search: () => Promise<void> }).search()
-    await flushPromises()
-
-    expect(vm.error).toBe(i18n.global.t('lastfm.proRequired'))
-  })
-
-  it('says so when Last.fm returned nothing rather than opening an empty result', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue([])
+  it('says so when the service returned nothing rather than opening an empty result', async () => {
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
     stubSearch([])
 
     const { vm } = await openDialog()
@@ -722,8 +586,15 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   it('stops searching when the dialog is closed mid-run', async () => {
-    vi.spyOn(lastfmApi, 'getLastfmTracks').mockResolvedValue(
-      Array.from({ length: 30 }, (_, i) => ({ title: `T${i}`, artist: 'A', mbid: '' })),
+    vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue(
+      Array.from({ length: 30 }, (_, i) => ({
+        title: `T${i}`,
+        artist: 'A',
+        mbid: '',
+        album: '',
+        coverArtUrl: '',
+        duration: 0,
+      })),
     )
     const { vm } = await openDialog()
     const search3 = vi.fn(async () => {
@@ -796,8 +667,7 @@ describe('PlaylistBuilderDialog', () => {
       expect(second.vm.source).toBe('listenbrainz')
     })
 
-    it('leaves Last.fm out, and off a remembered pick, without a key', async () => {
-      useLastfmStore().configured = false
+    it('opens on Deezer when the remembered pick was Last.fm', async () => {
       localStorage.setItem('beacon.playlist-builder-provider', 'lastfm')
       stubSearch([])
 
@@ -812,7 +682,7 @@ describe('PlaylistBuilderDialog', () => {
     it('drops a source the new service does not have, and keeps one it has', async () => {
       stubSearch([])
       const { vm } = mountDialog()
-      vm.open('lastfm')
+      vm.open('listenbrainz')
       await flushPromises()
 
       vm.op = 'artist'
@@ -820,8 +690,8 @@ describe('PlaylistBuilderDialog', () => {
       await flushPromises()
       expect(vm.op).toBe('artist')
 
-      vm.source = 'lastfm'
-      vm.op = 'similar'
+      vm.source = 'listenbrainz'
+      vm.op = 'mytop'
       await flushPromises()
       vm.source = 'deezer'
       await flushPromises()
@@ -830,12 +700,11 @@ describe('PlaylistBuilderDialog', () => {
 
     it('brings in the listening-history name of the service switched to', async () => {
       useListenbrainzStore().setUsername('lb-name')
-      useLastfmStore().username = 'lf-name'
       stubSearch([])
       const { vm } = mountDialog()
-      vm.open('lastfm')
+      vm.open('deezer')
       await flushPromises()
-      expect(vm.username).toBe('lf-name')
+      expect(vm.username).toBe('')
 
       vm.source = 'listenbrainz'
       await flushPromises()
@@ -1091,10 +960,10 @@ describe('PlaylistBuilderDialog', () => {
   })
 
   // The ListenBrainz half shares the matcher, the result step and the
-  // playlist creation with Last.fm — these only pin what is genuinely
+  // playlist creation with Deezer — these only pin what is genuinely
   // different: which backend is asked, and which sources are offered.
   describe('opened for ListenBrainz', () => {
-    async function openWith(source: 'lastfm' | 'listenbrainz') {
+    async function openWith(source: 'listenbrainz') {
       const wrapper = mount(PlaylistBuilderDialog, { global: globalOptions })
       const vm = wrapper.vm as unknown as Record<string, unknown> & {
         open: (s?: string) => void
@@ -1107,14 +976,6 @@ describe('PlaylistBuilderDialog', () => {
     function lbTrack(title: string, artist: string) {
       return { title, artist, mbid: '', album: '', coverArtUrl: '', duration: 0 }
     }
-
-    it('offers the ListenBrainz sources, not the Last.fm ones', async () => {
-      stubSearch([])
-      const { vm } = await openWith('listenbrainz')
-
-      const values = (vm.sourceOptions as { value: string }[]).map((option) => option.value)
-      expect(values).toEqual(['charts', 'genre', 'artist', 'mytop', 'recommended'])
-    })
 
     it('asks ListenBrainz for the chart and labels the column with it', async () => {
       const getTracks = vi
@@ -1131,55 +992,6 @@ describe('PlaylistBuilderDialog', () => {
       )
       const head = document.querySelector('.tracks-head')?.textContent ?? ''
       expect(head).toContain('ListenBrainz')
-    })
-
-    it('has no country picker — ListenBrainz has no per-country charts', async () => {
-      stubSearch([])
-      const { wrapper } = await openWith('listenbrainz')
-      expect(wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(false)
-    })
-
-    it('sends the username and range for a listening history', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'mytop'
-      vm.username = 'listener'
-      vm.lbPeriod = 'year'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'mytop', username: 'listener', period: 'year' }),
-      )
-    })
-
-    it('sends the recommended op for the personalized feed', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'recommended'
-      vm.username = 'listener'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'recommended', username: 'listener' }),
-      )
-    })
-
-    it('sends the tag for a ListenBrainz genre', async () => {
-      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
-      stubSearch([])
-
-      const { vm } = await openWith('listenbrainz')
-      vm.op = 'genre'
-      vm.genreTag = 'vaporwave'
-      await (vm as unknown as { search: () => Promise<void> }).search()
-
-      expect(getTracks).toHaveBeenCalledWith(
-        expect.objectContaining({ op: 'genre', tag: 'vaporwave' }),
-      )
     })
   })
   describe('AudioMuse', () => {
@@ -1203,7 +1015,6 @@ describe('PlaylistBuilderDialog', () => {
 
     const roads = makeSong('a', { title: 'Roads', artist: 'Portishead' })
     const teardrop = makeSong('b', { title: 'Teardrop', artist: 'Massive Attack' })
-    const angel = makeSong('c', { title: 'Angel', artist: 'Massive Attack' })
 
     it('is only offered while AudioMuse answers', async () => {
       const wrapper = mount(PlaylistBuilderDialog, { global: globalOptions })
@@ -1240,69 +1051,6 @@ describe('PlaylistBuilderDialog', () => {
         i18n.global.t('builder.nameMood', { mood: i18n.global.t('home.moods.happy') }),
         ['a', 'b'],
       )
-    })
-
-    it('walks a path from the first song to the second, start included', async () => {
-      const path = vi.spyOn(audiomuseApi, 'sonicPath').mockResolvedValue([teardrop, angel])
-      const { createPlaylist } = stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'path'
-      vm.seedSong = roads
-      vm.pathEnd = roads
-      expect(vm.canSearch).toBe(false)
-      vm.pathEnd = angel
-      expect(vm.canSearch).toBe(true)
-      vm.limit = 150
-      await vm.search()
-      await vm.create()
-
-      expect(path).toHaveBeenCalledWith('a', 'c', 150)
-      expect(createPlaylist).toHaveBeenCalledWith(expect.any(String), ['a', 'b', 'c'])
-    })
-
-    it('starts a discovery mix with its seed and keeps the seed out of the mix', async () => {
-      const mix = vi.spyOn(audiomuseApi, 'sonicMix').mockResolvedValue([teardrop])
-      const { createPlaylist } = stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'discovery'
-      vm.seedSong = roads
-      vm.limit = 20
-      await vm.search()
-      await vm.create()
-
-      expect(mix).toHaveBeenCalledWith({
-        method: 'discovery',
-        add: [{ id: 'a' }],
-        n: 19,
-        exclude: ['a'],
-      })
-      expect(createPlaylist).toHaveBeenCalledWith(expect.any(String), ['a', 'b'])
-    })
-
-    it('blends a few of the most played songs for "Sounds like you"', async () => {
-      const mix = vi.spyOn(audiomuseApi, 'sonicMix').mockResolvedValue([angel])
-      stubSearch([])
-      const library = useLibraryStore()
-      library.allSongs = Array.from({ length: 8 }, (_, i) =>
-        makeSong(`p${i}`, { albumId: `a${i}`, playCount: 10 + i }),
-      )
-      const vm = await openAudioMuse()
-      vm.op = 'soundsLikeYou'
-      expect(vm.canSearch).toBe(true)
-      await vm.search()
-
-      const request = mix.mock.calls[0]![0]
-      expect(request.method).toBe('blend')
-      expect(request.add).toHaveLength(5)
-      expect(request.add.every((item) => item.id.startsWith('p'))).toBe(true)
-    })
-
-    it('cannot blend without any played songs', async () => {
-      stubSearch([])
-      const vm = await openAudioMuse()
-      vm.op = 'soundsLikeYou'
-
-      expect(vm.canSearch).toBe(false)
     })
   })
 })

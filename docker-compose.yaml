@@ -6,24 +6,29 @@ services:
         environment:
             # See README.md's "Environment variables" section for what each
             # of these does and when you'd need them.
-            # - NAVIDROME_INTERNAL_URL=http://localhost:4533
-            # - JELLYFIN_INTERNAL_URL=http://localhost:8096
             # - MEDIA_SERVER_CLIENT_CERT=/certs/client.pem
             # - MEDIA_SERVER_CLIENT_KEY=/certs/client.key
             # - SERVER_URL=https://navidrome.example.com
             # - SERVER_LOCK=true
             # - SERVER_TYPE=subsonic
+            # - LINKED_SERVER_URLS=https://jellyfin.example.com
             # - WEB_PORT=7070
             # - PORT=7071
             # - LOG_LEVEL=debug
             # - COVER_CACHE_MB=128
-            # - LASTFM_API_KEY=
-            # - AUDIOMUSE_URL=http://audiomuse:8000
-            # - AUDIOMUSE_API_KEY=
             # - TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
-        # Keeps AirPlay 2 pairings and (Jellyfin/Plex only) internet radio
-        # stations across container recreations/updates.
+            # - LIBRARY_METRICS_PASSWORD=
+            # Own library: who owns the music mounted at /music.
+            # - PUID=1000
+            # - PGID=1000
+            # - LIBRARY_PORT=7072
+        # Everything Beacon keeps (listening history, settings, pairings,
+        # added servers, the own library's database) across container
+        # recreations/updates. See README.md for what to back up.
         volumes:
             - ./data:/data
+            # Beacon's own library: mount your music here to switch it on
+            # (append :ro to keep Beacon from ever writing into it).
+            # - /srv/music:/music
         # Required for Sonos/AirPlay/Chromecast mDNS discovery on the LAN.
         network_mode: host

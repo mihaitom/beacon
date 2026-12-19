@@ -23,7 +23,27 @@
        - for the four the app uses and what belongs in each. -->
     <context-menu-section :label="$t('library.menuLibrary')" />
     <rating-item :item="album" />
-    <add-to-playlist-submenu @create="createPlaylist" @select="addToPlaylist" />
+    <add-to-playlist-submenu
+      :server="serverOf(album.id)"
+      @create="createPlaylist"
+      @select="addToPlaylist"
+    />
+    <!-- The album's files, into the library's trash (DeleteSongsDialog.vue
+       - asks first): an administrator of Beacon's own library only. -->
+    <v-list-item v-if="deletable" @click="askToDelete">
+      <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+      <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+    </v-list-item>
+    <!-- From a linked server that hands out its files, into Beacon's own
+       - library (stores/takeIn.ts): its administrator only. -->
+    <v-list-item v-if="takeInFrom" @click="askToTakeIn">
+      <template #prepend><v-icon icon="mdi-import" size="small" /></template>
+      <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+    </v-list-item>
+    <v-list-item v-if="savable" @click="saveFiles">
+      <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+      <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
+    </v-list-item>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="goToAlbum" :to="`/albums/${album.id}`">
       <template #prepend><v-icon icon="mdi-album" size="small" /></template>
@@ -53,7 +73,11 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { serverOf } from '@/services/serverIds'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useLibraryStore } from '@/stores/library'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
 import type { Album, Song } from '@/types/library'
@@ -72,7 +96,19 @@ export default {
     /** Off on the album's own card, whose click already goes there. */
     goToAlbum: { type: Boolean, default: false },
   },
+  computed: {
+    deletable(): boolean {
+      return canDeleteFromOwnLibrary([this.album.id])
+    },
+    savable(): boolean {
+      return canSaveToDevice([this.album.id])
+    },
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.album.id])
+    },
+  },
   methods: {
+    serverOf,
     open(event: MouseEvent): void {
       const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
       menu?.open(event)
@@ -123,6 +159,22 @@ export default {
       if (!songs) return
       const dialog = this.$refs.createDialog as { open: (ids: string[]) => void } | undefined
       dialog?.open(songs.map((song) => song.id))
+    },
+    askToDelete(): void {
+      emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })
+    },
+    saveFiles(): void {
+      void saveToDevice({
+        albums: [this.album.id],
+        name: `${this.album.artist} - ${this.album.name}`,
+      })
+    },
+    askToTakeIn(): void {
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        albums: [this.album.id],
+        name: this.album.name,
+      })
     },
     showArtwork(): void {
       emitter.emit('showArtwork', {

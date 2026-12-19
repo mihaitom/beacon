@@ -52,6 +52,18 @@ describe('fetchConnect', () => {
     expect((init!.headers as Record<string, string>)['Content-Type']).toBe('application/zip')
   })
 
+  it('hands a download back as a file, with the same headers', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('12:00 INFO line\n', { status: 200, headers: { 'Content-Type': 'text/plain' } }),
+    )
+
+    const file = await fetchConnect<Blob>('/diagnostics/log/download', { blob: true })
+
+    expect(await file.text()).toBe('12:00 INFO line\n')
+    const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect((init!.headers as Record<string, string>)['X-Connect-Token']).toBe('test-token')
+  })
+
   it('wraps a network failure in ConnectApiError instead of letting it propagate raw', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
 
@@ -78,12 +90,12 @@ describe('fetchConnect', () => {
     // The body used to be the raw response text, which left callers that
     // read a structured reason (PlaylistBuilderDialog's messageFor) with
     // nothing and made them show a generic "unreachable" instead.
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { detail: 'country param invalid' }))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { detail: 'User not found' }))
 
-    const error: unknown = await fetchConnect('/lastfm/songs').catch((e: unknown) => e)
+    const error: unknown = await fetchConnect('/listenbrainz/songs').catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(ConnectApiError)
-    expect((error as ConnectApiError).body).toEqual({ detail: 'country param invalid' })
+    expect((error as ConnectApiError).body).toEqual({ detail: 'User not found' })
   })
 
   it('falls back to status/URL when a non-ok response has no `detail`', async () => {
@@ -124,6 +136,19 @@ describe('fetchConnect', () => {
     await expect(fetchConnect('/config')).rejects.toBeInstanceOf(ConnectUnauthorizedError)
     expect(authenticate).not.toHaveBeenCalled()
     expect(auth.authenticated).toBe(false)
+  })
+
+  it('stays signed in when a 401 is about a login to another server', async () => {
+    const auth = useAuthStore()
+    auth.authenticated = true
+    const authenticate = vi.spyOn(auth, '_authenticate')
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: 'login_failed' }))
+
+    await expect(
+      fetchConnect('/jellyfin/quickconnect/status', { method: 'POST', withSession: false }),
+    ).rejects.toBeInstanceOf(ConnectApiError)
+    expect(auth.authenticated).toBe(true)
+    expect(authenticate).not.toHaveBeenCalled()
   })
 
   it('throws a real ConnectUnauthorizedError and clears `authenticated` when the retry itself fails', async () => {

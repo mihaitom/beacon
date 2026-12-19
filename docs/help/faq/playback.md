@@ -9,7 +9,7 @@ order: 1
 
 **Mostly on the very first load, and then it stops mattering.**
 
-Jellyfin has no Subsonic-compatible API of its own, so `connect` translates every request on the fly into real Jellyfin API calls (see [Jellyfin and Plex support](../features.md#jellyfin-and-plex-support)). That translating is not what costs the time - Plex goes through the same kind of bridge - Jellyfin's own API is simply slower at handing out a whole library at once. The first full scan of the same 20,000-track library:
+Jellyfin has no Subsonic-compatible API of its own, so `connect` translates every request on the fly into real Jellyfin API calls (see [Jellyfin and Plex support](../features.md#media-servers-compared)). That translating is not what costs the time - Plex goes through the same kind of bridge - Jellyfin's own API is simply slower at handing out a whole library at once. The first full scan of the same 20,000-track library:
 
 | Server             | First full catalog scan |
 | ------------------ | ----------------------: |

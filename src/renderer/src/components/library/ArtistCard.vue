@@ -114,8 +114,8 @@
 import CoverArt from './CoverArt.vue'
 import ArtistContextMenu from './ArtistContextMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
-import { artistNameKey } from '@/services/artistCredits'
 import { useAuthStore } from '@/stores/auth'
 import type { Artist } from '@/types/library'
 import type { PropType } from 'vue'
@@ -154,7 +154,11 @@ export default {
     rowColumns(): ArtistColumn[] {
       return (
         this.columns ??
-        artistColumnsFor(DEFAULT_ARTIST_COLUMNS, 0, this.authStore.capabilities.personalRating)
+        artistColumnsFor(
+          DEFAULT_ARTIST_COLUMNS,
+          0,
+          useLinkedServersStore().anyServerHas('personalRating'),
+        )
       )
     },
     rowTemplate(): string {
@@ -167,22 +171,19 @@ export default {
       return `${this.$n(n)} ${n === 1 ? this.$t('library.album1') : this.$t('library.albumsN')}`
     },
     /** Tracks this artist is on, counted out of the library the app has
-     * already loaded (see the store's trackCountByArtistName) - null while
+     * already loaded (see the store's artistStatsByName) - null while
      * that is still arriving. No server we speak to reports this number,
      * and the ones that would count it wrong: an artist heard only on a
      * compilation is exactly who it is for. */
     songCount(): number | null {
       const store = useLibraryStore()
       if (!store.allSongsLoaded) return null
-      return store.trackCountByArtistName.get(artistNameKey(this.artist.name)) ?? 0
+      return store.artistStatsOf(this.artist)?.songCount ?? 0
     },
     /** The other figures out of the same catalogue (artistStats.ts), as a
      * row shows them - empty while it is still arriving. */
     statCells(): Record<string, string> {
-      const store = useLibraryStore()
-      const stats = store.allSongsLoaded
-        ? store.artistStatsByName.get(artistNameKey(this.artist.name))
-        : undefined
+      const stats = useLibraryStore().artistStatsOf(this.artist)
       const locale = this.$i18n.locale
       const years =
         stats?.firstYear == null

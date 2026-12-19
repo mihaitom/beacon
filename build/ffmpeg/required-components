@@ -49,11 +49,16 @@ encoder   aac
 encoder   libopus
 encoder   flac
 encoder   pcm_s16le
+# The library's loudness measurement (library/internal/loudness): float, so
+# a lossy file's peaks above full scale reach the meter instead of being
+# clipped at the conversion to 16 bit.
+encoder   pcm_f32le
 muxer     mp3
 muxer     adts
 muxer     ogg
 muxer     flac
 muxer     s16le
+muxer     f32le
 # WebKit's HLS segments for the local player (core/hls.py).
 muxer     mp4
 
@@ -121,3 +126,8 @@ decoder   pcm_f32le
 decoder   pcm_f32be
 decoder   pcm_f64le
 decoder   pcm_f64be
+
+# --- Fingerprints ------------------------------------------------------
+# Beacon's library compares copies of one song by their audio when their
+# lengths are a few seconds apart (library/internal/duplicates).
+muxer     chromaprint

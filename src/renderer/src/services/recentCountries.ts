@@ -1,17 +1,9 @@
 /**
  * The countries somebody picked before, pinned above the alphabetical list
- * in every country picker in the app.
+ * in the radio station directory's country picker (RadioDiscoverDialog.vue).
  *
- * Shared by the radio station directory (RadioDiscoverDialog.vue) and the
- * Last.fm playlist builder (PlaylistBuilderDialog.vue), and deliberately one
- * list rather than one per picker: a household listens to the same two or
- * three countries whichever of the two it is looking at, and having picked
- * "Ireland" for stations is a good reason to offer it for charts too.
- *
- * Stored as ISO 3166-1 *codes* even though Last.fm's own API wants names
- * (see connect/core/lastfm.py): a code is the stable identifier both
- * pickers can map back to whatever they display, and it is what was
- * already on disk when this was pulled out of the radio dialog.
+ * Stored as ISO 3166-1 *codes*: the stable identifier a picker can map back
+ * to whatever it displays.
  */
 
 import { accountScopedKey } from './accountKey'

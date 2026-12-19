@@ -7,12 +7,12 @@ transcoding) — robust for FFmpeg re-streaming to Sonos / AirPlay / Chromecast.
 import logging
 from urllib.parse import quote, urlencode
 
-from core.client_id import stable_id
+from core.client_id import JELLYFIN, stable_id
 from lyrics.shared import CONNECT_VERSION
 
 from . import http_client
-from .base import ReplayGain, Track, routes_external, split_artwork_id
-from .login_errors import login_failed
+from .base import ReplayGain, Track, routes_by_id, split_artwork_id
+from .login_errors import json_answer, login_failed
 
 logger = logging.getLogger("connect.jellyfin")
 
@@ -24,7 +24,7 @@ def _device_id() -> str:
     """Jellyfin registers a new session per unique DeviceId, so a changing one
     piles up phantom "Beacon" sessions in its dashboard (and in anything
     mirroring them, like Home Assistant)."""
-    return stable_id(".jellyfin-device-id")
+    return stable_id(JELLYFIN)
 
 
 def _client_auth_header() -> dict:
@@ -52,7 +52,7 @@ def authenticate_by_name(url: str, username: str, password: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {"token": data["AccessToken"], "user_id": data["User"]["Id"]}
 
 
@@ -73,7 +73,7 @@ def initiate_quick_connect(url: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {"secret": data["Secret"], "code": data["Code"]}
 
 
@@ -89,7 +89,7 @@ def check_quick_connect_authenticated(url: str, secret: str) -> bool:
         timeout=10,
     )
     response.raise_for_status()
-    return bool(response.json().get("Authenticated"))
+    return bool(json_answer(response).get("Authenticated"))
 
 
 def authenticate_with_quick_connect(url: str, secret: str) -> dict:
@@ -108,7 +108,7 @@ def authenticate_with_quick_connect(url: str, secret: str) -> dict:
         timeout=10,
     )
     response.raise_for_status()
-    data = response.json()
+    data = json_answer(response)
     return {
         "token": data["AccessToken"],
         "user_id": data["User"]["Id"],
@@ -156,6 +156,11 @@ class JellyfinClient:
         # media/jellyfin_bridge.py on the first musicFolderId it has to check
         # and kept for the session instead of a lookup per scoped call.
         self.music_folders: list[dict] | None = None
+        # What gets past a login page in front of the server, if this login
+        # has one (core/media_gate.py).
+        self.access: dict | None = None
+        # Further servers of this account by key (core/linked_servers.py).
+        self.linked: dict = {}
 
     def _auth_header(self) -> dict:
         if not self.token:
@@ -182,9 +187,9 @@ class JellyfinClient:
         url = f"{self.internal_url}{path}"
         response = http_client.get(url, headers=self._auth_header(), params=params, timeout=10)
         response.raise_for_status()
-        return response.json()
+        return json_answer(response)
 
-    @routes_external
+    @routes_by_id
     def get_track(self, track_id: str) -> Track:
         if not self.user_id:
             raise RuntimeError("Jellyfin user_id missing — re-send /config")
@@ -213,6 +218,7 @@ class JellyfinClient:
     # getSimilarSongs2.view proxy surface specifically (routes/proxy.py),
     # while this needs a synchronous call connect's own internal code
     # (routes/stream.py's Autoplay fallback) can make directly.
+    @routes_by_id
     def get_similar_songs2(self, seed_id: str, count: int = 10) -> list[Track]:
         if not self.user_id:
             raise RuntimeError("Jellyfin user_id missing — re-send /config")
@@ -235,7 +241,7 @@ class JellyfinClient:
             )
         return tracks
 
-    @routes_external
+    @routes_by_id
     def get_stream_url(self, track_id: str) -> str:
         # `/Items/{id}/Download` returns the original file unchanged — FFmpeg
         # handles container/codec conversion downstream. quote() on the id
@@ -252,7 +258,11 @@ class JellyfinClient:
             f"?{urlencode({'api_key': self.token, 'ApiKey': self.token})}"
         )
 
-    @routes_external
+    def get_download_url(self, track_id: str) -> str:
+        # The stream already is the download (see above).
+        return self.get_stream_url(track_id)
+
+    @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:

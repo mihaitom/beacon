@@ -138,6 +138,20 @@ def _block_real_cast_and_dlna_discovery(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_scan_at_startup(monkeypatch):
+    """main.py scans for speakers as soon as it starts, and every test that
+    starts the app (the `client` fixture) would otherwise run that scan in
+    the background: it fills the device list and coalesces with a test's own
+    scan, which then answers with what the startup scan found instead of its
+    fake. Tests of the startup scan patch main.discover_all themselves."""
+
+    async def no_scan(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr("main.discover_all", no_scan)
+
+
+@pytest.fixture(autouse=True)
 def _block_real_sonos_discovery(monkeypatch):
     """soco.discover() and delivery/sonos_discovery.py are a real, unmocked
     network-wide SSDP multicast search (see delivery/sonos.py's
@@ -194,13 +208,14 @@ def _clear_library_listing_caches():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_client_ids(monkeypatch, tmp_path):
-    """media/client_id.py caches the Jellyfin/Plex ids process-wide and saves
-    them to disk — point both at this test's own directory so no test writes
-    to the real data directory or sees another test's id."""
-    from core import client_id
+def _isolated_data_directory(monkeypatch, tmp_path):
+    """Every test its own, for everything that looks up its file when it
+    reads it (core/store.py, core/accounts.py). What core/client_id.py and
+    core/api_keys.py hold in memory goes with it."""
+    from core import api_keys, client_id
 
-    monkeypatch.setattr(client_id, "_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(api_keys, "_cache", {})
     monkeypatch.setattr(client_id, "_LEGACY_DIR", str(tmp_path / "legacy"))
     client_id.forget_cached_ids()
     yield
@@ -215,12 +230,6 @@ def _isolated_server_link(monkeypatch, tmp_path):
 
     monkeypatch.setattr(server_link, "_DATA_DIR", str(tmp_path / "link"))
     monkeypatch.setattr(server_link, "AVAILABLE", True)
-    # A sync pass reads and writes the external sources too.
-    from core import external_source
-
-    monkeypatch.setattr(
-        external_source, "_CONFIG_PATH", str(tmp_path / "link" / "external_sources.json")
-    )
 
     async def not_running() -> None:
         return None
@@ -291,6 +300,22 @@ def fake_zeroconf(monkeypatch):
     # A lock one test's event loop waited on cannot be used from the next one's.
     monkeypatch.setattr(mdns, "_lock", asyncio.Lock())
     return _FakeZeroconf
+
+
+@pytest.fixture(autouse=True)
+def _own_login_access():
+    """/config and /jellyfin/login keep the access through a login page, and
+    the gates it opens live as long as the process."""
+    from core import login_access, media_gate
+
+    login_access._limiter.clear()
+    from routes import own_library
+
+    own_library.limiter.clear()
+    media_gate._gates.clear()
+    media_gate._by_secret.clear()
+    media_gate._covers.clear()
+    media_gate._dropped.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -401,6 +426,13 @@ def _isolate_radio_station_info_cache(tmp_path, monkeypatch):
     monkeypatch.setattr("core.radio_station_info._PATH", str(tmp_path / "station-info.json"))
     monkeypatch.setattr("core.radio_station_info._cache", None)
     monkeypatch.setattr("core.radio_station_info._resolved", {})
+
+
+@pytest.fixture(autouse=True)
+def _isolate_listenbrainz_recommendations(monkeypatch):
+    """core/listenbrainz.py keeps the recommended artists for hours, process-wide."""
+    monkeypatch.setattr("core.listenbrainz._recommended", {})
+    monkeypatch.setattr("core.listenbrainz._recommended_inflight", {})
 
 
 @pytest.fixture(autouse=True)

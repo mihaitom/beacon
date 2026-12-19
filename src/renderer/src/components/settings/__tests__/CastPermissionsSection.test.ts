@@ -12,6 +12,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getCastPermissions, setCastPermissions } from '@/services/connect/castPermissions'
+import { ConnectApiError } from '@/services/connect/http'
 import CastPermissionsSection from '../CastPermissionsSection.vue'
 
 vi.mock('@/services/connect/castPermissions', () => ({
@@ -22,6 +23,17 @@ vi.mock('@/services/connect/castPermissions', () => ({
 const vuetify = createVuetify({ components, directives })
 
 const emit = vi.fn()
+
+/** What a server with no outside rule and no extra networks answers, seen
+ * from an address at home. */
+const ORIGIN = {
+  outside_mode: 'same' as const,
+  outside_accounts: [] as string[],
+  home_networks: [] as string[],
+  client_address: '192.168.1.20',
+  client_is_home: true,
+  proxy_untrusted: false,
+}
 
 function mountSection() {
   return mount(CastPermissionsSection, {
@@ -41,6 +53,9 @@ function makeAdmin(): void {
 type SectionVm = {
   accounts: string[]
   policy: string
+  outsideMode: string
+  outsideAccounts: string[]
+  homeNetworks: string[]
   suggestedAccounts: string[]
   listApplies: boolean
   effectHint: string
@@ -56,11 +71,13 @@ describe('CastPermissionsSection', () => {
       default_allow: true,
       suggested_accounts: ['alice', 'bob'],
       lists_users: true,
+      ...ORIGIN,
     })
     vi.mocked(setCastPermissions).mockResolvedValue({
       accounts: [],
       mode: 'allowlist',
       default_allow: true,
+      ...ORIGIN,
     })
     emit.mockClear()
   })
@@ -118,6 +135,7 @@ describe('CastPermissionsSection', () => {
       default_allow: allow,
       suggested_accounts: ['alice', 'bob'],
       lists_users: true,
+      ...ORIGIN,
     })
 
     const wrapper = mountSection()
@@ -175,6 +193,7 @@ describe('CastPermissionsSection', () => {
       default_allow: false,
       suggested_accounts: ['alice'],
       lists_users: false,
+      ...ORIGIN,
     })
 
     const wrapper = mountSection()
@@ -189,6 +208,7 @@ describe('CastPermissionsSection', () => {
       accounts: ['carol'],
       mode: 'allowlist',
       default_allow: false,
+      ...ORIGIN,
     })
 
     const wrapper = mountSection()
@@ -202,6 +222,9 @@ describe('CastPermissionsSection', () => {
       accounts: ['carol'],
       mode: 'allowlist',
       default_allow: false,
+      outside_mode: 'same',
+      outside_accounts: [],
+      home_networks: [],
     })
     expect(vm.accounts).toEqual(['carol'])
     expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'success' }))
@@ -213,6 +236,7 @@ describe('CastPermissionsSection', () => {
       accounts: ['guest'],
       mode: 'blocklist',
       default_allow: true,
+      ...ORIGIN,
     })
 
     const wrapper = mountSection()
@@ -226,6 +250,9 @@ describe('CastPermissionsSection', () => {
       accounts: ['guest'],
       mode: 'blocklist',
       default_allow: true,
+      outside_mode: 'same',
+      outside_accounts: [],
+      home_networks: [],
     })
   })
 
@@ -239,5 +266,114 @@ describe('CastPermissionsSection', () => {
     await vm.save()
 
     expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
+  })
+
+  it('saves the rule for outside the home network with the extra networks', async () => {
+    makeAdmin()
+    vi.mocked(setCastPermissions).mockResolvedValue({
+      accounts: [],
+      mode: 'allowlist',
+      default_allow: true,
+      ...ORIGIN,
+      outside_mode: 'listed',
+      outside_accounts: ['alice'],
+      home_networks: ['2001:db8:1::/64'],
+    })
+
+    const wrapper = mountSection()
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm
+    vm.outsideMode = 'listed'
+    vm.outsideAccounts = ['alice']
+    vm.homeNetworks = ['2001:db8:1::/64']
+    await vm.save()
+
+    expect(setCastPermissions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outside_mode: 'listed',
+        outside_accounts: ['alice'],
+        home_networks: ['2001:db8:1::/64'],
+      }),
+    )
+    expect(vm.outsideMode).toBe('listed')
+  })
+
+  it('loads the stored rule for outside the home network', async () => {
+    makeAdmin()
+    vi.mocked(getCastPermissions).mockResolvedValue({
+      accounts: [],
+      mode: 'allowlist',
+      default_allow: true,
+      suggested_accounts: [],
+      lists_users: true,
+      ...ORIGIN,
+      outside_mode: 'nobody',
+      home_networks: ['10.8.0.0/24'],
+    })
+
+    const wrapper = mountSection()
+    await flushPromises()
+    const vm = wrapper.vm as unknown as SectionVm
+
+    expect(vm.outsideMode).toBe('nobody')
+    expect(vm.homeNetworks).toEqual(['10.8.0.0/24'])
+  })
+
+  it('tells the admin whether their own address counts as home', async () => {
+    makeAdmin()
+    vi.mocked(getCastPermissions).mockResolvedValue({
+      accounts: [],
+      mode: 'allowlist',
+      default_allow: true,
+      suggested_accounts: [],
+      lists_users: true,
+      ...ORIGIN,
+      client_address: '93.184.216.34',
+      client_is_home: false,
+    })
+
+    const wrapper = mountSection()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(
+      i18n.global.t('settings.castPermissionsAddressOutside', { address: '93.184.216.34' }),
+    )
+  })
+
+  it('warns when a proxy in front of Beacon is not trusted', async () => {
+    makeAdmin()
+    vi.mocked(getCastPermissions).mockResolvedValue({
+      accounts: [],
+      mode: 'allowlist',
+      default_allow: true,
+      suggested_accounts: [],
+      lists_users: true,
+      ...ORIGIN,
+      proxy_untrusted: true,
+    })
+
+    const wrapper = mountSection()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(i18n.global.t('settings.castPermissionsProxyUntrusted'))
+  })
+
+  it('names the entry that is not a network when the save is refused for it', async () => {
+    makeAdmin()
+    vi.mocked(setCastPermissions).mockRejectedValue(
+      new ConnectApiError('invalid', { detail: { error: 'invalid_network', network: 'my-lan' } }),
+    )
+
+    const wrapper = mountSection()
+    await flushPromises()
+    await (wrapper.vm as unknown as SectionVm).save()
+
+    expect(emit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({
+        level: 'error',
+        message: i18n.global.t('settings.castPermissionsInvalidNetwork', { network: 'my-lan' }),
+      }),
+    )
   })
 })

@@ -31,6 +31,7 @@
 
 <script lang="ts">
 import { usePlaybackStore } from '@/stores/playback'
+import { formatTrackTime } from '@/services/trackTime'
 import SongWaveform from './SongWaveform.vue'
 import RadioLiveStatus from './RadioLiveStatus.vue'
 
@@ -68,10 +69,7 @@ export default {
   },
   methods: {
     formatTime(seconds: number): string {
-      const total = Math.max(0, Math.round(seconds))
-      const minutes = Math.floor(total / 60)
-      const secs = total % 60
-      return `${minutes}:${String(secs).padStart(2, '0')}`
+      return formatTrackTime(seconds)
     },
     async onSeekEnd(value: number) {
       // Cleared only *after* seek() resolves (it sets localPosition to
@@ -114,7 +112,7 @@ export default {
  * to its own text width, which changes with every second's digits - and
  * the waveform beside it took up the difference, redrawing its bars at a
  * new spacing each tick. 6ch of tabular digits holds "999:59", the longest
- * time formatTime() writes for anything short of a 1000-minute track. */
+ * time formatTrackTime() writes for anything short of a 1000-minute track. */
 .seek-bar__time {
   flex: 0 0 6ch;
   font-variant-numeric: tabular-nums;

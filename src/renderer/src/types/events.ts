@@ -48,6 +48,18 @@ export type AppEvents = {
   // rather than just its id so the dialog can name what it is loading
   // straight away, before the server has answered.
   showSongInfo: Song
+  // Who sees which library of Beacon's own library changed, from the
+  // accounts' side (General tab) or the libraries' (Library tab): the other
+  // section reloads, since both are mounted at once and each shows it.
+  ownLibraryAccessChanged: 'users' | 'libraries'
+  // Asks to delete songs or albums of Beacon's own library
+  // (DeleteSongsDialog.vue, mounted once in App.vue), from a song row, a
+  // song's or an album's menu. name says what in the confirmation: a
+  // title, or nothing for a selection, which is counted instead.
+  deleteSongs: { songs?: string[]; albums?: string[]; name?: string }
+  // Songs went into the trash, these and all of these albums': song
+  // tables take them out at once, the tools page's list reloads.
+  songsDeleted: { songs: string[]; albums: string[] }
   // Puts the cursor in the top bar's search field (TopBarSearch.vue) from
   // the Ctrl+K shortcut, which is handled far away in keyboardShortcuts.ts.
   focusSearch: void

@@ -18,15 +18,13 @@ vi.mock('@/services/connect/audiomuse', () => ({
 const vuetify = createVuetify({ components, directives })
 const NOTHING = {
   url: '',
-  urlFromEnvironment: false,
   urlFromServer: false,
-  key: { configured: false, fromEnvironment: false, fromServer: false },
+  key: { configured: false, fromServer: false },
 }
 const LENT = {
   url: 'http://audiomuse.local:8000',
-  urlFromEnvironment: false,
   urlFromServer: true,
-  key: { configured: true, fromEnvironment: false, fromServer: true },
+  key: { configured: true, fromServer: true },
 }
 
 function mountSection() {
@@ -69,5 +67,20 @@ describe('AudioMuseSection', () => {
 
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('http://typing')
     wrapper.unmount()
+  })
+
+  it('says that an address the paired server lends comes from there, not from this device', async () => {
+    ;(window as unknown as { api: unknown }).api = {}
+    try {
+      vi.mocked(getAudioMuseSettings).mockResolvedValue(LENT)
+      const wrapper = mountSection()
+      await flushPromises()
+
+      const marks = wrapper.findAll('.setting-scopes button').map((b) => b.attributes('aria-label'))
+      expect(marks).toEqual([i18n.global.t('settings.scope.lent')])
+      wrapper.unmount()
+    } finally {
+      delete (window as unknown as { api?: unknown }).api
+    }
   })
 })

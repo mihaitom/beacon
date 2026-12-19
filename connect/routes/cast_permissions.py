@@ -9,15 +9,18 @@ permission. See core/cast_permissions.py and docs/plans/cast-permissions.md.
 """
 
 import asyncio
+import ipaddress
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from core import cast_permissions
+from core import cast_permissions, client_origin
 from core.auth import require_token
+from core.party_probe import forwarded_untrusted
 from core.session import SessionState, require_authenticated_session
+from core.trusted_proxies import is_trusted_proxy
 from media import jellyfin_bridge
 
 logger = logging.getLogger("connect.cast_permissions")
@@ -108,10 +111,47 @@ class CastPermissionsUpdate(BaseModel):
     accounts: list[str]
     mode: Literal["allowlist", "blocklist"] = "allowlist"
     default_allow: bool = False
+    outside_mode: Literal["same", "listed", "admins", "nobody"] = "same"
+    outside_accounts: list[str] = []
+    home_networks: list[str] = []
+
+
+def _valid_networks(raw: list[str]) -> list[str]:
+    """Each entry as a network in its canonical spelling ("192.168.1.5" is
+    "192.168.1.5/32"); 422 naming the first entry that is not one."""
+    networks = []
+    for entry in raw:
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(str(ipaddress.ip_network(entry, strict=False)))
+        except ValueError:
+            raise HTTPException(
+                status_code=422, detail={"error": "invalid_network", "network": entry}
+            )
+    return networks
+
+
+def _origin(request: Request, networks: list[str]) -> dict:
+    """The admin's own address as Beacon sees it, so the settings can show
+    whether it counts as home, and whether a proxy in front of Beacon is
+    missing from TRUSTED_PROXIES - then every request looks like the proxy,
+    which is on the home network, and the outside rule never applies."""
+    address = client_origin.current()
+    return {
+        "client_address": address or "",
+        "client_is_home": client_origin.is_home(address, networks),
+        "proxy_untrusted": forwarded_untrusted(
+            request.headers.get("x-forwarded-for"), is_trusted_proxy
+        ),
+    }
 
 
 @router.get("")
-async def get_cast_permissions(session: SessionState = Depends(require_authenticated_session)):
+async def get_cast_permissions(
+    request: Request, session: SessionState = Depends(require_authenticated_session)
+):
     _require_admin(session)
     accounts = await asyncio.to_thread(
         cast_permissions.allowed_accounts,
@@ -127,22 +167,38 @@ async def get_cast_permissions(session: SessionState = Depends(require_authentic
     # unlisted accounts allowed, which is the same statement and saves back
     # unchanged if the admin touches nothing.
     mode, default_allow = current if current is not None else ("allowlist", True)
+    outside_mode, outside_accounts = await asyncio.to_thread(
+        cast_permissions.outside_policy,
+        session.account_server_type,
+        session.account_server_url,
+    )
+    networks = await asyncio.to_thread(
+        cast_permissions.home_networks,
+        session.account_server_type,
+        session.account_server_url,
+    )
     suggested, lists_users = await _suggested_accounts(session)
     return {
         "accounts": accounts,
         "mode": mode,
         "default_allow": default_allow,
+        "outside_mode": outside_mode,
+        "outside_accounts": outside_accounts,
+        "home_networks": networks,
         "suggested_accounts": suggested,
         "lists_users": lists_users,
+        **_origin(request, networks),
     }
 
 
 @router.put("")
 async def update_cast_permissions(
     req: CastPermissionsUpdate,
+    request: Request,
     session: SessionState = Depends(require_authenticated_session),
 ):
     _require_admin(session)
+    networks = _valid_networks(req.home_networks)
     accounts, mode, default_allow = await asyncio.to_thread(
         cast_permissions.set_policy,
         session.account_server_type,
@@ -150,10 +206,27 @@ async def update_cast_permissions(
         req.accounts,
         req.mode,
         req.default_allow,
+        req.outside_mode,
+        req.outside_accounts,
+        networks,
+    )
+    outside_mode, outside_accounts = await asyncio.to_thread(
+        cast_permissions.outside_policy,
+        session.account_server_type,
+        session.account_server_url,
     )
     logger.info(
         f"[cast-permissions] {session.account_username or session.display_name} set "
         f"{mode} ({len(accounts)} account(s), unlisted "
-        f"{'allowed' if default_allow else 'blocked'}) on {session.account_server_url}"
+        f"{'allowed' if default_allow else 'blocked'}, outside {outside_mode}) on "
+        f"{session.account_server_url}"
     )
-    return {"accounts": accounts, "mode": mode, "default_allow": default_allow}
+    return {
+        "accounts": accounts,
+        "mode": mode,
+        "default_allow": default_allow,
+        "outside_mode": outside_mode,
+        "outside_accounts": outside_accounts,
+        "home_networks": networks,
+        **_origin(request, networks),
+    }

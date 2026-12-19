@@ -10,6 +10,9 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import SongCard from '../SongCard.vue'
+import SongContextMenu from '../SongContextMenu.vue'
+import { emitter } from '@/emitter'
+import { useAuthStore } from '@/stores/auth'
 
 const vuetify = createVuetify({ components, directives })
 
@@ -27,6 +30,27 @@ describe('SongCard', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('asks to delete the song from its menu, for an administrator of the own library', async () => {
+    useAuthStore().$patch({
+      isAdmin: true,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
+    })
+    const asked = vi.fn()
+    emitter.on('deleteSongs', asked)
+    const wrapper = mountCard()
+    const menu = wrapper.findComponent(SongContextMenu).vm as unknown as {
+      deletable: boolean
+      askToDelete(): void
+    }
+    expect(menu.deletable).toBe(true)
+    menu.askToDelete()
+    expect(asked).toHaveBeenCalledWith({ songs: ['s1'], name: 'Old Favorite' })
+    emitter.off('deleteSongs', asked)
+
+    useAuthStore().$patch({ isAdmin: false })
+    expect(menu.deletable).toBe(false)
   })
 
   it('plays just this song when its cover is clicked', async () => {

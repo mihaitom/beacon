@@ -104,7 +104,7 @@
       >
         <transition name="rating-fade">
           <v-rating
-            v-if="song.rating > 0 || isHovered"
+            v-if="rated && (song.rating > 0 || isHovered)"
             :model-value="song.rating"
             length="5"
             size="small"
@@ -135,6 +135,19 @@
           :title="$t(song.starred ? 'library.unstar' : 'library.star')"
           :aria-label="$t(song.starred ? 'library.unstar' : 'library.star')"
           @click.stop="$emit('toggle-star', song)"
+        />
+        <!-- A song of a linked server that hands out its files, into
+         - Beacon's own library (stores/takeIn.ts). -->
+        <v-btn
+          v-if="takeInFrom"
+          icon="mdi-import"
+          variant="text"
+          density="comfortable"
+          size="small"
+          :loading="takeInRunning"
+          :title="$t('library.takeIn.hint')"
+          :aria-label="$t('library.takeIn.hint')"
+          @click.stop="download"
         />
         <v-btn
           icon="mdi-dots-vertical"
@@ -228,6 +241,7 @@
          - Radio above, rather than rating only the row under the pointer. -->
       <rating-item v-if="!showSelectionSubheader" :item="song as Song" />
       <add-to-playlist-submenu
+        :server="playlistServer"
         @create="$emit('create-playlist', { song, index })"
         @select="$emit('add-to-playlist', { song, playlistId: $event, index })"
       />
@@ -238,6 +252,18 @@
       <v-list-item v-if="removable" @click="$emit('remove', { song, index })">
         <template #prepend><v-icon icon="mdi-playlist-minus" size="small" /></template>
         <v-list-item-title>{{ $t('library.removeFromPlaylist') }}</v-list-item-title>
+      </v-list-item>
+      <!-- The file itself, into the library's trash: an administrator of
+         - Beacon's own library only. Selection-scoped like the entries
+         - above (DeleteSongsDialog.vue asks first). -->
+      <v-list-item v-if="deletable" @click="$emit('delete', song, index)">
+        <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+        <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+      </v-list-item>
+      <!-- The original files onto this device, the selection's as a ZIP. -->
+      <v-list-item v-if="savable" @click="$emit('save', song, index)">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
       </v-list-item>
       <!-- The row's own columns already link to both, but the album column
          - can be switched off (or vetoed by the page, as on an album's own
@@ -282,9 +308,14 @@ import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
+import { canSaveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import type { PropType } from 'vue'
@@ -378,10 +409,19 @@ export default {
     // showSelectionSubheader), so the menu makes it obvious a bulk action
     // is about to apply to the whole selection, not just the row that was
     // right-clicked.
+    // The server the selected rows are on, null for several.
+    selectionServer: {
+      type: String as PropType<string | null>,
+      default: '',
+    },
     selectedCount: {
       type: Number,
       default: 0,
     },
+    /** Whether the selection this row is in may be deleted as a whole. */
+    selectionDeletable: { type: Boolean, default: false },
+    /** Whether all of it can be saved to this device. */
+    selectionSavable: { type: Boolean, default: false },
   },
   emits: [
     'play',
@@ -393,6 +433,8 @@ export default {
     'add-to-playlist',
     'create-playlist',
     'remove',
+    'delete',
+    'save',
     'toggle-select',
     'dragstart',
     'dragover',
@@ -406,6 +448,13 @@ export default {
     }
   },
   computed: {
+    /** The linked server this song can be downloaded from, '' for none. */
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.song.id])
+    },
+    takeInRunning(): boolean {
+      return useTakeInStore().downloadingAny([this.song.id])
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -414,6 +463,16 @@ export default {
     },
     authStore() {
       return useAuthStore()
+    },
+    /** Within a selection the menu acts on all of it, which the table
+     * judges; alone, on this song. */
+    deletable(): boolean {
+      return this.showSelectionSubheader
+        ? this.selectionDeletable
+        : canDeleteFromOwnLibrary([this.song.id])
+    },
+    savable(): boolean {
+      return this.showSelectionSubheader ? this.selectionSavable : canSaveToDevice([this.song.id])
     },
     audiomuse() {
       return useAudioMuseStore()
@@ -425,11 +484,25 @@ export default {
     // is part of an actual multi-selection, not for a lone selected row
     // (where the subheader would just be redundant noise on top of normal
     // single-row behavior).
-    showSelectionSubheader() {
+    showSelectionSubheader(): boolean {
       return this.selectionMode && this.selected && this.selectedCount > 1
+    },
+    /** The server whose playlists can take what the menu is about. */
+    playlistServer(): string | null {
+      return this.showSelectionSubheader ? this.selectionServer : serverOf(this.song.id)
+    },
+    rated(): boolean {
+      return useLinkedServersStore().capabilitiesOf(this.song.id).personalRating
     },
   },
   methods: {
+    download(): void {
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        songs: [this.song.id],
+        name: this.song.title,
+      })
+    },
     canPathTo,
     pathTo() {
       void playPathTo(this.song as Song)

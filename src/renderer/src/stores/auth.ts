@@ -2,8 +2,17 @@ import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
 import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
+import {
+  signInName,
+  signInToOwnLibrary,
+  signOutOfOwnLibrary,
+  type OwnLibrarySignIn,
+} from '@/services/connect/ownLibrary'
+import { forgetReplacedLibrary } from '@/services/ownLibraryAccount'
 import { useAudioMuseStore } from './audiomuse'
-import { loginErrorMessage } from '@/services/connect/errorMessage'
+import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
+import { rememberInternalAddress } from '@/services/internalAddresses'
+import { canSendAccess } from '@/services/loginAccess'
 import {
   postJellyfinLogin,
   postJellyfinQuickConnectInitiate,
@@ -13,8 +22,15 @@ import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/serv
 import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
+import { useTakeInStore } from './takeIn'
 import { capabilitiesFor, type ServerCapabilities } from '@/services/capabilities'
-import type { HealthResponse, PlexServer } from '@/services/connect/types'
+import type {
+  ConfigRequest,
+  ConfigResponse,
+  HealthResponse,
+  LoginAccess,
+  PlexServer,
+} from '@/services/connect/types'
 
 const STORAGE_KEY = 'beacon.auth'
 
@@ -46,6 +62,7 @@ interface StoredCredentials {
   serverType: 'subsonic' | 'jellyfin' | 'plex'
   userId: string
   machineIdentifier: string
+  accessKey?: string
 }
 
 interface AuthState {
@@ -65,15 +82,17 @@ interface AuthState {
   // needed for playlist writes (see connect/media/plex_bridge.py's
   // _playlist_item_uri()). Unused/empty for Subsonic and Jellyfin.
   machineIdentifier: string
-  // Base for Subsonic-proxy calls (/rest, /auth, stream.view/getCoverArt.view
-  // URLs — see services/subsonic/client.ts). Electron talks to the connect
-  // backend directly, so this and apiUrl below are always equal there; the
-  // web/Docker build's nginx proxies the two differently (see
-  // ng.conf.template), so only there do they diverge.
+  // Opens the account's access through a login page in front of the media
+  // server, which connect keeps sealed (connect/core/login_access.py).
+  accessKey: string
+  // connect's root for the routes that stand on their own credentials and
+  // get no injected token: the external sources' /external-ui/ pages. Equal
+  // to apiUrl in Electron; the web build's nginx serves them unprefixed.
   connectUrl: string
-  // Base for "connect-native" calls (/config, /health, /play, ... — see
-  // services/connect/http.ts). Same value as connectUrl in Electron; in the
-  // web build this is nginx's prefix-stripped "/api" location instead.
+  // Base for every call that carries connect's token, the Subsonic proxy's
+  // /rest/ included (services/connect/http.ts, services/subsonic/client.ts).
+  // In the web build nginx's prefix-stripped "/api" location, which keeps the
+  // bare /rest/ free for the own library's public API.
   apiUrl: string
   connectToken: string
   credential: string
@@ -96,6 +115,7 @@ export const useAuthStore = defineStore('auth', {
     serverType: 'subsonic',
     userId: '',
     machineIdentifier: '',
+    accessKey: '',
     connectUrl: 'http://localhost:7071',
     apiUrl: 'http://localhost:7071',
     connectToken: '',
@@ -117,6 +137,36 @@ export const useAuthStore = defineStore('auth', {
         state.isAdmin,
         state.health?.session_server_software ?? null,
       )
+    },
+    /** Signed in to Beacon's own library (library/), whose accounts and
+     * passwords are managed in Beacon's settings. */
+    isOwnLibrary(state): boolean {
+      return state.health?.session_server_software === 'beacon'
+    },
+    /** Signed in to the own library beside this connect, at 127.0.0.1.
+     * Signed in to another Beacon's library instead (the desktop app always
+     * is), this one is a player: it leaves the account's settings in the
+     * library (passwords, sign-ins, scrobbling) to the browser there. */
+    ownLibraryBeside(state): boolean {
+      return state.health?.session_library_beside === true
+    },
+    /** Signed in to another Beacon's library: this Beacon, or the desktop
+     * app, is a player of it, and Settings says where the rest is. */
+    libraryElsewhere(state): boolean {
+      return (
+        state.health?.session_server_software === 'beacon' &&
+        // false, not absent: an older connect does not say.
+        state.health?.session_library_beside === false
+      )
+    },
+    /** An administrator of Beacon's own library, signed in beside it. The
+     * library lets its administration and tools in only through the connect
+     * next to it (library/internal/api, fromOutside): the desktop app has
+     * its account and smart playlists, not those, and neither has another
+     * Beacon signed in to it. Rescanning and radio stations are Subsonic's
+     * and stay, as with a Navidrome. */
+    administersOwnLibrary(state): boolean {
+      return state.health?.session_library_beside === true && state.isAdmin === true
     },
     /** Whether this session may change what is shared by everyone using
      * this Beacon: the API keys, AudioMuse, forgetting an AirPlay pairing. On the
@@ -140,8 +190,16 @@ export const useAuthStore = defineStore('auth', {
      *
      * `plexAccountToken` is passed only by selectPlexServer(), right after a
      * PIN login: connect confirms the account name with it once and
-     * remembers it (for cast permissions), so it is never kept here. */
-    async _authenticate(plexAccountToken = ''): Promise<void> {
+     * remembers it (for cast permissions), so it is never kept here.
+     *
+     * `internalUrl` comes only from the login form. Everything else leaves
+     * it out, which keeps what the account has chosen. So does `access`,
+     * entered there for a login page in front of the server. */
+    async _authenticate(
+      plexAccountToken = '',
+      internalUrl?: string,
+      access: Pick<ConfigRequest, 'access' | 'password'> = {},
+    ): Promise<void> {
       // Guards against services/connect/http.ts's 401-retry path firing
       // this before the router guard's restore() has populated serverUrl/
       // credential (e.g. a Remote-Control status poll racing ahead of
@@ -165,10 +223,9 @@ export const useAuthStore = defineStore('auth', {
       // (see services/connect/errorMessage.ts's loginErrorMessage()). A
       // client-side pre-flight through routes/proxy.py's /rest/ping.view
       // used to run before any session existed, which meant it could only
-      // ever reach a fixed NAVIDROME_INTERNAL_URL — not necessarily the
-      // server the user just typed in — same reasoning as why Jellyfin
-      // never had one of these either.
-      await postConfig({
+      // ever reach a fixed address — not necessarily the server the user
+      // just typed in.
+      const configured = await this._configure({
         credential: this.credential,
         url: this.serverUrl,
         server_type: this.serverType,
@@ -176,7 +233,12 @@ export const useAuthStore = defineStore('auth', {
         machine_identifier: this.machineIdentifier,
         username: this.username,
         ...(plexAccountToken ? { plex_account_token: plexAccountToken } : {}),
+        ...(internalUrl === undefined ? {} : { internal_url: internalUrl }),
+        ...(this.accessKey && !access.access ? { access_key: this.accessKey } : {}),
+        ...access,
       })
+      if (configured?.access_key) this.accessKey = configured.access_key
+      rememberInternalAddress(this.serverUrl, configured?.internal_url ?? '')
 
       this.health = await getHealth()
       this.authenticated = true
@@ -186,6 +248,25 @@ export const useAuthStore = defineStore('auth', {
       useAudioMuseStore().reset()
       void useAudioMuseStore().ensure()
       await this.resolveAdminRole()
+    },
+
+    /** /config, and once more with the password if a login page answered or
+     * the server wants a certificate: it opens the access the account may have stored from another device. Only
+     * then, so that connect never sees the password of anybody else. */
+    async _configure(request: ConfigRequest): Promise<ConfigResponse> {
+      try {
+        return await postConfig(request)
+      } catch (error) {
+        const reason = loginFailureReason(error)
+        const opens =
+          (reason === 'login_page' || reason === 'certificate_required') &&
+          this.serverType === 'subsonic' &&
+          !!this.password &&
+          !request.access &&
+          canSendAccess()
+        if (!opens) throw error
+        return await postConfig({ ...request, password: this.password })
+      }
     },
 
     /** Asks the server whether this account is an administrator, which
@@ -204,9 +285,17 @@ export const useAuthStore = defineStore('auth', {
      * renders the right thing the first time instead of briefly showing a
      * button that then disappears.
      *
+     * connect has asked at sign-in already and says so in /health. Only a
+     * connect without that field is asked through /rest, which goes to the
+     * internal address - a server the account may have picked itself.
+     *
      * Never throws: isAdmin() answers null for a server that doesn't
      * support the question, and null deliberately changes nothing. */
     async resolveAdminRole(): Promise<void> {
+      if (this.health?.session_is_admin !== undefined) {
+        this.isAdmin = this.health.session_is_admin
+        return
+      }
       this.isAdmin = await useLibraryStore().client().isAdmin(this.username)
     },
 
@@ -239,6 +328,10 @@ export const useAuthStore = defineStore('auth', {
       username: string
       password: string
       serverType?: 'subsonic' | 'jellyfin'
+      internalUrl?: string
+      access?: LoginAccess
+      /** A sign-in the own library already handed out, at its setup. */
+      signedIn?: OwnLibrarySignIn
     }): Promise<void> {
       this.loginError = null
       await this.loadConnectDefaults()
@@ -247,24 +340,51 @@ export const useAuthStore = defineStore('auth', {
       this.password = params.password
       this.serverType = params.serverType ?? 'subsonic'
       this.machineIdentifier = ''
+      this.accessKey = ''
+      const { access } = params
       try {
         // A genuinely new login (form submission with a password) is the
         // only place the credential should be rebuilt — see
         // _authenticate()'s comment.
         if (this.serverType === 'jellyfin') {
-          const { token, user_id: userId } = await postJellyfinLogin({
+          const login = await postJellyfinLogin({
             url: this.serverUrl,
             username: this.username,
             password: this.password,
+            ...(access ? { access } : {}),
           })
-          this.credential = token
-          this.userId = userId
+          this.credential = login.token
+          this.userId = login.user_id
+          this.accessKey = login.access_key ?? ''
         } else {
+          // Beacon's own library takes the account password only once, for
+          // a password of this sign-in's own.
+          const own =
+            params.signedIn ??
+            (await signInToOwnLibrary({
+              url: this.serverUrl,
+              username: this.username,
+              password: this.password,
+              name: signInName(navigator.userAgent, navigator.maxTouchPoints > 1),
+              internalUrl: params.internalUrl,
+              access,
+            }))
+          if (own) {
+            this.username = own.username
+            this.password = own.password
+            this.accessKey = own.access_key ?? ''
+            forgetReplacedLibrary(own.id)
+          }
           this.credential = buildSubsonicCredential(this.username, this.password)
           this.userId = ''
         }
 
-        await this._authenticate()
+        // With a key, connect has kept the access already.
+        const entered =
+          access && this.serverType === 'subsonic' && !this.accessKey
+            ? { access, password: params.password }
+            : {}
+        await this._authenticate('', params.internalUrl, entered)
         await this.persist()
       } catch (error) {
         this.authenticated = false
@@ -282,13 +402,18 @@ export const useAuthStore = defineStore('auth', {
      * point. */
     async startJellyfinQuickConnect(params: {
       serverUrl: string
+      access?: LoginAccess
     }): Promise<{ code: string; secret: string }> {
       this.loginError = null
       await this.loadConnectDefaults()
       this.serverUrl = params.serverUrl.replace(/\/+$/, '')
       this.serverType = 'jellyfin'
       this.machineIdentifier = ''
-      const { code, secret } = await postJellyfinQuickConnectInitiate({ url: this.serverUrl })
+      this.accessKey = ''
+      const { code, secret } = await postJellyfinQuickConnectInitiate({
+        url: this.serverUrl,
+        ...(params.access ? { access: params.access } : {}),
+      })
       return { code, secret }
     },
 
@@ -300,16 +425,25 @@ export const useAuthStore = defineStore('auth', {
      * unreachable, secret expired/rejected) — a plain "not yet approved"
      * is a normal false, not an error, so the caller's polling loop can
      * keep going without special-casing it. */
-    async pollJellyfinQuickConnect(secret: string): Promise<boolean> {
-      const status = await postJellyfinQuickConnectStatus({ url: this.serverUrl, secret })
+    async pollJellyfinQuickConnect(
+      secret: string,
+      internalUrl?: string,
+      access?: LoginAccess,
+    ): Promise<boolean> {
+      const status = await postJellyfinQuickConnectStatus({
+        url: this.serverUrl,
+        secret,
+        ...(access ? { access } : {}),
+      })
       if (!status.authenticated || !status.token || !status.user_id) return false
 
       this.credential = status.token
       this.userId = status.user_id
       this.username = status.username ?? ''
+      this.accessKey = status.access_key ?? ''
 
       try {
-        await this._authenticate()
+        await this._authenticate('', internalUrl)
         await this.persist()
       } catch (error) {
         this.authenticated = false
@@ -364,6 +498,7 @@ export const useAuthStore = defineStore('auth', {
       this.credential = server.token
       this.userId = ''
       this.machineIdentifier = server.machine_identifier
+      this.accessKey = ''
       this.username = username
       try {
         await this._authenticate(accountToken)
@@ -397,6 +532,8 @@ export const useAuthStore = defineStore('auth', {
       this.serverType = stored.serverType || 'subsonic'
       this.userId = stored.userId || ''
       this.machineIdentifier = stored.machineIdentifier || ''
+      this.accessKey = stored.accessKey || ''
+      const storedAccessKey = this.accessKey
       await this.loadConnectDefaults()
       // Reuse the persisted credential as-is (see _authenticate()'s comment
       // on why — this replays the previously-issued Jellyfin AccessToken
@@ -413,6 +550,8 @@ export const useAuthStore = defineStore('auth', {
 
       try {
         await this._authenticate()
+        // Opened with the password just now, so the next start has the key.
+        if (this.accessKey !== storedAccessKey) await this.persist()
         // Only here, not in App.vue's `authStore.authenticated` watcher —
         // that watcher also fires after a genuine fresh login (typing
         // credentials, Quick Connect, Plex), and blasting out whatever
@@ -493,20 +632,30 @@ export const useAuthStore = defineStore('auth', {
         serverType: this.serverType,
         userId: this.userId,
         machineIdentifier: this.machineIdentifier,
+        accessKey: this.accessKey,
       }
       await secureStorage.set(STORAGE_KEY, JSON.stringify(stored))
     },
 
     async logout(): Promise<void> {
+      if (this.isOwnLibrary) {
+        // Its password would otherwise stay valid, listed until revoked by
+        // hand. Signing out must not hang on a library that is gone.
+        await signOutOfOwnLibrary().catch((error) =>
+          console.warn('[auth] The own library sign-in was not revoked:', error),
+        )
+      }
       await secureStorage.delete(STORAGE_KEY)
       clearPersistedPlayback()
       useLibraryStore().resetForLogout()
       usePlaybackStore().resetForLogout()
       useConnectStore().resetForLogout()
+      useTakeInStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''
       this.machineIdentifier = ''
+      this.accessKey = ''
       this.credential = ''
       this.sessionId = ''
       this.health = null

@@ -56,7 +56,9 @@
 
     <v-card v-else class="device-key-dialog beacon-dialog">
       <v-card-title class="device-key-dialog__title device-key-dialog__head">
-        <span>{{ $t('settings.deviceKeysAdd') }}</span>
+        <span>{{
+          $t(kind === 'app' ? 'settings.deviceKeysAddApp' : 'settings.deviceKeysAddDesktop')
+        }}</span>
         <v-btn
           icon="mdi-help-circle-outline"
           variant="text"
@@ -67,13 +69,6 @@
         />
       </v-card-title>
       <v-card-text class="device-key-dialog__body">
-        <choice-tiles
-          v-if="kinds.length > 1"
-          v-model="kind"
-          :options="kinds"
-          :label="$t('settings.deviceKeysKind')"
-          class="device-key-dialog__kinds"
-        />
         <v-text-field
           v-model="label"
           :label="$t('settings.deviceKeysLabel')"
@@ -152,15 +147,7 @@
         <v-btn variant="text" @click="$emit('update:modelValue', false)">
           {{ $t('common.cancel') }}
         </v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          :slim="false"
-          :loading="busy"
-          :disabled="!canCreate"
-          @click="create"
-        >
+        <v-btn color="primary" :loading="busy" :disabled="!canCreate" @click="create">
           {{ $t('settings.deviceKeysCreate') }}
         </v-btn>
       </v-card-actions>
@@ -175,7 +162,7 @@
 
 <script lang="ts">
 import AiInstructionsDialog from '@/components/settings/AiInstructionsDialog.vue'
-import ChoiceTiles, { type ChoiceTile } from '@/components/ChoiceTiles.vue'
+import type { PropType } from 'vue'
 import { appKeyInstructions } from '@/services/connect/appKeyInstructions'
 import {
   APP_SCOPES,
@@ -193,10 +180,6 @@ const SCOPE_NEEDS: Partial<Record<AppScope, AppScope>> = {
   library: 'control',
 }
 
-function defaultKind(): 'desktop' | 'app' {
-  return window.api ? 'app' : 'desktop'
-}
-
 /** Where an app reaches this Beacon: a desktop app by its network address,
  * since its own window is not served over the network. */
 function appOrigin(): string {
@@ -207,15 +190,17 @@ function appOrigin(): string {
 
 export default {
   name: 'DeviceKeyDialog',
-  components: { AiInstructionsDialog, ChoiceTiles },
+  components: { AiInstructionsDialog },
   props: {
     modelValue: { type: Boolean, required: true },
+    /** Chosen before the dialog opens (DevicesAndAppsSection). A desktop app
+     * does not pair with another desktop app, so it only makes app keys. */
+    kind: { type: String as PropType<'desktop' | 'app'>, default: 'desktop' },
   },
   emits: ['update:modelValue', 'created'],
   data() {
     return {
       label: '',
-      kind: defaultKind(),
       shareApiKeys: false,
       shareSourceTokens: false,
       appScopes: [] as AppScope[],
@@ -232,25 +217,6 @@ export default {
     }
   },
   computed: {
-    /** A desktop app does not pair with another desktop app. */
-    kinds(): ChoiceTile[] {
-      const app: ChoiceTile = {
-        value: 'app',
-        icon: 'mdi-application-braces-outline',
-        name: this.$t('settings.deviceKeysKindApp'),
-        hint: this.$t('settings.deviceKeysKindAppHint'),
-      }
-      if (window.api) return [app]
-      return [
-        {
-          value: 'desktop',
-          icon: 'mdi-laptop',
-          name: this.$t('settings.deviceKeysKindDesktop'),
-          hint: this.$t('settings.deviceKeysKindDesktopHint'),
-        },
-        app,
-      ]
-    },
     /** A right that depends on another goes with it. */
     chosenScopes(): DeviceKeyScope[] {
       if (this.kind === 'desktop') {
@@ -287,7 +253,6 @@ export default {
     },
     reset() {
       this.label = ''
-      this.kind = defaultKind()
       this.shareApiKeys = false
       this.shareSourceTokens = false
       this.appScopes = []
@@ -358,13 +323,6 @@ export default {
   gap: 20px;
   padding-top: 12px;
   padding-bottom: 8px;
-}
-
-/* Two columns leave a phone's tiles a word per line. */
-@media (max-width: 480px) {
-  .device-key-dialog__kinds.choice-tiles.v-btn-toggle {
-    grid-template-columns: 1fr;
-  }
 }
 
 .device-key-dialog__row {

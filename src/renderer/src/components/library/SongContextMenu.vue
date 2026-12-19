@@ -33,7 +33,23 @@
     <template v-if="!external">
       <context-menu-section :label="$t('library.menuLibrary')" />
       <rating-item :item="song" />
-      <add-to-playlist-submenu @create="createPlaylist" @select="addToPlaylist" />
+      <add-to-playlist-submenu
+        :server="serverOf(song.id)"
+        @create="createPlaylist"
+        @select="addToPlaylist"
+      />
+      <v-list-item v-if="deletable" @click="askToDelete">
+        <template #prepend><v-icon icon="mdi-delete-outline" size="small" /></template>
+        <v-list-item-title>{{ $t('library.delete.menu') }}</v-list-item-title>
+      </v-list-item>
+      <v-list-item v-if="takeInFrom" @click="askToTakeIn">
+        <template #prepend><v-icon icon="mdi-import" size="small" /></template>
+        <v-list-item-title>{{ $t('library.takeIn.menu') }}</v-list-item-title>
+      </v-list-item>
+      <v-list-item v-if="savable" @click="saveFiles">
+        <template #prepend><v-icon icon="mdi-download" size="small" /></template>
+        <v-list-item-title>{{ $t('library.saveToDevice.menu') }}</v-list-item-title>
+      </v-list-item>
     </template>
     <context-menu-section :label="$t('library.menuNavigation')" />
     <v-list-item v-if="song.albumId" :to="`/albums/${song.albumId}`">
@@ -62,6 +78,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -70,6 +87,9 @@ import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/s
 import { emitter } from '@/emitter'
 import type { Song } from '@/types/library'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
 
 export default {
   name: 'SongContextMenu',
@@ -94,8 +114,18 @@ export default {
     external(): boolean {
       return isExternalSourceSong(this.song)
     },
+    deletable(): boolean {
+      return canDeleteFromOwnLibrary([this.song.id])
+    },
+    savable(): boolean {
+      return canSaveToDevice([this.song.id])
+    },
+    takeInFrom(): string {
+      return useTakeInStore().serverFor([this.song.id])
+    },
   },
   methods: {
+    serverOf,
     open(event: MouseEvent): void {
       const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
       menu?.open(event)
@@ -151,6 +181,19 @@ export default {
     },
     showInfo(): void {
       emitter.emit('showSongInfo', this.song)
+    },
+    askToDelete(): void {
+      emitter.emit('deleteSongs', { songs: [this.song.id], name: this.song.title })
+    },
+    saveFiles(): void {
+      void saveToDevice({ songs: [this.song.id], name: this.song.title })
+    },
+    askToTakeIn(): void {
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        songs: [this.song.id],
+        name: this.song.title,
+      })
     },
   },
 }

@@ -31,7 +31,7 @@ export const useListenbrainzStore = defineStore('listenbrainz', {
         // Non-critical — worst case it has to be typed again next launch.
       }
       // Best-effort account sync, and a dynamic import for the same
-      // circular-import reason stores/lastfm.ts documents.
+      // circular-import reason stores/radioSettings.ts documents.
       void import('@/services/connect/accountSettings').then(({ pushAccountSettings }) =>
         pushAccountSettings({ listenbrainzUsername: trimmed }).catch(() => {}),
       )

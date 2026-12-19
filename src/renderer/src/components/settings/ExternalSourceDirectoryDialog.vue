@@ -139,7 +139,6 @@
       <v-card-actions class="source-directory__actions">
         <v-btn
           variant="text"
-          rounded="pill"
           prepend-icon="mdi-source-pull"
           class="source-directory__list-yours"
           @click="openListingHelp"
@@ -147,7 +146,7 @@
           {{ $t('externalSource.directoryListYours') }}
         </v-btn>
         <v-spacer />
-        <v-btn variant="text" rounded="pill" @click="$emit('update:modelValue', false)">
+        <v-btn variant="text" @click="$emit('update:modelValue', false)">
           {{ $t('common.close') }}
         </v-btn>
       </v-card-actions>

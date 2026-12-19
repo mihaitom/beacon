@@ -16,7 +16,8 @@ from didl_lite.didl_lite import MusicTrack, Resource, to_xml_string
 
 from core.device_reports import note_problem, note_state
 from core.local_address import for_device
-from core.upnp_events import problem_in
+from core.media_gate import cover_for_device
+from core.upnp_events import callback_url_for, problem_in
 
 from .base import BaseDelivery
 from .errors import DeviceNotFoundError, MediaRejectedError
@@ -366,6 +367,7 @@ class DlnaDelivery(BaseDelivery):
         device = await self._get_device_or_evict()
         self.stream_peer = urlsplit(device.profile_device.device_url).hostname
         stream_url = for_device(stream_url, self.stream_peer)
+        album_art_url = cover_for_device(album_art_url, self.stream_peer)
         # Built ourselves rather than via DmrDevice.construct_play_media_metadata()
         # — that helper auto-detects a DIDL-Lite class from the stream's
         # Content-Type via MIME_TO_UPNP_CLASS_MAPPING, which only has a coarse
@@ -409,14 +411,9 @@ class DlnaDelivery(BaseDelivery):
         does simply stays on the poll — nothing here is allowed to affect
         whether it plays. Which of the two a device ended up on is reported
         per device in the status (core/device_volume.py), rather than
-        assumed from the fact that it is a DLNA renderer at all.
-
-        Imported here, not at module scope: routes/upnp.py reaches the
-        delivery layer through core.state, so importing it at import time
-        would close that loop."""
+        assumed from the fact that it is a DLNA renderer at all."""
         from core.device_volume import mark_pushes_volume
         from core.upnp_events import subscribe
-        from routes.upnp import callback_url_for
 
         try:
             # The renderer publishes its own event URL in its device

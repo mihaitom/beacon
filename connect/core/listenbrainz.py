@@ -5,22 +5,20 @@ Two kinds of query live here, both read-only and both keyed on a plain
 public ListenBrainz username:
 
 1. **Track lists** — sitewide top recordings, one artist's most-listened
-   recordings, and a person's own top recordings. These are the same five
-   queries core/lastfm.py offers, minus the two ListenBrainz has no
-   equivalent for (country charts, genre tags). Turning the returned names
-   into songs this library owns happens in the renderer, exactly as it does
-   for Last.fm — see services/library/lastfmMatcher.ts, which neither knows
-   nor cares which service a name came from.
+   recordings, and a person's own top recordings. Turning the returned names
+   into songs this library owns happens in the renderer — see
+   services/library/trackMatcher.ts, which neither knows nor cares which
+   service a name came from.
 
 2. **Collaborative-filtering recommendations** — the listener's own
    ListenBrainz history, fed through ListenBrainz's recommendation model.
-   This is the one thing Last.fm cannot offer. The endpoint returns only
+   The endpoint returns only
    recording MBIDs, so a second call resolves them into something worth
    showing (title, artist, release, cover art) via /1/metadata/recording.
 
 No API key and no token are needed for either: the stats, popularity and
 CF endpoints are public, and a username is passed as a plain parameter the
-same way Last.fm's user.getTopTracks takes one. A ListenBrainz *user token*
+same way. A ListenBrainz *user token*
 would be a different thing entirely — it is a write credential (it can
 submit and delete listens), which is why it is deliberately not part of
 this module.
@@ -49,9 +47,8 @@ _TIMEOUT = 15.0
 # metadata endpoints answer instantly, so only the LB Radio calls get this.
 _RADIO_TIMEOUT = 45.0
 
-# A page ceiling, not the builder's own limit — same role as
-# core/lastfm.py's _MAX_LIMIT, stopping a hand-crafted request from asking
-# for a page the API would reject.
+# A page ceiling, not the builder's own limit: stops a hand-crafted request
+# from asking for a page the API would reject.
 _MAX_LIMIT = 1000
 
 # How many recordings a sitewide chart may contribute per artist. Measured
@@ -74,7 +71,7 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 class ListenbrainzError(Exception):
     """A failure the caller can report on. `not_found` separates "no such
     user or artist" (worth showing the listener) from an upstream problem
-    they can do nothing about — same split as core/lastfm.py's LastfmError."""
+    they can do nothing about, as core/deezer.py splits them too."""
 
     def __init__(self, message: str, not_found: bool = False) -> None:
         super().__init__(message)
@@ -103,7 +100,7 @@ def _track(
     duration: int = 0,
 ) -> dict:
     """One normalized result. The playlist builder only ever reads
-    title/artist/mbid (the same shape core/lastfm.py returns); the display
+    title/artist/mbid (the same shape core/deezer.py returns); the display
     fields are what Home's recommendation shelf needs and are simply empty
     where a query has no way to know them."""
     return {
@@ -450,7 +447,36 @@ async def get_recommendations(username: str, limit: int) -> list[dict]:
     return await resolve_recordings(mbids)
 
 
+# Home asks for these on every visit, and while the app starts once more for
+# each library that arrives. Uncached, every ask is two calls queueing behind
+# all the others at _MIN_INTERVAL: six at once took 8-13 s each (measured
+# 2026-12-09). The model behind them is recomputed on ListenBrainz's side in
+# batches, not per listen, so an answer stays good for hours.
+_RECOMMENDED_TTL = 6 * 3600.0
+_recommended: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+_recommended_inflight: dict[tuple[str, int], asyncio.Task[list[dict]]] = {}
+
+
 async def get_recommended_artists(username: str, limit: int) -> list[dict]:
+    """The artists behind the listener's recommended recordings, cached for
+    _RECOMMENDED_TTL; concurrent asks for the same list share one lookup. A
+    failure is not cached."""
+    key = (username, limit)
+    cached = _recommended.get(key)
+    if cached and time.monotonic() - cached[0] < _RECOMMENDED_TTL:
+        return cached[1]
+    task = _recommended_inflight.get(key)
+    if task is None:
+        task = asyncio.ensure_future(_fetch_recommended_artists(username, limit))
+        _recommended_inflight[key] = task
+        task.add_done_callback(lambda _: _recommended_inflight.pop(key, None))
+    # Shielded: one caller giving up must not cancel the lookup others wait on.
+    artists = await asyncio.shield(task)
+    _recommended[key] = (time.monotonic(), artists)
+    return artists
+
+
+async def _fetch_recommended_artists(username: str, limit: int) -> list[dict]:
     """The artists behind the listener's recommended recordings, most
     recommended first.
 

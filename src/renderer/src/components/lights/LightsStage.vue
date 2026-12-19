@@ -9,6 +9,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import type { LightsStyle } from '@/services/connect/lights'
 import {
@@ -61,16 +62,13 @@ export default {
     },
   },
   mounted() {
-    if (this.reducedMotion()) this.drawStill()
+    if (prefersReducedMotion()) this.drawStill()
     else this.frameId = requestAnimationFrame(this.loop)
   },
   unmounted() {
     cancelAnimationFrame(this.frameId)
   },
   methods: {
-    reducedMotion(): boolean {
-      return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    },
     loop(now: number) {
       // Asked for first, so one frame that fails to draw does not end the
       // animation for good.
@@ -79,7 +77,7 @@ export default {
     },
     // Always the made-up song, which has a beat just before this.
     drawStill() {
-      if (this.reducedMotion()) this.draw(STILL_AT_SECONDS, MADE_UP_SONG)
+      if (prefersReducedMotion()) this.draw(STILL_AT_SECONDS, MADE_UP_SONG)
     },
     draw(t: number, song: PreviewSong) {
       const lamps = ((this.$refs.lamp as (HTMLElement | null)[] | undefined) ?? []).filter(

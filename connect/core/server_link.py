@@ -38,18 +38,20 @@ from core import (
     play_history,
 )
 from core.account_settings import LINKED_FIELDS
-from core.paths import data_dir
+from core.paths import pairings_dir
 from core.play_history import Account
 
 logger = logging.getLogger("connect.server_link")
 
 AVAILABLE = not os.getenv("BEACON_HOSTED")
 
-_DATA_DIR = data_dir()
-_FILENAME = "server_link.json"
+_DATA_DIR = pairings_dir()
+_FILENAME = "server-link.json"
 
 KEY_HEADER = "X-Beacon-Device-Key"
 INVALID_KEY_DETAIL = "Invalid device key"
+# The server refused the sign-in a key was asked for with (pair_by_sign_in).
+SIGN_IN_REFUSED_DETAIL = "Wrong sign-in"
 # What a key needs to be a desktop app's: core/device_keys.py has the others.
 SYNC_SCOPE = "sync"
 # Set up the server's external sources from here; only an admin's key has it.
@@ -65,6 +67,9 @@ OTHER_ACCOUNT = "other_account"
 KEY_OF_ANOTHER_ACCOUNT = "key_of_another_account"
 INVALID_URL = "invalid_url"
 INSECURE_URL = "insecure_url"
+SIGN_IN_REFUSED = "sign_in_refused"
+TOO_MANY_TRIES = "too_many_tries"
+TOO_MANY_KEYS = "too_many_keys"
 
 _PENDING_FIELDS = (
     "pending_settings",
@@ -212,7 +217,7 @@ def clean_url(url: str) -> str:
 
 def _call(
     url: str,
-    key: str,
+    key: str | None,
     method: str,
     path: str,
     body: dict | None = None,
@@ -220,8 +225,9 @@ def _call(
     upload: BinaryIO | None = None,
 ) -> dict:
     """Raises LinkError saying what stands in the way. `upload` is sent as
-    the raw body instead of `body` as JSON."""
-    headers = {KEY_HEADER: key}
+    the raw body instead of `body` as JSON. Without a key only for asking
+    for one (pair_by_sign_in)."""
+    headers = {KEY_HEADER: key} if key else {}
     if upload is not None:
         headers["Content-Type"] = "application/zip"
     # Redirects are not followed: with forward auth, one is the login page.
@@ -243,9 +249,15 @@ def _call(
         raise LinkError(BLOCKED)
     if response.status_code in (401, 403):
         detail = _detail(response)
-        raise LinkError(WRONG_KEY if detail == INVALID_KEY_DETAIL else BLOCKED)
+        if detail == INVALID_KEY_DETAIL:
+            raise LinkError(WRONG_KEY)
+        raise LinkError(SIGN_IN_REFUSED if detail == SIGN_IN_REFUSED_DETAIL else BLOCKED)
     if response.status_code == 404:
         raise LinkError(SERVER_TOO_OLD)
+    if response.status_code == 429:
+        raise LinkError(TOO_MANY_TRIES)
+    if response.status_code == 409 and _detail(response) == "Too many device keys":
+        raise LinkError(TOO_MANY_KEYS)
     if not response.is_success:
         raise LinkError(UNREACHABLE)
     try:
@@ -330,6 +342,8 @@ def status(current: Account | None) -> dict:
         "state": _state if current == account else OTHER_ACCOUNT,
         "last_sync_at": link.get("last_sync_at"),
         "unsent": play_history.count_unsent(account),
+        # Which settings Settings marks as shared with the server.
+        "shared_settings": sorted(LINKED_FIELDS),
     }
 
 
@@ -368,6 +382,7 @@ def pair(
         if song not in remote_offsets
     }
     pending_presets = _presets_newer_here(url, key, account)
+    servers = _remote_linked_servers(url, key)
     play_history.forget_sent(account)
     with _lock:
         _write(
@@ -382,6 +397,7 @@ def pair(
                 "pending_milestones": {},
                 "pending_lyrics_offsets": pending_offsets,
                 "pending_milkdrop_presets": pending_presets,
+                "linked_servers": servers,
                 "backfill": True,
                 "last_sync_at": None,
             }
@@ -390,6 +406,34 @@ def pair(
     logger.info(f"[server-link] Paired with {url}")
     wake(force=True)
     return status(account)
+
+
+def pair_by_sign_in(
+    account: Account,
+    settings_identity: tuple[str, str, str] | None,
+    url: str,
+    login: dict,
+    label: str,
+) -> dict:
+    """pair() with a key the server makes for a sign-in to its own library,
+    which `login` (user, token, salt) proves, instead of one copied from its
+    Settings. Raises LinkError as pair() does; SERVER_TOO_OLD also for a
+    server without a library beside it, which keeps the key form."""
+    url = clean_url(url)
+    answer = _call(url, None, "POST", "/pair", body={**login, "label": label})
+    key = answer.get("key")
+    if not isinstance(key, str) or not key:
+        raise LinkError(SERVER_TOO_OLD)
+    try:
+        return pair(account, settings_identity, url, key)
+    except LinkError:
+        # Nobody else holds it: given back, or it would sit on the server
+        # unused, taking one of the account's places.
+        try:
+            _call(url, key, "DELETE", "/self")
+        except LinkError as e:
+            logger.warning(f"[server-link] Could not give back an unused key: {e.state}")
+        raise
 
 
 def unpair() -> None:
@@ -523,7 +567,7 @@ def import_status_on_server() -> dict:
 
 
 def start_import_on_server(request: dict) -> dict:
-    """Has the server fetch from Last.fm or ListenBrainz. Raises LinkError."""
+    """Has the server fetch from ListenBrainz. Raises LinkError."""
     link = _linked()
     return _call(link["url"], link["key"], "POST", "/import", request)
 
@@ -769,6 +813,57 @@ def _sync_sources(link: dict, scopes: list[str]) -> None:
     external_source.adopt_from_server(remote)
 
 
+_SERVER_FIELDS = ("key", "name", "server_type", "url", "username")
+
+
+def _moved_in(entry: dict) -> int:
+    value = entry.get("moved_in")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _remote_linked_servers(url: str, key: str) -> list[dict]:
+    """The media servers linked on the server; none for one from before
+    that could be."""
+    try:
+        listed = _call(url, key, "GET", "/linked-servers", timeout=_SETTINGS_TIMEOUT)
+    except LinkError as e:
+        if e.state != SERVER_TOO_OLD:
+            raise
+        return []
+    entries = listed.get("servers")
+    return [
+        {
+            **{field: entry[field] for field in _SERVER_FIELDS},
+            "software": entry["software"] if isinstance(entry.get("software"), str) else "",
+            "has_access": entry.get("has_access") is True,
+            "moved_in": _moved_in(entry),
+        }
+        for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, dict) and all(isinstance(entry.get(f), str) for f in _SERVER_FIELDS)
+    ]
+
+
+def _adopt_linked_servers(link: dict) -> None:
+    servers = _remote_linked_servers(link["url"], link["key"])
+    with _lock:
+        current = _read()
+        if current is None or current["key"] != link["key"]:
+            return
+        if current.get("linked_servers") != servers:
+            current["linked_servers"] = servers
+            _write(current)
+
+
+def linked_servers_of(account: tuple[str, str, str]) -> list[dict]:
+    """The media servers the paired server knows for this account, as of the
+    last pass. core/linked_servers.py offers them for signing in."""
+    link = _read()
+    if link is None or tuple(_account_of(link)) != tuple(account):
+        return []
+    servers = link.get("linked_servers")
+    return servers if isinstance(servers, list) else []
+
+
 def _mark_synced(link: dict, now: float, scopes: list[str]) -> None:
     with _lock:
         current = _read()
@@ -797,6 +892,7 @@ def send_once(now: float | None = None) -> bool:
         _send_milestones(link)
         _adopt_api_keys(link)
         _sync_sources(link, scopes)
+        _adopt_linked_servers(link)
     except LinkError as e:
         _note(e.state)
         if e.state == WRONG_KEY:

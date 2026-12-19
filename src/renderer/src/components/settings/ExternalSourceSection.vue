@@ -1,6 +1,9 @@
 <template>
   <section v-if="store.mayConfigure" class="settings-section">
-    <h2 class="section-title">{{ $t('externalSource.settingsTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('externalSource.settingsTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel beacon-panel--flush external-sources">
       <div class="external-sources__head">
         <p class="setting__description external-sources__intro">
@@ -48,7 +51,7 @@
       </div>
 
       <ul v-if="store.sources.length" class="external-sources__list">
-        <li v-for="source in store.sources" :key="source.id">
+        <li v-for="source in store.sources" :key="source.id" class="external-sources__item">
           <button type="button" class="external-sources__row" @click="open(source)">
             <span class="external-sources__art">
               <v-icon :icon="source.icon" size="22" />
@@ -62,6 +65,7 @@
             </span>
             <v-icon icon="mdi-chevron-right" class="external-sources__chevron" />
           </button>
+          <setting-scopes :items="scopeItems" :part="source.id" class="external-sources__scope" />
         </li>
       </ul>
     </div>
@@ -86,6 +90,7 @@ import {
   type ExternalSourceProbe,
 } from '@/services/connect/externalSource'
 import { useExternalSourceStore } from '@/stores/externalSource'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /** connect's own limit (core/external_source.py), so the button says so
  * before connect has to. */
@@ -97,7 +102,12 @@ const MAX_SOURCES = 12
  * follows `may_configure`. */
 export default {
   name: 'ExternalSourceSection',
-  components: { AiInstructionsDialog, ExternalSourceDialog, ExternalSourceDirectoryDialog },
+  components: {
+    SettingScopes,
+    AiInstructionsDialog,
+    ExternalSourceDialog,
+    ExternalSourceDirectoryDialog,
+  },
   data() {
     return {
       dialogOpen: false,
@@ -110,6 +120,17 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      const sources = this.store.sources
+      if (!sources.length) return [{ scope: 'everyone' }]
+      // On the desktop app a source can be the paired server's.
+      return sources.map((source) => ({
+        id: source.id,
+        scope: 'everyone',
+        synced: !!source.synced && !source.read_only,
+        lent: !!source.read_only,
+      }))
+    },
     store() {
       return useExternalSourceStore()
     },
@@ -191,6 +212,16 @@ export default {
 
 .external-sources__list li + li {
   border-top: 1px solid var(--beacon-hairline);
+}
+
+.external-sources__item {
+  display: flex;
+  align-items: center;
+}
+
+/* Beside the row rather than in it: the row is a button already. */
+.external-sources__scope {
+  padding-right: 12px;
 }
 
 .external-sources__row {

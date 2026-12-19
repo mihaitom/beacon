@@ -4,7 +4,8 @@ The media servers only report a total per song, so anything dated (the Stats
 page's listening year, streaks, chart movement) needs a log of our own.
 
 One SQLite file holds every account: `listens` is Beacon's own plays and a
-year read once from Last.fm or ListenBrainz, told apart by `source`, and
+history imported from ListenBrainz (or from Last.fm, before Beacon dropped
+it), told apart by `source`, and
 `accounts` is who they belong to, the import's outcome and the milestones
 already celebrated. A listen's id is random rather than a counter, so it still
 names the same play on another machine.
@@ -29,6 +30,7 @@ from typing import NamedTuple
 
 from core.paths import data_dir
 from core.title_match import normalize
+from media import server_ids
 
 logger = logging.getLogger("connect.play_history")
 
@@ -130,6 +132,10 @@ _KEY_MEDIA_LOGIN_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN media_login BLOB"
 # computes the same one (services/connect/session-id.ts), so what a key
 # starts there is what a browser of that account sees.
 _KEY_SESSION_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN session_id TEXT",)
+
+# On Beacon's own library a key with the library right gets an app password
+# of its own there, revoked with the key (core/device_keys.py).
+_KEY_LIBRARY_PASSWORD_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN library_password_id TEXT",)
 
 _OWN_SOURCE = "beacon"
 _TEXT_FIELDS = (
@@ -329,9 +335,57 @@ def _add_key_session(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _add_key_library_password(conn: sqlite3.Connection) -> None:
+    for statement in _KEY_LIBRARY_PASSWORD_SCHEMA:
+        conn.execute(statement)
+
+
 def _add_milkdrop_presets(conn: sqlite3.Connection) -> None:
     for statement in _MILKDROP_PRESETS_SCHEMA:
         conn.execute(statement)
+
+
+def _twin_key(entry) -> tuple:
+    """Spelled as the charts group names (_name_key)."""
+    return (entry["ts"], _name_key(entry["title"] or ""), _name_key(entry["artist"] or ""))
+
+
+def _without_twins(listens: list[dict]) -> list[dict]:
+    """One play however often a service holds it: ListenBrainz keeps a song
+    twice when two players reported it (the album written once in capitals),
+    and the same second with the same song is never two plays."""
+    seen: set[tuple] = set()
+    kept = []
+    for entry in listens:
+        key = _twin_key({"title": "", "artist": "", **entry})
+        if key not in seen:
+            seen.add(key)
+            kept.append(entry)
+    return kept
+
+
+def _join_imported_twins(conn: sqlite3.Connection) -> None:
+    """What earlier imports stored twice, joined once (see _without_twins).
+    Grouped by SQLite, which spills to disk: an export holds millions."""
+    for account_id in [row[0] for row in conn.execute("SELECT id FROM accounts")]:
+        _join_twins_of(conn, account_id)
+
+
+def _add_name_key(conn: sqlite3.Connection) -> None:
+    """name_key(text) in SQL: what makes two imported plays twins."""
+    conn.create_function("name_key", 1, lambda value: _name_key(value or ""), deterministic=True)
+
+
+def _join_twins_of(conn: sqlite3.Connection, account_id: int) -> None:
+    _add_name_key(conn)
+    _delete_listens(
+        conn,
+        account_id,
+        "source != ? AND rowid NOT IN (SELECT MIN(rowid) FROM listens"
+        " WHERE account_id = ? AND source != ?"
+        " GROUP BY ts, name_key(title), name_key(artist))",
+        (_OWN_SOURCE, account_id, _OWN_SOURCE),
+    )
 
 
 # PRAGMA user_version counts how many of these have run. Append only.
@@ -345,6 +399,8 @@ _MIGRATIONS = (
     _add_key_media_login,
     _add_key_session,
     _add_milkdrop_presets,
+    _add_key_library_password,
+    _join_imported_twins,
 )
 
 
@@ -383,6 +439,213 @@ def transaction() -> Iterator[sqlite3.Connection]:
         yield conn
 
 
+def carry_songs(server_type: str, server_url: str, moved: list[str], kept: dict) -> int:
+    """Beacon's own library kept one copy of a duplicate and moved the
+    others away (library/internal/duplicates): every account's plays of
+    the others on that server become plays of the kept one, with all it
+    shows of it (tags, cover, artist link, genre), so the charts, which
+    count by name, see one song. Again for the same decision changes
+    nothing. Answers how many."""
+    if not moved:
+        return 0
+    marks = ",".join("?" * len(moved))
+    with _lock, _database() as conn:
+        return conn.execute(
+            f"""UPDATE listens SET song_id = ?, album_id = ?, title = ?, artist = ?,
+                album = ?, duration = ?, cover_art_id = ?, artist_id = ?, genre = ?
+            WHERE song_id IN ({marks}) AND account_id IN
+                (SELECT id FROM accounts WHERE server_type = ? AND server_url = ?)""",
+            (
+                kept["keptId"],
+                kept["keptAlbumId"],
+                kept["title"],
+                kept["artist"],
+                kept["album"],
+                kept["duration"],
+                kept.get("coverArtId", ""),
+                kept.get("artistId", ""),
+                kept.get("genre", ""),
+                *moved,
+                server_type,
+                server_url,
+            ),
+        ).rowcount
+
+
+def accounts() -> list[Account]:
+    with transaction() as conn:
+        rows = conn.execute(
+            "SELECT server_type, server_url, username FROM accounts ORDER BY id"
+        ).fetchall()
+    return [Account(*row) for row in rows]
+
+
+def _add_copy_id(conn: sqlite3.Connection, account: Account) -> None:
+    """copy_id(id) in SQL: the id a play gets when copied to `account`, made
+    from the original's, so copying again makes no second one."""
+    conn.create_function(
+        "copy_id",
+        1,
+        lambda listen: uuid.uuid5(uuid.NAMESPACE_OID, f"{account.username}|{listen}").hex,
+        deterministic=True,
+    )
+
+
+def count_to_adopt(account: Account, sources: list[Account]) -> int:
+    """How many plays adopt() would add. An imported play `account` already
+    has, as a copy or from an import of its own, is joined with its twin
+    there (_join_twins_of), so it adds nothing."""
+    if not sources:
+        return 0
+    with transaction() as conn:
+        target = _account_id(conn, account)
+        ids = [_account_id(conn, source) for source in sources]
+        marks = ", ".join("?" * len(ids))
+        _add_copy_id(conn, account)
+        _add_name_key(conn)
+        first = conn.execute(
+            f"SELECT MIN(ts) FROM listens WHERE account_id IN (?, {marks}) AND source = ?",
+            (target, *ids, _OWN_SOURCE),
+        ).fetchone()[0]
+        own = conn.execute(
+            f"SELECT COUNT(*) FROM listens WHERE account_id IN ({marks}) AND source = ?"
+            " AND copy_id(id) NOT IN (SELECT id FROM listens WHERE account_id = ?)",
+            (*ids, _OWN_SOURCE, target),
+        ).fetchone()[0]
+        imported = conn.execute(
+            "SELECT COUNT(*) FROM (SELECT DISTINCT ts, name_key(title), name_key(artist)"
+            f" FROM listens l WHERE account_id IN ({marks}) AND source != ?"
+            " AND (? IS NULL OR ts < ?)"
+            " AND NOT EXISTS (SELECT 1 FROM listens t WHERE t.account_id = ? AND t.ts = l.ts"
+            " AND t.source != ? AND name_key(t.title) = name_key(l.title)"
+            " AND name_key(t.artist) = name_key(l.artist)))",
+            (*ids, _OWN_SOURCE, first, first, target, _OWN_SOURCE),
+        ).fetchone()[0]
+        return own + imported
+
+
+def song_ids(account: Account) -> set[str]:
+    """Every song the account's plays name by id."""
+    with transaction() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT song_id FROM listens JOIN accounts ON accounts.id = account_id"
+            f" WHERE {_FIND_ACCOUNT} AND song_id != ''",
+            account,
+        ).fetchall()
+    return {row[0] for row in rows}
+
+
+# What a play shows of its song, and where the library's answer has it.
+_SHOWN = {
+    "title": "title",
+    "artist": "artist",
+    "artist_id": "artistId",
+    "album": "album",
+    "album_id": "albumId",
+    "cover_art_id": "coverArtId",
+    "genre": "genre",
+    "duration": "duration",
+}
+
+
+def adopt(account: Account, sources: list[Account], songs: dict[str, dict]) -> int:
+    """Copies the sources' plays to `account`, which moved from there into
+    Beacon's own library. `songs` says what a song became: its old id -> its
+    song_id here and, where known, what the library shows of it, so that the
+    charts see one song. A play of one not found keeps its names and loses
+    its ids, which mean nothing here. Plays `account` made of those songs
+    through the linked server become the library's too.
+
+    A copy's id is made from the original's: copying again changes nothing
+    but the songs found since. Answers how many copies are new."""
+    columns = ("song_id", *_SHOWN)
+    with _lock, _database() as conn:
+        target = _account_id(conn, account)
+        ids = [_account_id(conn, source) for source in sources if source != account]
+        _add_copy_id(conn, account)
+        conn.execute(
+            f"CREATE TEMP TABLE moved (ref TEXT PRIMARY KEY, {', '.join(columns)}) WITHOUT ROWID"
+        )
+        conn.executemany(
+            f"INSERT INTO moved VALUES (?{', ?' * len(columns)})",
+            (
+                (ref, song["song_id"], *(song.get(there) for there in _SHOWN.values()))
+                for ref, song in songs.items()
+            ),
+        )
+        shown = ", ".join(f"COALESCE(moved.{c}, listens.{c})" for c in _SHOWN)
+        conn.execute(
+            # Unsent again: a paired server has them by the old ids.
+            f"UPDATE listens SET sent_at = NULL, ({', '.join(columns)}) ="
+            f" (SELECT moved.song_id, {shown} FROM moved WHERE moved.ref = listens.song_id)"
+            " WHERE account_id = ? AND song_id IN (SELECT ref FROM moved)",
+            (target,),
+        )
+        if not ids:
+            return 0
+        marks = ", ".join("?" * len(ids))
+
+        def copies() -> int:
+            return conn.execute(
+                "SELECT COUNT(*) FROM listens WHERE account_id = ? AND id IN"
+                f" (SELECT copy_id(id) FROM listens WHERE account_id IN ({marks}))",
+                (target, *ids),
+            ).fetchone()[0]
+
+        before = copies()
+        dead = ("artist_id", "album_id", "cover_art_id")
+        copied = ", ".join(
+            f"CASE WHEN moved.ref IS NULL THEN '' ELSE COALESCE(moved.{c}, '') END"
+            if c in dead
+            else f"COALESCE(moved.{c}, l.{c})"
+            for c in _SHOWN
+        )
+        conn.execute(
+            f"INSERT INTO listens (id, account_id, ts, source, {', '.join(columns)})"
+            f" SELECT copy_id(l.id), ?, l.ts, l.source, COALESCE(moved.song_id, ''), {copied}"
+            " FROM listens l LEFT JOIN moved ON moved.ref = l.song_id"
+            f" WHERE l.account_id IN ({marks}) ORDER BY l.ts"
+            " ON CONFLICT (id) DO UPDATE SET "
+            + ", ".join(f"{c} = excluded.{c}" for c in columns)
+            # A paired server has to hear about a song found since.
+            + ", sent_at = CASE WHEN listens.song_id != '' THEN listens.sent_at END"
+            " WHERE listens.account_id = excluded.account_id AND excluded.song_id != ''",
+            (target, *ids),
+        )
+        first = _first_own_play(conn, target)
+        if first is not None:
+            # replace_imported()'s rule: an import only covers what is older
+            # than Beacon's first own play, which may just have moved.
+            _delete_listens(conn, target, "source != ? AND ts >= ?", (_OWN_SOURCE, first))
+        _join_twins_of(conn, target)
+        _adopt_notes(conn, target, ids)
+        return max(copies() - before, 0)
+
+
+def _adopt_notes(conn: sqlite3.Connection, target: int, sources: list[int]) -> None:
+    """The last import's outcome, and what was celebrated already, so that a
+    history moved along brings no moment back."""
+
+    def read(account_id: int, field: str) -> dict | None:
+        row = conn.execute(f"SELECT {field} FROM accounts WHERE id = ?", (account_id,)).fetchone()
+        return None if row[0] is None else json.loads(row[0])
+
+    if read(target, "import_state") is None:
+        for source in sources:
+            state = read(source, "import_state")
+            if state:
+                _write_account_field(conn, target, "import_state", state)
+                break
+    # A streak nobody celebrated yet came in bulk: nothing to celebrate.
+    _forget_streak(conn, target)
+    seen = read(target, "milestones") or {}
+    for source in sources:
+        for name, value in (read(source, "milestones") or {}).items():
+            seen[name] = max(value, seen.get(name, 0))
+    if seen:
+        _write_account_field(conn, target, "milestones", seen)
+
+
 def account_row(conn: sqlite3.Connection, account: Account) -> int:
     """The account's id in this database, created if it is new."""
     return _account_id(conn, account)
@@ -391,7 +654,12 @@ def account_row(conn: sqlite3.Connection, account: Account) -> int:
 def record(account: Account, listen: dict, now: float | None = None) -> bool:
     """Stores one play, stamped here so a wrong client clock cannot damage the
     log. False when it was the same play again or could not be written.
-    Never raises: a log that cannot be written is not a reason to fail."""
+    Never raises: a log that cannot be written is not a reason to fail.
+
+    Only the last play in memory is compared, not the database: a play
+    must reach the log either through here or through receive_listens,
+    never both. The own library holds to this by handing over only the
+    plays of apps other than Beacon (library/internal/subsonic/plays.go)."""
     now = time.time() if now is None else now
     song_id = listen.get("song_id", "")
     with _lock:
@@ -425,11 +693,14 @@ def replace_imported(
             "SELECT MIN(ts) FROM listens WHERE account_id = ? AND source = ?",
             (account_id, _OWN_SOURCE),
         ).fetchone()[0]
-        kept = [
-            entry
-            for entry in listens
-            if (cutoff is None or entry["ts"] < cutoff) and (since is None or entry["ts"] >= since)
-        ]
+        kept = _without_twins(
+            [
+                entry
+                for entry in listens
+                if (cutoff is None or entry["ts"] < cutoff)
+                and (since is None or entry["ts"] >= since)
+            ]
+        )
         if since is None:
             _delete_listens(conn, account_id, "source != ?", (_OWN_SOURCE,))
         else:
@@ -446,10 +717,17 @@ def mark_import_failed(account: Account, source: str, error: str) -> None:
         _write_account_field(conn, _account_id(conn, account), "import_state", state)
 
 
+# Sources Beacon no longer imports from. What came from them stays; a failed
+# attempt with one is no import at all, since it cannot be tried again.
+_RETIRED_SOURCES = ("lastfm",)
+
+
 def import_state(account: Account) -> dict:
     with _lock, _database() as conn:
         state = _read_account_field(conn, account, "import_state")
-    return state or {"status": "none"}
+    if not state or (state.get("status") == "failed" and state.get("source") in _RETIRED_SOURCES):
+        return {"status": "none"}
+    return state
 
 
 def _forget_streak(conn: sqlite3.Connection, account_id: int) -> None:
@@ -512,6 +790,24 @@ def _is_same_play(conn: sqlite3.Connection, account_id: int, entry: dict) -> boo
     )
 
 
+def _name_song(conn: sqlite3.Connection, account_id: int, entry: dict) -> None:
+    """A play known here, sent again because a desktop moved into the own
+    library (adopt()): its song was not found before, or went by a linked
+    server's id. Any other play stays as it was first told."""
+    if not entry.get("song_id") or server_ids.server_of(entry["song_id"]):
+        return
+    conn.execute(
+        f"UPDATE listens SET duration = ?, {', '.join(f'{field} = ?' for field in _TEXT_FIELDS)}"
+        " WHERE id = ? AND account_id = ? AND (song_id = '' OR song_id LIKE 'srv:%')",
+        (
+            entry.get("duration") or 0,
+            *(entry.get(field) or "" for field in _TEXT_FIELDS),
+            entry["id"],
+            account_id,
+        ),
+    )
+
+
 def receive_listens(
     account: Account, listens: list[dict], backfill: bool = False, now: float | None = None
 ) -> int:
@@ -529,7 +825,10 @@ def receive_listens(
         for entry in listens:
             if entry["ts"] > latest or _is_same_play(conn, account_id, entry):
                 continue
-            stored += _insert_listens(conn, account_id, [{**entry, "source": _OWN_SOURCE}])
+            new = _insert_listens(conn, account_id, [{**entry, "source": _OWN_SOURCE}])
+            stored += new
+            if not new:
+                _name_song(conn, account_id, entry)
         first_after = _first_own_play(conn, account_id)
         if first_after is not None and first_after != first_before:
             # The rule replace_imported() applies: an import only ever covers

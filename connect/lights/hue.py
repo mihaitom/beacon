@@ -24,6 +24,7 @@ logger = logging.getLogger("connect.lights")
 STREAM_PORT = 2100
 # Hue's only stream cipher: TLS_PSK_WITH_AES_128_GCM_SHA256 over DTLS 1.2.
 _CIPHER = b"PSK-AES128-GCM-SHA256"
+_DTLS1_2_VERSION = 0xFEFD  # pyOpenSSL has no name for it
 _HTTP_TIMEOUT = 5.0
 # The bridge answers "link button not pressed" with this error type.
 _LINK_BUTTON_NOT_PRESSED = 101
@@ -277,6 +278,9 @@ class DtlsStream:
         self._ssl = SSL
         ffi, lib = Binding.ffi, Binding.lib
         ctx = SSL.Context(SSL.DTLS_CLIENT_METHOD)
+        # OpenSSL 4.1 offers DTLS 1.3 by default, which makes the first packet
+        # 1.7 kB instead of 132 bytes - and the bridge never answers it.
+        ctx.set_max_proto_version(_DTLS1_2_VERSION)
         ctx.set_cipher_list(_CIPHER)
         ident = identity.encode()
 

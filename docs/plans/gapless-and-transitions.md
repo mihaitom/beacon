@@ -157,7 +157,7 @@ a crossfade are marked 23 ms late, by the splitter's delay.
 
 ## Casting
 
-`routes/mix_cast.py`. With `transitions` in /play the session gets a mix:
+`core/mix_cast.py`. With `transitions` in /play the session gets a mix:
 
 - The speaker is dispatched once, to the session's usual `/stream` URL,
   with no length. Song changes happen inside the stream; `follow()` moves

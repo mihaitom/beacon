@@ -10,6 +10,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import {
   MADE_UP_SONG,
@@ -56,22 +57,19 @@ export default {
     },
   },
   mounted() {
-    if (this.reducedMotion()) this.drawStill()
+    if (prefersReducedMotion()) this.drawStill()
     else this.frameId = requestAnimationFrame(this.loop)
   },
   unmounted() {
     cancelAnimationFrame(this.frameId)
   },
   methods: {
-    reducedMotion(): boolean {
-      return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    },
     loop(now: number) {
       this.frameId = requestAnimationFrame(this.loop)
       this.draw(this.clock(now), this.song)
     },
     drawStill() {
-      if (this.reducedMotion()) this.draw(STILL_AT_SECONDS, MADE_UP_SONG)
+      if (prefersReducedMotion()) this.draw(STILL_AT_SECONDS, MADE_UP_SONG)
     },
     draw(t: number, song: PreviewSong) {
       const dots = ((this.$refs.dot as (HTMLElement | null)[] | undefined) ?? []).filter(

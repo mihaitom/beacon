@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from core import lastfm, listenbrainz, play_history, play_history_import
+from core import listenbrainz, play_history, play_history_import
 from core.play_history import Account
 
 ALICE = Account("subsonic", "https://music.example", "alice")
@@ -387,50 +387,6 @@ def test_import_state_starts_at_none():
 # ── reading the services ─────────────────────────────────────────────────
 
 
-def lastfm_page(entries, page, total) -> dict:
-    return {
-        "recenttracks": {
-            "track": entries,
-            "@attr": {"page": str(page), "totalPages": str(total)},
-        }
-    }
-
-
-def lastfm_track(ts, title="T") -> dict:
-    return {
-        "name": title,
-        "artist": {"#text": "Ar"},
-        "album": {"#text": "Al"},
-        "date": {"uts": str(ts)},
-    }
-
-
-async def test_lastfm_pages_to_the_end_and_skips_what_is_playing_now():
-    now_playing = {"name": "Now", "artist": {"#text": "Ar"}, "@attr": {"nowplaying": "true"}}
-    pages = [
-        lastfm_page([now_playing, lastfm_track(20)], 1, 2),
-        lastfm_page([lastfm_track(10)], 2, 2),
-    ]
-    with (
-        patch.object(lastfm, "_get", AsyncMock(side_effect=pages)) as get,
-        patch.object(lastfm, "_HISTORY_PACING", 0),
-    ):
-        seen: list[int] = []
-        listens = await lastfm.get_recent_listens("x", 5, 30, seen.append)
-    assert [entry["ts"] for entry in listens] == [20, 10]
-    assert listens[0] == {"ts": 20, "title": "T", "artist": "Ar", "album": "Al"}
-    assert seen == [1, 2]
-    assert get.call_args_list[0].kwargs["from"] == 5
-    assert get.call_args_list[0].kwargs["to"] == 30
-
-
-async def test_lastfm_copes_with_a_single_bare_track():
-    page = {"recenttracks": {"track": lastfm_track(20), "@attr": {"page": "1", "totalPages": "1"}}}
-    with patch.object(lastfm, "_get", AsyncMock(return_value=page)):
-        listens = await lastfm.get_recent_listens("x", 5, 30, lambda _: None)
-    assert [entry["ts"] for entry in listens] == [20]
-
-
 def brainz_page(*stamps) -> dict:
     return {
         "payload": {
@@ -482,40 +438,47 @@ async def _finish(account: Account) -> None:
     await play_history_import._runs[account].task
 
 
+def recent(seconds: int) -> int:
+    """A moment within the year a ListenBrainz name import reaches back."""
+    return int(time.time()) - DAY + seconds
+
+
 async def test_a_finished_import_is_stored_and_not_run_again():
-    fetch = AsyncMock(return_value=[imported(5)])
-    with patch.object(lastfm, "get_recent_listens", fetch):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+    fetch = AsyncMock(return_value=[imported(recent(5))])
+    with patch.object(listenbrainz, "get_listens", fetch):
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "lastfm", "x", saved)
+        play_history_import.start(ALICE, "x", saved)
         await _finish(ALICE)
-    assert saved == {"status": "done", "source": "lastfm"}
+    assert saved == {"status": "done", "source": "listenbrainz"}
     assert fetch.await_count == 1
-    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [5]
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [recent(5)]
 
 
 async def test_a_finished_import_runs_again_when_asked_and_replaces_the_year():
-    fetch = AsyncMock(side_effect=[[imported(5)], [imported(7), imported(9)]])
-    with patch.object(lastfm, "get_recent_listens", fetch):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+    fetch = AsyncMock(
+        side_effect=[[imported(recent(5))], [imported(recent(7)), imported(recent(9))]]
+    )
+    with patch.object(listenbrainz, "get_listens", fetch):
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "lastfm", "x", saved, again=True)
+        play_history_import.start(ALICE, "x", saved, again=True)
         await _finish(ALICE)
-    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [7, 9]
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [recent(7), recent(9)]
 
 
 async def test_a_failed_second_import_keeps_the_year_there_was():
-    fetch = AsyncMock(side_effect=[[imported(5)], lastfm.LastfmError("down")])
-    with patch.object(lastfm, "get_recent_listens", fetch):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+    fetch = AsyncMock(side_effect=[[imported(recent(5))], listenbrainz.ListenbrainzError("down")])
+    with patch.object(listenbrainz, "get_listens", fetch):
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
         saved = play_history.import_state(ALICE)
-        play_history_import.start(ALICE, "lastfm", "x", saved, again=True)
+        play_history_import.start(ALICE, "x", saved, again=True)
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["status"] == "failed"
-    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [5]
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [recent(5)]
 
 
 async def test_an_import_already_running_is_not_started_twice_even_when_asked():
@@ -526,26 +489,13 @@ async def test_an_import_already_running_is_not_started_twice_even_when_asked():
         return []
 
     fetch = AsyncMock(side_effect=slow)
-    with patch.object(lastfm, "get_recent_listens", fetch):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "done"}, again=True)
+    with patch.object(listenbrainz, "get_listens", fetch):
+        play_history_import.start(ALICE, "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "done"}, again=True)
         await asyncio.sleep(0)
         release.set()
         await _finish(ALICE)
     assert fetch.await_count == 1
-
-
-async def test_the_source_decides_which_service_is_read():
-    brainz = AsyncMock(return_value=[])
-    fm = AsyncMock(return_value=[])
-    with (
-        patch.object(listenbrainz, "get_listens", brainz),
-        patch.object(lastfm, "get_recent_listens", fm),
-    ):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
-        await _finish(ALICE)
-    assert brainz.await_count == 1
-    assert fm.await_count == 0
 
 
 async def test_a_second_start_while_running_does_nothing():
@@ -555,43 +505,46 @@ async def test_a_second_start_while_running_does_nothing():
         await release.wait()
         return []
 
-    with patch.object(lastfm, "get_recent_listens", side_effect=slow) as fetch:
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+    with patch.object(listenbrainz, "get_listens", side_effect=slow) as fetch:
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await asyncio.sleep(0)
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         assert play_history_import.status(ALICE, {"status": "none"})["status"] == "running"
         release.set()
         await _finish(ALICE)
     assert fetch.call_count == 1
 
 
+def test_a_failed_import_from_a_retired_source_is_no_import():
+    """It can never be tried again, so nothing is left to report."""
+    play_history.mark_import_failed(ALICE, "lastfm", "pro_required")
+    assert play_history.import_state(ALICE) == {"status": "none"}
+
+
+def test_a_finished_import_from_a_retired_source_stays():
+    play_history.replace_imported(ALICE, "lastfm", [imported(1)])
+    assert play_history.import_state(ALICE) == {"status": "done", "source": "lastfm"}
+
+
 async def test_a_failed_import_leaves_nothing_and_may_run_again():
-    failing = AsyncMock(side_effect=lastfm.LastfmError("nope", not_found=True))
-    with patch.object(lastfm, "get_recent_listens", failing):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
+    failing = AsyncMock(side_effect=listenbrainz.ListenbrainzError("nope", not_found=True))
+    with patch.object(listenbrainz, "get_listens", failing):
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     state = play_history.import_state(ALICE)
-    assert state == {"status": "failed", "source": "lastfm", "error": "not_found"}
+    assert state == {"status": "failed", "source": "listenbrainz", "error": "not_found"}
     assert play_history.summary(ALICE, now=NOW)["total"] == 0
 
-    with patch.object(lastfm, "get_recent_listens", AsyncMock(return_value=[imported(5)])):
-        play_history_import.start(ALICE, "lastfm", "x", state)
+    with patch.object(listenbrainz, "get_listens", AsyncMock(return_value=[imported(recent(5))])):
+        play_history_import.start(ALICE, "x", state)
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["status"] == "done"
-
-
-async def test_a_key_without_pro_is_reported_as_such():
-    failing = AsyncMock(side_effect=lastfm.LastfmError("Pro Required", pro_required=True))
-    with patch.object(lastfm, "get_recent_listens", failing):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
-        await _finish(ALICE)
-    assert play_history.import_state(ALICE)["error"] == "pro_required"
 
 
 async def test_an_upstream_failure_is_reported_as_unavailable():
     failing = AsyncMock(side_effect=listenbrainz.ListenbrainzError("down"))
     with patch.object(listenbrainz, "get_listens", failing):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     assert play_history.import_state(ALICE)["error"] == "unavailable"
 
@@ -758,14 +711,9 @@ def test_milestones_are_saved_for_the_session_and_returned(client, signed_in):
     assert play_history.milestones(BOB) is None
 
 
-def test_lastfm_import_needs_the_installations_key(client, signed_in):
-    with patch.object(lastfm, "is_configured", return_value=False):
-        response = client.post("/play-history/import", json={"source": "lastfm", "username": "x"})
-    assert response.status_code == 409
-
-
-def test_an_unknown_source_is_refused(client, signed_in):
-    response = client.post("/play-history/import", json={"source": "other", "username": "x"})
+@pytest.mark.parametrize("source", ["other", "lastfm"])
+def test_an_unknown_source_is_refused(client, signed_in, source):
+    response = client.post("/play-history/import", json={"source": source, "username": "x"})
     assert response.status_code == 422
 
 
@@ -806,31 +754,13 @@ def test_an_import_of_a_window_keeps_the_history_before_it():
     assert play_history.summary(ALICE, now=NOW)["timestamps"] == [10, 25]
 
 
-async def test_lastfm_without_a_start_asks_for_everything():
-    page = {"recenttracks": {"track": [], "@attr": {"page": "1", "totalPages": "1"}}}
-    with patch.object(lastfm, "_get", AsyncMock(return_value=page)) as get:
-        assert await lastfm.get_recent_listens("x", 0, 30, lambda _: None) == []
-    assert "from" not in get.call_args.kwargs
-    assert get.call_args.kwargs["to"] == 30
-
-
-async def test_a_lastfm_import_reads_and_replaces_the_whole_history():
-    play_history.replace_imported(ALICE, "listenbrainz", [imported(3)])
-    fetch = AsyncMock(return_value=[imported(5)])
-    with patch.object(lastfm, "get_recent_listens", fetch):
-        play_history_import.start(ALICE, "lastfm", "x", {"status": "none"})
-        await _finish(ALICE)
-    assert fetch.call_args.args[1] == 0
-    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [5]
-
-
 async def test_a_listenbrainz_name_import_fetches_a_year_and_keeps_what_is_older():
     now = int(time.time())
     old = now - 2 * 365 * DAY
     play_history.replace_imported(ALICE, "listenbrainz", [imported(old), imported(now - DAY)])
     fetch = AsyncMock(return_value=[imported(now - 2 * DAY)])
     with patch.object(listenbrainz, "get_listens", fetch):
-        play_history_import.start(ALICE, "listenbrainz", "x", {"status": "none"})
+        play_history_import.start(ALICE, "x", {"status": "none"})
         await _finish(ALICE)
     since = fetch.call_args.args[1]
     assert old < since < now - 365 * DAY
@@ -969,3 +899,75 @@ def test_an_upload_waits_for_a_running_import(client, signed_in):
 def test_an_upload_needs_an_account_with_a_log(client, signed_in):
     signed_in.account_username = ""
     assert _upload(client, b"x").status_code == 409
+
+
+# ── a play held twice ────────────────────────────────────────────────────
+
+
+def test_an_import_holds_a_play_once_however_often_the_service_does():
+    # ListenBrainz keeps a song twice when two players reported it, the
+    # album written once in capitals.
+    twice = [
+        {**imported(NOW - 10, title="Kokosnuss", artist="Ikkimel"), "album": "POPPSTAR"},
+        {**imported(NOW - 10, title="KOKOSNUSS ", artist="ikkimel"), "album": "Poppstar"},
+        imported(NOW - 10, title="Another"),
+        imported(NOW - 20, title="Kokosnuss", artist="Ikkimel"),
+    ]
+    assert play_history.replace_imported(ALICE, "listenbrainz", twice) == 3
+    assert play_history.summary(ALICE, now=NOW)["total"] == 3
+
+
+def test_twins_are_spelled_as_the_charts_group_names():
+    nfc, nfd = "Caf\u00e9", "Cafe\u0301"
+    twice = [imported(NOW - 10, title=nfc), imported(NOW - 10, title=f" {nfd}  ")]
+    assert play_history.replace_imported(ALICE, "listenbrainz", twice) == 1
+
+
+def test_what_an_earlier_import_held_twice_is_joined_once(tmp_path):
+    # A log from before the join: twins of an import, and Beacon's own
+    # plays, which are never joined (each is one real play).
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(NOW - 50)])
+    play_history.record(ALICE, listen("a", title="Mine"), now=NOW)
+    conn = sqlite3.connect(tmp_path / play_history._DATABASE)
+    with conn:
+        account_id = conn.execute("SELECT id FROM accounts").fetchone()[0]
+        for listen_id, title in (("t1", "old"), ("t2", "OLD")):
+            conn.execute(
+                "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+                " VALUES (?, ?, ?, 'listenbrainz', ?, 'Artist')",
+                (listen_id, account_id, NOW - 50, title),
+            )
+        conn.execute(
+            "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+            " VALUES ('own2', ?, ?, 'beacon', 'Mine', 'Artist')",
+            (account_id, NOW),
+        )
+        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+    conn.close()
+
+    summary = play_history.summary(ALICE, now=NOW)
+
+    assert summary["total"] == 3  # one import, two own
+    assert summary["timestamps"] == [NOW - 50, NOW, NOW]
+
+
+def test_joining_earlier_twins_keeps_accounts_apart_and_copes_with_many(tmp_path):
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(NOW - 50)])
+    play_history.replace_imported(BOB, "listenbrainz", [imported(NOW - 50)])
+    conn = sqlite3.connect(tmp_path / play_history._DATABASE)
+    with conn:
+        alice = conn.execute("SELECT id FROM accounts WHERE username = 'alice'").fetchone()[0]
+        rows = [
+            (f"t{i}", alice, NOW - 1000 - i // 2, f"Song {i // 2}", "Artist") for i in range(1400)
+        ]
+        conn.executemany(
+            "INSERT INTO listens (id, account_id, ts, source, title, artist)"
+            " VALUES (?, ?, ?, 'listenbrainz', ?, 'Artist')",
+            [row[:4] for row in rows],
+        )
+        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+    conn.close()
+
+    assert play_history.summary(ALICE, now=NOW)["total"] == 1 + 700
+    # Bob's play is the same second and song, but his own.
+    assert play_history.summary(BOB, now=NOW)["total"] == 1

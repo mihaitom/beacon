@@ -19,10 +19,10 @@ from urllib.parse import quote
 
 import httpx
 
-from core.client_id import stable_id
+from core.client_id import PLEX, stable_id
 
 from . import http_client
-from .base import Track, routes_external, split_artwork_id
+from .base import Track, routes_by_id, split_artwork_id
 from .login_errors import login_failed
 
 logger = logging.getLogger("connect.plex")
@@ -35,7 +35,7 @@ def client_identifier() -> str:
     """Stable id Plex requires on every request (PIN linking, resource
     listing, and later the media server itself) to know which "app" is
     asking — a changing one would register a new device each time."""
-    return stable_id(".plex-client-id")
+    return stable_id(PLEX)
 
 
 def _headers(token: str = "") -> dict:
@@ -214,6 +214,8 @@ class PlexClient:
         # PlexClient instance lives for a whole session, so this only needs
         # resolving once.
         self.music_sections: list[tuple[str, str]] | None = None
+        # Further servers of this account by key (core/linked_servers.py).
+        self.linked: dict = {}
 
     def auth_headers(self) -> dict:
         """Public accessor for media/plex_bridge.py, mirroring
@@ -226,7 +228,7 @@ class PlexClient:
         response.raise_for_status()
         return response.json() if response.content else {}
 
-    @routes_external
+    @routes_by_id
     def get_track(self, track_id: str) -> Track:
         data = self._get(f"/library/metadata/{quote(str(track_id), safe='')}")
         items = data.get("MediaContainer", {}).get("Metadata", [])
@@ -264,13 +266,14 @@ class PlexClient:
     # one. Worth a quick sanity check the first time this actually runs
     # against a Pass account, but not blocked on it.
     #
-    # 403 specifically returns [] rather than raising — routes/stream.py's
-    # _maybe_autoplay_topup() would otherwise log a real warning on every
+    # 403 specifically returns [] rather than raising — core/queue_advance.py's
+    # maybe_autoplay_topup() would otherwise log a real warning on every
     # single top-up attempt for every non-Pass Plex account, forever, for a
     # permanent/expected condition rather than a transient failure worth
     # flagging. Anything else (network error, malformed response, a genuine
     # server problem) still raises, same as get_track()/get_stream_url()
     # above — that caller's own except Exception already logs those.
+    @routes_by_id
     def get_similar_songs2(self, seed_id: str, count: int = 10) -> list[Track]:
         try:
             data = self._get(
@@ -299,7 +302,7 @@ class PlexClient:
             for item in items
         ]
 
-    @routes_external
+    @routes_by_id
     def get_stream_url(self, track_id: str) -> str:
         # Direct play, not the universal transcode endpoint. Beacon
         # transcodes on its own side anyway when a device needs it (see
@@ -326,7 +329,11 @@ class PlexClient:
             raise RuntimeError(f"Plex track {track_id} has no playable Part")
         return f"{self.internal_url}{part_key}?X-Plex-Token={quote(self.token, safe='')}"
 
-    @routes_external
+    def get_download_url(self, track_id: str) -> str:
+        # The stream already is the media part's original file (see above).
+        return self.get_stream_url(track_id)
+
+    @routes_by_id
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:

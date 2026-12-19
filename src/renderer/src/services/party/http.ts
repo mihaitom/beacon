@@ -35,7 +35,8 @@ export interface PartySettings {
   max_pending_per_guest: number
   skip_ratio: number
   listen_kbps: number
-  library_folders: string[]
+  /** Left out while the window does not know its libraries yet. */
+  library_folders?: string[]
 }
 
 /** The host side of party mode (connect's /party-host/*, CONNECT_TOKEN).

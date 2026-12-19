@@ -155,8 +155,6 @@ async def _library_song(media, endpoint, **params):
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(api_keys, "_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(audiomuse, "_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
     api_keys._cache.clear()
@@ -211,15 +209,35 @@ def test_it_needs_both_the_address_and_the_key():
     assert audiomuse.is_configured() is False
 
 
-def test_the_environment_and_a_paired_server_fill_in_for_settings(monkeypatch):
+def test_a_paired_server_fills_in_for_settings():
     audiomuse.set_shared_url("http://lent.local:8000")
     assert audiomuse.base_url() == "http://lent.local:8000"
     assert audiomuse.settings_status()["urlFromServer"] is True
-    monkeypatch.setenv("AUDIOMUSE_URL", "http://env.local:8000")
-    assert audiomuse.base_url() == "http://env.local:8000"
-    assert audiomuse.settings_status()["urlFromEnvironment"] is True
     audiomuse.set_url("http://settings.local:8000")
     assert audiomuse.base_url() == "http://settings.local:8000"
+    assert audiomuse.settings_status()["urlFromServer"] is False
+
+
+def test_an_address_from_the_environment_moves_into_settings(monkeypatch):
+    """A deployment that still sets AUDIOMUSE_URL must not lose it."""
+    monkeypatch.setenv("AUDIOMUSE_URL", "env.local:8000/")
+    assert audiomuse.base_url() == ""
+    audiomuse.adopt_environment()
+    monkeypatch.delenv("AUDIOMUSE_URL")
+    assert audiomuse.stored_url() == "http://env.local:8000"
+
+
+def test_an_address_already_in_settings_is_not_replaced(monkeypatch):
+    audiomuse.set_url("http://settings.local:8000")
+    monkeypatch.setenv("AUDIOMUSE_URL", "http://env.local:8000")
+    audiomuse.adopt_environment()
+    assert audiomuse.base_url() == "http://settings.local:8000"
+
+
+def test_a_broken_address_in_the_environment_is_left_out(monkeypatch):
+    monkeypatch.setenv("AUDIOMUSE_URL", "ftp://env.local")
+    audiomuse.adopt_environment()
+    assert audiomuse.base_url() == ""
 
 
 async def test_without_configuration_nothing_is_asked(fake):

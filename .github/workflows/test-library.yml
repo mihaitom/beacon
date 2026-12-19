@@ -1,0 +1,57 @@
+name: Test library
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [main, development]
+        paths:
+            - library/**
+    pull_request:
+        paths:
+            - library/**
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Install Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: library/go.mod
+                  cache-dependency-path: library/go.sum
+
+            - name: Check formatting
+              working-directory: library
+              run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+            - name: Vet
+              working-directory: library
+              run: go vet ./...
+
+            # The scanner and API tests write real audio files with ffmpeg.
+            - name: Install ffmpeg
+              run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+            # LIBRARY_TESTS_NEED_FFMPEG turns a missing ffmpeg into a failure
+            # instead of a skip (internal/testmusic): a suite that quietly
+            # skips its scanner tests checks nothing.
+            # -coverpkg counts what any package's tests run, not only their
+            # own: the API tests are most of what covers the store.
+            - name: Run tests
+              working-directory: library
+              env:
+                  LIBRARY_TESTS_NEED_FFMPEG: "1"
+              run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+
+            # Same as the other two suites: a token for our own branches,
+            # and Codecov being down is not a reason to fail a test run.
+            - name: Upload coverage to Codecov
+              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+              with:
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  files: library/coverage.out
+                  flags: library
+                  fail_ci_if_error: false

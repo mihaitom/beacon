@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import type { Song } from '@/types/library'
 import { previewRules, type PreviewContext } from '../preview'
@@ -226,5 +226,45 @@ describe('an empty result', () => {
 
     expect(preview.songs).toEqual([])
     expect(preview.emptiedBy).toBeNull()
+  })
+})
+
+describe('days in local time', () => {
+  // A zone away from UTC wherever the suite runs (CI is in UTC, where a
+  // day counted in UTC and one counted locally are the same). Node reads a
+  // changed TZ at once.
+  const zone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'America/New_York'
+  })
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+
+  it('counts "in the last" from local midnight, as the server does', () => {
+    // Shortly after midnight local time: yesterday's songs are inside
+    // "the last 1 day" wherever the clock is.
+    const now = new Date(2026, 11, 14, 0, 30).getTime()
+    const yesterdayEvening = new Date(2026, 11, 13, 23, 0).toISOString()
+    const twoDaysAgo = new Date(2026, 11, 12, 23, 0).toISOString()
+    const songs = [
+      { ...catalogue[0]!, id: 'yesterday', added: yesterdayEvening },
+      { ...catalogue[0]!, id: 'before', added: twoDaysAgo },
+    ]
+    expect(ids({ all: [{ inTheLast: { dateadded: 1 } }] }, songs, { now })).toEqual(['yesterday'])
+  })
+
+  it('reads a rule’s date as local midnight', () => {
+    const at = (y: number, m: number, d: number, h: number, min = 0) =>
+      new Date(y, m - 1, d, h, min).toISOString()
+    const songs = [
+      { ...catalogue[0]!, id: 'newYearsEve', added: at(2023, 12, 31, 23, 59) },
+      { ...catalogue[0]!, id: 'newYear', added: at(2024, 1, 1, 0, 1) },
+      { ...catalogue[0]!, id: 'aprilEnd', added: at(2024, 4, 30, 23, 30) },
+      { ...catalogue[0]!, id: 'mayFirst', added: at(2024, 5, 1, 0, 30) },
+    ]
+    expect(ids({ all: [{ before: { dateadded: '2024-01-01' } }] }, songs)).toEqual(['newYearsEve'])
+    expect(ids({ all: [{ after: { dateadded: '2024-05-01' } }] }, songs)).toEqual(['mayFirst'])
   })
 })

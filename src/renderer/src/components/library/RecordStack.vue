@@ -40,6 +40,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import CoverArt from './CoverArt.vue'
 
@@ -48,10 +49,6 @@ import CoverArt from './CoverArt.vue'
  * does not set it going. */
 const BEAT_MS = 1100
 const FIRST_BEAT_MS = 350
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
 
 export default {
   name: 'RecordStack',
@@ -108,7 +105,7 @@ export default {
     browsing: {
       handler(on: boolean) {
         this.stop()
-        if (on && this.covers.length > 1 && !reducedMotion()) {
+        if (on && this.covers.length > 1 && !prefersReducedMotion()) {
           this.timer = window.setTimeout(this.flip, FIRST_BEAT_MS)
         }
       },

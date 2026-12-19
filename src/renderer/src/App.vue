@@ -5,6 +5,8 @@
   <keyboard-shortcuts-dialog />
   <artwork-lightbox />
   <song-info-dialog />
+  <delete-songs-dialog />
+  <take-in-dialog />
   <help-dialog :compact="isMobileWeb" />
 </template>
 
@@ -17,11 +19,14 @@ import ReleaseNotes from '@/components/releaseNotes.vue'
 import KeyboardShortcutsDialog from '@/components/KeyboardShortcutsDialog.vue'
 import ArtworkLightbox from '@/components/library/ArtworkLightbox.vue'
 import SongInfoDialog from '@/components/library/SongInfoDialog.vue'
+import DeleteSongsDialog from '@/components/library/DeleteSongsDialog.vue'
+import TakeInDialog from '@/components/library/TakeInDialog.vue'
 import HelpDialog from '@/components/HelpDialog.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
 import { useConnectStore } from '@/stores/connect'
 import { useLibraryStore } from '@/stores/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { usePartyStore } from '@/stores/party'
 import { useUpdateStore } from '@/stores/update'
@@ -31,6 +36,7 @@ import { initKeyboardShortcuts } from '@/services/keyboardShortcuts'
 import { initNavigationHistory } from '@/services/navigationHistory'
 import { initWindowTitle } from '@/services/windowTitle'
 import { initTaskbar } from '@/services/taskbar'
+import { initLibraryChoiceFollowers } from '@/services/library/followLibraryChoice'
 import { initBuildCheck } from '@/services/buildCheck'
 import { initServerQueueSync, saveServerQueue } from '@/services/playback/serverQueueSync'
 import { initLightsReport } from '@/services/lights/localPlaybackReport'
@@ -46,6 +52,8 @@ export default {
     KeyboardShortcutsDialog,
     ArtworkLightbox,
     SongInfoDialog,
+    DeleteSongsDialog,
+    TakeInDialog,
     HelpDialog,
   },
   // Composition API escape hatch just for useIsMobileWeb() — everything else
@@ -95,9 +103,12 @@ export default {
           // login (typing credentials, Quick Connect, Plex), where blasting
           // out whatever was persisted from a previous session/account made
           // no sense (see restore()'s own comment on attemptLocalResumeAfterAuth()).
+          // The servers linked to the account, whose libraries join the
+          // main one's below.
+          void useLinkedServersStore().load()
           // Loads the whole song catalog right away instead of waiting for
           // SongsView to mount — fetchAllSongs() is idempotent/dedupes
-          // concurrent callers (see its own comment in stores/library.ts),
+          // concurrent callers (see its own comment in stores/library/catalog.ts),
           // so SongsView's own created() hook calling it again later is a
           // cheap no-op once this has already resolved.
           void useLibraryStore().fetchAllSongs()
@@ -137,6 +148,7 @@ export default {
     initNavigationHistory()
     initWindowTitle()
     initTaskbar()
+    initLibraryChoiceFollowers()
     initBuildCheck()
     // Not gated on media-server auth — same reasoning as the Remote Control
     // status refresh below, just checking GitHub instead of connect. Not

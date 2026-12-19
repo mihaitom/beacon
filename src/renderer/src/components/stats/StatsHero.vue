@@ -96,9 +96,11 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { pressedRecords, recordProgress, type Moment } from '@/services/library/statsMilestones'
+import { formatNumber as localeNumber } from '@/services/library/statsFormat'
 import StatsRecord from './StatsRecord.vue'
 import StatsShelf from './StatsShelf.vue'
 import StatsVisualizer from './StatsVisualizer.vue'
@@ -109,10 +111,6 @@ const SECONDS_PER_HOUR = 3600
 const SECONDS_PER_DAY = 86400
 // The hero's own one-column breakpoint, in its <style>.
 const ONE_COLUMN_MAX_WIDTH = 760
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
 
 export default {
   name: 'StatsHero',
@@ -205,7 +203,7 @@ export default {
       this.oneColumn = (this.$el as HTMLElement).clientWidth <= ONE_COLUMN_MAX_WIDTH
     })
     this.resizeObserver.observe(this.$el as HTMLElement)
-    if (reducedMotion()) {
+    if (prefersReducedMotion()) {
       this.lit = true
       this.reveal = 1
       return
@@ -251,7 +249,7 @@ export default {
       this.frame = requestAnimationFrame(tick)
     },
     formatNumber(value: number): string {
-      return value.toLocaleString(this.$i18n.locale)
+      return localeNumber(value, this.$i18n.locale)
     },
     /** For a record flying in from elsewhere on the page. */
     labelRect(): { x: number; y: number; size: number } {

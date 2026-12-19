@@ -27,7 +27,7 @@ configure_flags() {
 # recipe or a version actually changed — the CI cache key is this same
 # string. Any edit to the flags file changes the hash and invalidates both.
 build_stamp() {
-    printf '%s' "ffmpeg-$FFMPEG_VERSION opus-$OPUS_VERSION $(configure_flags | cksum)"
+    printf '%s' "ffmpeg-$FFMPEG_VERSION opus-$OPUS_VERSION chromaprint-$CHROMAPRINT_VERSION $(configure_flags | cksum)"
 }
 
 exe_name="ffmpeg"
@@ -135,6 +135,31 @@ fetch_ffmpeg_source() {
     sh "$repo_root/scripts/check-ffmpeg-recipe.sh" "$work/ffmpeg-src" "$ffmpeg_dir/configure-flags"
 }
 
+# chromaprint, static, into the prefix given, as the Dockerfile builds it:
+# its own KissFFT on every platform, so each one fingerprints alike. Any
+# further arguments go to cmake (a generator, say).
+build_chromaprint() {
+    prefix="$1"
+    shift
+    echo "[ffmpeg] Building chromaprint $CHROMAPRINT_VERSION"
+    fetch "$work/chromaprint.tar.gz" \
+        "https://github.com/acoustid/chromaprint/releases/download/v$CHROMAPRINT_VERSION/chromaprint-$CHROMAPRINT_VERSION.tar.gz"
+    tar xf "$work/chromaprint.tar.gz" -C "$work"
+    cmake -S "$work/chromaprint-$CHROMAPRINT_VERSION" -B "$work/chromaprint-build" "$@" \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF \
+        -DFFT_LIB=kissfft -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
+    cmake --build "$work/chromaprint-build" --parallel
+    cmake --install "$work/chromaprint-build"
+}
+
+# configure says which check failed; config.log says why, and without it a CI
+# failure here is unreadable.
+configure_failed() {
+    echo "[ffmpeg] configure failed — tail of ffbuild/config.log:" >&2
+    tail -40 ffbuild/config.log >&2 || true
+    exit 1
+}
+
 # Linux goes through the Docker image's own builder stage rather than
 # building against the host: a glibc ffmpeg linked statically cannot resolve
 # a hostname (getaddrinfo needs NSS modules a static link leaves out) and
@@ -186,25 +211,21 @@ stage_macos_deps() {
 
 build_macos() {
     echo "[ffmpeg] Installing build dependencies via Homebrew"
-    brew install --quiet nasm pkg-config lame mpg123 opus openssl@3
+    brew install --quiet nasm pkg-config cmake lame mpg123 opus openssl@3
     fetch_ffmpeg_source
     stage_macos_deps
+    build_chromaprint "$deps"
     cd "$work/ffmpeg-src"
     # shellcheck disable=SC2046  # word splitting is what turns the file into flags
     # --extra-libs, not --extra-ldflags: configure's own link tests use it,
-    # which is where the missing mpg123 symbols surface.
-    if ! PKG_CONFIG_PATH="$deps/lib/pkgconfig" PKG_CONFIG_LIBDIR="$deps/lib/pkgconfig" ./configure \
+    # which is where the missing mpg123 symbols surface. libc++ for
+    # chromaprint, which is C++.
+    PKG_CONFIG_PATH="$deps/lib/pkgconfig" PKG_CONFIG_LIBDIR="$deps/lib/pkgconfig" ./configure \
         $(configure_flags) \
         --pkg-config-flags="--static" \
         --extra-cflags="-I$deps/include" \
         --extra-ldflags="-L$deps/lib" \
-        --extra-libs="-lmpg123"; then
-        # configure says which check failed; config.log says why, and without
-        # it a CI failure here is unreadable.
-        echo "[ffmpeg] configure failed — tail of ffbuild/config.log:" >&2
-        tail -40 ffbuild/config.log >&2 || true
-        exit 1
-    fi
+        --extra-libs="-lmpg123 -lc++" || configure_failed
     make -j"$(sysctl -n hw.ncpu)"
     cp ffmpeg "$output"
 }
@@ -217,18 +238,28 @@ build_windows() {
     pacman -S --needed --noconfirm \
         mingw-w64-x86_64-gcc \
         mingw-w64-x86_64-lame \
+        mingw-w64-x86_64-mpg123 \
         mingw-w64-x86_64-opus \
         mingw-w64-x86_64-openssl \
         mingw-w64-x86_64-pkgconf \
         mingw-w64-x86_64-nasm \
+        mingw-w64-x86_64-cmake \
+        mingw-w64-x86_64-ninja \
         make diffutils tar xz curl
     fetch_ffmpeg_source
+    build_chromaprint "$work/chromaprint" -G Ninja
     cd "$work/ffmpeg-src"
+    # mpg123 for lame 4.0, as on macOS (see stage_macos_deps), and shlwapi -
+    # one of Windows' own DLLs - for mpg123. libstdc++ for chromaprint, and
+    # CHROMAPRINT_NODLL, or its header declares the functions as imported
+    # from a DLL this static build does not have.
     # shellcheck disable=SC2046  # word splitting is what turns the file into flags
-    ./configure \
+    PKG_CONFIG_PATH="$work/chromaprint/lib/pkgconfig:${PKG_CONFIG_PATH:-}" ./configure \
         $(configure_flags) \
         --pkg-config-flags="--static" \
-        --extra-ldflags="-static"
+        --extra-cflags="-DCHROMAPRINT_NODLL" \
+        --extra-ldflags="-static" \
+        --extra-libs="-lmpg123 -lshlwapi -lstdc++" || configure_failed
     make -j"$(nproc)"
     cp ffmpeg.exe "$output"
 }

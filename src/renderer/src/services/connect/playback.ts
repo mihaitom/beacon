@@ -5,7 +5,7 @@ import type { SongHint } from '@/services/playback/castPayload'
 import type { TransitionsPayload } from '@/stores/transitions'
 import type { EqualizerBand } from '@/services/equalizer'
 import type { DeviceFormat } from '@/stores/deviceFormats'
-import type { ReplayGainMode } from '@/services/replayGain'
+import type { ReplayGainMode, ReplayGainSettings } from '@/services/replayGain'
 
 /** Transitions and song hints for a mix - see buildCastMixPayload().
  * Absent means one song at a time, as before transitions existed. */
@@ -18,11 +18,15 @@ interface MixOptions {
  * every song after the first, which it starts by itself (see
  * connect/core/replay_gain.py). */
 interface ReplayGainOptions {
-  replayGainMode?: ReplayGainMode
+  replayGain?: ReplayGainSettings
 }
 
-function replayGainBody(options: ReplayGainOptions): { replay_gain_mode?: ReplayGainMode } {
-  return options.replayGainMode ? { replay_gain_mode: options.replayGainMode } : {}
+function replayGainBody(options: ReplayGainOptions): {
+  replay_gain_mode?: ReplayGainMode
+  replay_gain_preamp?: number
+} {
+  const settings = options.replayGain
+  return settings ? { replay_gain_mode: settings.mode, replay_gain_preamp: settings.preamp } : {}
 }
 
 interface PlayOptions extends MixOptions, ReplayGainOptions {
@@ -112,6 +116,18 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
 // from at least where it left off rather than restarting.
 const DISPATCH_SEQ_KEY = 'beacon.dispatchSeq'
 let dispatchSeq = Number(localStorage.getItem(DISPATCH_SEQ_KEY)) || 0
+
+/** The session's newest dispatch, from a status: connect numbers its own
+ * moves of the queue by the server's clock (core/queue_jump.py), and a
+ * device whose clock runs behind it would number every request below
+ * that one until it caught up, each of them dropped as stale. A request
+ * made after this status is newer than what it reports, so it is numbered
+ * above it. */
+export function noteSessionSeq(seq: number | undefined): void {
+  if (typeof seq !== 'number' || seq <= dispatchSeq) return
+  dispatchSeq = seq
+  localStorage.setItem(DISPATCH_SEQ_KEY, String(dispatchSeq))
+}
 
 function nextSeq(): number {
   // max(), not a bare Date.now() — two dispatches from *this* device
@@ -208,7 +224,7 @@ export async function seek(position: number): Promise<void> {
 }
 
 /** Previews songs on the speakers being cast to, from songs[index] on -
- * see connect/routes/mix_cast.py's start_preview(). Also how a preview
+ * see connect/core/mix_cast.py's start_preview(). Also how a preview
  * moves to another of its excerpts. */
 export async function startPreview(songs: LocalMixSong[], index: number): Promise<void> {
   const response = await fetchConnect<{ error?: string }>('/preview', {

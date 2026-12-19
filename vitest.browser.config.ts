@@ -1,7 +1,7 @@
 import { resolve } from 'path';
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
-import { milkdropPresets } from './vite.milkdrop-presets';
+import { milkdropPresets } from './vite.milkdrop-presets.ts';
 import { playwright } from '@vitest/browser-playwright';
 
 // Separate config from vitest.config.ts's jsdom project, for the tests that

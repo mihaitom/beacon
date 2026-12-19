@@ -4,16 +4,14 @@ opt-in, lyrics providers, autoplay batch size). See that module's own
 docstring for why this exists and how it's scoped (a partition key, not a
 credential — CONNECT_TOKEN stays the real security boundary)."""
 
-import os
-import tempfile
 import threading
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from core import account_settings
+from core.store import Document
 from main import app
 
 
@@ -21,20 +19,6 @@ from main import app
 def unauthed():
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
-
-
-def _tmp_path(tmp_dir: str) -> str:
-    return str(Path(tmp_dir) / "test_account_settings.json")
-
-
-@pytest.fixture(autouse=True)
-def _isolated_storage():
-    """Same isolation pattern as test_log_level.py's _PATH patch — real
-    account_settings.json under CONNECT_DATA_DIR must never be touched by
-    the test suite."""
-    with tempfile.TemporaryDirectory() as d:
-        with patch.object(account_settings, "_PATH", _tmp_path(d)):
-            yield
 
 
 # ── core/account_settings.py — plain unit tests ──────────────────────────
@@ -74,6 +58,31 @@ def test_save_overwrites_only_the_given_field():
     assert account_settings.load("subsonic", "https://music.example.com", "alice") == {
         "locale": "en"
     }
+
+
+def test_retired_settings_are_forgotten_and_the_rest_kept():
+    alice = ("subsonic", "https://music.example.com", "alice")
+    account_settings.save(*alice, {"locale": "de", "lastfmUsername": "tom"})
+    account_settings.forget_retired()
+
+    assert account_settings.load(*alice) == {"locale": "de"}
+
+
+def test_saving_what_is_already_stored_writes_and_logs_nothing(caplog):
+    account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
+    caplog.clear()
+
+    with patch.object(Document, "replace") as written:
+        account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
+    account_settings.save(
+        "subsonic", "https://music.example.com", "alice", {"locale": "de", "fanartEnabled": True}
+    )
+
+    written.assert_not_called()
+    # Only what changed is named.
+    assert [r.getMessage() for r in caplog.records] == [
+        "[account-settings] Saved for subsonic:alice: ['fanartEnabled']"
+    ]
 
 
 def test_different_accounts_do_not_share_settings():
@@ -171,51 +180,6 @@ def test_post_a_single_field_does_not_clobber_previously_synced_ones(client):
     assert resp.json() == {"locale": "de", "recommendationsEnabled": False}
 
 
-# ── Durability: this one file holds *every* account's settings ───────────
-
-
-def test_an_interrupted_write_leaves_the_previous_file_intact():
-    """The real durability property, exercised the way it actually breaks:
-    a write that dies partway (crash, full disk). Written into a temp file
-    and moved into place with os.replace(), so the live file is either the
-    old one or the new one — a truncate-in-place would have emptied it and
-    taken every account in it down with the failed write."""
-    account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
-
-    def boom(*args, **kwargs):
-        raise OSError("No space left on device")
-
-    with patch.object(account_settings.json, "dump", boom):
-        account_settings.save("subsonic", "https://music.example.com", "bob", {"locale": "en"})
-
-    assert account_settings.load("subsonic", "https://music.example.com", "alice") == {
-        "locale": "de"
-    }
-    assert not os.path.exists(f"{account_settings._PATH}.tmp")
-
-
-def test_save_does_not_wipe_other_accounts_when_the_store_is_unreadable():
-    account_settings.save("subsonic", "https://music.example.com", "alice", {"locale": "de"})
-    with open(account_settings._PATH, "w", encoding="utf-8") as f:
-        f.write('{"truncated": ')  # e.g. a crash mid-write by an older build
-
-    account_settings.save("subsonic", "https://music.example.com", "bob", {"locale": "en"})
-
-    # Alice's settings are gone from the live file either way — they were
-    # in the damaged half. What must not happen is losing them *silently*:
-    # the unreadable copy is kept for recovery instead of overwritten.
-    assert account_settings.load("subsonic", "https://music.example.com", "bob") == {"locale": "en"}
-    with open(f"{account_settings._PATH}.corrupt", encoding="utf-8") as f:
-        assert f.read() == '{"truncated": '
-
-
-def test_load_treats_an_unreadable_store_as_never_synced():
-    with open(account_settings._PATH, "w", encoding="utf-8") as f:
-        f.write("not json at all")
-
-    assert account_settings.load("subsonic", "https://music.example.com", "alice") == {}
-
-
 def test_concurrent_saves_do_not_lose_each_other():
     """Two devices belonging to the same person routinely push at the same
     moment (both come out of the same login), and save() is a
@@ -238,29 +202,17 @@ def test_concurrent_saves_do_not_lose_each_other():
     assert sorted(stored) == sorted(fields)
 
 
-def test_a_store_that_is_not_an_object_is_kept_aside_like_an_unreadable_one():
-    os.makedirs(os.path.dirname(account_settings._PATH), exist_ok=True)
-    with open(account_settings._PATH, "w", encoding="utf-8") as f:
-        f.write("[1, 2]")
-    assert account_settings.load("subsonic", "http://nav", "alice") == {}
-    assert account_settings.save("subsonic", "http://nav", "alice", {"lang": "de"}) == {
-        "lang": "de"
+def test_two_ways_of_writing_a_login_are_one_account():
+    account_settings.save("subsonic", "http://Music.example.com/", "Alice", {"locale": "de"})
+    assert account_settings.load("subsonic", "https://music.example.com", "alice") == {
+        "locale": "de"
     }
-    with open(f"{account_settings._PATH}.corrupt", encoding="utf-8") as f:
-        assert f.read() == "[1, 2]"
 
 
-def test_a_store_that_cannot_be_moved_aside_is_still_saved_over(monkeypatch):
-    os.makedirs(os.path.dirname(account_settings._PATH), exist_ok=True)
-    with open(account_settings._PATH, "w", encoding="utf-8") as f:
-        f.write("{not json")
-    real_replace = os.replace
-
-    def refuse_corrupt(src, dst):
-        if str(dst).endswith(".corrupt"):
-            raise PermissionError("read-only directory")
-        return real_replace(src, dst)
-
-    monkeypatch.setattr(account_settings.os, "replace", refuse_corrupt)
-    account_settings.save("subsonic", "http://nav", "alice", {"lang": "de"})
-    assert account_settings.load("subsonic", "http://nav", "alice") == {"lang": "de"}
+def test_settings_that_cannot_be_stored_are_not_called_saved(client, caplog, monkeypatch, tmp_path):
+    """The app remembers what was synced and never sends it again."""
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "file" / "data"))
+    with pytest.raises(OSError):
+        account_settings.save("subsonic", "http://nav", "alice", {"locale": "de"})
+    assert "Saved for" not in caplog.text

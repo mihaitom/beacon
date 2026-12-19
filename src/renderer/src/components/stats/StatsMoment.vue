@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import type { Moment } from '@/services/library/statsMilestones'
@@ -49,10 +50,6 @@ const FLIGHT_MS = 620
 const PARTICLES = 170
 // Foil colours: what the record is made of, the same on every theme.
 const CONFETTI = ['#9fe3ff', '#e2c2ff', '#ffc9e5', '#fff0b8', '#b8ffdf', '#f5a94e', '#ffffff']
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
 
 export default {
   name: 'StatsMoment',
@@ -85,7 +82,7 @@ export default {
     },
   },
   mounted() {
-    if (!reducedMotion()) this.timers.push(window.setTimeout(this.burst, BURST_DELAY_MS))
+    if (!prefersReducedMotion()) this.timers.push(window.setTimeout(this.burst, BURST_DELAY_MS))
     this.timers.push(window.setTimeout(this.close, SHOWN_MS))
     window.addEventListener('keydown', this.onKey)
   },
@@ -104,7 +101,7 @@ export default {
       this.timers.forEach((timer) => clearTimeout(timer))
       const disc = this.$refs.disc as HTMLElement
       const target = this.target()
-      if (reducedMotion() || !target) {
+      if (prefersReducedMotion() || !target) {
         this.$emit('closed')
         return
       }

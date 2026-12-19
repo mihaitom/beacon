@@ -28,18 +28,19 @@ import logging
 import os
 import random
 import re
-import threading
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import httpx
 
-from core import api_keys
-from core.party_library import subsonic_call
-from core.paths import data_dir
+from core import api_keys, media_gate
+from core.store import installation
 from lyrics.shared import USER_AGENT
-from media import server_type_name
+from media import server_ids, server_type_name
+from media.base import UnknownServer, linked_client
+from media.dispatch import subsonic_call
+from media.linked_bridge import with_prefixes
 
 logger = logging.getLogger("connect.audiomuse")
 
@@ -81,9 +82,6 @@ _COMPATIBLE_TYPES = {
     "plex": {"plex"},
 }
 
-_DATA_DIR = data_dir()
-_url_lock = threading.Lock()
-
 
 class AudioMuseError(Exception):
     """Anything that means "answer without AudioMuse". `reason` is what
@@ -99,42 +97,26 @@ class AudioMuseError(Exception):
 #
 # The key lives in core/api_keys.py like every other one (so it is lent to a
 # paired desktop the same way); the base URL is not a secret and has its own
-# small file, with the same three sources in the same order.
+# entry in beacon.json, with the same three sources in the same order.
 
 
-def _url_path() -> str:
-    return os.path.join(_DATA_DIR, "audiomuse_url.txt")
+_URL = "audiomuse_url"
+_SHARED_URL = "shared_audiomuse_url"
 
 
-def _shared_url_path() -> str:
-    return os.path.join(_DATA_DIR, "audiomuse_url.shared.txt")
+def _read(name: str) -> str:
+    url = installation().read().get(name)
+    return url.strip() if isinstance(url, str) else ""
 
 
-def _read(path: str) -> str:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return ""
-    except OSError as e:
-        logger.warning(f"[audiomuse] Could not read {os.path.basename(path)}: {e}")
-        return ""
+def _write(name: str, value: str, must_save: bool = False) -> None:
+    def change(data: dict) -> None:
+        if value:
+            data[name] = value
+        else:
+            data.pop(name, None)
 
-
-def _write(path: str, value: str) -> None:
-    with _url_lock:
-        try:
-            if value:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(value)
-            else:
-                try:
-                    os.unlink(path)
-                except FileNotFoundError:
-                    pass
-        except OSError as e:
-            logger.error(f"[audiomuse] Could not store {os.path.basename(path)}: {e}")
+    installation().update(change, must_save=must_save)
     _forget_cached_state()
 
 
@@ -153,20 +135,37 @@ def normalise_url(value: str) -> str:
 
 
 def stored_url() -> str:
-    return _read(_url_path())
+    return _read(_URL)
 
 
 def base_url() -> str:
-    """Settings, else AUDIOMUSE_URL, else what a paired server lent."""
-    return stored_url() or os.getenv("AUDIOMUSE_URL", "").strip().rstrip("/") or _shared_url()
+    """Settings, else what a paired server lent."""
+    return stored_url() or _shared_url()
+
+
+def adopt_environment() -> None:
+    """Moves an address still set as AUDIOMUSE_URL into Settings, once,
+    like api_keys.adopt_environment() does with the token."""
+    value = os.getenv("AUDIOMUSE_URL", "").strip()
+    if not value:
+        return
+    if stored_url():
+        logger.warning("[audiomuse] AUDIOMUSE_URL is no longer read, the variable can go")
+        return
+    try:
+        set_url(value)
+    except ValueError:
+        logger.warning(f"[audiomuse] AUDIOMUSE_URL is not an http(s) address: {value!r}")
+        return
+    logger.warning("[audiomuse] AUDIOMUSE_URL moved into Settings, the variable can go")
 
 
 def _shared_url() -> str:
-    return _read(_shared_url_path())
+    return _read(_SHARED_URL)
 
 
 def set_url(value: str) -> None:
-    _write(_url_path(), normalise_url(value))
+    _write(_URL, normalise_url(value), must_save=True)
     # What was checked at the old address says nothing about the new one.
     _forget_cached_state()
 
@@ -178,7 +177,7 @@ def set_shared_url(value: str) -> None:
     except ValueError:
         cleaned = ""
     if cleaned != _shared_url():
-        _write(_shared_url_path(), cleaned)
+        _write(_SHARED_URL, cleaned)
         _forget_cached_state()
 
 
@@ -187,13 +186,10 @@ def is_configured() -> bool:
 
 
 def settings_status() -> dict:
-    url_from_settings = bool(stored_url())
-    url_from_env = bool(os.getenv("AUDIOMUSE_URL", "").strip())
     url = base_url()
     return {
         "url": url,
-        "urlFromEnvironment": bool(url) and not url_from_settings and url_from_env,
-        "urlFromServer": bool(url) and not url_from_settings and not url_from_env,
+        "urlFromServer": bool(url) and not stored_url(),
         "key": api_keys.status(SERVICE),
     }
 
@@ -325,8 +321,7 @@ def _host_port(url: str) -> tuple[str, int | None] | None:
 
 def _media_addresses(media) -> set[tuple[str, int | None]]:
     addresses = set()
-    for attr in ("base_url", "internal_url"):
-        value = getattr(media, attr, "")
+    for value in (getattr(media, "base_url", ""), media_gate.source_address(media)):
         address = _host_port(value) if isinstance(value, str) and value else None
         if address:
             addresses.add(address)
@@ -372,7 +367,9 @@ async def _probe(media, server: dict) -> bool:
 
 
 def _mapping_key(media) -> tuple:
-    return (server_type_name(media), getattr(media, "base_url", ""))
+    # Where the ids come from, not where the login went: an account can
+    # choose its own internal address (core/login_addresses.py).
+    return (server_type_name(media), media_gate.source_address(media))
 
 
 async def server_for(media) -> dict:
@@ -474,6 +471,28 @@ def _result_ids(body: object) -> list[str]:
 METHODS = ("similar", "discovery", "blend")
 
 
+def _seed_server(media, seed_id: str):
+    """(key, client) of the server a seed is on, the only one whose songs can
+    be compared with it. AudioMuse has to know that server too, which
+    server_for() finds out."""
+    key = server_ids.server_of(seed_id)
+    try:
+        return key, linked_client(media, key)
+    except UnknownServer as e:
+        raise AudioMuseError("no-server") from e
+
+
+def _own_ids(key: str, ids: list[str]) -> list[str]:
+    """The ids that are on that server, as the server writes them."""
+    split = [server_ids.split(item_id) for item_id in ids]
+    return [own_id for server, own_id in split if server == key]
+
+
+def _own_items(key: str, items: list[dict]) -> list[dict]:
+    split = [(*server_ids.split(item["id"]), item) for item in items]
+    return [{**item, "id": own_id} for server, own_id, item in split if server == key]
+
+
 async def mix(
     media,
     method: str,
@@ -497,6 +516,8 @@ async def mix(
         raise ValueError(f"Unknown method {method!r}")
     if not add:
         raise ValueError("At least one seed is needed")
+    key, media = _seed_server(media, add[0]["id"])
+    add, subtract, exclude = _own_items(key, add), _own_items(key, subtract), _own_ids(key, exclude)
     server = await server_for(media)
     excluded = set(exclude[:_MAX_EXCLUDE]) | {item["id"] for item in add + subtract}
     ask = min(n + len(excluded), _MAX_ASK)
@@ -520,7 +541,7 @@ async def mix(
         body = await _request(
             "POST", "/api/alchemy", json={"items": items, "n": ask, "server": server["id"]}
         )
-    return await _hydrate(media, _result_ids(body), n, excluded)
+    return with_prefixes(key, await _hydrate(media, _result_ids(body), n, excluded))
 
 
 # How long a path from a song menu is, at most, both ends counted (AudioMuse's
@@ -546,6 +567,10 @@ async def path(media, start_id: str, end_id: str, length: int | None = None) -> 
     playlist of a chosen size. Without `path_fix_size` AudioMuse skips every
     step it finds nothing for and the path comes out shorter; with it, it
     widens the search instead. Still best effort - it never pads."""
+    key, media = _seed_server(media, start_id)
+    if server_ids.server_of(end_id) != key:
+        raise AudioMuseError("failed", "the two songs are on different media servers")
+    start_id, end_id = server_ids.split(start_id)[1], server_ids.split(end_id)[1]
     server = await server_for(media)
     params: dict[str, object] = {
         "start_song_id": start_id,
@@ -566,7 +591,7 @@ async def path(media, start_id: str, end_id: str, length: int | None = None) -> 
         if end is None:
             raise AudioMuseError("failed", "the chosen song is not on the media server")
         songs = [song for song in songs if song.get("id") != end_id] + [end]
-    return songs
+    return with_prefixes(key, songs)
 
 
 async def search(media, kind: str, query: str, n: int) -> list[dict]:
@@ -626,7 +651,7 @@ async def mood_mix(media, mood: str, n: int, exclude: list[str]) -> list[dict]:
     weights = [max(int(c.get("n_songs") or 0), 1) for c in centroids]
     centroid = random.choices(centroids, weights=weights)[0]
     server = await server_for(media)
-    excluded = set(exclude[:_MAX_EXCLUDE])
+    excluded = set(_own_ids("", exclude)[:_MAX_EXCLUDE])
     body = await _request(
         "GET",
         "/api/similar_tracks",
@@ -657,6 +682,8 @@ async def similar_artists(media, artist_id: str, n: int) -> list[dict]:
     """Artists of the library that sound like `artist_id`, closest first.
     AudioMuse also names artists it has no id for on this server (a credit
     on someone else's song); those have no page to open and are left out."""
+    key, media = _seed_server(media, artist_id)
+    artist_id = server_ids.split(artist_id)[1]
     server = await server_for(media)
     body = await _request(
         "GET",
@@ -675,7 +702,7 @@ async def similar_artists(media, artist_id: str, n: int) -> list[dict]:
             return await _get_artist(media, other)
 
     artists = await asyncio.gather(*(one(other) for other in ids[: n + n // 2]))
-    return [artist for artist in artists if artist is not None][:n]
+    return with_prefixes(key, [artist for artist in artists if artist is not None][:n])
 
 
 # Themes are what a song's lyrics are about, from the five axes AudioMuse
@@ -732,7 +759,7 @@ async def theme_mix(media, theme: str, n: int, exclude: list[str]) -> list[dict]
     if targets is None:
         raise AudioMuseError("failed", f"unknown theme {theme!r}")
     server = await server_for(media)
-    excluded = set(exclude[:_MAX_EXCLUDE])
+    excluded = set(_own_ids("", exclude)[:_MAX_EXCLUDE])
     body = await _request(
         "POST",
         "/api/lyrics/search/axes",

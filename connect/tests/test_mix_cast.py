@@ -1,4 +1,4 @@
-"""Tests for casting with transitions on (routes/mix_cast.py and its hooks
+"""Tests for casting with transitions on (core/mix_cast.py and its hooks
 in routes/playback.py and routes/stream.py).
 
 The mix itself is core/mix_engine.py's and is tested there. What matters
@@ -17,16 +17,17 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import core.mix_engine as me
+from core import mix_cast, queue_advance
 from core.cast_position import finish_orphaned_track, resync_position_once
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
+from core.queue_jump import advance_now
 from core.session import build_status_dict, compute_position
+from core.stream_disconnect import resume_after_interruption
 from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, OutputFormat, resolve_mix_format
 from delivery import ChromecastDelivery, DlnaDelivery
 from media import Track
 from media.base import ReplayGain
-from routes import mix_cast
-from routes.stream import _resume_after_interruption, advance_now
 
 SR = SAMPLE_RATE
 TRACKS = {
@@ -292,7 +293,7 @@ async def test_resuming_after_an_interruption_starts_where_it_stopped(default_se
     st.clock.start(0.0)
     st.clock.pause(5.0)
     with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
-        assert await _resume_after_interruption(default_session)
+        assert await resume_after_interruption(default_session)
     play.assert_awaited_once()
     assert mix.stopped
     assert st.mix.start_position == pytest.approx(15.0)
@@ -964,9 +965,7 @@ async def test_follow_moves_the_preview_on_and_ends_it_back_in_the_queue(default
 
 @pytest.fixture
 def no_lookup_retries(monkeypatch):
-    from routes import stream
-
-    monkeypatch.setattr(stream, "_TRACK_LOOKUP_ATTEMPTS", 1)
+    monkeypatch.setattr(queue_advance, "_TRACK_LOOKUP_ATTEMPTS", 1)
 
 
 def test_a_preview_of_a_song_the_server_does_not_have_is_refused(

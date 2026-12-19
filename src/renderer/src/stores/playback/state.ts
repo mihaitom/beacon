@@ -58,6 +58,8 @@ export interface PlaybackState {
   shuffle: boolean
   repeatMode: RepeatMode
   replayGainMode: ReplayGainMode
+  /** dB, see ReplayGainSettings.preamp. */
+  replayGainPreamp: number
   /** The quality ceiling for this device's own player - see
    * services/streamQuality.ts for why it is a cap rather than a fixed
    * choice. */

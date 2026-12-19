@@ -1,0 +1,155 @@
+// The tools page's deleted songs: when each goes, putting one back, and
+// emptying the trash only once confirmed.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import { emitter } from '@/emitter'
+import DeletedSection from '../DeletedSection.vue'
+import { ConnectApiError } from '@/services/connect/http'
+import {
+  emptyTrash,
+  listDeleted,
+  restoreDeleted,
+  type DeletedSong,
+} from '@/services/connect/ownLibrary'
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ownLibraryErrorKey: (await importActual<typeof import('@/services/connect/ownLibrary')>())
+    .ownLibraryErrorKey,
+  listDeleted: vi.fn(),
+  restoreDeleted: vi.fn(),
+  emptyTrash: vi.fn(),
+}))
+
+const vuetify = createVuetify({ components, directives })
+
+function song(id: string, change: Partial<DeletedSong> = {}): DeletedSong {
+  return {
+    id,
+    path: `A/${id}.flac`,
+    title: `Title ${id}`,
+    artist: 'Artist',
+    album: 'Album',
+    libraryId: 1,
+    library: 'Music',
+    size: 1,
+    deletedAt: 1_700_000_000,
+    goesAt: 1_702_592_000,
+    waiting: false,
+    fileGone: false,
+    favourites: 0,
+    ratings: 0,
+    plays: 0,
+    playlists: 0,
+    ...change,
+  }
+}
+
+const mounted: { unmount(): void }[] = []
+
+function mountIt() {
+  const wrapper = mount(DeletedSection, {
+    attachTo: document.body,
+    global: { plugins: [vuetify, i18n] },
+  })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+function buttonIn(root: ParentNode, text: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text,
+  )
+  if (!found) throw new Error(`no button "${text}"`)
+  return found
+}
+
+describe('DeletedSection', () => {
+  beforeEach(() => {
+    vi.mocked(listDeleted)
+      .mockReset()
+      .mockResolvedValue({ total: 2, songs: [song('a'), song('b')] })
+    vi.mocked(restoreDeleted).mockReset().mockResolvedValue({ restored: true })
+    vi.mocked(emptyTrash)
+      .mockReset()
+      .mockResolvedValue({ files: 3, songs: 2, waiting: 0, outOfReach: 0 })
+  })
+
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  })
+
+  it('tells the page how many there are and when each goes', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([2])
+    const goes = new Date(1_702_592_000 * 1000).toLocaleDateString('en')
+    expect(document.body.textContent).toContain(`gone for good on ${goes}`)
+  })
+
+  it('puts a song back and lists again', async () => {
+    mountIt()
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!.click()
+    await flushPromises()
+    expect(restoreDeleted).toHaveBeenCalledWith('a')
+    expect(listDeleted).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('Title a is back.')
+  })
+
+  it('says a new file stands where the old one was', async () => {
+    vi.mocked(restoreDeleted).mockRejectedValue(
+      new ConnectApiError('occupied', { detail: 'occupied' }),
+    )
+    mountIt()
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('A new file is at its old place.')
+  })
+
+  it('empties the trash only once confirmed', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    buttonIn(wrapper.element, 'Empty the trash now').click()
+    await flushPromises()
+    expect(emptyTrash).not.toHaveBeenCalled()
+    buttonIn(document.querySelector('.v-overlay')!, 'Empty the trash now').click()
+    await flushPromises()
+    expect(emptyTrash).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('3 files deleted for good.')
+  })
+
+  it('cannot put back a song whose file went for good', async () => {
+    vi.mocked(listDeleted).mockResolvedValue({ total: 1, songs: [song('a', { fileGone: true })] })
+    mountIt()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Its file is deleted for good')
+    const button = document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!
+    expect(button.disabled).toBe(true)
+  })
+
+  it('lists again when songs were deleted elsewhere', async () => {
+    mountIt()
+    await flushPromises()
+    emitter.emit('songsDeleted', { songs: ['x'], albums: [] })
+    await flushPromises()
+    expect(listDeleted).toHaveBeenCalledTimes(2)
+  })
+
+  it('says what was kept because its library is out of reach', async () => {
+    vi.mocked(emptyTrash).mockResolvedValue({ files: 1, songs: 1, waiting: 0, outOfReach: 2 })
+    const wrapper = mountIt()
+    await flushPromises()
+    buttonIn(wrapper.element, 'Empty the trash now').click()
+    await flushPromises()
+    buttonIn(document.querySelector('.v-overlay')!, 'Empty the trash now').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(
+      "2 files were kept: their library's folder is empty.",
+    )
+  })
+})

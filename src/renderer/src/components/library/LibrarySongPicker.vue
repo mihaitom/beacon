@@ -9,7 +9,7 @@
     :item-title="songLabel"
     :loading="searching"
     :label="label"
-    :placeholder="$t('lastfm.seedTrackPlaceholder')"
+    :placeholder="$t('builder.seedTrackPlaceholder')"
     variant="solo-filled"
     hide-details
     no-filter
@@ -27,8 +27,8 @@
             searching
               ? $t('common.loading')
               : query.trim().length < 2
-                ? $t('lastfm.seedHint')
-                : $t('lastfm.seedNoResults')
+                ? $t('builder.seedHint')
+                : $t('builder.seedNoResults')
           }}
         </v-list-item-title>
       </v-list-item>

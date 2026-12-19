@@ -28,7 +28,6 @@ const CREATED: DeviceKey & { key: string } = {
 type Vm = {
   newKey: string
   label: string
-  kind: 'desktop' | 'app'
   shareApiKeys: boolean
   shareSourceTokens: boolean
   appScopes: string[]
@@ -41,11 +40,11 @@ const INLINE_DIALOG = {
   template: '<div class="stub-dialog" :data-persistent="persistent"><slot /></div>',
 }
 
-function mountDialog(attachTo?: HTMLElement) {
+function mountDialog(attachTo?: HTMLElement, kind: 'desktop' | 'app' = 'desktop') {
   const emit = vi.fn()
   const wrapper = mount(DeviceKeyDialog, {
     attachTo,
-    props: { modelValue: true },
+    props: { modelValue: true, kind },
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit, on: vi.fn(), off: vi.fn() } },
@@ -98,8 +97,7 @@ describe('DeviceKeyDialog', () => {
   })
 
   it('makes an app key with only what was switched on', async () => {
-    const { vm } = mountDialog()
-    vm.kind = 'app'
+    const { vm } = mountDialog(undefined, 'app')
     vm.appScopes = ['history']
     vm.label = 'Display'
     await vm.create()
@@ -108,9 +106,7 @@ describe('DeviceKeyDialog', () => {
 
   it('switches a right from anywhere on its row', async () => {
     // Attached: a checkbox outside the document fires no change event.
-    const { wrapper, vm } = mountDialog(document.body)
-    vm.kind = 'app'
-    await wrapper.vm.$nextTick()
+    const { wrapper, vm } = mountDialog(document.body, 'app')
 
     ;(wrapper.find('.device-key-dialog__row').element as HTMLElement).click()
     await wrapper.vm.$nextTick()
@@ -120,16 +116,14 @@ describe('DeviceKeyDialog', () => {
   })
 
   it('makes no app key with nothing switched on', async () => {
-    const { vm } = mountDialog()
-    vm.kind = 'app'
+    const { vm } = mountDialog(undefined, 'app')
     vm.label = 'Display'
     await vm.create()
     expect(createDeviceKey).not.toHaveBeenCalled()
   })
 
   it('does not ask for lyrics without what is playing now', async () => {
-    const { vm } = mountDialog()
-    vm.kind = 'app'
+    const { vm } = mountDialog(undefined, 'app')
     vm.appScopes = ['history', 'lyrics']
     vm.label = 'Display'
     await vm.create()
@@ -137,33 +131,17 @@ describe('DeviceKeyDialog', () => {
   })
 
   it('does not ask for the library without steering', async () => {
-    const { vm } = mountDialog()
-    vm.kind = 'app'
+    const { vm } = mountDialog(undefined, 'app')
     vm.appScopes = ['now_playing', 'library']
     vm.label = 'Home Assistant'
     await vm.create()
     expect(createDeviceKey).toHaveBeenCalledWith('Home Assistant', ['now_playing'])
   })
 
-  // A desktop app does not pair with another desktop app.
-  it('makes only app keys in the desktop app', async () => {
-    ;(window as unknown as { api: unknown }).api = {}
-    try {
-      const { vm } = mountDialog()
-      vm.appScopes = ['control', 'library']
-      vm.label = 'Home Assistant'
-      await vm.create()
-      expect(createDeviceKey).toHaveBeenCalledWith('Home Assistant', ['control', 'library'])
-    } finally {
-      delete (window as unknown as { api?: unknown }).api
-    }
-  })
-
   it('never keeps app rights on a key for the desktop', async () => {
-    const { vm } = mountDialog()
-    vm.kind = 'app'
+    const { wrapper, vm } = mountDialog(undefined, 'app')
     vm.appScopes = ['history']
-    vm.kind = 'desktop'
+    await wrapper.setProps({ kind: 'desktop' })
     vm.label = 'Laptop'
     await vm.create()
     expect(createDeviceKey).toHaveBeenCalledWith('Laptop', ['sync'])
@@ -177,12 +155,11 @@ describe('DeviceKeyDialog', () => {
   })
 
   it('points to the help for the kind of key being made', async () => {
-    const { wrapper, vm, emit } = mountDialog()
+    const { wrapper, emit } = mountDialog()
     await wrapper.find('.device-key-dialog__help').trigger('click')
     expect(emit).toHaveBeenLastCalledWith('openHelp', 'guides/desktop-and-server')
 
-    vm.kind = 'app'
-    await wrapper.vm.$nextTick()
+    await wrapper.setProps({ kind: 'app' })
     await wrapper.find('.device-key-dialog__help').trigger('click')
     expect(emit).toHaveBeenLastCalledWith('openHelp', 'faq/apps-and-api')
   })
@@ -240,8 +217,7 @@ describe('DeviceKeyDialog', () => {
 
     async function withNewKey(scopes: DeviceKey['scopes']) {
       vi.mocked(createDeviceKey).mockResolvedValue({ ...CREATED, scopes })
-      const mounted = mountDialog()
-      mounted.vm.kind = scopes.includes('sync') ? 'desktop' : 'app'
+      const mounted = mountDialog(undefined, scopes.includes('sync') ? 'desktop' : 'app')
       mounted.vm.appScopes = scopes
       mounted.vm.label = 'Display'
       await mounted.vm.create()

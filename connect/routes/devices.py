@@ -6,13 +6,22 @@ of it together.
 """
 
 import asyncio
+import hashlib
 import logging
 import os
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import cast_permissions, media_login
+from core import (
+    cast_permissions,
+    client_cert,
+    linked_servers,
+    login_access,
+    login_addresses,
+    media_login,
+)
 from core.auth import require_token
 from core.cast_position import resync_position_periodically
 from core.claims import claims
@@ -36,12 +45,22 @@ from delivery import (
 )
 from delivery.sonos import halt_if_possible
 from media import (
+    MediaClient,
     PlexClient,
     ResolvedAccount,
+    login_target,
     resolve_account,
     server_type_name,
 )
-from media.login_errors import LoginFailed
+from media.login_errors import (
+    NO_VERDICT,
+    REASON_INVALID_URL,
+    REASON_OTHER_ACCOUNT,
+    REASON_REJECTED,
+    REASON_UNREACHABLE,
+    LoginFailed,
+    login_failed,
+)
 from media.plex import account_username_for_server_token
 
 logger = logging.getLogger("connect.devices")
@@ -54,26 +73,11 @@ router = APIRouter(dependencies=[Depends(require_token)])
 # server's valid credentials and still reach this deployment's LAN devices.
 # Left unenforced if SERVER_URL isn't set, so it can't accidentally lock
 # everyone out on a deployment that hasn't been given one.
-_SERVER_LOCK = os.getenv("SERVER_LOCK", "").strip().lower() in (
-    "1",
-    "true",
-    "yes",
-    "on",
-)
-_LOCKED_URLS = {
-    u.rstrip("/")
-    for u in (os.getenv("SERVER_URL", ""), os.getenv("NAVIDROME_INTERNAL_URL", ""))
-    if u
-}
+_SERVER_LOCK = media_login.server_locked()
+_LOCKED_URLS = media_login.locked_urls()
 # What /health hands the login screen to skip asking for a server URL at all
-# once SERVER_LOCK is on (see ServerLoginView.vue) — SERVER_URL is the
-# deployment's own public identity for the server, preferred when set;
-# NAVIDROME_INTERNAL_URL (the LAN-only address the proxy/backend actually talk
-# to Navidrome through, not reachable from the browser directly in most
-# deployments) is a reasonable fallback over showing the user nothing at
-# all. For a locked Jellyfin deployment, set SERVER_URL — Jellyfin has no
-# internal-URL variable of its own (see core/media_login.py's build_client()).
-_LOCKED_LOGIN_URL = os.getenv("SERVER_URL") or os.getenv("NAVIDROME_INTERNAL_URL", "")
+# once SERVER_LOCK is on (see ServerLoginView.vue).
+_LOCKED_LOGIN_URL = os.getenv("SERVER_URL", "")
 # What kind of server SERVER_LOCK points at — only meaningful together with
 # _LOCKED_LOGIN_URL above. Defaults to "subsonic" for backwards compatibility
 # with deployments that lock a server without setting this (all of them,
@@ -100,6 +104,16 @@ class ConfigRequest(BaseModel):
     # account token, which is what can name the account behind the server
     # token (see _resolve_plex_name()). Never stored.
     plex_account_token: str = ""
+    # Where connect should reach the server instead of `url`, entered on the
+    # login page (core/login_addresses.py). None leaves the account's choice
+    # as it is, which is what a reload or another device sends; "" removes it.
+    internal_url: str | None = None
+    # What gets past a login page in front of the server: entered on the login
+    # page, or opened with this device's key or the account's password
+    # (core/login_access.py). The password comes along only for this.
+    access: dict | None = None
+    access_key: str = ""
+    password: str = ""
 
 
 async def _resolve_plex_name(
@@ -132,36 +146,109 @@ async def _resolve_plex_name(
     return account._replace(username=name, verified=bool(name), server_id=server_id)
 
 
-@router.post("/config")
-async def configure(req: ConfigRequest, session: SessionState = Depends(get_session)):
-    server_type = req.server_type.lower()
-    if _SERVER_LOCK and _LOCKED_URLS and req.url.rstrip("/") not in _LOCKED_URLS:
-        logger.warning(f"[config] Rejected — url outside SERVER_LOCK allow-list: {req.url}")
-        raise HTTPException(
-            status_code=403,
-            detail="Server URL does not match the locked server for this deployment",
-        )
-
-    media = media_login.build_client(
-        server_type, req.url, req.credential, req.user_id, req.machine_identifier
-    )
-
-    # See config_seq's own comment — claimed before the slow ping() below so
-    # a second, newer /config call landing while this one is still verifying
-    # its credential is what actually gets applied, not whichever of the two
-    # happens to finish last.
-    session.config_seq += 1
-    seq = session.config_seq
-
-    # Verify the credential actually authenticates before trusting it — the
-    # shared CONNECT_TOKEN only proves "this request came through our nginx",
-    # not that the caller is a legitimate media-server user (see
-    # core/session.py's require_authenticated_session).
+def _clean_internal_url(internal_url: str, url: str) -> str:
+    """As it is stored: "" for none, which the login address itself is too."""
+    cleaned = internal_url.strip().rstrip("/")
+    if not cleaned or cleaned == url.rstrip("/"):
+        return ""
     try:
+        parts = urlsplit(cleaned)
+        # .port raises for one out of range.
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        valid = False
+    if not valid or parts.query or parts.fragment:
+        raise LoginFailed(REASON_INVALID_URL, cleaned, internal=True)
+    return cleaned
+
+
+def _login_name(account: ResolvedAccount | None, req: ConfigRequest) -> str:
+    """The name the login address confirmed. A Subsonic server that cannot
+    say it (no getUser.view) has still accepted the one in the login."""
+    if account and account.username:
+        return account.username
+    if req.server_type.lower() == "subsonic":
+        return _subsonic_param(req, "u")
+    return ""
+
+
+def _subsonic_param(req: ConfigRequest, name: str) -> str:
+    return parse_qs(req.credential).get(name, [""])[0]
+
+
+def _login_password(req: ConfigRequest) -> str:
+    """The password sent along, if it is the one in the login. Jellyfin's
+    login is a token by now, and routes/jellyfin_auth.py saw the password."""
+    if req.server_type.lower() != "subsonic" or not req.password:
+        return ""
+    salted = f"{req.password}{_subsonic_param(req, 's')}".encode()
+    return req.password if hashlib.md5(salted).hexdigest() == _subsonic_param(req, "t") else ""
+
+
+async def _check_access_login(media, account: ResolvedAccount | None, req: ConfigRequest) -> str:
+    """A Subsonic server can take the user from the login page in front of it
+    and check no password. It then signs in whoever the access belongs to,
+    which has to be who was typed in, and any password would do.
+
+    Returns the password to seal a newly entered access with. Only one that
+    was checked: with a typo in it, no other device could open the access. ""
+    leaves it to this device's key."""
+    typed = _subsonic_param(req, "u")
+    named = bool(account and account.username)
+    if named and account.username.casefold() != typed.casefold():
+        raise LoginFailed(REASON_OTHER_ACCOUNT, account.username)
+    if named and req.access is None:
+        return ""
+    password = _login_password(req)
+    try:
+        if await asyncio.to_thread(media.checks_password):
+            return password
+    except Exception as e:
+        raise login_failed(e) from e
+    if not named:
+        raise LoginFailed(REASON_OTHER_ACCOUNT)
+    if not password or media.server_software != "navidrome":
+        return ""
+    # The login of Navidrome's web page checks it even then.
+    try:
+        token = await asyncio.to_thread(media.navidrome_login, typed, password)
+    except Exception as e:
+        logger.info(f"[config] Navidrome could not check the password: {e}")
+        return ""
+    if token is None:
+        raise LoginFailed(REASON_REJECTED, "Navidrome's own login")
+    return password
+
+
+async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:
+    """The account behind the login as the login address reports it, and
+    whether that address was reached. If it was not, a login it confirmed
+    before still counts for an account with an internal address; the caller
+    then has to get in there. Raises LoginFailed for anything else."""
+    server_type = req.server_type.lower()
+    try:
+        # Verify the credential actually authenticates before trusting it — the
+        # shared CONNECT_TOKEN only proves "this request came through our nginx",
+        # not that the caller is a legitimate media-server user (see
+        # core/session.py's require_authenticated_session).
         await asyncio.to_thread(media.ping)
     except LoginFailed as e:
-        logger.warning(f"[config] Rejected — {server_type} server at {req.url}: {e.reason}")
-        raise
+        known = None
+        # An access just entered has to work, whatever was confirmed before.
+        if media_login.takes_own_internal_url(server_type) and req.access is None:
+            if e.reason in NO_VERDICT:
+                known = await asyncio.to_thread(
+                    login_addresses.confirmed_login, server_type, req.url, req.credential
+                )
+            elif e.reason == REASON_REJECTED:
+                await asyncio.to_thread(
+                    login_addresses.forget_login, server_type, req.url, req.credential
+                )
+        if known is None:
+            logger.warning(f"[config] Rejected — {server_type} server at {req.url}: {e.reason}")
+            raise
+        logger.info(f"[config] {req.url} not reached ({e.reason}), login confirmed earlier")
+        return ResolvedAccount(known[0], known[1], True), False
 
     # Ask the server who this credential actually belongs to, rather than
     # trusting the request body's `username` (see
@@ -176,6 +263,107 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
         account = None
     if isinstance(media, PlexClient):
         account = await _resolve_plex_name(media, account or ResolvedAccount("", False, False), req)
+    return account, True
+
+
+async def _at_internal_address(media, internal_url: str, required: bool) -> MediaClient:
+    """The client that fetches the music from `internal_url`. An address that
+    does not work is an error if it was just entered or nothing else is left;
+    otherwise the login address takes over until the next sign-in."""
+    inside = media_login.client_for(media_login.capture(media), internal_url)
+    try:
+        await asyncio.to_thread(inside.ping)
+    except LoginFailed as e:
+        logger.warning(f"[config] Internal address {internal_url} not usable: {e.reason}")
+        if required:
+            raise LoginFailed(e.reason, e.detail, internal=True) from e
+        return media
+    return inside
+
+
+@router.post("/config")
+async def configure(req: ConfigRequest, session: SessionState = Depends(get_session)):
+    server_type = req.server_type.lower()
+    if _SERVER_LOCK and _LOCKED_URLS and req.url.rstrip("/") not in _LOCKED_URLS:
+        logger.warning(f"[config] Rejected — url outside SERVER_LOCK allow-list: {req.url}")
+        raise HTTPException(
+            status_code=403,
+            detail="Server URL does not match the locked server for this deployment",
+        )
+
+    if _SERVER_LOCK and req.internal_url:
+        logger.warning("[config] Rejected — SERVER_LOCK allows no internal address of one's own")
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an internal address"
+        )
+    if _SERVER_LOCK and req.access:
+        logger.warning("[config] Rejected — SERVER_LOCK allows no access of one's own")
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an access of one's own"
+        )
+    # The own library is reached where it runs, by everyone.
+    own_internal_url = media_login.takes_own_internal_url(
+        server_type
+    ) and not media_login.is_own_library_url(req.url)
+    # None: keep what the account has chosen before.
+    entered = None
+    if own_internal_url and req.internal_url is not None:
+        entered = _clean_internal_url(req.internal_url, req.url)
+    if not media_login.is_own_library_url(req.url):
+        await asyncio.to_thread(login_target.check, req.url)
+    if entered:
+        await asyncio.to_thread(login_target.check, entered, True)
+
+    # See config_seq's own comment — claimed before anything slow below so
+    # a second, newer /config call landing while this one is still verifying
+    # its credential is what actually gets applied, not whichever of the two
+    # happens to finish last.
+    session.config_seq += 1
+    seq = session.config_seq
+
+    access, access_key = await asyncio.to_thread(
+        media_login.access_for,
+        server_type,
+        req.url,
+        _login_name(None, req),
+        req.access,
+        req.access_key,
+        _login_password(req),
+    )
+
+    # Asked at the login address, who it is included. An internal address
+    # the account chose only comes in below, after that.
+    media = media_login.build_client(
+        server_type,
+        req.url,
+        req.credential,
+        req.user_id,
+        req.machine_identifier,
+        access=access,
+    )
+
+    account, reached = await _who_signed_in(media, req)
+    sealing_password = ""
+    if access and reached and server_type == "subsonic":
+        sealing_password = await _check_access_login(media, account, req)
+    resolved = getattr(media, "resolved_url", "") or ""
+
+    login_name = _login_name(account, req)
+    internal_url = ""
+    if own_internal_url:
+        stored = await asyncio.to_thread(login_addresses.chosen, server_type, req.url, login_name)
+        internal_url = stored if entered is None else entered
+        if internal_url:
+            media = await _at_internal_address(
+                media, internal_url, required=internal_url != stored or not reached
+            )
+        elif not reached:
+            # Just removed, with nothing else to reach the server at.
+            raise LoginFailed(REASON_UNREACHABLE, req.url)
+
+    if account and account.username:
+        linked_to = (server_type_name(media), account.server_id or req.url, account.username)
+        await asyncio.to_thread(linked_servers.attach, media, linked_to, session.media)
 
     if session.config_seq != seq:
         logger.info(
@@ -192,6 +380,7 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     session.account_server_url = (account.server_id if account else "") or req.url
     session.account_username = account.username if account else ""
     session.account_is_admin = bool(account and account.is_admin)
+    session.account_role_known = account is not None
     session.settings_identity = (req.server_type, req.url, req.username)
     # The verified name when there is one, so "in use by" shows the real
     # account; the request body's value stays the fallback for a server
@@ -209,6 +398,25 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
             session.account_server_type,
             session.account_server_url,
             account.username,
+        )
+
+    if own_internal_url:
+        await asyncio.to_thread(
+            login_addresses.choose, server_type, req.url, login_name, internal_url
+        )
+        if reached:
+            await asyncio.to_thread(
+                login_addresses.remember_login,
+                server_type,
+                req.url,
+                login_name,
+                req.credential,
+                session.account_is_admin,
+            )
+
+    if access and not access_key and login_name:
+        access_key = await asyncio.to_thread(
+            login_access.store, server_type, req.url, login_name, sealing_password, access
         )
 
     if server_type == "jellyfin":
@@ -232,11 +440,16 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     # and only for clients that can tell us (see SubsonicClient._get); an
     # internal-URL override deliberately reports nothing, since that address
     # is ours to reach, not necessarily the browser's.
-    resolved = getattr(media, "resolved_url", "") or ""
+    answer = {"status": "ok"}
     if resolved and resolved != req.url.rstrip("/"):
         logger.info(f"[config] Login URL {req.url} actually resolves to {resolved}")
-        return {"status": "ok", "resolved_url": resolved}
-    return {"status": "ok"}
+        answer["resolved_url"] = resolved
+    # The account's choice, so the next sign-in on this device can show it.
+    if internal_url:
+        answer["internal_url"] = internal_url
+    if access_key:
+        answer["access_key"] = access_key
+    return answer
 
 
 @router.get("/health")
@@ -253,6 +466,18 @@ async def health(session: SessionState = Depends(get_session)):
             if _SERVER_LOCK and _LOCKED_LOGIN_URL
             else None
         ),
+        # Beacon's own library, when it runs beside connect: a fourth kind of
+        # server on the login page, at this address (127.0.0.1, not shown).
+        "own_library_url": media_login.own_library_url() or None,
+        # Whether it may ask for a client certificate.
+        "own_certificate": not media_login.server_locked() and not client_cert.configured(),
+        # The account's role as the login address reports it. Asking through
+        # /rest would ask the internal address, which the account chose.
+        "session_is_admin": (
+            session.account_is_admin
+            if session.authenticated and session.account_role_known
+            else None
+        ),
         # What the *currently authenticated* session is actually talking to
         # — distinct from server_lock above (a login-screen hint that exists
         # even pre-auth, and only set at all for a locked deployment). Lets
@@ -263,6 +488,11 @@ async def health(session: SessionState = Depends(get_session)):
         # one of them has. Empty where the server does not say.
         "session_server_software": (
             getattr(session.media, "server_software", "") if session.authenticated else None
+        ),
+        # Signed in to the library beside connect rather than another
+        # Beacon's: only then is this Beacon where that library is managed.
+        "session_library_beside": (
+            session.authenticated and media_login.is_own_library_url(session.account_server_url)
         ),
     }
 
@@ -532,7 +762,7 @@ async def stop_device(
 
         # Released whether or not the stop itself worked — same reasoning as
         # /play's and /join's own claim release on a failed dispatch (see
-        # routes/playback.py's _release_claims()), just for the opposite
+        # core/session.py's release_claims()), just for the opposite
         # direction: without this, /discover kept reporting device_in_use
         # for a device that was never confirmed to still be playing
         # anything.

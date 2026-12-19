@@ -135,6 +135,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import CoverArt from './CoverArt.vue'
 import RecordStack from './RecordStack.vue'
@@ -324,10 +325,7 @@ export default {
       this.photoIndex = 0
       await this.showPhoto(stored.photos[0]!)
       // One picture and no cycling for anyone who has asked for less motion.
-      if (
-        stored.photos.length < 2 ||
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      ) {
+      if (stored.photos.length < 2 || prefersReducedMotion()) {
         return
       }
       this.cycleTimer = setInterval(() => void this.nextPhoto(), STORED_FANART_INTERVAL_MS)

@@ -145,9 +145,10 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('subsonic').logLevelControl).toBe(true)
   })
 
-  it('offers the smart playlist editor on Navidrome alone, admin or not', () => {
+  it('offers the smart playlist editor on Navidrome and the own library, admin or not', () => {
     expect(capabilitiesFor('subsonic', null, 'navidrome').smartPlaylistEditor).toBe(true)
     expect(capabilitiesFor('subsonic', false, 'navidrome').smartPlaylistEditor).toBe(true)
+    expect(capabilitiesFor('subsonic', false, 'beacon').smartPlaylistEditor).toBe(true)
     // Another Subsonic server, or one that does not say what it is.
     expect(capabilitiesFor('subsonic', null, 'gonic').smartPlaylistEditor).toBe(false)
     expect(capabilitiesFor('subsonic').smartPlaylistEditor).toBe(false)
@@ -160,6 +161,28 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('subsonic').playlistDetails).toBe(true)
     expect(capabilitiesFor('jellyfin').playlistDetails).toBe(false)
     expect(capabilitiesFor('plex').playlistDetails).toBe(false)
+  })
+
+  it("gives Beacon's own library what it keeps and answers, as a Navidrome", () => {
+    const library = capabilitiesFor('subsonic', true, 'beacon')
+    for (const kept of [
+      'songRadio',
+      'favorites',
+      'personalRating',
+      'emptyPlaylistCreation',
+      'playlistDetails',
+      'internetRadio',
+      'internetRadioManagement',
+      'serverQueue',
+      'libraryScan',
+      'castPermissions',
+      'fileLyrics',
+      'playHistoryStats',
+    ] as const) {
+      expect(library[kept]).toBe(true)
+    }
+    // Its stations are the administrator's to change, as on Navidrome.
+    expect(capabilitiesFor('subsonic', false, 'beacon').internetRadioManagement).toBe(false)
   })
 
   it('gives playlist administration only to a definite Navidrome admin', () => {

@@ -51,8 +51,46 @@ REASON_INCOMPATIBLE = "incompatible"
 REASON_AUTH_UNSUPPORTED = "auth_unsupported"
 #: Jellyfin has Quick Connect switched off.
 REASON_QUICK_CONNECT_DISABLED = "quick_connect_disabled"
+#: A login page in front of the server answered instead of the server.
+REASON_LOGIN_PAGE = "login_page"
+#: The same, although Beacon had an access to get past it.
+REASON_ACCESS_REJECTED = "access_rejected"
+#: What was entered as access cannot be one, e.g. a reserved header.
+REASON_ACCESS_INVALID = "access_invalid"
+#: An access is only sent to an https:// address.
+REASON_ACCESS_NEEDS_HTTPS = "access_needs_https"
+#: A proxy in front of the server lets only clients with a certificate in.
+REASON_CERTIFICATE_REQUIRED = "certificate_required"
+#: The same, although this login brought one.
+REASON_CERTIFICATE_REJECTED = "certificate_rejected"
+#: What was chosen as certificate holds none with its key.
+REASON_CERTIFICATE_INVALID = "certificate_invalid"
+#: Its password is missing or wrong.
+REASON_CERTIFICATE_PASSWORD = "certificate_password"
+REASON_CERTIFICATE_EXPIRED = "certificate_expired"
+#: The login page signed in somebody else than the user name entered.
+REASON_OTHER_ACCOUNT = "other_account"
 #: Anything this can't place.
 REASON_UNKNOWN = "unknown"
+
+#: The server never got to judge the login, as opposed to refusing it.
+NO_VERDICT = frozenset(
+    {
+        REASON_TIMEOUT,
+        REASON_UNREACHABLE,
+        REASON_DNS,
+        REASON_TLS,
+        REASON_NOT_FOUND,
+        REASON_UNEXPECTED_RESPONSE,
+        REASON_SERVER_UNAVAILABLE,
+        REASON_SERVER_ERROR,
+        REASON_RATE_LIMITED,
+        REASON_LOGIN_PAGE,
+        REASON_ACCESS_REJECTED,
+        REASON_CERTIFICATE_REQUIRED,
+        REASON_CERTIFICATE_REJECTED,
+    }
+)
 
 _MESSAGES = {
     REASON_REJECTED: "Media server rejected the supplied credential",
@@ -70,6 +108,16 @@ _MESSAGES = {
     REASON_INCOMPATIBLE: "Media server's API version is not compatible",
     REASON_AUTH_UNSUPPORTED: "Media server does not support this sign-in method",
     REASON_QUICK_CONNECT_DISABLED: "Quick Connect is not enabled on this Jellyfin server",
+    REASON_LOGIN_PAGE: "A login page is in front of the media server",
+    REASON_ACCESS_REJECTED: "The login page in front of the media server refused the access",
+    REASON_ACCESS_INVALID: "The access for the login page is not valid",
+    REASON_ACCESS_NEEDS_HTTPS: "An access for a login page needs an https:// address",
+    REASON_CERTIFICATE_REQUIRED: "The media server probably requires a client certificate",
+    REASON_CERTIFICATE_REJECTED: "The media server refused the client certificate",
+    REASON_CERTIFICATE_INVALID: "The files hold no certificate with its private key",
+    REASON_CERTIFICATE_PASSWORD: "The certificate's password is missing or wrong",
+    REASON_CERTIFICATE_EXPIRED: "The client certificate has expired",
+    REASON_OTHER_ACCOUNT: "The login page signs in a different user",
     REASON_UNKNOWN: "Sign-in failed",
 }
 
@@ -79,6 +127,12 @@ _STATUS = {
     REASON_REJECTED: 401,
     REASON_FORBIDDEN: 403,
     REASON_INVALID_URL: 400,
+    REASON_ACCESS_INVALID: 400,
+    REASON_ACCESS_NEEDS_HTTPS: 400,
+    REASON_CERTIFICATE_INVALID: 400,
+    REASON_CERTIFICATE_PASSWORD: 400,
+    REASON_CERTIFICATE_EXPIRED: 400,
+    REASON_OTHER_ACCOUNT: 400,
     REASON_TIMEOUT: 504,
 }
 
@@ -110,10 +164,13 @@ class LoginFailed(Exception):
     """Raised by the login checks; main.py turns it into the response the
     login screen reads."""
 
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", internal: bool = False):
         super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
         self.detail = detail
+        # About the internal address entered on the login page, not the one
+        # signed in with.
+        self.internal = internal
 
     @property
     def status_code(self) -> int:
@@ -124,7 +181,10 @@ class LoginFailed(Exception):
         return _MESSAGES[self.reason]
 
     def body(self) -> dict:
-        return {"detail": self.message, "error": "login_failed", "reason": self.reason}
+        body = {"detail": self.message, "error": "login_failed", "reason": self.reason}
+        if self.internal:
+            body["address"] = "internal"
+        return body
 
 
 def _causes(error: BaseException):
@@ -135,6 +195,30 @@ def _causes(error: BaseException):
         seen.add(id(error))
         yield error
         error = error.__cause__ or error.__context__
+
+
+# What a server says that misses a client certificate or does not like it. With
+# TLS 1.3 that arrives after the handshake, as a failed read. Up to TLS 1.2 a
+# missing one is a plain handshake failure, which can have other causes too:
+# the message only says "probably".
+_CERTIFICATE_ALERTS = (
+    "ALERT_CERTIFICATE_REQUIRED",
+    "ALERT_HANDSHAKE_FAILURE",
+    "ALERT_BAD_CERTIFICATE",
+    "ALERT_UNKNOWN_CA",
+    "ALERT_CERTIFICATE_EXPIRED",
+    "ALERT_CERTIFICATE_REVOKED",
+    "ALERT_CERTIFICATE_UNKNOWN",
+    "ALERT_UNSUPPORTED_CERTIFICATE",
+)
+
+
+def _wants_certificate(error: BaseException) -> bool:
+    return any(
+        alert in str(cause).upper().replace(" ", "_")
+        for cause in _causes(error)
+        for alert in _CERTIFICATE_ALERTS
+    )
 
 
 def _connect_reason(error: BaseException) -> str:
@@ -177,6 +261,29 @@ def _status_reason(status: int) -> str:
     return REASON_UNKNOWN
 
 
+def is_login_page(response: httpx.Response) -> bool:
+    """Whether a login page answered a request that followed redirects: it
+    ended on another host, or was turned away with a web page. A page at the
+    address itself is more likely a wrong address."""
+    html = response.headers.get("content-type", "").lower().startswith("text/html")
+    if not html:
+        return False
+    if response.status_code in (401, 403):
+        return True
+    asked = response.history[0].request.url.host if response.history else None
+    return asked is not None and asked != response.url.host
+
+
+def json_answer(response: httpx.Response):
+    """The parsed body. Raises LoginFailed if it is a login page's."""
+    try:
+        return response.json()
+    except ValueError as e:
+        if is_login_page(response):
+            raise LoginFailed(REASON_LOGIN_PAGE, response.url.host) from e
+        raise
+
+
 def classify_login_error(error: BaseException) -> str:
     """One of the REASON_* constants for anything a login check can raise."""
     if isinstance(error, LoginFailed):
@@ -186,13 +293,26 @@ def classify_login_error(error: BaseException) -> str:
             return REASON_UNEXPECTED_RESPONSE
         return _SUBSONIC_REASONS.get(error.code, REASON_UNKNOWN)
     if isinstance(error, httpx.HTTPStatusError):
+        # Set by connect's own gate (core/media_gate.py), which knows better
+        # than a status code what went wrong behind it.
+        reason = error.response.headers.get("x-beacon-gate-reason")
+        if reason in _MESSAGES:
+            return reason
+        if is_login_page(error.response):
+            return REASON_LOGIN_PAGE
+        # nginx lets the handshake pass and says it in a page.
+        if error.response.status_code == 400 and b"SSL certificate" in error.response.content:
+            return REASON_CERTIFICATE_REQUIRED
         return _status_reason(error.response.status_code)
     # Before ConnectError's parent: a timeout is a TransportError too.
     if isinstance(error, httpx.TimeoutException):
         return REASON_TIMEOUT
     if isinstance(error, (httpx.InvalidURL, httpx.UnsupportedProtocol)):
         return REASON_INVALID_URL
-    if isinstance(error, httpx.ConnectError):
+    # httpx's async client lets an ssl error while reading through as it is.
+    if isinstance(error, (httpx.TransportError, ssl.SSLError)) and _wants_certificate(error):
+        return REASON_CERTIFICATE_REQUIRED
+    if isinstance(error, (httpx.ConnectError, ssl.SSLError)):
         return _connect_reason(error)
     if isinstance(error, httpx.TooManyRedirects):
         return REASON_UNEXPECTED_RESPONSE

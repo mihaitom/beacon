@@ -104,8 +104,10 @@ async def close() -> None:
 # untouched (see plan() in services/streamQuality.ts) - and because it also
 # fills the size, sample rate and path columns. Overview, People and the like
 # stay out. Last played needs nothing at all: UserData comes with every
-# user-scoped item response anyway.
-_SONG_LIST_FIELDS = "Genres,ArtistItems,DateCreated,MediaSources"
+# user-scoped item response anyway. ProviderIds is a few ids per item and
+# carries the MusicBrainz ones, by which a song is recognised on another
+# server (moving into Beacon's own library, core/move_in.py).
+_SONG_LIST_FIELDS = "Genres,ArtistItems,DateCreated,MediaSources,ProviderIds"
 
 
 def _is_favorite(item: dict) -> bool:
@@ -159,6 +161,11 @@ def _map_song(item: dict) -> dict:
     container = source.get("Container") or item.get("Container")
     if container:
         song["suffix"] = container
+    # On the list too (ProviderIds is in _SONG_LIST_FIELDS). Subsonic's musicBrainzId is the recording. Jellyfin keeps it as
+    # MusicBrainzRecording since 10.9; before, MusicBrainzTrack held it (read
+    # from the tag Picard names "Track Id"), and since, the release track.
+    ids = item.get("ProviderIds") or {}
+    set_field(song, "musicBrainzId", ids.get("MusicBrainzRecording") or ids.get("MusicBrainzTrack"))
     if source.get("Bitrate"):
         song["bitRate"] = int(source["Bitrate"] / 1000)
     streams = source.get("MediaStreams") or item.get("MediaStreams") or []
@@ -205,7 +212,6 @@ def _map_song_detail(item: dict) -> dict:
     # mapping above.
     set_field(song, "channelCount", audio.get("Channels"))
     set_field(song, "sortName", item.get("SortName"))
-    set_field(song, "musicBrainzId", (item.get("ProviderIds") or {}).get("MusicBrainzTrack"))
     set_field(song, "genres", [{"name": genre} for genre in (item.get("Genres") or [])])
     set_field(
         song,
@@ -281,11 +287,21 @@ def _map_artist(item: dict) -> dict:
         "name": item.get("Name", "Unknown"),
         "coverArt": _cover_art_id(item),
     }
-    # Only there when the listing asked for it (Fields=SortName).
+    # Only there when the listing asked for it (Fields=SortName, ProviderIds).
     set_field(artist, "sortName", item.get("SortName"))
+    set_field(artist, "musicBrainzId", (item.get("ProviderIds") or {}).get("MusicBrainzArtist"))
     if _is_favorite(item):
         artist["starred"] = "true"
     return artist
+
+
+# Jellyfin's web server answers 414 to a request line over 8 KB. An id is 32
+# characters and its comma 3 once encoded, so this many leave room to spare.
+_IDS_PER_REQUEST = 100
+
+
+def _batches(ids: list[str]) -> list[list[str]]:
+    return [ids[i : i + _IDS_PER_REQUEST] for i in range(0, len(ids), _IDS_PER_REQUEST)]
 
 
 async def _map_artists(
@@ -302,19 +318,29 @@ async def _map_artists(
     artists = _map_all(_map_artist, items)
     if not artists:
         return artists
-    scope = {} if every else {"ArtistIds": ",".join(a["id"] for a in artists)}
-    if folder_id:
-        scope["ParentId"] = folder_id
-    albums = await _jf_get_items(
-        media,
-        IncludeItemTypes="MusicAlbum",
-        Recursive="true",
-        EnableImages="false",
-        EnableUserData="false",
-        **scope,
-    )
+    folder = {"ParentId": folder_id} if folder_id else {}
+
+    async def listing(scope: dict) -> list[dict]:
+        albums = await _jf_get_items(
+            media,
+            IncludeItemTypes="MusicAlbum",
+            Recursive="true",
+            EnableImages="false",
+            EnableUserData="false",
+            **folder,
+            **scope,
+        )
+        return albums.get("Items", [])
+
+    if every:
+        found = await listing({})
+    else:
+        batches = _batches([a["id"] for a in artists])
+        listings = await asyncio.gather(*(listing({"ArtistIds": ",".join(b)}) for b in batches))
+        # An album of two artists in different batches comes back twice.
+        found = list({album.get("Id"): album for part in listings for album in part}.values())
     counts: dict[str, int] = {}
-    for album in albums.get("Items", []):
+    for album in found:
         credited = (album.get("ArtistItems") or []) + (album.get("AlbumArtists") or [])
         for artist_id in {a.get("Id") for a in credited}:
             counts[artist_id] = counts.get(artist_id, 0) + 1
@@ -1005,7 +1031,8 @@ async def _set_playlist_songs(playlist_id: str, song_ids: list[str], media: Jell
     items_path = f"/Playlists/{quote_id(playlist_id)}/Items"
 
     async def remove(entry_ids: list[str]) -> None:
-        await _jf_request("DELETE", media, items_path, params={"EntryIds": ",".join(entry_ids)})
+        for batch in _batches(entry_ids):
+            await _jf_request("DELETE", media, items_path, params={"EntryIds": ",".join(batch)})
 
     async def add(ids: list[str]) -> None:
         await _add_to_playlist(playlist_id, ids, media)
@@ -1020,12 +1047,14 @@ async def _set_playlist_songs(playlist_id: str, song_ids: list[str], media: Jell
 
 
 async def _add_to_playlist(playlist_id: str, song_ids: list[str], media: JellyfinClient) -> None:
-    await _jf_request(
-        "POST",
-        media,
-        f"/Playlists/{quote_id(playlist_id)}/Items",
-        params={"Ids": ",".join(song_ids), "UserId": media.user_id},
-    )
+    # One batch after the other, or they could land out of order.
+    for batch in _batches(song_ids):
+        await _jf_request(
+            "POST",
+            media,
+            f"/Playlists/{quote_id(playlist_id)}/Items",
+            params={"Ids": ",".join(batch), "UserId": media.user_id},
+        )
 
 
 async def _remove_from_playlist(
@@ -1044,12 +1073,12 @@ async def _remove_from_playlist(
         for i in indexes
         if 0 <= i < len(entries) and entries[i].get("PlaylistItemId")
     ]
-    if entry_ids:
+    for batch in _batches(entry_ids):
         await _jf_request(
             "DELETE",
             media,
             f"/Playlists/{quote_id(playlist_id)}/Items",
-            params={"EntryIds": ",".join(entry_ids)},
+            params={"EntryIds": ",".join(batch)},
         )
 
 
@@ -1079,10 +1108,11 @@ async def delete_playlist(params: dict, media: JellyfinClient) -> dict:
 
 
 async def get_user(params: dict, media: JellyfinClient) -> dict:
-    """Subsonic's getUser.view, bridged for the one thing Beacon asks it:
-    whether this account may run a library scan (see capabilities.ts's
-    libraryScan). Jellyfin keeps that in the user's policy rather than as a
-    role of its own.
+    """Subsonic's getUser.view, bridged for what Beacon asks it: whether
+    this account may run a library scan (see capabilities.ts's
+    libraryScan), and whether it may download, which taking music into
+    Beacon's own library needs (core/take_in.py). Jellyfin keeps both in
+    the user's policy rather than as roles of their own.
 
     /Users/Me rather than /Users/{id}: it answers for whoever the token
     belongs to, which is exactly who is asking, and unlike the by-id form
@@ -1093,6 +1123,7 @@ async def get_user(params: dict, media: JellyfinClient) -> dict:
         "user": {
             "username": params.get("username") or me.get("Name", ""),
             "adminRole": bool(policy.get("IsAdministrator")),
+            "downloadRole": bool(policy.get("EnableContentDownloading")),
         }
     }
 

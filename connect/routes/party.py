@@ -48,13 +48,13 @@ from core.party import (
     party,
 )
 from core.party_broadcast import Broadcaster
+from core.queue_jump import advance_now
 from core.session import registry
 from core.state import PORT, get_local_ip
 from core.trusted_proxies import client_ip, is_trusted_proxy
 from routes.coverart import cover_image
 from routes.radio import radio_favicon
 from routes.remote import app_file_response, relay_command, relay_query, static_dir
-from routes.stream import advance_now
 
 logger = logging.getLogger("connect.party")
 
@@ -157,7 +157,10 @@ class SettingsRequest(BaseModel):
     max_pending_per_guest: int
     skip_ratio: float
     listen_kbps: int = 0
-    library_folders: list[str] = []
+    # Left out by a window that does not know its libraries yet: the guests'
+    # stay as they were, rather than opening up to every library of the main
+    # server for that moment.
+    library_folders: list[str] | None = None
 
 
 # A media server's library ids are short; a server with more libraries than
@@ -167,15 +170,20 @@ _MAX_FOLDER_ID_LENGTH = 64
 
 
 def _apply_settings(
-    max_pending: int, skip_ratio: float, listen_kbps: int, library_folders: list[str]
+    max_pending: int, skip_ratio: float, listen_kbps: int, library_folders: list[str] | None
 ) -> None:
     if not listen_kbps_allowed(listen_kbps):
         raise HTTPException(status_code=422, detail="Unsupported listen-along bitrate")
-    if len(library_folders) > _MAX_LIBRARY_FOLDERS or any(
-        not folder or len(folder) > _MAX_FOLDER_ID_LENGTH for folder in library_folders
+    if library_folders is not None and (
+        len(library_folders) > _MAX_LIBRARY_FOLDERS
+        or any(not folder or len(folder) > _MAX_FOLDER_ID_LENGTH for folder in library_folders)
     ):
         raise HTTPException(status_code=422, detail="Unsupported library selection")
-    folders = list(dict.fromkeys(library_folders))
+    folders = (
+        party.settings.library_folders
+        if library_folders is None
+        else list(dict.fromkeys(library_folders))
+    )
     if folders != party.settings.library_folders:
         party.settings.library_folders = folders
         party_library.forget_allowed()
@@ -470,6 +478,23 @@ def _search_params(search: str, offset: int, limit: int) -> dict:
     }
 
 
+def _only_released(result: dict, folders: list[str]) -> dict:
+    """The window's answer without anything from a linked server the host
+    has not opened to guests, whatever the window thinks of it."""
+    answer = dict(result)
+    for name in ("items", "songs"):
+        if isinstance(answer.get(name), list):
+            answer[name] = [
+                item
+                for item in answer[name]
+                if party_library.server_released(item.get("id"), folders)
+            ]
+    album = answer.get("album")
+    if album and not party_library.server_released(album.get("id"), folders):
+        answer["album"] = None
+    return answer
+
+
 async def _library(query: str, params: dict, from_server) -> dict:
     """A guest's library lookup: answered by the media server while the host
     casts, so it works while the host's window sleeps, and by that window
@@ -479,7 +504,8 @@ async def _library(query: str, params: dict, from_server) -> dict:
         # The window answers out of its own catalogue, narrowed to what
         # guests may use - always sent, since an empty list means all
         # libraries there, not the host's own choice.
-        return await relay_query(query, {**params, "folders": party.settings.library_folders})
+        folders = party.settings.library_folders
+        return _only_released(await relay_query(query, {**params, "folders": folders}), folders)
     try:
         result = await from_server(session.media)
     except Exception as e:
@@ -611,10 +637,13 @@ async def wish(req: WishRequest, guest: Guest = Depends(require_guest)):
             )
         )
         return {"success": True}
+    song_id = _check_id(req.song_id)
+    if not party_library.server_released(song_id, party.settings.library_folders):
+        raise HTTPException(status_code=_REFUSALS["not-found"], detail="not-found")
     await _relay_guest_command(
         "party-wish",
         {
-            "songId": _check_id(req.song_id),
+            "songId": song_id,
             "guestId": guest.guest_id,
             "guestName": guest.name,
             "maxPending": party.settings.max_pending_per_guest,

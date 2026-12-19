@@ -203,6 +203,9 @@ right it only reads. The scopes come with every `/info`, so a key made
 again is noticed on the next pass. A server older than this answers 404,
 and the pass goes on without the sources.
 
+Media servers linked to the account go to the desktop the same way, as a list
+without logins (`GET /device-link/linked-servers`), see `multi-server.md`.
+
 On the desktop each source carries `synced` (came from or went to the
 server; such a source is read-only there unless the key has `sources`,
 apart from its token) and `token_lent` (dropped on disconnecting or a
@@ -263,7 +266,8 @@ A key has a list of scopes, chosen when it is made and checked per route:
 | `lyrics`      | `/v1/now-playing/lyrics`, only together with `now_playing` |
 
 A key is a desktop's or an app's, never both: `sync` cannot be combined with a
-read scope. The Settings section is "Apps and devices". Making a key starts with
+read scope. The Settings section is "Beacon apps and automation" (until
+2026-12-14 "Apps and devices"). Making a key starts with
 Beacon desktop app (today's form, with today's switch for the API keys) or
 Own app (one switch per read scope, all off). The list shows what each key may
 do. A different answer takes a new key, as for the API keys.

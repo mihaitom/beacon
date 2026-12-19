@@ -4,6 +4,99 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-19
+
+### Highlights
+
+- **Beacon's own library (beta), if you want it:** mount your music folder at `/music` in the Docker image and Beacon can play it itself, with accounts, libraries, favourites, ratings, playlists and smart playlists, play counts and scrobbling. Navidrome, Jellyfin and Plex stay fully supported, whether you use it or not. Other apps reach it as they reach a Navidrome, and if you want to move over, your favourites, ratings, plays and playlists come along, while the old server can keep running
+- **Several media servers at once:** add further Beacon, Navidrome, Jellyfin or Plex servers, and their music joins one library, search, Home and queue. The library picker switches each one on and off, and Song Radio, Artist Radio and Autoplay mix from all of them
+
+#### The own library compared with Navidrome
+
+It was built to manage your music from Beacon itself: measuring it into the tags, tidying up duplicates, missing and deleted songs. It is Beacon's own library, not a clone or rewrite of Navidrome, and speaks the same API to other apps, takes over Navidrome's smart playlist rules and reports to Prometheus under the same names, so your apps, AudioMuse-AI and Grafana dashboards keep working with it.
+
+**Managing the library:**
+
+- ReplayGain and BPM measured and written into the tags, for every app and player
+- Duplicates found by their audio, with everyone's favourites, ratings and plays going to the copy you keep
+- Songs and albums deleted from Beacon, restorable for 30 days
+- A missing song's favourites, ratings, plays and playlist places handed on to a new file
+- AudioMuse-AI's similar songs for other apps built in
+
+**Done differently:**
+
+- Other apps sign in with app passwords of their own instead of the account password, which Beacon keeps only as a one-way hash
+- Downloads are allowed per account, and format and bit rate are set per app password
+- Without an album artist tag, "Artist" and "Artist feat. Guest" stay one album; songs that disagree on their album's tags are decided by majority; one MusicBrainz id is one artist
+
+**Not part of it:** scrobbling to Last.fm, public share links, the jukebox, plugins, the Jellyfin API and Navidrome's own web API, signing in through a login proxy's header, `.m3u` and `.ndignore` files, credits other than artist and album artist, lyrics as TTML or SRT or word by word, and a few rarely used smart playlist fields.
+
+### Added
+
+- Beacon's own library (beta, Docker image), as an option beside Navidrome, Jellyfin and Plex: mount your music folder at `/music` and Beacon can play it itself. It is the Beacon tile on the login page, with accounts and libraries in Settings, favourites, ratings, playlists and smart playlists, play counts, scrobbling to ListenBrainz or Maloja, and similar songs. Other apps reach it like a Navidrome, with app passwords made under Settings > Connections > Apps and devices, generated or chosen yourself to be easier to type into a phone, which open only the music and are listed there with every browser signed in, each to revoke on its own. A new account password signs the account out everywhere else
+- Moving from Navidrome, Jellyfin or Plex into the own library: add the old server and choose "Move into the library" in its menu. A check shows what you have there, and you choose what comes along: favourites, ratings, plays with your listening history, single playlists, bookmarks, settings and more. It is added to what the library has, and the old server is only read. You can go on listening there and bring over what is new at any time, and nothing is counted twice
+- The own library's Tools page measures loudness (ReplayGain) and tempo (BPM) into the tags, finds duplicates, and lists missing songs and deleted ones, which can be brought back for 30 days
+- Songs, albums and artists of an added server can be added to the own library as files with "Add to library", where that server allows downloads; on an album or artist page it shares one Download button with downloading to your device. Songs already in the library are left out, and a message says what came
+- The own library writes into your music as the user and group set in `PUID` and `PGID`, so files keep their owner
+- The desktop app, or another Beacon, can sign in to the own library of a Beacon server, as a player: your password, app passwords, scrobbling and moving in stay in the browser on the server, and Settings says so with a link there. The desktop app's sign-in also shares listening history and settings with that server in the same step, without a key to copy. Another Beacon can also be added under More media servers, now in Settings > Library
+- The own library can report to Prometheus under the same names as Navidrome, so existing Grafana dashboards keep working (`LIBRARY_METRICS_PASSWORD`)
+- Several media servers at once: add further Beacon, Navidrome, Jellyfin or Plex servers under Settings, and their music joins your library, search, Home and queue, and plays on your speakers. The library picker lists each one with its logo and switches it on and off, its playlists included, and your account has them on all your devices. An artist on several servers appears once, a song on several of them counts once in the stats, and Song Radio, Artist Radio and Autoplay mix in music from all of them. If a server is off, playback goes on with the songs of the others. Party guests only get an added server if you tick it
+- Added servers also reach a connected desktop app, which only asks for their login, and your own apps and Home Assistant, which can browse and play their music
+- Songs, albums and artists can be downloaded to your device, where the media server allows your account downloads: one song as its original file, several as a ZIP
+- Navidrome, Jellyfin and another Beacon behind a login page such as Authentik, Authelia or Cloudflare Access can be used: enter an app password, a service token or your own headers under Advanced on Beacon's login page
+- Servers behind a reverse proxy that asks for a client certificate (mTLS) work the same way, with a .p12 file or the certificate and its key
+- An internal address for these servers can be entered there too, so that music comes straight from the server instead of through a reverse proxy
+- All three are kept for your account, so your other devices only need your normal login. `SERVER_LOCK` still takes precedence
+- Casting permissions can treat the home network and outside differently: from outside, casting can be left as at home or limited to selected accounts, to administrators, or switched off. Further home networks, such as an IPv6 prefix, can be added, and the settings show whether your own address counts as home
+- Settings > System can prepare a bug report: a summary of your setup to copy, where you tick what goes in - your media servers and their versions, this device and browser, the speaker models Beacon found, your playback settings and how Beacon is installed - without addresses or names. Next to it the log, which keeps up while it is open, shows on a timeline when warnings and errors happened, narrows down by warnings and errors, area, time span (also by dragging across the timeline) and search, marks where Beacon restarted, replaces addresses, accounts and speakers unless you switch that off, and downloads what it shows; in the desktop app also the app's own log of this start and the one before. On a server for administrators only
+- ReplayGain has a preamp under Settings > Playback that raises every song alike. ReplayGain levels to a quieter reference than the streaming services; about +4 to +6 dB comes close to their level
+- The guides for the own library, Beacon in front of a media server, the desktop app with a server and several servers each have a picture of that setup: who reaches what, and with which password or key. The own library's guide also shows friends sharing their music between their servers
+- Icons at the headings in Settings show what applies to this device only and what an administrator sets for every account, and in a desktop app paired with a Beacon server, what is synced with it or comes from it. Pointing at one says what it means; everything else follows your account
+- The login page shows photos of your artists in the background, or of artists from the charts on a new installation, and links to Beacon on GitHub
+
+### Changed
+
+- The data folder is tidied up at the first start: a folder for each server and its users, settings and keys in one file each, and everything that can be left out of a backup in `beacon-cache/`. Beacon checks that everything arrived and keeps the old files in `migration-backup-<date>/`. To go back to an older version, copy its contents back into the data folder; once you are happy, delete it, since it holds logins
+- Party guests only ever get libraries you show yourself: the party menu picks among those and can narrow them further. If none of the libraries chosen for guests is shown, they find nothing until it is again
+- Libraries you have switched off no longer take up memory: they are read back within a moment when you switch them on, and while the Stats page is open
+- In the desktop app, Settings > Connections > Beacon server is now Sync with a Beacon server, so it is not taken for the server you sign in to
+- The help is in English throughout, its menu and search included, to match its pages
+- Settings > Services is tidier: the Fanart.tv key sits under the Fanart.tv switch and the ListenBrainz name under the recommendations, instead of sections of their own. The shield on settings that hold for every account now says that only an administrator changes them
+- The sidebar groups its places: what is playing and Home, your library with its favourites, radio and external sources, and the Stats page. A new external source no longer pushes the favourites down
+
+### Removed
+
+- Last.fm is gone from the playlist builder, the Stats import and Settings, since Last.fm only answers Beacon's requests for a key with Last.fm Pro since 1 December. Plays already imported from Last.fm stay, ListenBrainz can take over your Last.fm history for the next import, and your media server's own scrobbling to Last.fm is not affected. Beacon names `LASTFM_API_KEY` in its log at start while it is still set
+- `NAVIDROME_INTERNAL_URL` and `JELLYFIN_INTERNAL_URL` are no longer read: enter the internal address under Advanced on the login page instead. Beacon names them in its log at start while they are still set
+- `FANART_API_KEY`, `AUDIOMUSE_URL` and `AUDIOMUSE_API_KEY` are no longer needed: a value still set there moves into Settings > Services at the first start, and Beacon names the variable in its log so it can be taken out
+
+### Fixed
+
+- ReplayGain and its preamp no longer go back to off after a restart or signing out, and now follow your account to your other devices like the other playback settings. A start no longer forgets the queue and volume either
+- A song that cannot be played no longer silently stops the queue on this device when gapless and crossfade are off: Beacon says so and goes on to the next one, and stops only after three in a row. A song damaged only in its last second simply counts as finished (found by [@ugurcana](https://github.com/ugurcana))
+- While casting, a click on Autoplay, a change to the queue or a new song no longer gets lost right after Home Assistant, the remote or a party guest changed the song, on a device whose clock runs a little behind the server's: Autoplay no longer switches itself back off (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- With ReplayGain on, Deezer previews and songs from an external source are no longer much louder than the rest of your music: Beacon measures how loud they are once and plays them at the same level
+- Pausing an internet radio station now stops fetching it, on this device and on a speaker, instead of the station going on streaming in the background the whole time. Play reconnects to it live (found by [@ugurcana](https://github.com/ugurcana))
+- A ListenBrainz import no longer counts a play twice when ListenBrainz holds it twice (as it does when two players reported the same song): the Stats page counts it once, and plays already imported twice are joined on the next start
+- Jellyfin: Favourites load again with many favourite artists, and adding a few hundred songs to a playlist at once works (Jellyfin refused the overlong request)
+- After Beacon starts or is updated, the list of speakers is there at once instead of the first one taking about ten seconds: Beacon looks for speakers as soon as it starts
+- The first seconds after Beacon opens no longer stall clicks for up to three seconds while your library loads, and the Stats page counts once instead of several times as it opens: a refresh that finds nothing new changes nothing on screen
+- Home fills its Discover shelves from ListenBrainz recommendations in moments instead of up to a quarter of a minute, and no longer redraws every shelf several times while the app starts
+- In the desktop app, while casting with the visualizer on, the next artist background on Now Playing, and the visualizer colour taken from it, appear at once instead of about 15 seconds after the press
+- Pages no longer slow down for several seconds while the album catalog refreshes in the background, which used to delay covers, playlists and station logos after opening Albums or Genres
+- The playlist overview remembers its covers and artists between starts and only asks the server again for playlists that changed
+- Radio shows the station logos it already knows right away instead of waiting for a station whose website does not answer
+- With transitions on, reloading or closing Beacon no longer leaves the playback it had prepared running on the server for half an hour, where a few reloads could take up several hundred MB
+- Beacon no longer passes its own access token and the cookies of a login page in front of it on to a Navidrome or other Subsonic server
+- Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted (found by [@ugurcana](https://github.com/ugurcana))
+- Artist pictures, biographies and links go missing less often: Beacon asks MusicBrainz again when it is too busy to answer, instead of giving up at the first try (found by [@ugurcana](https://github.com/ugurcana))
+- A queue with songs from an external source is no longer saved to the server without them, after which Beacon took it for another device's and offered to load it
+- The sidebar stays expanded after a restart if you left it that way (found by [@ugurcana](https://github.com/ugurcana))
+- The log no longer fills up with the same speaker search every minute and with a connected desktop app's unchanged settings: it notes when speakers come or go, and which settings changed
+- On the phone, a playlist a few seconds short of a full hour no longer reads as "60 min" or "1 hr 60 min"
+- The smart playlist editor's preview counts "in the last ... days" and dates from local midnight, as the server does, so it no longer shows a day's songs too many or too few in the evening or early morning
+- Tidier Settings: on the phone, lists such as paired devices fill their panel instead of sitting indented inside it, and the library section no longer draws a line under every library
+
 ## [1.15.0] - 2026-12-06
 
 ### Added

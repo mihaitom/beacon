@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
 import type { SubsonicClient } from '@/services/subsonic/client'
-import type { Album, Artist } from '@/types/library'
+import type { Album, Artist, Playlist } from '@/types/library'
+import { useLinkedServersStore } from '../linkedServers'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import { makeSong } from './fixtures'
 
 /** Several libraries on one server (#108, docs/plans/multi-library.md): the
@@ -280,5 +282,37 @@ describe('asking the server', () => {
     const client = stubClient({})
     await useLibraryStore().fetchAlbums()
     expect(client.getAlbumList2).toHaveBeenCalledWith('alphabeticalByName', 500, 0, [])
+  })
+})
+
+describe('the playlists shown', () => {
+  const mine = { id: 'pl-main', name: 'Main' } as Playlist
+  const theirs = { id: 'srv:attic:pl', name: 'Attic' } as Playlist
+
+  function twoServers(selected: string[]): void {
+    useLinkedServersStore().servers = [
+      { key: 'attic', name: 'Attic', server_type: 'jellyfin', state: 'ok' } as LinkedServer,
+    ]
+    const folders = useLibraryFoldersStore()
+    folders.setFolders([
+      { id: '1', name: 'Official' },
+      { id: '2', name: 'Live' },
+    ])
+    folders.adopt(selected)
+    useLibraryStore().playlists = [mine, theirs]
+  }
+
+  it('are those of the servers whose libraries are picked', () => {
+    twoServers(['srv:attic:*'])
+    expect(useLibraryStore().visiblePlaylists).toEqual([theirs])
+    twoServers(['1'])
+    expect(useLibraryStore().visiblePlaylists).toEqual([mine])
+  })
+
+  it('are all of them with every library picked', () => {
+    twoServers([])
+    expect(useLibraryStore().visiblePlaylists).toEqual([mine, theirs])
+    twoServers(['1', '2', 'srv:attic:*'])
+    expect(useLibraryStore().visiblePlaylists).toEqual([mine, theirs])
   })
 })

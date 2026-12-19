@@ -21,15 +21,7 @@
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-plus"
-          :disabled="!canCreate"
-          :loading="creating"
-          @click="confirm"
-        >
+        <v-btn color="primary" :disabled="!canCreate" :loading="creating" @click="confirm">
           {{ $t('common.create') }}
         </v-btn>
       </v-card-actions>
@@ -40,7 +32,7 @@
 <script lang="ts">
 import PlaylistDialogHead from './PlaylistDialogHead.vue'
 import PlaylistVisibility from './PlaylistVisibility.vue'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import type { PlaylistChanges } from '@/services/subsonic/client'
 
@@ -68,7 +60,7 @@ export default {
   },
   computed: {
     capabilities() {
-      return useAuthStore().capabilities
+      return useLinkedServersStore().capabilitiesOf(this.songIds[0])
     },
     canCreate(): boolean {
       return !!this.name.trim()

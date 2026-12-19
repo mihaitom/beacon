@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { calculateReplayGain } from '@/services/replayGain'
+import { calculateReplayGain, type ReplayGainSettings } from '@/services/replayGain'
 import { load as loadStreamQuality } from '@/services/streamQuality'
 import { useConnectStore } from './connect'
 import { useTransitionsStore } from './transitions'
@@ -83,6 +83,7 @@ export const usePlaybackStore = defineStore('playback', {
       // 'off' by default — ReplayGain changes playback volume, which
       // shouldn't happen for existing users without them opting in first.
       replayGainMode: 'off',
+      replayGainPreamp: 0,
       // Read straight out of storage rather than defaulted and restored
       // later: these decide the URL the very first startCurrent() builds,
       // and a restore landing after it would play one track at the wrong
@@ -226,15 +227,18 @@ export const usePlaybackStore = defineStore('playback', {
     isCasting(): boolean {
       return useConnectStore().isActive
     },
+    replayGainSettings(state): ReplayGainSettings {
+      return { mode: state.replayGainMode, preamp: state.replayGainPreamp }
+    },
     /** The linear ReplayGain multiplier for `currentSong` under the user's
-     * replayGainMode — 1 (no change) once there's no current song (radio
+     * ReplayGain settings — 1 (no change) once there's no current song (radio
      * has no ReplayGain concept either way). Passed to
      * AudioEngine.play()/load() for local playback, and as connect/playback.ts's
      * `gain` option when starting/handing off a cast — same multiplier,
      * different consumer (a Web Audio GainNode vs. ffmpeg's `volume` filter,
      * see core/streamer.py). */
     replayGainMultiplier(): number {
-      return this.currentSong ? calculateReplayGain(this.currentSong, this.replayGainMode) : 1
+      return this.currentSong ? calculateReplayGain(this.currentSong, this.replayGainSettings) : 1
     },
     /** See buildCastQueuePayload(). */
     castQueuePayload(state): ReturnType<typeof buildCastQueuePayload> {

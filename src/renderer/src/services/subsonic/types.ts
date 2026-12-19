@@ -110,6 +110,8 @@ export interface RawAlbum {
   musicBrainzId?: string
   // When the album entered the library (ISO 8601).
   created?: string
+  played?: string
+  playCount?: number
 }
 
 export interface RawArtist {
@@ -125,6 +127,7 @@ export interface RawArtist {
   artistImageUrl?: string
   starred?: string
   userRating?: number
+  musicBrainzId?: string
   album?: RawAlbum[]
 }
 

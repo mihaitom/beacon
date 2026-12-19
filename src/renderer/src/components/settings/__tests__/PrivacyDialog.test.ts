@@ -44,6 +44,23 @@ function backendSources(): string[] {
   return out
 }
 
+/** Every .go under library/ except its tests: Beacon's own library makes
+ * outbound calls of its own, for Beacon and for other apps alike. */
+function librarySources(): string[] {
+  const out: string[] = []
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = resolve(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name.endsWith('.go') && !entry.name.endsWith('_test.go')) {
+        out.push(readFileSync(full, 'utf8'))
+      }
+    }
+  }
+  walk(resolve(ROOT, 'library'))
+  return out
+}
+
 /** Hosts that are not a third-party service being called: this machine,
  * and the placeholder domains the code uses in examples. The user's own
  * media server never appears as a literal — it is a URL they configured. */
@@ -65,10 +82,18 @@ function codeOnly(python: string): string {
   )
 }
 
-function outboundHosts(sources: string[]): Set<string> {
+/** The same for Go: line comments, and the XML namespace in a struct tag
+ * (`xml:"http://subsonic.org/restapi ..."`), which is never fetched. Only a
+ * `//` at the start or after a space opens a comment, so the one inside an
+ * address stays. */
+function goCodeOnly(go: string): string {
+  return go.replace(/xml:"https?:\/\/[^\s"]*/g, '').replace(/(^|\s)\/\/.*$/gm, '')
+}
+
+function outboundHosts(code: string[]): Set<string> {
   const hosts = new Set<string>()
-  for (const source of sources) {
-    for (const match of codeOnly(source).matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) {
+  for (const source of code) {
+    for (const match of source.matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) {
       const host = match[1]!
       if (!NOT_A_SERVICE.test(host)) hosts.add(host)
     }
@@ -81,14 +106,15 @@ describe('PrivacyDialog', () => {
     document.body.innerHTML = ''
   })
 
-  it('accounts for every third-party host the backend calls out to', () => {
+  it('accounts for every third-party host the backend and the library call out to', () => {
     // Read off the rendered dialog, not off the component's own constant —
     // a host listed in the data but never shown would pass a test written
     // against the data and tell a reader nothing.
     mountDialog()
     const shown = document.body.textContent ?? ''
 
-    const missing = [...outboundHosts(backendSources())].filter((host) => !shown.includes(host))
+    const code = [...backendSources().map(codeOnly), ...librarySources().map(goCodeOnly)]
+    const missing = [...outboundHosts(code)].filter((host) => !shown.includes(host))
 
     expect(missing, `not listed in the privacy dialog: ${missing.join(', ')}`).toEqual([])
   })

@@ -11,8 +11,8 @@ from core.local_address import for_device, on_default_address
 from core.local_address import local_ip_towards as real_local_ip_towards
 from core.session import SessionState, is_this_sessions_station, is_this_sessions_stream
 from core.state import PORT, stream_url
+from core.upnp_events import callback_url_for
 from delivery import ChromecastDelivery, DlnaDelivery, SonosDelivery
-from routes.upnp import callback_url_for
 
 # This machine sits in two networks: the default route goes out through
 # 10.0.1.0/24, and it has a leg of its own in 10.0.2.0/24, the speakers'.

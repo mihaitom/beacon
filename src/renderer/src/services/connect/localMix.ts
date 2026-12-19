@@ -10,6 +10,9 @@ export interface LocalMixSong {
   id: string
   queue_index: number
   gain: number
+  /** The song has no ReplayGain: `gain` is the preamp alone, and connect
+   * measures the song itself (connect/core/loudness.py). */
+  measure: boolean
   duration: number
   album_id: string | null
   disc: number | null
@@ -82,8 +85,8 @@ export function resumeLocalMix(player: string): Promise<unknown> {
   return fetchConnect(path(player, '/resume'), { method: 'POST' })
 }
 
-export function stopLocalMix(player: string): Promise<unknown> {
-  return fetchConnect(path(player), { method: 'DELETE' })
+export function stopLocalMix(player: string, keepalive = false): Promise<unknown> {
+  return fetchConnect(path(player), { method: 'DELETE', keepalive })
 }
 
 export function fetchLocalMixTimeline(player: string, epoch: string): Promise<LocalMixState> {

@@ -13,7 +13,9 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
+import { useTakeInStore } from '@/stores/takeIn'
 import { usePlaybackStore } from '@/stores/playback'
 import type { ArtworkView } from '@/types/events'
 import type { Album, Artist, Playlist } from '@/types/library'
@@ -27,6 +29,13 @@ import AlbumContextMenu from '../AlbumContextMenu.vue'
 import ArtistCard from '../ArtistCard.vue'
 import ArtistContextMenu from '../ArtistContextMenu.vue'
 import PlaylistCard from '../PlaylistCard.vue'
+
+/** The auth store's capabilities read the linked servers: their store is
+ * made first, or making it recomputes them and drops what a test set. */
+function freshPinia() {
+  setActivePinia(createPinia())
+  useLinkedServersStore()
+}
 
 const vuetify = createVuetify({ components, directives })
 
@@ -116,7 +125,7 @@ const albumSongs = [makeSong('a'), makeSong('b')]
 
 describe('tile context menus', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
     useAuthStore().username = 'thomas'
     // Opening any of these menus loads the playlists for its "Add to
     // playlist" submenu, and the real action goes out over the network:
@@ -148,6 +157,51 @@ describe('tile context menus', () => {
 
       expect(menuOf(wrapper).menuOpen).toBe(true)
       expect(globalOptions.mocks.$router.push).not.toHaveBeenCalled()
+    })
+
+    it('offers deleting the album to an administrator of the own library only', async () => {
+      const label = i18n.global.t('library.delete.menu')
+      const asked = vi.fn()
+      emitter.on('deleteSongs', asked)
+      const wrapper = mountCard()
+      await rightClick(wrapper)
+      expect(menuLabels()).not.toContain(label)
+
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
+      })
+      await wrapper.vm.$nextTick()
+      expect(menuLabels()).toContain(label)
+      actionsOf<{ askToDelete(): void }>(wrapper, AlbumContextMenu).askToDelete()
+      expect(asked).toHaveBeenCalledWith({ albums: ['al-1'], name: 'Slow Return' })
+    })
+
+    it('offers downloading it from a linked server that hands out its files', async () => {
+      const label = i18n.global.t('library.takeIn.menu')
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
+      })
+      useTakeInStore().sources = { friend: true }
+      const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
+      const wrapper = mount(AlbumCard, {
+        props: { album: { ...album, id: 'srv:friend:al-1' } },
+        global: globalOptions,
+      })
+      await rightClick(wrapper)
+      expect(menuLabels()).toContain(label)
+      actionsOf<{ askToTakeIn(): void }>(wrapper, AlbumContextMenu).askToTakeIn()
+      expect(asked).toHaveBeenCalledWith({
+        server: 'friend',
+        albums: ['srv:friend:al-1'],
+        name: 'Slow Return',
+      })
+
+      // The library's own album is in it already.
+      document.body.innerHTML = ''
+      await rightClick(mountCard())
+      expect(menuLabels()).not.toContain(label)
     })
 
     it('plays the album track list, which a tile does not carry itself', async () => {
@@ -254,6 +308,25 @@ describe('tile context menus', () => {
     function mountCard() {
       return mount(ArtistCard, { props: { artist }, global: globalOptions })
     }
+
+    it('downloads the artist from the server of its merged entry that hands out files', async () => {
+      useAuthStore().$patch({
+        isAdmin: true,
+        health: { session_server_software: 'beacon', session_library_beside: true } as never,
+      })
+      useTakeInStore().sources = { stingy: false, friend: true }
+      const asked = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
+      const merged = { ...artist, elsewhere: ['srv:stingy:ar-9', 'srv:friend:ar-7'] }
+      const wrapper = mount(ArtistCard, { props: { artist: merged }, global: globalOptions })
+      await rightClick(wrapper)
+      expect(menuLabels()).toContain(i18n.global.t('library.takeIn.menu'))
+      actionsOf<{ askToTakeIn(): void }>(wrapper, ArtistContextMenu).askToTakeIn()
+      expect(asked).toHaveBeenCalledWith({
+        server: 'friend',
+        artists: ['srv:friend:ar-7'],
+        name: 'Tinlicker',
+      })
+    })
 
     it('offers Artist Radio, and starts the same mix the artist page does', async () => {
       const start = vi.spyOn(usePlaybackStore(), 'startArtistRadio').mockResolvedValue()
@@ -399,7 +472,7 @@ describe('tile context menus', () => {
 
 describe('opening the artwork viewer from a detail page header', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
   })
 
   afterEach(() => {

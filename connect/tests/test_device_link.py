@@ -3,6 +3,7 @@ server's side (core/device_keys.py, routes/device_link.py) and the desktop's
 (core/server_link.py, routes/server_link.py and the routes it hooks into)."""
 
 import asyncio
+import hashlib
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -28,12 +30,14 @@ from core import (
     audiomuse,
     device_keys,
     external_source,
+    linked_servers,
     lyrics_offsets,
     media_login,
     milkdrop_presets,
     now_playing,
     play_history,
     play_history_import,
+    queue_jump,
     server_link,
 )
 from core import session as session_module
@@ -42,11 +46,12 @@ from core.play_history import Account
 from core.remote import remote
 from core.session import SessionState
 from core.state import TEST_TONE_TRACK_ID
+from core.store import installation_secrets, section
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
 from media.login_errors import SubsonicError
-from routes import device_link, playback, player_desktop, player_server, stream
+from routes import device_link, playback, player_desktop, player_server
 
 # Before the autouse fixture in conftest.py stands in for it.
 real_run = server_link.run
@@ -60,20 +65,13 @@ DAY = 86_400
 
 
 @pytest.fixture(autouse=True)
-def _isolated(tmp_path, monkeypatch):
+def _isolated(tmp_path):
     play_history._last_recorded.clear()
     device_link.limiter.clear()
     now_playing._reports.clear()
     api_keys._cache.clear()
-    monkeypatch.delenv("LASTFM_API_KEY", raising=False)
-    monkeypatch.delenv("FANART_API_KEY", raising=False)
-    monkeypatch.delenv("AUDIOMUSE_API_KEY", raising=False)
-    monkeypatch.delenv("AUDIOMUSE_URL", raising=False)
     with (
-        patch.object(api_keys, "_DATA_DIR", str(tmp_path / "keys")),
-        patch.object(audiomuse, "_DATA_DIR", str(tmp_path / "keys")),
         patch.object(play_history, "_DIR", str(tmp_path / "history")),
-        patch.object(account_settings, "_PATH", str(tmp_path / "settings.json")),
     ):
         yield
 
@@ -477,6 +475,7 @@ class FakeServer:
         self.api_keys: dict = {}
         self.api_urls: dict = {}
         self.sources: dict | None = {"sources": [], "removed": {}}
+        self.linked: dict | None = {"servers": []}
         self.summary: dict = {
             "available": True,
             "total": 1,
@@ -498,6 +497,8 @@ class FakeServer:
         self.username = "Alice"
         self.fail: httpx.Response | Exception | None = None
         self.on_request = None
+        # What POST /pair answers: a key made for a sign-in.
+        self.pair_answer = httpx.Response(200, json={"key": "made-key"})
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -512,6 +513,8 @@ class FakeServer:
             body = json.loads(request.content) if request.method == "PUT" else None
             self.reported.append(body)
             return httpx.Response(200, json={"wanted": self.wants_now_playing})
+        if path == "/pair" and request.method == "POST":
+            return self.pair_answer
         if path == "/info":
             return httpx.Response(
                 200, json={"device_link": 1, "username": self.username, "scopes": self.scopes}
@@ -534,6 +537,10 @@ class FakeServer:
             if self.sources is None:
                 return httpx.Response(404, json={"detail": "Not Found"})
             return httpx.Response(200, json=self.sources)
+        if path == "/linked-servers":
+            if self.linked is None:
+                return httpx.Response(404, json={"detail": "Not Found"})
+            return httpx.Response(200, json=self.linked)
         if path == "/lyrics-offsets" and request.method == "GET":
             return httpx.Response(200, json={"offsets": self.offsets})
         if path.startswith("/milkdrop-presets") and self.presets is None:
@@ -698,6 +705,7 @@ def test_pairing_keeps_the_key_private(server):
     answer = server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
     assert answer["linked"] is True
     assert answer["remote_username"] == "Alice"
+    assert "replayGain" in answer["shared_settings"]
     assert "the-key" not in json.dumps(answer)
     assert "the-key" not in json.dumps(server_link.status(ALICE))
     mode = os.stat(server_link._path()).st_mode
@@ -1407,10 +1415,10 @@ def sharing_key() -> str:
 
 
 def test_a_device_confirmed_for_it_gets_the_installations_keys(public):
-    api_keys.set("lastfm", "lastfm-secret")
+    api_keys.set("fanart", "fanart-secret")
     answer = public.get("/device-link/api-keys", headers=auth(sharing_key())).json()
     assert answer == {
-        "keys": {"lastfm": "lastfm-secret", "fanart": "", "audiomuse": ""},
+        "keys": {"fanart": "fanart-secret", "audiomuse": ""},
         "urls": {"audiomuse": ""},
     }
 
@@ -1424,7 +1432,7 @@ def test_audiomuse_is_lent_with_its_address(public):
 
 
 def test_a_device_without_that_confirmation_does_not(public):
-    api_keys.set("lastfm", "lastfm-secret")
+    api_keys.set("fanart", "fanart-secret")
     response = public.get("/device-link/api-keys", headers=auth(key_for()))
     assert response.json() == {"keys": {}}
 
@@ -1455,12 +1463,11 @@ def test_the_list_says_what_each_key_may_do(client, on_server):
 
 
 def test_the_desktop_uses_the_servers_key(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
-    assert api_keys.status("lastfm") == {
+    assert api_keys.get("fanart") == "from-server"
+    assert api_keys.status("fanart") == {
         "configured": True,
-        "fromEnvironment": False,
         "fromServer": True,
     }
 
@@ -1488,66 +1495,64 @@ def test_a_new_lent_audiomuse_token_is_checked_afresh(paired):
 
 
 def test_an_older_server_without_addresses_lends_no_audiomuse_address(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     paired.api_urls = None
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
+    assert api_keys.get("fanart") == "from-server"
     assert audiomuse.base_url() == ""
 
 
 def test_a_key_entered_here_stays_in_charge(paired):
-    api_keys.set("lastfm", "my-own")
-    paired.api_keys = {"lastfm": "from-server"}
+    api_keys.set("fanart", "my-own")
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "my-own"
-    assert api_keys.status("lastfm")["fromServer"] is False
+    assert api_keys.get("fanart") == "my-own"
+    assert api_keys.status("fanart")["fromServer"] is False
     server_link.unpair()
-    assert api_keys.get("lastfm") == "my-own"
-
-
-def test_the_environment_stays_ahead_of_the_server(paired, monkeypatch):
-    monkeypatch.setenv("LASTFM_API_KEY", "from-env")
-    paired.api_keys = {"lastfm": "from-server"}
-    server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-env"
-    assert api_keys.status("lastfm")["fromEnvironment"] is True
+    assert api_keys.get("fanart") == "my-own"
 
 
 def test_a_key_removed_on_the_server_goes_here_too(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.api_keys = {}
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_disconnecting_returns_the_lent_keys(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     server_link.unpair()
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_a_revoked_device_loses_them(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.fail = httpx.Response(401, json={"detail": server_link.INVALID_KEY_DETAIL})
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == ""
+    assert api_keys.get("fanart") == ""
 
 
 def test_a_server_that_is_away_does_not_take_them(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
     paired.fail = httpx.ConnectError("down")
     server_link.send_once(now=NOW)
-    assert api_keys.get("lastfm") == "from-server"
+    assert api_keys.get("fanart") == "from-server"
+
+
+def test_a_key_for_a_service_beacon_dropped_is_not_taken(paired):
+    paired.api_keys = {"lastfm": "from-an-older-server"}
+    server_link.send_once(now=NOW)
+    assert "lastfm" not in section(installation_secrets().read(), "shared_api_keys")
 
 
 def test_the_lent_key_is_not_world_readable(paired):
-    paired.api_keys = {"lastfm": "from-server"}
+    paired.api_keys = {"fanart": "from-server"}
     server_link.send_once(now=NOW)
-    assert stat.S_IMODE(os.stat(api_keys._shared_path("lastfm")).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(installation_secrets().path).st_mode) == 0o600
 
 
 # ── the desktop's routes ─────────────────────────────────────────────────
@@ -2895,6 +2900,71 @@ def test_a_library_key_takes_the_login_of_the_session_that_made_it(client, on_se
     assert device_keys.media_login_of(made["key"]) == SUBSONIC_LOGIN
 
 
+def _own_library_session(on_server, monkeypatch):
+    """A session on Beacon's own library, whose API records each call and
+    makes a password when asked for one."""
+    media = SubsonicClient("https://music.example", credential=SUBSONIC_LOGIN["credential"])
+    media.server_software = "beacon"
+    on_server.media = media
+    calls: list[tuple[str, str, bytes]] = []
+
+    def request(method, path, body=b""):
+        calls.append((method, path, body))
+        if method == "POST":
+            return httpx.Response(
+                200,
+                json={"id": "pw-1", "password": "key-pw"},
+                request=httpx.Request(method, "http://lib"),
+            )
+        return httpx.Response(200, json={}, request=httpx.Request(method, "http://lib"))
+
+    monkeypatch.setattr(media, "own_library_request", request)
+    return calls
+
+
+def test_on_the_own_library_a_key_gets_a_password_of_its_own(client, on_server, monkeypatch):
+    """The session's password is revoked when that browser logs out; the key
+    must outlive it, and take its own password with it when it goes."""
+    calls = _own_library_session(on_server, monkeypatch)
+
+    made = client.post(
+        "/device-keys", json={"label": "Home Assistant", "scopes": ["control", "library"]}
+    ).json()
+
+    login = device_keys.media_login_of(made["key"])
+    query = parse_qs(login["credential"])
+    assert query["u"] == ["alice"]
+    assert query["t"] == [hashlib.md5(f"key-pw{query['s'][0]}".encode()).hexdigest()]
+    assert calls[0][:2] == ("POST", "account/passwords")
+    assert b"Home Assistant" in calls[0][2]
+    # Beacon uses it, not the key's holder: the library sends it the file.
+    assert json.loads(calls[0][2])["forBeacon"] is True
+
+    assert client.delete(f"/device-keys/{made['id']}").status_code == 200
+    assert calls[-1][:2] == ("DELETE", "account/passwords/pw-1")
+
+
+def test_a_key_without_the_library_makes_no_password(client, on_server, monkeypatch):
+    calls = _own_library_session(on_server, monkeypatch)
+    made = client.post("/device-keys", json={"label": "Display", "scopes": ["control"]}).json()
+    client.delete(f"/device-keys/{made['id']}")
+    assert calls == []
+
+
+def test_no_key_without_its_password(client, on_server, monkeypatch):
+    calls = _own_library_session(on_server, monkeypatch)
+
+    def refuse(method, path, body=b""):
+        raise httpx.ConnectError("gone")
+
+    monkeypatch.setattr(on_server.media, "own_library_request", refuse)
+    r = client.post("/device-keys", json={"label": "HA", "scopes": ["control", "library"]})
+
+    assert (r.status_code, r.json()["detail"]) == (502, "own_library_unreachable")
+    assert client.get("/device-keys").json()["keys"] == []
+    assert calls == []
+
+
 def test_the_login_is_never_stored_readable():
     sealed = stored_login(library_key())
     assert b"0123456789abcdef" not in sealed
@@ -3107,7 +3177,7 @@ def handlers(monkeypatch):
     monkeypatch.setattr(playback, "update_queue", calls.queue)
     monkeypatch.setattr(playback, "play_tracks", calls.play)
     monkeypatch.setattr(playback, "play_url", calls.play_url)
-    monkeypatch.setattr(stream, "jump_to", calls.jump)
+    monkeypatch.setattr(queue_jump, "jump_to", calls.jump)
     monkeypatch.setattr(player_server, "set_device_volume", calls.volume)
     monkeypatch.setattr(player_server, "join_stream", calls.join)
     monkeypatch.setattr(player_server, "stop_device", calls.stop_device)
@@ -3403,7 +3473,8 @@ def admins_only(monkeypatch):
     """Cast permissions as a server may set them: nobody but admins casts."""
     from core import cast_permissions
 
-    monkeypatch.setattr(cast_permissions, "policy", lambda *_: ("blocklist", False))
+    entry = {"mode": "blocklist", "default_allow": False, "accounts": []}
+    monkeypatch.setattr(cast_permissions, "_server_entry", lambda *_: entry)
 
 
 def admin_answer(admin: bool):
@@ -3923,3 +3994,292 @@ def test_a_server_from_before_presets_holds_nothing_else_up(client, signed_in, p
     # Kept for when the server learns about presets.
     assert list(server_link._read()["pending_milkdrop_presets"]) == ["p1"]
     assert client.get("/milkdrop-presets").json()["presets"] == [{"id": "p1", "name": "Mine"}]
+
+
+# ── linked media servers ─────────────────────────────────────────────────────
+
+
+ATTIC = {
+    "key": "k3f9a0",
+    "name": "Attic",
+    "server_type": "jellyfin",
+    "url": "https://attic.example",
+    "username": "alice",
+    "software": "",
+    "has_access": True,
+    "moved_in": 0,
+}
+
+
+def test_a_desktop_gets_the_linked_servers_without_their_logins(public, monkeypatch, tmp_path):
+    where = {k: v for k, v in ATTIC.items() if k != "has_access"}
+    stored = linked_servers.LinkedServer(**where, credential="secret", access={"a": 1})
+    linked_servers._change(ALICE, lambda _: [stored])
+    assert public.get("/device-link/linked-servers").status_code == 401
+    answer = public.get("/device-link/linked-servers", headers=auth(key_for()))
+    assert answer.json() == {"servers": [ATTIC]}
+
+
+def test_the_servers_list_comes_with_pairing_and_every_pass(server):
+    server.linked = {"servers": [ATTIC]}
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert server_link.linked_servers_of(ALICE) == [ATTIC]
+    server.linked = {
+        "servers": [{**ATTIC, "name": "Cellar", "credential": "never", "moved_in": 7}, {"key": 1}]
+    }
+    assert server_link.send_once(now=NOW) is True
+    # A move into the server's own library comes along.
+    assert server_link.linked_servers_of(ALICE) == [{**ATTIC, "name": "Cellar", "moved_in": 7}]
+    assert server_link.linked_servers_of(ALICE._replace(username="bob")) == []
+    server_link.unpair()
+    assert server_link.linked_servers_of(ALICE) == []
+
+
+def test_another_beacon_is_offered_as_one(server):
+    """So the desktop signs in to it the way it signs in to a Beacon."""
+    beacon = {**ATTIC, "server_type": "subsonic", "software": "beacon"}
+    server.linked = {"servers": [beacon, {**ATTIC, "key": "k2", "software": 7}]}
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert [s["software"] for s in server_link.linked_servers_of(ALICE)] == ["beacon", ""]
+
+
+def test_a_server_without_linked_servers_does_not_hold_up_the_sync(server):
+    server.linked = None
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    assert server_link.send_once(now=NOW) is True
+    assert server_link.linked_servers_of(ALICE) == []
+
+
+# ── pairing by a sign-in to the library beside ───────────────────────────
+
+LIBRARY = "http://127.0.0.1:4533"
+SIGN_IN = {"u": "alice", "t": "0123abcd", "s": "salt12"}
+
+
+class FakeLibrary:
+    """The library beside a server, answering GET /library/v1/account."""
+
+    def __init__(self):
+        self.status = 200
+        self.admin = False
+        self.calls: list[dict] = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "params": params, "headers": headers})
+        if isinstance(self.status, Exception):
+            raise self.status
+        request = httpx.Request("GET", url)
+        if self.status != 200:
+            return httpx.Response(self.status, json={"error": "login"}, request=request)
+        # Spelled as the library spells it, not as the sign-in did.
+        body = {"id": "u1", "username": "Alice", "admin": self.admin}
+        return httpx.Response(200, json=body, request=request)
+
+
+@pytest.fixture
+def library(monkeypatch):
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", LIBRARY)
+    fake = FakeLibrary()
+    monkeypatch.setattr(device_link.http_client, "get", fake)
+    return fake
+
+
+def ask_to_pair(public, **over):
+    return public.post("/device-link/pair", json={**SIGN_IN, "label": "Laptop", **over})
+
+
+def test_a_sign_in_to_the_library_beside_gets_a_key_filed_like_the_browsers(public, library):
+    answer = ask_to_pair(public)
+    assert answer.status_code == 200
+    owner = device_keys.resolve(answer.json()["key"])
+    # Where a browser signed in to this library files the account, so the
+    # desktop's plays and settings meet the browser's.
+    assert owner.account == Account("subsonic", LIBRARY, "Alice")
+    assert owner.settings_identity == ("subsonic", LIBRARY, "Alice")
+    assert owner.scopes == frozenset({device_keys.SYNC})
+    assert [k["label"] for k in device_keys.list_keys(owner.account)] == ["Laptop"]
+
+
+def test_the_library_is_asked_with_the_token_never_a_password(public, library):
+    ask_to_pair(public)
+    (call,) = library.calls
+    assert call["url"] == f"{LIBRARY}/library/v1/account"
+    assert {k: call["params"][k] for k in ("u", "t", "s")} == SIGN_IN
+    assert "p" not in call["params"]
+    # The library counts wrong logins by this address.
+    assert call["headers"]["X-Real-IP"]
+
+
+def test_an_administrators_key_may_set_up_the_sources(public, library):
+    library.admin = True
+    owner = device_keys.resolve(ask_to_pair(public).json()["key"])
+    assert owner.scopes == frozenset({device_keys.SYNC, device_keys.SOURCES})
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_login_the_library_refuses_makes_no_key(public, library, status):
+    """403: an app password, which the library's /account does not take."""
+    library.status = status
+    answer = ask_to_pair(public)
+    assert answer.status_code == 401
+    assert answer.json()["detail"] == server_link.SIGN_IN_REFUSED_DETAIL
+    assert device_keys.list_keys(Account("subsonic", LIBRARY, "Alice")) == []
+
+
+def test_wrong_sign_ins_are_slowed_down(public, library):
+    library.status = 401
+    for _ in range(10):
+        assert ask_to_pair(public).status_code == 401
+    assert ask_to_pair(public).status_code == 429
+    # Stopped before the library is asked again.
+    assert len(library.calls) == 10
+
+
+def test_a_library_that_says_too_many_is_passed_on(public, library):
+    library.status = 429
+    assert ask_to_pair(public).status_code == 429
+
+
+def test_a_library_that_does_not_answer_is_not_a_wrong_sign_in(public, library):
+    library.status = httpx.ConnectError("down")
+    assert ask_to_pair(public).status_code == 502
+    library.status = 401
+    # The failure above was not counted against the account.
+    for _ in range(10):
+        assert ask_to_pair(public).status_code == 401
+
+
+def test_a_server_without_a_library_beside_has_no_pairing(public, library, monkeypatch):
+    """Its media server's passwords are not taken here: /device-link/ is
+    let past a forward auth."""
+    monkeypatch.delenv("BEACON_OWN_LIBRARY")
+    assert ask_to_pair(public).status_code == 404
+    assert library.calls == []
+
+
+def test_the_desktop_asks_for_a_key_with_its_sign_in_and_pairs_with_it(server):
+    answer = server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    assert answer["linked"] is True
+    asked, *rest = server.requests
+    assert asked.url.path == "/device-link/pair"
+    assert server_link.KEY_HEADER.lower() not in asked.headers
+    assert json.loads(asked.content) == {**SIGN_IN, "label": "Laptop"}
+    # Everything after that goes with the key the server made.
+    assert {r.headers[server_link.KEY_HEADER] for r in rest} == {"made-key"}
+
+
+@pytest.mark.parametrize(
+    "response,state",
+    [
+        (
+            httpx.Response(401, json={"detail": server_link.SIGN_IN_REFUSED_DETAIL}),
+            server_link.SIGN_IN_REFUSED,
+        ),
+        (httpx.Response(429, json={"detail": "x"}), server_link.TOO_MANY_TRIES),
+        (httpx.Response(409, json={"detail": "Too many device keys"}), server_link.TOO_MANY_KEYS),
+        # A server older than this, or one without a library beside it.
+        (httpx.Response(404, json={"detail": "Not Found"}), server_link.SERVER_TOO_OLD),
+        (httpx.Response(200, json={"status": "ok"}), server_link.SERVER_TOO_OLD),
+        (httpx.Response(401, text="Authentik says no"), server_link.BLOCKED),
+    ],
+)
+def test_a_key_the_server_will_not_make_leaves_the_desktop_unpaired(server, response, state):
+    server.pair_answer = response
+    with pytest.raises(server_link.LinkError) as caught:
+        server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    assert caught.value.state == state
+    assert server_link.current() is None
+
+
+@pytest.fixture
+def signed_in_to_a_beacon(signed_in):
+    media = SubsonicClient(URL, credential="u=alice&t=0123abcd&s=salt12")
+    media.server_software = "beacon"
+    signed_in.media = media
+    signed_in.account_server_url = URL
+    return signed_in
+
+
+def test_the_desktop_pairs_with_the_beacon_it_signed_in_to(client, signed_in_to_a_beacon, server):
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"}).json()
+    assert answer["linked"] is True
+    assert server_link.current()["url"] == URL
+    assert json.loads(server.requests[0].content)["t"] == "0123abcd"
+
+
+def test_pairing_by_sign_in_needs_a_beacon(client, signed_in, server):
+    signed_in.media.server_software = "navidrome"
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 404
+    assert server.requests == []
+
+
+def test_pairing_by_sign_in_leaves_an_existing_pairing_alone(client, signed_in_to_a_beacon, server):
+    server_link.pair(ALICE, ALICE_SETTINGS, "https://other.example", "the-key")
+    server.requests.clear()
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 409
+    assert server.requests == []
+    assert server_link.current()["url"] == "https://other.example"
+
+
+def test_a_refused_pairing_by_sign_in_says_why(client, signed_in_to_a_beacon, server):
+    server.pair_answer = httpx.Response(401, json={"detail": server_link.SIGN_IN_REFUSED_DETAIL})
+    answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"}).json()
+    assert answer == {"available": True, "linked": False, "error": server_link.SIGN_IN_REFUSED}
+
+
+def test_a_docker_server_does_not_pair_by_sign_in(client, signed_in_to_a_beacon, monkeypatch):
+    monkeypatch.setattr(server_link, "AVAILABLE", False)
+    assert client.put("/server-link/by-sign-in", json={"label": "L"}).status_code == 404
+
+
+def test_a_token_login_is_handed_on_as_it_is():
+    media = SubsonicClient(URL, credential="u=alice&t=0123abcd&s=salt12")
+    assert media.token_login() == SIGN_IN
+
+
+@pytest.mark.parametrize("password", ["secret", "enc:736563726574"])
+def test_a_password_login_is_handed_on_as_a_token(password):
+    media = SubsonicClient(URL, credential=f"u=alice&p={password}")
+    login = media.token_login()
+    assert login["u"] == "alice"
+    assert "p" not in login
+    assert login["t"] == hashlib.md5(f"secret{login['s']}".encode()).hexdigest()
+
+
+@pytest.mark.parametrize("credential", ["apiKey=abc", "u=alice", "u=alice&p=enc:zz"])
+def test_a_login_without_a_password_has_nothing_to_hand_on(credential):
+    assert SubsonicClient(URL, credential=credential).token_login() is None
+
+
+def test_a_key_the_desktop_cannot_use_is_given_back(server):
+    server.username = "bob"
+    with pytest.raises(server_link.LinkError):
+        server_link.pair_by_sign_in(ALICE, ALICE_SETTINGS, URL, SIGN_IN, "Laptop")
+    (given_back,) = [r for r in server.requests if r.method == "DELETE"]
+    assert given_back.url.path == "/device-link/self"
+    assert given_back.headers[server_link.KEY_HEADER] == "made-key"
+
+
+def test_a_key_can_give_itself_back(public):
+    key = key_for()
+    assert public.delete("/device-link/self", headers=auth(key)).status_code == 200
+    assert device_keys.resolve(key) is None
+    assert public.delete("/device-link/self").status_code == 401
+
+
+def test_a_pairing_body_has_a_limit(public, library):
+    answer = public.post("/device-link/pair", content=b"{" + b" " * 8192 + b"}")
+    assert answer.status_code == 413
+    assert library.calls == []
+
+
+def test_two_pairings_at_once_make_one_key(client, signed_in_to_a_beacon, server):
+    from routes import server_link as route
+
+    with route._pairing:
+        answer = client.put("/server-link/by-sign-in", json={"label": "Laptop"})
+    assert answer.status_code == 409
+    assert server.requests == []

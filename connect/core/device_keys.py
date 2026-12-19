@@ -118,11 +118,13 @@ def create(
     scopes: Iterable[str] = (SYNC,),
     login: dict | None = None,
     session_id: str | None = None,
+    library_password_id: str | None = None,
 ) -> dict:
     """The only time the key itself exists outside the device it goes to.
     Raises InvalidScopes for a combination no key may have. `login` is the
     media login a key with the library right browses with, and is kept only
-    for such a key."""
+    for such a key. `library_password_id` names the app password that login
+    holds on Beacon's own library, for revoking it with the key."""
     stored_scopes = _stored_scopes(scopes)
     has_library = LIBRARY in stored_scopes.split(",")
     if has_library and login is None:
@@ -141,8 +143,8 @@ def create(
         conn.execute(
             "INSERT INTO device_keys"
             " (id, account_id, key_hash, label, settings_identity, created_at, scopes,"
-            " media_login, session_id)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " media_login, session_id, library_password_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 key_id,
                 account_id,
@@ -153,6 +155,7 @@ def create(
                 stored_scopes,
                 sealed,
                 session_id,
+                library_password_id if has_library else None,
             ),
         )
     return {
@@ -189,6 +192,17 @@ def list_keys(account: Account, now: float | None = None) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def library_password_of(account: Account, key_id: str) -> str | None:
+    """The app password on Beacon's own library this account's key holds."""
+    with play_history.transaction() as conn:
+        row = conn.execute(
+            "SELECT library_password_id FROM device_keys WHERE id = ? AND account_id ="
+            " (SELECT id FROM accounts WHERE server_type = ? AND server_url = ? AND username = ?)",
+            (key_id, *account),
+        ).fetchone()
+    return row["library_password_id"] if row else None
 
 
 def revoke(account: Account, key_id: str) -> bool:

@@ -24,8 +24,9 @@ def server_lock_env(monkeypatch):
     yield
     monkeypatch.delenv("SERVER_LOCK", raising=False)
     monkeypatch.delenv("SERVER_URL", raising=False)
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     monkeypatch.delenv("SERVER_TYPE", raising=False)
+    monkeypatch.delenv("BEACON_OWN_LIBRARY", raising=False)
+    monkeypatch.delenv("BEACON_LIBRARY_URL", raising=False)
     _reload_devices()
 
 
@@ -77,34 +78,42 @@ def test_health_reports_server_lock_with_server_url(client, monkeypatch, server_
     }
 
 
-def test_health_server_lock_falls_back_to_internal_url(client, monkeypatch, server_lock_env):
+def test_health_names_beacons_own_library_beside_the_rest(client, monkeypatch, server_lock_env):
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072/")
+    _reload_devices()
+
+    body = client.get("/health").json()
+
+    assert body["own_library_url"] == "http://127.0.0.1:7072"
+    # Not a lock: the other servers stay open.
+    assert body["server_lock"] is None
+
+
+def test_health_names_no_own_library_where_none_runs(client, monkeypatch):
+    monkeypatch.delenv("BEACON_OWN_LIBRARY", raising=False)
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
+    assert client.get("/health").json()["own_library_url"] is None
+
+
+def test_health_server_lock_names_server_url_only(client, monkeypatch, server_lock_env):
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
     _reload_devices()
+    assert client.get("/health").json()["server_lock"] is None
 
-    r = client.get("/health")
-    assert r.json()["server_lock"]["url"] == "http://navidrome:4533"
-
-
-def test_health_prefers_server_url_over_internal_url(client, monkeypatch, server_lock_env):
-    monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.setenv("SERVER_URL", "https://navidrome.example.com")
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://navidrome:4533")
     _reload_devices()
-
     r = client.get("/health")
     assert r.json()["server_lock"]["url"] == "https://navidrome.example.com"
 
 
 def test_health_no_server_lock_without_any_url(client, monkeypatch, server_lock_env):
-    # SERVER_LOCK=true alone, no SERVER_URL/NAVIDROME_INTERNAL_URL to lock to —
-    # nothing meaningful to report, same as not being locked at all. Both
-    # explicitly unset (not just "not set by this test") since a real dev
-    # .env can already have NAVIDROME_INTERNAL_URL set for the actual backend
-    # to run against.
+    # SERVER_LOCK=true alone, no SERVER_URL to lock to: nothing meaningful to
+    # report, same as not being locked at all. Unset explicitly, since a dev
+    # .env may set it.
     monkeypatch.setenv("SERVER_LOCK", "true")
     monkeypatch.delenv("SERVER_URL", raising=False)
-    monkeypatch.delenv("NAVIDROME_INTERNAL_URL", raising=False)
     _reload_devices()
 
     r = client.get("/health")
@@ -166,3 +175,32 @@ def test_health_session_server_type_jellyfin_after_config(client):
     )
     r = client.get("/health")
     assert r.json()["session_server_type"] == "jellyfin"
+
+
+# ── session_library_beside ───────────────────────────────────────────────────
+# Signed in to the library beside connect, or to another Beacon's: only the
+# first is managed here (stores/auth.ts, ownLibraryBeside).
+
+
+@pytest.fixture
+def library_beside(monkeypatch):
+    monkeypatch.setenv("BEACON_OWN_LIBRARY", "1")
+    monkeypatch.setenv("BEACON_LIBRARY_URL", "http://127.0.0.1:7072")
+
+
+def test_a_session_on_the_library_beside_connect_is_told_so(
+    client, default_session, library_beside
+):
+    default_session.account_server_url = "http://127.0.0.1:7072/"
+    assert client.get("/health").json()["session_library_beside"] is True
+
+
+def test_a_session_on_another_beacons_library_is_not(client, default_session, library_beside):
+    default_session.account_server_url = "https://other-beacon.example"
+    assert client.get("/health").json()["session_library_beside"] is False
+
+
+def test_nobody_signed_in_is_beside_no_library(client, default_session, library_beside):
+    default_session.authenticated = False
+    default_session.account_server_url = "http://127.0.0.1:7072"
+    assert client.get("/health").json()["session_library_beside"] is False

@@ -37,15 +37,7 @@
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="visible = false">{{ $t('common.cancel') }}</v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-check"
-          :disabled="!name.trim()"
-          :loading="saving"
-          @click="save"
-        >
+        <v-btn color="primary" :disabled="!name.trim()" :loading="saving" @click="save">
           {{ $t('common.save') }}
         </v-btn>
       </v-card-actions>
@@ -58,7 +50,7 @@
 import NavidromePasswordDialog from '@/components/smartPlaylist/NavidromePasswordDialog.vue'
 import PlaylistDialogHead from './PlaylistDialogHead.vue'
 import PlaylistVisibility from './PlaylistVisibility.vue'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
 import { coversOf } from '@/services/library/playlistSummary'
@@ -104,7 +96,7 @@ export default {
   },
   computed: {
     capabilities() {
-      return useAuthStore().capabilities
+      return useLinkedServersStore().capabilitiesOf(this.playlistId)
     },
   },
   methods: {
@@ -176,7 +168,7 @@ export default {
         if (ownerChanged) {
           await setNavidromePlaylistOwner(this.playlistId, this.ownerId)
           this.original.ownerId = this.ownerId
-          await useLibraryStore().refreshPlaylistCache()
+          await useLibraryStore().refreshPlaylistCache('')
         }
         this.visible = false
         this.$emit('saved', {

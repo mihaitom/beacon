@@ -1,9 +1,8 @@
 """core/play_history_import.py - fills the Stats page's history from elsewhere.
 
-Three ways in, all in the background, once per account unless the listener
+Two ways in, both in the background, once per account unless the listener
 asks again:
 
-- Last.fm by username: the whole public history, page by page.
 - ListenBrainz by username: the past year only. ListenBrainz asks clients not
   to page through a whole history with its listens endpoint and points to
   its export instead, which needs the account's own token.
@@ -23,10 +22,13 @@ import time
 import zipfile
 from typing import NamedTuple
 
-from core import lastfm, listenbrainz, play_history
+from core import listenbrainz, play_history
 from core.play_history import Account
 
 logger = logging.getLogger("connect.play_history")
+
+# Where both ways in read from.
+_SOURCE = "listenbrainz"
 
 # The 53 weeks the listening year shows, what a ListenBrainz username import
 # reaches back.
@@ -113,32 +115,22 @@ def _lines(stream):
             pass
 
 
-async def _fetch(source: str, username: str, since: int, until: int, on_page) -> list[dict]:
-    fetch = lastfm.get_recent_listens if source == "lastfm" else listenbrainz.get_listens
-    return await fetch(username, since, until, on_page)
-
-
-async def _run(account: Account, source: str, username: str, fetched: list[int]) -> None:
+async def _run(account: Account, username: str, fetched: list[int]) -> None:
     now = int(time.time())
-    # Last.fm has no objection to being read whole.
-    since = 0 if source == "lastfm" else now - _WINDOW_SECONDS
+    since = now - _WINDOW_SECONDS
 
     def on_page(count: int) -> None:
         fetched[0] = count
 
     try:
-        listens = await _fetch(source, username, since, now, on_page)
-    except (lastfm.LastfmError, listenbrainz.ListenbrainzError) as e:
-        logger.warning(f"[play-history] import from {source} failed: {e}")
-        if isinstance(e, lastfm.LastfmError) and e.pro_required:
-            code = "pro_required"
-        else:
-            code = "not_found" if e.not_found else "unavailable"
-        await asyncio.to_thread(play_history.mark_import_failed, account, source, code)
+        listens = await listenbrainz.get_listens(username, since, now, on_page)
+    except listenbrainz.ListenbrainzError as e:
+        logger.warning(f"[play-history] import from {_SOURCE} failed: {e}")
+        code = "not_found" if e.not_found else "unavailable"
+        await asyncio.to_thread(play_history.mark_import_failed, account, _SOURCE, code)
         return
-    window = None if source == "lastfm" else since
-    kept = await asyncio.to_thread(play_history.replace_imported, account, source, listens, window)
-    logger.info(f"[play-history] imported {kept} listens from {source}")
+    kept = await asyncio.to_thread(play_history.replace_imported, account, _SOURCE, listens, since)
+    logger.info(f"[play-history] imported {kept} listens from {_SOURCE}")
 
 
 async def _run_export(account: Account, path: str, fetched: list[int]) -> None:
@@ -147,28 +139,24 @@ async def _run_export(account: Account, path: str, fetched: list[int]) -> None:
 
     try:
         listens = await asyncio.to_thread(read_export, path, on_listen)
-        kept = await asyncio.to_thread(
-            play_history.replace_imported, account, "listenbrainz", listens
-        )
+        kept = await asyncio.to_thread(play_history.replace_imported, account, _SOURCE, listens)
         logger.info(f"[play-history] imported {kept} listens from a ListenBrainz export")
     except ExportError as e:
         logger.warning(f"[play-history] the uploaded file is no ListenBrainz export: {e}")
-        await asyncio.to_thread(
-            play_history.mark_import_failed, account, "listenbrainz", "not_an_export"
-        )
+        await asyncio.to_thread(play_history.mark_import_failed, account, _SOURCE, "not_an_export")
     finally:
         await asyncio.to_thread(os.remove, path)
 
 
-def start(account: Account, source: str, username: str, saved: dict, again: bool = False) -> None:
+def start(account: Account, username: str, saved: dict, again: bool = False) -> None:
     """Starts unless one is running or has already finished. A failed one may
     run again, and a finished one when the listener asks (`again`): what is
     there stays until the new history has arrived whole."""
     if is_running(account) or (saved.get("status") == "done" and not again):
         return
     fetched = [0]
-    task = asyncio.create_task(_run(account, source, username, fetched))
-    _runs[account] = _Run(source, task, fetched)
+    task = asyncio.create_task(_run(account, username, fetched))
+    _runs[account] = _Run(_SOURCE, task, fetched)
 
 
 def start_export(account: Account, path: str) -> None:
@@ -176,4 +164,4 @@ def start_export(account: Account, path: str) -> None:
     caller has made sure nothing else is running."""
     fetched = [0]
     task = asyncio.create_task(_run_export(account, path, fetched))
-    _runs[account] = _Run("listenbrainz", task, fetched)
+    _runs[account] = _Run(_SOURCE, task, fetched)

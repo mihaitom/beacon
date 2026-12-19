@@ -108,15 +108,7 @@
         <v-btn variant="text" @click="$emit('update:modelValue', false)">
           {{ $t(probe && !probe.ok ? 'common.close' : 'common.cancel') }}
         </v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-check"
-          :loading="busy"
-          :disabled="busy || !canSave"
-          @click="save"
-        >
+        <v-btn color="primary" :loading="busy" :disabled="busy || !canSave" @click="save">
           {{ $t('externalSource.save') }}
         </v-btn>
       </v-card-actions>

@@ -7,14 +7,20 @@ body:
       value: |
         Thanks for taking the time! The questions below are the ones that usually come up first, so answering them up front saves a round of back and forth. [Reporting a problem](https://github.com/mihaitom/beacon/blob/main/docs/help/faq/reporting.md) explains the log level and the cast panel.
 
+  - type: textarea
+    id: summary
+    attributes:
+      label: Setup summary
+      description: |
+        From Settings > System > Setup summary: tick what you want to share and press Copy. It holds no addresses and no names. With it pasted here, the questions about versions, devices and servers below can be skipped.
+      render: text
+
   - type: input
     id: version
     attributes:
       label: Beacon version
-      description: Shown in Settings > About Beacon.
+      description: Shown in Settings > About Beacon. Not needed if the summary above is pasted.
       placeholder: e.g. 1.11.0
-    validations:
-      required: true
 
   - type: dropdown
     id: install
@@ -25,8 +31,6 @@ body:
         - Desktop app (macOS)
         - Desktop app (Linux)
         - Docker / web
-    validations:
-      required: true
 
   - type: input
     id: client
@@ -39,21 +43,19 @@ body:
     id: media-server
     attributes:
       label: Media server
+      description: With several media servers in Beacon, pick all of them.
+      multiple: true
       options:
         - Navidrome
         - Jellyfin
         - Plex
         - Other Subsonic-compatible server
-    validations:
-      required: true
 
   - type: input
     id: media-server-version
     attributes:
       label: Media server version
       placeholder: e.g. Jellyfin 10.10.7
-    validations:
-      required: true
 
   - type: dropdown
     id: playback
@@ -100,5 +102,5 @@ body:
     attributes:
       label: Log
       description: |
-        Set the log level to Debug in Settings > Advanced (Trace for a casting problem), reproduce the problem and paste the log from around that time. Docker: `docker logs <container>`. Desktop app: `logs/main.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are masked.
+        Set the log level to Debug in Settings > System (Trace for a casting problem), reproduce the problem and paste the log from around that time, or attach the file. Settings > System > Show log shows it, narrows it to the time of the problem, and downloads just that (on a server, for administrators). Otherwise Docker: `docker logs <container>`. Desktop app: `logs/connect.log` in the app's data folder (`%APPDATA%\Beacon` on Windows, `~/Library/Application Support/Beacon` on macOS, `~/.config/Beacon` on Linux). Logins, tokens and API keys are always masked; downloaded from Settings, addresses, accounts and speakers are replaced too, but songs are not: look through it first.
       render: text

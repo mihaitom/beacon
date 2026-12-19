@@ -2,7 +2,7 @@
 
 # The test suites and the type-check, moved here from pre-commit, where they
 # held every commit up. Measured 2026-11-07: pytest ~125s, test:unit ~75s,
-# vue-tsc ~22s, test:layout ~15s. CI runs them again, but only after the
+# vue-tsc ~22s, test:layout ~15s; go test ~30s (2026-12-14). CI runs them again, but only after the
 # branch has left this machine.
 
 # Everything the pushed commits change, across every ref in this push. git
@@ -36,11 +36,11 @@ has_changes() {
   printf '%s\n' "$changed" | grep -qE "$1"
 }
 
-# Frontend and backend run side by side: they share nothing, and the
-# machine has the cores. The push then takes as long as the slower half
-# (pytest) instead of both added up. Each half is a subshell, so run()'s
-# exit on a failure ends only that half; the other still finishes and
-# reports its own verdict.
+# Frontend, backend and library run side by side: they share nothing, and
+# the machine has the cores. The push then takes as long as the slowest
+# (pytest) instead of all added up. Each one is a subshell, so run()'s
+# exit on a failure ends only that one; the others still finish and
+# report their own verdict.
 pids=""
 
 if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.browser\.config\.ts)'; then
@@ -60,6 +60,14 @@ fi
 
 if has_changes '^connect/'; then
   run "Python tests" "cd connect && uv run --group dev pytest" &
+  pids="$pids $!"
+fi
+
+# Without -race, which CI adds: it makes the suite several times slower.
+# Without ffmpeg the scanner and API tests skip here; CI has it and fails
+# instead (LIBRARY_TESTS_NEED_FFMPEG).
+if has_changes '^library/'; then
+  run "Go tests" "cd library && go test ./..." &
   pids="$pids $!"
 fi
 

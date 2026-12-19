@@ -462,6 +462,20 @@ body {
   margin-bottom: 10px;
 }
 
+/* A heading with something at its end: where its settings hold
+ * (components/settings/SettingScopes.vue). Outside the h2, so the
+ * heading's name stays the title alone. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.settings-section .section-head .section-title {
+  margin-bottom: 0;
+}
+
 /* The vertical rhythm of the whole page, in one rule. Every setting is
  * this block, and the separator only exists between siblings - so a
  * section whose first control is conditionally absent (the library scan on
@@ -593,6 +607,11 @@ body {
   .settings-view .beacon-panel {
     padding: 14px;
     border-radius: 12px;
+  }
+
+  /* Outranks the padding above: a flush panel's rows run edge to edge. */
+  .settings-view .beacon-panel--flush {
+    padding: 0;
   }
 
   .settings-view .settings-section {

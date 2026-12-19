@@ -131,6 +131,11 @@ const router = createRouter({
       component: () => import('../views/StatsView.vue'),
     },
     {
+      path: '/tools/:tool?',
+      name: 'tools',
+      component: () => import('../views/ToolsView.vue'),
+    },
+    {
       path: '/now-playing',
       name: 'now-playing',
       component: () => import('../views/NowPlayingView.vue'),

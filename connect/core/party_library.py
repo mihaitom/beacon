@@ -12,20 +12,61 @@ albums-request and album-request), so routes/party.py treats both alike.
 
 import asyncio
 import time
+from itertools import chain, zip_longest
 
-from media import jellyfin_bridge, plex_bridge
-from media.jellyfin import JellyfinClient
-from media.plex import PlexClient
+from media import server_ids
+from media.dispatch import subsonic_call, subsonic_list
+
+# What the host's window sends when none of the guests' libraries is one it
+# shows itself: guests get nothing, where an empty list would open all of
+# the main server's.
+NO_LIBRARY = "-"
 
 
-async def subsonic_call(media, endpoint: str, **params: str | list[str]) -> dict:
-    """One Subsonic call to whichever server the session talks to: Navidrome
-    directly, Jellyfin and Plex through their bridges."""
-    if isinstance(media, JellyfinClient):
-        return await jellyfin_bridge.call(endpoint, params, media)
-    if isinstance(media, PlexClient):
-        return await plex_bridge.call(endpoint, params, media)
-    return await asyncio.to_thread(media._get, endpoint, **params)
+def _released(folders: list[str] | None) -> dict[str, list[str]]:
+    """The libraries guests may use, by server. None chosen means all of the
+    main server's, and never a linked one: linking a private server must not
+    open it to everybody with the invite."""
+    if not folders:
+        return {"": []}
+    if NO_LIBRARY in folders:
+        return {}
+    by_server: dict[str, list[str]] = {}
+    for folder in folders:
+        by_server.setdefault(server_ids.server_of(folder), []).append(folder)
+    # The main server has no id to put in the marker's place, so nothing
+    # further down would take it off.
+    if server_ids.WHOLE_SERVER in by_server.get("", []):
+        by_server[""] = []
+    return by_server
+
+
+def server_released(item_id, folders: list[str] | None) -> bool:
+    """Whether an item is on a server guests may use at all. All that can be
+    told from an id alone, for what the host's window answers."""
+    return server_ids.server_of(item_id) in _released(folders)
+
+
+async def _search(media, folders, offset: int, limit: int, kind: str, search: str) -> list[dict]:
+    """search3 for one kind over every released server. With several, each
+    is asked for everything up to the end of the page and they take turns."""
+    released = _released(folders)
+    single = len(released) == 1
+    counts = {"songCount": "0", "albumCount": "0", "artistCount": "0"}
+    counts[f"{kind}Count"] = str(limit if single else offset + limit)
+    counts[f"{kind}Offset"] = str(offset if single else 0)
+
+    async def one(server: str, chosen: list[str]) -> list[dict]:
+        data = await subsonic_list(
+            media, server, "search3.view", query=search, **counts, **_folder_params(chosen)
+        )
+        return (data.get("searchResult3") or {}).get(kind) or []
+
+    answers = await asyncio.gather(*(one(*entry) for entry in released.items()))
+    if single:
+        return answers[0]
+    merged = [item for item in chain.from_iterable(zip_longest(*answers)) if item is not None]
+    return merged[offset : offset + limit]
 
 
 def song_fields(song: dict) -> dict:
@@ -59,17 +100,8 @@ def _folder_params(folders: list[str]) -> dict:
 async def search_songs(
     media, search: str, offset: int, limit: int, folders: list[str] | None = None
 ) -> dict:
-    data = await subsonic_call(
-        media,
-        "search3.view",
-        query=search,
-        songCount=str(limit),
-        songOffset=str(offset),
-        albumCount="0",
-        artistCount="0",
-        **_folder_params(folders or []),
-    )
-    songs = [song_fields(s) for s in (data.get("searchResult3") or {}).get("song") or []]
+    found = await _search(media, folders, offset, limit, "song", search)
+    songs = [song_fields(s) for s in found]
     # search3 does not say how many there are in all; the guest page only
     # reads the items anyway.
     return {"items": songs, "total": offset + len(songs)}
@@ -78,23 +110,19 @@ async def search_songs(
 async def search_albums(
     media, search: str, offset: int, limit: int, folders: list[str] | None = None
 ) -> dict:
-    data = await subsonic_call(
-        media,
-        "search3.view",
-        query=search,
-        albumCount=str(limit),
-        albumOffset=str(offset),
-        songCount="0",
-        artistCount="0",
-        **_folder_params(folders or []),
-    )
-    albums = [album_fields(a) for a in (data.get("searchResult3") or {}).get("album") or []]
+    found = await _search(media, folders, offset, limit, "album", search)
+    albums = [album_fields(a) for a in found]
     return {"items": albums, "total": offset + len(albums)}
 
 
 async def get_album(media, album_id: str, folders: list[str] | None = None) -> dict:
-    if folders and album_id not in await allowed_albums(media, folders):
+    if not await album_allowed(media, album_id, folders or []):
         return {"album": None, "songs": []}
+    return await read_album(media, album_id)
+
+
+async def read_album(media, album_id: str) -> dict:
+    """Whoever asks may see all of it: get_album() is for guests."""
     data = await subsonic_call(media, "getAlbum.view", id=album_id)
     album = data.get("album")
     if not album:
@@ -152,14 +180,23 @@ async def allowed_albums(media, folders: list[str]) -> set[str]:
     return ids
 
 
+async def album_allowed(media, album_id: str, folders: list[str]) -> bool:
+    if not server_released(album_id, folders):
+        return False
+    chosen = _released(folders)[server_ids.server_of(album_id)]
+    return not chosen or album_id in await allowed_albums(media, chosen)
+
+
 async def song_allowed(media, song_id: str, folders: list[str]) -> bool:
     """Whether a guest may wish for this song: always with every library
     open, otherwise only from an album in one of the allowed ones."""
+    if not server_released(song_id, folders):
+        return False
     if not folders:
         return True
     data = await subsonic_call(media, "getSong.view", id=song_id)
     album_id = (data.get("song") or {}).get("albumId")
-    return bool(album_id) and str(album_id) in await allowed_albums(media, folders)
+    return bool(album_id) and await album_allowed(media, str(album_id), folders)
 
 
 def forget_allowed() -> None:

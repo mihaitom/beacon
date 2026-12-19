@@ -6,15 +6,17 @@ import logging
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from core import cast_permissions, equalizer
+from core import cast_permissions, equalizer, mix_cast
 from core.auth import require_token
 from core.session import (
     SessionState,
     build_status_dict,
     check_claims,
+    current_reconnect_args,
     current_stream_dispatch,
     displace_target,
     registry,
+    release_claims,
     require_authenticated_session,
 )
 from core.state import (
@@ -34,8 +36,7 @@ from delivery import (
     SonosDelivery,
 )
 from delivery.errors import delivery_error_response
-from routes import mix_cast
-from routes.playback import _current_reconnect_args, _release_claims, playback_error_reporter
+from routes.playback import playback_error_reporter
 
 logger = logging.getLogger("connect.devices")
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -129,7 +130,7 @@ async def _refit_output_format(session: SessionState, new_d: BaseDelivery) -> bo
 
     if st.mix is not None:
         # A mix is encoded for every device anyway; what changes is only
-        # which encode the whole set can take (routes/mix_cast.py).
+        # which encode the whole set can take (core/mix_cast.py).
         fmt = mix_cast.mix_output_format(session, prospective, st.current_output_format)
         if fmt.ffmpeg_args == st.current_output_format.ffmpeg_args:
             return False
@@ -202,7 +203,7 @@ async def join_stream(
         # Before either branch below, so the reservation path benefits too:
         # a device reserved while paused is dispatched by the /resume that
         # follows, and /resume reuses whatever format is on the session by
-        # then (see _current_reconnect_args()). Radio is skipped entirely —
+        # then (see current_reconnect_args()). Radio is skipped entirely —
         # it has no resolved format and joins on the station's own URL.
         # Captured before the refit, which adopts its result on the session
         # straight away so the reservation path and the URL below both see
@@ -269,7 +270,7 @@ async def join_stream(
                 f"— re-dispatching every target as {st.current_output_format.label}"
             )
             try:
-                await st.active_delivery.play(*_current_reconnect_args(session))
+                await st.active_delivery.play(*current_reconnect_args(session))
             except Exception as e:
                 # Same contract as the handler below, plus putting the
                 # target set and the format back: unlike that one, this
@@ -280,7 +281,7 @@ async def join_stream(
                 else:
                     st.active_delivery = previous_delivery
                 st.current_output_format = previous_format
-                await _release_claims(new_d, session)
+                await release_claims(new_d, session)
                 return delivery_error_response(e, new_d)
 
             await session.event_bus.broadcast(build_status_dict(session))
@@ -315,7 +316,7 @@ async def join_stream(
             # device locked to this session (device_in_use for everyone
             # else) with nothing actually playing on it.
             logger.exception("[join] Delivery error")
-            await _release_claims(new_d, session)
+            await release_claims(new_d, session)
             return delivery_error_response(e, new_d)
 
         _add_target(st, new_d)

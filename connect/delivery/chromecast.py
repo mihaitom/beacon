@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 from core.device_reports import note_problem, note_state
 from core.local_address import for_device
+from core.media_gate import cover_for_device
 
 from .base import BaseDelivery
 from .errors import DeviceNotFoundError, MediaRejectedError
@@ -314,6 +315,7 @@ class ChromecastDelivery(BaseDelivery):
         cast = await asyncio.to_thread(self._get_device)
         self.stream_peer = cast.cast_info.host
         stream_url = for_device(stream_url, self.stream_peer)
+        album_art_url = cover_for_device(album_art_url, self.stream_peer)
         # Some receivers (e.g. Google TV's own home-screen "Media Player")
         # already declare support for the media namespace while running a
         # non-default app, so play_media() below would send LOAD there

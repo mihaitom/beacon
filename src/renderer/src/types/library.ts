@@ -88,6 +88,10 @@ export interface Album {
   /** When the album entered the library (ISO 8601), for the album list's
    * "recently added" order; null where the server does not say. */
   created?: string | null
+  /** When this account last played it (ISO 8601) and how often, where the
+   * server says so. */
+  played?: string
+  playCount?: number
 }
 
 /** One of the server's music libraries (a Subsonic "music folder"). */
@@ -114,6 +118,11 @@ export interface Artist {
    * sorts as "bête blooms"), and it is what the artist list is ordered by.
    * Absent on servers and bridges that send none. */
   sortName?: string | null
+  /** Where the server knows it. */
+  musicBrainzId?: string
+  /** The same artist's ids on further media servers - see
+   * services/library/mergeArtists.ts. */
+  elsewhere?: string[]
 }
 
 export interface Genre {

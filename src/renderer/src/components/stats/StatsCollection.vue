@@ -68,7 +68,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import type { ChartItem } from './StatsCharts.vue'
+import type { ChartItem } from '@/services/library/statsCharts'
 import StatsTips from './StatsTips.vue'
 
 // Under the panel's height, leaving room for the decade's name below the bar.

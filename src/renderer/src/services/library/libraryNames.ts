@@ -3,13 +3,13 @@
  * Last.fm or ListenBrainz knows only those, while the media server's ids are
  * what a cover and a link need.
  *
- * An index rather than lastfmMatcher's bestMatch(), which compares every song
+ * An index rather than trackMatcher's bestMatch(), which compares every song
  * for every line. Only spelling and edition markers are forgiven here: a line
  * that finds nothing simply shows no cover.
  */
 
 import { creditedNames } from '@/services/artistCredits'
-import { coreTitle } from '@/services/library/lastfmMatcher'
+import { coreTitle } from '@/services/library/trackMatcher'
 import { normalize } from '@/services/stringMatch'
 import type { Artist, Song } from '@/types/library'
 
@@ -66,7 +66,11 @@ export class LibraryNames {
       this.songs.add(credits, song.title, song)
       this.albums.add(credits, song.album, song)
     }
-    for (const artist of artists) this.artists.set(normalize(artist.name), artist)
+    for (const artist of artists) {
+      const name = normalize(artist.name)
+      // The main server's, which comes first.
+      if (!this.artists.has(name)) this.artists.set(name, artist)
+    }
   }
 
   song(artist: string, title: string): Song | undefined {

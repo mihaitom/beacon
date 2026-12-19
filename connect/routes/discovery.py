@@ -64,7 +64,7 @@ async def _scan_devices(verbose: bool = False) -> dict:
     `verbose` is passed through to discover_airplay()/discover_dlna() — see
     discover_all()'s docstring."""
     cached = ctx.discovered
-    logger.info("[discover] Scanning for Sonos, AirPlay, Chromecast and DLNA devices …")
+    logger.debug("[discover] Scanning for Sonos, AirPlay, Chromecast and DLNA devices …")
     sonos_res, airplay_res, chromecast_res, dlna_res = await asyncio.gather(
         discover_sonos(),
         discover_airplay(verbose=verbose),
@@ -84,10 +84,25 @@ async def _scan_devices(verbose: bool = False) -> dict:
         logger.warning(f"[discover] Chromecast error: {chromecast_res}")
     if isinstance(dlna_res, Exception):
         logger.warning(f"[discover] DLNA error: {dlna_res}")
-    logger.info(
+    global _last_found
+    found = {
+        kind: sorted(d.get("name", "") for d in devices)
+        for kind, devices in (
+            ("sonos", sonos),
+            ("airplay", airplay),
+            ("chromecast", chromecast),
+            ("dlna", dlna),
+        )
+    }
+    # An open speaker picker or Home Assistant asks every minute or so: the
+    # log says when the speakers on the network changed, not each time
+    # they were counted again.
+    logger.log(
+        logging.INFO if found != _last_found else logging.DEBUG,
         f"[discover] {len(sonos)} Sonos, {len(airplay)} AirPlay, "
-        f"{len(chromecast)} Chromecast, {len(dlna)} DLNA found"
+        f"{len(chromecast)} Chromecast, {len(dlna)} DLNA found",
     )
+    _last_found = found
     ctx.discovered = {
         "airplay": airplay,
         "chromecast": chromecast,
@@ -102,6 +117,8 @@ async def _scan_devices(verbose: bool = False) -> dict:
 _discover_lock = asyncio.Lock()
 _discover_task: asyncio.Task | None = None
 _last_scan_completed: float = 0.0
+# The names found by the last scan, None before the first.
+_last_found: dict[str, list[str]] | None = None
 # ConnectDevicePicker.vue polls GET /discover every 4s while the popover is
 # open — without a floor, /discover's own "rescan in the background on every
 # call" (below) would fire a full SSDP/mDNS scan (several seconds of network

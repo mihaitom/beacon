@@ -38,3 +38,21 @@ def data_dir() -> str:
     except OSError:
         pass
     return path
+
+
+def cache_dir() -> str:
+    """What can be deleted at any time. Not "cache": the desktop app's folder
+    is Electron's too, and Chromium keeps its own "Cache" there, the same
+    folder to Windows and macOS."""
+    return os.path.join(data_dir(), "beacon-cache")
+
+
+def pairings_dir() -> str:
+    """What this installation is paired with: speakers, lights, a server."""
+    return os.path.join(data_dir(), "pairings")
+
+
+def log_file() -> str:
+    """connect's own log, written by main.py and read back by the log view in
+    Settings (routes/diagnostics.py). Rotated once, to `<this>.1`."""
+    return os.path.join(data_dir(), "logs", "connect.log")

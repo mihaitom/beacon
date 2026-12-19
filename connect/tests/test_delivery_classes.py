@@ -24,6 +24,7 @@ from soco.exceptions import SoCoUPnPException
 import delivery.chromecast as _chromecast_mod
 import delivery.dlna as _dlna_mod
 import delivery.sonos as _sonos_mod
+from core import media_gate
 from core.local_address import get_local_ip
 from core.mix_output import encoder_cmd
 from core.state import ctx
@@ -2174,6 +2175,42 @@ def test_dlna_play_includes_album_art_url_and_duration_in_metadata():
     xml = device.async_set_transport_uri.call_args.args[2]
     assert "<upnp:albumArtURI>http://nav/cover.jpg</upnp:albumArtURI>" in xml
     assert 'duration="0:03:05"' in xml
+
+
+# ── covers of a server behind a login page ──────────────────────────────────
+
+
+@pytest.fixture
+def gated_cover():
+    """A cover only connect itself could load (core/media_gate.py)."""
+    access = {"kind": "basic", "username": "a", "password": "b"}
+    return media_gate.address_for("https://music.example", access) + "/cover"
+
+
+def _is_for_speakers(text: str) -> bool:
+    return "/media-cover/" in text and "media-gate" not in text
+
+
+def test_sonos_gets_a_cover_address_it_can_load(gated_cover):
+    dev = _mock_sonos_device()
+    with patch.object(SonosDelivery, "_get_device", return_value=dev):
+        asyncio.run(SonosDelivery("Küche").play("http://stream", "T", "A", gated_cover))
+    sent = dict(dev.avTransport.SetAVTransportURI.call_args.args[0])
+    assert _is_for_speakers(sent["CurrentURIMetaData"])
+
+
+def test_chromecast_gets_a_cover_address_it_can_load(gated_cover):
+    cast = _mock_cast()
+    with patch.object(ChromecastDelivery, "_get_device", return_value=cast):
+        asyncio.run(ChromecastDelivery("TV").play("http://stream", "T", "A", gated_cover))
+    assert _is_for_speakers(str(cast.media_controller.play_media.call_args))
+
+
+def test_dlna_gets_a_cover_address_it_can_load(gated_cover):
+    device = _mock_dmr_device()
+    with patch.object(DlnaDelivery, "_get_device", new=AsyncMock(return_value=device)):
+        asyncio.run(DlnaDelivery("Receiver").play("http://stream", "T", "A", gated_cover))
+    assert _is_for_speakers(device.async_set_transport_uri.call_args.args[2])
 
 
 # ── _build_metadata / _format_didl_duration ────────────────────────────────────

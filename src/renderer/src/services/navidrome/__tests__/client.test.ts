@@ -10,6 +10,7 @@ import {
   listNavidromeUsers,
   loginToNavidrome,
   setNavidromePlaylistOwner,
+  smartRefusal,
   updateSmartPlaylist,
 } from '../client'
 
@@ -148,5 +149,34 @@ describe('the Navidrome client', () => {
 
     await expect(listNavidromeUsers()).rejects.toBeInstanceOf(NavidromeLoginRequired)
     expect(paths()).toEqual(['/navidrome/users'])
+  })
+
+  it('speaks to the own library without a password, with PATCH for a change', async () => {
+    const auth = useAuthStore()
+    auth.password = ''
+    auth.health = { session_server_software: 'beacon' } as typeof auth.health
+    answer({ id: 'pl1' }, { id: 'pl2' }, {})
+
+    await getNavidromePlaylist('pl1')
+    await createSmartPlaylist({ name: 'Loved', rules: { all: [] } })
+    await updateSmartPlaylist('pl2', { name: 'Renamed' })
+
+    expect(paths()).toEqual([
+      '/own-library/playlists/pl1',
+      '/own-library/playlists',
+      '/own-library/playlists/pl2',
+    ])
+    expect(fetchMock.mock.calls[2]![1]).toEqual({ method: 'PATCH', body: { name: 'Renamed' } })
+  })
+
+  it('names the library’s refusal of a save, with its reason', () => {
+    const rules = new ConnectApiError('failed', {
+      detail: 'smart_rules',
+      reason: 'there is no field "x"',
+    })
+    expect(smartRefusal(rules)).toEqual({ key: 'smart_rules', reason: 'there is no field "x"' })
+    expect(smartRefusal(refused('not_owner'))).toEqual({ key: 'not_owner', reason: '' })
+    expect(smartRefusal(refused('Navidrome: 500'))).toBeNull()
+    expect(smartRefusal(new Error('offline'))).toBeNull()
   })
 })

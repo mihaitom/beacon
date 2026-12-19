@@ -1,0 +1,44 @@
+# Beacon's own library's Subsonic API, for other apps (docs/plans/own-library.md,
+# "The public API's address"). start.sh includes it only while the library
+# runs; without it /rest/ is the web UI's fallback like any unknown path.
+# No connect token: an app signs in with an app password of its own, which
+# the library checks itself. A forward auth in front of Beacon has to let
+# /rest/ past, as it does /party/.
+location /rest/ {
+  proxy_pass http://127.0.0.1:${LIBRARY_PORT}/rest/;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Connect-Token "";
+  # From outside: the library limits wrong passwords for these only
+  # (connect limits its own way in).
+  proxy_set_header X-Beacon-Outside "1";
+  # The address the library logs a failed login with, for CrowdSec or
+  # fail2ban: the client's, also behind a reverse proxy in TRUSTED_PROXIES,
+  # whose X-Forwarded-For is believed from the right, as connect does.
+${LIBRARY_REAL_IP_FROM}
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+  proxy_set_header X-Real-IP $remote_addr;
+  # Streams and downloads go out as they are read; a whole album as a zip
+  # can take its time.
+  proxy_http_version 1.1;
+  proxy_buffering off;
+  proxy_read_timeout 300s;
+  # Subsonic's POST form (a playlist of a few thousand ids).
+  client_max_body_size 4m;
+}
+
+# The library's own API, for a desktop app signed in to it from afar:
+# signing in with the account password, its settings, smart playlists. The
+# library answers only those from outside and 404s the rest (internal/api,
+# fromOutside); the setup and the administration go through connect.
+location /library/v1/ {
+  proxy_pass http://127.0.0.1:${LIBRARY_PORT}/library/v1/;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Connect-Token "";
+  proxy_set_header X-Beacon-Outside "1";
+${LIBRARY_REAL_IP_FROM}
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+  proxy_set_header X-Real-IP $remote_addr;
+  client_max_body_size 1m;
+}

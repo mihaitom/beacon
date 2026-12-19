@@ -28,7 +28,10 @@ export interface PersistedPlaybackState {
   shuffle: boolean
   repeatMode: RepeatMode
   volume: number
-  replayGainMode: ReplayGainMode
+  /** Only in snapshots from before ReplayGain was kept on its own
+   * (replayGainSetting.ts), which reads it from here once. */
+  replayGainMode?: ReplayGainMode
+  replayGainPreamp?: number
   localPosition: number
   /** The current song's id once this play-through has been counted, so a
    * reload that picks it up mid-song does not count it a second time.

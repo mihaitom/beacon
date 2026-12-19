@@ -384,6 +384,9 @@ async def discover_dlna(verbose: bool = False) -> list[dict]:
                     f"(use Sonos output instead)"
                 )
             continue
-        result.append({"location": location, "name": device.name})
+        # Only for the setup summary; a device that leaves either out is fine.
+        parts = (device.manufacturer, device.model_name)
+        model = " ".join(p for p in parts if isinstance(p, str) and p)
+        result.append({"location": location, "name": device.name, "model": model})
         _location_cache[device.name.lower()] = location
     return result

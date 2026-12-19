@@ -25,12 +25,19 @@ describe('cast payloads with transitions', () => {
   })
 
   it('sends nothing about transitions while they are off', () => {
-    expect(buildCastMixPayload({ queue, currentIndex: 0, replayGainMode: 'song' })).toEqual({})
+    expect(
+      buildCastMixPayload({ queue, currentIndex: 0, replayGainMode: 'song', replayGainPreamp: 0 }),
+    ).toEqual({})
   })
 
   it('sends the setting and what the mix needs to know about the songs ahead', () => {
     useTransitionsStore().set({ mode: 'gapless' })
-    const payload = buildCastMixPayload({ queue, currentIndex: 1, replayGainMode: 'song' })
+    const payload = buildCastMixPayload({
+      queue,
+      currentIndex: 1,
+      replayGainMode: 'song',
+      replayGainPreamp: 0,
+    })
 
     expect(payload.transitions).toEqual({
       mode: 'gapless',
@@ -42,6 +49,7 @@ describe('cast payloads with transitions', () => {
     expect(payload.song_hints!.b!.gain).toBeCloseTo(10 ** (-6 / 20))
     expect(payload.song_hints!.c).toEqual({
       gain: 1,
+      measure: false,
       album_id: 'other',
       disc: 2,
       track: 7,

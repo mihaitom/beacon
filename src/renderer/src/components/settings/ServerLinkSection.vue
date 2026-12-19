@@ -155,11 +155,13 @@
 import { syncWithAccount } from '@/services/accountScopedStores'
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { timeAgo } from '@/services/relativeTime'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { useServerLinkStore } from '@/stores/serverLink'
 import {
   getServerLink,
   pairServerLink,
+  SERVER_LINK_STATE_TEXT,
   unpairServerLink,
-  type ServerLinkState,
   type ServerLinkStatus,
 } from '@/services/connect/serverLink'
 
@@ -174,31 +176,19 @@ const SHARED_ITEMS = [
   { icon: 'mdi-tune-variant', label: 'settings.serverLinkSharedSettings' },
   { icon: 'mdi-palette-outline', label: 'settings.serverLinkSharedThemes' },
   { icon: 'mdi-text-box-outline', label: 'settings.serverLinkSharedLyrics' },
+  { icon: 'mdi-server-network', label: 'settings.serverLinkSharedServers' },
   { icon: 'mdi-speaker-wireless', label: 'settings.serverLinkSharedSpeakers' },
 ] as const
-
-const STATE_TEXT: Record<ServerLinkState, string> = {
-  connected: 'settings.serverLinkConnected',
-  wrong_key: 'settings.serverLinkWrongKey',
-  unreachable: 'settings.serverLinkUnreachable',
-  server_too_old: 'settings.serverLinkTooOld',
-  blocked: 'settings.serverLinkBlocked',
-  other_account: 'settings.serverLinkOtherAccount',
-  key_of_another_account: 'settings.serverLinkKeyOfAnotherAccount',
-  invalid_url: 'settings.serverLinkInvalidUrl',
-  insecure_url: 'settings.serverLinkInsecureUrl',
-}
 
 /**
  * Pairing this desktop app with a Beacon server, so both show the same
  * listening history and settings. Desktop only: a browser is already
- * talking to the server (DeviceKeysSection.vue is that side).
+ * talking to the server (DevicesAndAppsSection.vue is that side).
  */
 export default {
   name: 'ServerLinkSection',
   data() {
     return {
-      link: null as ServerLinkStatus | null,
       url: '',
       key: '',
       busy: false,
@@ -207,6 +197,15 @@ export default {
     }
   },
   computed: {
+    // In the store, so the settings it shares can say so (SettingScopes.vue).
+    link: {
+      get(): ServerLinkStatus | null {
+        return useServerLinkStore().status
+      },
+      set(status: ServerLinkStatus | null) {
+        useServerLinkStore().status = status
+      },
+    },
     isElectron(): boolean {
       return !!window.api
     },
@@ -220,7 +219,7 @@ export default {
       return !this.busy && !!this.url.trim() && !!this.key.trim()
     },
     stateText(): string {
-      return this.$t(STATE_TEXT[this.link?.state ?? 'connected'])
+      return this.$t(SERVER_LINK_STATE_TEXT[this.link?.state ?? 'connected'])
     },
     lastSyncText(): string {
       const at = this.link?.last_sync_at
@@ -268,7 +267,10 @@ export default {
         const previous = this.link?.last_sync_at
         this.link = await getServerLink()
         const synced = this.link.last_sync_at
-        if (previous && synced && synced !== previous) this.$emitter.emit('serverLinkSynced')
+        if (previous && synced && synced !== previous) {
+          this.$emitter.emit('serverLinkSynced')
+          void useLinkedServersStore().load()
+        }
       } catch (error) {
         console.error('[settings] Failed to read the server pairing:', error)
       }
@@ -280,13 +282,14 @@ export default {
       try {
         const answer = await pairServerLink(this.url.trim(), this.key.trim())
         if (answer.error) {
-          this.refusal = this.$t(STATE_TEXT[answer.error])
+          this.refusal = this.$t(SERVER_LINK_STATE_TEXT[answer.error])
           return
         }
         this.link = answer
         this.url = ''
         this.key = ''
         void syncWithAccount()
+        void useLinkedServersStore().load()
       } catch (error) {
         this.toastError(error)
       } finally {
@@ -297,6 +300,7 @@ export default {
       this.busy = true
       try {
         this.link = await unpairServerLink()
+        void useLinkedServersStore().load()
       } catch (error) {
         this.toastError(error)
       } finally {

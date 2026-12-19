@@ -1,6 +1,8 @@
 /** The numbers the Stats page celebrates, and how far the hero's record has
  * got. */
 
+import { formatNumber, type Translate } from './statsFormat'
+
 export interface MilestoneValues {
   plays: number
   hours: number
@@ -317,4 +319,43 @@ export function milestoneRings(passedPlays: number, record: RecordProgress): Mil
     rings.push({ groove, value, size: sizeOfPlays(value) })
   }
   return rings
+}
+
+/** Where this listener stands on every milestone. */
+export function milestoneValues(
+  plays: number,
+  listeningSeconds: number,
+  streak: number,
+): MilestoneValues {
+  return {
+    plays,
+    hours: Math.floor(listeningSeconds / 3600),
+    streak,
+    records: recordProgress(plays).finished,
+  }
+}
+
+/** The line under a moment: what the figure means, or how far the record
+ * still is. */
+export function momentSubtitle(
+  moment: Moment,
+  streak: { current: number; longest: number },
+  locale: string,
+  t: Translate,
+): string {
+  const { kind, value } = moment
+  if (kind === 'pressing') {
+    const { tier, holds } = recordDetails(value)
+    return t('stats.milestonePressingSub', {
+      record: t(`stats.tiers.${tier}`),
+      n: formatNumber(holds, locale),
+    })
+  }
+  if (kind === 'hours') {
+    const days = Math.round(value / 24)
+    return t('stats.milestoneHoursSub', { n: formatNumber(days, locale) }, days)
+  }
+  if (streak.current >= streak.longest) return t('stats.milestoneStreakBest')
+  const left = streak.longest - streak.current
+  return t('stats.milestoneStreakSub', { n: formatNumber(left, locale) }, left)
 }

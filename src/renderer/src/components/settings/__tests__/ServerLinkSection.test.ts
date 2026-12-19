@@ -2,6 +2,7 @@
 // the form once it has been used.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -14,8 +15,10 @@ import {
   type ServerLinkStatus,
 } from '@/services/connect/serverLink'
 import { syncWithAccount } from '@/services/accountScopedStores'
+import { useServerLinkStore } from '@/stores/serverLink'
 
-vi.mock('@/services/connect/serverLink', () => ({
+vi.mock('@/services/connect/serverLink', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/serverLink')>()),
   getServerLink: vi.fn(),
   pairServerLink: vi.fn(),
   unpairServerLink: vi.fn(),
@@ -55,6 +58,7 @@ async function submit(wrapper: Awaited<ReturnType<typeof mountSection>>['wrapper
 
 describe('ServerLinkSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     ;(window as unknown as { api: unknown }).api = {}
     vi.mocked(getServerLink).mockReset().mockResolvedValue(UNPAIRED)
     vi.mocked(pairServerLink).mockReset()
@@ -147,5 +151,18 @@ describe('ServerLinkSection', () => {
     await (wrapper.vm as unknown as { unpair(): Promise<void> }).unpair()
     await flushPromises()
     expect((wrapper.vm as unknown as { link: ServerLinkStatus }).link.linked).toBe(false)
+  })
+
+  it('lets the settings it shares say so, and stops when it is disconnected', async () => {
+    vi.mocked(getServerLink).mockResolvedValue({ ...PAIRED, shared_settings: ['replayGain'] })
+    const { wrapper } = await mountSection()
+    const link = useServerLinkStore()
+    expect(link.shares('replayGain')).toBe(true)
+    expect(link.shares('locale')).toBe(false)
+
+    vi.mocked(unpairServerLink).mockResolvedValue(UNPAIRED)
+    await (wrapper.vm as unknown as { unpair(): Promise<void> }).unpair()
+
+    expect(link.shares('replayGain')).toBe(false)
   })
 })

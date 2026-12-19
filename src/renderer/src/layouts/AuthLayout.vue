@@ -1,15 +1,20 @@
 <template>
   <v-app>
     <v-main class="auth-main">
-      <div class="auth-glow" />
+      <login-backdrop />
+      <project-link :compact="$vuetify.display.xs" />
       <router-view />
     </v-main>
   </v-app>
 </template>
 
 <script lang="ts">
+import LoginBackdrop from '@/components/auth/LoginBackdrop.vue'
+import ProjectLink from '@/components/ProjectLink.vue'
+
 export default {
   name: 'AuthLayout',
+  components: { LoginBackdrop, ProjectLink },
 }
 </script>
 
@@ -23,21 +28,5 @@ export default {
   height: 100%;
   position: relative;
   overflow: hidden;
-}
-
-.auth-glow {
-  position: absolute;
-  top: -25%;
-  left: 50%;
-  width: 900px;
-  height: 900px;
-  transform: translateX(-50%);
-  background: radial-gradient(
-    circle,
-    rgba(var(--v-theme-primary), 0.16) 0%,
-    rgba(var(--v-theme-primary), 0.06) 35%,
-    transparent 70%
-  );
-  pointer-events: none;
 }
 </style>

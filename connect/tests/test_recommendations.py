@@ -169,7 +169,7 @@ async def test_resolve_mbid_prefers_an_exact_name_over_the_top_hit():
                             {"id": "bush-band", "name": "Bush", "score": 95},
                         ]
                     },
-                    request=httpx.Request("GET", recommendations._MB_SEARCH_URL),
+                    request=httpx.Request("GET", recommendations._MB_BASE_URL),
                 )
             )
             result = await recommendations.resolve_mbid("Bush")
@@ -193,6 +193,54 @@ async def test_resolve_mbid_does_not_cache_a_negative():
         assert "definitely not a real artist" not in recommendations._load_cache().get(
             "mbid_by_name_v2", {}
         )
+
+
+async def test_resolve_mbid_asks_again_while_musicbrainz_is_busy():
+    with tempfile.TemporaryDirectory() as d:
+        with (
+            patch.object(recommendations, "_PATH", _tmp_path(d)),
+            patch.object(recommendations, "_client") as client,
+        ):
+            url = recommendations._MB_BASE_URL
+            client.get = AsyncMock(
+                side_effect=[_json_response(url, {}, 503), _mb_response(url, "mbid-1")]
+            )
+
+            assert await recommendations.resolve_mbid("Radiohead") == "mbid-1"
+
+
+async def test_resolve_mbid_gives_up_on_a_musicbrainz_that_stays_busy():
+    with tempfile.TemporaryDirectory() as d:
+        with (
+            patch.object(recommendations, "_PATH", _tmp_path(d)),
+            patch.object(recommendations, "_client") as client,
+        ):
+            client.get = AsyncMock(
+                return_value=_json_response(recommendations._MB_BASE_URL, {}, 503)
+            )
+
+            assert await recommendations.resolve_mbid("Radiohead") is None
+            assert client.get.await_count == recommendations._MB_ATTEMPTS
+
+
+async def test_resolve_mbid_keeps_what_was_cached_while_it_waited():
+    with tempfile.TemporaryDirectory() as d:
+        with (
+            patch.object(recommendations, "_PATH", _tmp_path(d)),
+            patch.object(recommendations, "_client") as client,
+        ):
+
+            def answer(url, params=None):
+                recommendations._save_cache({"mbid_by_name_v2": {"blur": "mbid-blur"}})
+                return _mb_response(url, "mbid-1")
+
+            client.get = AsyncMock(side_effect=answer)
+            await recommendations.resolve_mbid("Radiohead")
+
+            assert recommendations.cached_mbids(["Blur", "Radiohead"]) == {
+                "Blur": "mbid-blur",
+                "Radiohead": "mbid-1",
+            }
 
 
 async def test_resolve_mbid_does_not_cache_transient_http_failure():

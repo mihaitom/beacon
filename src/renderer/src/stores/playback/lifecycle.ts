@@ -1,6 +1,7 @@
 /** Starting up, restoring the last session, saving, and logging out. */
 import { getAudioEngine } from '@/services/audioEngine'
 import { load as loadStreamQuality } from '@/services/streamQuality'
+import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
 import { useDrawersStore } from '../drawers'
@@ -18,6 +19,7 @@ import {
   savePersisted,
   writeSessionWasPlaying,
 } from '@/services/playback/persistence'
+import { loadReplayGain } from '@/services/playback/replayGainSetting'
 import { markQueueRestored } from '@/services/playback/serverQueueSync'
 import {
   autoplayExhaustedSeedIds,
@@ -36,6 +38,11 @@ const endedEdge = createEdgeDetector()
 // The last status.song_starts seen. Starts unknown, so the first tick after
 // a reload doesn't make the song in progress count a second time.
 let seenSongStarts: number | null = null
+
+// How far into a song playback has to get for the songs that failed before it
+// to no longer count as a row. Not just "it started": a file can fail on its
+// first seconds, and a repeating queue of those would go round forever.
+const PLAYS_FINE_SECONDS = 10
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -148,6 +155,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       if (!this.isCasting) {
         if (getLocalMix().active) this.followLocalMix(position)
         else this.localPosition = position
+        if (position >= PLAYS_FINE_SECONDS) runtime.unplayableInARow = 0
         this.checkScrobbleThreshold()
       }
     }
@@ -171,6 +179,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       this.bufferedPosition = getLocalMix().active ? this.mixBufferedPosition() : end
     }
     engine.onEnded = () => {
+      runtime.unplayableInARow = 0
       if (this.preview) this.endPreview()
       else if (!this.isCasting) void this.advanceOnSongEnd()
     }
@@ -179,12 +188,19 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     engine.onPlaying = () => reassertActionHandlers()
     engine.onExternalPause = () => {
       if (this.isCasting) return
-      getLocalMix().pause()
+      if (this.radioStation) this.pauseLocalRadio()
+      else getLocalMix().pause()
       this.isPlaying = false
     }
     engine.onError = (message) => {
       console.error('[playback]', message)
       this.isPlaying = false
+    }
+    engine.onUnplayable = () => {
+      // A station has nothing to move on to, and a mix or a preview is many
+      // songs in one stream: which of them failed is connect's to know.
+      if (this.isCasting || this.radioStation || this.preview || getLocalMix().active) return
+      void this.skipUnplayable()
     }
     // Radio only, same as radioBuffering's own cast-side source (SSE
     // status.radio_buffering, see applyCastStatus()) — a song's own reconnect stays
@@ -351,7 +367,10 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
         if (persistTimer) return
         persistTimer = setTimeout(() => {
           persistTimer = null
-          this.persistNow()
+          // Signing in names the account before it is in: written then,
+          // the store's empty boot state would land on that account's
+          // snapshot just before reloadAccountScoped() reads it back.
+          if (useAuthStore().authenticated) this.persistNow()
         }, 1000)
       },
       { detached: true },
@@ -379,8 +398,6 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.shuffle = saved.shuffle
     this.repeatMode = saved.repeatMode
     this.volume = saved.volume
-    // Falls back to 'off' for data saved before this field existed.
-    this.replayGainMode = saved.replayGainMode ?? 'off'
     // Not for radio: a live stream has no position to come back to, and
     // resumeLocalPlayback() never uses one for it either — it reconnects
     // at the live edge and the elapsed counter starts from zero again
@@ -426,7 +443,6 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       shuffle: this.shuffle,
       repeatMode: this.repeatMode,
       volume: this.volume,
-      replayGainMode: this.replayGainMode,
       // Never the preview's: a reload is back on the queue's song.
       localPosition: this.preview ? this.preview.resumeAt : this.localPosition,
       countedSongId: runtime.scrobbledSongId,
@@ -510,7 +526,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
   },
 
   /** Re-derives account-scoped local state — the persisted queue/position
-   * snapshot, and the local/cast quality preference — for whichever
+   * snapshot, ReplayGain and the local/cast quality preference — for whichever
    * account is *actually* logged in. See services/accountKey.ts's
    * onAccountChange(): this store gets created at app boot (App.vue's
    * created() calling init()), before login/restore() has resolved an
@@ -523,6 +539,9 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
    * repopulates state, exactly like restoreFromStorage() already does. */
   reloadAccountScoped(): void {
     this.restoreFromStorage()
+    const replayGain = loadReplayGain()
+    this.replayGainMode = replayGain.mode
+    this.replayGainPreamp = replayGain.preamp
     const quality = loadStreamQuality()
     this.localQuality = quality.local
     getAudioEngine().setVolume(this.volume)

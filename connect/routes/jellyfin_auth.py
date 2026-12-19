@@ -19,10 +19,10 @@ exchanged the secret for a real token — no separate exchange step needed.
 import asyncio
 import logging
 
-import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from core import login_access, media_gate, media_login
 from core.auth import require_token
 from media.jellyfin import (
     authenticate_by_name,
@@ -30,47 +30,90 @@ from media.jellyfin import (
     check_quick_connect_authenticated,
     initiate_quick_connect,
 )
-from media.login_errors import REASON_QUICK_CONNECT_DISABLED, LoginFailed, login_failed
+from media.login_errors import (
+    REASON_FORBIDDEN,
+    REASON_QUICK_CONNECT_DISABLED,
+    REASON_REJECTED,
+    LoginFailed,
+    login_failed,
+)
 
 logger = logging.getLogger("connect.jellyfin_auth")
 router = APIRouter(dependencies=[Depends(require_token)])
 
 
-class JellyfinLoginRequest(BaseModel):
+class _ServerRequest(BaseModel):
     url: str
+    # For a login page in front of the server, see ConfigRequest.access.
+    access: dict | None = None
+
+
+def _address(url: str, access: dict | None) -> str:
+    return media_gate.address_for(url, access) if access else url
+
+
+async def _entered_access(req: _ServerRequest, username: str = "", password: str = ""):
+    """(access, device key) for this login, see media_login.access_for()."""
+    if req.access and media_login.server_locked():
+        raise HTTPException(
+            status_code=403, detail="This deployment does not allow an access of one's own"
+        )
+    return await asyncio.to_thread(
+        media_login.access_for, "jellyfin", req.url, username, req.access, "", password
+    )
+
+
+async def _with_access_key(
+    result: dict, req: _ServerRequest, access: dict | None, key: str, username: str, password: str
+) -> dict:
+    """Jellyfin has accepted the login, so the access is kept for it here:
+    /config only gets the token and could not seal it with the password."""
+    if access and not key and username:
+        key = await asyncio.to_thread(
+            login_access.store, "jellyfin", req.url, username, password, access
+        )
+    return {**result, "access_key": key} if key else result
+
+
+class JellyfinLoginRequest(_ServerRequest):
     username: str
     password: str
 
 
 @router.post("/jellyfin/login")
 async def jellyfin_login(req: JellyfinLoginRequest):
+    access, key = await _entered_access(req, req.username, req.password)
     try:
-        return await asyncio.to_thread(authenticate_by_name, req.url, req.username, req.password)
+        result = await asyncio.to_thread(
+            authenticate_by_name, _address(req.url, access), req.username, req.password
+        )
     except Exception as e:
         logger.warning(f"[jellyfin-login] {req.url} failed: {e}")
         raise login_failed(e) from e
+    return await _with_access_key(result, req, access, key, req.username, req.password)
 
 
-class JellyfinQuickConnectInitiateRequest(BaseModel):
-    url: str
+class JellyfinQuickConnectInitiateRequest(_ServerRequest):
+    pass
 
 
 @router.post("/jellyfin/quickconnect/initiate")
 async def jellyfin_quickconnect_initiate(req: JellyfinQuickConnectInitiateRequest):
+    access, _ = await _entered_access(req)
     try:
-        return await asyncio.to_thread(initiate_quick_connect, req.url)
+        return await asyncio.to_thread(initiate_quick_connect, _address(req.url, access))
     except Exception as e:
         logger.warning(f"[jellyfin-quickconnect] {req.url} initiate failed: {e}")
+        failed = login_failed(e)
         # Jellyfin answers a switched-off Quick Connect with 401 (403 on
         # older versions), which would otherwise read as a wrong password
         # on a form that never asked for one.
-        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (401, 403):
+        if failed.reason in (REASON_REJECTED, REASON_FORBIDDEN):
             raise LoginFailed(REASON_QUICK_CONNECT_DISABLED, str(e)) from e
-        raise login_failed(e) from e
+        raise failed from e
 
 
-class JellyfinQuickConnectConnectRequest(BaseModel):
-    url: str
+class JellyfinQuickConnectConnectRequest(_ServerRequest):
     secret: str
 
 
@@ -82,9 +125,11 @@ async def jellyfin_quickconnect_connect(req: JellyfinQuickConnectConnectRequest)
     secret→token exchange and returns {"authenticated": true, token,
     user_id, username} in one step, so the frontend never needs a third
     endpoint."""
+    access, key = await _entered_access(req)
+    address = _address(req.url, access)
     try:
         authenticated = await asyncio.to_thread(
-            check_quick_connect_authenticated, req.url, req.secret
+            check_quick_connect_authenticated, address, req.secret
         )
     except Exception as e:
         logger.warning(f"[jellyfin-quickconnect] {req.url} status check failed: {e}")
@@ -94,8 +139,10 @@ async def jellyfin_quickconnect_connect(req: JellyfinQuickConnectConnectRequest)
         return {"authenticated": False}
 
     try:
-        result = await asyncio.to_thread(authenticate_with_quick_connect, req.url, req.secret)
+        result = await asyncio.to_thread(authenticate_with_quick_connect, address, req.secret)
     except Exception as e:
         logger.warning(f"[jellyfin-quickconnect] {req.url} exchange failed: {e}")
         raise login_failed(e) from e
-    return {"authenticated": True, **result}
+    return await _with_access_key(
+        {"authenticated": True, **result}, req, access, key, result["username"], ""
+    )

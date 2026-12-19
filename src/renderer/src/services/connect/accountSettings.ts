@@ -18,11 +18,9 @@ export interface AccountSettingsPayload {
   // through Beacon's own relay (core/radio_relay.py) — see
   // stores/radioSettings.ts. Absent/false is the default (relayed).
   castRadioDirectly?: boolean
-  // The Last.fm name the playlist builder reads a listening history
-  // for - see stores/lastfm.ts. A public profile name, not a credential.
-  lastfmUsername?: string
   // The ListenBrainz name the builder and Home's personalized shelf read
-  // from - see stores/listenbrainz.ts. Also a public profile name.
+  // from - see stores/listenbrainz.ts. A public profile name, not a
+  // credential.
   listenbrainzUsername?: string
   // Which optional columns the song tables show - see
   // stores/songColumns.ts. An empty array is a real selection (every
@@ -37,6 +35,8 @@ export interface AccountSettingsPayload {
   fanartEnabled?: boolean
   // Gapless and crossfade - see stores/transitions.ts.
   transitions?: { mode: string; crossfadeSeconds: number; beatmixBars: number }
+  // ReplayGain - see services/playback/replayGainSetting.ts.
+  replayGain?: { mode: string; preamp: number }
   // Each speaker's equalizer, keyed "type:name" - see stores/equalizer.ts.
   // This device's own curve is not here: it belongs to the device.
   speakerEqualizers?: Record<string, { enabled: boolean; gains: number[] }>

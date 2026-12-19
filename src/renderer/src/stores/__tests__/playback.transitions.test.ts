@@ -159,6 +159,14 @@ describe('playback with transitions', () => {
       expect(engine.play).not.toHaveBeenCalled()
     })
 
+    it('moves along when connect starts with a later song, the first being out of reach', async () => {
+      const { onTimeUpdate } = initEngineCallbacks(usePlaybackStore())
+      const playback = await playingQueue()
+      mix.heard.mockReturnValue({ songId: 'b', queueIndex: 1, position: 1, startedAt: 0 })
+      onTimeUpdate(1)
+      expect(playback.currentIndex).toBe(1)
+    })
+
     it('shows how far the current song is loaded, not how far the stream is', async () => {
       const { onTimeUpdate, onBufferedChange } = initEngineCallbacks(usePlaybackStore())
       const playback = await playingQueue()

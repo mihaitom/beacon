@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.language') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.language') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <v-select
@@ -19,6 +22,7 @@
 <script lang="ts">
 import { getLocale, type SupportedLocale } from '@/i18n'
 import { setLocale } from '@/services/localeSetting'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /** Each language under its own name, so it can be found whatever the
  * app is set to now. */
@@ -32,12 +36,16 @@ const LOCALE_OPTIONS = [
 
 export default {
   name: 'LanguageSection',
+  components: { SettingScopes },
   data() {
     return {
       locale: getLocale(),
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ shared: 'locale' }]
+    },
     localeOptions() {
       return LOCALE_OPTIONS
     },

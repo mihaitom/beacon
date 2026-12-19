@@ -521,14 +521,18 @@ async def get_song(params: dict, media: PlexClient) -> dict:
 
 
 async def get_user(params: dict, media: PlexClient) -> dict:
-    """Subsonic's getUser.view, bridged for the one thing Beacon asks it:
-    whether this account may run a library scan (see capabilities.ts's
-    libraryScan).
+    """Subsonic's getUser.view, bridged for what Beacon asks it: whether
+    this account may run a library scan (see capabilities.ts's
+    libraryScan), and whether it may download, which taking music into
+    Beacon's own library needs (core/take_in.py).
 
     Plex has no role to read here — a server is owned by exactly one
     account, and everyone else reaches it as a shared user. What separates
     them is what the server lets them call: /:/prefs is the server's own
-    settings, which only its owner may read. Asking is the test."""
+    settings, which only its owner may read. Asking is the test. A shared
+    user downloads only where the owner allowed it ("Allow Downloads" in
+    the share), which the server's root reports to that user as
+    allowSync; the owner always may."""
     try:
         await _px_get(media, "/:/prefs")
         is_admin = True
@@ -537,7 +541,20 @@ async def get_user(params: dict, media: PlexClient) -> dict:
         # errs towards "not an admin" and so towards hiding a scan button
         # rather than offering one that cannot work.
         is_admin = False
-    return {"user": {"username": params.get("username", ""), "adminRole": is_admin}}
+    may_download = is_admin
+    if not is_admin:
+        try:
+            root = (await _px_get(media, "/")).get("MediaContainer") or {}
+            may_download = root.get("allowSync") in (True, 1, "1", "true")
+        except httpx.HTTPError:
+            may_download = False
+    return {
+        "user": {
+            "username": params.get("username", ""),
+            "adminRole": is_admin,
+            "downloadRole": may_download,
+        }
+    }
 
 
 async def machine_identifier(media: PlexClient) -> str:
@@ -694,7 +711,7 @@ async def get_similar_songs2(params: dict, media: PlexClient) -> dict:
     actually online), so there's someone to actually tell. PlexClient's own
     version has no equivalent because it's connect's own background
     fallback for when nobody's around to tell in the first place (see
-    routes/stream.py's _maybe_autoplay_topup())."""
+    core/queue_advance.py's maybe_autoplay_topup())."""
     item_id = params.get("id", "")
     if not item_id:
         raise ValueError("getSimilarSongs2.view requires id")

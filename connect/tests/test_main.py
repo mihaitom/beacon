@@ -110,9 +110,9 @@ def test_asyncio_exception_handler_delegates_everything_else():
 # ── _periodic_discovery ──────────────────────────────────────────────────────
 
 
-async def test_periodic_discovery_calls_discover_all_after_the_interval():
+async def test_periodic_discovery_scans_at_once_then_after_each_interval():
     with (
-        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
+        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]) as sleep,
         patch("main.discover_all") as discover_all,
     ):
         task = asyncio.create_task(_periodic_discovery())
@@ -121,7 +121,32 @@ async def test_periodic_discovery_calls_discover_all_after_the_interval():
         except asyncio.CancelledError:
             pass
 
-    discover_all.assert_called_once()
+    # At the start, so the first speaker list after an update is ready, and
+    # once more after the interval.
+    assert discover_all.call_count == 2
+    sleep.assert_called_with(main._DISCOVERY_INTERVAL)
+
+
+async def test_periodic_discovery_scans_before_it_first_waits():
+    order: list[str] = []
+
+    async def _sleep(_seconds):
+        order.append("sleep")
+        raise asyncio.CancelledError
+
+    async def _discover():
+        order.append("scan")
+
+    with (
+        patch("main.asyncio.sleep", side_effect=_sleep),
+        patch("main.discover_all", side_effect=_discover),
+    ):
+        try:
+            await _periodic_discovery()
+        except asyncio.CancelledError:
+            pass
+
+    assert order == ["scan", "sleep"]
 
 
 async def test_periodic_discovery_survives_a_failed_scan_and_keeps_looping(caplog):
@@ -134,7 +159,7 @@ async def test_periodic_discovery_survives_a_failed_scan_and_keeps_looping(caplo
             raise RuntimeError("network unreachable")
 
     with (
-        patch("main.asyncio.sleep", side_effect=[None, None, asyncio.CancelledError()]),
+        patch("main.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
         patch("main.discover_all", side_effect=_fake_discover_all),
         caplog.at_level(logging.ERROR, logger="connect"),
     ):
@@ -186,9 +211,6 @@ def test_lifespan_warns_when_ffmpeg_is_missing(caplog):
 def test_debug_router_registered_only_at_debug_log_level_or_louder(monkeypatch, tmp_path):
     import importlib
 
-    import core.log_level as log_level_mod
-
-    monkeypatch.setattr(log_level_mod, "_PATH", str(tmp_path / "log_level.txt"))
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     try:
         importlib.reload(main)
@@ -203,9 +225,6 @@ def test_debug_router_registered_only_at_debug_log_level_or_louder(monkeypatch, 
 def test_debug_router_absent_at_the_default_info_level(monkeypatch, tmp_path):
     import importlib
 
-    import core.log_level as log_level_mod
-
-    monkeypatch.setattr(log_level_mod, "_PATH", str(tmp_path / "log_level.txt"))
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     try:
         importlib.reload(main)
@@ -266,3 +285,15 @@ def test_error_response_has_no_cors_headers_without_an_origin():
     response to one has no business carrying an allowance."""
     request = Request({"type": "http", "headers": []})
     assert main._cors_headers(request) == {}
+
+
+def test_retired_settings_are_named_in_the_log(monkeypatch, caplog):
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://inside:4533")
+    monkeypatch.setenv("LASTFM_API_KEY", "key")
+    monkeypatch.delenv("JELLYFIN_INTERNAL_URL", raising=False)
+    with caplog.at_level("WARNING"):
+        main._warn_about_retired_settings()
+    warned = [r.getMessage() for r in caplog.records]
+    assert len(warned) == 2
+    assert "NAVIDROME_INTERNAL_URL" in warned[0] and "login page" in warned[0]
+    assert "LASTFM_API_KEY" in warned[1] and "Last.fm" in warned[1]

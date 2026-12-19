@@ -9,9 +9,17 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { usePartyStore } from '@/stores/party'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import MobileMoreView from '../MobileMoreView.vue'
+
+/** The auth store's capabilities read the linked servers: their store is
+ * made first, or making it recomputes them and drops what a test set. */
+function freshPinia() {
+  setActivePinia(createPinia())
+  useLinkedServersStore()
+}
 
 const vuetify = createVuetify({ components, directives })
 
@@ -36,7 +44,7 @@ async function mountView() {
 
 describe('MobileMoreView', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
+    freshPinia()
   })
 
   it('leads to Radio only on a server that has it', async () => {
@@ -44,7 +52,7 @@ describe('MobileMoreView', () => {
     useAuthStore().capabilities.internetRadio = false
     expect((await mountView()).item(radio)).toBeUndefined()
 
-    setActivePinia(createPinia())
+    freshPinia()
     useAuthStore().capabilities.internetRadio = true
     const { item } = await mountView()
     expect(item(radio)?.attributes('href')).toBe('/m/radio')
@@ -85,7 +93,7 @@ describe('MobileMoreView', () => {
     useAuthStore().capabilities.playHistoryStats = false
     expect((await mountView()).item(stats)).toBeUndefined()
 
-    setActivePinia(createPinia())
+    freshPinia()
     useAuthStore().capabilities.playHistoryStats = true
     const { item } = await mountView()
     expect(item(stats)?.attributes('href')).toBe('/stats')

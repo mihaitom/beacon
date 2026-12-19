@@ -164,6 +164,7 @@
 import CoverArt from './CoverArt.vue'
 import AlbumContextMenu from './AlbumContextMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -227,7 +228,11 @@ export default {
     rowColumns(): AlbumColumn[] {
       return (
         this.columns ??
-        albumColumnsFor(DEFAULT_ALBUM_COLUMNS, 0, this.authStore.capabilities.personalRating)
+        albumColumnsFor(
+          DEFAULT_ALBUM_COLUMNS,
+          0,
+          useLinkedServersStore().anyServerHas('personalRating'),
+        )
       )
     },
     rowTemplate(): string {

@@ -51,10 +51,11 @@ RUN pnpm run build:party
 # Which formats that is, and why each one is on the list, is documented in
 # build/ffmpeg/configure-flags — read that before changing a format
 # anywhere in the app.
-FROM alpine:3.24 AS ffmpeg-builder
+FROM alpine:3.25 AS ffmpeg-builder
 
 RUN apk add --no-cache \
     build-base \
+    cmake \
     coreutils \
     curl \
     lame-dev \
@@ -97,6 +98,19 @@ RUN . /build/ffmpeg/versions \
     && make -j$(nproc) \
     && make install
 
+# chromaprint from source for the same reason as libopus: Alpine ships it
+# shared only. With its bundled KissFFT (its FFmpeg FFT backend would need
+# the ffmpeg being built here), and without tests or tools.
+RUN . /build/ffmpeg/versions \
+    && curl -fsSL -4 --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 10 \
+        -o chromaprint.tar.gz "https://github.com/acoustid/chromaprint/releases/download/v$CHROMAPRINT_VERSION/chromaprint-$CHROMAPRINT_VERSION.tar.gz" \
+    && tar xf chromaprint.tar.gz \
+    && cmake -S "chromaprint-$CHROMAPRINT_VERSION" -B chromaprint-build \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF \
+        -DFFT_LIB=kissfft -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && cmake --build chromaprint-build -j$(nproc) \
+    && cmake --install chromaprint-build
+
 # ffmpeg.org's own server is occasionally flaky under CI load — retry with
 # backoff, and force IPv4 to sidestep the SSL handshake failures observed
 # over broken IPv6 paths on some CI/hosting networks.
@@ -119,11 +133,12 @@ RUN sh /build/check-ffmpeg-recipe.sh /build/ffmpeg-src /build/ffmpeg/configure-f
 # which the desktop app's own build reads too. Only the two flags that
 # depend on *this* build being an Alpine/musl one are here: linking fully
 # static (which is what makes the result a single file with no runtime
-# dependencies to copy into the final stage) and telling pkg-config to
-# report static link lines to match.
+# dependencies to copy into the final stage), telling pkg-config to
+# report static link lines to match, and the C++ runtime chromaprint needs.
 RUN ./configure \
         $(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' /build/ffmpeg/configure-flags) \
         --extra-ldflags="-static" \
+        --extra-libs="-lstdc++" \
         --pkg-config-flags="--static" \
     && make -j$(nproc) \
     && make install
@@ -138,6 +153,25 @@ RUN ./configure \
 COPY build/ffmpeg/required-components /build/ffmpeg/
 COPY scripts/verify-ffmpeg.sh /build/
 RUN sh /build/verify-ffmpeg.sh /usr/local/bin/ffmpeg /build/ffmpeg/required-components
+
+
+# --- Build Beacon's own library (library/, docs/plans/own-library.md)
+#
+# Pure Go, no cgo (SQLite and TagLib are both compiled to Go/WebAssembly),
+# so the binary needs nothing from the final image. It reports Beacon's
+# version: a development build's from BEACON_VERSION, a release's from
+# package.json.
+FROM golang:1.26-alpine AS library-builder
+
+WORKDIR /src
+COPY library/go.mod library/go.sum ./
+RUN go mod download
+COPY library/ ./
+COPY package.json /package.json
+ARG BEACON_VERSION=""
+RUN version="${BEACON_VERSION:-$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /package.json)}" \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${version}" \
+        -o /out/beacon-library ./cmd/beacon-library
 
 
 # --- Build Python venv
@@ -183,17 +217,20 @@ FROM python:3.14-alpine3.24
 WORKDIR /app
 
 # rubberband-libs and fmt: what the venv's pylibrb links against (see above).
+# su-exec: the library runs as PUID/PGID (start.sh).
 # apk upgrade: the Python image is only rebuilt every few weeks, so its own
 # Alpine packages (OpenSSL, zlib) lag behind the fixes already in the
 # repository. pip goes: nothing here installs anything at runtime, and the
 # old urllib3/msgpack/setuptools it vendors are what scanners report.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache nginx gettext rubberband-libs fmt \
+    && apk add --no-cache nginx gettext rubberband-libs fmt su-exec \
     && python -m pip uninstall --yes --quiet pip
 COPY --from=ffmpeg-builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
+COPY --from=library-builder /out/beacon-library /usr/local/bin/beacon-library
 COPY --chown=nginx:nginx --from=frontend-builder /app/out/web /usr/share/nginx/html
 COPY --chown=nginx:nginx ./settings.js.template /etc/nginx/templates/settings.js.template
 COPY --chown=nginx:nginx ng.conf.template /etc/nginx/templates/default.conf.template
+COPY --chown=nginx:nginx ng.library.conf.template /etc/nginx/templates/library.conf.template
 
 COPY connect/pyproject.toml ./
 COPY connect/uv.lock ./
@@ -203,6 +240,7 @@ COPY connect/. .
 COPY --from=frontend-builder /app/connect/static/party ./static/party
 
 COPY start.sh /start.sh
+COPY start-library.sh /start-library.sh
 RUN chmod +x /start.sh
 
 ENV SERVER_INTERNAL_URL="" CONNECT_URL=/api

@@ -8,9 +8,11 @@ from xml.sax.saxutils import escape
 from soco.exceptions import SoCoUPnPException
 
 from core.local_address import for_device
+from core.media_gate import cover_for_device
 from core.upnp_events import (
     AVTRANSPORT_EVENT_PATH,
     RENDERINGCONTROL_EVENT_PATH,
+    callback_url_for,
     subscribe,
 )
 
@@ -255,6 +257,7 @@ class SonosDelivery(BaseDelivery):
         device = await asyncio.to_thread(self._get_device)
         self.stream_peer = device.ip_address
         stream_url = for_device(stream_url, self.stream_peer)
+        album_art_url = cover_for_device(album_art_url, self.stream_peer)
         await self._subscribe_to_events(device)
 
         # Leave any existing group so we play on this specific device
@@ -335,11 +338,7 @@ class SonosDelivery(BaseDelivery):
         device_volumes (routes/upnp.py) — still swallowed the same way on
         failure, since DeviceListItem.vue's own poll is still there as a
         fallback for a speaker that won't subscribe."""
-        # Imported here, not at module scope: routes/upnp.py imports the
-        # delivery layer's siblings via core.state, and pulling it in at
-        # import time would close that loop.
         from core.device_volume import mark_pushes_volume
-        from routes.upnp import callback_url_for
 
         try:
             ip = await asyncio.to_thread(lambda: device.ip_address)

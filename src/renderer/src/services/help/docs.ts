@@ -2,7 +2,6 @@ import MarkdownIt from 'markdown-it'
 import type { Token } from 'markdown-it'
 import packageJson from '../../../../../package.json'
 import { highlightCode } from './codeHighlight'
-import { i18n } from '@/i18n'
 
 /** Everything under docs/help/, bundled at build time like CHANGELOG.md in
  * releaseNotes.vue: one file, one page. English only - they are the repo's
@@ -158,6 +157,28 @@ function targetPage(link: HelpLink, page: HelpPage): HelpPage | null {
   return page.anchors.has(link.anchor) ? page : null
 }
 
+/** The help is written in English, so everything in its dialog is too:
+ * a page in English under a heading in another language reads as broken. */
+export const HELP_TEXT = {
+  title: 'Help',
+  back: 'Back',
+  contents: 'Contents',
+  search: 'Search help',
+  noResults: 'Nothing found. Try fewer or other words.',
+  openOnGitHub: 'Open on GitHub',
+  copyCode: 'Copy',
+  codeCopied: 'Copied',
+  close: 'Close',
+  features: 'What Beacon can do',
+  groups: {
+    about: 'About Beacon',
+    listening: 'Playback and library',
+    casting: 'Speakers and network',
+    party: 'Party mode',
+    connecting: 'Connecting Beacon',
+  } satisfies Record<(typeof HELP_GROUPS)[number], string>,
+}
+
 type RenderEnv = {
   page: HelpPage
   nextId: (text: string) => string
@@ -167,7 +188,7 @@ type RenderEnv = {
 // does the copying, since v-html content has no handlers of its own.
 const renderFence = md.renderer.rules.fence!
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-  const label = md.utils.escapeHtml(i18n.global.t('help.copyCode'))
+  const label = md.utils.escapeHtml(HELP_TEXT.copyCode)
   return (
     `<div class="help-code">${renderFence(tokens, idx, options, env, self)}` +
     `<button type="button" class="help-code__copy" data-help-copy title="${label}" aria-label="${label}">` +
@@ -208,7 +229,12 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 const TABS_START = '<!-- tabs -->'
 const TABS_END = '<!-- /tabs -->'
 
-type Part = { markdown: string } | { tabs: Tab[] }
+/** A picture of a setup (components/figures/helpFigures.ts) by its name.
+ * The page gets an empty placeholder that HelpDialog.vue mounts it into:
+ * markdown-it keeps HTML off. GitHub hides the marker. */
+const FIGURE = /^<!-- figure ([a-z0-9-]+) -->$/
+
+type Part = { markdown: string } | { tabs: Tab[] } | { figure: string }
 type Tab = { title: string; markdown: string }
 
 /** `body` cut into plain markdown and the tab groups in it. A heading line
@@ -234,6 +260,13 @@ function partsOf(body: string): Part[] {
         tabs: tabs.map((tab) => ({ title: tab.title, markdown: tab.lines.join('\n') })),
       })
       tabs = null
+      continue
+    }
+    const figure = marker?.match(FIGURE)
+    if (figure && !tabs) {
+      if (plain.length) parts.push({ markdown: plain.join('\n') })
+      plain = []
+      parts.push({ figure: figure[1]! })
       continue
     }
     if (!tabs) {
@@ -279,6 +312,11 @@ function renderTabs(part: Extract<Part, { tabs: Tab[] }>, env: RenderEnv): strin
 export function renderHelpPage(page: HelpPage): string {
   const env: RenderEnv = { page, nextId: headingIds() }
   return partsOf(page.body)
-    .map((part) => ('tabs' in part ? renderTabs(part, env) : md.render(part.markdown, env)))
+    .map((part) => {
+      if ('tabs' in part) return renderTabs(part, env)
+      if ('figure' in part)
+        return `<div class="help-figure-slot" data-help-figure="${part.figure}"></div>`
+      return md.render(part.markdown, env)
+    })
     .join('')
 }

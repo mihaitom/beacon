@@ -1,6 +1,6 @@
 import { fetchConnect } from './http'
 import type { MilestoneValues, SeenMilestones } from '@/services/library/statsMilestones'
-import type { ImportSource } from '@/services/library/playHistoryImport'
+import type { ImportOption, ImportSource } from '@/services/library/playHistoryImport'
 import type { Song } from '@/types/library'
 
 /** One line of a chart counted from the log, for an account whose play
@@ -68,7 +68,7 @@ export interface PlayHistoryImportStatus {
   status: 'none' | 'running' | 'done' | 'failed'
   source?: ImportSource
   fetched?: number
-  error?: 'not_found' | 'unavailable' | 'not_an_export' | 'pro_required'
+  error?: 'not_found' | 'unavailable' | 'not_an_export'
 }
 
 export function recordListen(song: Song): Promise<unknown> {
@@ -127,7 +127,7 @@ export function getImportStatus(): Promise<PlayHistoryImportStatus> {
 }
 
 export function startImport(
-  source: ImportSource,
+  source: ImportOption['source'],
   username: string,
   again = false,
 ): Promise<PlayHistoryImportStatus> {

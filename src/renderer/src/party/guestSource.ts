@@ -15,8 +15,10 @@ import { extractDominantColor } from '@/services/colorExtractor'
 import { fanartImageWidth } from '@/services/connect/fanartWidth'
 import { resampleBands } from '@/services/visualizerBands'
 import { visualizerBarColor } from '@/services/visualizerColor'
-import { BUILTIN_PRESETS, pickPresetKey } from '@/services/milkdrop/presets'
-import { drawableHere, forgetTooHeavy } from '@/services/milkdrop/deviceLimits'
+import { BUILTIN_PRESETS } from '@/services/milkdrop/presets'
+import { forgetTooHeavy } from '@/services/milkdrop/deviceLimits'
+import { pickDrawablePreset } from '@/services/milkdrop/presetRotation'
+import { canShowMilkdrop, visualizerFeed, type VisualizerFeed } from '@/services/visualizerControl'
 import type { MilkdropCover } from '@/services/milkdrop/textures'
 import { decodeWaveform } from '@/services/milkdrop/waveform'
 import type { GuestRadio, GuestSong } from './api'
@@ -75,14 +77,6 @@ function guestMilkdropCover(url: string | null): MilkdropCover | null {
       const response = await fetch(url, { credentials: 'include', signal })
       return response.ok ? response.blob() : null
     },
-  }
-}
-
-function prefersLessMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  } catch {
-    return false
   }
 }
 
@@ -249,28 +243,22 @@ export function useGuestNowPlayingSource(
     () =>
       showVisualizer.value && visualizerAvailable.value && playing.value && !milkdropActive.value,
   )
-  // As in the app (NowPlayingView's milkdropAvailable): wherever the bars
-  // have a feed, but not on a phone, nor for anyone who asked for less
-  // motion. Always a shipped preset - the host's uploads are theirs.
-  const milkdropAvailable = computed(
-    () => visualizerAvailable.value && !isCompact() && !prefersLessMotion(),
-  )
+  // Always a shipped preset - the host's uploads are theirs.
+  const milkdropAvailable = computed(() => canShowMilkdrop(visualizerAvailable.value, isCompact()))
   const milkdropActive = computed(() => showMilkdrop.value && milkdropAvailable.value)
   const builtinKeys = BUILTIN_PRESETS.map((entry) => entry.key)
   function pickMilkdropPreset(): void {
-    milkdropPreset.value = pickPresetKey(
-      drawableHere(builtinKeys),
-      Math.random(),
-      milkdropPreset.value,
-    )
+    milkdropPreset.value = pickDrawablePreset(builtinKeys, milkdropPreset.value)
   }
   /** Which feed the page needs: Milkdrop's takes the samples along, and
    * keeps coming while the bars themselves are switched off. */
-  const feedKind = computed<'none' | 'bands' | 'waveform'>(() => {
-    if (!isOnScreen() || !playing.value || !visualizerAvailable.value) return 'none'
-    if (milkdropActive.value) return 'waveform'
-    return visualizerActive.value ? 'bands' : 'none'
-  })
+  const feedKind = computed<VisualizerFeed>(() =>
+    visualizerFeed(
+      isOnScreen() && playing.value && visualizerAvailable.value,
+      milkdropActive.value,
+      visualizerActive.value,
+    ),
+  )
   const visualizerColor = computed(() =>
     visualizerBarColor(store.snapshot?.backdrop ? backdropColor.value : coverColor.value),
   )
@@ -386,7 +374,7 @@ export function useGuestNowPlayingSource(
   }
 
   async function loadColor(url: string, target: 'coverColor' | 'backdropColor'): Promise<void> {
-    const rgb = await extractDominantColor(url)
+    const rgb = await extractDominantColor(url, 'high')
     // The song or the picture may have changed while this loaded.
     const current = target === 'coverColor' ? song.value?.coverUrl : backdropSource.value
     if (url !== current) return

@@ -29,6 +29,9 @@
 
 import type { Song } from '@/types/library'
 import type { ServerType } from '@/services/capabilities'
+
+/** The servers a list is from: one, or several at once. */
+export type ServerTypes = ServerType | readonly ServerType[] | null
 import { formatDate, formatDuration, formatGain, formatSampleRate, formatSize } from './songFormat'
 
 export type SongColumnKey =
@@ -496,7 +499,7 @@ export const DEFAULT_SONG_COLUMNS: SongColumnKey[] = [
 export function resolveSongColumns(
   selected: readonly SongColumnKey[],
   exclude: readonly SongColumnKey[] = [],
-  serverType: ServerType | null = null,
+  serverType: ServerTypes = null,
   capabilities: SongActionCapabilities = { favorites: true },
 ): SongColumn[] {
   const chosen = new Set(selected)
@@ -513,11 +516,15 @@ export function resolveSongColumns(
  * services/capabilities.ts, which is where this comes from. */
 export interface SongActionCapabilities {
   favorites: boolean
+  /** Some of the table's songs can be downloaded into Beacon's own
+   * library (stores/takeIn.ts): a button more. */
+  download?: boolean
 }
 
 // Measured in a real browser (see the layout test): each icon button comes
 // to 28px, the sums below with a little room for a focus ring.
 const ACTIONS_WIDTH = { withFavorites: 80, menuOnly: 52 }
+const ICON_BUTTON = 28
 
 /**
  * The trailing cell, sized for what this server actually puts in it: Plex's
@@ -526,7 +533,9 @@ const ACTIONS_WIDTH = { withFavorites: 80, menuOnly: 52 }
  * the title and album columns are squeezed out of.
  */
 function actionsColumnFor(column: SongColumn, capabilities: SongActionCapabilities): SongColumn {
-  const width = capabilities.favorites ? ACTIONS_WIDTH.withFavorites : ACTIONS_WIDTH.menuOnly
+  const width =
+    (capabilities.favorites ? ACTIONS_WIDTH.withFavorites : ACTIONS_WIDTH.menuOnly) +
+    (capabilities.download ? ICON_BUTTON : 0)
   return { ...column, flex: `0 0 ${width}px`, minWidth: `${width}px` }
 }
 
@@ -534,8 +543,9 @@ function actionsColumnFor(column: SongColumn, capabilities: SongActionCapabiliti
  * it cannot fill is left out of the table entirely rather than drawn as a
  * row of dashes - and stays in the selection, so it comes back on a server
  * that does report it. */
-export function songColumnAvailable(column: SongColumn, serverType: ServerType | null): boolean {
-  return !serverType || !column.servers || column.servers.includes(serverType)
+export function songColumnAvailable(column: SongColumn, serverTypes: ServerTypes): boolean {
+  if (!serverTypes || !column.servers) return true
+  return [serverTypes].flat().some((type) => column.servers?.includes(type))
 }
 
 /**

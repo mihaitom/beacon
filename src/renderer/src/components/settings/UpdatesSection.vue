@@ -2,7 +2,10 @@
   <!-- Desktop only: the web build is updated by whoever runs it, and which
      - image it runs decides what it hears of. -->
   <section v-if="isDesktop" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.updateChannel') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.updateChannel') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <v-select
@@ -23,11 +26,13 @@
 import { useUpdateStore } from '@/stores/update'
 import { isPrerelease, type UpdateChannel } from '@/services/updateCheck'
 import packageJson from '../../../../../package.json'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /** Which builds the desktop app takes as updates: releases only, or the
  * development builds as well (stores/update.ts). */
 export default {
   name: 'UpdatesSection',
+  components: { SettingScopes },
   data() {
     return {
       appVersion: packageJson.version,
@@ -35,6 +40,9 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [{ scope: 'device' }]
+    },
     updateStore() {
       return useUpdateStore()
     },

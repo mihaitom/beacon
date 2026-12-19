@@ -37,10 +37,15 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from .device_reports import note_problem, note_state
+from .local_address import PORT, for_device, get_local_ip
 
 logger = logging.getLogger("connect.upnp")
+
+# Where devices POST their events: routes/upnp.py serves this path.
+CALLBACK_PREFIX = "/upnp/events"
 
 # How long to ask the device to keep the subscription for, and how far
 # before that to renew. UPnP subscriptions are leases: miss the renewal and
@@ -330,3 +335,31 @@ async def renew_due_subscriptions() -> None:
     for sub in list(_subscriptions.values()):
         if sub.renew_at <= now:
             await renew(sub)
+
+
+def callback_url_for(
+    label: str,
+    service: str = "avtransport",
+    device_type: str = "sonos",
+    device_host: str | None = None,
+) -> str:
+    """The CALLBACK a device should POST its events to, on the address the
+    device at `device_host` reaches this machine at, like its stream
+    (core/local_address.py). `device_type`,
+    `label` and `service` come back in the path so one endpoint can serve
+    every subscribed device *and* service without needing to match on source
+    address — a grouped Sonos pair reports from two different players about
+    the same session, and a single player holds one subscription per
+    service (see core/upnp_events.py's Subscription).
+
+    The type is in there because a claim is per (type, name): a DLNA
+    renderer and a Sonos room can be called the same thing, and a volume
+    reading has to reach the session that claimed *that* one. It defaults to
+    sonos only so the AVTransport call sites, which are Sonos-specific
+    anyway (transport problems, ICY title echo), stay as they read.
+
+    The label is percent-encoded: a space in a room's name went straight
+    into the device's request line, which no HTTP parser accepts, so every
+    event from that room was rejected before it reached the route (#56)."""
+    path = f"{CALLBACK_PREFIX}/{device_type}/{service}/{quote(label, safe='')}"
+    return for_device(f"http://{get_local_ip()}:{PORT}{path}", device_host)

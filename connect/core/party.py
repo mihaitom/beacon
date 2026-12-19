@@ -20,11 +20,14 @@ import logging
 import math
 import re
 import secrets
+import threading
 import time
 import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 from urllib.parse import quote
+
+from lyrics import lookup as lyrics_lookup
 
 from . import local_mixes
 from .mix_engine import MixEngine
@@ -113,10 +116,13 @@ class Guest:
 
 class RateLimiter:
     """Sliding-window counters keyed by whatever the caller chooses
-    ("wish:<guest>", "join-fail:<ip>", ...)."""
+    ("wish:<guest>", "join-fail:<ip>", ...). Locked: some callers count
+    from worker threads, where a check and a count apart would let a
+    burst past the limit."""
 
     def __init__(self):
         self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
 
     def _window(self, key: str, window: float) -> deque[float]:
         hits = self._hits.setdefault(key, deque())
@@ -126,23 +132,39 @@ class RateLimiter:
         return hits
 
     def exceeded(self, key: str, limit: int, window: float) -> bool:
-        return len(self._window(key, window)) >= limit
+        with self._lock:
+            return len(self._window(key, window)) >= limit
 
     def hit(self, key: str, limit: int, window: float) -> bool:
         """Counts one hit; False if the key was already at its limit."""
-        hits = self._window(key, window)
-        if len(hits) >= limit:
-            return False
-        hits.append(time.monotonic())
-        return True
+        with self._lock:
+            hits = self._window(key, window)
+            if len(hits) >= limit:
+                return False
+            hits.append(time.monotonic())
+            return True
+
+    def take_back(self, key: str) -> None:
+        """Uncounts the latest hit: one counted before it was known whether
+        it should be."""
+        with self._lock:
+            hits = self._hits.get(key)
+            if hits:
+                hits.pop()
+
+    def forget(self, key: str) -> None:
+        with self._lock:
+            self._hits.pop(key, None)
 
     def clear(self) -> None:
-        self._hits.clear()
+        with self._lock:
+            self._hits.clear()
 
     def prune(self, window: float) -> None:
-        for key in list(self._hits):
-            if not self._window(key, window):
-                del self._hits[key]
+        with self._lock:
+            for key in list(self._hits):
+                if not self._window(key, window):
+                    del self._hits[key]
 
 
 class PartyState:
@@ -522,11 +544,9 @@ class PartyState:
         asyncio.create_task(self._fetch_fallback_lyrics(song))
 
     async def _fetch_fallback_lyrics(self, song: dict) -> None:
-        from routes.lyrics import auto_for_party
-
         song_id = song["id"]
         try:
-            result = await auto_for_party(song)
+            result = await lyrics_lookup.auto_for_party(song)
         except Exception as e:
             logger.info(f"[party] Could not look up lyrics for {song_id}: {e}")
             result = None

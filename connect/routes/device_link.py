@@ -4,7 +4,8 @@ to this server.
 /device-link/ is reachable without a session or CONNECT_TOKEN so that a
 reverse proxy can let exactly this prefix past its login, the way it does for
 /party/. Everything under it stands on the device key alone, and a key only
-ever speaks for the account that made it. /device-keys, where a signed-in
+ever speaks for the account that made it - except /pair, where a desktop app
+signed in to the library beside this connect gets its key for that sign-in. /device-keys, where a signed-in
 listener makes one, deliberately stays outside that prefix.
 
 The routes under /device-link/v1/ are the public interface for listeners' own
@@ -30,6 +31,7 @@ from core import (
     audiomuse,
     device_keys,
     external_source,
+    linked_servers,
     lyrics_offsets,
     mdns,
     media_login,
@@ -44,14 +46,18 @@ from core.auth import require_token
 from core.device_keys import KeyOwner
 from core.party import RateLimiter
 from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, require_authenticated_session, session_account
 from core.trusted_proxies import client_ip
+from lyrics.lookup import auto_for_party
 from lyrics.shared import CONNECT_VERSION
+from media import http_client
+from media.base import UnknownServer
+from media.linked_bridge import LinkedServerFailed
 from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login_error
+from media.subsonic import SubsonicClient
 from routes import device_link_schema as schema
 from routes import player_desktop, player_server
 from routes.coverart import cover_image
-from routes.lyrics import auto_for_party
 from routes.lyrics_offsets import OffsetsPatch
 from routes.milkdrop_presets import PRESET_ID_PATTERN, PresetRow
 from routes.now_playing import NowPlayingReport, accept
@@ -60,7 +66,6 @@ from routes.play_history import (
     Listen,
     Milestones,
     Period,
-    _own,
     local_import_status,
     local_start_import,
     local_upload_export,
@@ -253,6 +258,113 @@ def get_info(owner: KeyOwner = Depends(_require_key)) -> dict:
         "username": owner.account.username,
         "scopes": sorted(owner.scopes),
     }
+
+
+class PairBySignIn(BaseModel):
+    # The Subsonic token login of a sign-in to the library beside this
+    # connect, as the desktop app holds it: never the account password.
+    u: str = Field(min_length=1, max_length=200)
+    t: str = Field(min_length=1, max_length=64)
+    s: str = Field(min_length=1, max_length=64)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+# Wrong logins before this stops asking the library, as for the sign-in
+# (routes/own_library.py): per address, and per account for a guesser
+# that changes address.
+_PAIR_FAILURES_PER_ADDRESS = (10, 300.0)
+_PAIR_FAILURES_PER_ACCOUNT = (10, 300.0)
+
+
+def _library_sign_in_owner(req: PairBySignIn, client: str) -> tuple[str, bool] | None:
+    """The account a sign-in to the library beside belongs to, and whether
+    it is an administrator. None for a login the library refuses. The
+    library's /account takes sign-in passwords only, so an app password
+    (Amperfy's, say) cannot make itself a key."""
+    response = http_client.get(
+        f"{media_login.own_library_url()}/library/v1/account",
+        params={"u": req.u, "t": req.t, "s": req.s, "v": "1.16.1", "c": "beacon"},
+        # For the library's log only: asked from loopback, it counts no
+        # wrong logins itself, so the limits in pair_by_sign_in are the ones.
+        headers={"X-Real-IP": client},
+        timeout=10,
+    )
+    if response.status_code == 429:
+        raise HTTPException(status_code=429, detail="Too many attempts - try again later")
+    if response.status_code in (401, 403):
+        return None
+    response.raise_for_status()
+    answer = response.json()
+    return str(answer["username"]), bool(answer.get("admin"))
+
+
+# A sign-in and a label are a few hundred bytes.
+_MAX_PAIR_BODY = 4 * 1024
+
+
+@router.post("/pair")
+async def pair_by_sign_in(request: Request) -> dict:
+    """A desktop app that has just signed in to the library beside this
+    connect asks for its key here, instead of someone making one in the
+    browser and copying it over: the sign-in already proved the account's
+    password. Only for that library, since a password for a Navidrome,
+    Jellyfin or Plex taken here would let guessing past a forward auth
+    that lets /device-link/ through. 404 elsewhere, as on an older server."""
+    if not media_login.own_library_url():
+        raise HTTPException(status_code=404, detail="No library beside this Beacon")
+    peer = request.client.host if request.client else ""
+    client = client_ip(peer, request.headers.get("x-forwarded-for"))
+    too_many = HTTPException(status_code=429, detail="Too many attempts - try again later")
+    # The address before the body is read, the account once it names one.
+    if limiter.exceeded(f"pair:{client}", *_PAIR_FAILURES_PER_ADDRESS):
+        raise too_many
+    req = await _parsed(request, PairBySignIn, _MAX_PAIR_BODY)
+    buckets = (
+        (f"pair:{client}", _PAIR_FAILURES_PER_ADDRESS),
+        (f"pair-user:{req.u.casefold()}", _PAIR_FAILURES_PER_ACCOUNT),
+    )
+    if any(limiter.exceeded(key, *budget) for key, budget in buckets):
+        raise too_many
+    try:
+        owner = await asyncio.to_thread(_library_sign_in_owner, req, client)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"[device-keys] The library did not answer for a pairing: {e}")
+        raise HTTPException(status_code=502, detail="own_library_unreachable") from e
+    if owner is None:
+        for key, budget in buckets:
+            limiter.hit(key, *budget)
+            limiter.prune(budget[1])
+        raise HTTPException(status_code=401, detail=server_link.SIGN_IN_REFUSED_DETAIL)
+    username, is_admin = owner
+    # Filed where a browser signed in to this library files the account,
+    # or the desktop's plays and settings would not meet the browser's.
+    library = media_login.own_library_url()
+    account = play_history.Account("subsonic", library, username)
+    scopes = {device_keys.SYNC}
+    if is_admin:
+        scopes.add(device_keys.SOURCES)
+    try:
+        made = await asyncio.to_thread(
+            device_keys.create,
+            account,
+            req.label,
+            ("subsonic", library, username),
+            scopes=scopes,
+        )
+    except device_keys.TooManyKeys as e:
+        raise HTTPException(status_code=409, detail="Too many device keys") from e
+    logger.info(f"[device-keys] {username} paired a desktop app by its sign-in: {req.label}")
+    return {"key": made["key"]}
+
+
+@router.delete("/self")
+def revoke_own_key(owner: KeyOwner = Depends(_require_key)) -> dict:
+    """A desktop app giving back a key it got from /pair and cannot use,
+    so it does not sit on the server unused."""
+    device_keys.revoke(owner.account, owner.key_id)
+    return {"status": "ok"}
 
 
 _REFUSALS = {
@@ -639,7 +751,12 @@ async def post_player_command(
         library = None
         if cmd.type in LIBRARY_COMMANDS:
             library = await _library_client(owner, x_beacon_device_key)
-        await player_server.command(owner, cmd, library)
+        try:
+            await player_server.command(owner, cmd, library)
+        except UnknownServer as e:
+            raise HTTPException(status_code=404, detail="No such media server") from e
+        except LinkedServerFailed as e:
+            raise HTTPException(status_code=502, detail="The media server did not answer") from e
     return {"status": "ok"}
 
 
@@ -715,11 +832,17 @@ async def _library_client(owner: KeyOwner, presented: str):
     login = await asyncio.to_thread(device_keys.media_login_of, presented)
     if login is None:
         raise HTTPException(status_code=409, detail="media_login_rejected")
+    # Looked up each time: the account can change it after making the key.
+    internal_url = await asyncio.to_thread(media_login.internal_url_for, *owner.account)
+    made_for = {**login, "internal_url": internal_url}
     cached = _library_clients.get(owner.key_id)
-    if cached is not None and cached[0] == login:
-        return cached[1]
-    client = media_login.client_for(login)
-    _library_clients[owner.key_id] = (login, client)
+    if cached is not None and cached[0] == made_for:
+        client = cached[1]
+    else:
+        client = media_login.client_for(login, internal_url)
+        _library_clients[owner.key_id] = (made_for, client)
+    # Each time as well: servers come and go while an app keeps its key.
+    await asyncio.to_thread(linked_servers.attach, client, owner.account)
     return client
 
 
@@ -738,9 +861,12 @@ async def _library_images(
 
 
 async def _asked(lookup):
-    """A refused login is the key's to fix; anything else is the server's."""
+    """A refused login is the key's to fix, unless it is a linked server's;
+    anything else is the server's."""
     try:
         return await lookup
+    except UnknownServer as e:
+        raise HTTPException(status_code=404, detail="No such media server") from e
     except Exception as e:
         if classify_login_error(e) in (REASON_REJECTED, REASON_FORBIDDEN):
             raise HTTPException(status_code=409, detail="media_login_rejected") from e
@@ -1061,6 +1187,13 @@ async def patch_external_sources(request: Request, owner: KeyOwner = _syncing) -
     return await asyncio.to_thread(_sources_for, owner)
 
 
+@router.get("/linked-servers")
+def get_linked_servers(owner: KeyOwner = _syncing) -> dict:
+    """Which media servers the account has linked here, without what signs
+    in to them: the desktop asks for that itself."""
+    return {"servers": linked_servers.shared_list(owner.account)}
+
+
 @router.get("/lyrics-offsets")
 def get_lyrics_offsets(owner: KeyOwner = _syncing) -> dict:
     return {"offsets": lyrics_offsets.load(owner.account)}
@@ -1104,7 +1237,7 @@ async def patch_milkdrop_presets(request: Request, owner: KeyOwner = _syncing) -
 
 
 def _require_account(session: SessionState):
-    account = _own(session)
+    account = session_account(session)
     if account is None:
         raise HTTPException(status_code=409, detail="This account has no play history")
     return account
@@ -1129,6 +1262,18 @@ async def create_device_key(
     scopes.discard(device_keys.SOURCES)
     if device_keys.SYNC in scopes and session.account_is_admin:
         scopes.add(device_keys.SOURCES)
+    login = media_login.capture(session.media)
+    library_password = None
+    if device_keys.LIBRARY in scopes and _is_own_library(session.media):
+        # The session's own password goes when that browser logs out; the
+        # key needs one that lasts as long as the key does.
+        try:
+            library_password, login["credential"] = await asyncio.to_thread(
+                session.media.own_library_app_password, f"Beacon key: {new_key.label}"
+            )
+        except Exception as e:
+            logger.warning(f"[device-keys] The own library made no password for the key: {e}")
+            raise HTTPException(status_code=502, detail="own_library_unreachable") from e
     try:
         made = await asyncio.to_thread(
             device_keys.create,
@@ -1136,24 +1281,46 @@ async def create_device_key(
             new_key.label,
             device_keys.settings_identity_of(session),
             scopes=scopes,
-            login=media_login.capture(session.media),
+            login=login,
             session_id=session.session_id,
+            library_password_id=library_password,
         )
-    except device_keys.InvalidScopes as e:
-        raise HTTPException(status_code=422, detail="Invalid scopes") from e
-    except device_keys.TooManyKeys as e:
+    except (device_keys.InvalidScopes, device_keys.TooManyKeys) as e:
+        if library_password:
+            await _revoke_library_password(session.media, library_password)
+        if isinstance(e, device_keys.InvalidScopes):
+            raise HTTPException(status_code=422, detail="Invalid scopes") from e
         raise HTTPException(status_code=409, detail="Too many device keys") from e
     await mdns.sync()
     return made
+
+
+def _is_own_library(media) -> bool:
+    return isinstance(media, SubsonicClient) and media.server_software == "beacon"
+
+
+async def _revoke_library_password(media, password_id: str) -> None:
+    """Best effort: one left behind is listed in the account's settings,
+    where it can be revoked by hand."""
+    try:
+        await asyncio.to_thread(
+            media.own_library_request, "DELETE", f"account/passwords/{password_id}"
+        )
+    except Exception as e:
+        logger.warning(f"[device-keys] The key's own library password stays: {e}")
 
 
 @keys_router.delete("/{key_id}")
 async def delete_device_key(
     key_id: str, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
-    revoked = await asyncio.to_thread(device_keys.revoke, _require_account(session), key_id)
+    account = _require_account(session)
+    library_password = await asyncio.to_thread(device_keys.library_password_of, account, key_id)
+    revoked = await asyncio.to_thread(device_keys.revoke, account, key_id)
     if not revoked:
         raise HTTPException(status_code=404, detail="No such key")
+    if library_password and _is_own_library(session.media):
+        await _revoke_library_password(session.media, library_password)
     # Its decrypted login goes with it. Music it started plays on, as any
     # cast does after its window closed.
     _library_clients.pop(key_id, None)

@@ -280,7 +280,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
     void connectPlayback
       .updateQueue(fullQueue, queueIndex, {
         song_hints: this.castMixPayload.song_hints,
-        replayGainMode: this.replayGainMode,
+        replayGain: this.replayGainSettings,
         originalQueue,
         shuffle,
         repeatMode,
@@ -409,7 +409,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           startPosition,
           force: f,
           gain,
-          replayGainMode: this.replayGainMode,
+          replayGain: this.replayGainSettings,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,

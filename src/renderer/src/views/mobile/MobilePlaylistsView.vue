@@ -75,8 +75,8 @@ export default {
     },
     filteredPlaylists(): Playlist[] {
       const query = this.debouncedQuery
-      if (!query.trim()) return this.libraryStore.playlists
-      return this.libraryStore.playlists.filter((playlist: Playlist) =>
+      if (!query.trim()) return this.libraryStore.visiblePlaylists
+      return this.libraryStore.visiblePlaylists.filter((playlist: Playlist) =>
         matchesAllTerms(query, [playlist.name], { exact: true }),
       )
     },

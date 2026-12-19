@@ -3,6 +3,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import { BAR_COUNT } from '@/services/visualizerBands'
 
@@ -52,7 +53,7 @@ export default {
     }
   },
   mounted() {
-    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.reducedMotion = prefersReducedMotion()
     this.resizeObserver = new ResizeObserver(() => this.resizeCanvas())
     this.resizeObserver.observe(this.$el)
     this.resizeCanvas()

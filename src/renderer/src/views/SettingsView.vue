@@ -83,6 +83,7 @@
       <v-tabs-window v-model="tab" class="settings-layout__content">
         <v-tabs-window-item value="general" eager>
           <account-section />
+          <library-users-section v-if="authStore.administersOwnLibrary" />
           <language-section />
           <appearance-section />
         </v-tabs-window-item>
@@ -97,22 +98,25 @@
         </v-tabs-window-item>
 
         <v-tabs-window-item value="library" eager>
+          <libraries-section v-if="authStore.administersOwnLibrary" />
+          <linked-servers-section />
           <library-section />
           <external-source-section />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="services" eager>
           <services-section />
-          <profiles-section />
-          <!-- Installation-wide; left out rather than hidden so they do not
+          <!-- The account's in the library, like its passwords: set where the
+             - library is, the way Navidrome's are set in Navidrome. -->
+          <scrobbling-section v-if="authStore.ownLibraryBeside" />
+          <!-- Installation-wide; left out rather than hidden so it does not
              - ask connect for a status nobody here may change. -->
           <audio-muse-section v-if="authStore.managesInstallation" />
-          <api-keys-section v-if="authStore.managesInstallation" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="connections" eager>
           <server-link-section />
-          <device-keys-section />
+          <devices-and-apps-section :with-library="authStore.ownLibraryBeside" />
         </v-tabs-window-item>
 
         <v-tabs-window-item value="system" eager>
@@ -131,24 +135,27 @@
 
 <script lang="ts">
 import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
 import AccountSection from '@/components/settings/AccountSection.vue'
-import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
+import ScrobblingSection from '@/components/settings/ScrobblingSection.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import AudioMuseSection from '@/components/settings/AudioMuseSection.vue'
 import CastingSection from '@/components/settings/CastingSection.vue'
 import CastPermissionsSection from '@/components/settings/CastPermissionsSection.vue'
-import DeviceKeysSection from '@/components/settings/DeviceKeysSection.vue'
+import DevicesAndAppsSection from '@/components/settings/DevicesAndAppsSection.vue'
 import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
+import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
+import LibrariesSection from '@/components/settings/LibrariesSection.vue'
+import LibraryUsersSection from '@/components/settings/LibraryUsersSection.vue'
 import PlaybackSection from '@/components/settings/PlaybackSection.vue'
-import ProfilesSection from '@/components/settings/ProfilesSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
 import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
@@ -194,18 +201,20 @@ export default {
     AboutSection,
     NewReleaseCard,
     AccountSection,
-    ApiKeysSection,
+    ScrobblingSection,
     AppearanceSection,
     AudioMuseSection,
     CastingSection,
     CastPermissionsSection,
-    DeviceKeysSection,
+    DevicesAndAppsSection,
     DiagnosticsSection,
     ExternalSourceSection,
     LanguageSection,
     LibrarySection,
+    LibrariesSection,
+    LibraryUsersSection,
+    LinkedServersSection,
     PlaybackSection,
-    ProfilesSection,
     ServerLinkSection,
     ServicesSection,
     StorageSection,
@@ -244,10 +253,17 @@ export default {
         ? (requested as SettingsTab)
         : null
     },
-    /** The scan is the server admin's, external sources whoever may set
-     * them up; a non-admin Navidrome account may have neither. */
+    /** The scan is the server admin's (the own library's libraries go with
+     * it), more media servers whoever may add one or has some, external
+     * sources whoever may set them up. */
     libraryVisible(): boolean {
-      return libraryHasSettings(this.authStore) || useExternalSourceStore().mayConfigure
+      const linked = useLinkedServersStore()
+      return (
+        libraryHasSettings(this.authStore) ||
+        linked.allowed === true ||
+        linked.servers.length > 0 ||
+        useExternalSourceStore().mayConfigure
+      )
     },
   },
   watch: {

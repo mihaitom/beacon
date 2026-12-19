@@ -136,10 +136,7 @@ export default {
       return source ? IMPORT_SOURCE_NAMES[source] : ''
     },
     optionHint(option: ImportOption): string {
-      // Last.fm is read whole; ListenBrainz asks for its export instead.
-      return option.source === 'lastfm'
-        ? this.$t('stats.importLastfmHint', { name: option.username })
-        : this.$t('stats.importListenbrainzHint', { name: option.username })
+      return this.$t('stats.importListenbrainzHint', { name: option.username })
     },
     pickExport(): void {
       ;(this.$refs.exportFile as HTMLInputElement).click()

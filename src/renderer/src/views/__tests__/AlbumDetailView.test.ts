@@ -13,6 +13,8 @@ import { useLibraryStore } from '@/stores/library'
 import type { Album } from '@/types/library'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
 import { useFanartStore } from '@/stores/fanart'
+import { useAuthStore } from '@/stores/auth'
+import { useTakeInStore } from '@/stores/takeIn'
 import { getAlbumBio } from '@/services/connect/recommendations'
 import { usePlaybackStore } from '@/stores/playback'
 import { makeSong } from '@/stores/__tests__/fixtures'
@@ -39,6 +41,8 @@ const vuetify = createVuetify({ components, directives })
 const toasts = { emit: vi.fn(), on: vi.fn(), off: vi.fn() }
 
 interface AlbumVm {
+  readonly takeInFrom: string
+  download(): void
   album: Album | null
   artistArt: { background: string | null; logo: string | null; banner: string | null } | null
   readonly backdropUrl: string | null
@@ -445,5 +449,32 @@ describe('AlbumDetailView missing tracks', () => {
     await flushPromises()
 
     expect(tableMissing(wrapper)).toEqual([])
+  })
+})
+
+describe('downloading the album from a linked server', () => {
+  beforeEach(() => {
+    useAuthStore().$patch({
+      isAdmin: true,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
+    })
+    useTakeInStore().sources = { friend: true }
+  })
+
+  it('is offered for one of a server that hands out its files, and downloads it', async () => {
+    const { vm } = await mountAlbum(makeAlbum({ id: 'srv:friend:x1' }))
+    expect(vm.takeInFrom).toBe('friend')
+    const download = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
+    vm.download()
+    expect(download).toHaveBeenCalledWith({
+      server: 'friend',
+      albums: ['srv:friend:x1'],
+      name: 'Album One',
+    })
+  })
+
+  it("is not offered for the library's own", async () => {
+    const { vm } = await mountAlbum(makeAlbum({ id: 'al1' }))
+    expect(vm.takeInFrom).toBe('')
   })
 })

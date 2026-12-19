@@ -1,6 +1,6 @@
 ---
 group: connecting
-order: 2
+order: 4
 ---
 
 # Your own apps
@@ -26,7 +26,7 @@ A Beacon server offers this, and so does the desktop app, for apps on its own ne
 
 ## How do I get a key?
 
-Open Settings > Connections > Apps and devices, in a browser on the server or in the desktop app, choose **New key** and **Own app**, switch on what the app may do and create the key. It is shown once. Each app gets its own key, and revoking one in the same place cuts off only that app. What a key may do cannot be changed afterwards: make a new one.
+Open Settings > Connections > Apps and devices, in a browser on the server or in the desktop app, choose **Add** and **Home Assistant or own app** (the desktop app goes straight there), switch on what the app may do and create the key. It is shown once. Each app gets its own key, and revoking one in the same place cuts off only that app. What a key may do cannot be changed afterwards: make a new one.
 
 | Right                              | Allows                                                                              |
 | ---------------------------------- | ----------------------------------------------------------------------------------- |
@@ -206,7 +206,7 @@ curl -H "X-Beacon-Device-Key: <key>" -H "Content-Type: application/json" \
 
 `previous` starts the song again when it is more than five seconds in. A speaker somebody else plays on stays theirs, on the desktop app as on a server: picking it answers 409 `device_in_use`, no takeover. With a desktop app connected to a server, that includes a speaker the other one plays on. `GET /player/devices` lists the speakers with `type`, `name`, `in_use_by` (somebody else playing on it) and `needs_pairing`; `?rescan=true` searches the network again, which takes a few seconds. `GET /player/cover` is the cover of the song in the player, or the station's logo.
 
-**On a server**, the player is the account's music on speakers, chosen like `/now-playing` chooses. Commands without something cast answer 409 `nothing_playing`. A `play_*` command plays on the speakers already playing, and with nothing cast it needs `devices` to start on, otherwise 409 `no_speaker`. Music started from an app plays in the account's own session, so a browser signed in with that account shows it. Where the server's casting permissions keep the account from casting, `devices` lists no speakers and commands answer 403 `cast_forbidden`. If casting is left to administrators, give the key **Browse the library and start music**: the server learns whether the account is an administrator only through the login that right brings along. Shuffle, repeat and autoplay reach a browser open on that cast; repeat at the end of the queue is carried out only by a browser that is open.
+**On a server**, the player is the account's music on speakers, chosen like `/now-playing` chooses. Commands without something cast answer 409 `nothing_playing`. A `play_*` command plays on the speakers already playing, and with nothing cast it needs `devices` to start on, otherwise 409 `no_speaker`. Music started from an app plays in the account's own session, so a browser signed in with that account shows it. Where the server's casting permissions keep the account from casting, `devices` lists no speakers and commands answer 403 `cast_forbidden` - from outside the home network too, judged by the address the app calls from (see [Casting](casting.md#can-i-keep-people-from-casting-from-outside-the-home-network)). If casting is left to administrators, give the key **Browse the library and start music**: the server learns whether the account is an administrator only through the login that right brings along. Shuffle, repeat and autoplay reach a browser open on that cast; repeat at the end of the queue is carried out only by a browser that is open.
 
 **On the desktop app**, commands go to its window, which acts on them as if clicked there.
 
@@ -224,6 +224,8 @@ With the library right, an app can look up what to play, through Beacon and with
 | `GET /library/radio-stations`           | `items`: stations with `home_page_url`                                               |
 | `GET /library/radio-stations/{id}/logo` | The station's logo, at least `size` pixels when it has one that large                |
 | `GET /library/cover/{cover_art_id}`     | A cover, at `size` pixels                                                            |
+
+If the account has [several media servers](../guides/several-servers.md), songs, albums and playlists come from all of them; radio stations are the main server's. An id from an added server starts with `srv:`. Pass ids on as they are, and do not split them at a colon. A server that does not answer is left out of a list, and what is asked for by its id then answers 502, or 404 once the server has been removed. `play_song_radio` on a server plays songs from the media server the song is on; the desktop app mixes in the others, like its own Song Radio.
 
 Images have a limit of their own, so a list showing every cover at once does not use up the 120 requests.
 

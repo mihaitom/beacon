@@ -49,8 +49,13 @@ interface FetchConnectOptions {
   body?: unknown
   /** Sent as it is instead of as JSON, for an upload. */
   file?: Blob
-  /** Skip attaching X-Connect-Session (only /config's first call needs this). */
+  /** Skip attaching X-Connect-Session, for /config and the other calls that
+   * are about signing in somewhere. */
   withSession?: boolean
+  /** The answer as a file rather than JSON, for a download. */
+  blob?: boolean
+  /** Outlives the page, for a request sent while it goes away. */
+  keepalive?: boolean
 }
 
 export async function fetchConnect<T>(
@@ -59,7 +64,14 @@ export async function fetchConnect<T>(
   isRetry = false,
 ): Promise<T> {
   const auth = useAuthStore()
-  const { method = 'GET', body, file, withSession = true } = options
+  const {
+    method = 'GET',
+    body,
+    file,
+    withSession = true,
+    blob = false,
+    keepalive = false,
+  } = options
 
   const headers: Record<string, string> = {
     'X-Connect-Token': auth.connectToken,
@@ -79,12 +91,15 @@ export async function fetchConnect<T>(
       method,
       headers,
       body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
+      keepalive,
     })
   } catch (cause) {
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)
   }
 
-  if (response.status === 401) {
+  // Without a session to have ended, a 401 is the login being tried: adding
+  // a second server with a wrong password must not sign out of Beacon.
+  if (response.status === 401 && (withSession || path === '/config')) {
     // The connect session got reaped (30 min idle) but our credentials are
     // still valid — silently re-POST /config once and retry, instead of
     // bouncing the user to /login for something that isn't actually an auth
@@ -138,6 +153,7 @@ export async function fetchConnect<T>(
 
   noteResponseStatus(response.status, response.headers, null)
 
+  if (blob) return (await response.blob()) as T
   const data = (await response.json()) as T
   // A "device_in_use"/generic error can arrive with HTTP 200 — see
   // connect/routes/playback.py, which returns the error dict directly

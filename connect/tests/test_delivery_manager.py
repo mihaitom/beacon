@@ -230,7 +230,9 @@ def test_discover_dlna_filters_out_sonos_manufactured_devices():
     ):
         result = asyncio.run(discover_dlna())
 
-    assert result == [{"location": "http://10.0.0.2/desc.xml", "name": "AV Receiver"}]
+    assert [(d["location"], d["name"]) for d in result] == [
+        ("http://10.0.0.2/desc.xml", "AV Receiver")
+    ]
 
 
 def test_discover_dlna_skips_and_logs_non_media_renderer_devices(caplog):
@@ -289,7 +291,9 @@ def test_discover_dlna_includes_sonos_when_debug_enabled(monkeypatch):
     ):
         result = asyncio.run(manager_mod.discover_dlna())
 
-    assert result == [{"location": "http://10.0.0.1/desc.xml", "name": "Sonos Media Renderer"}]
+    assert [(d["location"], d["name"]) for d in result] == [
+        ("http://10.0.0.1/desc.xml", "Sonos Media Renderer")
+    ]
 
 
 # ── discover_airplay ─────────────────────────────────────────────────────────
@@ -824,7 +828,9 @@ def test_discover_dlna_sends_more_than_one_m_search():
 
     assert len(searches) == 2
     # Answered twice, listed once — responses are deduplicated by USN.
-    assert result == [{"location": "http://10.0.0.2/desc.xml", "name": "AV Receiver"}]
+    assert [(d["location"], d["name"]) for d in result] == [
+        ("http://10.0.0.2/desc.xml", "AV Receiver")
+    ]
 
 
 def test_search_burst_fits_inside_the_time_a_scan_already_took():

@@ -70,13 +70,34 @@ describe('connectErrorMessage', () => {
     expect(detail).toBeNull()
   })
 
+  it('says when a cast is only forbidden from outside the home network', () => {
+    const home = connectErrorMessage(
+      new ConnectApiError('cast_forbidden', { error: 'cast_forbidden', account: 'guest' }),
+    ).message
+    const outside = connectErrorMessage(
+      new ConnectApiError('cast_forbidden', {
+        error: 'cast_forbidden',
+        account: 'guest',
+        outside: true,
+      }),
+    ).message
+
+    expect(outside).not.toBe(home)
+    expect(outside).not.toContain('connect.castForbiddenOutside')
+  })
+
   it('survives something that isn’t an Error at all', () => {
     expect(connectErrorMessage('plain string').message).toBe('plain string')
   })
 })
 
-function loginFailure(reason: LoginFailedError['reason'], status = 502) {
-  const body = { error: 'login_failed', reason, detail: 'Media server did not respond in time' }
+function loginFailure(
+  reason: LoginFailedError['reason'],
+  status = 502,
+  extra: Partial<LoginFailedError> = {},
+) {
+  const detail = 'Media server did not respond in time'
+  const body = { error: 'login_failed', reason, detail, ...extra }
   return status === 401
     ? new ConnectUnauthorizedError(body.detail, body)
     : new ConnectApiError(`Connect request failed: ${body.detail}`, body)
@@ -130,6 +151,13 @@ describe('loginErrorMessage', () => {
       }
     },
   )
+
+  it('says when it was the internal address that failed', () => {
+    const plain = loginErrorMessage(loginFailure('unreachable'))
+    const internal = loginErrorMessage(loginFailure('unreachable', 502, { address: 'internal' }))
+    expect(internal).toContain(plain)
+    expect(internal).not.toBe(plain)
+  })
 
   it('says when the connect backend itself is not answering', () => {
     const message = loginErrorMessage(

@@ -24,7 +24,7 @@ from zeroconf import IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
 from core import device_keys, server_link
-from core.client_id import stable_id
+from core.client_id import INSTANCE, stable_id
 from core.state import PORT, get_local_ip
 from lyrics.shared import CONNECT_VERSION
 
@@ -42,7 +42,7 @@ _lock = asyncio.Lock()
 
 
 def instance_id() -> str:
-    return stable_id(".beacon-instance-id")
+    return stable_id(INSTANCE)
 
 
 def _announced_port() -> int:

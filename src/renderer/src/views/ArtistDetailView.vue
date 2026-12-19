@@ -12,7 +12,7 @@
         :image-url="artist.imageUrl"
         :logo-url="artistLogo"
         :starred="authStore.capabilities.favorites ? artist.starred : null"
-        :rating="authStore.capabilities.personalRating ? artist.rating : null"
+        :rating="linkedServers.takesRating(artist) ? artist.rating : null"
         @toggle-star="toggleStar"
         @set-rating="setRating"
       >
@@ -56,6 +56,13 @@
              - the next, and one without previews must not leave it off. -->
             <preview-button :key="artist.id" :load="loadPreview" tracks />
             <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
+            <download-button
+              :take-in="!!takeInId"
+              :save="!!savableId"
+              :loading="takeInRunning"
+              @take-in="download"
+              @save="saveFiles"
+            />
           </div>
         </template>
       </detail-hero>
@@ -124,8 +131,8 @@
 
 <script lang="ts">
 import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
-import { artistNameKey } from '@/services/artistCredits'
 import { usePlaybackStore } from '@/stores/playback'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import DetailHero from '@/components/library/DetailHero.vue'
 import DetailPageBackdrop from '@/components/library/DetailPageBackdrop.vue'
@@ -151,6 +158,7 @@ import {
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import DownloadButton from '@/components/library/DownloadButton.vue'
 import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import {
@@ -161,6 +169,10 @@ import {
 } from '@/services/connect/fanart'
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
+import { artistIds } from '@/services/library/mergeArtists'
+import { serverOf } from '@/services/serverIds'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import type { Album, Song } from '@/types/library'
 
@@ -176,6 +188,7 @@ const ALBUM_GRID_VIEW_KEY = 'beacon.artistGridView.albums'
 export default {
   name: 'ArtistDetailView',
   components: {
+    DownloadButton,
     DetailHero,
     DetailPageBackdrop,
     AlbumShelf,
@@ -228,6 +241,24 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    /** The artist's id on a server it can be downloaded from: an artist
+     * merged across servers has one on each. */
+    takeInId(): string {
+      if (!this.artist) return ''
+      const takeIn = useTakeInStore()
+      return artistIds(this.artist).find((id) => takeIn.serverFor([id])) ?? ''
+    },
+    /** The same for saving to this device, from any server. */
+    savableId(): string {
+      if (!this.artist) return ''
+      return artistIds(this.artist).find((id) => canSaveToDevice([id])) ?? ''
+    },
+    takeInRunning(): boolean {
+      return !!this.takeInId && useTakeInStore().downloadingAny([this.takeInId])
+    },
+    linkedServers() {
+      return useLinkedServersStore()
+    },
     authStore() {
       return useAuthStore()
     },
@@ -242,9 +273,9 @@ export default {
      * claim to have nothing. */
     totalSongCount(): number {
       const counted = this.artist
-        ? this.libraryStore.trackCountByArtistName.get(artistNameKey(this.artist.name))
+        ? this.libraryStore.artistStatsOf(this.artist)?.songCount
         : undefined
-      if (this.libraryStore.allSongsLoaded && counted !== undefined) return counted
+      if (counted !== undefined) return counted
       const fromAlbums = this.artist?.albums.reduce((sum, album) => sum + album.songCount, 0) ?? 0
       return Math.max(fromAlbums, this.allTopSongs?.length ?? this.topSongs.length)
     },
@@ -290,7 +321,7 @@ export default {
     /** Rating only where the server has a 1-5 scale, as in the album list. */
     albumSortKeys(): AlbumSortKey[] {
       return ARTIST_ALBUM_SORT_KEYS.filter(
-        (key) => key !== 'rating' || this.authStore.capabilities.personalRating,
+        (key) => key !== 'rating' || (!!this.artist && this.linkedServers.takesRating(this.artist)),
       )
     },
     sortedAlbums(): Album[] {
@@ -316,6 +347,18 @@ export default {
     },
   },
   methods: {
+    saveFiles(): void {
+      if (!this.artist || !this.savableId) return
+      void saveToDevice({ artists: [this.savableId], name: this.artist.name })
+    },
+    download(): void {
+      if (!this.artist || !this.takeInId) return
+      void useTakeInStore().download({
+        server: serverOf(this.takeInId),
+        artists: [this.takeInId],
+        name: this.artist.name,
+      })
+    },
     setAlbumGridView(value: boolean) {
       this.albumGridView = value
       writeCardGridView(ALBUM_GRID_VIEW_KEY, value)

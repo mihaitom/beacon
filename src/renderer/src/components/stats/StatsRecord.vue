@@ -115,6 +115,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import {
   grooveAtRadius,
@@ -156,10 +157,6 @@ function armAngle(r: number): number {
   const cosine =
     (ARM * ARM + PIVOT_TO_CENTRE * PIVOT_TO_CENTRE - r * r) / (2 * ARM * PIVOT_TO_CENTRE)
   return TOWARDS_CENTRE - (Math.acos(cosine) * 180) / Math.PI
-}
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
 export default {
@@ -287,7 +284,7 @@ export default {
     /** Straight onto the element: re-rendering the grooves for every mouse
      * move would be eighty circles for one angle. */
     moveLight(degrees: number): void {
-      if (reducedMotion()) return
+      if (prefersReducedMotion()) return
       cancelAnimationFrame(this.lightFrame)
       this.lightFrame = requestAnimationFrame(() => {
         const light = this.$refs.light as SVGGElement | undefined

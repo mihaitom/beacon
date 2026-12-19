@@ -1,22 +1,20 @@
 """routes/proxy.py — transparent proxy for Navidrome/Jellyfin/Plex API calls
 
-Proxied paths:
+Proxied path:
   /rest/{path}   → Subsonic API (session.media.internal_url/rest/{path}) for a
                    Subsonic session, or media/jellyfin_bridge.py /
                    media/plex_bridge.py for a Jellyfin/Plex one — see
-                   proxy_subsonic. session.media.internal_url is whatever
-                   URL was submitted at login, optionally overridden by
-                   NAVIDROME_INTERNAL_URL (Subsonic only — see
-                   routes/devices.py's configure()).
-  /auth/{path}   → Navidrome Auth (NAVIDROME_INTERNAL_URL/auth/{path}) — dead
-                   code path, nothing in this frontend calls it, kept for
-                   completeness/third-party API consumers.
-  /{path}        → Navidrome REST API via /api/ nginx prefix
-                   (NAVIDROME_INTERNAL_URL/api/{path}) — same, unused by this
-                   frontend (nginx strips /api/ before forwarding here)
+                   proxy_subsonic. session.media.internal_url is the URL
+                   submitted at login, or the internal address the account
+                   chose (see routes/devices.py's configure()).
+
+The Docker image's nginx serves it under /api/ and strips the prefix before
+forwarding here; the bare /rest/ is kept for the own library.
 """
 
-import os
+import re
+from http.cookiejar import CookieJar, DefaultCookiePolicy
+from urllib.parse import parse_qsl
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -26,37 +24,41 @@ from starlette.requests import ClientDisconnect
 from core import client_cert, external_source
 from core.auth import require_token
 from core.session import SessionState, get_session
-from media import (
-    JellyfinClient,
-    PlexClient,
-    apply_image_cache_control,
-    external_bridge,
-    jellyfin_bridge,
-    plex_bridge,
-)
+from media import apply_image_cache_control, external_bridge, linked_bridge
+from media.base import subsonic_error
+from media.dispatch import bridge_for
 
 router = APIRouter(dependencies=[Depends(require_token)])
 
-_NAVIDROME_INTERNAL_URL = os.getenv("NAVIDROME_INTERNAL_URL", "").rstrip("/")
-
-# Which front door the browser came in through is Beacon's business, not the
-# media server's: a server that builds public URLs from these (Navidrome
-# mints its artist-photo /share/img/ links from X-Forwarded-Host and
-# -Proto whenever its own ShareURL/BaseHost are unset) otherwise hands back
-# links on *this* app's hostname, where nothing serves them - and connect,
-# asked to fetch one, sees its own reverse proxy's address and refuses it as
-# internal (see routes/coverart.py). X-Forwarded-For and X-Real-IP stay:
-# those name the client, which the media server is right to log.
-_SKIP_REQ = {
-    "host",
-    "connection",
-    "transfer-encoding",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "x-forwarded-scheme",
-    "x-forwarded-port",
-    "forwarded",
+# What the media server gets of the browser's headers. A list of what may
+# pass, because everything else is Beacon's business or the listener's:
+# Beacon's own token, cookies, what a forward auth in front adds. Navidrome
+# trusting one of the latter (ND_EXTAUTH_TRUSTEDSOURCES) signed every request
+# in as whoever was browsing, whatever Subsonic login it carried. And from
+# X-Forwarded-Host/-Proto it builds its public image links, which then point
+# at Beacon, where nothing serves them.
+#
+# user-agent is how Navidrome tells players apart, each with its own settings
+# ("Report Real Path", transcoding). x-nd-authorization is the login for its
+# native API, for the two routes at the bottom.
+_REQ_HEADERS = {
+    "accept",
+    "accept-language",
+    "content-type",
+    "if-modified-since",
+    "if-none-match",
+    "if-range",
+    "range",
+    "user-agent",
+    "x-forwarded-for",
+    "x-nd-authorization",
+    "x-real-ip",
 }
+# The player's id, which Navidrome trusts before the user agent.
+_PLAYER_COOKIE_PREFIX = "nd-player-"
+# connect's own (core/auth.py, core/session.py), in the query where a URL has
+# to work without headers: streams and covers.
+_CONNECT_PARAMS = {"token", "session", linked_bridge.SERVER_PARAM}
 # date: uvicorn writes its own, so forwarding the media server's leaves two
 # in the response. A reverse proxy in front of this drops one and logs a
 # warning for every single proxied request (1.4MB of nginx error.log in two
@@ -64,8 +66,11 @@ _SKIP_REQ = {
 _SKIP_RESP = {"transfer-encoding", "connection", "content-encoding", "date"}
 
 _ALL_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"]
+# A Subsonic method's name, the only thing a /rest/ path is: anything else
+# would be joined onto the server's address unchecked.
+_METHOD_NAME = re.compile(r"[A-Za-z0-9]+(\.view)?")
 
-# Shared across every proxied request — created lazily (see _get_client())
+# Shared across every proxied request — created lazily (see get_client())
 # and closed once at app shutdown (see close(), called from main.py's
 # lifespan). This used to be a fresh httpx.AsyncClient per request, which
 # meant no connection reuse at all: every single proxied Subsonic/Navidrome
@@ -92,7 +97,9 @@ _client: httpx.AsyncClient | None = None
 _LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=100, keepalive_expiry=120.0)
 
 
-def _get_client() -> httpx.AsyncClient:
+def get_client() -> httpx.AsyncClient:
+    """The one pooled client for the Subsonic server, shared with
+    routes/coverart.py."""
     global _client
     if _client is None:
         _client = httpx.AsyncClient(
@@ -100,13 +107,16 @@ def _get_client() -> httpx.AsyncClient:
             timeout=60,
             limits=_LIMITS,
             verify=client_cert.ssl_context(),
+            # Keeps no cookies: one browser's player id would go out with
+            # the next browser's requests.
+            cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
         )
     return _client
 
 
 async def close() -> None:
     """Closes the shared client — called once from main.py's lifespan on
-    app shutdown. A no-op if _get_client() was never actually called (e.g.
+    app shutdown. A no-op if get_client() was never actually called (e.g.
     a test run that only ever exercises the "not configured" 503 branch
     below, or a deployment that never got a proxied request at all)."""
     global _client
@@ -115,51 +125,24 @@ async def close() -> None:
         _client = None
 
 
-def _is_forward_auth_header(name: str) -> bool:
-    """True for SSO forward-auth headers (Authentik, Authelia, oauth2-proxy, ...)
-    a reverse proxy in front of this backend may inject, identifying whoever is
-    browsing. Subsonic API auth is self-contained (u/p or t/s params) and must
-    never be influenced by who happens to be browsing — forwarding these to
-    Navidrome lets its ExtAuth (ND_EXTAUTH_TRUSTEDSOURCES) silently authenticate
-    every proxied request as the browser's SSO identity instead of the Subsonic
-    credentials actually being sent, which breaks logging into any Navidrome
-    account other than the browsing user's own (e.g. testing multi-user support
-    with a second Navidrome account fails with a Subsonic "not authorized"
-    error, even for an admin account, because Navidrome never actually
-    authenticates as that account at all)."""
-    lowered = name.lower()
-    return lowered.startswith(
-        (
-            "x-authentik-",
-            "x-auth-request-",  # oauth2-proxy behind nginx's auth_request module
-            "x-forwarded-user",  # oauth2-proxy acting as its own reverse proxy
-            "x-forwarded-email",
-            "x-forwarded-groups",
-            "x-forwarded-preferred-username",
-            "x-forwarded-access-token",
-            "remote-user",
-            "remote-groups",
-            "remote-email",
-            "remote-name",
-        )
-    )
+def _forwarded_headers(request: Request) -> dict[str, str]:
+    headers = {k: v for k, v in request.headers.items() if k.lower() in _REQ_HEADERS}
+    player = [
+        f"{name}={value}"
+        for name, value in request.cookies.items()
+        if name.startswith(_PLAYER_COOKIE_PREFIX)
+    ]
+    if player:
+        headers["cookie"] = "; ".join(player)
+    # No gzip from Navidrome: httpx would decompress but forward the original
+    # Content-Length → mismatch. Identity prevents this issue.
+    headers["accept-encoding"] = "identity"
+    return headers
 
 
 async def _proxy(request: Request, target: str) -> StreamingResponse | JSONResponse:
-    """Forwards `request` to `target` — callers are responsible for deciding
-    what `target` is and rejecting an unconfigured/empty one themselves (see
-    proxy_subsonic's session-derived internal_url vs proxy_auth/
-    proxy_navidrome_api's fixed NAVIDROME_INTERNAL_URL), since "configured"
-    means something different for each."""
-    fwd_headers = {
-        k: v
-        for k, v in request.headers.items()
-        if k.lower() not in _SKIP_REQ and not _is_forward_auth_header(k)
-    }
-    # No gzip from Navidrome: httpx would decompress but forward the original
-    # Content-Length → mismatch. Identity prevents this issue.
-    fwd_headers["accept-encoding"] = "identity"
-    client = _get_client()
+    """Forwards `request` to `target`, which the caller has checked."""
+    client = get_client()
     try:
         req = client.build_request(
             method=request.method,
@@ -171,8 +154,10 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
             # keeps only the *last* value per key, so a multi-song request
             # like "create a playlist from this queue" arrived here fine but
             # left with only its last song by the time it reached Navidrome.
-            params=list(request.query_params.multi_items()),
-            headers=fwd_headers,
+            params=[
+                (k, v) for k, v in request.query_params.multi_items() if k not in _CONNECT_PARAMS
+            ],
+            headers=_forwarded_headers(request),
             content=await request.body(),
         )
         response = await client.send(req, stream=True)
@@ -192,7 +177,7 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
         # Catch-all — httpx can raise several other exceptions here
         # (RemoteProtocolError, ProtocolError, PoolTimeout,
         # UnsupportedProtocol, ...) that aren't worth enumerating
-        # individually. Doesn't close `client` (see _get_client()'s
+        # individually. Doesn't close `client` (see get_client()'s
         # comment) — it's the shared, module-level client now, reused by
         # every other in-flight and future request, not something this one
         # failed request owns.
@@ -211,7 +196,7 @@ async def _proxy(request: Request, target: str) -> StreamingResponse | JSONRespo
     async def streamed():
         # Closes this specific response (releasing its connection back to
         # the shared client's pool for reuse) — not the client itself,
-        # which stays open across requests. See _get_client()'s comment.
+        # which stays open across requests. See get_client()'s comment.
         try:
             async for chunk in response.aiter_bytes():
                 yield chunk
@@ -248,8 +233,8 @@ async def _from_external_source(request: Request, path: str, item_id: str):
     try:
         # No redirects: the address was checked against the app's own, a
         # redirect would lead past that check.
-        response = await _get_client().send(
-            _get_client().build_request(request.method, url, headers=headers),
+        response = await get_client().send(
+            get_client().build_request(request.method, url, headers=headers),
             stream=True,
             follow_redirects=False,
         )
@@ -276,6 +261,16 @@ async def _from_external_source(request: Request, path: str, item_id: str):
     )
 
 
+async def _all_params(request: Request) -> list[tuple[str, str]]:
+    """The request's parameters, those of a form included: a long list of
+    ids is sent as one."""
+    params = request.query_params.multi_items()
+    content_type = request.headers.get("content-type", "")
+    if request.method == "POST" and content_type.startswith("application/x-www-form-urlencoded"):
+        params += parse_qsl((await request.body()).decode("utf-8", "replace"))
+    return params
+
+
 @router.api_route("/rest/{path:path}", methods=_ALL_METHODS)
 async def proxy_subsonic(path: str, request: Request, session: SessionState = Depends(get_session)):
     # get_session (not require_authenticated_session): nothing calls this
@@ -284,26 +279,28 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     # media.ping() check now, no separate client-side pre-flight — see its
     # comment) — kept as get_session anyway so a stray pre-/config request
     # 503s cleanly below instead of 401ing confusingly.
+    if not _METHOD_NAME.fullmatch(path):
+        return subsonic_error(70, "no such method")
     item_id = external_bridge.external_id(path, request)
     if item_id:
         return external_bridge.answer(path, item_id) or await _from_external_source(
             request, path, item_id
         )
     request = external_bridge.without_external_ids(path, request)
-    if isinstance(session.media, JellyfinClient):
-        return await jellyfin_bridge.handle(path, request, session.media)
-    if isinstance(session.media, PlexClient):
-        return await plex_bridge.handle(path, request, session.media)
-    # Session-derived, not the fixed NAVIDROME_INTERNAL_URL env var: this is
-    # whatever URL was actually submitted at login (session.media.base_url),
-    # with NAVIDROME_INTERNAL_URL only ever applying as an *optional* override
-    # on top of it (see routes/devices.py's configure() — SubsonicClient
-    # itself falls back to base_url when no override was given). Using the
-    # env var directly here, independently of the session, used to mean
-    # browsing/streaming/cover-art traffic silently went wherever
-    # NAVIDROME_INTERNAL_URL pointed regardless of which server the user
-    # actually authenticated against — correct only by coincidence when the
-    # two happened to be the same value.
+    try:
+        params = await _all_params(request)
+        server = linked_bridge.server_for(params)
+    except ClientDisconnect:
+        return JSONResponse({"error": "client disconnected"}, status_code=499)
+    except linked_bridge.MixedServers as e:
+        return subsonic_error(10, str(e))
+    if server:
+        return await linked_bridge.handle(path, request, params, server, session.media)
+    bridge = bridge_for(session.media)
+    if bridge is not None:
+        return await bridge.handle(path, request, session.media)
+    # The session's, never a fixed address: traffic going to one regardless
+    # of which server the user signed in to was right only by coincidence.
     internal_url = session.media.internal_url
     if not internal_url:
         return JSONResponse(
@@ -313,18 +310,9 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     return await _proxy(request, f"{internal_url}/rest/{path}")
 
 
-@router.api_route("/auth/{path:path}", methods=_ALL_METHODS)
-async def proxy_auth(path: str, request: Request):
-    if not _NAVIDROME_INTERNAL_URL:
-        return JSONResponse({"error": "NAVIDROME_INTERNAL_URL not configured"}, status_code=503)
-    return await _proxy(request, f"{_NAVIDROME_INTERNAL_URL}/auth/{path}")
-
-
-# Catch-all: nginx strips "/api/" before forwarding, so, for example,
-# "/api/album" is sent to the backend as "/album" → forward it here to navidrome/api/album.
-# Register LAST so that specific Connect routes take precedence.
+# Last of all routes, behind the token: an unknown path answers 401 to
+# somebody without one, as every real route does, so what exists (the debug
+# routes at a lower log level, say) cannot be told by probing.
 @router.api_route("/{path:path}", methods=_ALL_METHODS)
-async def proxy_navidrome_api(path: str, request: Request):
-    if not _NAVIDROME_INTERNAL_URL:
-        return JSONResponse({"error": "NAVIDROME_INTERNAL_URL not configured"}, status_code=503)
-    return await _proxy(request, f"{_NAVIDROME_INTERNAL_URL}/api/{path}")
+async def unknown_path(path: str):
+    return JSONResponse({"error": "Not found"}, status_code=404)

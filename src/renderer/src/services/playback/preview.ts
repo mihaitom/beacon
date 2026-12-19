@@ -42,7 +42,7 @@ const DEEZER_PREVIEW_SECONDS = 30
 
 /** Whether a song is a Deezer preview rather than one of the library's -
  * nothing the media server knows, so nothing to star, rate or add. */
-export function isExternalSong(song: Song | null | undefined): boolean {
+export function isExternalSong(song: Pick<Song, 'id'> | null | undefined): boolean {
   return !!song?.id.startsWith(DEEZER_PREVIEW_PREFIX)
 }
 

@@ -1,6 +1,9 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.audiomuseTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.audiomuseTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.audiomuseWhat') }}</p>
@@ -60,7 +63,14 @@
             {{ $t('settings.audiomuseRemove') }}
           </v-btn>
           <v-spacer />
-          <v-btn color="primary" rounded="pill" :loading="busy" :disabled="!changed" @click="save">
+          <v-btn
+            color="primary"
+            variant="flat"
+            rounded="pill"
+            :loading="busy"
+            :disabled="!changed"
+            @click="save"
+          >
             {{ $t('common.save') }}
           </v-btn>
         </div>
@@ -78,6 +88,7 @@ import {
 } from '@/services/connect/audiomuse'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import QualityTips from './QualityTips.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 const REASON_KEYS: Record<AudioMuseReason, string> = {
   'not-configured': 'settings.audiomuseNotConfigured',
@@ -96,7 +107,7 @@ const REASON_KEYS: Record<AudioMuseReason, string> = {
  */
 export default {
   name: 'AudioMuseSection',
-  components: { QualityTips },
+  components: { SettingScopes, QualityTips },
   data() {
     return {
       settings: null as AudioMuseSettings | null,
@@ -106,6 +117,15 @@ export default {
     }
   },
   computed: {
+    scopeItems(): ScopeItem[] {
+      const settings = this.settings
+      return [
+        {
+          scope: 'everyone',
+          lent: !!settings && (settings.urlFromServer || settings.key.fromServer),
+        },
+      ]
+    },
     audiomuse() {
       return useAudioMuseStore()
     },
@@ -127,15 +147,10 @@ export default {
       return !!this.settings?.urlFromServer
     },
     urlHint(): string {
-      if (this.settings?.urlFromServer) return this.$t('settings.audiomuseFromServer')
-      if (this.settings?.urlFromEnvironment) return this.$t('settings.apiKeyFromEnvironment')
-      return ''
+      return this.settings?.urlFromServer ? this.$t('settings.audiomuseFromServer') : ''
     },
     keyHint(): string {
-      const key = this.settings?.key
-      if (key?.fromServer) return this.$t('settings.apiKeyFromServer')
-      if (key?.fromEnvironment) return this.$t('settings.apiKeyFromEnvironment')
-      return ''
+      return this.settings?.key.fromServer ? this.$t('settings.apiKeyFromServer') : ''
     },
     changed(): boolean {
       return this.urlInput.trim() !== (this.settings?.url ?? '') || !!this.keyInput.trim()
@@ -143,9 +158,8 @@ export default {
     removable(): boolean {
       const settings = this.settings
       if (!settings) return false
-      const ownUrl = !!settings.url && !settings.urlFromEnvironment && !settings.urlFromServer
-      const ownKey =
-        settings.key.configured && !settings.key.fromEnvironment && !settings.key.fromServer
+      const ownUrl = !!settings.url && !settings.urlFromServer
+      const ownKey = settings.key.configured && !settings.key.fromServer
       return ownUrl || ownKey
     },
   },

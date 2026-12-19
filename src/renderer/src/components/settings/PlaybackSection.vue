@@ -1,15 +1,47 @@
 <template>
   <section class="settings-section">
-    <h2 class="section-title">{{ $t('settings.playbackTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.playbackTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div class="setting">
-        <p class="setting__label">{{ $t('settings.replayGain') }}</p>
+        <div class="setting__label-row">
+          <p class="setting__label setting__label--inline">{{ $t('settings.replayGain') }}</p>
+          <setting-scopes :items="scopeItems" part="replayGain" />
+        </div>
         <segmented-control
           v-model="replayGainMode"
           :options="replayGainOptions"
           :label="$t('settings.replayGain')"
         />
         <p class="setting__hint">{{ $t('settings.replayGainHint') }}</p>
+        <!-- A slider, set while listening. The native range rather than
+         - v-slider, which loses the drag on a real phone (see
+         - TouchVolumeSlider). -->
+        <div v-if="playbackStore.replayGainMode !== 'off'" class="preamp">
+          <div class="preamp__head">
+            <p class="setting__label setting__label--inline">
+              {{ $t('settings.replayGainPreamp') }}
+            </p>
+            <span class="preamp__value">{{ preampLabel }}</span>
+          </div>
+          <touch-volume-slider
+            class="preamp__slider"
+            :model-value="playbackStore.replayGainPreamp"
+            :min="preampMin"
+            :max="preampMax"
+            :step="1"
+            :aria-label="$t('settings.replayGainPreamp')"
+            @update:model-value="playbackStore.setReplayGainPreamp($event)"
+          />
+          <div class="preamp__scale setting__hint" :style="preampZeroStyle" aria-hidden="true">
+            <span>{{ preampMin }} dB</span>
+            <span class="preamp__zero">0</span>
+            <span>+{{ preampMax }} dB</span>
+          </div>
+          <p class="setting__hint">{{ $t('settings.replayGainPreampHint') }}</p>
+        </div>
         <!-- Local playback on a phone runs without a Web Audio graph, which
          - is also what ReplayGain needs to change the level (see
          - webAudioAllowed() in services/audioEngine.ts) — saying so beats a
@@ -20,7 +52,10 @@
       </div>
 
       <div class="setting">
-        <p class="setting__label">{{ $t('settings.transitions') }}</p>
+        <div class="setting__label-row">
+          <p class="setting__label setting__label--inline">{{ $t('settings.transitions') }}</p>
+          <setting-scopes :items="scopeItems" part="transitions" />
+        </div>
         <segmented-control
           v-model="transitionMode"
           :options="transitionOptions"
@@ -70,6 +105,7 @@
             {{ $t('settings.localQuality') }}
           </p>
           <quality-tips :lines="localQualityTips" />
+          <setting-scopes :items="scopeItems" part="quality" />
         </div>
         <div class="quality-row">
           <v-select
@@ -120,7 +156,7 @@ import {
   type BeatmixBars,
   type TransitionMode,
 } from '@/stores/transitions'
-import type { ReplayGainMode } from '@/services/replayGain'
+import { PREAMP_MAX, PREAMP_MIN, type ReplayGainMode } from '@/services/replayGain'
 import { getAudioEngine } from '@/services/audioEngine'
 import {
   BITRATES,
@@ -129,7 +165,9 @@ import {
   type TranscodeFormat,
 } from '@/services/streamQuality'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import TouchVolumeSlider from '@/components/mobile/TouchVolumeSlider.vue'
 import QualityTips from './QualityTips.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * How audio is played here: ReplayGain, transitions between songs and the
@@ -138,8 +176,15 @@ import QualityTips from './QualityTips.vue'
  */
 export default {
   name: 'PlaybackSection',
-  components: { QualityTips, SegmentedControl },
+  components: { SettingScopes, QualityTips, SegmentedControl, TouchVolumeSlider },
   computed: {
+    scopeItems(): ScopeItem[] {
+      return [
+        { id: 'replayGain', shared: 'replayGain' },
+        { id: 'transitions', shared: 'transitions' },
+        { id: 'quality', scope: 'device' },
+      ]
+    },
     playbackStore() {
       return usePlaybackStore()
     },
@@ -169,6 +214,20 @@ export default {
     },
     lengthMax(): number {
       return CROSSFADE_SECONDS_MAX
+    },
+    preampMin(): number {
+      return PREAMP_MIN
+    },
+    preampMax(): number {
+      return PREAMP_MAX
+    },
+    /** Where 0 dB sits on the track, for its mark on the scale. */
+    preampZeroStyle(): string {
+      return `--zero: ${-PREAMP_MIN / (PREAMP_MAX - PREAMP_MIN)}`
+    },
+    preampLabel(): string {
+      const db = this.playbackStore.replayGainPreamp
+      return `${db > 0 ? '+' : ''}${db} dB`
     },
     hasLocalGain(): boolean {
       return getAudioEngine().hasAnalyser
@@ -227,6 +286,39 @@ export default {
 <style scoped>
 /* Two equal halves of the row, one under the other once a half would be
  * too narrow for its label. */
+.preamp {
+  margin-top: 20px;
+}
+.preamp__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.preamp__value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(var(--v-theme-primary));
+  font-variant-numeric: tabular-nums;
+}
+.preamp__slider {
+  display: block;
+  width: 100%;
+}
+/* The ends and 0 dB under the track. 0 is placed the way the browser
+ * places the thumb: its centre travels from half a thumb (10px) in at
+ * either end, not across the whole width. */
+.preamp__scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.preamp__zero {
+  position: absolute;
+  left: calc(10px + (100% - 20px) * var(--zero));
+  transform: translateX(-50%);
+}
 .crossfade-lengths {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

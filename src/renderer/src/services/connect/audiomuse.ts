@@ -21,7 +21,6 @@ export interface AudioMuseStatus {
 
 export interface AudioMuseSettings {
   url: string
-  urlFromEnvironment: boolean
   urlFromServer: boolean
   key: ApiKeyStatus
 }

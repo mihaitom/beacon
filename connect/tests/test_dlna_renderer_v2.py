@@ -136,7 +136,9 @@ def test_discovery_lists_a_version_2_renderer(renderer):
     with patch("async_upnp_client.search.async_search", new=answer_search):
         result = asyncio.run(discover_dlna())
 
-    assert result == [{"location": _LOCATION, "name": _NAME}]
+    assert result == [
+        {"location": _LOCATION, "name": _NAME, "model": "Example Audio Network Speaker"}
+    ]
 
 
 def test_play_reaches_the_avtransport_2_service(renderer):

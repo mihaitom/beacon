@@ -9,42 +9,28 @@ RadioView.vue), connect hosts its own small station list itself — used only
 by media/jellyfin_bridge.py's bridged getInternetRadioStations.view et al,
 never consulted for a Subsonic session.
 
-Persisted in the data directory (see core/paths.py) — CONNECT_DATA_DIR survives Electron app updates
+Persisted in beacon.json (core/store.py) — CONNECT_DATA_DIR survives Electron app updates
 (the packaged binary's own folder gets replaced wholesale) and Docker
 container recreation (mounted volume).
 """
 
-import json
 import logging
-import os
 import uuid
 
-from core.paths import data_dir
+from core.store import installation
 
 logger = logging.getLogger("connect.radio_stations")
 
-_DATA_DIR = data_dir()
-_PATH = os.path.join(_DATA_DIR, "radio_stations.json")
+_KEY = "radio_stations"
 
 
 def _load() -> list[dict]:
-    try:
-        with open(_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return []
-    except Exception as e:
-        logger.warning(f"[radio-stations] Load failed: {e}")
-        return []
+    stations = installation().read().get(_KEY)
+    return stations if isinstance(stations, list) else []
 
 
 def _save(stations: list[dict]) -> None:
-    try:
-        os.makedirs(os.path.dirname(_PATH), exist_ok=True)
-        with open(_PATH, "w", encoding="utf-8") as f:
-            json.dump(stations, f, indent=2)
-    except Exception as e:
-        logger.error(f"[radio-stations] Save failed: {e}")
+    installation().update(lambda data: data.update({_KEY: stations}), must_save=True)
 
 
 def list_stations() -> list[dict]:

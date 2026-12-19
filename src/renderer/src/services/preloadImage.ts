@@ -13,6 +13,12 @@
 export function preloadImage(url: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image()
+    // High: an image defaults to low priority, and over HTTP/1.1 Chromium
+    // holds low-priority requests back ~15 s while a high-priority stream
+    // to the same host stays open - the cast visualizer's (measured
+    // 2026-12-10: 15 s low, 21 ms high). The layer that then shows it is a
+    // memory-cache hit.
+    img.fetchPriority = 'high'
     img.onload = () => resolve()
     img.onerror = () => resolve()
     img.src = url

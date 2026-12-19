@@ -16,14 +16,14 @@
      - own grid toggle in its header — someone with 200 favorite albums and
      - four favorite artists wants those two laid out differently. -->
     <card-shelf
-      v-if="libraryStore.starred.artists.length"
+      v-if="libraryStore.starredArtists.length"
       :title="$t('favorites.artists')"
       :wrap="gridView.artists"
       wrap-toggle
       @update:wrap="setGridView('artists', $event)"
     >
       <artist-card
-        v-for="artist in libraryStore.starred.artists"
+        v-for="artist in libraryStore.starredArtists"
         :key="artist.id"
         :artist="artist"
       />
@@ -49,7 +49,7 @@
     <empty-state
       v-if="
         !libraryStore.loading &&
-        !libraryStore.starred.artists.length &&
+        !libraryStore.starredArtists.length &&
         !libraryStore.starred.albums.length &&
         !libraryStore.starred.songs.length
       "
@@ -104,7 +104,7 @@ export default {
     },
     favoriteArtistNames(): string[] {
       const names = [
-        ...this.starred.artists.map((artist) => artist.name),
+        ...this.libraryStore.starredArtists.map((artist) => artist.name),
         ...this.starred.albums.map((album) => album.artist),
         ...this.starred.songs.map((song) => song.artist),
       ]
@@ -112,7 +112,7 @@ export default {
     },
     summary(): string {
       const counts: [string, number][] = [
-        ['favorites.countArtists', this.starred.artists.length],
+        ['favorites.countArtists', this.libraryStore.starredArtists.length],
         ['favorites.countAlbums', this.starred.albums.length],
         ['favorites.countSongs', this.starred.songs.length],
       ]

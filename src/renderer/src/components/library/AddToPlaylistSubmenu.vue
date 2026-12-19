@@ -8,15 +8,21 @@
       </v-list-item>
     </template>
     <v-list density="compact" class="playlist-submenu">
-      <v-list-item @click="$emit('create')">
+      <v-list-item
+        :disabled="server === null"
+        :subtitle="server === null ? $t('playlists.severalServers') : undefined"
+        @click="$emit('create')"
+      >
         <template #prepend><v-icon icon="mdi-plus" size="small" /></template>
         <v-list-item-title>{{ $t('common.createNewPlaylist') }}</v-list-item-title>
       </v-list-item>
-      <template v-if="libraryStore.playlistsAcceptingSongs.length">
+      <template v-if="choices.length">
         <v-divider />
         <v-list-item
-          v-for="playlist in libraryStore.playlistsAcceptingSongs"
+          v-for="{ playlist, note } in choices"
           :key="playlist.id"
+          :disabled="note !== null"
+          :subtitle="note ?? undefined"
           @click="$emit('select', playlist.id)"
         >
           <v-list-item-title>{{ playlist.name }}</v-list-item-title>
@@ -27,7 +33,8 @@
 </template>
 
 <script lang="ts">
-import { useLibraryStore } from '@/stores/library'
+import type { PropType } from 'vue'
+import { useLibraryStore, type PlaylistChoice } from '@/stores/library'
 
 /**
  * The "Add to playlist" entry and its submenu of existing playlists —
@@ -35,14 +42,19 @@ import { useLibraryStore } from '@/stores/library'
  * tile). Deliberately says nothing about *what* is being added: it reports
  * which playlist was picked (`select`) or that a new one is wanted
  * (`create`), and the caller, which is the only one that knows whether that
- * means one song, a whole selection or an album, does the adding.
+ * means one song, a whole selection or an album, does the adding. Only
+ * the server it is on matters here, as a playlist holds one server's songs.
  */
 export default {
   name: 'AddToPlaylistSubmenu',
+  props: {
+    /** Null for a selection from several servers. */
+    server: { type: String as PropType<string | null>, default: '' },
+  },
   emits: ['create', 'select'],
   computed: {
-    libraryStore() {
-      return useLibraryStore()
+    choices(): PlaylistChoice[] {
+      return useLibraryStore().playlistChoices(this.server)
     },
   },
 }

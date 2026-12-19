@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 import numpy as np
 import pytest
 
-from core import equalizer
+from core import equalizer, mix_cast
 from core.equalizer import (
     LIVE_TAPS,
     MAX_BANDS,
@@ -28,7 +28,7 @@ from core.ffmpeg import FFMPEG_BIN
 from core.streamer import FALLBACK_FORMAT, OutputFormat, SourceInfo, resolve_output_format
 from delivery import AirPlayDelivery, ChromecastDelivery, DeliveryManager, SonosDelivery
 from media import Track
-from routes import join, mix_cast
+from routes import join
 
 
 def _band(frequency: float, gain: float, q: float = 1.41) -> dict:

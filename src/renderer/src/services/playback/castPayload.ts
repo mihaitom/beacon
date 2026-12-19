@@ -8,7 +8,7 @@
 
 import { AUTOPLAY_BATCH_SIZE, useAutoplayStore } from '@/stores/autoplay'
 import { useTransitionsStore, type TransitionsPayload } from '@/stores/transitions'
-import { calculateReplayGain, type ReplayGainMode } from '@/services/replayGain'
+import { calculateReplayGain, needsMeasuring, type ReplayGainMode } from '@/services/replayGain'
 import type { Song } from '@/types/library'
 import type { RepeatMode } from './types'
 
@@ -57,6 +57,8 @@ const SONG_HINTS_AHEAD = 10
 
 export interface SongHint {
   gain: number
+  /** See LocalMixSong.measure. */
+  measure: boolean
   album_id: string
   disc: number | null
   track: number | null
@@ -72,6 +74,7 @@ export function buildCastMixPayload(state: {
   queue: Song[]
   currentIndex: number
   replayGainMode: ReplayGainMode
+  replayGainPreamp: number
 }): {
   transitions?: TransitionsPayload
   song_hints?: Record<string, SongHint>
@@ -79,10 +82,12 @@ export function buildCastMixPayload(state: {
   const transitions = useTransitionsStore()
   if (!transitions.enabled) return {}
   const start = Math.max(state.currentIndex, 0)
+  const replayGain = { mode: state.replayGainMode, preamp: state.replayGainPreamp }
   const songHints: Record<string, SongHint> = {}
   for (const song of state.queue.slice(start, start + SONG_HINTS_AHEAD + 1)) {
     songHints[song.id] = {
-      gain: calculateReplayGain(song, state.replayGainMode),
+      gain: calculateReplayGain(song, replayGain),
+      measure: needsMeasuring(song, replayGain),
       album_id: song.albumId,
       disc: song.discNumber,
       track: song.trackNumber,

@@ -29,7 +29,7 @@ import {
   type LocalMixState,
 } from '@/services/connect/localMix'
 import type { MixTransition } from '@/services/connect/types'
-import { calculateReplayGain, type ReplayGainMode } from '@/services/replayGain'
+import { calculateReplayGain, needsMeasuring, type ReplayGainSettings } from '@/services/replayGain'
 import { prefersHls, type LocalStreamQuality } from '@/services/streamQuality'
 import type { Song } from '@/types/library'
 import {
@@ -62,7 +62,7 @@ export function upcomingSongs(
   queue: readonly Song[],
   currentIndex: number,
   repeatMode: RepeatMode,
-  replayGainMode: ReplayGainMode,
+  replayGain: ReplayGainSettings,
 ): LocalMixSong[] {
   if (currentIndex < 0 || currentIndex >= queue.length) return []
   const indices = [currentIndex]
@@ -74,16 +74,17 @@ export function upcomingSongs(
       else break
     }
   }
-  return indices.map((index) => mixSong(queue[index]!, index, replayGainMode))
+  return indices.map((index) => mixSong(queue[index]!, index, replayGain))
 }
 
 /** `song` as connect's mix takes it, at `index` in whatever list it is
  * sent with. */
-export function mixSong(song: Song, index: number, replayGainMode: ReplayGainMode): LocalMixSong {
+export function mixSong(song: Song, index: number, replayGain: ReplayGainSettings): LocalMixSong {
   return {
     id: song.id,
     queue_index: index,
-    gain: calculateReplayGain(song, replayGainMode),
+    gain: calculateReplayGain(song, replayGain),
+    measure: needsMeasuring(song, replayGain),
     duration: song.duration,
     album_id: song.albumId,
     disc: song.discNumber,
@@ -335,6 +336,18 @@ export class LocalMixPlayer {
 let instance: LocalMixPlayer | null = null
 
 export function getLocalMix(): LocalMixPlayer {
-  instance ??= new LocalMixPlayer()
+  if (!instance) {
+    instance = new LocalMixPlayer()
+    window.addEventListener('pagehide', onPageHide)
+  }
   return instance
+}
+
+/** A reload is a new tab to connect, with a player id of its own: the old
+ * one's mix would otherwise wait out connect's PAUSED_ORPHAN_SECONDS, decoders
+ * running - 25 of them after a dozen reloads, 650 MB (measured 2026-12-09).
+ * A page kept in the back-forward cache may come back, so it keeps its mix. */
+function onPageHide(event: PageTransitionEvent): void {
+  if (event.persisted || !instance?.active) return
+  void stopLocalMix(instance.player, true).catch(() => {})
 }

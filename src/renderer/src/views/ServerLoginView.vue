@@ -1,5 +1,10 @@
 <template>
-  <v-card width="440" max-width="calc(100vw - 32px)" class="login-card">
+  <v-card
+    width="440"
+    max-width="calc(100vw - 32px)"
+    class="login-card"
+    @animationstart="noticeAutofill"
+  >
     <div class="login-header">
       <div class="login-icon-badge">
         <v-icon icon="mdi-lighthouse-on" size="26" color="primary" />
@@ -16,38 +21,21 @@
     </div>
 
     <template v-else>
-      <!-- All three server types are selectable. Skipped entirely once
-       - this deployment is itself locked to one specific server (see
-       - `locked` below) — there's nothing left to choose either way. -->
-      <div v-if="!locked" class="server-type-grid">
-        <button
-          v-for="option in serverTypeOptions"
-          :key="option.type"
-          type="button"
-          class="server-type-tile"
-          :class="{
-            'server-type-tile--selected': option.type === selectedServerType,
-            'server-type-tile--locked': option.locked,
-          }"
-          :aria-pressed="option.type === selectedServerType"
-          :aria-disabled="option.locked"
-          :title="option.locked ? $t('auth.comingSoon') : undefined"
-          @click="selectServerType(option)"
-        >
-          <span class="server-type-tile__icon">
-            <component :is="option.icon" />
-          </span>
-          <span class="server-type-tile__name">{{ option.name }}</span>
-          <v-icon
-            v-if="option.locked"
-            icon="mdi-lock-outline"
-            size="12"
-            class="server-type-tile__lock"
-          />
-        </button>
-      </div>
+      <!-- Nothing to choose once this deployment is locked to one server. -->
+      <server-type-tiles
+        v-if="!locked"
+        :model-value="selectedServerType"
+        class="login-server-types"
+        @update:model-value="selectServerType"
+      />
 
-      <v-card-text class="login-body">
+      <!-- Beacon's own library before its first account, or with a code
+       - from setup-code: the code from the log instead of a login. -->
+      <v-card-text v-if="setupMode" class="login-body">
+        <own-library-setup :mode="setupMode" @done="finishSetup" @cancel="resetting = false" />
+      </v-card-text>
+
+      <v-card-text v-else class="login-body">
         <v-form @submit.prevent="submit">
           <!-- Keyed by selectedServerType alone (not the finer-grained
            - sub-states within one server's own flow — auth-mode tab,
@@ -98,15 +86,33 @@
                  - doesn't also *select* the row it's deleting — the same
                  - reasoning as MobileQueueRow.vue's identical remove button)
                  - is what makes forgetting one possible. -->
+                <!-- The library beside this Beacon, or another Beacon's, which
+                   - is signed in to by its address like a Navidrome. -->
+                <segmented-control
+                  v-if="selectedServerType === 'beacon' && ownLibraryUrl"
+                  :model-value="beaconTarget"
+                  :options="beaconTargetOptions"
+                  :label="$t('auth.beaconTarget')"
+                  class="login-auth-mode"
+                  @update:model-value="beaconTarget = $event === 'elsewhere' ? 'elsewhere' : 'here'"
+                />
+                <p
+                  v-else-if="selectedServerType === 'beacon' && !isDesktopApp"
+                  class="text-body-small text-medium-emphasis login-note"
+                >
+                  {{ $t('auth.beaconNoLibrary') }}
+                </p>
                 <v-combobox
-                  v-if="!locked && selectedServerType !== 'plex'"
+                  v-if="!locked && !plexMode && !ownLibraryMode"
                   v-model="serverUrl"
                   :items="recentServerUrls"
                   :label="serverUrlLabel"
                   :placeholder="serverUrlPlaceholder"
                   variant="solo-filled"
                   clearable
+                  hide-details
                   class="login-server-url"
+                  id="server-url"
                   name="url"
                   autocapitalize="off"
                   autocorrect="off"
@@ -194,31 +200,7 @@
                     {{ $t('auth.quickConnectHint') }}
                   </p>
                   <div v-else class="quick-connect-panel">
-                    <p class="text-body-medium text-medium-emphasis quick-connect-panel__hint">
-                      {{ $t('auth.quickConnectApproveHint') }}
-                    </p>
-                    <!-- The code is read off this screen and typed into
-                     - Jellyfin on another device — which is a browser on
-                     - the same machine as often as not, where retyping six
-                     - characters by hand is pure friction. Beside the code
-                     - rather than under it: the panel is already tall, and
-                     - the button belongs to the one thing next to it. -->
-                    <div class="quick-connect-code-row">
-                      <div class="quick-connect-code">{{ quickConnectCode }}</div>
-                      <v-btn
-                        :icon="codeCopied ? 'mdi-check' : 'mdi-content-copy'"
-                        :color="codeCopied ? 'success' : undefined"
-                        variant="text"
-                        density="comfortable"
-                        :title="
-                          codeCopied
-                            ? $t('auth.quickConnectCodeCopied')
-                            : $t('auth.quickConnectCopyCode')
-                        "
-                        :aria-label="$t('auth.quickConnectCopyCode')"
-                        @click="copyQuickConnectCode"
-                      />
-                    </div>
+                    <quick-connect-code :code="quickConnectCode" />
                     <v-progress-linear
                       indeterminate
                       color="primary"
@@ -229,12 +211,16 @@
                   </div>
                 </template>
                 <template v-else>
+                  <!-- Fixed ids: Vuetify's own are counted up and move with
+                   - the form, and password managers remember fields by id. -->
                   <v-text-field
                     v-model="username"
                     :label="$t('auth.username')"
                     variant="solo-filled"
                     clearable
+                    hide-details
                     class="login-field"
+                    id="username"
                     name="username"
                     autocapitalize="off"
                     autocorrect="off"
@@ -248,17 +234,81 @@
                     :append-inner-icon="showPassword ? 'mdi-eye-off' : 'mdi-eye'"
                     variant="solo-filled"
                     clearable
+                    hide-details
                     class="login-field"
+                    id="password"
                     name="password"
                     autocomplete="current-password"
                     @click:append-inner="showPassword = !showPassword"
                   />
                 </template>
 
+                <!-- Signing in to another Beacon from the desktop already
+                   - proves the account's password there, so the same step
+                   - can connect the two instead of a key copied over. -->
+                <v-checkbox
+                  v-if="offersSharing"
+                  v-model="shareWithServer"
+                  :label="$t('auth.shareWithServer')"
+                  color="primary"
+                  density="compact"
+                  hide-details
+                  class="login-share"
+                />
+
+                <!-- Also while a Quick Connect code shows: the address is
+                 - sent once the code is approved. -->
+                <div v-if="takesConnectionOptions" class="login-advanced">
+                  <v-btn
+                    variant="text"
+                    size="small"
+                    :append-icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                    :aria-expanded="advancedOpen"
+                    @click="advancedOpen = !advancedOpen"
+                  >
+                    {{ $t('auth.advanced') }}
+                  </v-btn>
+                  <v-expand-transition>
+                    <connection-options
+                      v-show="advancedOpen"
+                      v-model:open="openOption"
+                      v-model:kind="accessKind"
+                      v-model:fields="accessFields"
+                      v-model:files="certificateFiles"
+                      v-model:certificate-password="certificatePassword"
+                      :options="connectionOptions"
+                      class="login-options"
+                    >
+                      <template #internal>
+                        <v-text-field
+                          v-model="internalUrl"
+                          :aria-label="$t('auth.internalUrl')"
+                          :placeholder="internalUrlPlaceholder"
+                          variant="solo-filled"
+                          clearable
+                          hide-details
+                          class="login-field"
+                          id="internal-url"
+                          name="internal-url"
+                          autocapitalize="off"
+                          autocorrect="off"
+                          spellcheck="false"
+                          autocomplete="off"
+                          inputmode="url"
+                        />
+                        <p class="text-body-small text-medium-emphasis">
+                          {{ $t('auth.internalUrlHint') }}
+                        </p>
+                      </template>
+                    </connection-options>
+                  </v-expand-transition>
+                </div>
+
                 <v-alert
                   v-if="authStore.loginError"
                   type="error"
                   variant="tonal"
+                  density="compact"
                   class="login-error"
                 >
                   {{ authStore.loginError }}
@@ -269,6 +319,7 @@
                   type="submit"
                   color="primary"
                   block
+                  :disabled="!canSubmit"
                   :loading="submitting"
                 >
                   {{ submitLabel }}
@@ -278,6 +329,15 @@
                 </v-btn>
                 <v-btn v-else variant="text" block @click="cancelQuickConnect">
                   {{ $t('common.cancel') }}
+                </v-btn>
+                <v-btn
+                  v-if="ownLibraryMode && setupState === 'reset' && showSubmitButton"
+                  variant="text"
+                  block
+                  class="login-reset"
+                  @click="resetting = true"
+                >
+                  {{ $t('auth.setup.resetLink') }}
                 </v-btn>
               </div>
             </transition>
@@ -289,15 +349,42 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import { useAuthStore } from '@/stores/auth'
 import { getHealth } from '@/services/connect/config'
-import { loginErrorMessage } from '@/services/connect/errorMessage'
-import NavidromeIcon from '@/components/auth/NavidromeIcon.vue'
-import JellyfinIcon from '@/components/auth/JellyfinIcon.vue'
-import PlexIcon from '@/components/auth/PlexIcon.vue'
+import { loginErrorMessage, loginFailureReason } from '@/services/connect/errorMessage'
+import ConnectionOptions from '@/components/auth/ConnectionOptions.vue'
+import OwnLibrarySetup from '@/components/auth/OwnLibrarySetup.vue'
+import {
+  getOwnLibrarySetup,
+  signInName,
+  type OwnLibrarySetupState,
+  type OwnLibrarySignIn,
+} from '@/services/connect/ownLibrary'
+import { ConnectApiError } from '@/services/connect/http'
+import { pairServerLinkBySignIn, SERVER_LINK_STATE_TEXT } from '@/services/connect/serverLink'
+import { syncWithAccount } from '@/services/accountScopedStores'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { useServerLinkStore } from '@/stores/serverLink'
+import QuickConnectCode from '@/components/auth/QuickConnectCode.vue'
+import ServerTypeTiles from '@/components/auth/ServerTypeTiles.vue'
+import {
+  accessOption,
+  certificateOption,
+  type ConnectionOption,
+  type ConnectionOptionName,
+} from '@/components/auth/connectionOptions'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import type { PlexServer } from '@/services/connect/types'
-import { copyToClipboard } from '@/services/clipboard'
+import type { LoginServerType } from '@/components/auth/ServerTypeTiles.vue'
+import type { LoginAccess, PlexServer } from '@/services/connect/types'
+import { internalAddressOf, rememberInternalAddress } from '@/services/internalAddresses'
+import {
+  accessToSend,
+  certificateToSend,
+  canSendAccess,
+  emptyAccessFields,
+  type AccessKind,
+} from '@/services/loginAccess'
 
 // How often pollJellyfinQuickConnect() is polled while a code is showing —
 // frequent enough to feel responsive once approved, not so frequent it
@@ -333,6 +420,10 @@ function loadRecentServerUrls(): string[] {
   }
 }
 
+function detailOf(body: unknown): unknown {
+  return body !== null && typeof body === 'object' ? (body as { detail?: unknown }).detail : null
+}
+
 function saveRecentServerUrls(urls: string[]): void {
   try {
     localStorage.setItem(RECENT_SERVER_URLS_KEY, JSON.stringify(urls))
@@ -344,14 +435,34 @@ function saveRecentServerUrls(urls: string[]): void {
 
 export default {
   name: 'ServerLoginView',
-  components: { SegmentedControl },
+  components: {
+    ConnectionOptions,
+    OwnLibrarySetup,
+    QuickConnectCode,
+    SegmentedControl,
+    ServerTypeTiles,
+  },
   data() {
     return {
       serverUrl: '',
       username: '',
       password: '',
       showPassword: false,
+      // Where connect reaches the server instead of serverUrl. Null once
+      // the field has been cleared with its own button.
+      internalUrl: '' as string | null,
+      advancedOpen: false,
+      openOption: undefined as ConnectionOptionName | undefined,
+      // For a login page in front of the server. Never filled in again:
+      // connect keeps what was entered, sealed (see services/loginAccess.ts).
+      accessKind: 'none' as AccessKind,
+      accessFields: emptyAccessFields(),
+      accessPossible: canSendAccess(),
+      ownCertificate: false,
+      certificateFiles: [] as File[],
+      certificatePassword: '' as string | null,
       submitting: false,
+      autofilled: false,
       // The server-URL combobox's own suggestions — see
       // rememberServerUrl()/forgetServerUrl() and RECENT_SERVER_URLS_KEY's
       // own comment.
@@ -359,7 +470,7 @@ export default {
       // Passed to authStore.login() on submit() (subsonic/jellyfin) — Plex
       // goes through its own startPlexAuth()/selectPlexServer() flow
       // instead (see the plex* fields/methods below).
-      selectedServerType: 'subsonic' as 'subsonic' | 'jellyfin' | 'plex',
+      selectedServerType: 'subsonic' as LoginServerType,
       // Whether checkServerLock() below has resolved yet — the server-type
       // grid/URL field stay hidden (a spinner shows instead) until we
       // actually know whether there's a choice to make at all, rather than
@@ -368,16 +479,22 @@ export default {
       // Set once checkServerLock() gets a server_lock back from GET
       // /health — see the `locked` computed below.
       serverLock: null as { url: string; server_type: string } | null,
+      // Beacon's own library when it runs beside this Beacon: the fourth
+      // tile, signed in to at this address, which is not shown.
+      ownLibraryUrl: null as string | null,
+      // Beside it, the Beacon tile signs in to it ('here') or to another
+      // Beacon's library by its address ('elsewhere').
+      beaconTarget: 'here' as 'here' | 'elsewhere',
+      // The desktop app signing in to another Beacon also pairs with it.
+      shareWithServer: true,
+      // What it offers instead of the login: its first account, or a reset.
+      setupState: '' as OwnLibrarySetupState,
+      resetting: false,
       // Jellyfin only — 'password' is the default/fallback for every other
       // server type, so switching selectedServerType away from 'jellyfin'
       // resets this too (see selectServerType()).
       authMode: 'password' as 'password' | 'quickconnect',
       quickConnectCode: null as string | null,
-      // Flips the copy button to a checkmark for a moment. Local and
-      // short-lived on purpose — a toast for something this small would be
-      // louder than the action itself.
-      codeCopied: false,
-      codeCopiedTimer: undefined as ReturnType<typeof setTimeout> | undefined,
       quickConnectSecret: null as string | null,
       quickConnectTimer: null as ReturnType<typeof setTimeout> | null,
       // Plex PIN-linking flow — see startPlexLogin()/pollPlexLogin(). Three
@@ -399,6 +516,11 @@ export default {
     }
   },
   computed: {
+    setupMode(): 'first' | 'reset' | null {
+      if (!this.ownLibraryMode) return null
+      if (this.setupState === 'first') return 'first'
+      return this.setupState === 'reset' && this.resetting ? 'reset' : null
+    },
     // Quick Connect is Jellyfin's own product name and stays untranslated,
     // same as it reads in the markup this replaced.
     authModeOptions() {
@@ -420,27 +542,10 @@ export default {
     // less motion, rather than letting it play out silently and pointlessly
     // behind a `transition: none` in <style>.
     reducedMotion(): boolean {
-      return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      return prefersReducedMotion()
     },
     // Computed (not a static data() array) so the labels stay correct if
     // the locale ever changes while this screen is up.
-    serverTypeOptions() {
-      return [
-        {
-          type: 'subsonic',
-          name: this.$t('auth.serverTypeSubsonic'),
-          icon: NavidromeIcon,
-          locked: false,
-        },
-        {
-          type: 'jellyfin',
-          name: this.$t('auth.serverTypeJellyfin'),
-          icon: JellyfinIcon,
-          locked: false,
-        },
-        { type: 'plex', name: this.$t('auth.serverTypePlex'), icon: PlexIcon, locked: false },
-      ]
-    },
     // This deployment only ever has one possible server (see
     // connect/routes/devices.py's SERVER_LOCK) — nothing to ask the user
     // to choose, so the URL field/server-type grid don't show at all.
@@ -450,12 +555,60 @@ export default {
     serverUrlLabel() {
       if (this.selectedServerType === 'jellyfin') return this.$t('auth.serverUrlJellyfin')
       if (this.selectedServerType === 'subsonic') return this.$t('auth.serverUrlSubsonic')
+      if (this.selectedServerType === 'beacon') return this.$t('auth.serverUrlBeacon')
       return this.$t('auth.serverUrl')
     },
     serverUrlPlaceholder() {
+      if (this.selectedServerType === 'beacon') return 'https://beacon.example.com'
       return this.selectedServerType === 'jellyfin'
         ? 'https://jellyfin.example.com'
         : 'https://navidrome.example.com'
+    },
+    internalUrlPlaceholder() {
+      if (this.selectedServerType === 'beacon') return 'http://192.168.0.10:7070'
+      return this.selectedServerType === 'jellyfin'
+        ? 'http://192.168.0.10:8096'
+        : 'http://192.168.0.10:4533'
+    },
+    /** The desktop app has no library beside it, nor a way to get one. */
+    isDesktopApp(): boolean {
+      return !!window.api
+    },
+    offersSharing(): boolean {
+      return this.isDesktopApp && this.selectedServerType === 'beacon' && !this.ownLibraryMode
+    },
+    beaconTargetOptions() {
+      return [
+        { title: this.$t('auth.beaconHere'), value: 'here' },
+        { title: this.$t('auth.beaconElsewhere'), value: 'elsewhere' },
+      ]
+    },
+    /** Whether there is anything under Advanced: not for the library beside
+     * this Beacon, which nothing stands in front of. */
+    takesConnectionOptions(): boolean {
+      return !this.locked && !this.plexMode && !this.ownLibraryMode
+    },
+    ownLibraryMode(): boolean {
+      return (
+        this.selectedServerType === 'beacon' && !!this.ownLibraryUrl && this.beaconTarget === 'here'
+      )
+    },
+    /** The address signed in to: the own library's, or the one entered. */
+    loginUrl(): string {
+      return this.ownLibraryMode ? (this.ownLibraryUrl ?? '') : (this.serverUrl ?? '')
+    },
+    connectionOptions(): ConnectionOption[] {
+      const internal: ConnectionOption = {
+        name: 'internal',
+        icon: 'mdi-lan',
+        title: this.$t('auth.internalUrl'),
+        purpose: this.$t('auth.internalUrlFor'),
+        value: this.internalUrl || '',
+        unavailable: false,
+      }
+      const access = accessOption(this.accessKind, this.accessPossible)
+      if (!this.ownCertificate) return [internal, access]
+      return [internal, access, certificateOption(this.certificateFiles, this.accessPossible)]
     },
     quickConnectMode(): boolean {
       return this.selectedServerType === 'jellyfin' && this.authMode === 'quickconnect'
@@ -471,10 +624,49 @@ export default {
       if (this.plexMode) return !this.plexWaiting && !this.plexPickingServer
       return !(this.quickConnectMode && this.quickConnectCode)
     },
+    /** Whether everything the chosen way of signing in needs is there. */
+    canSubmit(): boolean {
+      if (this.plexMode) return true
+      if (!this.loginUrl.trim() || !this.accessComplete) return false
+      if (this.quickConnectMode || this.autofilled) return true
+      // Jellyfin has accounts without a password.
+      return !!this.username?.trim() && (!!this.password || this.selectedServerType === 'jellyfin')
+    },
+    /** Left empty counts too: the account may have an access stored, and the
+     * fields open by themselves when a login page answers. */
+    accessComplete(): boolean {
+      if (!this.takesConnectionOptions) return true
+      const { username, password, clientId, clientSecret } = this.accessFields
+      if (this.accessKind === 'basic') return !username?.trim() === !password?.trim()
+      if (this.accessKind === 'cloudflare') return !clientId?.trim() === !clientSecret?.trim()
+      return true
+    },
     submitLabel() {
       if (this.plexMode) return this.$t('auth.plexSignIn')
       if (this.quickConnectMode) return this.$t('auth.quickConnectRequestCode')
       return this.$t('auth.login')
+    },
+  },
+  watch: {
+    // From here on the values themselves are known.
+    password: {
+      handler() {
+        this.autofilled = false
+      },
+    },
+    /** What this device knows to be set for the server, shown rather than
+     * hidden behind the toggle. */
+    serverUrl: {
+      handler(url: string | null) {
+        this.internalUrl = internalAddressOf(url ?? '')
+        if (this.internalUrl) this.advancedOpen = true
+        // Meant for the server it was entered for, and for no other.
+        this.accessKind = 'none'
+        this.accessFields = emptyAccessFields()
+        this.certificateFiles = []
+        this.certificatePassword = ''
+        this.openOption = undefined
+      },
     },
   },
   async created() {
@@ -485,32 +677,16 @@ export default {
   beforeUnmount() {
     this.stopQuickConnectPolling()
     this.stopPlexPolling()
-    clearTimeout(this.codeCopiedTimer)
   },
   methods: {
-    /** Puts the Quick Connect code on the clipboard — it is meant to be
-     * entered into Jellyfin on another device, and that device is often a
-     * second window on this same machine. */
-    async copyQuickConnectCode() {
-      // The button only renders alongside a code, but the field is nullable
-      // until one has been requested.
-      if (!this.quickConnectCode) return
-      if (!(await copyToClipboard(this.quickConnectCode))) return
-      clearTimeout(this.codeCopiedTimer)
-      this.codeCopied = true
-      this.codeCopiedTimer = setTimeout(() => {
-        this.codeCopied = false
-      }, 2000)
-    },
-    selectServerType(option: { type: string; locked: boolean }) {
-      if (option.locked) return
-      this.selectedServerType = option.type as 'subsonic' | 'jellyfin' | 'plex'
+    selectServerType(type: LoginServerType) {
+      this.selectedServerType = type
       // Quick Connect only exists for Jellyfin — switching away leaves no
       // valid mode for it to keep running in.
-      if (option.type !== 'jellyfin') this.setAuthMode('password')
+      if (type !== 'jellyfin') this.setAuthMode('password')
       // Same reasoning for the Plex PIN flow — a stray poll shouldn't
       // outlive the tile it was started under.
-      if (option.type !== 'plex') this.cancelPlexLogin()
+      if (type !== 'plex') this.cancelPlexLogin()
     },
     setAuthMode(mode: string) {
       if (mode !== 'password' && mode !== 'quickconnect') return
@@ -527,11 +703,24 @@ export default {
         // whether to show a URL field at all) is shown.
         await this.authStore.loadConnectDefaults()
         const health = await getHealth()
+        this.ownCertificate = health.own_certificate ?? false
         if (health.server_lock) {
           this.serverLock = health.server_lock
           this.serverUrl = health.server_lock.url
           this.selectedServerType = health.server_lock.server_type as
             'subsonic' | 'jellyfin' | 'plex'
+        } else if (health.own_library_url) {
+          this.ownLibraryUrl = health.own_library_url
+          // First on this Beacon unless the last sign-in was elsewhere.
+          const last = this.authStore.serverUrl
+          if (!last || last === health.own_library_url) {
+            this.selectedServerType = 'beacon'
+            this.serverUrl = ''
+          }
+          // Only the own library has a setup; no other server is asked, which
+          // would hold the form up while it is slow to answer.
+          this.setupState = await getOwnLibrarySetup().catch(() => '' as const)
+          if (this.setupState === 'first') this.selectedServerType = 'beacon'
         }
       } catch (error) {
         // Connect backend not reachable yet, or some other transient
@@ -541,6 +730,58 @@ export default {
         console.error('[login] Failed to check server lock:', error)
       } finally {
         this.checkingLock = false
+      }
+    },
+    /** The address to send along. An empty field only removes one this
+     * device showed: on a new device it just means nobody opened Advanced,
+     * and the account's address stays. */
+    internalUrlToSend(): string | undefined {
+      if (!this.takesConnectionOptions) return undefined
+      const entered = (this.internalUrl ?? '').trim()
+      return entered || (internalAddressOf(this.serverUrl) ? '' : undefined)
+    },
+    async accessToSend(): Promise<LoginAccess | undefined> {
+      if (!this.takesConnectionOptions || !this.accessPossible) return undefined
+      const certificate = this.ownCertificate
+        ? await certificateToSend(this.certificateFiles, this.certificatePassword)
+        : undefined
+      return accessToSend(this.accessKind, this.accessFields, certificate)
+    },
+    /** Chrome shows a saved login right away but hands the values over only
+     * with the first click or key, which may be the one on the button. The
+     * style below starts an animation on such a field. */
+    noticeAutofill(event: AnimationEvent) {
+      const field = event.target as HTMLInputElement
+      if (event.animationName.startsWith('login-autofill') && field.name === 'password') {
+        this.autofilled = true
+      }
+    },
+    /** Opens what the form needs to get past the reason a login failed. */
+    showWhatIsMissing(error: unknown) {
+      const reason = loginFailureReason(error)
+      if (!reason || !this.takesConnectionOptions) return
+      const aboutCertificate = reason.startsWith('certificate_')
+      if (!aboutCertificate && reason !== 'login_page') return
+      this.advancedOpen = true
+      if (this.accessPossible) this.openOption = aboutCertificate ? 'certificate' : 'access'
+      if (aboutCertificate) return
+      if (this.accessPossible && this.accessKind === 'none') this.accessKind = 'basic'
+    },
+    async finishSetup(signIn: OwnLibrarySignIn) {
+      try {
+        await this.authStore.login({
+          serverUrl: this.loginUrl,
+          username: signIn.username,
+          password: '',
+          serverType: 'subsonic',
+          signedIn: signIn,
+        })
+        this.goToRedirect()
+      } catch {
+        // The account is set up; the login form says why signing in failed.
+        this.setupState = ''
+        this.resetting = false
+        this.username = signIn.username
       }
     },
     async submit() {
@@ -557,23 +798,59 @@ export default {
         // login() resolves connectToken itself (see stores/auth.ts's
         // loadConnectDefaults) — the user never enters it. Plex already
         // returned above, so this is always 'subsonic'/'jellyfin' here.
+        // The own library is a Subsonic server to the rest of the app.
         await this.authStore.login({
-          serverUrl: this.serverUrl,
+          serverUrl: this.loginUrl,
           username: this.username,
           password: this.password,
-          serverType: this.selectedServerType as 'subsonic' | 'jellyfin',
+          serverType:
+            this.selectedServerType === 'beacon'
+              ? 'subsonic'
+              : (this.selectedServerType as 'subsonic' | 'jellyfin'),
+          internalUrl: this.internalUrlToSend(),
+          access: await this.accessToSend(),
         })
         // authStore.serverUrl, not this.serverUrl — login() strips a
         // trailing slash before storing it, and the remembered list should
         // match whatever actually gets reused/compared elsewhere instead of
-        // accumulating both forms of the same URL as separate entries.
-        this.rememberServerUrl(this.authStore.serverUrl)
+        // accumulating both forms of the same URL as separate entries. Not
+        // the own library's, which nobody types.
+        if (!this.ownLibraryMode) this.rememberServerUrl(this.authStore.serverUrl)
+        // Before leaving the page, for the server's settings (see there).
+        if (this.offersSharing && this.shareWithServer) await this.shareWithSignedInServer()
         this.goToRedirect()
-      } catch {
+      } catch (error) {
+        this.showWhatIsMissing(error)
         // authStore.loginError already holds the message, shown in the template.
       } finally {
         this.submitting = false
       }
+    },
+    /** Pairs with the Beacon just signed in to. A refusal does not undo the
+     * login: it says why, and where the key form is. */
+    async shareWithSignedInServer() {
+      let reason = ''
+      try {
+        const answer = await pairServerLinkBySignIn(signInName(navigator.userAgent, false))
+        if (!answer.error) {
+          useServerLinkStore().status = answer
+          void useLinkedServersStore().load()
+          // Waited for: the server's settings replace these, and should be
+          // there when the app opens rather than arrive later.
+          await syncWithAccount()
+          return
+        }
+        reason = this.$t(SERVER_LINK_STATE_TEXT[answer.error])
+      } catch (error) {
+        // Paired already, with this server or another: left as it is.
+        if (error instanceof ConnectApiError && detailOf(error.body) === 'already_paired') return
+        console.error('[login] Pairing with the server failed:', error)
+      }
+      this.$emitter.emit('toast', {
+        level: 'information',
+        title: this.$t('auth.shareWithServerFailed'),
+        message: [reason, this.$t('auth.shareWithServerLater')].filter(Boolean).join(' '),
+      })
     },
     // replace(), not push(): the login screen must not stay behind the
     // page it hands over to, or the app bar's own back arrow (see
@@ -600,6 +877,7 @@ export default {
     forgetServerUrl(url: string) {
       this.recentServerUrls = this.recentServerUrls.filter((existing) => existing !== url)
       saveRecentServerUrls(this.recentServerUrls)
+      rememberInternalAddress(url, '')
     },
     async startQuickConnect() {
       this.submitting = true
@@ -607,11 +885,13 @@ export default {
       try {
         const { code, secret } = await this.authStore.startJellyfinQuickConnect({
           serverUrl: this.serverUrl,
+          access: await this.accessToSend(),
         })
         this.quickConnectCode = code
         this.quickConnectSecret = secret
         this.pollQuickConnect()
       } catch (error) {
+        this.showWhatIsMissing(error)
         this.authStore.loginError = loginErrorMessage(error)
       } finally {
         this.submitting = false
@@ -622,7 +902,11 @@ export default {
       const secret = this.quickConnectSecret
       let done: boolean
       try {
-        done = await this.authStore.pollJellyfinQuickConnect(secret)
+        done = await this.authStore.pollJellyfinQuickConnect(
+          secret,
+          this.internalUrlToSend(),
+          await this.accessToSend(),
+        )
       } catch (error) {
         // authStore.loginError is already set by pollJellyfinQuickConnect —
         // just fall back to the code-request screen instead of leaving a
@@ -833,16 +1117,23 @@ export default {
   margin: 24px 0;
 }
 
-/* --beacon-chrome (base.css) — same solid dark tone as the rest of the
- * app's chrome, not the semi-transparent blur this used before. Opaque now,
- * so backdrop-filter: blur() has nothing left to blur — dropped along with
- * it. --beacon-hairline is the same subtle amber-tinted 1px border every
- * other card/panel in the app already uses (StatsView.vue's .stat-tile,
- * SettingsView.vue's .account-strip, ConnectDevicePicker.vue, ...) — this
- * was the one card that never actually had it. */
+/* The chrome's tone, see-through: a face behind the card (LoginBackdrop.vue)
+ * stays a face instead of being cut out. Not blurred, which would undo that,
+ * and no thinner, for the text over a bright photo. */
 .login-card {
-  background: var(--beacon-chrome);
+  background: rgba(var(--v-theme-chrome), 0.65);
   border: 1px solid var(--beacon-hairline);
+}
+
+/* Only for noticeAutofill(): nothing to see. */
+@keyframes login-autofill {
+  from {
+    outline-color: transparent;
+  }
+}
+
+.login-card :deep(input:autofill) {
+  animation: login-autofill 1ms;
 }
 
 .login-header {
@@ -933,128 +1224,13 @@ export default {
   font-size: 1.75rem;
 }
 
-.server-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.server-type-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--beacon-hairline);
-  background: rgba(var(--v-theme-on-surface), 0.03);
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
-}
-
-.server-type-tile:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
-}
-
-.server-type-tile:not(.server-type-tile--locked):hover {
-  border-color: rgba(var(--v-theme-primary), 0.35);
-}
-
-.server-type-tile__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  line-height: 1;
-  filter: grayscale(1);
-  opacity: 0.4;
-  transition:
-    filter 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.server-type-tile__name {
-  font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  transition: color 0.2s ease;
-}
-
 /* Selected = lit: the exact halo + edge-light language already used for
  * the active nav-rail item and the fullscreen player's art glow, applied
  * here to "this is the signal you're tuned to" instead. */
-.server-type-tile--selected {
-  border-color: rgba(var(--v-theme-primary), 0.5);
-  background: rgba(var(--v-theme-primary), 0.08);
-  box-shadow: 0 0 20px rgba(var(--v-theme-primary), 0.18);
-}
-
-.server-type-tile--selected .server-type-tile__icon {
-  filter: none;
-  opacity: 1;
-}
-
-.server-type-tile--selected .server-type-tile__name {
-  color: rgb(var(--v-theme-on-surface));
-  font-weight: 600;
-}
-
-.server-type-tile--selected::after {
-  content: '';
-  position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 8px 1px rgba(var(--v-theme-primary), 0.6);
-}
-
 /* Locked = unlit: quieter, not "broken" — no red, no strikethrough, just
  * the light not having reached that shore yet. */
-.server-type-tile--locked {
-  cursor: default;
-}
-
-.server-type-tile__lock {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  color: rgba(var(--v-theme-on-surface), 0.3);
-}
-
 .quick-connect-panel {
   text-align: center;
-}
-
-/* The code and its copy button on one line, centred as a pair — which
- * moves the code itself a little left of centre. At this size that reads
- * as one object rather than as an off-centre code, and the alternative
- * (holding the code dead centre and floating the button beside it) leaves
- * the button drifting away from what it belongs to as the panel widens. */
-.quick-connect-code-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.quick-connect-code {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 2rem;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  /* Optically balances the letter-spacing above, which otherwise reads as
-   * off-center (trailing whitespace after the last digit, none before the
-   * first). */
-  padding-left: 0.3em;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .plex-server-row {
@@ -1094,7 +1270,7 @@ export default {
 }
 
 .login-header,
-.server-type-grid,
+.login-server-types,
 .quick-connect-panel,
 .login-error {
   margin-bottom: 24px;
@@ -1114,7 +1290,10 @@ export default {
 
 /* One gap for every field in the form, whichever server type is chosen. */
 .login-field,
-.login-server-url,
+.login-server-url {
+  margin-bottom: 12px;
+}
+
 .plex-server-row {
   margin-bottom: 8px;
 }
@@ -1128,8 +1307,24 @@ export default {
   margin-bottom: 12px;
 }
 
+.login-advanced {
+  margin-bottom: 16px;
+}
+
+.login-options {
+  margin-top: 8px;
+}
+
+.login-reset {
+  margin-top: 8px;
+}
+
 .login-auth-mode {
   margin-bottom: 16px;
+}
+
+.login-share {
+  margin-bottom: 12px;
 }
 
 .quick-connect-panel__hint {

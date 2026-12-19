@@ -8,6 +8,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import * as client from '@/services/navidrome/client'
+import { ConnectApiError } from '@/services/connect/http'
 import NavidromePasswordDialog from '@/components/smartPlaylist/NavidromePasswordDialog.vue'
 import SmartOpaqueRow from '@/components/smartPlaylist/SmartOpaqueRow.vue'
 import SmartPreviewPanel from '@/components/smartPlaylist/SmartPreviewPanel.vue'
@@ -15,12 +16,14 @@ import SmartRuleRow from '@/components/smartPlaylist/SmartRuleRow.vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import SmartPlaylistEditorView from '../SmartPlaylistEditorView.vue'
 
-vi.mock('@/services/navidrome/client', async () => {
+vi.mock('@/services/navidrome/client', async (importOriginal) => {
   class NavidromeLoginRequired extends Error {}
   class NavidromePasswordRejected extends Error {}
   return {
     NavidromeLoginRequired,
     NavidromePasswordRejected,
+    smartRefusal: (await importOriginal<typeof import('@/services/navidrome/client')>())
+      .smartRefusal,
     getNavidromePlaylist: vi.fn(),
     createSmartPlaylist: vi.fn(),
     updateSmartPlaylist: vi.fn(),
@@ -301,6 +304,21 @@ describe('SmartPlaylistEditorView', () => {
 
       expect(host.text()).toContain('Navidrome: Permission denied')
       expect(router.currentRoute.value.fullPath).toBe('/playlists/pl1/rules')
+    })
+
+    it('words the own library refusing the rules, with its reason', async () => {
+      vi.mocked(client.getNavidromePlaylist).mockResolvedValue(navidromePlaylist())
+      vi.mocked(client.updateSmartPlaylist).mockRejectedValue(
+        new ConnectApiError('failed', { detail: 'smart_rules', reason: 'there is no field "x"' }),
+      )
+      const { host } = await mountEditor('/playlists/pl1/rules')
+
+      await buttonWithText(host, t('smartPlaylists.save'))!.trigger('click')
+      await flushPromises()
+
+      expect(host.text()).toContain(
+        i18n.global.t('smartPlaylists.refused.smart_rules', { reason: 'there is no field "x"' }),
+      )
     })
   })
 })

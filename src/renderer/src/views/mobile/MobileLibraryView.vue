@@ -5,12 +5,12 @@
         {{ favoritesOnly ? $t('nav.favorites') : $t('nav.library') }}
       </h1>
       <library-folder-menu v-if="libraryFolders.choosable" location="bottom end">
-        <template #activator="{ props: menuProps }">
+        <template #activator="{ props: menuProps, icon }">
           <v-btn
             v-bind="menuProps"
             variant="tonal"
             size="small"
-            prepend-icon="mdi-bookshelf"
+            :prepend-icon="icon"
             class="mobile-library__folders"
             :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
           >
@@ -177,10 +177,10 @@
 
 <script lang="ts">
 import { useLibraryStore } from '@/stores/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import EmptyState from '@/components/EmptyState.vue'
 import { usePlaybackStore } from '@/stores/playback'
-import { artistNameKey } from '@/services/artistCredits'
 import { readBooleanPreference, writeBooleanPreference } from '@/services/booleanPreference'
 import { loadAlbumSort, saveAlbumSort, type AlbumSort } from '@/services/albumSort'
 import { loadArtistSort, saveArtistSort, type ArtistSort } from '@/services/artistSort'
@@ -312,7 +312,7 @@ export default {
     },
     artists(): Artist[] {
       return this.favoritesOnly
-        ? this.libraryStore.starred.artists
+        ? this.libraryStore.starredArtists
         : this.libraryStore.visibleArtists
     },
     showingSongs(): boolean {
@@ -322,20 +322,17 @@ export default {
       return useAuthStore()
     },
     rated(): boolean {
-      return this.authStore.capabilities.personalRating
+      return useLinkedServersStore().anyServerHas('personalRating')
     },
     /** The figures counted out of the song catalogue, for the artist orders
      * and filters that need them - nothing until it has arrived, the same
      * as ArtistsView.vue. */
     statsOf(): ArtistStatsOf {
-      const store = this.libraryStore
-      if (!store.allSongsLoaded) return () => null
-      const stats = store.artistStatsByName
-      return (artist) => stats.get(artistNameKey(artist.name)) ?? null
+      return this.libraryStore.artistStatsOf
     },
     browseContext(): BrowseContext {
       return {
-        serverType: this.authStore.serverType,
+        serverType: useLinkedServersStore().serverTypes,
         rated: this.rated,
         favorites: this.authStore.capabilities.favorites,
         statsOf: this.statsOf,

@@ -9,9 +9,7 @@ session and forgets the password.
 
 Only the playlist endpoints, and a list of who there is to hand a playlist
 to, are forwarded with that token. The rest of that API includes user
-administration, and a token held here must not be a way into it. (routes/proxy.py's catch-all, an older pass-through to the same API
-for a deployment with NAVIDROME_INTERNAL_URL, answers every other path under
-this prefix - without the token.)
+administration, and a token held here must not be a way into it.
 """
 
 import asyncio

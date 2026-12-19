@@ -1,6 +1,5 @@
 /** Radio: stations, and song or artist radio built from the library. */
 import { getAudioEngine } from '@/services/audioEngine'
-import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useAuthStore } from '../auth'
 import { useRadioSettingsStore } from '../radioSettings'
@@ -27,6 +26,7 @@ import {
   songsInScope,
 } from './shared'
 import { runtime } from './shared'
+import { similarSongs } from './similar'
 import type { PlaybackContext } from './context'
 
 export interface RadioActions {
@@ -38,6 +38,7 @@ export interface RadioActions {
   playRadioStation(station: RadioStation): Promise<void>
   leaveRadio(): void
   startLocalRadio(streamUrl: string): void
+  pauseLocalRadio(): void
   reconnectRadio(): void
 }
 
@@ -90,16 +91,13 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       await playFromSong.call(this, song, sonic)
       return
     }
-    const { songs: similar, plexPassRequired } = await useLibraryStore()
-      .client()
-      .getSimilarSongs2(song.id)
+    const { songs, outsideOnly, plexPassRequired } = await similarSongs(song, [song])
     if (plexPassRequired) notifyPlexPassRequired('library.songRadio')
-    const scoped = songsInScope(similar)
-    if (similar.length && !scoped.length) {
+    if (outsideOnly) {
       notifyNothingInLibraries('library.songRadio')
       return
     }
-    await playFromSong.call(this, song, scoped)
+    await playFromSong.call(this, song, songs)
   },
 
   /** Discovery Radio — songs that sound related to `song` but sit further
@@ -167,12 +165,12 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       await this.playSongList(sonic, 0, true, true)
       return
     }
-    const { songs: similar, plexPassRequired } = await useLibraryStore()
-      .client()
-      .getSimilarSongs2(artist.id)
+    const { songs, outsideOnly, plexPassRequired } = await similarSongs(
+      { id: artist.id, artist: artist.name },
+      [],
+    )
     if (plexPassRequired) notifyPlexPassRequired('library.artistRadio')
-    const songs = songsInScope(similar)
-    if (similar.length && !songs.length) {
+    if (outsideOnly) {
       notifyNothingInLibraries('library.artistRadio')
       return
     }
@@ -277,6 +275,21 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     this.radioStation = null
     useRadioMetadataStore().reset()
     this.radioConnectionLost = false
+    this.radioBuffering = false
+  },
+
+  /** Pause, for a station on this device: radio is live, so it stops
+   * instead. A paused element keeps its connection, and with it the relay
+   * or the station's own server, which counts it as a listener. stop()
+   * also drops the reconnect ladder, which would otherwise open the station
+   * again behind a "paused" button. Play starts it fresh from the live edge
+   * (see togglePlay()). */
+  pauseLocalRadio(): void {
+    getAudioEngine().stop()
+    // The title watch in direct mode and the relay in relayed mode - see
+    // connect's /radio-metadata/stop.
+    stopRadioMetadataWatch()
+    useRadioMetadataStore().cancelPendingTitle()
     this.radioBuffering = false
   },
 

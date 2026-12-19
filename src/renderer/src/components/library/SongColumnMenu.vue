@@ -48,7 +48,7 @@
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import { useSongColumnsStore } from '@/stores/songColumns'
-import { useAuthStore } from '@/stores/auth'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import {
   OPTIONAL_SONG_COLUMNS,
   songColumnAvailable,
@@ -68,7 +68,7 @@ export default {
   },
   methods: {
     available(column: SongColumn): boolean {
-      return songColumnAvailable(column, useAuthStore().serverType)
+      return songColumnAvailable(column, useLinkedServersStore().serverTypes)
     },
     /** Called by the header, from its own right-click or its button. */
     open(event: MouseEvent): void {

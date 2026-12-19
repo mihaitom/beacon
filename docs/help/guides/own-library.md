@@ -1,0 +1,417 @@
+---
+group: connecting
+order: 3
+---
+
+# Beacon's own library
+
+The Docker image can play your music folder itself, without Navidrome,
+Jellyfin or Plex in between. It reads the files, groups them into albums and
+artists, keeps favourites, ratings, playlists and play counts per account, and
+answers other apps the way Navidrome does. On the login page it is the
+**Beacon** tile, beside the other servers, which stay available: you can keep
+using Navidrome, Jellyfin or Plex next to it, or several of them at once.
+
+<!-- figure own-library -->
+
+It is still a beta. It runs in the Docker image only; the desktop app signs in
+to a Beacon server's library instead (see
+[Desktop app and Beacon server](desktop-and-server.md#signing-in-to-the-servers-own-library)).
+Another Beacon can sign in to it as well, like to a Navidrome: on its login
+page, the Beacon tile then offers "Another Beacon" with an address field, and
+under More media servers it can be added beside the server signed in to. A
+Beacon without a library of its own offers only that. Signed in this way,
+that Beacon is a player of this library: the account's password, app
+passwords, scrobbling, moving in and the tools stay here, in the browser.
+What it plays counts here too: in the play counts, for scrobbling and on
+the Stats page.
+
+## Sharing music with friends
+
+Friends can listen to each other's music, each with their own Beacon. Whoever
+shares makes an account on their server for each of the others, and the
+others add that server under Settings > Library > More media servers (see
+[Several media servers](several-servers.md)). What is shared is always a
+server: a Beacon's own library, a Navidrome, a Jellyfin or a Plex. A Beacon
+without a library of its own, such as a desktop app in front of a Navidrome,
+shares the Navidrome behind it. A friend with only a Jellyfin shares too, but
+cannot bring the others' music into it the way Beacon does: they sign in to
+each of the others' servers on its own, in its web page or with a music app
+that speaks to it, for a Beacon's own library with an
+[app password](#other-apps) made there. That makes three places to listen,
+each with its own search and queue, where Beacon has one.
+
+<!-- figure sharing-with-friends -->
+
+## Switching it on
+
+Mount your music at `/music`. That is all: the library starts whenever
+something is mounted there, and stays off otherwise.
+
+```yaml
+services:
+  beacon:
+    image: ghcr.io/mihaitom/beacon:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - PUID=1000 # who owns the music, see below
+      - PGID=1000
+    volumes:
+      - ./data:/data
+      - /srv/music:/music
+```
+
+Several folders can be mounted below it, for example
+`/srv/music:/music/main` and `/srv/vinyl-rips:/music/vinyl`, and
+become separate libraries later. The library's database lives in
+`/data/library`, beside everything else Beacon keeps.
+
+The library answers on `127.0.0.1:7072`, which nobody outside the container's
+host reaches. If another program on the host already uses that port, set
+`LIBRARY_PORT` to another one.
+
+It does not start while the login is locked to another server
+(`SERVER_LOCK`); the log says so.
+
+`PUID` and `PGID` are the user and group the library writes into the music
+as: set them to whoever owns the music folder (`id -u` and `id -g` on the
+host, as that user), so measured tags, downloads and moved files keep their
+owner and a file you made read-only stays unwritten. Without them the
+library writes as root. At start, Beacon hands the data folder and the
+library's files in it (`library/`: database, key, backups and cover cache) to
+this user, and the `logs` folder to its group; Beacon's other files there
+stay as they are.
+
+### What Beacon writes into your music
+
+Scanning only reads. Beacon changes the music folder in exactly four cases,
+each started by hand, never by itself:
+
+- **Measuring** writes ReplayGain and BPM into a file's tags. The sound is
+  not touched.
+- **Resolving duplicates** moves the copies you did not keep into a
+  `.beacon-duplicates` folder.
+- **Deleting songs** moves them into a `.beacon-deleted` folder.
+- **Add to library** on an added server's music writes the songs into a
+  library.
+
+Moved files stay there for 30 days and can be restored until then. Mount the
+music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
+same; measuring, deleting, resolving duplicates and adding to it are then
+refused for it.
+
+## The first account
+
+On every start until an account exists, the log shows a new **setup code**,
+framed so it stands out. Open Beacon, choose **Beacon** and enter the code.
+Then pick the folder of the first library and choose the administrator's name
+and password, and you are signed in.
+
+A long first scan can push the code out of sight. Get a new one at any time:
+
+```sh
+docker exec beacon beacon-library setup-code
+```
+
+**Lost the administrator password?** The same command, once an account
+exists, writes a reset code that lasts an hour. While it waits, the login page
+offers to reset the administrator's password with it. Nobody without access to
+the container can do this. A reset signs every browser out of that account, so
+whoever knew the old password is out too. App passwords stay: if someone else
+knew the password, revoke the ones you did not make under Settings >
+Connections.
+
+## Libraries and accounts
+
+An administrator adds accounts under Settings > General and libraries under
+Settings > Library:
+
+- **A library** is a name and a folder below `/music`. Two libraries may not
+  overlap, since a song would then be in both. Deleting a library takes its
+  songs out of Beacon, with the favourites, ratings and playlist entries kept
+  for them; the files stay where they are.
+- **An account** sees the libraries it is given, chosen either with the
+  account (all of them ticked for a new one, or "Edit account" in its
+  menu) or with the library. An administrator manages the rest, and sees
+  only the libraries ticked for them too. Everyone can change their own
+  password under Settings > General in the browser. A new password signs the account out
+  everywhere else; app passwords keep working, since they open only the
+  music. If someone else knew the old password, also revoke the app
+  passwords you did not make.
+- **Downloads** are allowed for every account unless switched off in its
+  form. Switched off, songs cannot be saved to a device, neither from Beacon
+  nor by other apps for listening offline.
+  This is no lock on the files: an app that plays a song untranscoded gets
+  the same file.
+
+Within Beacon, the library picker switches between libraries as it does for
+any other server. New and changed files are noticed by themselves; Settings >
+Library also has a rescan.
+
+## Signing in, and what Beacon keeps
+
+Beacon signs in with your account password once and gets a password of its
+own for that sign-in, listed in Settings and revoked when you log out. Your
+account password itself is only ever checked, never stored readable.
+
+Favourites, ratings, playlists (smart ones too), play counts and bookmarks are
+kept per account in the library, as a media server keeps them. Plays can be
+scrobbled to ListenBrainz or a service with its API (Maloja, for example), set
+up per account under Settings > Services in the browser, and they count plays
+other apps report too.
+
+## Other apps
+
+Phone apps, other players and tools reach the library the way they reach a
+Navidrome: the server's address as you use it for Beacon, your user name, and
+an **app password**, never the account password.
+
+1. In Beacon in the browser, open Settings > Connections > Apps and devices,
+   choose **Add** and **Music app**, and name it after the app. Beacon makes
+   the password and shows it once, or you choose one yourself that is easier
+   to type into a phone: at least 8 characters, and not your account
+   password.
+2. In the app, choose Navidrome, Subsonic or OpenSubsonic as the server type
+   and enter the address, your user name and that password.
+
+Each app gets its own, so one can be revoked without touching the others. An
+app password can also carry a format and highest bit rate for that app, for
+a phone on mobile data for example; Beacon then converts what it streams. An
+app password Beacon made also works as an OpenSubsonic API key; one you chose
+does not, since a key is sent without a user name and a password short enough
+to remember could be guessed against every account at once.
+
+Navidrome takes the account password in other apps too; Beacon does not, on
+purpose. Subsonic's sign-in sends a checksum of the password that the server
+can only verify if it can read the password itself, so a server that accepts
+the account password there has to keep it in a form it can turn back into the
+password. Beacon keeps the account password only as a one-way hash, which
+cannot be turned back. App passwords are generated, so the copy that has to be
+readable is never a password you use anywhere else, and one that leaks (some
+apps put it in the address, where a proxy's log keeps it) opens only the music,
+not the account or its settings.
+
+An app that uses Navidrome's own web API instead of Subsonic, such as Feishin
+with the server type "Navidrome", has to be switched to Subsonic once.
+
+Ten wrong passwords in five minutes from one address make the library stop
+checking passwords from there for a few minutes. Each wrong one is logged with
+the address, for CrowdSec or fail2ban.
+
+### Behind a login
+
+If Beacon sits behind Authentik, Authelia or another forward-auth, `/rest/`
+has to be let through without it, since apps cannot pass a login page, and
+`/library/v1/` too for the desktop app. Both check every request themselves.
+With Traefik:
+
+```yaml
+labels:
+  - traefik.http.routers.beacon-library.rule=Host(`beacon.example.com`) && (PathPrefix(`/rest/`) || PathPrefix(`/library/v1/`))
+  - traefik.http.routers.beacon-library.priority=100
+  - traefik.http.routers.beacon-library.service=beacon
+```
+
+## Prometheus metrics
+
+With `LIBRARY_METRICS_PASSWORD` set in the compose file, the library answers
+Prometheus at `/metrics` on Beacon's address. The metrics have the names
+Navidrome gives them: the version, how many songs, albums, artists and
+accounts there are, the scans and when the last one finished, and each
+request from other apps by method, app and result. A Grafana dashboard made
+for Navidrome shows them unchanged. Prometheus signs in with user `beacon`
+and that password:
+
+```yaml
+scrape_configs:
+  - job_name: beacon
+    scheme: https
+    static_configs:
+      - targets: ['beacon.example.com']
+    basic_auth:
+      username: beacon
+      password: your-metrics-password
+```
+
+Behind a forward-auth, let `/metrics` through as `/rest/` above. Without the
+password there is no `/metrics`. Ten wrong passwords in five minutes from one
+address stop it answering there for a few minutes, as for other apps.
+
+## Tools
+
+Administrators get a **Tools** page in the browser. It is not in the phone app
+or the desktop app.
+
+### Measuring
+
+Measures loudness (ReplayGain, track and album) and tempo (BPM) and writes
+them into the tags, so every app and player sees them. By default only songs
+without a value are measured; "Everything again" overwrites what is there.
+Writing is careful:
+
+- Only the tag area of a file changes, and a file changed by another program
+  since the last scan is skipped and measured after the next one.
+- A file that also exists under a second name (a hardlink, often from a
+  download client still seeding it) is skipped and listed, unless you allow
+  it.
+- A tempo Beacon is not sure of is left out rather than guessed.
+
+Measuring can be paused, resumed and stopped; it works album by album.
+
+### Duplicates
+
+Finds the same song more than once: the same file, the same recording, or the
+same artist and title with the same audio, a radio edit or a longer intro
+included. Live versions, remixes and other takes stay apart. Search all
+libraries together, some of them, or each library on its own.
+
+For each group you pick the copy to keep. Everyone's favourites, ratings,
+playlists and plays go to it, and the other copies move into
+`.beacon-duplicates`. If some accounts cannot see the copy you keep, the page
+says whose history it would cost, and "Accept all suggestions" leaves those
+groups for you to decide.
+
+### Missing files
+
+A song whose file a scan no longer finds is kept, with its favourites,
+ratings, plays and places in playlists, in case the file comes back (a drive
+that was only not mounted). The list shows what hangs on each one. You can
+hand a missing song's history to a new file, with a suggestion which one, or
+remove it for good. Nothing is removed by itself.
+
+### Deleted songs
+
+Songs and albums can be deleted from the song and album menus. They move into
+`.beacon-deleted` in their library, can be restored for 30 days, and are then
+deleted for good. Lyrics, covers, cue sheets and rip logs beside a song go
+with it, and its folder goes too once nothing else is left. Anything else
+stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
+
+## Moving over from Navidrome, Jellyfin or Plex
+
+Both can run side by side for as long as you like, and each account brings
+its favourites, ratings, play counts and playlists along when it is ready:
+
+1. Mount the same music folder the old server uses at `/music`. The old
+   server keeps working; what Beacon measures into the tags it picks up at
+   its next scan.
+2. Create the account and libraries as above, then try the Beacon tile while
+   the old server is still there.
+3. Move your other apps one by one: new server address if it differs, your
+   Beacon user name and an app password.
+4. In the browser, signed in to the library, add the old server under
+   Settings > Library > More media servers (Navidrome, Jellyfin or Plex), and
+   choose "Move into the library" in its menu. The check reads what you have there and shows
+   what is new to the library; nothing changes until you confirm. Untick
+   what you do not want, single playlists included: it is offered again next
+   time. Songs it did not find are listed.
+5. On a Navidrome, enter your password in the check to bring the rules of
+   your smart playlists along; without it they come as the songs they have
+   now. From another Beacon added with the Beacon tile they come along
+   without it. An administrator
+   brings the radio stations too.
+
+Moving in only ever adds, so you can go on listening on the old server and
+come back for "Bring over what is new" in its menu whenever you like:
+
+- **Plays** made there since the last time are added to those in the library.
+  Plays of other apps come as a number only, without their dates.
+- **Favourites and ratings** given there since come along. A favourite you
+  removed in the library stays removed, and a rating you gave in the library
+  stands.
+- **Playlists** that are new there are added. One brought over before stays
+  as it is in the library, also when you changed or deleted it.
+- **The play queue** only comes while the library has none.
+
+The Stats page counts a song that is on both servers once, and plays that
+came along only in the library.
+
+What Beacon itself keeps for you on the old server is copied too: the play
+history behind the statistics, lyrics timing, uploaded Milkdrop presets and
+your settings (a setting you already made in the library stays). An
+administrator of both also brings the rules for who may cast, unless the
+library has its own. Three things to know:
+
+- Beacon keeps all this by the server's address. Add the old server with the
+  address you used to sign in to it, or Beacon finds no history; the check
+  says so.
+- Moving in happens in the browser, and brings the history this Beacon has.
+  The desktop app is a player that gets its data from the server, so it does
+  not move in itself.
+- Paired desktop apps and apps with a key from Beacon's settings have to be
+  connected to the library again.
+
+Your old account keeps everything. AudioMuse-AI does not have
+to analyse everything again, see [its FAQ](../faq/audiomuse.md).
+
+## Adding music from another server
+
+Songs, albums and artists of a server you added under Settings > Library >
+More media servers can be copied into the library as files by an
+administrator: **Add to library** in their menu, then pick the library they
+go into. Beacon fetches the original files and files them into that
+library's folder as `Album Artist/Album (Year)/Disc-Track Title`. Songs the
+library already has are left out, and a message says how many came, how many
+were there already and which failed.
+
+It needs a library that is not mounted read-only, and an added server that
+allows your account downloads (on Navidrome downloads switched on, on
+Jellyfin "Allow media downloading", on Plex "Allow Downloads" for a shared
+account). Up to 5,000 songs go in one go, enough for an artist's whole work.
+**Download to this device**, in the same menu, saves the files on the device
+you are using instead.
+
+## Backups
+
+Everything the library knows beyond the files lies in `/data/library`:
+accounts, favourites, ratings, playlists, plays and the ids other apps know
+songs by. Back up the whole data folder; `library/cache/` and
+`beacon-cache/` can be left out. Beacon copies the database once a day into
+`library/backups/` and keeps a week of copies, which help against a mistake or
+a broken update but not against losing the data folder itself.
+
+The music is not in the data folder. What Beacon writes into it (measured
+tags) is in the files, and deleted songs and resolved duplicates wait in
+`.beacon-deleted` and `.beacon-duplicates` beside them for 30 days.
+
+## Compared with Navidrome
+
+The library speaks the same API to other apps, takes over Navidrome's smart
+playlist rules and reports to Prometheus under the same names, but it is
+Beacon's own and does some things differently:
+
+- **Other apps sign in with app passwords**, not the account password (see
+  [Other apps](#other-apps)).
+- **Downloads are allowed per account**, and format and bit rate are set per
+  app password.
+- **Albums are grouped a little differently.** Without an album artist tag,
+  "Artist" and "Artist feat. Guest" stay one album. When an album's songs
+  disagree on its name, artist or version, most of them win, where Navidrome
+  takes the last file. One MusicBrainz id is one artist, named as most of its
+  credits spell it.
+
+Not part of it: scrobbling to Last.fm, public share links, the jukebox,
+plugins, the Jellyfin API and Navidrome's own web API, signing in through a
+login proxy's header, `.m3u` and `.ndignore` files, credits other than artist
+and album artist, lyrics as TTML or SRT or word by word, and a few rarely
+used smart playlist fields.
+
+## AudioMuse-AI
+
+AudioMuse-AI analyses the library through the Subsonic API, so it treats
+Beacon's library as a Navidrome:
+
+1. In AudioMuse-AI, add a media server of the type **Navidrome**, with the
+   address you use for Beacon, your user name and an app password made for
+   AudioMuse-AI.
+2. Let it analyse the library. Songs it already analysed on another server
+   are recognised and only mapped, so a library moved over from Navidrome is
+   not analysed again (see [its FAQ](../faq/audiomuse.md)).
+3. In Beacon, connect AudioMuse-AI under Settings > Services as described in
+   [AudioMuse-AI](../faq/audiomuse.md). Beacon finds the library among
+   AudioMuse-AI's servers by its address.
+
+Other apps get AudioMuse-AI's similar songs and song paths from the library
+too, as Navidrome's AudioMuse plugin offers them, using the address and token
+set in Beacon; nothing has to be entered twice.

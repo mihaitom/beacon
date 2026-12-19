@@ -131,4 +131,7 @@ export const runtime = {
   // station fetched directly - see startLocalRadio() and wireAudioEngine()'s
   // onSilence.
   radioConnectionId: null as string | null,
+  // Songs skipped one after the other because they could not be played - see
+  // skipUnplayable().
+  unplayableInARow: 0,
 }

@@ -5,7 +5,7 @@ Beacon ships no such app and knows nothing about where its audio comes from.
 The app serves a page for a tab (passed through by routes/external_source.py)
 and audio behind URLs on its own address. A song from it gets an `ext:` id
 here, and from then on it is a song like any other: the media clients hand
-`ext:` ids to this module (media/base.py's routes_external), so casting,
+`ext:` ids to this module (media/base.py's routes_by_id), so casting,
 transitions, waveforms and the lights need no change of their own.
 
 See docs/plans/external-source.md and docs/help/guides/external-sources.md.
@@ -13,7 +13,6 @@ See docs/plans/external-source.md and docs/help/guides/external-sources.md.
 
 import hashlib
 import ipaddress
-import json
 import logging
 import os
 import re
@@ -24,16 +23,17 @@ import time
 from urllib.parse import urljoin, urlsplit
 
 from core.paths import data_dir
+from core.store import installation, installation_secrets, section
 from media.base import Track
 
 logger = logging.getLogger("connect.external_source")
 
 ID_PREFIX = "ext:"
 
-_CONFIG_PATH = os.path.join(data_dir(), "external_sources.json")
-# A single source, from before there could be several. Read once, then moved.
-_OLD_CONFIG_PATH = os.path.join(data_dir(), "external_source.json")
-_ITEMS_PATH = os.path.join(data_dir(), "external_items.sqlite")
+_ITEMS_PATH = os.path.join(data_dir(), "external-items.sqlite")
+
+# In secrets.json: the sources' tokens by id, credentials for the user's apps.
+_TOKENS = "external_source_tokens"
 
 # A queue restored after a while must still find its songs, a song nobody has
 # played for months need not be kept. The app is asked to keep its URLs valid
@@ -129,45 +129,35 @@ def _clean_removed(removed: object, now: float) -> dict[str, float]:
 
 
 def _write(sources: list[dict], removed: dict[str, float] | None = None) -> None:
-    os.makedirs(os.path.dirname(_CONFIG_PATH), exist_ok=True)
-    tmp = f"{_CONFIG_PATH}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"sources": sources, "removed": removed or {}}, f, indent=2)
-    # The tokens are credentials for the user's apps.
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, _CONFIG_PATH)
+    # The tokens first: a source without its token would be asked without one.
+    tokens = {source["id"]: source["token"] for source in sources if source["token"]}
 
+    def set_tokens(data: dict) -> None:
+        data.pop(_TOKENS, None)
+        if tokens:
+            data[_TOKENS] = tokens
 
-def _read_old() -> list[dict]:
-    try:
-        with open(_OLD_CONFIG_PATH, encoding="utf-8") as f:
-            old = json.load(f)
-    except FileNotFoundError:
-        return []
-    except Exception as e:
-        logger.warning(f"[external-source] Could not read the old configuration: {e}")
-        return []
-    source = _clean({**old, "id": secrets.token_hex(4)}) if isinstance(old, dict) else None
-    sources = [source] if source else []
-    _write(sources)
-    os.unlink(_OLD_CONFIG_PATH)
-    return sources
+    installation_secrets().update(set_tokens, must_save=True)
+    without = [{k: v for k, v in source.items() if k != "token"} for source in sources]
+    installation().update(
+        lambda data: data.update(external_sources={"sources": without, "removed": removed or {}}),
+        must_save=True,
+    )
 
 
 def _read_all() -> tuple[list[dict], dict[str, float]]:
     """The sources and, by id, when one was removed."""
-    try:
-        with open(_CONFIG_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return _read_old(), {}
-    except Exception as e:
-        logger.warning(f"[external-source] Could not read the configuration: {e}")
+    stored = section(installation().read(), "external_sources")
+    entries = stored.get("sources")
+    if not entries and not stored.get("removed"):
         return [], {}
-    if not isinstance(data, dict):
-        return [], {}
-    sources = [s for s in map(_clean, data.get("sources") or []) if s]
-    return sources, _clean_removed(data.get("removed"), time.time())
+    tokens = section(installation_secrets().read(), _TOKENS)
+    sources = []
+    for entry in entries if isinstance(entries, list) else []:
+        source = _clean(entry)
+        if source:
+            sources.append({**source, "token": str(tokens.get(source["id"]) or "")})
+    return sources, _clean_removed(stored.get("removed"), time.time())
 
 
 def _read() -> list[dict]:

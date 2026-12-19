@@ -23,7 +23,7 @@ import {
   songColumnAvailable,
   type SongColumnKey,
 } from '@/services/library/songColumns'
-import type { ServerType } from '@/services/capabilities'
+import type { ServerTypes } from '@/services/library/songColumns'
 import type { Song } from '@/types/library'
 
 /** Every column's order, plus the artist, which has no column of its own -
@@ -57,7 +57,7 @@ export function defaultDirection(key: SongSortKey): 'asc' | 'desc' {
 /** The orders this server's songs can be put in, in the table's column
  * order with the artist after the title. A column the server sends no data
  * for has nothing to sort by. */
-export function sortKeysFor(serverType: ServerType | null): SongSortKey[] {
+export function sortKeysFor(serverType: ServerTypes): SongSortKey[] {
   const keys: SongSortKey[] = []
   for (const column of SONG_COLUMNS) {
     if (!column.sortValue || !songColumnAvailable(column, serverType)) continue
@@ -293,7 +293,7 @@ export const FILTER_FIELDS: SongFilterFieldDef[] = [
   }),
 ]
 
-export function filterFieldsFor(serverType: ServerType | null): SongFilterFieldDef[] {
+export function filterFieldsFor(serverType: ServerTypes): SongFilterFieldDef[] {
   return FILTER_FIELDS.filter((def) => {
     const column = def.column ? songColumn(def.column) : null
     return !column || songColumnAvailable(column, serverType)

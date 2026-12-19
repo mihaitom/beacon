@@ -54,6 +54,14 @@ def test_stream_url_uses_base_when_no_internal():
     assert url.startswith("http://nav:4533/rest/stream.view")
 
 
+def test_download_url_asks_for_the_original_file():
+    # download, not stream: a stream may be transcoded for this player.
+    c = _client(url="http://proxy:9180", internal_url="http://nav:4533")
+    url = c.get_download_url("track-123")
+    assert url.startswith("http://nav:4533/rest/download.view?")
+    assert "id=track-123" in url and "u=" in url
+
+
 # ── get_cover_art_url verwendet base_url (Browser-URL) ───────────────────────
 
 

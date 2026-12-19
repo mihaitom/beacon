@@ -18,18 +18,17 @@ finds no owner and is dropped, same as a stray AVTransport one.
 
 import logging
 import time
-from urllib.parse import quote
 
 from fastapi import APIRouter, Request, Response
 
 from core.claims import claims
 from core.device_volume import device_key, record_pushed_volume
 from core.icy_metadata import strip_pulse
-from core.local_address import for_device
 from core.session import SessionState, build_status_dict, registry
-from core.state import PORT, get_local_ip, radio_dispatch_url
+from core.state import radio_dispatch_url
 from core.stream_format import radio_content_type
 from core.upnp_events import (
+    CALLBACK_PREFIX,
     handle_event,
     parse_rendering_control_event,
     parse_stream_title_echo,
@@ -40,8 +39,6 @@ from routes.playback import retry_radio_via_proxy
 
 logger = logging.getLogger("connect.upnp")
 router = APIRouter()
-
-_CALLBACK_PREFIX = "/upnp/events"
 
 # How rarely a relayed station may be redispatched to the same device after
 # a transport failure — see _redispatch_relayed_station() for why this is a
@@ -76,34 +73,6 @@ _MAX_BODY_BYTES = 256 * 1024
 # changes on a radio station are minutes apart. Discarding it instead leaves
 # the fixed guess in place, which is far closer to right.
 _PLAUSIBLE_ICY_LAG = (1.0, 12.0)
-
-
-def callback_url_for(
-    label: str,
-    service: str = "avtransport",
-    device_type: str = "sonos",
-    device_host: str | None = None,
-) -> str:
-    """The CALLBACK a device should POST its events to, on the address the
-    device at `device_host` reaches this machine at, like its stream
-    (core/local_address.py). `device_type`,
-    `label` and `service` come back in the path so one endpoint can serve
-    every subscribed device *and* service without needing to match on source
-    address — a grouped Sonos pair reports from two different players about
-    the same session, and a single player holds one subscription per
-    service (see core/upnp_events.py's Subscription).
-
-    The type is in there because a claim is per (type, name): a DLNA
-    renderer and a Sonos room can be called the same thing, and a volume
-    reading has to reach the session that claimed *that* one. It defaults to
-    sonos only so the AVTransport call sites, which are Sonos-specific
-    anyway (transport problems, ICY title echo), stay as they read.
-
-    The label is percent-encoded: a space in a room's name went straight
-    into the device's request line, which no HTTP parser accepts, so every
-    event from that room was rejected before it reached the route (#56)."""
-    path = f"{_CALLBACK_PREFIX}/{device_type}/{service}/{quote(label, safe='')}"
-    return for_device(f"http://{get_local_ip()}:{PORT}{path}", device_host)
 
 
 async def _handle_rendering_control_event(device_type: str, label: str, body: str) -> None:
@@ -387,7 +356,7 @@ async def _redispatch_relayed_station(session: SessionState, label: str, problem
 
 # {label:path}: the path arrives decoded, so a name with a slash in it is
 # two path segments by the time it is routed.
-@router.api_route(_CALLBACK_PREFIX + "/{device_type}/{service}/{label:path}", methods=["NOTIFY"])
+@router.api_route(CALLBACK_PREFIX + "/{device_type}/{service}/{label:path}", methods=["NOTIFY"])
 async def upnp_event(device_type: str, service: str, label: str, request: Request) -> Response:
     """UPnP's own method name, not POST — Starlette routes arbitrary HTTP
     methods, so this needs no special casing beyond naming it here.

@@ -69,12 +69,15 @@
             :display-number="editionNumber(row.song) ?? row.song.trackNumber ?? row.index + 1"
             :columns="fittedColumns"
             :selection-mode="selectionMode"
+            :selection-server="selectionServer"
             :reorderable="canReorder"
             :removable="removable"
             :drag-over-position="dragOverPosition(row.index)"
             :dragging="dragIndex === row.index"
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
+            :selection-deletable="selectionDeletable"
+            :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -84,6 +87,8 @@
             @add-to-playlist="addToPlaylist"
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
+            @delete="askToDelete"
+            @save="saveFiles"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -164,12 +169,15 @@
           :index="item.index"
           :columns="fittedColumns"
           :selection-mode="selectionMode"
+          :selection-server="selectionServer"
           :reorderable="canReorder"
           :removable="removable"
           :drag-over-position="dragOverPosition(item.index)"
           :dragging="dragIndex === item.index"
           :selected="selectedRowKeys.has(item.index)"
           :selected-count="selectedRowKeys.size"
+          :selection-deletable="selectionDeletable"
+          :selection-savable="selectionSavable"
           @play="playSong"
           @play-next="playNextSong"
           @song-radio="startSongRadio"
@@ -179,6 +187,8 @@
           @add-to-playlist="addToPlaylist"
           @create-playlist="openCreatePlaylistDialog"
           @remove="onRemoveRequested"
+          @delete="askToDelete"
+          @save="saveFiles"
           @toggle-select="toggleSelect"
           @dragstart="onRowDragStart"
           @dragover="onRowDragOver"
@@ -206,12 +216,15 @@
             :display-number="editionNumber(row.song)"
             :columns="fittedColumns"
             :selection-mode="selectionMode"
+            :selection-server="selectionServer"
             :reorderable="canReorder"
             :removable="removable"
             :drag-over-position="dragOverPosition(row.index)"
             :dragging="dragIndex === row.index"
             :selected="selectedRowKeys.has(row.index)"
             :selected-count="selectedRowKeys.size"
+            :selection-deletable="selectionDeletable"
+            :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
             @song-radio="startSongRadio"
@@ -221,6 +234,8 @@
             @add-to-playlist="addToPlaylist"
             @create-playlist="openCreatePlaylistDialog"
             @remove="onRemoveRequested"
+            @delete="askToDelete"
+            @save="saveFiles"
             @toggle-select="toggleSelect"
             @dragstart="onRowDragStart"
             @dragover="onRowDragOver"
@@ -258,6 +273,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import { usePlaybackStore } from '@/stores/playback'
+import { commonServer } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { firstIndexByLetter, letterForName } from '@/services/alphabetIndex'
 import { dragEventHalf, reorderTarget } from '@/services/rowReorder'
@@ -270,6 +286,9 @@ import AlphabetIndexBar from './AlphabetIndexBar.vue'
 import SongCard from './SongCard.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import { useSongColumnsStore } from '@/stores/songColumns'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import {
   fitSongColumns,
@@ -296,6 +315,7 @@ import type { EditionComparison } from '@/services/library/missingTracks'
 import { deezerPreviewSong } from '@/services/playback/preview'
 import type { DeezerAlbumTrack } from '@/services/connect/deezer'
 import type { Song } from '@/types/library'
+import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 
 // Anything with a sortValue in the column registry, which is every column
 // except the cover, and the artist (see songBrowse.ts).
@@ -443,6 +463,8 @@ export default {
   emits: ['reorder', 'remove', 'update:sort'],
   data() {
     return {
+      goneSongs: new Set<string>(),
+      goneAlbums: new Set<string>(),
       gridGap: GRID_GAP,
       gridRowHeight: SONG_GRID_ROW_HEIGHT,
       // The table's own width, for fittedColumns; 0 until mounted.
@@ -508,11 +530,16 @@ export default {
         this.excludeColumns,
         // A column this server's song lists cannot fill is left out rather
         // than drawn as a column of dashes - see songColumnAvailable().
-        auth.serverType,
+        useLinkedServersStore().serverTypes,
         // And the trailing cell is only as wide as what this server puts in
         // it - see actionsColumnFor().
-        auth.capabilities,
+        { ...auth.capabilities, download: this.downloadable },
       )
+    },
+    /** Whether a row of this table has a download button. */
+    downloadable(): boolean {
+      const takeIn = useTakeInStore()
+      return this.listedSongs.some((song) => takeIn.serverFor([song.id]))
     },
     /** resolvedColumns, less whatever does not fit the table's measured
      * width - see fitSongColumns(). */
@@ -520,7 +547,7 @@ export default {
       return fitSongColumns(this.resolvedColumns, this.tableWidth)
     },
     skeletonRowCount(): number {
-      return Math.min(this.songs.length || 8, 8)
+      return Math.min(this.listedSongs.length || 8, 8)
     },
     playbackStore() {
       return usePlaybackStore()
@@ -534,6 +561,11 @@ export default {
     // selection can be built up without hunting for each row individually.
     selectionMode(): boolean {
       return this.selectedRowKeys.size > 0
+    },
+    /** The server the selected songs are on, null for several: only one
+     * server's songs fit in a playlist. */
+    selectionServer(): string | null {
+      return commonServer(this.selectedSongs.map((song) => song.id))
     },
     // Resolved in list order (not selection order) so "Add to Queue"
     // queues songs the same way clicking through the list would.
@@ -549,8 +581,25 @@ export default {
       return this.reorderable && !this.sortKey
     },
     sortedSongs(): Song[] {
-      if (!this.sortKey) return this.songs
-      return sortSongs(this.songs, { key: this.sortKey, direction: this.sortDirection })
+      if (!this.sortKey) return this.listedSongs
+      return sortSongs(this.listedSongs, { key: this.sortKey, direction: this.sortDirection })
+    },
+    /** The songs, less those deleted from here: gone at once, rather than
+     * when the page next loads them (DeleteSongsDialog.vue). */
+    listedSongs(): Song[] {
+      if (!this.goneSongs.size && !this.goneAlbums.size) return this.songs
+      return this.songs.filter(
+        (song) =>
+          !this.goneSongs.has(song.id) && !(song.albumId && this.goneAlbums.has(song.albumId)),
+      )
+    },
+    /** Whether the whole selection may be deleted: its menu acts on all of
+     * it, which a song of a linked server among them rules out. */
+    selectionDeletable(): boolean {
+      return canDeleteFromOwnLibrary(this.selectedSongs.map((song) => song.id))
+    },
+    selectionSavable(): boolean {
+      return canSaveToDevice(this.selectedSongs.map((song) => song.id))
     },
     /** The filter field whose ranges this order's sections are, if any. */
     rangeField(): FilterField | null {
@@ -745,6 +794,7 @@ export default {
   },
   mounted() {
     window.addEventListener('keydown', this.onKeydown)
+    this.$emitter.on('songsDeleted', this.onSongsDeleted)
     // Measured here too, not only by the observer: its first report comes
     // after the first paint, and a page that was too wide for even that one
     // frame gets zoomed out or cut off by a tablet's browser for good.
@@ -767,6 +817,7 @@ export default {
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
+    this.$emitter.off('songsDeleted', this.onSongsDeleted)
     this.resizeObserver?.disconnect()
     this.activeLetterObserver?.stop()
   },
@@ -1056,6 +1107,28 @@ export default {
       this.$emit('remove', {
         indexes: resolved.map((row) => row.position).sort((a, b) => b - a),
         songs: resolved.map((row) => row.track),
+      })
+    },
+    onSongsDeleted(gone: { songs: string[]; albums: string[] }) {
+      this.goneSongs = new Set([...this.goneSongs, ...gone.songs])
+      this.goneAlbums = new Set([...this.goneAlbums, ...gone.albums])
+      // Positions shift with the rows taken out.
+      this.clearSelection()
+    },
+    /** Asks DeleteSongsDialog.vue (in App.vue) to delete the selection, or
+     * the one song; a single song is named, a selection counted. */
+    askToDelete(song: Song, index?: number) {
+      const songs = this.selectedOrSingle(song, index)
+      this.$emitter.emit('deleteSongs', {
+        songs: songs.map((track) => track.id),
+        name: songs.length === 1 ? songs[0]!.title : undefined,
+      })
+    },
+    saveFiles(song: Song, index?: number) {
+      const songs = this.selectedOrSingle(song, index)
+      void saveToDevice({
+        songs: songs.map((track) => track.id),
+        name: songs.length === 1 ? songs[0]!.title : 'Beacon',
       })
     },
     // A row's own actions (play-next/add-to-queue/add-to-playlist, all via

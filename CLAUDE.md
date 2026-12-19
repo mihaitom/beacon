@@ -22,10 +22,44 @@ conventions are, and which mistakes have already been made once.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connect/main.py`        | App bootstrap. `load_dotenv()` runs _before_ the `core.*`/`routes.*` imports on purpose - several of them read their config at module import time                                                                                                  |
 | `connect/routes/`        | HTTP surface. `proxy.py` is the important one: `/rest/*` is a transparent passthrough to the media server, or to `media/jellyfin_bridge.py` / `media/plex_bridge.py`, which speak Subsonic on their behalf                                         |
-| `connect/core/`          | Sessions, auth, the playback clock, radio (relay, ICY metadata, history), waveform, recommendations                                                                                                                                                |
+| `connect/core/`          | What is kept on disk goes through `store.py` (JSON files) and `accounts.py` (a folder per server and user), see `docs/plans/data-directory.md`. Sessions, auth, the playback clock, radio (relay, ICY metadata, history), waveform, recommendations                                                                                                                                                |
 | `connect/delivery/`      | One module per cast target: `sonos.py`, `airplay.py`, `chromecast.py`, `dlna.py`, coordinated by `manager.py`                                                                                                                                      |
 | `connect/static/remote/` | The phone Remote Control UI - plain JS, no build step, served by connect itself                                                                                                                                                                    |
 | `connect/static/party/`  | Build output (gitignored) of the party-mode guest page, `src/renderer/src/party/` via `pnpm build:party`. Reachable without a login, so `routes/party.py` serves only it and checks everything (see `docs/help/guides/party-over-the-internet.md`) |
+
+**`library/` - Beacon's own library** (Go, `docs/plans/own-library.md`)
+
+A Subsonic server over a mounted music folder, in the Docker image only,
+started by `start.sh` when music is mounted at `/music` and listening on
+127.0.0.1. connect signs in to it like to a Navidrome on the same machine;
+it reports `type: "beacon"`. It writes into the music only when an
+administrator measures it (ReplayGain and BPM into the tags), never on a
+scan.
+
+| Path                         | What it is                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `library/cmd/beacon-library` | Startup: configuration from the environment, the account, the first scan, the HTTP server      |
+| `library/internal/tags`      | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                      |
+| `library/internal/scanner`   | Walking the folders, recognising moved files (`match.go`), picking covers                      |
+| `library/internal/store`     | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids       |
+| `library/internal/subsonic`  | The API: auth, routes, response shapes (Navidrome's)                                           |
+| `library/internal/artwork`   | Covers, scaled and cached on disk                                                              |
+| `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                            |
+| `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
+| `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
+| `library/internal/api`       | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*` |
+| `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |
+| `library/internal/datadir`   | Where its files lie: `library/` in the data folder, and moving them in from beside it          |
+| `library/internal/ondisk`    | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed      |
+| `library/internal/fsmove`    | Moving files aside without overwriting any, and taking unfinished moves back at the start: shared by the trash and the duplicates |
+| `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
+| `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
+| `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
+| `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
+| `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
+| `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in |
+| `library/internal/compat`    | Layer 4: the library's answers compared with a real Navidrome's in Docker, run only when asked |
+| `library/internal/logfmt`    | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too |
 
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like
@@ -36,20 +70,34 @@ speaker fetches from connect, not from the app.
 
 ```bash
 pnpm dev                 # frontend + backend together (this is the one you want)
+node scripts/dev-inspect.mjs eval|requests|console   # look into the running dev window (see the script's header)
 pnpm test:unit           # frontend unit suite (jsdom)
 pnpm test:layout         # the *.browser.test.ts suite, real Chromium via Playwright
 pnpm type-check          # vue-tsc
 pnpm lint                # oxlint + eslint, both with --fix
+pnpm check:lint          # the same without --fix, as CI runs it
 pnpm format:check        # prettier
 pnpm screenshots         # README screenshots as WebP, set up in scripts/screenshots/shots.mjs
 
 cd connect && uv run pytest                        # backend suite
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
+
+cd library && go test ./...                        # library suite (needs ffmpeg for its test files)
+cd library && go test -coverpkg=./... -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1   # its coverage, as CI reports it
+cd library && go vet ./... && gofmt -l .           # library lint and format check
+cd library && BEACON_COMPARE_NAVIDROME=1 go test ./internal/compat/   # answers compared with a real Navidrome (Docker), not in CI
 ```
 
+`pnpm dev` opens the Electron window with the Chrome DevTools Protocol on
+localhost:9222, and development builds put a handle on the app at
+`window.__beacon` (`src/renderer/src/devHandle.ts`). Together they let a
+problem be looked at in the session it shows up in, instead of a fresh one
+that has lost the cast, the song and the open view.
+
 CI runs exactly these (`.github/workflows/test-frontend.yml`,
-`test-python.yml`), so a green local run means a green CI run.
+`test-python.yml`, `test-library.yml`), so a green local run means a green
+CI run.
 
 ## Testing
 
@@ -63,6 +111,11 @@ Three layers, and which one a test belongs in is a real decision:
   "pass" these against a fake layout without checking anything.
 - **pytest** (`connect/tests/`) - the backend, including the Jellyfin/Plex
   bridges and every delivery target.
+- **go test** (`library/`) - the library, held to the backend's standard.
+  Scanner and API tests run against real files ffmpeg writes
+  (`internal/testmusic`). Every API route is in the access table of
+  `server_test.go`: a new one fails the suite until its answer to an account
+  without libraries is written down.
 
 ### How much to test where
 
@@ -244,4 +297,5 @@ that nobody has to ask again.
   (`ReturnType<typeof usePlaybackStore>`) is circular and does not fail:
   TypeScript quietly turns the whole store into `unknown` for every
   component. `StoreMatchesContext` in `stores/playback.ts` fails type-check
-  when the two drift apart.
+  when the two drift apart. The library store is split the same way
+  (`stores/library/*.ts`, `LibraryContext`, its own `StoreMatchesContext`).

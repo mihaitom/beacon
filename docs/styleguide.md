@@ -56,7 +56,7 @@ notice it is.
 
 Request paths are read by the same lists. A `/tracks` segment is treated as a
 tracker endpoint and had the playlist builder's calls blocked before they
-reached connect, so those routes are `/lastfm/songs` and
+reached connect, so those routes are `/deezer/songs` and
 `/listenbrainz/songs`. A path is named against those lists the way a class
 name is.
 
@@ -307,7 +307,15 @@ primary action, a tonal Reset or Revoke, a text Help link. The page puts those
 three in the same panel, and on the default 4px square they read as three
 different button systems - which is how one section ended up with a pill Add
 beside a square Revoke. Icon-only buttons are circles already. A dialog opened
-from the page keeps the app-wide footer (text Close, filled pill confirm).
+from the page keeps the app-wide footer (text buttons, see Dialogs).
+
+The tools page (`views/ToolsView.vue`) borrows the same bar, horizontal at
+the top of its left column: one tool at a time, its controls under the
+tabs and what it shows (the libraries measured, the duplicates, the
+missing files) in the right column, which scrolls on its own. The tool is
+part of the address (`/tools/missing`), every tool stays mounted, and a
+tab carries a count of what waits on its tool, so there is a reason to
+open it without opening it first.
 
 ## Surfaces
 
@@ -376,7 +384,7 @@ not already spending on a separator.
 | Section    | What belongs in it                              | Entries today                                                       |
 | ---------- | ----------------------------------------------- | ------------------------------------------------------------------- |
 | Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Add to queue, Song Radio / Artist Radio |
-| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete                                     |
+| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download           |
 | Navigation | Somewhere else in the app                       | Go to album, Go to artist                                           |
 | Dialogs    | Opens something over the page instead of acting | Show image, Info                                                    |
 
@@ -393,6 +401,11 @@ The split that keeps getting redrawn by hand is Add to queue vs. Add to
 playlist. They sound alike and belong in different sections: the queue is
 undone by playing something else, a playlist is not.
 
+Two actions fetch files and must not look alike. "Add to library"
+(`mdi-import`) brings an added server's music into Beacon's own library;
+"Download to this device" (`mdi-download`) is the browser's download, and the
+only one with that word and arrow.
+
 A menu that a control opens is not a context menu, even with the same
 section heading inside: it drops from the control (`v-menu` with an
 activator, as `LibraryFilterMenu.vue` and `LibraryFolderMenu.vue` do), not
@@ -400,6 +413,15 @@ from the pointer. Opened where the pointer happened to be, the sidebar's
 library picker read as a right-click menu. In the nav rail such a control
 is a filled field with the select's up-and-down mark at its end, so it does
 not pass for one more place to go.
+
+In the library picker a media server is known by its logo
+(`components/auth/serverIcon.ts`): before its name in the section heading, or
+on the entry itself when the server has a single library. The logo is grey
+while nothing of that server is shown. All names start in one line, ticks sit
+at the end of the row, and the row is what is clicked. The button shows the
+logo too when only one of several servers is picked - except Beacon's own
+library, which is a music folder there: in the sidebar its lighthouse would
+stand right below the app's.
 
 ## The artwork backdrop
 
@@ -516,6 +538,11 @@ its left end instead. Either way over a scrim without the amber wash, which woul
 as a colour cast on a photo. Now Playing drops its colour wash over the artist's photo for
 the same reason. No new image is fetched for any of it; a hidden tab and
 reduced motion hold the cycling still.
+
+The login page (`LoginBackdrop.vue`) shows backgrounds sharp and across the
+whole window, cycling like the list pages' headers, under an even veil in the
+theme's background colour (45% at the top, 85% at the bottom). The card on top is the chrome's tone at 65%, without blur, so that a face behind it still shows; its server tiles and fields stay opaque. The artist's logo sits in the bottom right corner, where there is room beside the card. Its amber glow
+only shows while there is no photo.
 
 Where the backdrop can _change_ while the surface stays (navigating from one
 album to the next, the next track starting), it needs two stacked layers and
@@ -773,6 +800,11 @@ sheet. One that cannot be taken out carries `mdi-lock-outline` instead of
 the close button, at full colour rather than disabled grey: it is chosen,
 just not removable.
 
+## Switches
+
+A `v-switch` is never `inset`: the app's switches are the plain track and
+thumb, the same in settings and on the tools page.
+
 ## Advice on a setting
 
 A setting says what it is in its label, and what it does in the `.setting__hint`
@@ -795,6 +827,33 @@ settings that look alike rarely answer the same question: the audio quality
 for this device is about how much data to pull over the connection it
 happens to be on, while a cast device sits on the same network as connect
 and is weighing compatibility instead.
+
+## Where a setting holds
+
+A section whose settings do not simply belong to the account says so with
+icons at the end of its heading, `components/settings/SettingScopes.vue` in
+a `.section-head` row: this device only (`scope: 'device'`), all accounts
+(`scope: 'everyone'`, what an administrator sets, a shield), synced with the paired
+Beacon server (`shared: '<account setting>'`, or `synced` for something with
+its own record of that), and lent by that server and changed there (`lent`).
+A setting of the account carries nothing: that is most of them, and marking
+the rule would only be noise.
+
+Only icons, so a heading stays a heading; what each one means is its
+tooltip and its accessible name, with `open-on-click` for a phone, the way
+the info buttons do it. While every setting of a section holds alike, the
+icon sits at the end of the section heading. Where they differ (Playback,
+Appearance), the section heading carries none, and each setting carries its
+own at the end of its own heading (`part` with the setting's `id`): the
+label row, or for a select or a switch that is its own heading, the row of
+the control. The marks sit outside the `h2`, so the heading's name is the
+title alone.
+
+`everyone` is the installation's, so on the desktop app, whose backend
+serves nobody else, it reads as this device, unless the value comes from
+the paired server. Whether a pairing shares a setting comes from the
+server-link status (`shared_settings`, connect's `LINKED_FIELDS`), not from a
+list kept here. A hint does not repeat what a mark says.
 
 ## Dialogs
 
@@ -858,13 +917,17 @@ does not scroll, which is what "the cap is clipping" looks like.
   right instead - the one exception is a dialog with a picture-backed
   header, which uses the icon only, since the footer button would sit under
   a header that already offers one.
+- Every button in `v-card-actions` is a text button. The one that confirms is in
+  the accent colour (`color="primary"`), one that deletes in `error`, without a
+  fill, a pill or an icon. A filled pill belongs on a page, or inside a dialog's
+  body.
 - A dialog that changes the picture behind it (the Milkdrop menu) sits at the
   right edge of that picture (beside an open queue, not under it) and
   without a scrim, so the change stays in view. Its button stays lit while
   it is open.
 - A dialog's switches sit in a `.beacon-panel--flush`, one row each with the
   words on the left and the switch on the right, the whole row clickable
-  (`DeviceKeyDialog.vue`). The confirming button is a filled pill. Help is the
+  (`DeviceKeyDialog.vue`). Help is the
   icon in the title row, so the footer is left to the buttons that end the
   dialog.
 - An exception to "never a second scroll region": inside `.beacon-markdown`
@@ -910,6 +973,14 @@ it takes the same 70vh as a fixed height, since its contents column and the
 page scroll side by side and a card that changed height with each page would
 move the contents under the pointer.
 
+## Options few people need
+
+The login form's Advanced part (`.login-options` in `ServerLoginView.vue`) is an
+accordion: one row per option, with an icon, its name and under that what it is
+for. Once something is set, that line becomes the value in the accent colour, so
+the closed row says everything. Fields and their explanation only show in the
+open row, one at a time, and a failed login opens the row that can fix it.
+
 ## Editors that read as sentences
 
 The smart playlist editor (`views/SmartPlaylistEditorView.vue`,
@@ -940,6 +1011,10 @@ inputs.
   saying who sees it (`PlaylistVisibility.vue`), not a switch; the chosen one
   is marked by its outline and icon, not a fill. `ChoiceTiles.vue` is that
   control for any choice between a few things that need a line of explanation.
+- Signing in to a media server looks the same on the login page and in the
+  dialog that adds another one: `components/auth/` has the tiles with the
+  servers' logos (`ServerTypeTiles.vue`), the Quick Connect code with its copy
+  button and the rows under Advanced (`ConnectionOptions.vue`).
 
 ## Debug overlays
 
@@ -955,6 +1030,37 @@ rather than getting a look of its own.
   for listeners.
 - **Every panel can copy its reading** as one timestamped snapshot, and the
   legend, where there is one, starts folded away.
+
+## Figures
+
+A picture of how things are set up, in the help, is boxes and lines
+(`components/figures/SetupFigure.vue`, the pictures themselves in
+`helpFigures.ts`, placed with `<!-- figure name -->`). In English, like the
+pages around it:
+
+- Each side is a stack of rows whose lines run into a rail on the side
+  facing the box. A short line joins the rail to the box at its middle, so
+  the rail never runs along the box's edge; the box keeps its natural
+  height. No arrowheads: the column heads say which way it goes. Without a
+  right side the figure is a fan into the box.
+- A media server is drawn with its logo (`FigureIcon.vue`, `logo:navidrome`,
+  `logo:navidrome+jellyfin+plex` for "one of these"), the same marks as on
+  the login page; everything else with a Material icon.
+- The kind of access is an icon on the line, the same word in the box, and a
+  legend of the kinds the figure uses. Sync is dashed.
+- Flat fills, no gradients, and no motion: it is a diagram to read, not a
+  state to watch.
+- Under 560px of its own width it is one column: the box first, then each
+  side as a list along a vertical line.
+- Pointing at a row lights it and its line and dims the others.
+
+Where there is no single box in the middle, such as friends sharing their
+music between their servers, the picture is cards instead
+(`FriendsFigure.vue`): one per household, what it shares and whose music
+it plays, side by side and on a phone one below the other. Lines between
+equals cross and do not fit a phone.
+
+Who keeps what next to such a figure is `StaysWhere.vue`, two columns.
 
 ## Motion
 

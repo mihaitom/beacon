@@ -35,6 +35,9 @@ _NAMES = "|".join(re.escape(name) for name in _SECRET_PARAMS)
 _PLAIN_PARAM = re.compile(rf"(?<=[?&])({_NAMES})=[^&#\s'\"<>)\]]*", re.IGNORECASE)
 # The same, percent-encoded inside another URL's query (?url=...%3Fu%3D...).
 _ENCODED_PARAM = re.compile(rf"(%3F|%26)({_NAMES})%3D.*?(?=%26|[&#\s'\"<>)\]]|$)", re.IGNORECASE)
+# connect's own addresses that open a media server or one of its pictures
+# (core/media_gate.py), also percent-encoded.
+_GATE = re.compile(r"(media-(?:gate|cover)(?:/|%2F))[\w-]+", re.IGNORECASE)
 # http://user:password@host
 _USERINFO = re.compile(r"(?<=://)[^/\s@:]+:[^/\s@]+@")
 
@@ -42,4 +45,5 @@ _USERINFO = re.compile(r"(?<=://)[^/\s@:]+:[^/\s@]+@")
 def redact(text: str) -> str:
     text = _PLAIN_PARAM.sub(lambda m: f"{m.group(1)}={_MASK}", text)
     text = _ENCODED_PARAM.sub(lambda m: f"{m.group(1)}{m.group(2)}%3D{_MASK}", text)
+    text = _GATE.sub(lambda m: f"{m.group(1)}{_MASK}", text)
     return _USERINFO.sub(f"{_MASK}@", text)

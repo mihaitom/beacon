@@ -9,6 +9,10 @@
  * sign-in is sent once without asking. Only when there is none - a login
  * taken over from Remote, say - or Navidrome refuses it does the caller get
  * NavidromeLoginRequired, and it asks for the password itself.
+ *
+ * Beacon's own library takes the same rules through its own API, which
+ * connect reaches with the session's credential: no password there, and
+ * PATCH where Navidrome takes PUT (connect/routes/own_library.py).
  */
 
 import { ConnectApiError, fetchConnect } from '@/services/connect/http'
@@ -59,6 +63,23 @@ function detailOf(error: unknown): string | null {
   return null
 }
 
+/** The own library's refusals of a save the editor words itself, with
+ * the library's reason for rules it cannot run (as connect passes it on). */
+const REFUSALS = ['smart_rules', 'not_owner', 'not_smart'] as const
+
+export interface SmartRefusal {
+  key: (typeof REFUSALS)[number]
+  reason: string
+}
+
+export function smartRefusal(error: unknown): SmartRefusal | null {
+  const key = detailOf(error)
+  const refusal = REFUSALS.find((known) => known === key)
+  if (!refusal) return null
+  const body = (error as ConnectApiError).body as { reason?: unknown }
+  return { key: refusal, reason: typeof body.reason === 'string' ? body.reason : '' }
+}
+
 /** Hands connect the password to log into Navidrome with. */
 export async function loginToNavidrome(password: string): Promise<void> {
   try {
@@ -81,6 +102,18 @@ async function loginSilently(): Promise<boolean> {
     if (error instanceof NavidromePasswordRejected) return false
     throw error
   }
+}
+
+/** Where a playlist's rules live: the own library's API, or Navidrome's. */
+function playlistPath(id?: string): string {
+  const base = useAuthStore().isOwnLibrary ? '/own-library/playlists' : '/navidrome/api/playlist'
+  return id === undefined ? base : `${base}/${encodeURIComponent(id)}`
+}
+
+/** Navidrome's PUT changes only the fields it is sent, as the library's
+ * PATCH does. */
+function changeMethod(): string {
+  return useAuthStore().isOwnLibrary ? 'PATCH' : 'PUT'
 }
 
 async function call<T>(
@@ -125,7 +158,7 @@ export async function setNavidromePlaylistOwner(id: string, ownerId: string): Pr
 }
 
 export function getNavidromePlaylist(id: string): Promise<NavidromePlaylist> {
-  return call<NavidromePlaylist>(`/navidrome/api/playlist/${encodeURIComponent(id)}`)
+  return call<NavidromePlaylist>(playlistPath(id))
 }
 
 /** Creates a smart playlist and answers its id. */
@@ -135,7 +168,7 @@ export async function createSmartPlaylist(playlist: {
   comment?: string
   public?: boolean
 }): Promise<string> {
-  const created = await call<{ id: string }>('/navidrome/api/playlist', {
+  const created = await call<{ id: string }>(playlistPath(), {
     method: 'POST',
     body: playlist,
   })
@@ -148,8 +181,5 @@ export async function updateSmartPlaylist(
   id: string,
   changes: { name?: string; rules?: Record<string, unknown> },
 ): Promise<void> {
-  await call(`/navidrome/api/playlist/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: changes,
-  })
+  await call(playlistPath(id), { method: changeMethod(), body: changes })
 }

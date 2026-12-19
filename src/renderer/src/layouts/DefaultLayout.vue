@@ -36,10 +36,10 @@
       <template v-if="libraryFolders.choosable">
         <v-list density="compact" nav>
           <library-folder-menu :location="sidebarCollapsed ? 'end' : 'bottom start'">
-            <template #activator="{ props: menuProps }">
+            <template #activator="{ props: menuProps, icon }">
               <v-list-item
                 v-bind="menuProps"
-                prepend-icon="mdi-bookshelf"
+                :prepend-icon="icon"
                 :title="libraryFolders.label"
                 :append-icon="sidebarCollapsed ? undefined : 'mdi-unfold-more-horizontal'"
                 :aria-label="`${$t('library.libraries')}: ${libraryFolders.label}`"
@@ -51,15 +51,22 @@
         <v-divider class="beacon-rail__divider" />
       </template>
 
-      <v-list density="compact" nav>
-        <v-list-item
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          :prepend-icon="item.icon"
-          :title="item.title"
-        />
-      </v-list>
+      <!-- In groups, a hairline between them: what is happening now, the
+         - library, what is played from outside it, and looking back. A new
+         - external source joins its group instead of pushing the library's
+         - favourites down. -->
+      <template v-for="(group, index) in navGroups" :key="index">
+        <v-divider v-if="index > 0" class="beacon-rail__divider beacon-rail__divider--group" />
+        <v-list density="compact" nav>
+          <v-list-item
+            v-for="item in group"
+            :key="item.to"
+            :to="item.to"
+            :prepend-icon="item.icon"
+            :title="item.title"
+          />
+        </v-list>
+      </template>
 
       <template #append>
         <v-list density="compact" nav>
@@ -74,6 +81,14 @@
             :aria-label="$t(sidebarCollapsed ? 'nav.expandSidebar' : 'nav.collapseSidebar')"
             class="beacon-rail__toggle"
             @click="toggleSidebar"
+          />
+          <!-- Beside Settings rather than among the library's places: it is
+           - an administrator's work on the files, not somewhere to listen. -->
+          <v-list-item
+            v-if="authStore.administersOwnLibrary"
+            to="/tools"
+            prepend-icon="mdi-tools"
+            :title="$t('nav.tools')"
           />
           <v-list-item to="/settings" :title="$t('nav.settings')">
             <!-- A newer Beacon is out and Settings, which says so, hasn't
@@ -164,7 +179,14 @@ import { useExternalSourceStore } from '@/stores/externalSource'
 import { useUpdateStore } from '@/stores/update'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import LibraryFolderMenu from '@/components/library/LibraryFolderMenu.vue'
+import { getAccountKey } from '@/services/accountKey'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/services/sidebarSetting'
+
+interface NavItem {
+  to: string
+  icon: string
+  title: string
+}
 
 // How wide the rail is with its labels showing — see the drawer's own
 // comment in the template for where the number comes from.
@@ -217,12 +239,15 @@ export default {
     authStore() {
       return useAuthStore()
     },
+    accountKey(): string | null {
+      return getAccountKey()
+    },
     externalSourceStore() {
       return useExternalSourceStore()
     },
-    navItems() {
+    navGroups(): NavItem[][] {
       const capabilities = this.authStore.capabilities
-      return [
+      const groups: (NavItem | null)[][] = [
         // First, and above the library places below it: this is the one
         // entry that is about what the app is doing rather than about what
         // is in it. It is also the only way to reach that screen from the
@@ -230,32 +255,49 @@ export default {
         // instead, and now sends the user here (see PlayerToolbar.vue).
         // Always listed, even with nothing playing: the alternative is a
         // nav that reorders itself the moment playback stops.
-        { to: '/now-playing', icon: 'mdi-play-circle-outline', title: this.$t('nav.nowPlaying') },
-        { to: '/', icon: 'mdi-home', title: this.$t('nav.home') },
-        { to: '/albums', icon: 'mdi-album', title: this.$t('nav.albums') },
-        { to: '/artists', icon: 'mdi-account-music', title: this.$t('nav.artists') },
-        { to: '/songs', icon: 'mdi-music-note', title: this.$t('nav.songs') },
-        { to: '/genres', icon: 'mdi-tag-multiple', title: this.$t('nav.genres') },
-        { to: '/playlists', icon: 'mdi-playlist-play', title: this.$t('nav.playlists') },
-        capabilities.internetRadio
-          ? { to: '/radio', icon: 'mdi-radio', title: this.$t('nav.radio') }
-          : null,
-        // One per external source, named and drawn as it was set up.
-        ...this.externalSourceStore.sources.map((source) => ({
-          to: `/external/${source.id}`,
-          icon: source.icon,
-          title: source.name,
-        })),
-        capabilities.favorites
-          ? { to: '/favorites', icon: 'mdi-heart', title: this.$t('nav.favorites') }
-          : null,
-        capabilities.playHistoryStats
-          ? { to: '/stats', icon: 'mdi-chart-box-outline', title: this.$t('nav.stats') }
-          : null,
-      ].filter((item): item is { to: string; icon: string; title: string } => item !== null)
+        [
+          { to: '/now-playing', icon: 'mdi-play-circle-outline', title: this.$t('nav.nowPlaying') },
+          { to: '/', icon: 'mdi-home', title: this.$t('nav.home') },
+        ],
+        [
+          { to: '/albums', icon: 'mdi-album', title: this.$t('nav.albums') },
+          { to: '/artists', icon: 'mdi-account-music', title: this.$t('nav.artists') },
+          { to: '/songs', icon: 'mdi-music-note', title: this.$t('nav.songs') },
+          { to: '/genres', icon: 'mdi-tag-multiple', title: this.$t('nav.genres') },
+          { to: '/playlists', icon: 'mdi-playlist-play', title: this.$t('nav.playlists') },
+          capabilities.favorites
+            ? { to: '/favorites', icon: 'mdi-heart', title: this.$t('nav.favorites') }
+            : null,
+        ],
+        [
+          capabilities.internetRadio
+            ? { to: '/radio', icon: 'mdi-radio', title: this.$t('nav.radio') }
+            : null,
+          // One per external source, named and drawn as it was set up.
+          ...this.externalSourceStore.sources.map((source) => ({
+            to: `/external/${source.id}`,
+            icon: source.icon,
+            title: source.name,
+          })),
+        ],
+        [
+          capabilities.playHistoryStats
+            ? { to: '/stats', icon: 'mdi-chart-box-outline', title: this.$t('nav.stats') }
+            : null,
+        ],
+      ]
+      // A group left empty on this server takes its divider with it.
+      return groups
+        .map((group) => group.filter((item): item is NavItem => item !== null))
+        .filter((group) => group.length > 0)
     },
   },
   watch: {
+    // This layout is on screen before the saved login is restored, so the
+    // read in data() cannot know whose setting to take.
+    accountKey() {
+      this.sidebarCollapsed = loadSidebarCollapsed()
+    },
     // Immediate: this layout can mount with the drawer already open - an
     // iPad turned from the phone shell, where it was opened or remembered
     // open out of sight. Without it the button showed the queue open and
@@ -364,6 +406,12 @@ export default {
 .beacon-rail__divider {
   margin: 0 8px 4px;
   border-color: var(--beacon-hairline);
+}
+
+/* Between the groups of places: the list's own padding already spaces
+ * them, so no margin below. */
+.beacon-rail__divider--group {
+  margin-bottom: 0;
 }
 
 /* Replaces Vuetify's default flat grey hover/active overlay with the

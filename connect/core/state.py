@@ -4,7 +4,6 @@ SessionState.
 """
 
 import asyncio
-import os
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -23,12 +22,10 @@ from delivery import (
 from delivery.base import PlaybackFailure
 from media import Track
 
-from .local_address import get_local_ip
+from .local_address import PORT, get_local_ip
 from .mix_engine import MixEngine
 from .playback_clock import PlaybackClock
 from .streamer import FALLBACK_FORMAT, OutputFormat, stream_extension
-
-PORT = int(os.getenv("PORT", "7071"))
 
 
 @dataclass
@@ -109,7 +106,7 @@ class AppState:
         # actually opens one (not the "no track loaded" 204 case), and
         # decremented in stream_with_completion()'s own finally block once
         # that specific connection ends, however it ends. See
-        # _mark_disconnected_if_not_reconnected()'s own docstring for why
+        # mark_disconnected_if_not_reconnected()'s own docstring for why
         # this needs to be a live count rather than a single "most recent
         # connection" marker: multi-target casting (e.g. Chromecast + DLNA
         # at once) means more than one connection can legitimately be open
@@ -218,12 +215,14 @@ class AppState:
         # and /queue, for the gain of every song connect starts by itself
         # (core/replay_gain.py).
         self.replay_gain_mode: str = "off"
+        # Its preamp in dB, raised on every song's gain alike.
+        self.replay_gain_preamp: float = 0.0
         # The *full* ordered queue as the frontend currently understands it —
         # already-played history included, not just what's left — with
         # queue[queue_index] == current_track. Set by /play (fresh dispatch)
         # and /queue (an edit that doesn't restart playback, e.g. a reorder);
         # never derived from anything else. Two independent things read this:
-        # - routes/stream.py's _advance_or_end() auto-advances casting to
+        # - core/queue_advance.py's advance_or_end() auto-advances casting to
         #   queue[queue_index + 1] entirely server-side when one exists,
         #   instead of only ever marking track_ended and waiting for the
         #   frontend to notice and re-dispatch — which never happens if the
@@ -239,7 +238,7 @@ class AppState:
         # stores/playback.ts's own originalQueue exactly (same ids, same
         # purpose: what toggling shuffle off reverts queue to). Only ever
         # meaningful together with `queue`/shuffle above; not touched by
-        # _advance_or_end() itself. Not reset by /stop/-url either — same
+        # advance_or_end() itself. Not reset by /stop/-url either — same
         # reasoning as shuffle/repeat_mode below, these are standing
         # preferences, not queue contents.
         self.original_queue: list[str] = []
@@ -249,8 +248,8 @@ class AppState:
         # shows the same toggle state and, for shuffle, has a correct
         # original_queue to revert to when toggling it off locally. Shuffle
         # stays renderer-side (stores/playback.ts's toggleShuffle()); repeat
-        # is read by routes/stream.py's _advance_or_end() and
-        # routes/mix_cast.py's next_item(), so a queue keeps repeating with
+        # is read by core/queue_advance.py's advance_or_end() and
+        # core/mix_cast.py's next_item(), so a queue keeps repeating with
         # no window open. Not reset by /stop/-url:
         # switching to radio or stopping doesn't mean "forget the shuffle/
         # repeat preference for next time there's a queue again."
@@ -259,8 +258,8 @@ class AppState:
         # Autoplay's own standing preference — mirrors stores/autoplay.ts's
         # enabled/batchSize, sent alongside shuffle/repeat_mode above (see
         # routes/playback.py's PlayRequest/QueueRequest) but, unlike those
-        # two, actually read by connect itself: routes/stream.py's
-        # _advance_or_end() uses it as a fallback queue top-up for whenever
+        # two, actually read by connect itself: core/queue_advance.py's
+        # advance_or_end() uses it as a fallback queue top-up for whenever
         # no frontend client is around to run stores/playback.ts's own
         # maybeAutoplay() — see that function's docstring for why this is a
         # fallback and not the primary implementation. Not reset by /stop/
@@ -269,14 +268,14 @@ class AppState:
         self.autoplay_enabled: bool = False
         self.autoplay_batch_size: int = 10
         # The running mix while transitions are on (core/mix_engine.py,
-        # routes/mix_cast.py): one stream through song after song, instead
+        # core/mix_cast.py): one stream through song after song, instead
         # of one file per song. None whenever songs go out one at a time,
         # which is every path that existed before transitions.
         self.mix: MixEngine | None = None
         # A preview of an album or playlist playing over the queue
         # (core/preview.py's CastPreview), or None. Always with a mix.
         self.preview: Any = None
-        # The transitions setting the last /play brought (routes/mix_cast.py's
+        # The transitions setting the last /play brought (core/mix_cast.py's
         # TransitionSettings), for the runs a seek or a skip starts later.
         self.transitions: Any = None
         # What the frontend knows about upcoming songs and connect does not
@@ -400,7 +399,7 @@ def radio_dispatch_url(session_id: str, radio_info: dict) -> str:
 
     Every place that dispatches or reconnects a device to whatever radio
     station is current (routes/join.py, routes/devices.py's device-stop
-    restart, routes/playback.py's _current_reconnect_args) goes through
+    restart, core/session.py's current_reconnect_args) goes through
     this rather than reading radio_info["url"] directly, so "relayed"
     only has to be understood in one place.
 

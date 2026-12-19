@@ -4,11 +4,15 @@ import { prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
+import { useLinkedServersStore } from '../linkedServers'
 import { useDeviceFormatsStore } from '../deviceFormats'
 import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import { recordListen } from '@/services/connect/playHistory'
+import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
+import { serverOf } from '@/services/serverIds'
 import type { PlayResponse } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { createSequenceGuard } from '@/services/playback/sequenceGuard'
@@ -84,6 +88,10 @@ const SCROBBLE_PERCENT = 0.5
 
 const SCROBBLE_MAX_SECONDS = 240
 
+// This many songs failing in a row is the server or the connection rather
+// than the files, and skipping on would run through the whole queue.
+const MAX_UNPLAYABLE_IN_A_ROW = 3
+
 export interface TransportActions {
   switchToIndex(index: number, preservePause?: boolean): Promise<void>
   startCurrent(startPosition?: number): Promise<boolean>
@@ -91,6 +99,7 @@ export interface TransportActions {
   togglePlay(): Promise<void>
   playNext(): Promise<void>
   advanceOnSongEnd(): Promise<void>
+  skipUnplayable(): Promise<void>
   playPrevious(): Promise<void>
   playAtIndex(index: number): Promise<void>
   seek(position: number): Promise<void>
@@ -125,6 +134,28 @@ async function advanceToNext(this: PlaybackContext, preservePause: boolean): Pro
     return
   }
   await this.switchToIndex(index, preservePause)
+}
+
+/** Goes on with the next song whose server is there, if `song` failed
+ * because its own is off. False if that was not it. */
+async function skipServersAway(this: PlaybackContext, song: Song): Promise<boolean> {
+  const servers = useLinkedServersStore()
+  await servers.load(true)
+  // Something else was started meanwhile.
+  if (this.currentSong?.id !== song.id || this.isCasting || this.radioStation || this.preview) {
+    return true
+  }
+  const stateOf = (id: string) => servers.byKey.get(serverOf(id))?.state ?? 'ok'
+  const state = stateOf(song.id)
+  if (state === 'ok') return false
+  const indices = [...this.queue.keys()]
+  const after = indices.slice(this.currentIndex + 1)
+  const before = this.repeatMode === 'all' ? indices.slice(0, this.currentIndex) : []
+  const index = [...after, ...before].find((i) => stateOf(this.queue[i]!.id) === 'ok')
+  servers.noticeSkipped(serverOf(song.id), state, index === undefined)
+  if (index === undefined) this.isPlaying = false
+  else await this.switchToIndex(index)
+  return true
 }
 
 export const transportActions: TransportActions & ThisType<PlaybackContext> = {
@@ -247,11 +278,18 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
         autoplayBatchSize,
       } = this.castQueuePayload
       try {
+        // Inside the guard: until /play lands, every status tick still
+        // reports the previous song, and would take the queue back to it.
+        const measuring = this.measureLoudness()
+        if (measuring) {
+          await measuring
+          if (!startCurrentGuard.isCurrent(seq)) return false
+        }
         response = await connectPlayback.play(song.id, {
           targets: connect.activeTargets,
           startPosition,
           gain: this.replayGainMultiplier,
-          replayGainMode: this.replayGainMode,
+          replayGain: this.replayGainSettings,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,
@@ -273,6 +311,15 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       // preservePause) has to find it already loaded.
       await this.startLocalMix(song, startPosition, true)
     } else {
+      // A song without ReplayGain starts at its own level, not the
+      // preamp's. A mix needs no wait here: connect holds the song back
+      // itself (core/mix_engine.py's Deck), while the previous run keeps
+      // reporting its own song.
+      const measuring = this.measureLoudness()
+      if (measuring) {
+        await measuring
+        if (!startCurrentGuard.isCurrent(seq)) return false
+      }
       this.startLocalSong(song, startPosition, true)
     }
     // A newer startCurrent() already took over while the above awaited —
@@ -350,8 +397,12 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       }
       const engine = getAudioEngine()
       if (this.isPlaying) {
-        engine.pause()
-        getLocalMix().pause()
+        if (this.radioStation) {
+          this.pauseLocalRadio()
+        } else {
+          engine.pause()
+          getLocalMix().pause()
+        }
         this.isPlaying = false
       } else if (this.radioStation) {
         // resumeLocalPlayback() deliberately never loads radio into the
@@ -437,6 +488,32 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       return
     }
     await advanceToNext.call(this, false)
+  },
+
+  /** Moves on from a song this device could not play, and says so. Also
+   * under repeat-one, where playing it again would only fail again. */
+  async skipUnplayable(): Promise<void> {
+    const song = this.currentSong
+    if (!song) return
+    if (serverOf(song.id) && (await skipServersAway.call(this, song))) return
+    runtime.unplayableInARow++
+    const giveUp = runtime.unplayableInARow >= MAX_UNPLAYABLE_IN_A_ROW
+    const skips = !giveUp && this.nextIndex(1) !== null
+    let message = song.title
+    if (giveUp) message = i18n.global.t('player.unplayableStopped')
+    else if (skips) message = i18n.global.t('player.unplayableSkipped', { title: song.title })
+    emitter.emit('toast', {
+      level: 'error',
+      title: i18n.global.t('player.unplayable'),
+      message,
+    })
+    if (skips) {
+      await advanceToNext.call(this, false)
+      return
+    }
+    // Pressing play after this is a new attempt with its own count.
+    runtime.unplayableInARow = 0
+    this.isPlaying = false
   },
 
   async playPrevious(): Promise<void> {

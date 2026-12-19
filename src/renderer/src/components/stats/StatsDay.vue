@@ -116,26 +116,9 @@ import SongContextMenu from '@/components/library/SongContextMenu.vue'
 import StatsTips from './StatsTips.vue'
 import type { ImportSource } from '@/services/library/playHistoryImport'
 import { formatDuration } from '@/services/library/songFormat'
+import type { DayPlay } from '@/services/library/statsLog'
+import { formatNumber as localeNumber } from '@/services/library/statsFormat'
 import type { Song } from '@/types/library'
-
-/** One play of the day, with what the library adds to it. */
-export interface DayPlay {
-  id: string
-  /** When the play counted, which is partway into the song. */
-  time: Date
-  title: string
-  artist: string
-  artistId?: string | null
-  album: string
-  albumId?: string
-  coverArtId: string | null
-  genre: string
-  /** Seconds, 0 where the log does not know. */
-  duration: number
-  source: 'beacon' | ImportSource
-  /** For the right-click menu; an imported play the library lacks has none. */
-  song?: Song
-}
 
 interface Session {
   key: string
@@ -267,7 +250,7 @@ export default {
         : this.$t('stats.dayMinutes', { m: rest })
     },
     formatNumber(value: number): string {
-      return value.toLocaleString(this.$i18n.locale)
+      return localeNumber(value, this.$i18n.locale)
     },
     sourceName(source: ImportSource): string {
       return SOURCE_NAMES[source]

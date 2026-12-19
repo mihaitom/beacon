@@ -17,7 +17,7 @@ router = APIRouter(prefix="/deezer", dependencies=[Depends(require_token)])
 
 
 # "songs", not "tracks": ad-blocker lists block a /tracks segment (see
-# routes/lastfm.py).
+# routes/listenbrainz.py).
 @router.get("/songs")
 async def songs(
     op: Literal["charts", "artist", "radio", "playlist"],

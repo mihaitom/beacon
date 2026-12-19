@@ -13,6 +13,8 @@ import { makeSong } from '@/stores/__tests__/fixtures'
 import { getArtistBio, type ArtistBio } from '@/services/connect/recommendations'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
 import { useFanartStore } from '@/stores/fanart'
+import { useAuthStore } from '@/stores/auth'
+import { useTakeInStore } from '@/stores/takeIn'
 import ArtistDetailView from '../ArtistDetailView.vue'
 
 // Fired and forgotten by loadArtist(); a real one would hit the network.
@@ -37,6 +39,8 @@ const vuetify = createVuetify({ components, directives })
 type ArtistDetail = Awaited<ReturnType<ReturnType<typeof useLibraryStore>['fetchArtist']>>
 
 interface ArtistVm {
+  readonly takeInId: string
+  download(): void
   artist: ArtistDetail | null
   albumSort: AlbumSort
   setAlbumSort(sort: AlbumSort): void
@@ -542,5 +546,35 @@ describe('ArtistDetailView Fanart.tv images', () => {
     const { vm } = await mountArtist(makeArtist([album('x', 2000)]))
 
     expect(vm.canCycleBackground).toBe(false)
+  })
+})
+
+describe('downloading the artist from a linked server', () => {
+  beforeEach(() => {
+    useAuthStore().$patch({
+      isAdmin: true,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
+    })
+    useTakeInStore().sources = { friend: true }
+  })
+
+  it('is offered for one of a server that hands out its files, and downloads it', async () => {
+    const { vm } = await mountArtist({
+      ...makeArtist([]),
+      elsewhere: ['srv:friend:x1'],
+    } as ArtistDetail)
+    expect(vm.takeInId).toBe('srv:friend:x1')
+    const download = vi.spyOn(useTakeInStore(), 'download').mockResolvedValue()
+    vm.download()
+    expect(download).toHaveBeenCalledWith({
+      server: 'friend',
+      artists: ['srv:friend:x1'],
+      name: 'Artist One',
+    })
+  })
+
+  it("is not offered for the library's own", async () => {
+    const { vm } = await mountArtist(makeArtist([]))
+    expect(vm.takeInId).toBe('')
   })
 })

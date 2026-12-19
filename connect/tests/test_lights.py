@@ -133,6 +133,29 @@ def test_dtls_stream_fails_cleanly_on_a_wrong_key():
         server.communicate(timeout=5)
 
 
+def test_dtls_stream_offers_the_bridge_nothing_but_dtls_1_2():
+    """OpenSSL's own server also copes with a DTLS 1.3 offer, the bridge never
+    answers one - so this looks at the first packet itself."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as bridge:
+        bridge.bind(("127.0.0.1", 0))
+        bridge.settimeout(2)
+        stream = hue.DtlsStream("127.0.0.1", "beacon-app", bytes(16), bridge.getsockname()[1])
+        with pytest.raises(hue.HueError):
+            stream.handshake(timeout=0.1)
+        stream.close()
+        record = bridge.recv(65535)
+
+    # 13 bytes of record header, 12 of handshake header, then the hello:
+    # version, random, session id, cookie, cipher suites.
+    hello = record[25:]
+    pos = 34
+    pos += 1 + hello[pos]
+    pos += 1 + hello[pos]
+    length = int.from_bytes(hello[pos : pos + 2], "big")
+    suites = hello[pos + 2 : pos + 2 + length]
+    assert suites == b"\x00\xa8"  # PSK-AES128-GCM-SHA256, no 1.3 suites
+
+
 # ── bridge HTTP ──────────────────────────────────────────────────────────
 
 
@@ -895,7 +918,7 @@ def test_config_round_trip_and_file_mode():
     lights_config.reset_cache_for_tests()
     again = lights_config.get()
     assert again == cfg
-    path = os.path.join(lights_config._DATA_DIR, "hue_lights.json")
+    path = os.path.join(lights_config._DATA_DIR, lights_config._FILENAME)
     assert os.stat(path).st_mode & 0o777 == 0o600
 
 
@@ -914,14 +937,14 @@ def test_forget_drops_everything():
 
 def test_a_malformed_file_reads_as_unpaired():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write("[1, 2]")
     assert lights_config.get() == lights_config.LightsConfig()
 
 
 def test_unknown_keys_in_the_file_are_ignored():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write('{"bridge_host": "h", "from_the_future": 1, "style": "chase"}')
     cfg = lights_config.get()
     assert cfg.bridge_host == "h"
@@ -930,7 +953,7 @@ def test_unknown_keys_in_the_file_are_ignored():
 
 def test_a_style_this_version_no_longer_has_falls_back_to_the_default():
     os.makedirs(lights_config._DATA_DIR, exist_ok=True)
-    with open(os.path.join(lights_config._DATA_DIR, "hue_lights.json"), "w") as f:
+    with open(os.path.join(lights_config._DATA_DIR, lights_config._FILENAME), "w") as f:
         f.write('{"bridge_host": "h", "style": "wave", "colour_mode": "disco", "brightness": 40}')
     cfg = lights_config.get()
     assert (cfg.style, cfg.colour_mode) == ("pulse", "palette")

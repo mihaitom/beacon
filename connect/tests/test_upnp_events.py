@@ -14,7 +14,7 @@ import pytest
 
 from core import icy_metadata, upnp_events
 from core.icy_metadata import ICY_PULSE_SECONDS, pulsed_title, strip_pulse
-from routes.upnp import callback_url_for
+from core.upnp_events import callback_url_for
 
 # A NOTIFY body shaped like a real one: the interesting values live in a
 # LastChange document that is XML-escaped inside the outer XML.

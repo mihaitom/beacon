@@ -17,9 +17,15 @@ type LoadOutcome = 'load' | 'error'
 
 /** Replaces Image with one that reports `outcome` as soon as a src is set —
  * jsdom never actually fetches anything, so nothing would fire otherwise. */
+const images: { fetchPriority: string }[] = []
+
 function stubImage(outcome: LoadOutcome): void {
   class FakeImage {
     crossOrigin = ''
+    fetchPriority = 'auto'
+    constructor() {
+      images.push(this)
+    }
     onload: (() => void) | null = null
     onerror: (() => void) | null = null
     set src(_value: string) {
@@ -56,6 +62,18 @@ afterEach(() => {
 })
 
 describe('extractDominantColor', () => {
+  // Now Playing's colour waited ~15 s behind the cast visualizer's stream
+  // at the default priority; a grid of cards must not jump the queue.
+  it('loads at the priority it is asked for, auto by default', async () => {
+    stubCanvas(imageDataOf([RED]))
+
+    await extractDominantColor('cover.jpg')
+    expect(images.at(-1)?.fetchPriority).toBe('auto')
+
+    await extractDominantColor('backdrop.jpg', 'high')
+    expect(images.at(-1)?.fetchPriority).toBe('high')
+  })
+
   it('returns the colour of a solid colourful cover', async () => {
     stubCanvas(imageDataOf([RED]))
 

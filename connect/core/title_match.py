@@ -10,7 +10,7 @@ into artist and track, and asks whether every word of the query has a match
 on either side — order independent, with a substring match for a half-typed
 word and a Jaro-Winkler similarity for a misspelling.
 
-The normalisation is the one services/library/lastfmMatcher.ts uses for the
+The normalisation is the one services/library/trackMatcher.ts uses for the
 same kind of name comparison, ported here because this search runs on the
 backend over the whole log (see SessionState.radio_title_log) rather than over
 the page a client happens to hold. The token-level typo match is Jaro-Winkler

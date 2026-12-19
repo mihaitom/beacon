@@ -1,17 +1,13 @@
 """Tests for routes/proxy.py — Navidrome proxy endpoints."""
 
-import importlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
-# ── Utility function: Reload proxy module with a given environment variable ───────────────
+import pytest
 
 
-def _reload_proxy(internal_url: str):
-    """Proxy module with a given environment variable."""
+def _proxy_module():
     import routes.proxy as proxy_mod
 
-    with patch.dict("os.environ", {"NAVIDROME_INTERNAL_URL": internal_url}):
-        importlib.reload(proxy_mod)
     return proxy_mod
 
 
@@ -24,26 +20,6 @@ def _reload_proxy(internal_url: str):
 # authenticates the proxied request as that SSO identity instead of the Subsonic
 # credentials actually being sent — breaking login as any Navidrome account other
 # than the browsing user's own. These headers must never reach Navidrome.
-
-
-def test_is_forward_auth_header_matches_known_sso_headers():
-    from routes.proxy import _is_forward_auth_header
-
-    assert _is_forward_auth_header("X-authentik-username")
-    assert _is_forward_auth_header("x-authentik-groups")
-    assert _is_forward_auth_header("Remote-User")
-    assert _is_forward_auth_header("Remote-Groups")
-    assert _is_forward_auth_header("Remote-Email")
-    assert _is_forward_auth_header("Remote-Name")
-
-
-def test_is_forward_auth_header_leaves_unrelated_headers_alone():
-    from routes.proxy import _is_forward_auth_header
-
-    assert not _is_forward_auth_header("Content-Type")
-    assert not _is_forward_auth_header("Authorization")
-    assert not _is_forward_auth_header("X-Connect-Token")
-    assert not _is_forward_auth_header("User-Agent")
 
 
 def _mock_httpx_client():
@@ -78,32 +54,100 @@ def _mock_httpx_client():
     return mock_client_cls, captured
 
 
-def test_proxy_strips_authentik_headers_before_forwarding(client, default_session):
-    # /rest/{path}'s target is session-derived (see routes/proxy.py's
-    # proxy_subsonic) — default_session's media must actually point at the
-    # URL this test expects to be hit.
+def _forwarded(client, default_session, url: str, headers: dict) -> dict:
+    """What reaches the media server of a request with these headers."""
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
     mock_client_cls, captured = _mock_httpx_client()
-
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
-        client.get(
-            "/rest/getUser.view?u=testuser&t=token&s=salt&v=1.16.1&c=test&f=json",
-            headers={
-                "X-Authentik-Username": "thomas",
-                "X-Authentik-Groups": "admins",
-                "X-Custom-Header": "keep-me",
-            },
-        )
+        client.get(url, headers=headers)
+    return {
+        "headers": {k.lower(): v for k, v in captured["headers"].items()},
+        "params": captured["params"],
+    }
 
-    headers = captured["headers"]
-    assert "x-authentik-username" not in {k.lower() for k in headers}
-    assert "x-authentik-groups" not in {k.lower() for k in headers}
-    assert (
-        headers.get("X-Custom-Header") == "keep-me" or headers.get("x-custom-header") == "keep-me"
+
+def test_proxy_keeps_sso_identities_from_the_media_server(client, default_session):
+    identities = {
+        "X-Authentik-Username": "someone",
+        "X-Auth-Request-User": "someone",
+        "X-Forwarded-User": "someone",
+        "Remote-User": "someone",
+        "X-Some-Future-Sso-User": "someone",
+        "Authorization": "Basic c29tZW9uZTpzZWNyZXQ=",
+    }
+    sent = _forwarded(client, default_session, "/rest/getUser.view?u=a&t=b&s=c", identities)
+    assert "someone" not in sent["headers"].values()
+    assert "authorization" not in sent["headers"]
+
+
+def test_proxy_keeps_beacons_own_token_and_session_from_the_media_server(client, default_session):
+    from core.auth import TOKEN
+
+    sent = _forwarded(
+        client,
+        default_session,
+        f"/rest/stream.view?u=a&t=b&s=c&id=1&token={TOKEN}&session=default",
+        {"X-Connect-Token": TOKEN, "X-Connect-Session": "default"},
     )
+    assert TOKEN not in sent["headers"].values()
+    assert "x-connect-session" not in sent["headers"]
+    # The Subsonic login stays, its `t` and `s` included.
+    assert sent["params"] == [("u", "a"), ("t", "b"), ("s", "c"), ("id", "1")]
+
+
+def test_proxy_passes_on_what_the_media_server_answers_by(client, default_session):
+    wanted = {
+        "range": "bytes=100-",
+        "if-none-match": '"etag"',
+        "user-agent": "Player/1.0",
+    }
+    sent = _forwarded(client, default_session, "/rest/stream.view?id=1", wanted)
+    assert wanted.items() <= sent["headers"].items()
+
+
+def test_proxy_passes_on_navidromes_player_cookie_and_no_other(client, default_session):
+    # Without it a browser update makes Navidrome register a new player, and
+    # the settings made for the old one are gone.
+    sent = _forwarded(
+        client,
+        default_session,
+        "/rest/getSong.view?id=1",
+        {"Cookie": "authentik_session=secret; nd-player-61=player-1; other=x"},
+    )
+    assert sent["headers"]["cookie"] == "nd-player-61=player-1"
+
+
+def test_proxy_does_not_hand_one_browsers_player_to_the_next(client, default_session):
+    # One HTTP client serves everybody, and by default httpx keeps the cookies
+    # it is sent and adds them to later requests.
+    import httpx
+
+    from media import SubsonicClient
+
+    default_session.media = SubsonicClient("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
+    cookies: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        cookies.append(request.headers.get("cookie"))
+        return httpx.Response(200, json={}, headers={"set-cookie": "nd-player-61=first; Path=/"})
+
+    real_client = httpx.AsyncClient
+    with patch.object(
+        proxy_mod.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(answer)),
+    ):
+        first = client.get("/rest/ping.view")
+        client.cookies.clear()
+        client.get("/rest/ping.view")
+
+    # The browser still gets it, to send it back itself.
+    assert "nd-player-61=first" in first.headers["set-cookie"]
+    assert cookies == [None, None]
 
 
 def test_proxy_strips_front_door_headers_but_keeps_the_client_ones(client, default_session):
@@ -115,7 +159,7 @@ def test_proxy_strips_front_door_headers_but_keeps_the_client_ones(client, defau
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
     mock_client_cls, captured = _mock_httpx_client()
 
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
@@ -152,7 +196,7 @@ def test_proxy_forwards_every_value_of_a_repeated_query_param(client, default_se
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
     mock_client_cls, captured = _mock_httpx_client()
 
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
@@ -179,7 +223,7 @@ def test_proxy_returns_499_on_client_disconnect(client, default_session, monkeyp
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    _reload_proxy("http://navidrome.internal:4533")
+    _proxy_module()
 
     async def raise_disconnect(self):
         raise ClientDisconnect()
@@ -198,23 +242,20 @@ def test_proxy_returns_499_on_client_disconnect(client, default_session, monkeyp
 def test_proxy_rest_returns_503_for_unconfigured_session(client, default_session):
     # default_session's media defaults to SubsonicClient("") (see
     # conftest.py) — nobody has called /config for it yet, so there's
-    # nothing to forward to regardless of NAVIDROME_INTERNAL_URL.
+    # nothing to forward to.
     r = client.get("/rest/ping.view?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
     assert r.status_code == 503
     assert "error" in r.json()
 
 
-def test_proxy_rest_uses_session_url_not_navidrome_internal_url(
-    client, default_session, monkeypatch
-):
-    # Regression test: /rest/{path} used to always forward to the fixed
-    # NAVIDROME_INTERNAL_URL env var, completely ignoring which server the
-    # session actually authenticated against (see proxy_subsonic's own
-    # comment) — deliberately mismatched here to prove the session wins.
+def test_proxy_rest_goes_to_the_server_signed_in_to(client, default_session, monkeypatch):
+    # /rest/{path} once went to a fixed address, whichever server the session
+    # had signed in to; NAVIDROME_INTERNAL_URL is no such address any more.
     from media import SubsonicClient
 
+    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "http://env-var-server:4533")
     default_session.media = SubsonicClient("http://session-server:4533")
-    proxy_mod = _reload_proxy("http://env-var-server:4533")
+    proxy_mod = _proxy_module()
     mock_client_cls, captured = _mock_httpx_client()
 
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
@@ -223,49 +264,24 @@ def test_proxy_rest_uses_session_url_not_navidrome_internal_url(
     assert captured["url"].startswith("http://session-server:4533")
 
 
-def test_proxy_auth_returns_503_when_no_url_configured(client, monkeypatch):
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "")
-    import routes.proxy as proxy_mod
+@pytest.mark.parametrize(
+    "path", ["ping.view/admin", "..%2Fadmin", "getSong.view;x", "a/b", "ping.json"]
+)
+def test_proxy_rest_takes_only_a_method_name(client, default_session, path):
+    """The path is joined onto the server's address: only a Subsonic method's
+    name goes there."""
+    from media import SubsonicClient
 
-    importlib.reload(proxy_mod)
-
-    r = client.post("/auth/login", json={"username": "user", "password": "pass"})
-    assert r.status_code == 503
-
-
-def test_proxy_navidrome_api_returns_503_when_no_url_configured(client, monkeypatch):
-    monkeypatch.setenv("NAVIDROME_INTERNAL_URL", "")
-    import routes.proxy as proxy_mod
-
-    importlib.reload(proxy_mod)
-
-    r = client.get("/album")
-    assert r.status_code == 503
-
-
-def test_proxy_auth_forwards_to_navidrome_when_configured(client):
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    default_session.media = SubsonicClient("http://session-server:4533")
+    proxy_mod = _proxy_module()
     mock_client_cls, captured = _mock_httpx_client()
 
     with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
-        r = client.post("/auth/login", json={"username": "user", "password": "pass"})
+        r = client.get(f"/rest/{path}?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
+        ok = client.get("/rest/getSong?u=user&t=token&s=salt&v=1.16.1&c=test&f=json")
 
-    assert r.status_code == 200
-    assert captured["url"] == "http://navidrome.internal:4533/auth/login"
-
-
-def test_proxy_navidrome_api_forwards_to_navidrome_when_configured(client):
-    # nginx strips "/api/" before this ever reaches the backend — see this
-    # route's own module comment — so a bare "/album/abc123" here is the
-    # equivalent of the frontend having requested "/api/album/abc123".
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
-    mock_client_cls, captured = _mock_httpx_client()
-
-    with patch.object(proxy_mod.httpx, "AsyncClient", mock_client_cls):
-        r = client.get("/album/abc123")
-
-    assert r.status_code == 200
-    assert captured["url"] == "http://navidrome.internal:4533/api/album/abc123"
+    assert r.json()["subsonic-response"]["error"]["code"] == 70
+    assert ok.status_code == 200 and captured["url"].endswith("/rest/getSong")
 
 
 # ── _proxy()'s httpx failure handling ────────────────────────────────────────
@@ -288,7 +304,7 @@ def test_proxy_returns_502_on_connect_error(client, default_session):
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
 
     with patch.object(
         proxy_mod.httpx, "AsyncClient", _failing_client(httpx.ConnectError("refused"))
@@ -305,7 +321,7 @@ def test_proxy_returns_504_on_timeout(client, default_session):
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
 
     with patch.object(
         proxy_mod.httpx, "AsyncClient", _failing_client(httpx.TimeoutException("timed out"))
@@ -323,7 +339,7 @@ def test_proxy_returns_502_on_an_unexpected_httpx_error(client, default_session)
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
 
     with patch.object(
         proxy_mod.httpx, "AsyncClient", _failing_client(RuntimeError("something else"))
@@ -344,7 +360,7 @@ def test_proxy_drops_the_stale_content_length_when_the_response_was_compressed(
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
 
     fake_response = MagicMock()
     fake_response.status_code = 200
@@ -377,7 +393,7 @@ def test_proxy_does_not_forward_the_media_servers_date_header(client, default_se
     from media import SubsonicClient
 
     default_session.media = SubsonicClient("http://navidrome.internal:4533")
-    proxy_mod = _reload_proxy("http://navidrome.internal:4533")
+    proxy_mod = _proxy_module()
 
     upstream_date = "Mon, 01 Jan 1990 00:00:00 GMT"
     fake_response = MagicMock()
@@ -477,3 +493,9 @@ def test_the_shared_client_keeps_enough_connections_alive_for_a_library_scroll()
     limits = proxy_mod._LIMITS
     assert limits.max_keepalive_connections == limits.max_connections
     assert limits.keepalive_expiry >= 60
+
+
+def test_an_unknown_path_is_not_found(client):
+    # Without the token it is 401, as every route is (test_auth.py).
+    assert client.get("/album/abc123").status_code == 404
+    assert client.post("/auth/login").status_code == 404

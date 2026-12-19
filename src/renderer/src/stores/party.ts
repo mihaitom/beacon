@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { serverOf } from '@/services/serverIds'
 import { useLibraryFoldersStore } from './libraryFolders'
 import { toRaw } from 'vue'
 import {
@@ -96,6 +97,9 @@ interface PartyState {
 }
 
 const SETTINGS_KEY = 'beacon_party_settings'
+/** What connect gets when none of the guests' libraries is one the host
+ * shows: nothing for them (connect's core/party_library.py NO_LIBRARY). */
+export const NO_GUEST_LIBRARY = '-'
 // Per tab and surviving a reload - see tabId().
 const TAB_KEY = 'beacon_party_tab'
 const STATUS_POLL_MS = 10_000
@@ -210,16 +214,31 @@ export const usePartyStore = defineStore('party', {
       return !window.api
     },
 
+    /** The libraries ticked for guests among those the host shows; none is
+     * every one of the main server's. A tick on a library the host has
+     * switched off is kept, and counts again once it is back. */
+    guestFolderChoice(state): string[] {
+      const shown = useLibraryFoldersStore().shown
+      return (state.settings.libraryFolders ?? []).filter((id) => shown.includes(id))
+    },
+    /** The guests' libraries as connect gets them: what is ticked for them,
+     * only ever narrowing what the host shows. None at all - every library
+     * of the main server - when that is what it comes to, NO_GUEST_LIBRARY
+     * when nothing is left, null while the libraries are not listed yet. A
+     * linked server is only ever in there by name. */
+    guestLibraryFolders(state): string[] | null {
+      const folders = useLibraryFoldersStore()
+      const known = folders.folders.map((folder) => folder.id)
+      if (!known.length) return null
+      const main = known.filter((id) => !serverOf(id))
+      const ticked = (state.settings.libraryFolders ?? []).some((id) => known.includes(id))
+      const kept = ticked ? this.guestFolderChoice : main.filter((id) => folders.shown.includes(id))
+      if (!kept.length) return [NO_GUEST_LIBRARY]
+      const isMain = kept.length === main.length && kept.every((id) => main.includes(id))
+      return isMain ? [] : kept
+    },
     /** The listen-along bitrate connect is asked for - none from the
      * desktop app, whatever an earlier setting says. */
-    /** The guests' libraries as connect gets them: only ones the server
-     * still lists, and none at all - every library - when there is just
-     * one, or when what was kept covers them all. */
-    guestLibraryFolders(state): string[] {
-      const known = useLibraryFoldersStore().folders.map((folder) => folder.id)
-      const kept = (state.settings.libraryFolders ?? []).filter((id) => known.includes(id))
-      return kept.length === known.length ? [] : kept
-    },
     listenKbps(state): number {
       return window.api ? 0 : state.settings.listenKbps
     },
@@ -288,7 +307,7 @@ export const usePartyStore = defineStore('party', {
           max_pending_per_guest: this.settings.maxPendingPerGuest,
           skip_ratio: this.settings.skipRatio,
           listen_kbps: this.listenKbps,
-          library_folders: this.guestLibraryFolders,
+          library_folders: this.guestLibraryFolders ?? undefined,
         })
           .then((status) => this.applyStatus(status))
           .catch(() => {})
@@ -313,7 +332,8 @@ export const usePartyStore = defineStore('party', {
         max_pending_per_guest: this.settings.maxPendingPerGuest,
         skip_ratio: this.settings.skipRatio,
         listen_kbps: this.listenKbps,
-        library_folders: this.guestLibraryFolders,
+        // A server that lists no libraries never lists them: all of it.
+        library_folders: this.guestLibraryFolders ?? [],
         tab_id: tabId(),
       })
       this.inviteToken = invite.token

@@ -162,7 +162,7 @@ export default {
         artists: store.visibleArtists,
         albums: store.visibleAlbums,
         songs: store.visibleSongs,
-        playlists: store.playlists,
+        playlists: store.visiblePlaylists,
         stations: this.hasRadio ? store.radioStations : [],
       }
     },

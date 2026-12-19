@@ -3,6 +3,9 @@
  * every command below maps onto an action that already exists for the
  * desktop UI; this module only translates. */
 
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import { isOwnedBy } from '@/services/library/playlistOwnership'
+import { serverOf } from '@/services/serverIds'
 import { usePlaybackStore } from '@/stores/playback'
 import { useLibraryStore } from '@/stores/library'
 import { useConnectStore } from '@/stores/connect'
@@ -25,7 +28,6 @@ import type { DeviceType, DiscoveredDevice } from '@/services/connect/types'
 import { faviconSizeStep, RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
 import { matchesAllTerms } from '@/services/textSearch'
 import { getLocale, i18n, parseLocale } from '@/i18n'
-import { artistNameKey } from '@/services/artistCredits'
 import { loadAlbumSort } from '@/services/albumSort'
 import { loadArtistSort } from '@/services/artistSort'
 import { loadSongSort } from '@/services/library/songBrowse'
@@ -176,7 +178,7 @@ function toRemotePlaylist(playlist: Playlist) {
     owner: playlist.owner,
     public: playlist.public,
     smart: playlist.smart,
-    owned_by_user: playlist.ownedByUser ?? null,
+    owned_by_user: serverOf(playlist.id) ? isOwnedBy(playlist, '') : (playlist.ownedByUser ?? null),
     changed: playlist.changed,
     comment: playlist.comment ?? null,
     cover_art_url: remoteCoverArtUrl(playlist.coverArtId),
@@ -271,12 +273,11 @@ function readFilters(raw: unknown, fields: FilterFieldDef<never>[]): LibraryFilt
 function browseContext(): BrowseContext {
   const auth = useAuthStore()
   const library = useLibraryStore()
-  const stats = library.allSongsLoaded ? library.artistStatsByName : null
   return {
-    serverType: auth.serverType,
-    rated: auth.capabilities.personalRating,
+    serverType: useLinkedServersStore().serverTypes,
+    rated: useLinkedServersStore().anyServerHas('personalRating'),
     favorites: auth.capabilities.favorites,
-    statsOf: (artist) => stats?.get(artistNameKey(artist.name)) ?? null,
+    statsOf: library.artistStatsOf,
   }
 }
 
@@ -292,11 +293,11 @@ async function loadHalf(view: LibraryTab, favorites: boolean): Promise<LibraryIt
     return library.starred[view]
   }
   if (view === 'albums') {
-    if (!library.albums.length) await library.fetchAlbums()
+    await library.fetchAlbums()
     return library.visibleAlbums
   }
   if (view === 'artists') {
-    if (!library.artists.length) await library.fetchArtists()
+    await library.fetchArtists()
     return library.visibleArtists
   }
   return library.visibleSongs
@@ -400,15 +401,15 @@ let stationsAsked = false
 /** The libraries a party guest's request may draw from: connect sends them
  * with every guest request (core/party.py's library_folders), and the
  * phone remote's requests carry none and follow the host's own choice.
- * Undefined for the remote, null for a guest with every library open,
+ * Undefined for the remote, null for a guest with nothing kept out,
  * otherwise a strict filter over album ids. */
 async function partyScope(
   payload: Record<string, unknown>,
 ): Promise<((albumId: string) => boolean) | null | undefined> {
   if (!Array.isArray(payload.folders)) return undefined
   const folders = sanitizeFolderIds(payload.folders) ?? []
-  if (!folders.length) return null
   const library = useLibraryStore()
+  if (!folders.length) return library.albumInFolders([])
   if (!library.folderMembership.length) await library.fetchFolderMembership()
   return library.albumInFolders(folders)
 }
@@ -430,8 +431,8 @@ async function searchLibrary(payload: Record<string, unknown>) {
   stationsAsked ||= askStations
   await Promise.allSettled([
     library.allSongsLoaded ? null : library.fetchAllSongs(),
-    library.albums.length ? null : library.fetchAlbums(),
-    library.artists.length ? null : library.fetchArtists(),
+    library.fetchAlbums(),
+    library.fetchArtists(),
     library.playlists.length ? null : library.fetchPlaylists(),
     askStations ? library.fetchRadioStations() : null,
   ])
@@ -439,7 +440,7 @@ async function searchLibrary(payload: Record<string, unknown>) {
     artists: library.visibleArtists,
     albums: library.visibleAlbums,
     songs: library.visibleSongs,
-    playlists: library.playlists,
+    playlists: library.visiblePlaylists,
     stations: hasRadio ? library.radioStations : [],
   }
 
@@ -892,7 +893,7 @@ export async function resolveRemoteQuery(
     }
     case 'albums-request': {
       if (payload.browse === true) return browseHalf('albums', payload)
-      if (!library.albums.length) await library.fetchAlbums()
+      await library.fetchAlbums()
       const guestScope = await partyScope(payload)
       const albums =
         guestScope === undefined
@@ -926,7 +927,7 @@ export async function resolveRemoteQuery(
     }
     case 'artists-request': {
       if (payload.browse === true) return browseHalf('artists', payload)
-      if (!library.artists.length) await library.fetchArtists()
+      await library.fetchArtists()
       const search = String(payload.search ?? '').trim()
       const filtered = search
         ? library.visibleArtists.filter((a) => matchesAllTerms(search, [a.name], { exact: true }))
@@ -1105,7 +1106,7 @@ export async function resolveRemoteQuery(
         // me" itself, as the app's own Playlists page does - the owner
         // is only meaningful next to the signed-in account's name.
         username: useAuthStore().username,
-        items: library.playlists.map(toRemotePlaylist),
+        items: library.visiblePlaylists.map(toRemotePlaylist),
       }
     }
     case 'playlist-request': {
@@ -1123,7 +1124,7 @@ export async function resolveRemoteQuery(
     }
     case 'library-folders-request': {
       const folders = useLibraryFoldersStore()
-      return { folders: folders.folders, active: folders.active }
+      return { folders: folders.labelledFolders, active: folders.active }
     }
     case 'favorites-request': {
       // Songs, albums and artists, as the phone shell's library shows them
@@ -1132,7 +1133,7 @@ export async function resolveRemoteQuery(
       return {
         songs: library.starred.songs.map(toRemoteSong),
         albums: library.starred.albums.map(toRemoteAlbum),
-        artists: library.starred.artists.map(toRemoteArtist),
+        artists: library.starredArtists.map(toRemoteArtist),
       }
     }
     case 'radio-request': {

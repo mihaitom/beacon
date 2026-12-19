@@ -17,7 +17,7 @@
         cover-size="var(--album-cover-size)"
         large
         :starred="authStore.capabilities.favorites ? album.starred : null"
-        :rating="authStore.capabilities.personalRating ? album.rating : null"
+        :rating="linkedServers.capabilitiesOf(album.id).personalRating ? album.rating : null"
         @toggle-star="toggleStar"
         @set-rating="setRating"
       >
@@ -77,6 +77,14 @@
             >
               {{ $t(showMissing ? 'library.hideMissingTracks' : 'library.showMissingTracks') }}
             </v-btn>
+            <download-button
+              :take-in="!!takeInFrom"
+              :save="savable"
+              :loading="takeInRunning"
+              size="large"
+              @take-in="download"
+              @save="saveFiles"
+            />
           </div>
         </template>
       </detail-hero>
@@ -107,6 +115,7 @@
 import { formatTotalDuration } from '@/services/totalDuration'
 import { useLibraryStore } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import DetailHero from '@/components/library/DetailHero.vue'
@@ -122,6 +131,7 @@ import {
 import { getAlbumBio, type ArtistBio as ArtistBioData } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import DownloadButton from '@/components/library/DownloadButton.vue'
 import { preloadImage } from '@/services/preloadImage'
 import { getDeezerAlbum } from '@/services/connect/deezer'
 import {
@@ -130,6 +140,8 @@ import {
   type EditionComparison,
 } from '@/services/library/missingTracks'
 import { useFanartStore } from '@/stores/fanart'
+import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { useTakeInStore } from '@/stores/takeIn'
 
 // Beyond this many the meta line stops being one line; the first ones are
 // the ones the server ranks first.
@@ -137,7 +149,15 @@ const MAX_GENRES = 3
 
 export default {
   name: 'AlbumDetailView',
-  components: { DetailHero, DetailPageBackdrop, SongTable, PageLoader, ArtistBio, PreviewButton },
+  components: {
+    DetailHero,
+    DetailPageBackdrop,
+    SongTable,
+    PageLoader,
+    ArtistBio,
+    PreviewButton,
+    DownloadButton,
+  },
   data() {
     return {
       album: null as Awaited<ReturnType<ReturnType<typeof useLibraryStore>['fetchAlbum']>> | null,
@@ -161,6 +181,19 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    /** The linked server this album can be downloaded from, '' for none. */
+    takeInFrom(): string {
+      return this.album ? useTakeInStore().serverFor([this.album.id]) : ''
+    },
+    savable(): boolean {
+      return !!this.album && canSaveToDevice([this.album.id])
+    },
+    takeInRunning(): boolean {
+      return !!this.album && useTakeInStore().downloadingAny([this.album.id])
+    },
+    linkedServers() {
+      return useLinkedServersStore()
     },
     authStore() {
       return useAuthStore()
@@ -253,6 +286,21 @@ export default {
     },
   },
   methods: {
+    saveFiles(): void {
+      if (!this.album) return
+      void saveToDevice({
+        albums: [this.album.id],
+        name: `${this.album.artist} - ${this.album.name}`,
+      })
+    },
+    download(): void {
+      if (!this.album) return
+      void useTakeInStore().download({
+        server: this.takeInFrom,
+        albums: [this.album.id],
+        name: this.album.name,
+      })
+    },
     async loadAlbum() {
       const id = this.$route.params.id as string
       this.artistArt = null

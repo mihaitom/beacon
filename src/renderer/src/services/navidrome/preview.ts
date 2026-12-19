@@ -41,8 +41,6 @@ export interface Preview {
   emptiedBy: number | null
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 function lower(values: (string | null | undefined)[]): string[] {
   return values.filter((value): value is string => !!value).map((value) => value.toLowerCase())
 }
@@ -88,10 +86,21 @@ function dateValue(song: Song, field: string): string | null {
   return value ?? null
 }
 
-/** Navidrome compares dates as "YYYY-MM-DD" text against the stored
- * timestamp, so a whole day counts, not a 24-hour window. */
-function dayOf(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10)
+/** Local midnight the given days before now, as the server counts "in
+ * the last": a whole day back, not a 24-hour window. */
+function startOfDay(now: number, days: number): number {
+  const day = new Date(now)
+  day.setHours(0, 0, 0, 0)
+  // Whole days, as the server takes them (setDate would round a half).
+  day.setDate(day.getDate() - Math.trunc(days))
+  return day.getTime()
+}
+
+/** A rule's date, YYYY-MM-DD (the only form the editor reads, see
+ * smartRules.ts), as local midnight, as the server reads it. */
+function dateOf(value: string): number {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year!, month! - 1, day!).getTime()
 }
 
 function judgeText(values: string[], operator: string, wanted: string): boolean {
@@ -160,13 +169,14 @@ function judgeRule(rule: RuleNode, song: Song, context: PreviewContext): Verdict
     case 'date': {
       const actual = dateValue(song, field.key)
       if (operator === 'inTheLast' || operator === 'notInTheLast') {
-        const since = dayOf(context.now - (value as number) * DAY_MS)
-        const within = actual !== null && actual > since
+        const since = startOfDay(context.now, value as number)
+        const within = actual !== null && Date.parse(actual) >= since
         // notInTheLast includes what never happened at all (`IS NULL`).
         return operator === 'inTheLast' ? within : !within
       }
       if (actual === null) return false
-      return operator === 'before' ? actual < String(value) : actual > String(value)
+      const wanted = dateOf(String(value))
+      return operator === 'before' ? Date.parse(actual) < wanted : Date.parse(actual) > wanted
     }
     case 'boolean':
       if (field.key === 'loved') return song.starred === value

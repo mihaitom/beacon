@@ -10,6 +10,7 @@
 </template>
 
 <script lang="ts">
+import { prefersReducedMotion } from '@/services/reducedMotion'
 import type { PropType } from 'vue'
 import { appAccent } from '@/services/appAccent'
 
@@ -64,10 +65,6 @@ const GLIDE_MIN_RATIO = 0.02
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
-}
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
 /** Fits the peaks to `count` bars, each the loudest peak it covers, so a
@@ -155,7 +152,7 @@ export default {
   },
   watch: {
     peaks() {
-      if (this.drawnBars.length && !reducedMotion()) {
+      if (this.drawnBars.length && !prefersReducedMotion()) {
         this.morphFrom = this.drawnBars
         this.morphStart = performance.now()
         this.ensureFrame()
@@ -250,7 +247,7 @@ export default {
         !this.dragging &&
         last >= 0 &&
         Math.abs(target - last) > GLIDE_MIN_RATIO &&
-        !reducedMotion()
+        !prefersReducedMotion()
       ) {
         this.glide = { from: last, start: now }
         this.ensureFrame()

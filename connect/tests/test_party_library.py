@@ -181,6 +181,19 @@ async def test_a_song_may_be_wished_for_only_from_an_allowed_library(two_librari
     assert await party_library.song_allowed(media, "s1", ["1"]) is True
 
 
+async def test_no_library_left_for_guests_opens_nothing(two_libraries):
+    """None of the guests' libraries shown by the host: nothing, rather than
+    the empty list's every library of the main server."""
+    media, asked = two_libraries
+    none = [party_library.NO_LIBRARY]
+    assert (await party_library.search_songs(media, "harbor", 0, 10, none))["items"] == []
+    assert (await party_library.search_albums(media, "harbor", 0, 10, none))["items"] == []
+    assert (await party_library.get_album(media, "al-1", none))["album"] is None
+    assert await party_library.song_allowed(media, "s1", none) is False
+    assert party_library.server_released("al-1", none) is False
+    assert asked == []
+
+
 async def test_the_allowed_albums_are_asked_for_once_until_forgotten(two_libraries):
     media, asked = two_libraries
     await party_library.allowed_albums(media, ["2"])

@@ -1,6 +1,6 @@
 ---
 group: connecting
-order: 3
+order: 5
 ---
 
 # Home automation
@@ -18,9 +18,10 @@ installing it. This page is the Beacon side of it.
 In Beacon, **Settings > Connections > Apps and devices**, on the desktop app or
 in a browser on the server:
 
-1. **New key**, **Own app**, with **Steer playback** switched on, and
-   **Browse the library and start music** for picking playlists, albums and stations. The
-   key is shown once and belongs to the account it was made in. On a server
+1. **Add**, **Home Assistant or own app** (the desktop app goes straight
+   there), with **Steer playback** switched on, and **Browse the library and
+   start music** for picking playlists, albums and stations. The key is
+   shown once and belongs to the account it was made in. On a server
    where only administrators may cast, the key needs that second right
    either way: without it, the server cannot tell that the account is an
    administrator and offers no speakers.

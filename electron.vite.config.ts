@@ -2,8 +2,8 @@ import { resolve } from 'path';
 import { defineConfig } from 'electron-vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
-import { vuetifyComponentModules } from './vite.vuetify-deps';
-import { milkdropPresets } from './vite.milkdrop-presets';
+import { vuetifyComponentModules } from './vite.vuetify-deps.ts';
+import { milkdropPresets } from './vite.milkdrop-presets.ts';
 
 export default defineConfig({
     main: {

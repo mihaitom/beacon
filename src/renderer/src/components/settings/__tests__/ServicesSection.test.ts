@@ -8,10 +8,24 @@ import { i18n } from '@/i18n'
 import { useRecommendationsStore } from '@/stores/recommendations'
 import { useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useFanartStore } from '@/stores/fanart'
+import { useListenbrainzStore } from '@/stores/listenbrainz'
+import { useAuthStore } from '@/stores/auth'
 import ServicesSection from '../ServicesSection.vue'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
+}))
+
+vi.mock('@/services/connect/ownLibrary', () => ({
+  getOwnLibrarySettings: vi.fn().mockResolvedValue({ externalInfo: true }),
+  changeOwnLibrarySettings: vi.fn(),
+}))
+
+vi.mock('@/services/connect/apiKeys', () => ({
+  getApiKeyStatuses: vi.fn().mockResolvedValue({
+    fanart: { configured: false, fromServer: false },
+  }),
+  setApiKey: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -74,5 +88,77 @@ describe('ServicesSection recommendations and lyrics', () => {
     await select!.vm.$emit('update:modelValue', rest)
 
     expect(store.enabled).not.toContain(first)
+  })
+})
+
+describe('ServicesSection Fanart.tv key', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  // The key holds for every account, so only who manages the installation
+  // sees it; the switch above it is everyone's.
+  it('offers the key to whoever manages the installation, and to nobody else', () => {
+    expect(mountSection().findComponent({ name: 'FanartKeySetting' }).exists()).toBe(false)
+
+    useAuthStore().isAdmin = true
+    expect(mountSection().findComponent({ name: 'FanartKeySetting' }).exists()).toBe(true)
+  })
+})
+
+/** The ListenBrainz name entered here is what Home's personalized shelf
+ * reads and what the playlist builder starts from, so it has to reach the
+ * store - see stores/listenbrainz.ts. */
+describe('ServicesSection ListenBrainz name', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  function nameField(wrapper: ReturnType<typeof mountSection>) {
+    return wrapper.vm as unknown as {
+      listenbrainzUsername: string
+      saveListenbrainzUsername: () => void
+    }
+  }
+
+  it('starts from what the store already holds', () => {
+    useListenbrainzStore().setUsername('listener')
+
+    expect(nameField(mountSection()).listenbrainzUsername).toBe('listener')
+  })
+
+  it('saves the name to the store, and clears it when the field is emptied', () => {
+    const field = nameField(mountSection())
+
+    field.listenbrainzUsername = 'listener'
+    field.saveListenbrainzUsername()
+    expect(useListenbrainzStore().username).toBe('listener')
+
+    field.listenbrainzUsername = ''
+    field.saveListenbrainzUsername()
+    expect(useListenbrainzStore().username).toBe('')
+  })
+})
+
+describe('ServicesSection library lookups', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  // The library's own lookups serve every account and other apps, so they
+  // sit under the account's switch only for whoever administers it.
+  it('offers the library switch to its administrator, and to nobody else', () => {
+    const auth = useAuthStore()
+    auth.isAdmin = true
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
+
+    auth.health = { session_library_beside: true } as typeof auth.health
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(true)
+
+    auth.isAdmin = false
+    expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
   })
 })

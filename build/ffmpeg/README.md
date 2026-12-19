@@ -25,8 +25,9 @@ connect anything the browser cannot play. That is ~10MB instead of the ~130MB
 a distribution build costs, and it is the same binary the server image runs.
 
 `configure-flags` is the whole recipe and says why each format is on the list.
-`versions` pins ffmpeg and libopus, and is meant to follow ffmpeg's current
-release branch rather than sit still - the reasoning is in that file, and it
+`versions` pins ffmpeg, libopus and chromaprint, and is meant to follow
+ffmpeg's current release branch rather than sit still - the reasoning is in
+that file, and it
 matters more here than for an ordinary dependency because a radio station's
 bytes go straight into these demuxers. Both files are read by the Dockerfile's
 `ffmpeg-builder` stage *and* by `scripts/build-ffmpeg.sh`, so the container
@@ -86,7 +87,7 @@ immediately when the binary already matches the recipe. Per platform it needs:
 | Platform | Needs                                                            |
 | -------- | ---------------------------------------------------------------- |
 | Linux    | Docker - the build runs in the Dockerfile's own `ffmpeg-builder` |
-| macOS    | Homebrew (the script installs nasm, lame, opus, openssl)          |
+| macOS    | Homebrew (the script installs nasm, cmake, lame, opus, openssl)   |
 | Windows  | an MSYS2 shell (the script installs the mingw64 packages)         |
 
 Linux goes through Docker rather than building against the host for two

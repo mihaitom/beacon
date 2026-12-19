@@ -206,6 +206,7 @@ import {
   NavidromeLoginRequired,
   createSmartPlaylist,
   getNavidromePlaylist,
+  smartRefusal,
   updateSmartPlaylist,
 } from '@/services/navidrome/client'
 import { PRESETS, type Preset } from '@/services/navidrome/presets'
@@ -224,6 +225,8 @@ import {
 import { suggestionsFor, type Suggestion } from '@/services/navidrome/suggestions'
 import { formatTotalDuration } from '@/services/totalDuration'
 import { preloadImage } from '@/services/preloadImage'
+import type { Song } from '@/types/library'
+import { serverPart } from '@/services/library/mergeServers'
 import { useLibraryStore } from '@/stores/library'
 import type { Playlist } from '@/types/library'
 
@@ -241,7 +244,8 @@ function errorText(error: unknown): string {
 }
 
 /**
- * Creating a Navidrome smart playlist, or editing one's rules: the rules on
+ * Creating a smart playlist on Navidrome or the own library, or editing
+ * one's rules (both take Navidrome's JSON): the rules on
  * the left, written as sentences, and on the right what they would pick,
  * estimated from the library while they are written (see
  * docs/plans/smart-playlist-builder.md).
@@ -289,6 +293,10 @@ export default {
     }
   },
   computed: {
+    /** What the rules run over: the server knows only its own songs. */
+    songs(): Song[] {
+      return serverPart(this.libraryStore.visibleSongs, '')
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -346,7 +354,7 @@ export default {
         this.schedulePreview()
       },
     },
-    'libraryStore.visibleSongs'() {
+    songs() {
       this.schedulePreview()
     },
     'previewCovers.0'(cover: string | undefined) {
@@ -403,7 +411,7 @@ export default {
       return (this.$refs.password as InstanceType<typeof NavidromePasswordDialog>).ask()
     },
     suggestionsFor(field: string): Suggestion[] {
-      return suggestionsFor(field, this.libraryStore.visibleSongs, this.libraryStore.visibleArtists)
+      return suggestionsFor(field, this.songs, serverPart(this.libraryStore.visibleArtists, ''))
     },
     setChildren(children: TopNode[]): void {
       this.rules = { ...this.rules, children }
@@ -437,7 +445,7 @@ export default {
     updatePreview(): void {
       if (!this.libraryStore.allSongsLoaded) return
       void this.loadReferencedPlaylists()
-      this.preview = previewRules(this.rules, this.libraryStore.visibleSongs, {
+      this.preview = previewRules(this.rules, this.songs, {
         now: Date.now(),
         playlistSongs: this.playlistSongs,
       })
@@ -490,7 +498,10 @@ export default {
           if (await this.askPassword()) return this.save()
           return
         }
-        this.saveError = `${this.$t('smartPlaylists.saveFailed')}: ${errorText(error)}`
+        const refusal = smartRefusal(error)
+        this.saveError = refusal
+          ? this.$t(`smartPlaylists.refused.${refusal.key}`, { reason: refusal.reason })
+          : `${this.$t('smartPlaylists.saveFailed')}: ${errorText(error)}`
       } finally {
         this.saving = false
       }

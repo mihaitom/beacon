@@ -109,13 +109,15 @@ export interface GenericError {
   error: string
 }
 
-/** A cast refused because the account is not on the server's household
- * allow-list (see connect/core/cast_permissions.py and
- * docs/plans/cast-permissions.md). `account` is the verified media-server
- * username, or an empty string when it could not be resolved. */
+/** A cast refused by the server's cast policy (see
+ * connect/core/cast_permissions.py and docs/plans/cast-permissions.md).
+ * `account` is the verified media-server username, or an empty string when
+ * it could not be resolved. `outside` is set when the account could cast
+ * from the home network, just not from where it is now. */
 export interface CastForbiddenError {
   error: 'cast_forbidden'
   account: string
+  outside?: boolean
 }
 
 export type ConnectError =
@@ -142,7 +144,19 @@ export interface LoginFailedError {
     | 'incompatible'
     | 'auth_unsupported'
     | 'quick_connect_disabled'
+    | 'login_page'
+    | 'access_rejected'
+    | 'access_invalid'
+    | 'access_needs_https'
+    | 'certificate_required'
+    | 'certificate_rejected'
+    | 'certificate_invalid'
+    | 'certificate_password'
+    | 'certificate_expired'
+    | 'other_account'
     | 'unknown'
+  // Set when the internal address failed, not the one signed in with.
+  address?: 'internal'
   detail: string
 }
 
@@ -174,6 +188,10 @@ export interface HealthResponse {
   // uses this to skip asking for a server URL/type at all, since there's
   // only ever one possible answer.
   server_lock: { url: string; server_type: string } | null
+  // Beacon's own library, running beside connect: a fourth kind of server on
+  // the login page, signed in to at this address (127.0.0.1, not shown).
+  // Absent from an older connect.
+  own_library_url?: string | null
   // What the *currently authenticated* session is actually talking to —
   // 'subsonic' | 'jellyfin', or null pre-login. Distinct from server_lock
   // above (only set for a locked deployment, even pre-auth) — this is what
@@ -183,7 +201,30 @@ export interface HealthResponse {
   // Which Subsonic server it is, as it says itself ("navidrome"); empty
   // where it does not say, null pre-login. Absent from an older connect.
   session_server_software?: string | null
+  // Signed in to the library beside this connect, not another Beacon's.
+  // Absent from an older connect.
+  session_library_beside?: boolean
+  // Whether a client certificate may be entered there. Absent from an older
+  // connect, which takes none.
+  own_certificate?: boolean
+  // Whether the account is an administrator, as the address signed in with
+  // reports it. Null where it did not say.
+  session_is_admin?: boolean | null
 }
+
+/** The chosen files as base64: a .p12/.pfx, or certificate and key as PEM. */
+export interface CertificateUpload {
+  files: string[]
+  password: string
+}
+
+/** What gets connect past a login page in front of the media server, or a
+ * proxy that asks for a client certificate, or both. */
+export type LoginAccess = (
+  | { kind: 'basic'; username: string; password: string }
+  | { kind: 'headers'; headers: Record<string, string> }
+  | { kind: 'certificate' }
+) & { certificate?: CertificateUpload }
 
 export interface ConfigRequest {
   credential: string
@@ -197,21 +238,41 @@ export interface ConfigRequest {
   // Plex only, right after a PIN login - lets connect confirm the account
   // name for cast permissions (see connect/routes/devices.py).
   plex_account_token?: string
+  // Where connect reaches the server instead of `url`. Left out, the
+  // account's earlier choice stays; empty removes it.
+  internal_url?: string
+  // Entered on the login page, or opened with this device's key or the
+  // password (see connect/core/login_access.py). The password is sent for
+  // nothing else.
+  access?: LoginAccess
+  access_key?: string
+  password?: string
+}
+
+export interface ConfigResponse {
+  status: string
+  // The account's internal address, if it has chosen one.
+  internal_url?: string
+  // Opens the account's access through a login page from this device.
+  access_key?: string
 }
 
 export interface JellyfinLoginRequest {
   url: string
   username: string
   password: string
+  access?: LoginAccess
 }
 
 export interface JellyfinLoginResponse {
   token: string
   user_id: string
+  access_key?: string
 }
 
 export interface JellyfinQuickConnectInitiateRequest {
   url: string
+  access?: LoginAccess
 }
 
 export interface JellyfinQuickConnectInitiateResponse {
@@ -222,6 +283,7 @@ export interface JellyfinQuickConnectInitiateResponse {
 export interface JellyfinQuickConnectConnectRequest {
   url: string
   secret: string
+  access?: LoginAccess
 }
 
 export interface JellyfinQuickConnectConnectResponse {
@@ -230,6 +292,7 @@ export interface JellyfinQuickConnectConnectResponse {
   token?: string
   user_id?: string
   username?: string
+  access_key?: string
 }
 
 export interface PlexPinInitiateResponse {
@@ -386,13 +449,17 @@ export interface ConnectStatus {
    * instead of this one can show "off" over a queue that is visibly
    * growing. Adopted like shuffle/repeat_mode above. */
   autoplay_enabled: boolean
+  /** The newest dispatch the session took; this client numbers its next
+   * request above it (services/connect/playback.ts's noteSessionSeq()).
+   * Absent from an older connect. */
+  play_seq?: number
   /** With transitions on: the song after the current one is settled in the
    * mix - see stores/playback.ts's lockedNextIndex. */
   next_locked: boolean
   /** With transitions on: how the songs heard now blend into the next - see
    * stores/playback.ts's upcomingTransition. */
   transitions: MixTransition[]
-  /** A preview over the queue (connect/routes/mix_cast.py), which the
+  /** A preview over the queue (connect/core/mix_cast.py), which the
    * queue fields above do not show: the songs it plays, which of them now,
    * and where the queue's song goes back to. */
   preview: { song_ids: string[]; index: number; resume_at: number } | null
@@ -426,6 +493,9 @@ export interface ConnectStatus {
    * error body of whatever call caused it. Same shape as
    * DeliveryFailedError so it reads the same way. */
   delivery_error: DeliveryFailedError | null
+  /** On a single broadcast: a linked media server that is off, or no longer
+   * takes the login, and whose songs the queue goes past. */
+  skipped_server?: { key: string; state: 'unreachable' | 'sign_in' | 'unknown' } | null
   /** Only in the party host's cast session, while connect holds the
    * wishes (see stores/party.ts's castRequests). */
   party_requests?: CastPartyRequest[]

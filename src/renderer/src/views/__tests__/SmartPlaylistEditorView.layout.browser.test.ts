@@ -28,6 +28,8 @@ vi.mock('@/services/navidrome/client', () => ({
   loginToNavidrome: vi.fn(),
   NavidromeLoginRequired: class extends Error {},
   NavidromePasswordRejected: class extends Error {},
+  // Only a refused save needs it, which no layout here makes.
+  smartRefusal: () => null,
 }))
 
 const vuetify = createVuetify({ components, directives })

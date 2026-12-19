@@ -35,6 +35,15 @@ const api = {
       ipcRenderer.send('app:before-quit-done')
     },
   },
+  appLog: {
+    sizes: (): Promise<Partial<Record<'current' | 'previous', number>>> =>
+      ipcRenderer.invoke('app-log:sizes'),
+    read: (
+      which: 'current' | 'previous',
+      from: number,
+    ): Promise<{ start: number; size: number; bytes: Uint8Array }> =>
+      ipcRenderer.invoke('app-log:read', which, from),
+  },
   updater: {
     download: (tag: string): Promise<void> => ipcRenderer.invoke('updater:download', tag),
   },

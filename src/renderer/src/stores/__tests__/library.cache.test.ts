@@ -227,6 +227,27 @@ describe('library caching', () => {
     expect(library.albums).toHaveLength(2000)
   })
 
+  it('refreshes a stale album catalog one page at a time', async () => {
+    const library = useLibraryStore()
+    seedCache('albums', [makeAlbum('cached')], 2 * HOUR, 3)
+    const page = (n: number) => Array.from({ length: 500 }, (_, i) => makeAlbum(`p${n}-${i}`))
+    let inFlight = 0
+    let peak = 0
+    const getAlbumList2 = vi.fn(async (_type: string, _size: number, offset: number) => {
+      inFlight++
+      peak = Math.max(peak, inFlight)
+      await Promise.resolve()
+      inFlight--
+      return offset <= 1500 ? page(offset / 500) : []
+    })
+    stubClient({ getAlbumList2 })
+
+    await library.fetchAlbums()
+    await vi.waitFor(() => expect(library.albums).toHaveLength(2000))
+
+    expect(peak).toBe(1)
+  })
+
   it('keeps the albums in page order even though the pages race', async () => {
     // The list is alphabetical and the view simply appends what it is
     // handed, so a later page finishing first must not reorder it.

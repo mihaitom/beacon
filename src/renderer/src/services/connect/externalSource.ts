@@ -88,7 +88,7 @@ export interface ExternalItem {
   duration?: number
 }
 
-const EXTERNAL_ID_PREFIX = 'ext:'
+export const EXTERNAL_ID_PREFIX = 'ext:'
 
 export function isExternalSourceSong(song: Pick<Song, 'id'> | null | undefined): boolean {
   return !!song && song.id.startsWith(EXTERNAL_ID_PREFIX)
