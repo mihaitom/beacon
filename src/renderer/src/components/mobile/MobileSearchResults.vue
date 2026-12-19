@@ -18,17 +18,41 @@
         </v-btn>
       </div>
 
-      <template v-if="section.kind === 'artists'">
-        <mobile-artist-row v-for="artist in section.items" :key="artist.id" :artist="artist" />
-      </template>
-      <template v-else-if="section.kind === 'albums'">
-        <mobile-album-row
+      <!-- Bands and albums scroll sideways: a row of covers takes a
+       - screenful however many match, and the songs below stay a list. -->
+      <v-slide-group v-if="section.kind === 'artists'" class="mobile-search-results__shelf">
+        <div
+          v-for="artist in section.items"
+          :key="artist.id"
+          class="mobile-search-results__shelf-item"
+        >
+          <mobile-cover-tile
+            :title="artist.name"
+            :to="`/m/artists/${artist.id}`"
+            :cover-art-id="artist.coverArtId"
+            :image-url="artist.imageUrl"
+            fallback-icon="mdi-account-music"
+            round
+          />
+        </div>
+      </v-slide-group>
+      <v-slide-group v-else-if="section.kind === 'albums'" class="mobile-search-results__shelf">
+        <div
           v-for="album in section.items"
           :key="album.id"
-          :album="album"
-          @play="$emit('play-album', album)"
-        />
-      </template>
+          class="mobile-search-results__shelf-item"
+        >
+          <mobile-cover-tile
+            :title="album.name"
+            :subtitle="album.artist"
+            :to="`/m/albums/${album.id}`"
+            :cover-art-id="album.coverArtId"
+            fallback-icon="mdi-album"
+            playable
+            @play="$emit('play-album', album)"
+          />
+        </div>
+      </v-slide-group>
       <template v-else-if="section.kind === 'songs'">
         <mobile-song-row
           v-for="song in section.items"
@@ -62,8 +86,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import MobileAlbumRow from './MobileAlbumRow.vue'
-import MobileArtistRow from './MobileArtistRow.vue'
+import MobileCoverTile from './MobileCoverTile.vue'
 import MobilePlaylistRow from './MobilePlaylistRow.vue'
 import MobileRadioRow from './MobileRadioRow.vue'
 import MobileSongRow from './MobileSongRow.vue'
@@ -71,7 +94,12 @@ import type { SearchSection, SearchSources } from '@/services/library/searchEver
 
 export default {
   name: 'MobileSearchResults',
-  components: { MobileAlbumRow, MobileArtistRow, MobilePlaylistRow, MobileRadioRow, MobileSongRow },
+  components: {
+    MobileCoverTile,
+    MobilePlaylistRow,
+    MobileRadioRow,
+    MobileSongRow,
+  },
   props: {
     sections: {
       type: Array as PropType<SearchSection[]>,
@@ -126,5 +154,19 @@ export default {
 
 .mobile-search-results__title {
   margin: 0;
+}
+
+.mobile-search-results__shelf {
+  margin: 0 -16px;
+}
+
+.mobile-search-results__shelf :deep(.v-slide-group__content) {
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.mobile-search-results__shelf-item {
+  flex: 0 0 128px;
+  width: 128px;
 }
 </style>
