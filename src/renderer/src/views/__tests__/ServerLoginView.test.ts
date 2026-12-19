@@ -291,6 +291,18 @@ describe('ServerLoginView submit button', () => {
   })
 })
 
+describe('ServerLoginView for password managers', () => {
+  it('keeps the ids of its fields, whichever server is chosen', async () => {
+    const { wrapper, vm } = await mountLogin()
+    for (const type of ['subsonic', 'jellyfin', 'beacon'] as const) {
+      vm.selectedServerType = type
+      await flushPromises()
+      expect(wrapper.find('input#username').attributes('autocomplete')).toBe('username')
+      expect(wrapper.find('input#password').attributes('autocomplete')).toBe('current-password')
+    }
+  })
+})
+
 describe('ServerLoginView internal address', () => {
   const URL = 'https://music.example.com'
   const health: Partial<Health> = {}

@@ -112,6 +112,7 @@
                   clearable
                   hide-details
                   class="login-server-url"
+                  id="server-url"
                   name="url"
                   autocapitalize="off"
                   autocorrect="off"
@@ -210,6 +211,8 @@
                   </div>
                 </template>
                 <template v-else>
+                  <!-- Fixed ids: Vuetify's own are counted up and move with
+                   - the form, and password managers remember fields by id. -->
                   <v-text-field
                     v-model="username"
                     :label="$t('auth.username')"
@@ -217,6 +220,7 @@
                     clearable
                     hide-details
                     class="login-field"
+                    id="username"
                     name="username"
                     autocapitalize="off"
                     autocorrect="off"
@@ -232,6 +236,7 @@
                     clearable
                     hide-details
                     class="login-field"
+                    id="password"
                     name="password"
                     autocomplete="current-password"
                     @click:append-inner="showPassword = !showPassword"
@@ -283,6 +288,7 @@
                           clearable
                           hide-details
                           class="login-field"
+                          id="internal-url"
                           name="internal-url"
                           autocapitalize="off"
                           autocorrect="off"

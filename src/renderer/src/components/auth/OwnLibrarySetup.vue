@@ -11,6 +11,7 @@
       variant="solo-filled"
       hide-details
       class="own-setup__field"
+      id="setup-code"
       name="setup-code"
       autocapitalize="off"
       autocorrect="off"
@@ -25,6 +26,7 @@
         variant="solo-filled"
         hide-details
         class="own-setup__field"
+        id="setup-username"
         name="username"
         autocapitalize="off"
         autocorrect="off"
@@ -39,6 +41,7 @@
         variant="solo-filled"
         hide-details
         class="own-setup__field"
+        id="setup-password"
         name="password"
         autocomplete="new-password"
         @click:append-inner="showPassword = !showPassword"
@@ -50,6 +53,7 @@
         variant="solo-filled"
         hide-details
         class="own-setup__field"
+        id="setup-password-repeat"
         name="password-repeat"
         autocomplete="new-password"
       />
@@ -63,6 +67,7 @@
           variant="solo-filled"
           hide-details
           class="own-setup__field"
+          id="setup-library-name"
           name="library-name"
           autocomplete="off"
         />

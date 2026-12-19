@@ -16,6 +16,7 @@
       clearable
       hide-details
       class="access-field"
+      id="access-username"
       name="access-username"
       autocapitalize="off"
       autocorrect="off"
@@ -31,6 +32,7 @@
       clearable
       hide-details
       class="access-field"
+      id="access-password"
       name="access-password"
       autocomplete="off"
       @update:model-value="set('password', $event)"
@@ -44,6 +46,7 @@
       clearable
       hide-details
       class="access-field"
+      id="access-client-id"
       name="access-client-id"
       autocapitalize="off"
       autocorrect="off"
@@ -59,6 +62,7 @@
       clearable
       hide-details
       class="access-field"
+      id="access-client-secret"
       name="access-client-secret"
       autocomplete="off"
       @update:model-value="set('clientSecret', $event)"
@@ -74,6 +78,7 @@
     hide-details
     auto-grow
     class="access-field"
+    id="access-headers"
     name="access-headers"
     autocapitalize="off"
     autocorrect="off"
