@@ -43,6 +43,7 @@ available, which is the better signal for timing anyway.
 """
 
 import asyncio
+import atexit
 import io
 import logging
 import math
@@ -227,6 +228,8 @@ def _loopable_test_tone() -> str:
         ) as f:
             f.write(_test_tone_bytes())
         _loop_tone_file = Path(f.name)
+        # 50 MB, and /tmp is often memory.
+        atexit.register(_loop_tone_file.unlink, missing_ok=True)
     return str(_loop_tone_file)
 
 
