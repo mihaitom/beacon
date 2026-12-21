@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - What only Deezer offers (its charts and playlists in the playlist builder, and 30-second previews) is hidden while Deezer does not answer, instead of failing
+- The Milkdrop visuals Milky Way and Fractal Zoom are easier on the graphics card: about 10 to 40 % less work in most Milky Way scenes and about 15 % less in the deep zooms, so weaker cards can show them sharper
 
 ### Fixed
 
@@ -23,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
 - The own library keeps the artist pictures it already has when Deezer refuses to answer, and still finds similar artists through ListenBrainz while Deezer is away. Deezer has announced that it will close its public API in January 2027
 - A suggested artist no longer stays without a photo for good because Deezer could not be reached once
+- Milky Way: storms on gas giants and craters on rocky worlds and moons are no longer cut off in straight lines, and the shadow of a planet's rings no longer flickers as grain
 
 ## [2.0.0] - 2026-12-19
 
