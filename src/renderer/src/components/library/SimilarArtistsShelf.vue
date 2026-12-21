@@ -65,6 +65,7 @@
          - Preview button plays an album. Beside the photo, not on it: the
          - photo is a button of its own. -->
         <v-btn
+          v-if="previewsOffered"
           :icon="previewIcon(artist)"
           :color="isPreviewing(artist) ? 'primary' : undefined"
           :loading="previewLoading === artist.mbid"
@@ -96,6 +97,7 @@ import { emitter } from '@/emitter'
 import type { SimilarArtist } from '@/services/connect/recommendations'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
+import { useDeezerStore } from '@/stores/deezer'
 import { usePlaybackStore } from '@/stores/playback'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import CoverArt from './CoverArt.vue'
@@ -151,6 +153,9 @@ export default {
       required: true,
     },
   },
+  created() {
+    void useDeezerStore().ensure()
+  },
   mounted() {
     // The row, not this component's own $el: the template leads with a
     // comment, which makes this a fragment whose $el is that comment node.
@@ -161,6 +166,9 @@ export default {
     })
   },
   computed: {
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     /** Not while guests listening along to a party would hear it - the
      * same rule as an album's Preview button. */
     previewAvailable(): boolean {

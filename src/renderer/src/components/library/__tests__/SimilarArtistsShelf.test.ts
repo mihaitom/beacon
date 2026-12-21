@@ -56,6 +56,7 @@ describe('SimilarArtistsShelf', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+    vi.spyOn(deezerApi, 'getDeezerStatus').mockResolvedValue({ available: true, previews: true })
   })
 
   describe('opening the photo full size', () => {
@@ -242,6 +243,14 @@ describe('SimilarArtistsShelf', () => {
         ['deezer:3', 'Third'],
         ['deezer:1', 'First'],
       ])
+    })
+
+    it('offers none once Deezer has no previews any more', async () => {
+      vi.mocked(deezerApi.getDeezerStatus).mockResolvedValue({ available: true, previews: false })
+      const wrapper = mountShelf()
+      await flushPromises()
+
+      expect(wrapper.find('.similar-artists-card-preview').exists()).toBe(false)
     })
 
     it('stops its own preview on a second click', async () => {

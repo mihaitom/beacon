@@ -1607,7 +1607,7 @@ async def test_get_album_bio_serves_a_second_visit_from_the_cache():
 
 
 def test_phrase_escapes_what_would_end_a_search_phrase():
-    assert recommendations._phrase('Say "Hi" \\ now') == '"Say \\"Hi\\" \\\\ now"'
+    assert recommendations.phrase('Say "Hi" \\ now') == '"Say \\"Hi\\" \\\\ now"'
 
 
 def test_cached_mbids_reads_only_resolved_names_and_asks_nobody():

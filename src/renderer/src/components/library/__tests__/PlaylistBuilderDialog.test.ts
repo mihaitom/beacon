@@ -71,6 +71,7 @@ describe('PlaylistBuilderDialog', () => {
     // client at all would reach the real one and its localhost URL.
     vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue(undefined)
     vi.spyOn(deezerApi, 'getDeezerGenres').mockResolvedValue([])
+    vi.spyOn(deezerApi, 'getDeezerStatus').mockResolvedValue({ available: true, previews: true })
     // AudioMuse is not set up unless a test says otherwise.
     vi.spyOn(audiomuseApi, 'getAudioMuseStatus').mockResolvedValue({ available: false })
     // The remembered service lives here and would otherwise leak from one
@@ -111,6 +112,28 @@ describe('PlaylistBuilderDialog', () => {
 
     expect(vm.foundCount).toBe(1)
     expect(dialogText()).toContain('not in library')
+  })
+
+  it('makes a mix around an artist from ListenBrainz', async () => {
+    const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
+    stubSearch([])
+    const { vm } = await openDialog()
+    vm.op = 'radio'
+    vm.artist = 'Cher'
+    await (vm as unknown as { search: () => Promise<void> }).search()
+
+    expect(getTracks).toHaveBeenCalledWith(expect.objectContaining({ op: 'radio', artist: 'Cher' }))
+  })
+
+  it('moves on to ListenBrainz when Deezer no longer answers', async () => {
+    vi.mocked(deezerApi.getDeezerStatus).mockResolvedValue({ available: false, previews: false })
+    const { vm } = await openDialog()
+    vm.open('deezer')
+    await flushPromises()
+
+    expect(vm.source).toBe('listenbrainz')
+    const offered = vm.providerOptions as { value: string }[]
+    expect(offered.map((option) => option.value)).not.toContain('deezer')
   })
 
   it('copies one missing track as an "Artist - Title" line', async () => {

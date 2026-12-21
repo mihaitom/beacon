@@ -49,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	svc := NewAt(st, "1.2.3", slog.New(slog.NewTextHandler(io.Discard, nil)), Addresses{
-		Labs: srv.URL + "/labs", Deezer: srv.URL + "/dz", PictureHosts: []string{"127.0.0.1"},
+		Labs: srv.URL + "/labs", ListenBrainz: srv.URL + "/lb", Deezer: srv.URL + "/dz", PictureHosts: []string{"127.0.0.1"},
 	})
 	f := &fixture{t: t, ctx: ctx, st: st, userID: u.ID, libs: store.Libraries{lib.ID}, lib: lib.ID,
 		songs: map[string]string{}, svc: svc, fake: fake}
@@ -144,7 +144,11 @@ func (s *services) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else if q.Get("artist_mbids") != "" {
 		key += "?" + q.Get("artist_mbids")
 	}
-	s.asked = append(s.asked, r.Method+" "+key)
+	noted := r.Method + " " + key
+	if strings.Contains(key, "/lb-radio/") {
+		noted += "?" + r.URL.RawQuery
+	}
+	s.asked = append(s.asked, noted)
 	body, ok := s.answers[key]
 	status := s.status[key]
 	delay := s.delay
@@ -730,5 +734,70 @@ func TestListenBrainzAnswersWhileDeezerIsAway(t *testing.T) {
 		if _, err := f.st.ArtistInfo(f.ctx, alpha); (err == nil) != (status == http.StatusForbidden) {
 			t.Errorf("%d: kept: %v", status, err)
 		}
+	}
+}
+
+func TestTopSongsComeFromListenBrainzWithoutDeezer(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "mb-alpha")
+	f.add(alpha, "Alpha", song{title: "Deep Cut"}, song{title: "Hit"}, song{title: "Second"})
+	f.deezerFails("Alpha", http.StatusForbidden)
+	f.fake.answer("/lb/1/lb-radio/artist/mb-alpha", js(map[string]any{"mb-alpha": []map[string]any{
+		{"recording_mbid": "r-second", "total_listen_count": 5},
+		{"recording_mbid": "r-hit", "total_listen_count": 50},
+		{"recording_mbid": "r-unknown", "total_listen_count": 9},
+	}}))
+	named := func(title string) map[string]any {
+		return map[string]any{"recording": map[string]any{"name": title}, "artist": map[string]any{"name": "Alpha"},
+			"release": map[string]any{"name": ""}}
+	}
+	f.fake.answer("/lb/1/metadata/recording/", js(map[string]any{"r-hit": named("Hit"), "r-second": named("Second")}))
+	a, _, _ := f.st.Artist(f.ctx, alpha, f.libs)
+	got, err := f.svc.TopSongs(f.ctx, a, 5, f.userID, f.libs)
+	if err != nil || !slices.Equal(f.titles(got), []string{"Alpha/Hit", "Alpha/Second"}) {
+		t.Errorf("top %v: %v", f.titles(got), err)
+	}
+	// LB Radio draws at random: only the most listened ones asked for whole,
+	// and all of them where those are few, are the top.
+	asked := strings.Join(f.fake.requests(), "\n")
+	if !strings.Contains(asked, "pop_begin=90") || !strings.Contains(asked, "pop_begin=0&") {
+		t.Errorf("asked %s", asked)
+	}
+}
+
+func TestAMixAsksListenBrainzOnceForAllItsArtists(t *testing.T) {
+	f := newFixture(t)
+	alpha, beta := f.artist("Alpha", "mb-alpha"), f.artist("Beta", "mb-beta")
+	f.add(alpha, "Alpha", song{title: "A1"}, song{title: "A2"})
+	f.add(beta, "Beta", song{title: "B1"}, song{title: "B2"})
+	f.deezerFails("Alpha", http.StatusForbidden)
+	f.fake.answer("/labs/similar-artists/json?mb-alpha", js([]map[string]any{{"artist_mbid": "mb-beta", "name": "Beta", "score": 5}}))
+	f.fake.answer("/lb/1/lb-radio/artist/mb-alpha", js(map[string]any{
+		"mb-alpha": []map[string]any{{"recording_mbid": "r-a", "total_listen_count": 5}},
+		"mb-beta":  []map[string]any{{"recording_mbid": "r-b", "total_listen_count": 5}},
+	}))
+	f.fake.answer("/lb/1/metadata/recording/", js(map[string]any{
+		"r-a": map[string]any{"recording": map[string]any{"name": "A1"}, "artist": map[string]any{"name": "Alpha"}},
+		"r-b": map[string]any{"recording": map[string]any{"name": "B1"}, "artist": map[string]any{"name": "Beta"}},
+	}))
+	a, _, _ := f.st.Artist(f.ctx, alpha, f.libs)
+	got, err := f.svc.artistMix(f.svc.answering(f.ctx), a, 10, f.userID, f.libs)
+	titles := f.titles(got)
+	slices.Sort(titles)
+	// Their top songs only: without them it would be any song of theirs.
+	if err != nil || !slices.Equal(titles, []string{"Alpha/A1", "Beta/B1"}) {
+		t.Errorf("mix %v: %v", titles, err)
+	}
+	asked := 0
+	for _, r := range f.fake.requests() {
+		if strings.Contains(r, "/lb/1/lb-radio/") {
+			asked++
+			if !strings.Contains(r, "max_similar_artists=15") {
+				t.Errorf("asked for the artist alone: %s", r)
+			}
+		}
+	}
+	if asked != 1 {
+		t.Errorf("ListenBrainz asked %d times", asked)
 	}
 }

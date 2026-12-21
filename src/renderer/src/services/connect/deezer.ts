@@ -49,6 +49,11 @@ export async function getDeezerTracks(query: DeezerQuery): Promise<DeezerTrack[]
   return data.tracks
 }
 
+/** Whether Deezer answers, and with previews (connect asks it now and then). */
+export async function getDeezerStatus(): Promise<{ available: boolean; previews: boolean }> {
+  return fetchConnect<{ available: boolean; previews: boolean }>('/deezer/status')
+}
+
 /** The genres Deezer keeps a chart for, named in `language`. */
 export async function getDeezerGenres(language: string): Promise<DeezerGenre[]> {
   const params = new URLSearchParams({ lang: language })
@@ -81,7 +86,7 @@ export async function findDeezerPreview(track: {
   return data.id || null
 }
 
-/** One track of an album's Deezer edition (getDeezerAlbum()). */
+/** One track of an album's fullest edition (getDeezerAlbum()). */
 export interface DeezerAlbumTrack {
   /** With its version ("Song (Reprise)"), as the album lists it. */
   title: string
@@ -104,8 +109,9 @@ export interface DeezerAlbum {
   tracks: DeezerAlbumTrack[]
 }
 
-/** The largest Deezer edition of an album - the deluxe one where there is
- * one - or null when Deezer does not carry the album. */
+/** The fullest edition of an album - the deluxe one where there is one:
+ * Deezer's, else MusicBrainz's, whose tracks have no preview. Null when
+ * neither carries the album. */
 export async function getDeezerAlbum(album: {
   artist: string
   name: string

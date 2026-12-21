@@ -134,6 +134,7 @@ const OPS: Record<BuilderSource, KeyedOption<BuilderOp>[]> = {
     { value: 'charts', key: 'listenbrainz.sourceCharts' },
     { value: 'genre', key: 'listenbrainz.sourceGenre' },
     { value: 'artist', key: 'listenbrainz.sourceArtist' },
+    { value: 'radio', key: 'listenbrainz.sourceRadio' },
     { value: 'mytop', key: 'listenbrainz.sourceMyTop' },
     { value: 'recommended', key: 'listenbrainz.sourceRecommended' },
   ],
@@ -337,6 +338,7 @@ export function defaultName(
   }
   if (op === 'genre') return t('listenbrainz.nameGenre', { tag: query.tag.trim() })
   if (op === 'artist') return t('listenbrainz.nameArtist', { artist })
+  if (op === 'radio') return t('listenbrainz.nameRadio', { artist })
   if (op === 'mytop') return t('listenbrainz.nameMyTop', { period: periodTitle(query, t) })
   if (op === 'recommended') return t('listenbrainz.nameRecommended')
   return t('listenbrainz.nameCharts')

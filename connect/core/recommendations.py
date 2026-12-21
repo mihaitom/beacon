@@ -132,14 +132,14 @@ _mb_last_call = 0.0
 _MB_ATTEMPTS = 3
 
 
-class _MbNotFound(Exception):
+class MbNotFound(Exception):
     """MusicBrainz has no such entity - an answer, unlike a failed request."""
 
 
-async def _mb_get(path: str, params: dict[str, str]) -> dict | None:
+async def mb_get(path: str, params: dict[str, str]) -> dict | None:
     """One MusicBrainz lookup under the shared rate limit, asked again while
     MusicBrainz is busy (see _MB_ATTEMPTS). None when the request failed,
-    which callers must not cache; _MbNotFound when MusicBrainz answered that
+    which callers must not cache; MbNotFound when MusicBrainz answered that
     there is no such entity."""
     global _mb_last_call
     for attempt in range(1, _MB_ATTEMPTS + 1):
@@ -153,7 +153,7 @@ async def _mb_get(path: str, params: dict[str, str]) -> dict | None:
                 if r.status_code == 503 and attempt < _MB_ATTEMPTS:
                     continue
                 if r.status_code in (400, 404):
-                    raise _MbNotFound(path)
+                    raise MbNotFound(path)
                 r.raise_for_status()
                 return r.json()
             except (httpx.HTTPError, ValueError) as e:
@@ -208,13 +208,17 @@ def first_artist(name: str) -> str | None:
     return parts[0]
 
 
-def _phrase(value: str) -> str:
+def phrase(value: str) -> str:
     """`value` as a quoted phrase in a MusicBrainz (Lucene) search - a quote
     or backslash in a name would otherwise end the phrase early."""
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-async def resolve_mbid(name: str) -> str | None:
+class MusicBrainzUnavailable(Exception):
+    """MusicBrainz did not answer."""
+
+
+async def find_mbid(name: str) -> str | None:
     """Artist name -> MusicBrainz ID, cache-first (see this module's own
     docstring). Only a *positive* result is cached. A response with no
     artists is deliberately not remembered: a MusicBrainz hiccup returning
@@ -223,7 +227,7 @@ async def resolve_mbid(name: str) -> str | None:
     Notorious B.I.G.") permanently. Resolution is user-triggered rather than
     a background pass, so a miss is simply looked up again on the next call
     instead of being kept for a fixed period. A network/HTTP failure writes
-    nothing either (see the early return below). A legacy bare `null` in an
+    nothing either and raises MusicBrainzUnavailable. A legacy bare `null` in an
     existing cache is ignored and re-resolved, so those self-heal."""
     # The "_v2" bucket is deliberate: the first version took MusicBrainz's
     # top hit unchecked, which resolved "Bush" to Kate Bush (her name
@@ -238,11 +242,11 @@ async def resolve_mbid(name: str) -> str | None:
         return cached
 
     try:
-        data = await _mb_get("artist/", {"query": f"artist:{_phrase(name)}", "limit": "5"})
-    except _MbNotFound:
+        data = await mb_get("artist/", {"query": f"artist:{phrase(name)}", "limit": "5"})
+    except MbNotFound:
         return None
     if data is None:
-        return None
+        raise MusicBrainzUnavailable(name)
 
     artists = data.get("artists") or []
     # MusicBrainz's Lucene query matches the name as a word anywhere in an
@@ -270,8 +274,12 @@ async def resolve_mbid(name: str) -> str | None:
     return mbid
 
 
-class MusicBrainzUnavailable(Exception):
-    """MusicBrainz did not answer."""
+async def resolve_mbid(name: str) -> str | None:
+    """find_mbid() for callers to whom no answer is the same as no artist."""
+    try:
+        return await find_mbid(name)
+    except MusicBrainzUnavailable:
+        return None
 
 
 async def mbid_of_exactly(name: str) -> str | None:
@@ -279,8 +287,8 @@ async def mbid_of_exactly(name: str) -> str | None:
     pass over a library: unlike resolve_mbid(), a similar name is no match,
     and no answer raises MusicBrainzUnavailable."""
     try:
-        data = await _mb_get("artist/", {"query": f"artist:{_phrase(name)}", "limit": "5"})
-    except _MbNotFound:
+        data = await mb_get("artist/", {"query": f"artist:{phrase(name)}", "limit": "5"})
+    except MbNotFound:
         return None
     if data is None:
         raise MusicBrainzUnavailable(name)
@@ -340,8 +348,8 @@ async def _fetch_url_rels(mbid: str) -> list[str] | None:
     (just the musicbrainz self-link, everything else missing forever
     after), long after MusicBrainz itself had recovered."""
     try:
-        data = await _mb_get(f"artist/{mbid}", {"inc": "url-rels"})
-    except _MbNotFound:
+        data = await mb_get(f"artist/{mbid}", {"inc": "url-rels"})
+    except MbNotFound:
         return None
     if data is None:
         return None
@@ -602,14 +610,14 @@ async def _release_group_id(
     try:
         if mbid:
             try:
-                release = await _mb_get(f"release/{mbid}", {"inc": "release-groups"})
+                release = await mb_get(f"release/{mbid}", {"inc": "release-groups"})
                 group = ((release or {}).get("release-group") or {}).get("id")
-            except _MbNotFound:
-                group_data = await _mb_get(f"release-group/{mbid}", {})
+            except MbNotFound:
+                group_data = await mb_get(f"release-group/{mbid}", {})
                 group = (group_data or {}).get("id")
         else:
-            query = f"releasegroup:{_phrase(album)} AND artist:{_phrase(artist)}"
-            found = await _mb_get("release-group/", {"query": query, "limit": "5"})
+            query = f"releasegroup:{phrase(album)} AND artist:{phrase(artist)}"
+            found = await mb_get("release-group/", {"query": query, "limit": "5"})
             wanted = album.strip().casefold()
             exact = [
                 g
@@ -618,7 +626,7 @@ async def _release_group_id(
             ]
             exact.sort(key=lambda g: _type_rank(g, kind))
             group = exact[0].get("id") if exact else None
-    except _MbNotFound:
+    except MbNotFound:
         group = None
 
     if group:
@@ -647,8 +655,8 @@ async def get_album_bio(
     ref = _load_cache().get("wiki_by_release_group", {}).get(group)
     if ref is None:
         try:
-            data = await _mb_get(f"release-group/{group}", {"inc": "url-rels"})
-        except _MbNotFound:
+            data = await mb_get(f"release-group/{group}", {"inc": "url-rels"})
+        except MbNotFound:
             data = {}
         if data is None:
             return None

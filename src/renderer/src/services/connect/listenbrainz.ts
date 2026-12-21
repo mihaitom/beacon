@@ -18,7 +18,7 @@ export interface ListenbrainzTrack {
   duration: number
 }
 
-export type ListenbrainzOp = 'charts' | 'genre' | 'artist' | 'mytop' | 'recommended'
+export type ListenbrainzOp = 'charts' | 'genre' | 'artist' | 'radio' | 'mytop' | 'recommended'
 
 /** The stats ranges ListenBrainz accepts, validated by the backend too
  * (routes/listenbrainz.py's Period). */
@@ -29,7 +29,7 @@ export interface ListenbrainzQuery {
   limit: number
   /** genre only — a tag the community uses, e.g. "rock". */
   tag?: string
-  /** artist only. */
+  /** artist and radio. */
   artist?: string
   /** mytop and recommended only — a public ListenBrainz name, no login. */
   username?: string

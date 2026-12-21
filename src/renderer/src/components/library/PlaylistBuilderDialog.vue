@@ -300,6 +300,7 @@
                      - missing one be heard. Played like an album's or
                      - playlist's preview, so casting it works too. -->
                     <v-btn
+                      v-if="deezerStore.previews"
                       :icon="previewIcon(index)"
                       :loading="previewLoadingIndex === index"
                       :disabled="!previewAvailable || noPreview.includes(index)"
@@ -445,6 +446,7 @@
 </template>
 
 <script lang="ts">
+import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
 import CoverArt from './CoverArt.vue'
 import SongContextMenu from './SongContextMenu.vue'
@@ -580,6 +582,9 @@ export default {
         this.tag = value ?? ''
       },
     },
+    deezerStore() {
+      return useDeezerStore()
+    },
     audiomuseStore() {
       return useAudioMuseStore()
     },
@@ -634,10 +639,11 @@ export default {
     providerName(): string {
       return PROVIDER_NAMES[this.source]
     },
-    /** AudioMuse only while it answers - without it every query could only
-     * fail. */
+    /** Deezer and AudioMuse only while they answer - without them every query
+     * could only fail. */
     providerOptions(): SegmentedOption[] {
-      const sources: BuilderSource[] = ['deezer', 'listenbrainz']
+      const sources: BuilderSource[] = ['listenbrainz']
+      if (this.deezerStore.available) sources.unshift('deezer')
       if (this.audiomuseStore.available) sources.push('audiomuse')
       return sources.map((value) => ({ title: PROVIDER_NAMES[value], value }))
     },
@@ -781,7 +787,10 @@ export default {
       if (this.source === 'deezer') void this.loadDeezerGenres()
       if (this.source === 'audiomuse') void this.loadSonicLists()
       void this.audiomuseStore.ensure().then((available) => {
-        if (!available && this.source === 'audiomuse') this.source = 'deezer'
+        if (!available && this.source === 'audiomuse') this.leaveSource()
+      })
+      void this.deezerStore.ensure().then(() => {
+        if (!this.deezerStore.available && this.source === 'deezer') this.leaveSource()
       })
       this.visible = true
       // The name field matches against these, so they have to be loaded
@@ -790,6 +799,11 @@ export default {
       // only costs the name suggestions, and the store has already recorded
       // it - without the catch this would surface as an unhandled rejection.
       void this.libraryStore.fetchPlaylists().catch(() => {})
+    },
+
+    /** To the first service there is, from one that does not answer. */
+    leaveSource(): void {
+      this.source = this.providerOptions[0]!.value as BuilderSource
     },
 
     /** Once per dialog: the genre list only changes with Deezer itself. A

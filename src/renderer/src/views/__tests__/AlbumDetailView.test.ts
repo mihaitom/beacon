@@ -27,7 +27,10 @@ vi.mock('@/services/connect/fanart', async (importOriginal) => ({
   rememberBackground: vi.fn(),
 }))
 
-vi.mock('@/services/connect/deezer', () => ({ getDeezerAlbum: vi.fn() }))
+vi.mock('@/services/connect/deezer', () => ({
+  getDeezerAlbum: vi.fn(),
+  getDeezerStatus: vi.fn().mockResolvedValue({ available: true, previews: true }),
+}))
 
 vi.mock('@/services/connect/recommendations', () => ({
   getAlbumBio: vi.fn().mockResolvedValue(null),

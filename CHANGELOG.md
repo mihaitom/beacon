@@ -9,9 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - Artist photos from Fanart.tv where Deezer has none, for the artists of Beacon's own library and the suggested artists on Home
+- "Missing songs" on an album page also compares with MusicBrainz, for albums Deezer does not carry
+- The playlist builder can make a mix around an artist from ListenBrainz too
+- The own library takes an artist's top songs from ListenBrainz where Deezer has none
+
+### Changed
+
+- What only Deezer offers (its charts and playlists in the playlist builder, and 30-second previews) is hidden while Deezer does not answer, instead of failing
 
 ### Fixed
 
+- "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
+- The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
 - The own library keeps the artist pictures it already has when Deezer refuses to answer, and still finds similar artists through ListenBrainz while Deezer is away. Deezer has announced that it will close its public API in January 2027
 - A suggested artist no longer stays without a photo for good because Deezer could not be reached once
 

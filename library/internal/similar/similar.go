@@ -8,6 +8,7 @@ package similar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -64,7 +65,7 @@ type lookup struct {
 
 // Addresses are where the services are asked, and how far apart.
 type Addresses struct {
-	Labs, Deezer string
+	Labs, ListenBrainz, Deezer string
 	// PictureHosts are the domains pictures may be fetched from.
 	PictureHosts []string
 	// DeezerSpace and ListenBrainzSpace keep requests apart, so a whole
@@ -75,7 +76,7 @@ type Addresses struct {
 // Real are the services' own addresses. Deezer allows 50 requests in 5
 // seconds; ListenBrainz asks clients to keep it gentle.
 var Real = Addresses{
-	Labs: ListenBrainzLabs, Deezer: DeezerAPI, PictureHosts: []string{"dzcdn.net", "fanart.tv"},
+	Labs: ListenBrainzLabs, ListenBrainz: ListenBrainzAPI, Deezer: DeezerAPI, PictureHosts: []string{"dzcdn.net", "fanart.tv"},
 	DeezerSpace: 110 * time.Millisecond, ListenBrainzSpace: 250 * time.Millisecond,
 }
 
@@ -95,7 +96,7 @@ func NewAt(st *store.Store, version string, log *slog.Logger, at Addresses) *Ser
 		Store: st,
 		Log:   log,
 		LB: &ListenBrainz{client: client{http: plain, agent: agent, gate: gate{space: at.ListenBrainzSpace}},
-			Labs: at.Labs},
+			Labs: at.Labs, API: at.ListenBrainz},
 		Deezer: &Deezer{client: client{http: plain, agent: agent, gate: gate{space: at.DeezerSpace}},
 			API: at.Deezer, probe: probe, PictureHosts: at.PictureHosts},
 		looking: map[string]*lookup{},
@@ -114,6 +115,12 @@ type answer struct {
 	deadline time.Time
 	mu       sync.Mutex
 	idx      *artistIndex
+
+	topsMu sync.Mutex
+	// mixOf is the artist an artist mix is made around, tops what
+	// ListenBrainz said when it was asked for this answer.
+	mixOf string
+	tops  map[string][]Wanted
 }
 
 // answering marks ctx as one answer, unless it is one already: every
@@ -475,6 +482,9 @@ func (s *Service) seedMix(ctx context.Context, kind, id string, count int, libs 
 // weight is perArtist*4 less 4 per rank, the artist's own songs perArtist*10
 // more, so its whole list outweighs the others' first songs.
 func (s *Service) artistMix(ctx context.Context, artist *store.Artist, count int, userID string, libs store.Libraries) ([]*store.Song, error) {
+	if a, ok := ctx.Value(answerKey{}).(*answer); ok {
+		a.mixOf = artist.ID
+	}
 	artists := []*store.Artist{artist}
 	if info := s.Info(ctx, artist); info != nil {
 		idx, err := s.artistIndex(ctx)
@@ -522,8 +532,8 @@ func (s *Service) artistMix(ctx context.Context, artist *store.Artist, count int
 	return chooser.pick(count), nil
 }
 
-// TopSongs are an artist's most played songs the library holds, Deezer's,
-// topped up with the user's own most played and favourites.
+// TopSongs are an artist's most played songs the library holds, Deezer's
+// or ListenBrainz's, topped up with the user's own most played and favourites.
 func (s *Service) TopSongs(ctx context.Context, artist *store.Artist, count int, userID string, libs store.Libraries) ([]*store.Song, error) {
 	ctx = s.answering(ctx)
 	var top []*store.Song
@@ -550,17 +560,56 @@ func (s *Service) topWanted(ctx context.Context, artist *store.Artist, count int
 	if info := s.Info(ctx, artist); info != nil {
 		deezerID = info.DeezerID
 	}
-	// Not remembered: the artist may be looked up a moment later.
-	if deezerID == 0 {
-		return nil, ErrNotFound
-	}
-	ctx, cancel := asking(ctx)
+	net, cancel := asking(ctx)
 	defer cancel()
 	// Asked for generously: what the library lacks falls out in matching.
 	limit := max(count*2, 50)
-	return remember(&s.memo, "top:"+artist.ID, func() ([]Wanted, error) {
-		return s.Deezer.Top(ctx, deezerID, artist.Name, limit)
-	})
+	// Not remembered without an id: the artist may be looked up a moment later.
+	if deezerID != 0 {
+		wanted, err := remember(&s.memo, "top:"+artist.ID, func() ([]Wanted, error) {
+			return s.Deezer.Top(net, deezerID, artist.Name, limit)
+		})
+		if err == nil && len(wanted) > 0 {
+			return wanted, nil
+		}
+	}
+	return s.listenBrainzTop(net, artist, limit)
+}
+
+// listenBrainzTop is an artist's top songs where Deezer has none. For a mix
+// ListenBrainz is asked once, about the artist it is made around and the
+// similar ones together: its answers take seconds, too long for one each.
+func (s *Service) listenBrainzTop(ctx context.Context, artist *store.Artist, limit int) ([]Wanted, error) {
+	a, ok := ctx.Value(answerKey{}).(*answer)
+	if !ok || artist.MBID == "" {
+		return nil, ErrNotFound
+	}
+	a.topsMu.Lock()
+	defer a.topsMu.Unlock()
+	if a.tops == nil {
+		others, each := 0, limit
+		if a.mixOf != "" {
+			if a.mixOf != artist.ID {
+				return nil, ErrNotFound
+			}
+			others, each = similarArtists, 20
+		}
+		// Once per answer, whatever comes of it.
+		a.tops = map[string][]Wanted{}
+		tops, err := remember(&s.memo, fmt.Sprintf("lb-top:%s:%d", artist.MBID, others), func() (map[string][]Wanted, error) {
+			return s.LB.TopSongs(ctx, artist.MBID, others, each)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if tops != nil {
+			a.tops = tops
+		}
+	}
+	if len(a.tops[artist.MBID]) == 0 {
+		return nil, ErrNotFound
+	}
+	return a.tops[artist.MBID], nil
 }
 
 // ArtistByName is the library artist getTopSongs names, as Navidrome finds

@@ -337,8 +337,8 @@ export default {
     notInLibrary: 'Not in your library',
     missingTracksNone: 'Your library has every song of this album.',
     missingTracksNotFound:
-      "Deezer doesn't carry this album, so there is nothing to compare it with.",
-    missingTracksError: 'Could not look the album up on Deezer.',
+      'No tracklist of this album was found, so there is nothing to compare it with.',
+    missingTracksError: "Could not look up the album's tracklist. Try again in a moment.",
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
@@ -1795,6 +1795,7 @@ export default {
     sourceCharts: 'Charts',
     sourceGenre: 'Top recordings of a genre',
     sourceArtist: 'Top recordings of an artist',
+    sourceRadio: 'Mix around an artist',
     sourceMyTop: 'My most listened',
     sourceRecommended: 'Recommended for me',
     username: 'ListenBrainz username',
@@ -1809,6 +1810,7 @@ export default {
     nameCharts: 'ListenBrainz charts',
     nameGenre: 'ListenBrainz {tag}',
     nameArtist: 'ListenBrainz {artist}',
+    nameRadio: '{artist} radio',
     nameMyTop: 'My most listened ({period})',
     nameRecommended: 'Recommended for me',
   },
@@ -2123,13 +2125,14 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          "Matching artist names to a stable id, which recommendations are built on. Also used for the links and the Wikipedia paragraph on an artist's own page, whether or not recommendations are on.",
-        sends: 'Artist names from your library.',
+          "Matching artist names to a stable id, which recommendations are built on. Also used for the links and the Wikipedia paragraph on an artist's own page, whether or not recommendations are on, and for an album's tracklist when you ask for its missing songs and Deezer doesn't have it.",
+        sends:
+          'Artist names from your library, and the name of the album whose missing songs you ask for.',
       },
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Suggesting similar artists for "New artists to explore", and filling a playlist from ListenBrainz charts, an artist\'s top recordings or your own listening history.',
+          'Suggesting similar artists for "New artists to explore", and filling a playlist from ListenBrainz charts, an artist\'s top recordings, a mix around an artist or your own listening history.',
         sends:
           'For similar artists, the MusicBrainz ids of the artists being started from. For the playlist builder, what you asked for - an artist name, or the public ListenBrainz name you entered. Nothing about your library is sent; the matching happens on your own device. To fill the listening year on the Stats page, your public listens of the past year are also read once.',
       },

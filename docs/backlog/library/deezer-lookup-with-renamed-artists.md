@@ -7,7 +7,7 @@ below is a recommendation, not a decision.
 
 ## What happens
 
-Every Deezer lookup by name compares the artist exactly (folded by `_plain()`
+Every Deezer lookup by name compares the artist exactly (folded by `plain()`
 in `connect/core/deezer.py`). For a renamed artist that comparison cannot
 succeed. Measured with album "Yeezus" by "Ye":
 
@@ -16,6 +16,10 @@ succeed. Measured with album "Yeezus" by "Ye":
 | `_pick_album()`, the album page's missing tracks  | "Not found". The search is fine: `Ye Yeezus` returns the right album as its first hit, credited to "Kanye West", and the artist check then throws it away |
 | `_pick_preview()`, a preview looked up by name    | Read from the code, not run: the same check, so no preview                                                                                                |
 | `_find_artist()`, the builder's top tracks, radio | Wrong artist, silently: Deezer has a different artist who really is called "Ye", the exact match wins, and the tracks are theirs                          |
+
+Since 2026-12-21 the album page asks MusicBrainz where Deezer finds nothing
+(`connect/core/album_editions.py`), which also accepts the artist's current name
+behind a credit, so a renamed artist's album can still be found, without previews.
 
 The strict check in `_pick_album()` stays. It is what keeps a different album
 from being listed as missing tracks, so anything new only runs once the name

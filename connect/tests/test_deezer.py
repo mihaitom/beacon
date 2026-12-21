@@ -10,6 +10,12 @@ import pytest
 from core import deezer
 
 
+@pytest.fixture(autouse=True)
+def _deezer_answers(monkeypatch):
+    monkeypatch.setattr(deezer, "_status", {"available": True, "previews": True})
+    monkeypatch.setattr(deezer, "_status_until", float("inf"))
+
+
 def _response(payload: object, status: int = 200) -> httpx.Response:
     return httpx.Response(status, json=payload, request=httpx.Request("GET", deezer._BASE_URL))
 
@@ -454,7 +460,7 @@ def _album_track(track_id: int, title: str, position: int, disc: int = 1, **extr
     ],
 )
 def test_album_base_drops_edition_suffixes_and_nothing_else(title, base):
-    assert deezer._album_base(title) == base
+    assert deezer.album_base(title) == base
 
 
 async def test_album_takes_the_largest_edition_of_this_artists_album():
@@ -595,3 +601,45 @@ async def test_a_share_link_that_does_not_redirect_is_no_playlist():
     page = httpx.Response(200, request=httpx.Request("GET", "https://link.deezer.com/s/abc"))
     with patch.object(deezer._client, "get", AsyncMock(return_value=page)):
         assert await deezer._playlist_id_from_link("https://link.deezer.com/s/abc") is None
+
+
+# ── whether Deezer is still there ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("answer", "available", "previews"),
+    [
+        ({"data": [{"id": 1, "preview": ""}, {"id": 2, "preview": "https://x"}]}, True, True),
+        ({"data": [{"id": 1, "preview": ""}]}, True, False),
+        ({"data": []}, False, False),
+        (deezer.DeezerError("refused"), False, False),
+        # The quota spent: still there.
+        (deezer.DeezerError("quota", busy=True), True, True),
+    ],
+)
+async def test_status_says_what_still_works(monkeypatch, answer, available, previews):
+    monkeypatch.setattr(deezer, "_status", None)
+    monkeypatch.setattr(deezer, "_status_until", 0.0)
+    get = AsyncMock(side_effect=[answer])
+    monkeypatch.setattr(deezer, "_get", get)
+
+    expected = {"available": available, "previews": previews}
+    assert await deezer.status() == expected
+    # Kept: a second ask within minutes goes nowhere.
+    assert await deezer.status() == expected
+    get.assert_awaited_once()
+
+
+async def test_a_spent_quota_is_told_from_a_refusal():
+    for code, busy in ((4, True), (300, False)):
+        body = {"error": {"message": "no", "code": code}}
+        answer = httpx.Response(200, json=body, request=httpx.Request("GET", "https://x"))
+        with patch.object(deezer, "_client") as client:
+            client.get = AsyncMock(return_value=answer)
+            with pytest.raises(deezer.DeezerError) as e:
+                await deezer._get("/search")
+        assert e.value.busy is busy
+
+
+def test_status_route(client):
+    assert client.get("/deezer/status").json() == {"available": True, "previews": True}

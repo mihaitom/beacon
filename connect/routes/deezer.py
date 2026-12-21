@@ -1,4 +1,5 @@
-"""routes/deezer.py — GET /deezer/songs, /playlists, /preview, /album and /genres
+"""routes/deezer.py — GET /deezer/songs, /playlists, /preview, /album,
+/genres and /status
 
 Machine-to-machine (CONNECT_TOKEN), like routes/listenbrainz.py: no session,
 no key, nothing to configure. See core/deezer.py.
@@ -9,7 +10,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from core import deezer
+from core import album_editions, deezer
 from core.auth import require_token
 
 logger = logging.getLogger("connect.deezer")
@@ -72,18 +73,22 @@ async def preview(artist: str = "", title: str = "", id: int = 0) -> dict:
 
 @router.get("/album")
 async def album(artist: str = "", title: str = "") -> dict:
-    """The largest Deezer edition of an album, for the album page's missing
-    tracks. `album` null when Deezer does not carry it - an ordinary answer,
-    like /preview's id 0."""
+    """The fullest edition of an album, for the album page's missing tracks:
+    Deezer's, else MusicBrainz's (core/album_editions.py). `album` null when
+    neither carries it - an ordinary answer, like /preview's id 0."""
     if not (artist.strip() and title.strip()):
         raise HTTPException(status_code=422, detail="album needs an artist and a title")
     try:
-        result = await deezer.get_album(artist.strip(), title.strip())
-    except deezer.DeezerError as e:
-        if not e.not_found:
-            raise HTTPException(status_code=502, detail=str(e)) from e
-        result = None
+        result = await album_editions.get_album(artist.strip(), title.strip())
+    except album_editions.Unavailable as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
     return {"album": result}
+
+
+@router.get("/status")
+async def status() -> dict:
+    """{available, previews}, so the app offers only what still works."""
+    return await deezer.status()
 
 
 @router.get("/genres")

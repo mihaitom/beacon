@@ -337,8 +337,10 @@ export default {
     hideMissingTracks: 'Fehlende ausblenden',
     notInLibrary: 'Nicht in deiner Bibliothek',
     missingTracksNone: 'Deine Bibliothek hat jeden Titel dieses Albums.',
-    missingTracksNotFound: 'Deezer führt dieses Album nicht, es gibt also nichts zum Vergleichen.',
-    missingTracksError: 'Das Album ließ sich bei Deezer nicht nachschlagen.',
+    missingTracksNotFound:
+      'Zu diesem Album wurde keine Titelliste gefunden, es gibt also nichts zum Vergleichen.',
+    missingTracksError:
+      'Die Titelliste des Albums ließ sich nicht nachschlagen. Versuch es gleich noch einmal.',
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
@@ -1824,6 +1826,7 @@ export default {
     sourceCharts: 'Charts',
     sourceGenre: 'Top-Titel eines Genres',
     sourceArtist: 'Top-Titel eines Künstlers',
+    sourceRadio: 'Mix rund um einen Künstler',
     sourceMyTop: 'Meine meistgehörten',
     sourceRecommended: 'Für mich empfohlen',
     username: 'ListenBrainz-Benutzername',
@@ -1838,6 +1841,7 @@ export default {
     nameCharts: 'ListenBrainz Charts',
     nameGenre: 'ListenBrainz {tag}',
     nameArtist: 'ListenBrainz {artist}',
+    nameRadio: '{artist} Radio',
     nameMyTop: 'Meine meistgehörten ({period})',
     nameRecommended: 'Für mich empfohlen',
   },
@@ -2152,13 +2156,14 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          'Ordnet Künstlernamen einer stabilen Kennung zu, auf der die Empfehlungen aufbauen. Wird auch für die Links und den Wikipedia-Absatz auf einer Künstlerseite genutzt, unabhängig davon, ob Empfehlungen an sind.',
-        sends: 'Künstlernamen aus deiner Bibliothek.',
+          'Ordnet Künstlernamen einer stabilen Kennung zu, auf der die Empfehlungen aufbauen. Wird auch für die Links und den Wikipedia-Absatz auf einer Künstlerseite genutzt, unabhängig davon, ob Empfehlungen an sind, und für die Titelliste eines Albums, wenn du nach fehlenden Titeln fragst und Deezer es nicht führt.',
+        sends:
+          'Künstlernamen aus deiner Bibliothek und den Namen des Albums, nach dessen fehlenden Titeln du fragst.',
       },
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Ähnliche Künstler für „Neue Künstler entdecken“ vorschlagen und eine Playlist aus ListenBrainz-Charts, den Top-Titeln eines Künstlers oder deinem eigenen Hörverlauf füllen.',
+          'Ähnliche Künstler für „Neue Künstler entdecken“ vorschlagen und eine Playlist aus ListenBrainz-Charts, den Top-Titeln eines Künstlers, einem Mix rund um einen Künstler oder deinem eigenen Hörverlauf füllen.',
         sends:
           'Für ähnliche Künstler die MusicBrainz-Kennungen der Ausgangskünstler. Für den Playlist-Baukasten das, wonach du gefragt hast - einen Künstlernamen oder den eingegebenen öffentlichen ListenBrainz-Namen. Nichts aus deiner Bibliothek wird gesendet; der Abgleich passiert auf deinem Gerät. Für das Hörjahr auf der Statistikseite wird außerdem einmalig dein öffentliches Hörprotokoll des letzten Jahres gelesen.',
       },

@@ -61,8 +61,8 @@
     </template>
 
     <tile-context-menu ref="menu">
-      <context-menu-section :label="$t('library.menuPlayback')" />
-      <v-list-item :disabled="!canPreview" @click="togglePreview">
+      <context-menu-section v-if="previewsOffered" :label="$t('library.menuPlayback')" />
+      <v-list-item v-if="previewsOffered" :disabled="!canPreview" @click="togglePreview">
         <template #prepend><v-icon :icon="previewIcon" size="small" /></template>
         <v-list-item-title>{{ previewLabel }}</v-list-item-title>
       </v-list-item>
@@ -77,6 +77,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import { useDeezerStore } from '@/stores/deezer'
 import { usePlaybackStore } from '@/stores/playback'
 import { deezerPreviewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
@@ -106,8 +107,12 @@ export default {
       const playback = usePlaybackStore()
       return !!playback.preview && playback.currentSong?.id === this.previewSongId
     },
+    /** Not once Deezer has no previews at all any more. */
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     canPreview(): boolean {
-      return this.track.deezerId > 0 && !previewHeardByGuests()
+      return this.previewsOffered && this.track.deezerId > 0 && !previewHeardByGuests()
     },
     previewIcon(): string {
       if (!this.track.deezerId) return 'mdi-music-note-off'

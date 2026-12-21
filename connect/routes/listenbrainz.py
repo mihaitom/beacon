@@ -34,7 +34,7 @@ Period = Literal["week", "month", "quarter", "half_yearly", "year", "all_time"]
 # web build's requests blocked before they reached connect.
 @router.get("/songs")
 async def tracks(
-    op: Literal["charts", "genre", "artist", "mytop", "recommended"],
+    op: Literal["charts", "genre", "artist", "radio", "mytop", "recommended"],
     limit: int = Query(default=50, ge=1, le=500),
     artist: str = "",
     tag: str = "",
@@ -48,10 +48,13 @@ async def tracks(
             if not tag:
                 raise HTTPException(status_code=422, detail="genre needs a tag")
             result = await listenbrainz.get_tag_recordings(tag, limit)
-        elif op == "artist":
+        elif op in ("artist", "radio"):
             if not artist:
-                raise HTTPException(status_code=422, detail="artist needs an artist name")
-            result = await listenbrainz.get_artist_top_recordings(artist, limit)
+                raise HTTPException(status_code=422, detail=f"{op} needs an artist name")
+            if op == "artist":
+                result = await listenbrainz.get_artist_top_recordings(artist, limit)
+            else:
+                result = await listenbrainz.get_artist_radio(artist, limit)
         elif op == "mytop":
             if not username:
                 raise HTTPException(status_code=422, detail="mytop needs a ListenBrainz username")

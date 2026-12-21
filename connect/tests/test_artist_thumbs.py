@@ -110,7 +110,7 @@ def picture(client, token="secret", **params):
 
 def musicbrainz(monkeypatch, answer):
     mock = AsyncMock(return_value=answer)
-    monkeypatch.setattr(recommendations, "_mb_get", mock)
+    monkeypatch.setattr(recommendations, "mb_get", mock)
     return mock
 
 

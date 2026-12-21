@@ -1,5 +1,5 @@
 /** Which tracks of an album the library does not hold, against the largest
- * Deezer edition of it (connect/core/deezer.py's get_album()). */
+ * edition of it Deezer or MusicBrainz knows (connect/core/album_editions.py). */
 
 import { normalize } from '@/services/stringMatch'
 import { deezerPreviewSong } from '@/services/playback/preview'

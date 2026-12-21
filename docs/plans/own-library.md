@@ -1553,8 +1553,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     login (decided 2026-12-14). Beacon shows biographies through connect
     anyway. ListenBrainz's main API answers anonymous GETs with a page
     that verifies a browser (measured 2026-12-14; its labs API and POSTs
-    are not affected), so an artist's top recordings come from Deezer
-    alone, where Navidrome asks ListenBrainz too.
+    are not affected), so an artist's top recordings came from Deezer
+    alone. It answered plain GETs again on 2026-12-21, and with Deezer's
+    public API announced to end in January 2027 LB Radio is now asked
+    where Deezer has none: once per answer, a mix's artists together,
+    since it takes seconds. Should the page come back, it is as before.
   - *Matching* what they name onto the library: the recording id first,
     then title and artist folded, with additions that name no other
     recording left out ("(Remastered 2011)", "- Radio Edit", "feat. ...";
