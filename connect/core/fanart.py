@@ -6,7 +6,7 @@ search plus one request. A collaboration credit ("Cardi B & Bruno Mars") has
 no MusicBrainz artist of its own, so it falls back to its first performer -
 who is who the track gets dressed with. Its images fill the gap the Deezer
 artist photo leaves: a wide banner and a background, up to ten candidates
-of each (see _top_urls() for which), 4K backgrounds first where an
+of each (see top_urls() for which), 4K backgrounds first where an
 artist has them.
 
 Two keys, as Fanart.tv's terms require of a publicly available program: a
@@ -218,7 +218,7 @@ def _number(value: object) -> int:
         return 0
 
 
-def _top_urls(entries: object) -> list[str]:
+def top_urls(entries: object) -> list[str]:
     """The images worth keeping from one Fanart.tv array, best first: the
     most liked, then the newest of the rest (see _KEEP_BY_LIKES). Fanart.tv's
     own ordering is neither, and an entry without a url is nothing to show.
@@ -237,8 +237,8 @@ def _backgrounds(data: dict) -> list[str]:
     """The 4K backgrounds (`artist4kbackground`, 3840x2160) ahead of the
     regular 1920x1080 ones, which only fill the slots the 4K ones leave -
     few artists have ten 4K images yet, and many have none."""
-    uhd = _top_urls(data.get("artist4kbackground"))
-    regular = _top_urls(data.get("artistbackground"))
+    uhd = top_urls(data.get("artist4kbackground"))
+    regular = top_urls(data.get("artistbackground"))
     return (uhd + regular)[:_KEEP]
 
 
@@ -248,9 +248,9 @@ def _pick(data: dict) -> dict | None:
     mirrors and `musicbanner` on some, and a logo is `hdmusiclogo` where a
     high-resolution one exists. Lists of URLs, best first; _choose() makes
     the actual pick."""
-    banner = _top_urls(data.get("artistbanner") or data.get("musicbanner"))
+    banner = top_urls(data.get("artistbanner") or data.get("musicbanner"))
     background = _backgrounds(data)
-    logo = _top_urls(data.get("hdmusiclogo") or data.get("musiclogo"))
+    logo = top_urls(data.get("hdmusiclogo") or data.get("musiclogo"))
     if not (banner or background or logo):
         return None
     return {"banner": banner, "background": background, "logo": logo}
@@ -323,8 +323,8 @@ def _answer(mbid: str, art: dict | None) -> dict | None:
     return chosen
 
 
-async def _request(mbid: str) -> dict | None:
-    """What Fanart.tv has for the artist, None for nothing. Raises
+async def request_all(mbid: str) -> dict | None:
+    """Everything Fanart.tv lists for the artist, None for nothing. Raises
     httpx.HTTPError or ValueError if it could not be asked."""
     personal = api_keys.get("fanart")
     # The personal key is the API key when there is one (Fanart.tv's own
@@ -337,7 +337,13 @@ async def _request(mbid: str) -> dict | None:
     if r.status_code == 404:
         return None
     r.raise_for_status()
-    return _pick(r.json())
+    return r.json()
+
+
+async def _request(mbid: str) -> dict | None:
+    """request_all(), down to the images Beacon dresses an artist with."""
+    data = await request_all(mbid)
+    return _pick(data) if data else None
 
 
 async def look_up(name: str) -> dict | None:

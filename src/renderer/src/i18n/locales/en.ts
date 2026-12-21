@@ -1470,7 +1470,7 @@ export default {
       lastAdmin: 'The library needs at least one administrator',
       externalInfo: {
         title: 'Similar songs and artist pictures',
-        label: 'Library: ask Deezer and ListenBrainz',
+        label: 'Library: ask Deezer, ListenBrainz and Fanart.tv',
         hint: 'For song radio, top songs, similar artists and artist pictures, the library sends artist names and MusicBrainz ids, for every account and other apps. Off, it answers from your music alone.',
       },
       scrobbling: {
@@ -1642,7 +1642,7 @@ export default {
       'Discover on Home suggests artists like the ones you play, looked up at MusicBrainz, ListenBrainz and Deezer with an artist name or two from your library. Off, it shows random albums. With several media servers, Song Radio, Artist Radio and Autoplay ask MusicBrainz and ListenBrainz too.',
     fanartEnabled: 'Artist artwork from Fanart.tv',
     fanartEnabledHint:
-      'Artist backgrounds and logos on artist pages and in Now Playing. Works without a key of your own; with one, the requests count against your own limit.',
+      'Artist backgrounds and logos on artist pages and in Now Playing, and photos of suggested artists Deezer has none of. Works without a key of your own; with one, the requests count against your own limit.',
     listenbrainzUsername: 'ListenBrainz username',
     listenbrainzHint:
       "Your public ListenBrainz name, no password: it fills “Recommended for you” on Home and is the playlist builder's default.",
@@ -2083,11 +2083,11 @@ export default {
           "Ids of songs and artists (a mix's starting songs, the queue, the songs you skipped), what you search for, and the mood or theme you picked. Only to the address you entered.",
       },
       libraryExternal: {
-        name: "Deezer and ListenBrainz, for Beacon's own library",
+        name: "Deezer, ListenBrainz and Fanart.tv, for Beacon's own library",
         purpose:
           "Song radio, top songs, similar artists and artist pictures from Beacon's own library, for Beacon and for other apps. Only with music mounted in the Docker image.",
         sends:
-          "Artist names and MusicBrainz ids. The pictures are fetched from Deezer's image server and kept on your Beacon server.",
+          "Artist names and MusicBrainz ids. For an artist Deezer has no picture of, Fanart.tv is asked, and MusicBrainz for the id if your files have none. The pictures are fetched from Deezer's or Fanart.tv's image server and kept on your Beacon server.",
       },
       libraryScrobbling: {
         name: "Scrobbling from Beacon's own library",
@@ -2142,9 +2142,9 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Finding the background image and logo for the artist page you have open, and the background behind Now Playing. On a new installation, also the pictures behind the login page, of artists from Deezer's charts.",
+          "Finding the background image and logo for the artist page you have open, the background behind Now Playing, and photos of suggested artists Deezer has none of. On a new installation, also the pictures behind the login page, of artists from Deezer's charts.",
         sends:
-          'The name of the artist whose page you have open, to look up its MusicBrainz id first. Nothing about your library.',
+          'The MusicBrainz id of the artist whose page you have open, looked up at MusicBrainz by name first, and of suggested artists. Nothing about your library.',
       },
       deezer: {
         name: 'Deezer',

@@ -40,6 +40,8 @@ type Service struct {
 	Store  *store.Store
 	LB     *ListenBrainz
 	Deezer *Deezer
+	// Fanart has pictures of artists Deezer has none of; nil without connect.
+	Fanart *Fanart
 	Log    *slog.Logger
 
 	memo memo
@@ -63,8 +65,8 @@ type lookup struct {
 // Addresses are where the services are asked, and how far apart.
 type Addresses struct {
 	Labs, Deezer string
-	// PictureHost is the domain pictures may be fetched from.
-	PictureHost string
+	// PictureHosts are the domains pictures may be fetched from.
+	PictureHosts []string
 	// DeezerSpace and ListenBrainzSpace keep requests apart, so a whole
 	// library looked up stays under the services' limits.
 	DeezerSpace, ListenBrainzSpace time.Duration
@@ -73,7 +75,7 @@ type Addresses struct {
 // Real are the services' own addresses. Deezer allows 50 requests in 5
 // seconds; ListenBrainz asks clients to keep it gentle.
 var Real = Addresses{
-	Labs: ListenBrainzLabs, Deezer: DeezerAPI, PictureHost: "dzcdn.net",
+	Labs: ListenBrainzLabs, Deezer: DeezerAPI, PictureHosts: []string{"dzcdn.net", "fanart.tv"},
 	DeezerSpace: 110 * time.Millisecond, ListenBrainzSpace: 250 * time.Millisecond,
 }
 
@@ -95,7 +97,7 @@ func NewAt(st *store.Store, version string, log *slog.Logger, at Addresses) *Ser
 		LB: &ListenBrainz{client: client{http: plain, agent: agent, gate: gate{space: at.ListenBrainzSpace}},
 			Labs: at.Labs},
 		Deezer: &Deezer{client: client{http: plain, agent: agent, gate: gate{space: at.DeezerSpace}},
-			API: at.Deezer, probe: probe, PictureHost: at.PictureHost},
+			API: at.Deezer, probe: probe, PictureHosts: at.PictureHosts},
 		looking: map[string]*lookup{},
 		wake:    make(chan struct{}, 1),
 		Budget:  20 * time.Second,

@@ -1,3 +1,4 @@
+import { fanartImageUrl } from './fanart'
 import { fetchConnect } from './http'
 
 export interface SimilarArtist {
@@ -37,6 +38,10 @@ export async function getSimilarArtists(seeds: string[], limit = 100): Promise<S
   return data.artists
 }
 
+function throughConnect(url: string | null): string | null {
+  return url && /^https:\/\/([^/]+\.)?fanart\.tv\//.test(url) ? fanartImageUrl(url) : url
+}
+
 /** Deezer photo + artist-page link for each of `names` (cached
  * server-side, see core/recommendations.py's get_artist_images()).
  * HomeView.vue uses both fields, only for artists it's already determined
@@ -48,13 +53,19 @@ export async function getSimilarArtists(seeds: string[], limit = 100): Promise<S
  * the result is worth using. `null` for a name Deezer has no match for,
  * same as the map simply omitting a name it couldn't look up would mean —
  * HomeView.vue has a fallback (the MusicBrainz link get_similar_artists()
- * already provided); ArtistDetailView.vue just shows nothing. */
+ * already provided); ArtistDetailView.vue just shows nothing.
+ *
+ * With `mbids`, one per name, an artist Deezer has no photo of gets
+ * Fanart.tv's, loaded through connect like all of Fanart.tv's images. Leave
+ * them out where Fanart.tv is switched off. */
 export async function getArtistImages(
   names: string[],
+  mbids: string[] = [],
 ): Promise<Record<string, ArtistImage | null>> {
   if (!names.length) return {}
   const params = new URLSearchParams()
   for (const name of names) params.append('name', name)
+  for (const mbid of mbids) params.append('mbid', mbid)
   const data = await fetchConnect<{
     images: Record<
       string,
@@ -65,11 +76,11 @@ export async function getArtistImages(
     Object.entries(data.images).map(([name, entry]) => [
       name,
       entry && {
-        image: entry.image,
+        image: throughConnect(entry.image),
         // A backend too old to send it (a browser client against a Beacon
         // that has not been updated) leaves the viewer with the card's own
         // picture, which is what it used to get anyway.
-        imageLarge: entry.image_large ?? entry.image,
+        imageLarge: throughConnect(entry.image_large ?? entry.image),
         link: entry.link,
       },
     ]),

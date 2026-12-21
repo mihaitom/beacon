@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/tags"
@@ -98,13 +99,42 @@ func (s *Store) SaveArtistInfo(ctx context.Context, info ArtistInfo) error {
 func (s *Store) ArtistsToLookUp(ctx context.Context, staleBefore time.Time, limit int) ([]*Artist, error) {
 	return s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, 0, ''
 		FROM artist ar LEFT JOIN artist_info i ON i.artist_id = ar.id
-		WHERE (i.artist_id IS NULL OR i.fetched_at < ?) AND ar.name != ?
-		AND (EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
-				WHERE sa.artist_id = ar.id AND s.missing = 0)
-			OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
-				WHERE aa.artist_id = ar.id AND al.missing = 0))
+		WHERE (i.artist_id IS NULL OR i.fetched_at < ?) AND ar.name != ? AND `+artistPresent+`
 		ORDER BY i.fetched_at IS NOT NULL, i.fetched_at, ar.id LIMIT ?`,
 		staleBefore.Unix(), tags.VariousArtists, limit)
+}
+
+// artistPresent: the artist ar has a present song or album.
+const artistPresent = `(EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
+			WHERE sa.artist_id = ar.id AND s.missing = 0)
+		OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
+			WHERE aa.artist_id = ar.id AND al.missing = 0))`
+
+// ArtistsWithoutPicture are the artists to ask Fanart.tv about: those
+// Deezer has no picture of, never asked first. One it had none of is asked
+// again after a week, one it had after a month. An artist Deezer has not
+// answered about counts after an hour, so a Deezer that is gone does not
+// leave new artists waiting.
+func (s *Store) ArtistsWithoutPicture(ctx context.Context, now time.Time, limit int) ([]*Artist, error) {
+	return s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, 0, ''
+		FROM artist ar LEFT JOIN artist_info i ON i.artist_id = ar.id
+		LEFT JOIN artist_fanart f ON f.artist_id = ar.id
+		WHERE COALESCE(i.image_url, '') = '' AND (i.artist_id IS NOT NULL OR ar.created_at < ?)
+		AND (f.artist_id IS NULL OR f.fetched_at < CASE WHEN f.image_url = '' THEN ? ELSE ? END)
+		AND ar.name != ? AND `+artistPresent+`
+		ORDER BY f.fetched_at IS NOT NULL, f.fetched_at, ar.id LIMIT ?`,
+		now.Add(-time.Hour).Unix(), now.AddDate(0, 0, -7).Unix(), now.AddDate(0, 0, -30).Unix(),
+		tags.VariousArtists, limit)
+}
+
+// SaveFanart keeps the address of an artist's picture at Fanart.tv, ""
+// for none. An artist gone meanwhile is no error.
+func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, image_url, fetched_at)
+		SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
+		ON CONFLICT (artist_id) DO UPDATE SET image_url = excluded.image_url, fetched_at = excluded.fetched_at`,
+		artistID, imageURL, at.Unix(), artistID)
+	return err
 }
 
 // artistPictureID is the cover id of an artist's looked-up picture. The
@@ -129,14 +159,20 @@ func (s *Store) withPictures(ctx context.Context, artists []*Artist) error {
 	pictures := map[string]string{}
 	for start := 0; start < len(ids); start += 500 {
 		end := min(start+500, len(ids))
-		rows, err := s.db.QueryContext(ctx, `SELECT artist_id, image_url FROM artist_info
-			WHERE image_url != '' AND artist_id IN (`+placeholders(end-start)+`)`, ids[start:end]...)
+		// Fanart.tv's first, so Deezer's takes its place where there is one.
+		in := placeholders(end - start)
+		rows, err := s.db.QueryContext(ctx, `SELECT artist_id, image_url, 0 AS best FROM artist_fanart
+			WHERE image_url != '' AND artist_id IN (`+in+`)
+			UNION ALL SELECT artist_id, image_url, 1 FROM artist_info
+			WHERE image_url != '' AND artist_id IN (`+in+`) ORDER BY best`,
+			slices.Concat(ids[start:end], ids[start:end])...)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var id, url string
-			if err := rows.Scan(&id, &url); err != nil {
+			var best int
+			if err := rows.Scan(&id, &url, &best); err != nil {
 				rows.Close()
 				return err
 			}
@@ -155,7 +191,8 @@ func (s *Store) withPictures(ctx context.Context, artists []*Artist) error {
 	return nil
 }
 
-// ArtistPicture is the address of an artist's looked-up picture, ""
+// ArtistPicture is the address of an artist's looked-up picture, Deezer's
+// before Fanart.tv's, ""
 // without one or while asking the services is off. ErrNotFound when the
 // user may not see the artist, by the rule Artist goes by: an album
 // artist of a present album, or credited on a present song.
@@ -163,12 +200,13 @@ func (s *Store) ArtistPicture(ctx context.Context, artistID string, libs Librari
 	in, args := libs.clause("s.library_id")
 	inAl, argsAl := libs.clause("al.library_id")
 	var url sql.NullString
-	q := `SELECT (SELECT image_url FROM artist_info WHERE artist_id = ?)
+	q := `SELECT COALESCE((SELECT image_url FROM artist_info WHERE artist_id = ? AND image_url != ''),
+			(SELECT image_url FROM artist_fanart WHERE artist_id = ?))
 		WHERE EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id = sa.song_id
 			WHERE sa.artist_id = ? AND s.missing = 0 AND ` + in + `)
 		OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
 			WHERE aa.artist_id = ? AND al.missing = 0 AND ` + inAl + `)`
-	params := append([]any{artistID, artistID}, args...)
+	params := append([]any{artistID, artistID, artistID}, args...)
 	params = append(append(params, artistID), argsAl...)
 	err := s.db.QueryRowContext(ctx, q, params...).Scan(&url)
 	if errors.Is(err, sql.ErrNoRows) {

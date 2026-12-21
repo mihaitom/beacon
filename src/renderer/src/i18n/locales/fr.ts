@@ -1499,7 +1499,7 @@ export default {
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
       externalInfo: {
         title: "Titres similaires et photos d'artistes",
-        label: 'Bibliothèque : interroger Deezer et ListenBrainz',
+        label: 'Bibliothèque : interroger Deezer, ListenBrainz et Fanart.tv',
         hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz, pour tous les comptes et les autres applis. Désactivé, elle répond uniquement à partir de votre musique.",
       },
       scrobbling: {
@@ -1674,7 +1674,7 @@ export default {
       "Découvrir sur l'accueil propose des artistes proches de ce que vous écoutez, recherchés auprès de MusicBrainz, ListenBrainz et Deezer avec un ou deux noms d'artistes de votre bibliothèque. Désactivé, il propose des albums au hasard. Avec plusieurs serveurs multimédias, la radio de titres, la radio d'artiste et la lecture automatique interrogent aussi MusicBrainz et ListenBrainz.",
     fanartEnabled: 'Visuels d’artiste de Fanart.tv',
     fanartEnabledHint:
-      "Fonds et logos d'artiste sur les pages d'artiste et dans « Lecture en cours ». Fonctionne sans clé personnelle ; avec une, les requêtes comptent sur votre propre limite.",
+      "Fonds et logos d'artiste sur les pages d'artiste et dans « Lecture en cours », et photos d'artistes suggérés dont Deezer n'a aucune. Fonctionne sans clé personnelle ; avec une, les requêtes comptent sur votre propre limite.",
     listenbrainzUsername: 'Nom d’utilisateur ListenBrainz',
     listenbrainzHint:
       "Votre nom public ListenBrainz, sans mot de passe : il remplit « Recommandé pour vous » sur l'accueil et sert de valeur par défaut au générateur de playlists.",
@@ -2124,11 +2124,11 @@ export default {
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
       },
       libraryExternal: {
-        name: 'Deezer et ListenBrainz, pour la bibliothèque de Beacon',
+        name: 'Deezer, ListenBrainz et Fanart.tv, pour la bibliothèque de Beacon',
         purpose:
           "Radio d'un titre, titres phares, artistes similaires et photos d'artistes de la bibliothèque de Beacon, pour Beacon et pour les autres applis. Uniquement avec de la musique montée dans l'image Docker.",
         sends:
-          "Les noms d'artistes et leurs identifiants MusicBrainz. Les photos sont récupérées sur le serveur d'images de Deezer et conservées sur votre serveur Beacon.",
+          "Les noms d'artistes et leurs identifiants MusicBrainz. Si Deezer n'a pas de photo d'un artiste, Fanart.tv est interrogé, et MusicBrainz pour l'identifiant s'il manque dans vos fichiers. Les photos sont récupérées sur le serveur d'images de Deezer ou de Fanart.tv et conservées sur votre serveur Beacon.",
       },
       libraryScrobbling: {
         name: 'Scrobbling depuis la bibliothèque de Beacon',
@@ -2183,9 +2183,9 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, ainsi que le fond derrière « Lecture en cours ». Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer.",
+          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, le fond derrière « Lecture en cours » et les photos d'artistes suggérés dont Deezer n'a aucune. Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer.",
         sends:
-          "Le nom de l'artiste dont vous avez la page ouverte, pour en trouver d'abord l'identifiant MusicBrainz. Rien sur votre bibliothèque.",
+          "L'identifiant MusicBrainz de l'artiste dont vous avez la page ouverte, d'abord cherché par son nom chez MusicBrainz, et celui des artistes suggérés. Rien sur votre bibliothèque.",
       },
       deezer: {
         name: 'Deezer',

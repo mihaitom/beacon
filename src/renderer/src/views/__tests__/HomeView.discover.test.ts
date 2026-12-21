@@ -13,6 +13,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import { useHomeStore } from '@/stores/home'
+import { useFanartStore } from '@/stores/fanart'
 import { useRecommendationsStore } from '@/stores/recommendations'
 import { useLibraryStore } from '@/stores/library'
 import HomeView from '../HomeView.vue'
@@ -360,6 +361,17 @@ describe('HomeView Discover on a return visit', () => {
 
     expect(getSimilarArtists).not.toHaveBeenCalled()
     expect(discoveredNames(wrapper)).toEqual(['Someone New'])
+  })
+
+  it('asks for photos at Fanart.tv only while that is switched on', async () => {
+    useFanartStore().enabled = false
+    ;(await visit()).unmount()
+    expect(getArtistImages).toHaveBeenLastCalledWith(['Someone New'], [])
+
+    setActivePinia(createPinia())
+    useFanartStore().enabled = true
+    ;(await visit()).unmount()
+    expect(getArtistImages).toHaveBeenLastCalledWith(['Someone New'], ['n'])
   })
 
   it('looks again once recommendations have been switched off since', async () => {

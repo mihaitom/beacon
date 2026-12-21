@@ -49,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	svc := NewAt(st, "1.2.3", slog.New(slog.NewTextHandler(io.Discard, nil)), Addresses{
-		Labs: srv.URL + "/labs", Deezer: srv.URL + "/dz", PictureHost: "127.0.0.1",
+		Labs: srv.URL + "/labs", Deezer: srv.URL + "/dz", PictureHosts: []string{"127.0.0.1"},
 	})
 	f := &fixture{t: t, ctx: ctx, st: st, userID: u.ID, libs: store.Libraries{lib.ID}, lib: lib.ID,
 		songs: map[string]string{}, svc: svc, fake: fake}

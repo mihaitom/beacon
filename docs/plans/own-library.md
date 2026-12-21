@@ -1588,7 +1588,14 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     (`ar-<id>_<hash of the address>`, so a new picture is a new id),
     fetched once into the cover cache on disk (no new cache), only from
     Deezer's image host; else an album's cover as before, also when the
-    picture cannot be fetched. Deezer's placeholder for an artist without
+    picture cannot be fetched. An artist Deezer has none of gets
+    Fanart.tv's `artistthumb` (`fanart.go`, table `artist_fanart`,
+    2026-12-21), found by a background pass of its own through connect's
+    `GET /library-artist-picture`, which has the keys and looks up a
+    missing MusicBrainz id by the exact name. An artist Deezer has not
+    answered about within an hour is asked about too, so new artists get
+    pictures once Deezer's API is gone. None: asked again after a week.
+    Deezer's placeholder for an artist without
     a picture is recognised and not used. `artist.jpg` in the folders is
     not read yet. Visible by the rule the artist is: album artist of a
     present album or credited on a present song. `getArtistInfo`'s image

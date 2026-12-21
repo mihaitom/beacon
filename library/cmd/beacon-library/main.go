@@ -224,6 +224,10 @@ func run() error {
 	covers := artwork.New(st, data.Covers())
 	lookups := similar.New(st, version, logfmt.Named(log, "lib.similar"))
 	covers.Fetch = lookups.FetchPicture
+	if cfg.connect != "" && cfg.playsToken != "" {
+		lookups.Fanart = similar.NewFanart(cfg.connect, cfg.playsToken)
+		go lookups.RunPictures(ctx)
+	}
 	go lookups.Run(ctx)
 	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest")).WithSimilar(lookups)
 	scrobbler := scrobbling.New(ctx, st, version, logfmt.Named(log, "lib.scrobble"))

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Artist photos from Fanart.tv where Deezer has none, for the artists of Beacon's own library and the suggested artists on Home
+
 ### Fixed
 
 - The own library keeps the artist pictures it already has when Deezer refuses to answer, and still finds similar artists through ListenBrainz while Deezer is away. Deezer has announced that it will close its public API in January 2027

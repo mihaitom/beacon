@@ -180,10 +180,10 @@ const SERVICES = {
     { key: 'wikipedia', host: 'wikipedia.org', url: 'https://www.wikipedia.org/' },
     { key: 'plexAuth', host: 'plex.tv', url: 'https://www.plex.tv/' },
     // Beacon's own library asks these for other apps as much as for Beacon,
-    // so they are listed apart from Beacon's own Deezer and ListenBrainz.
+    // so they are listed apart from Beacon's own Deezer, ListenBrainz and Fanart.tv.
     {
       key: 'libraryExternal',
-      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org',
+      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org, webservice.fanart.tv, assets.fanart.tv, musicbrainz.org',
       url: 'https://www.deezer.com/',
       optOut: 'libraryExternal',
     },

@@ -184,9 +184,9 @@ type Deezer struct {
 	API string
 	// probe asks for a picture without following its redirect.
 	probe *http.Client
-	// PictureHost is the domain pictures come from: an address Deezer's
-	// answer names elsewhere is not fetched.
-	PictureHost string
+	// PictureHosts are the domains pictures come from, Fanart.tv's too: an
+	// address an answer names elsewhere is not fetched.
+	PictureHosts []string
 }
 
 type deezerArtist struct {
@@ -333,8 +333,10 @@ func (d *Deezer) Picture(ctx context.Context, a *deezerArtist) (string, error) {
 // FetchPicture downloads a picture for the cover cache.
 func (d *Deezer) FetchPicture(ctx context.Context, address string) ([]byte, error) {
 	u, err := url.Parse(address)
-	if err != nil || (u.Hostname() != d.PictureHost && !strings.HasSuffix(u.Hostname(), "."+d.PictureHost)) {
-		return nil, fmt.Errorf("not a Deezer picture: %q", address)
+	if err != nil || !slices.ContainsFunc(d.PictureHosts, func(host string) bool {
+		return u.Hostname() == host || strings.HasSuffix(u.Hostname(), "."+host)
+	}) {
+		return nil, fmt.Errorf("not an artist picture's address: %q", address)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {

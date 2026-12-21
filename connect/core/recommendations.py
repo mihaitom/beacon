@@ -270,6 +270,31 @@ async def resolve_mbid(name: str) -> str | None:
     return mbid
 
 
+class MusicBrainzUnavailable(Exception):
+    """MusicBrainz did not answer."""
+
+
+async def mbid_of_exactly(name: str) -> str | None:
+    """The MusicBrainz ID of an artist called just that, for a background
+    pass over a library: unlike resolve_mbid(), a similar name is no match,
+    and no answer raises MusicBrainzUnavailable."""
+    try:
+        data = await _mb_get("artist/", {"query": f"artist:{_phrase(name)}", "limit": "5"})
+    except _MbNotFound:
+        return None
+    if data is None:
+        raise MusicBrainzUnavailable(name)
+    wanted = name.strip().casefold()
+    return next(
+        (
+            a.get("id")
+            for a in data.get("artists") or []
+            if (a.get("name") or "").strip().casefold() == wanted
+        ),
+        None,
+    )
+
+
 def cached_mbids(names: Iterable[str]) -> dict[str, str]:
     """The MBIDs resolve_mbid() has already found for `names`, by name,
     without asking MusicBrainz - for callers that must not cause a lookup
