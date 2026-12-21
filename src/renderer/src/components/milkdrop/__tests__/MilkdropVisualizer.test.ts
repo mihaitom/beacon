@@ -171,7 +171,7 @@ describe('MilkdropVisualizer captions', () => {
   })
 
   it('hands the preset the analysed beat every frame', async () => {
-    const shown = () => (globalThis as { beaconBeat?: unknown }).beaconBeat
+    const shown = () => (globalThis as { beaconBeat?: { index: number } | null }).beaconBeat
     let beat: { index: number; strength: number } | null = { index: 3, strength: 0.7 }
     const wrapper = mount(MilkdropVisualizer, {
       props: {
@@ -184,9 +184,13 @@ describe('MilkdropVisualizer captions', () => {
     await flushPromises()
     await frames()
     expect(shown()).toEqual({ index: 3, strength: 0.7 })
+    // Without one, the beat heard in the samples - and none in silence.
     beat = null
     await frames()
-    expect(shown()).toBeNull()
+    const heard = shown()
+    expect(heard).not.toBeNull()
+    await frames()
+    expect(shown()!.index).toBe(heard!.index)
     wrapper.unmount()
   })
 })

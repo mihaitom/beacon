@@ -129,6 +129,7 @@ The room lights playing along (connect/lights/).
 The Milkdrop presets that Beacon ships.
 
 - **REFERENCE** [How deep the Fractal Zoom can go](visualizer/fractal-zoom-deep-minibrots.md) - 2026-11-23; the float's exponent (2^-126) and its digits over thousands of steps, checked pixel by pixel against an exact count. Why the period-1000+ minibrots were taken out again (iterations per pixel). Has the split-orbit and earlier-rebase attempts ruled out, the straight edges from the 8-bit history blend, what the step skipping costs and saves, and what made the loop cheaper on a real card (and what did not)
+- **OPEN** [Milkdrop flashes beside the beat where there is no song analysis](visualizer/live-beats-from-the-samples.md) - built 2026-12-21, still to be watched with music; radio, party guests and a song's first seconds: the bass rule against a beat found live in the samples, measured on 64 songs. Has a Hann window, finer samples, a pause after each flash and onsets without a grid ruled out
 
 ## Tools and method
 

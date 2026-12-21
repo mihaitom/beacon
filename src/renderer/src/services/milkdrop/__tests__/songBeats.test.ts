@@ -63,6 +63,17 @@ describe('SongBeats', () => {
     expect(beats.at(1200, 1.4, true)!.index).toBe(1)
   })
 
+  it('does not play a beat twice when the position is corrected back over it', async () => {
+    getSongAnalysis.mockResolvedValue(analysis([1, 1.5, 2], null))
+    const beats = new SongBeats()
+    beats.follow('a')
+    await settle()
+    expect(beats.at(0, 1.52, true)!.index).toBe(1)
+    expect(beats.at(16, 1.45, true)!.index).toBe(1)
+    // A seek back is one.
+    expect(beats.at(32, 1.1, true)!.index).toBe(0)
+  })
+
   it('asks again while connect is still analysing', async () => {
     getSongAnalysis
       .mockResolvedValueOnce({ status: 'pending' })
