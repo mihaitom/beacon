@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useLightsStore } from '@/stores/lights'
-import { fanartImageUrl } from '@/services/connect/fanart'
+import { fanartImageUrl } from '@/services/connect/fanartImageUrl'
 import { reportPicture } from '@/services/connect/lights'
 import { reportForegroundPicture, resetPictureReport } from '../pictureReport'
 

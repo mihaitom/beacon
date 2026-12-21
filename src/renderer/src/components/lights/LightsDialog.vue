@@ -339,7 +339,7 @@ import {
   type LightsUpdate,
 } from '@/services/connect/lights'
 import { ConnectApiError } from '@/services/connect/http'
-import { fanartImageUrl } from '@/services/connect/fanart'
+import { fanartImageUrl } from '@/services/connect/fanartImageUrl'
 import {
   MADE_UP_SONG,
   analysedSong,

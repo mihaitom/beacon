@@ -466,11 +466,15 @@ describe('QueueDrawer taking its space out of the page', () => {
 
     open.value = true
     await wrapper.setProps({})
-    await new Promise((resolve) => setTimeout(resolve, 400))
-
+    // Until it has slid in: under load that takes longer than any fixed wait.
+    await vi.waitFor(
+      () => {
+        const drawer = document.querySelector('.beacon-drawer') as HTMLElement
+        expect(drawer.getBoundingClientRect().left).toBeCloseTo(1024 - 400, 0)
+      },
+      { timeout: 5000 },
+    )
     expect(pageWidth()).toBeCloseTo(closedWidth, 0)
-    const drawer = (document.querySelector('.beacon-drawer') as HTMLElement).getBoundingClientRect()
-    expect(drawer.left).toBeCloseTo(1024 - 400, 0)
 
     ;(document.querySelector('.v-navigation-drawer__scrim') as HTMLElement).click()
     await new Promise((resolve) => setTimeout(resolve, 100))

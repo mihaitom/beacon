@@ -1,4 +1,4 @@
-import { fanartImageUrl } from './fanart'
+import { fanartImageUrl } from './fanartImageUrl'
 import { fetchConnect } from './http'
 
 export interface SimilarArtist {
