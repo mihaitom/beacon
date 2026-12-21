@@ -527,7 +527,7 @@ export default {
     volume: 'Lautstärke',
     autoplay: 'Autoplay',
     preview: 'Vorschau {index}/{count}',
-    courtesyOfItunes: 'bereitgestellt von iTunes',
+    courtesyOfItunes: 'Bereitgestellt von iTunes',
     getOnItunes: 'Bei iTunes laden',
     playFromHere: 'Ab hier abspielen',
     liveRadio: 'Live · {time}',

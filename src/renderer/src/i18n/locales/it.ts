@@ -524,7 +524,7 @@ export default {
     volume: 'Volume',
     autoplay: 'Riproduzione automatica',
     preview: 'Anteprima {index}/{count}',
-    courtesyOfItunes: 'per gentile concessione di iTunes',
+    courtesyOfItunes: 'Per gentile concessione di iTunes',
     getOnItunes: 'Scarica da iTunes',
     playFromHere: 'Riproduci da qui',
     liveRadio: 'In diretta · {time}',

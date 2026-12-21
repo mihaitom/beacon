@@ -520,7 +520,7 @@ export default {
     volume: 'Volume',
     autoplay: 'Autoplay',
     preview: 'Preview {index}/{count}',
-    courtesyOfItunes: 'courtesy of iTunes',
+    courtesyOfItunes: 'Courtesy of iTunes',
     getOnItunes: 'Get it on iTunes',
     playFromHere: 'Play from here',
     liveRadio: 'Live · {time}',

@@ -527,7 +527,7 @@ export default {
     volume: 'Volume',
     autoplay: 'Lecture automatique',
     preview: 'Aperçu {index}/{count}',
-    courtesyOfItunes: 'fourni par iTunes',
+    courtesyOfItunes: 'Fourni par iTunes',
     getOnItunes: 'Disponible sur iTunes',
     playFromHere: "Lire à partir d'ici",
     liveRadio: 'En direct · {time}',
