@@ -45,7 +45,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .downbeat import find_downbeat
+from .downbeat import find_downbeat, find_phrase
 from .streamer import pcm_decode_cmd
 
 logger = logging.getLogger("connect.mix")
@@ -142,6 +142,9 @@ class RegionAnalysis:
     # intro, an ambient tail, a fade), but nothing to mix on.
     beat_start: float | None = None
     beat_end: float | None = None
+    # A downbeat a phrase of four bars starts on, so every fourth from it
+    # does; None where the song does not say.
+    phrase: float | None = None
 
 
 # ── The envelope ───────────────────────────────────────────────────────────
@@ -434,11 +437,14 @@ def analyse_samples(
     )
     full, kick = onset_envelopes(samples)
     grid = grid_from_envelopes(full, kick, bpm_hint)
-    beat_start = beat_end = None
+    beat_start = beat_end = phrase = None
     if grid is not None:
         grid = with_downbeat(grid, samples, len(full))
         bounds = beat_bounds(samples, full, grid)
         beat_start, beat_end = (None if b is None else start + b for b in bounds)
+        bars = grid.downbeats(0.0, end - start - 4 * grid.period)
+        first = find_phrase(samples, bars)
+        phrase = None if first is None else start + float(bars[first])
         grid = BeatGrid(
             period=grid.period,
             phase=grid.phase + start,
@@ -446,7 +452,7 @@ def analyse_samples(
             confidence=grid.confidence,
             downbeat_confidence=grid.downbeat_confidence,
         )
-    return RegionAnalysis(start, end, sound_start, sound_end, grid, beat_start, beat_end)
+    return RegionAnalysis(start, end, sound_start, sound_end, grid, beat_start, beat_end, phrase)
 
 
 async def analyse_region(

@@ -17,7 +17,7 @@ from core.beat_analysis import (
     beat_grid,
     sound_bounds,
 )
-from core.downbeat import find_downbeat
+from core.downbeat import find_downbeat, find_phrase
 
 SR = ANALYSIS_RATE
 
@@ -158,6 +158,36 @@ def test_drums_alone_go_by_their_accent(accent):
     punch = 0.4 + 0.01 * rng.random(len(beats))
     punch[accent::4] = 0.7
     assert find_downbeat(x, beats, punch)[0] == accent
+
+
+def _sections(first: int, bars: int = 24, bar: float = 2.0) -> np.ndarray:
+    """A chord that changes with every fourth bar from `first`, and a little
+    with every bar."""
+    x = np.zeros(int(bars * bar * SR))
+    t = np.arange(int(bar * SR)) / SR
+    for k in range(bars):
+        section = (k - first) // 4
+        hz = [220.0, 330.0, 494.0, 740.0][section % 4]
+        tone = 0.2 * np.sin(2 * np.pi * hz * t) + 0.02 * np.sin(2 * np.pi * (880 + 40 * k) * t)
+        i = int(k * bar * SR)
+        x[i : i + len(t)] = tone
+    return x
+
+
+@pytest.mark.parametrize("first", [0, 1, 2, 3])
+def test_a_phrase_starts_where_the_sound_changes_every_four_bars(first):
+    assert find_phrase(_sections(first), np.arange(24) * 2.0) == first
+    # Louder than the bassline, which repeats every four bars as well.
+    song = track(120, 48, 0.0) + 3 * _sections(first).astype(np.float32)
+    region = analyse_samples(song, start=30.0)
+    off = (region.phrase - 30.0 - first * 2.0) % 8.0
+    assert min(off, 8.0 - off) < 0.05
+
+
+def test_bars_that_are_all_alike_have_no_phrase():
+    assert find_phrase(track(120, 48, 0.0), np.arange(24) * 2.0) is None
+    # Nor do too few of them.
+    assert find_phrase(_sections(1), np.arange(8) * 2.0) is None
 
 
 def test_the_servers_bpm_settles_which_octave():

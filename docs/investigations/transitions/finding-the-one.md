@@ -66,5 +66,4 @@ Not looked into why.
 
 ## Next
 
-Sections: the marks could also show whether the overlap ends at the end of a
-section, which nothing looks at so far.
+The sections: [where a transition falls in them](phrases.md).

@@ -1,4 +1,5 @@
-"""core/downbeat.py — which of a song's beats is the "one" of its bar.
+"""core/downbeat.py — which of a song's beats is the "one" of its bar, and
+which of its bars starts a phrase.
 
 4/4 assumed, so it is one of four. The kick alone does not tell: in most pop
 it plays on the third beat as hard as on the first, in dance music on all
@@ -16,6 +17,12 @@ where they add up to the most:
 All count the same. Against the bars people marked in 115 well-known songs
 this is right in 87 % of the stretches a transition looks at, the kick alone
 in 58 % (docs/investigations/transitions/finding-the-one.md).
+
+Phrases are found the same way one level up: most songs are built in fours
+of bars, and a verse or chorus starts on one of them. Where a single section
+starts is hard to tell from the sound; which bar of every four is the one
+sections start on was right for 93 % of 56 songs' first minutes
+(docs/investigations/transitions/phrases.md).
 """
 
 from itertools import pairwise
@@ -42,6 +49,13 @@ _LEAST_SPREAD = 0.02
 # Classes this far apart (in the features' standard deviations, summed) were
 # told apart right in 94 % of the stretches.
 _SURE_MARGIN = 2.0
+# Bars looked at for the phrases: two phrases at the least, and not the ones
+# at either end, with nothing whole on their other side.
+_MIN_PHRASE_BARS = 12
+_END_BARS = 2
+# Below this margin the bars are too alike to say. Above it, moving the bass
+# swap onto the phrase made 18 of 76 mixes better and none worse.
+_PHRASE_MARGIN = 0.3
 
 
 def find_downbeat(samples: np.ndarray, beats: np.ndarray, punch: np.ndarray) -> tuple[int, float]:
@@ -61,18 +75,48 @@ def find_downbeat(samples: np.ndarray, beats: np.ndarray, punch: np.ndarray) -> 
     return int(np.argmax(score)), float(np.clip((first - second) / _SURE_MARGIN, 0.0, 1.0))
 
 
+def find_phrase(samples: np.ndarray, bars: np.ndarray) -> int | None:
+    """Which of the first four of `bars` (their starts, in seconds into
+    `samples`) starts a phrase of four; None where nothing says so."""
+    if len(bars) < _MIN_PHRASE_BARS:
+        return None
+    bar = float(np.median(np.diff(bars)))
+    sound = _sound(_spectrogram(samples, _WINDOW, _bands()))
+    edge = _EDGE_BEATS * bar / 4
+    change = np.abs(
+        _means(sound, bars + edge, bars + bar) - _means(sound, bars - bar, bars - edge)
+    ).mean(axis=1)
+    looked_at = np.arange(_END_BARS, len(bars) - _END_BARS)
+    change = np.minimum(change, np.percentile(change[looked_at], _CAP_PERCENTILE))
+    spread = change[looked_at].std()
+    if spread <= 0:
+        return None
+    score = np.array([change[looked_at[looked_at % 4 == j]].mean() for j in range(4)])
+    second, first = np.sort(score)[-2:]
+    return int(np.argmax(score)) if (first - second) / spread >= _PHRASE_MARGIN else None
+
+
+def _bands() -> np.ndarray:
+    """Spectrum bins into bands, a column each."""
+    edges = np.unique(np.geomspace(2, _WINDOW // 2, _BANDS + 1).astype(int))
+    bands = np.zeros((_WINDOW // 2 + 1, len(edges) - 1))
+    for band, (low, high) in enumerate(pairwise(edges)):
+        bands[low:high, band] = 1.0
+    return bands
+
+
+def _sound(bands: np.ndarray) -> np.ndarray:
+    return np.log1p(100 * bands * 4 / _WINDOW)
+
+
 def _changes(samples: np.ndarray, beats: np.ndarray) -> list[np.ndarray]:
     hz = np.fft.rfftfreq(_WINDOW, 1 / _RATE)
     chroma = np.zeros((len(hz), 12))
     tonal = np.flatnonzero((hz > _CHORD_HZ[0]) & (hz < _CHORD_HZ[1]))
     chroma[tonal, np.round(12 * np.log2(hz[tonal] / 440)).astype(int) % 12] = 1.0
-    edges = np.unique(np.geomspace(2, _WINDOW // 2, _BANDS + 1).astype(int))
-    bands = np.zeros((len(hz), len(edges) - 1))
-    for band, (low, high) in enumerate(pairwise(edges)):
-        bands[low:high, band] = 1.0
-    spectrum = _spectrogram(samples, _WINDOW, np.hstack([chroma, bands]))
+    spectrum = _spectrogram(samples, _WINDOW, np.hstack([chroma, _bands()]))
     chords = spectrum[:, :12]
-    sound = np.log1p(100 * spectrum[:, 12:] * 4 / _WINDOW)
+    sound = _sound(spectrum[:, 12:])
 
     hz = np.fft.rfftfreq(_BASS_WINDOW, 1 / _RATE)
     notes = np.flatnonzero((hz > _BASS_HZ[0]) & (hz < _BASS_HZ[1]))
