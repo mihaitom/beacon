@@ -1,7 +1,7 @@
 # The bars of a beatmix do not line up
 
-**Status:** OPEN - built 2026-12-21, measured; a blind A/B round is still to
-be heard.
+**Status:** FIXED 2026-12-21, on the strength of the measurement; the
+listening round leans the same way but is too small to prove anything.
 
 A beatmix lines the two songs up on their downbeats and swaps the basses on
 one. The notes to [the pop and rock case](beatmix-pop-rock-hip-hop.md) already
@@ -55,7 +55,16 @@ the songs came out no better on songs they were not fitted on (87 %).
 A song that is drums alone gives the bass and chords nothing to say; their
 noise is kept from being scaled up to a full vote (`_LEAST_SPREAD`).
 
+## Listening (2026-12-21)
+
+Eight pairs, blind, the same transition with the old and the new downbeat, all
+picked where the marks say old wrong and new right. **New 4, old 2, even 2**:
+no more than chance could give, and the listener says they do not trust their
+ear with this. So what carries the change is the marked bars, not this round.
+Lost: Suspicious Minds into Poker Face, and Realize into Halfway Gone.
+Not looked into why.
+
 ## Next
 
-The listening round. After that, sections: the marks could also show whether
-the overlap ends at the end of a section, which nothing looks at so far.
+Sections: the marks could also show whether the overlap ends at the end of a
+section, which nothing looks at so far.
