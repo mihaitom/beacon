@@ -98,6 +98,7 @@ would take a stretch that warps beat by beat.
   around 0.15-0.3, many under 0.1), and the planner does not look at it.
   Whether that puts the bass swap half a bar off has to be heard (clicks
   WAV); the numbers alone do not say.
+  Looked into later: [finding the one](finding-the-one.md).
 - **Wrong meter goes through.** John Legend - Everybody Knows (90 BPM)
   into Leonard Cohen - Hallelujah (6/8, read as 168.8 = 2 x 84.4) was
   planned as a 16-bar beatmix at -6.2 %.

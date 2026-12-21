@@ -7,9 +7,9 @@ import itertools
 import numpy as np
 import pytest
 
-from core.beat_analysis import _FPS, ANALYSIS_RATE, onset_envelopes
+from core.beat_analysis import _FPS, ANALYSIS_RATE, onset_envelopes, punch_envelope
 from lights import beats as light_beats
-from lights.beats import find_beats, punch_envelope
+from lights.beats import find_beats
 
 _RNG = np.random.default_rng(3)
 
@@ -43,7 +43,7 @@ def _song(kicks: np.ndarray, seconds: float, hats_between: bool = False) -> np.n
 
 def _beats_of(samples: np.ndarray) -> light_beats.Beats | None:
     full, kick = onset_envelopes(samples)
-    return find_beats(full, kick, punch_envelope(samples, len(full)))
+    return find_beats(samples, full, kick, punch_envelope(samples, len(full)))
 
 
 def _off_by(found: np.ndarray, kicks: np.ndarray) -> np.ndarray:

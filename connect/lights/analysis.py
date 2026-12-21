@@ -34,9 +34,10 @@ from core.beat_analysis import (
     ANALYSIS_RATE,
     beat_strengths,
     onset_envelopes,
+    punch_envelope,
 )
 from core.streamer import pcm_decode_cmd
-from lights.beats import Beats, band_passed, find_beats, punch_envelope, snap_envelope
+from lights.beats import Beats, band_passed, find_beats, snap_envelope
 
 logger = logging.getLogger("connect.lights")
 
@@ -242,7 +243,7 @@ def analyse_samples_for_lights(samples: np.ndarray) -> SongLights:
     beats = hits = lull = swell = None
     if len(full):
         punch = punch_envelope(samples, len(full))
-        beats = find_beats(full, kick, punch)
+        beats = find_beats(samples, full, kick, punch)
         if beats:
             hits = beat_hits(punch, snap_envelope(samples, len(full)), beats)
             lull = lull_curve(beats, hits, duration)

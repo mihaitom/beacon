@@ -356,7 +356,7 @@ async def test_after_a_seek_rendering_waits_for_the_plan_rather_than_racing_past
     await _render_with_analysis_held(rig, lambda r: r.clock.now >= begun + 1.0, tick=0.05)
     told = rig.engine.transitions()[-1]
     assert told["kind"] == "beatmix"
-    assert told["start"] == pytest.approx(33.184, abs=0.01)  # the whole ease
+    assert told["start"] == pytest.approx(32.247, abs=0.01)  # the whole ease
     # Waiting cost no silence: nothing was held.
     assert all(e.playing for e in rig.engine.timeline.entries if e.song_id is not None)
 
