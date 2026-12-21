@@ -98,7 +98,9 @@ func newEnv(t *testing.T) *env {
 	music := t.TempDir()
 	busy, scans := &atomic.Bool{}, &atomic.Int32{}
 	dupes := duplicates.New(st, nil, log)
-	taking := takein.New(st, refusingServer{}, func() {}, log)
+	// Room for anything, however full the disk the tests run on is.
+	taking := takein.New(st, refusingServer{}, func() {}, log).
+		WithFree(func(string) (uint64, error) { return 1 << 40, nil })
 	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
