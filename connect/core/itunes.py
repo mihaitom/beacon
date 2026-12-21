@@ -1,5 +1,5 @@
 """core/itunes.py - 30-second previews from Apple's iTunes Search API, for
-when Deezer has none any more: its public API is announced to end in January
+when Deezer has none any more: its public API may end in January
 2027. core/previews.py decides which of the two is asked.
 
 No key and no login. Apple asks for two things in return: a preview is only

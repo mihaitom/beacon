@@ -237,7 +237,7 @@ top six Deezer tracks the same way, one after another.
 - Which Deezer track: by its id for a Deezer list, by artist and title for
   Last.fm and ListenBrainz (`pick_preview()`: same artist, the title as
   asked before another version of it, no hit rather than a wrong one).
-- Once Deezer has no previews (its public API is announced to end in January
+- Once Deezer has no previews (its public API may end in January
   2027), `core/previews.py` takes them from Apple's iTunes Search API
   instead (`core/itunes.py`), with ids like `itunes:de:42`: the store of the
   country the device's language belongs to. Apple allows about 20 requests a

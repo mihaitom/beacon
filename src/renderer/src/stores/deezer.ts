@@ -5,7 +5,7 @@ const TTL_MS = 10 * 60_000
 
 let pending: Promise<void> | null = null
 
-/** Whether Deezer still answers, its public API being announced to end in
+/** Whether Deezer still answers, as its public API may end in
  * January 2027, and whether anyone has previews: Deezer, or the iTunes Store
  * after it. What needs them is not offered without, rather than failing on a
  * click. Taken as there until connect says

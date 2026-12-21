@@ -1555,7 +1555,8 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     that verifies a browser (measured 2026-12-14; its labs API and POSTs
     are not affected), so an artist's top recordings came from Deezer
     alone. It answered plain GETs again on 2026-12-21, and with Deezer's
-    public API announced to end in January 2027 LB Radio is now asked
+    public API possibly ending in January 2027 (a community manager's
+    word, not confirmed by Deezer) LB Radio is now asked
     where Deezer has none: once per answer, a mix's artists together,
     since it takes seconds. Should the page come back, it is as before.
   - *Matching* what they name onto the library: the recording id first,
@@ -1585,7 +1586,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     understood or a refusal (401, 403, 404, an error object) leaves
     Deezer's part as it was kept before until the refresh a week later, so
     one artist never holds up the rest and a Deezer that closes its API
-    (announced for January 2027) takes no picture away. The picture's
+    (possibly in January 2027) takes no picture away. The picture's
     check failing leaves the one known, else the album's cover.
     Similar recordings and top songs are kept in memory for an hour, since
     Beacon asks again whenever its queue runs low.
@@ -1599,7 +1600,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     `GET /library-artist-picture`, which has the keys and looks up a
     missing MusicBrainz id by the exact name. An artist Deezer has not
     answered about within an hour is asked about too, so new artists get
-    pictures once Deezer's API is gone. None: asked again after a week.
+    pictures should Deezer's API go. None: asked again after a week.
     Where Fanart.tv has none, connect takes the photo Wikidata names for
     the MusicBrainz id, from Wikimedia Commons (`core/commons.py`,
     2026-12-22). Its author and licence are kept with the address

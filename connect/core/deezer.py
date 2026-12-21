@@ -100,7 +100,7 @@ async def _get(path: str, *, language: str = "", **params) -> dict:
     return data
 
 
-# Whether Deezer still answers. Its public API is announced to end in January
+# Whether Deezer still answers. Its public API may end in January
 # 2027, and may lose its previews before its searches or the other way round.
 # Asked with the search the previews need, which is the same in every country.
 _STATUS_TTL = 3600.0

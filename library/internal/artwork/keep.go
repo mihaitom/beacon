@@ -21,7 +21,7 @@ const (
 // KeepPictures downloads, in the background, the artist pictures known only
 // by their address at Deezer. Otherwise one is fetched when somebody first
 // looks at the artist, which may be after Deezer stopped giving them out:
-// its public API is announced to end in January 2027. The cover cache never
+// its public API may end in January 2027. The cover cache never
 // deletes, so a picture kept once stays.
 func (s *Service) KeepPictures(ctx context.Context, log *slog.Logger) {
 	failed := map[string]time.Time{}

@@ -8,17 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- 30-second previews come from the iTunes Store once Deezer has none any more, with a link to the song there: an artist's top songs, an album's missing songs and the tracks in the playlist builder
-- Artist photos from Fanart.tv or else Wikimedia Commons where Deezer has none, for the artists of Beacon's own library and the suggested artists on Home. The large view names a Commons photo's author and licence
-- The own library downloads Deezer's photos of all its artists ahead of time, so they stay when Deezer closes its public API, announced for January 2027
-- "Missing songs" on an album page also compares with MusicBrainz, for albums Deezer does not carry
-- The playlist builder can make a mix around an artist from ListenBrainz too
-- The own library takes an artist's top songs from ListenBrainz where Deezer has none, and finds similar artists there even if your files carry no MusicBrainz ids
-- The pictures behind the login page of a new installation no longer depend on Deezer
+- **Ready for Beacon without Deezer**, in case its public API closes in January 2027, as a Deezer community manager wrote. Deezer itself has not confirmed it. Where Deezer has nothing or no longer answers, other services step in:
+  - 30-second previews come from the iTunes Store, with a link to the song there
+  - Artist photos come from Fanart.tv or Wikimedia Commons, for the own library and the suggested artists on Home. The own library also downloads Deezer's photos ahead of time, so they stay
+  - Top songs, similar artists and the playlist builder's mix around an artist come from ListenBrainz, "Missing songs" on an album page from MusicBrainz
+  - Deezer's charts and playlists in the playlist builder have no replacement and are hidden while Deezer does not answer
 
 ### Changed
 
-- What only Deezer offers (its charts and playlists in the playlist builder) is hidden while Deezer does not answer, instead of failing
 - Beatmix finds the first beat of the bar far more often, so the two songs' bars line up and the bass changes over on the one. The next song also takes over at the start of one of its phrases more often, instead of in the middle. The room lights follow the bars better too
 - Beacon's own Milkdrop visuals flash on the beat with radio, for party guests and in a song's first seconds too, where they used to flash on any loud bass note. Most songs profit, a few with an unclear beat do not
 - The Milkdrop visuals Milky Way and Fractal Zoom are easier on the graphics card: about 10 to 40 % less work in most Milky Way scenes and about 15 % less in the deep zooms, so weaker cards can show them sharper. Strange Attractors takes a little less of the processor
@@ -27,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
 - The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
-- The own library keeps the artist pictures it already has when Deezer refuses to answer or no longer finds the artist, and still finds similar artists through ListenBrainz while Deezer is away
 - A suggested artist no longer stays without a photo for good because Deezer could not be reached once
 - Strange Attractors: the figures stand the right way up, seen from slightly above. They were upside down and mirrored, and the Rössler attractor hung at the top edge of the picture
 - Milky Way: storms on gas giants and craters on rocky worlds and moons are no longer cut off in straight lines, and the shadow of a planet's rings no longer flickers as grain
