@@ -207,7 +207,11 @@ type deezerError struct {
 
 func (d *Deezer) get(ctx context.Context, path string, into any) error {
 	var raw json.RawMessage
-	if _, err := d.getJSON(ctx, d.API+path, &raw); err != nil {
+	if _, err := d.getJSON(ctx, d.API+path, &raw); errors.Is(err, ErrNotFound) {
+		// An artist Deezer does not know is a 200 with an error; a real 404
+		// is the address gone, which says nothing about the artist.
+		return errors.New("deezer HTTP 404")
+	} else if err != nil {
 		return err
 	}
 	var refused deezerError

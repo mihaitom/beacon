@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The own library keeps the artist pictures it already has when Deezer refuses to answer, and still finds similar artists through ListenBrainz while Deezer is away. Deezer has announced that it will close its public API in January 2027
+- A suggested artist no longer stays without a photo for good because Deezer could not be reached once
+
 ## [2.0.0] - 2026-12-19
 
 ### Highlights

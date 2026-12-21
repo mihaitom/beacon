@@ -766,6 +766,11 @@ def rank_similar(per_seed: list[list[dict]], seed_names_lower: set[str], limit: 
     return ranked[:limit]
 
 
+class _DeezerUnavailable(Exception):
+    """Deezer did not answer the question, which says nothing about whether
+    it knows the artist."""
+
+
 async def _fetch_deezer(name: str) -> dict | None:
     """One Deezer artist search — deliberately not cache-aware itself (see
     get_artist_images(), the only caller, for why: batching several of
@@ -780,19 +785,23 @@ async def _fetch_deezer(name: str) -> dict | None:
     of an empty string is a known Deezer "no photo" sentinel baked into the
     URL), with the real ~4M-fan Radiohead second. Filters to exact
     (case-insensitive) name matches and picks the one with the most fans
-    instead of trusting result order."""
+    instead of trusting result order.
+
+    None is Deezer's answer that it has nobody of that name; no answer
+    raises _DeezerUnavailable."""
     try:
         r = await _client.get(_DEEZER_SEARCH_URL, params={"q": name})
         r.raise_for_status()
         data = r.json()
-    except httpx.HTTPError as e:
-        logger.warning(f"[recommendations] Deezer search failed for {name!r}: {e}")
-        return None
+    except (httpx.HTTPError, ValueError) as e:
+        raise _DeezerUnavailable(str(e)) from e
+    # A spent quota or a refusal comes as HTTP 200 with an error object.
+    artists = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(artists, list):
+        raise _DeezerUnavailable(f"no result list: {str(data)[:200]}")
 
     key = name.strip().lower()
-    candidates = [
-        a for a in (data.get("data") or []) if (a.get("name") or "").strip().lower() == key
-    ]
+    candidates = [a for a in artists if (a.get("name") or "").strip().lower() == key]
     if not candidates:
         return None
     best = max(candidates, key=lambda a: a.get("nb_fan") or 0)
@@ -839,7 +848,9 @@ async def get_artist_images(names: list[str]) -> dict[str, dict | None]:
     "not owned" subset HomeView.vue narrowed get_similar_artists() down to
     — this has no idea what's in anyone's library itself), cache-first,
     keyed by the exact name string passed in so the caller can zip results
-    back onto its own list without a second lowercasing pass."""
+    back onto its own list without a second lowercasing pass. A failed
+    lookup comes back as None but is not cached: the cache has no expiry,
+    so one outage would otherwise cost an artist its photo for good."""
     cache = _load_cache()
     deezer_cache = cache.setdefault("deezer_by_name", {})
 
@@ -853,10 +864,17 @@ async def get_artist_images(names: list[str]) -> dict[str, dict | None]:
             to_fetch.append(name)
 
     if to_fetch:
-        fetched = await asyncio.gather(*(_fetch_deezer(name) for name in to_fetch))
-        for name, result in zip(to_fetch, fetched):
-            deezer_cache[name.strip().lower()] = result
-            results[name] = result
+
+        async def fetch(name: str) -> None:
+            try:
+                results[name] = await _fetch_deezer(name)
+            except _DeezerUnavailable as e:
+                logger.warning(f"[recommendations] Deezer search failed for {name!r}: {e}")
+                results[name] = None
+            else:
+                deezer_cache[name.strip().lower()] = results[name]
+
+        await asyncio.gather(*(fetch(name) for name in to_fetch))
         _save_cache(cache)
 
     # Applied on the way out rather than on the way into the cache, so an

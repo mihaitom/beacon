@@ -153,7 +153,8 @@ func (s *Service) FetchPicture(ctx context.Context, url string) ([]byte, error) 
 
 // Info is what is known about an artist. One never asked about is looked
 // up now; a stale one is answered as it is and asked again in the
-// background. Nil while asking is off, or when it could not be asked.
+// background. Nil while asking is off, or when nobody could be asked;
+// with only Deezer away it is ListenBrainz's part.
 func (s *Service) Info(ctx context.Context, a *store.Artist) *store.ArtistInfo {
 	ctx = s.answering(ctx)
 	if !s.on(ctx) {
@@ -173,7 +174,6 @@ func (s *Service) Info(ctx context.Context, a *store.Artist) *store.ArtistInfo {
 	info, err = s.lookUp(ctx, a)
 	if err != nil {
 		s.Log.Debug("artist not looked up", "artist", a.Name, "err", err)
-		return nil
 	}
 	return info
 }
@@ -204,57 +204,85 @@ func (s *Service) lookUp(ctx context.Context, a *store.Artist) (*store.ArtistInf
 	return l.info, l.err
 }
 
-// ask keeps what the services said. Only a transient failure keeps it
-// from being kept, so it is asked again soon; any other leaves its part
-// empty until the next refresh, so one artist a service cannot answer
-// about does not hold up the rest. The picture is the least of it: a
-// failure to check it only leaves the album's cover.
+// ask keeps what the services said. ListenBrainz goes first, so a Deezer
+// that hangs does not use up its time. A transient failure keeps the
+// answer from being kept, so it is asked again soon; the info then returned
+// beside the error is what is known without Deezer. On any other failure
+// of Deezer's its part stays as it was kept before: a service that starts
+// refusing says nothing about the artist.
 func (s *Service) ask(ctx context.Context, a *store.Artist) (*store.ArtistInfo, error) {
-	info := store.ArtistInfo{ArtistID: a.ID}
+	before, err := s.Store.ArtistInfo(ctx, a.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		before = &store.ArtistInfo{}
+	} else if err != nil {
+		return nil, err
+	}
 	net, cancel := asking(ctx)
 	defer cancel()
-	failed := func(part string, err error) bool {
-		if err == nil || errors.Is(err, ErrNotFound) {
-			return false
-		}
-		if transient(err) {
-			return true
-		}
-		s.Log.Debug("artist only partly looked up", "artist", a.Name, "part", part, "err", err)
-		return false
-	}
-	dz, err := s.Deezer.FindArtist(net, a.Name)
-	if failed("deezer", err) {
+	lb, err := remember(&s.memo, "lb-artists:"+a.MBID, func() ([]store.SimilarArtist, error) {
+		return s.LB.SimilarArtists(net, a.MBID, similarArtists)
+	})
+	if transient(err) {
 		return nil, err
 	}
-	if err == nil {
-		info.DeezerID = dz.ID
-		related, err := s.Deezer.Related(net, dz.ID, similarArtists)
-		if failed("related", err) {
+	s.partly(a, "listenbrainz", err)
+
+	info, err := s.askDeezer(net, a, before)
+	info.ArtistID = a.ID
+	info.Similar = mergeArtists(info.Similar, lb)
+	if err != nil {
+		if info.DeezerID == 0 && len(info.Similar) == 0 {
 			return nil, err
 		}
-		info.Similar = related
-		picture, err := s.Deezer.Picture(net, dz)
-		if err != nil && net.Err() == nil {
-			s.Log.Debug("artist picture not checked", "artist", a.Name, "err", err)
-		}
-		info.ImageURL = picture
-	}
-	if a.MBID != "" {
-		lb, err := s.LB.SimilarArtists(net, a.MBID, similarArtists)
-		if failed("listenbrainz", err) {
-			return nil, err
-		}
-		info.Similar = mergeArtists(info.Similar, lb)
-	}
-	if err := net.Err(); err != nil {
-		return nil, err
+		return &info, err
 	}
 	info.FetchedAt = time.Now().Unix()
 	if err := s.Store.SaveArtistInfo(ctx, info); err != nil {
 		return nil, err
 	}
 	return &info, nil
+}
+
+// askDeezer is Deezer's part of an artist's info: what it does not answer
+// is taken from before. The error is a transient one, or nil.
+func (s *Service) askDeezer(ctx context.Context, a *store.Artist, before *store.ArtistInfo) (store.ArtistInfo, error) {
+	kept := store.ArtistInfo{DeezerID: before.DeezerID, ImageURL: before.ImageURL, Similar: before.Similar}
+	dz, err := s.Deezer.FindArtist(ctx, a.Name)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return store.ArtistInfo{}, nil
+	case transient(err):
+		return kept, err
+	case err != nil:
+		s.partly(a, "deezer", err)
+		return kept, nil
+	}
+	info := store.ArtistInfo{DeezerID: dz.ID}
+	info.Similar, err = s.Deezer.Related(ctx, dz.ID, similarArtists)
+	if transient(err) {
+		return kept, err
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		s.partly(a, "related", err)
+		info.Similar = before.Similar
+	}
+	info.ImageURL, err = s.Deezer.Picture(ctx, dz)
+	if ctx.Err() != nil {
+		return kept, ctx.Err()
+	}
+	if err != nil {
+		s.partly(a, "picture", err)
+		if dz.ID == before.DeezerID {
+			info.ImageURL = before.ImageURL
+		}
+	}
+	return info, nil
+}
+
+func (s *Service) partly(a *store.Artist, part string, err error) {
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		s.Log.Debug("artist only partly looked up", "artist", a.Name, "part", part, "err", err)
+	}
 }
 
 // mergeArtists adds to Deezer's related artists ListenBrainz's not named

@@ -636,3 +636,99 @@ func TestTopSongsAskDeezerOnceTheArtistIsKnown(t *testing.T) {
 		t.Errorf("%v %v", f.titles(got), err)
 	}
 }
+
+// deezerFails makes Deezer's search for name answer with status.
+func (f *fixture) deezerFails(name string, status int) {
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	f.fake.status = map[string]int{"/dz/search/artist?q=" + name: status}
+}
+
+func TestADeezerThatStartsRefusingTakesNothingAway(t *testing.T) {
+	refusals := map[string]func(*fixture){
+		"401": func(f *fixture) { f.deezerFails("Alpha", http.StatusUnauthorized) },
+		"403": func(f *fixture) { f.deezerFails("Alpha", http.StatusForbidden) },
+		"404": func(f *fixture) { f.deezerFails("Alpha", http.StatusNotFound) },
+		"error object": func(f *fixture) {
+			f.fake.answer("/dz/search/artist?q=Alpha", `{"error":{"type":"OAuthException","message":"token needed","code":300}}`)
+		},
+		"a page": func(f *fixture) { f.fake.answer("/dz/search/artist?q=Alpha", "<html>closed</html>") },
+		"related and picture": func(f *fixture) {
+			f.fake.mu.Lock()
+			defer f.fake.mu.Unlock()
+			f.fake.status = map[string]int{
+				"/dz/artist/1/related": http.StatusForbidden, "/pic/alpha.jpg": http.StatusForbidden}
+		},
+	}
+	for name, refuse := range refusals {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			alpha := f.artist("Alpha", "")
+			f.add(alpha, "Alpha", song{title: "Seed"})
+			picture := f.fake.root + "/pic/alpha.jpg"
+			f.deezerArtist("Alpha", 1, picture, "Beta")
+			f.svc.refresh(f.ctx)
+			old := time.Now().Add(-8 * 24 * time.Hour).Unix()
+			f.exec(`UPDATE artist_info SET fetched_at = ?`, old)
+
+			refuse(f)
+			f.svc.refresh(f.ctx)
+			info, err := f.st.ArtistInfo(f.ctx, alpha)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.DeezerID != 1 || info.ImageURL != picture || !slices.Equal(info.Similar, []store.SimilarArtist{{Name: "Beta"}}) {
+				t.Errorf("lost what was known: %+v", info)
+			}
+			if info.FetchedAt == old {
+				t.Error("asked again at once instead of a week later")
+			}
+		})
+	}
+}
+
+func TestAnArtistDeezerNoLongerKnowsLosesItsPicture(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "Seed"})
+	f.deezerArtist("Alpha", 1, f.fake.root+"/pic/alpha.jpg")
+	f.svc.refresh(f.ctx)
+	f.exec(`UPDATE artist_info SET fetched_at = 1`)
+	f.fake.answer("/dz/search/artist?q=Alpha", `{"data":[]}`)
+	f.svc.refresh(f.ctx)
+	if info, err := f.st.ArtistInfo(f.ctx, alpha); err != nil || info.DeezerID != 0 || info.ImageURL != "" {
+		t.Errorf("%+v %v", info, err)
+	}
+}
+
+func TestListenBrainzAnswersWhileDeezerIsAway(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusForbidden} {
+		f := newFixture(t)
+		alpha := f.artist("Alpha", "mb-alpha")
+		f.add(alpha, "Alpha", song{title: "Seed"})
+		f.fake.answer("/labs/similar-artists/json?mb-alpha", js([]map[string]any{
+			{"artist_mbid": "mb-delta", "name": "Delta", "score": 5},
+		}))
+		f.deezerFails("Alpha", status)
+		a, _, _ := f.st.Artist(f.ctx, alpha, f.libs)
+		for range 2 {
+			_, others, err := f.svc.SimilarArtists(f.ctx, a, 10, true, f.libs)
+			if err != nil || !slices.Equal(others, []string{"Delta"}) {
+				t.Errorf("%d: %v %v", status, others, err)
+			}
+		}
+		asked := 0
+		for _, r := range f.fake.requests() {
+			if strings.Contains(r, "/labs/similar-artists") {
+				asked++
+			}
+		}
+		if asked != 1 {
+			t.Errorf("%d: ListenBrainz asked %d times", status, asked)
+		}
+		// Away for now is asked again soon, so it is not kept.
+		if _, err := f.st.ArtistInfo(f.ctx, alpha); (err == nil) != (status == http.StatusForbidden) {
+			t.Errorf("%d: kept: %v", status, err)
+		}
+	}
+}
