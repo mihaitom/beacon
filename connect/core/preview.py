@@ -16,7 +16,7 @@ import numpy as np
 
 from media.base import Track
 
-from . import deezer, waveform
+from . import previews, waveform
 from .local_mixes import SongEntry
 from .mix_engine import MixItem
 from .transition_planner import Settings
@@ -96,7 +96,7 @@ class PreviewSongs:
         if not 0 <= index < len(self.entries):
             return None
         entry = self.entries[index]
-        if deezer.is_preview_id(entry.id):
+        if previews.is_preview_id(entry.id):
             return external_item(entry)
         whole = await self.item_fn(entry) if self.item_fn else entry.item()
         url = await self.url_fn(whole)

@@ -2,7 +2,7 @@
  * docs/plans/preview-with-transitions.md. connect picks which part of each
  * one (connect/core/preview.py). */
 
-import { getDeezerTracks } from '@/services/connect/deezer'
+import { getArtistPreviews } from '@/services/connect/previews'
 import type { Song } from '@/types/library'
 
 export const PREVIEW_SONGS = 6
@@ -13,8 +13,8 @@ const MIN_SECONDS = 45
  * `count` equal stretches of the list, in its own order - so a preview
  * covers an album from start to end, and the next one plays other songs of
  * it. Songs shorter than MIN_SECONDS only when nothing else is left; a song
- * of unknown length counts as long enough, and so does a Deezer preview,
- * whose length is the clip's, not the song's. */
+ * of unknown length counts as long enough, and so does a 30-second
+ * preview, whose length is the clip's, not the song's. */
 export function pickPreviewSongs(
   songs: readonly Song[],
   count = PREVIEW_SONGS,
@@ -33,33 +33,41 @@ export function pickPreviewSongs(
   })
 }
 
-/** A Deezer preview stands in a preview as a song with this id prefix -
- * connect reads the prefix and fetches its audio from Deezer
- * (connect/core/deezer.py's PREVIEW_ID_PREFIX). */
-const DEEZER_PREVIEW_PREFIX = 'deezer:'
-// Deezer's previews are 30 seconds, whatever the song's length.
-const DEEZER_PREVIEW_SECONDS = 30
+/** A 30-second preview stands in a preview as a song whose id names where
+ * it is from ("deezer:42", "itunes:de:42"); connect reads that and fetches
+ * its audio there (connect/core/previews.py). */
+const PREVIEW_ID = /^(deezer|itunes):/
+const ITUNES_ID = /^itunes:([a-z]{2}):(\d+)$/
+// Whatever the song's length.
+const EXTERNAL_PREVIEW_SECONDS = 30
 
-/** Whether a song is a Deezer preview rather than one of the library's -
+/** Whether a song is such a preview rather than one of the library's -
  * nothing the media server knows, so nothing to star, rate or add. */
 export function isExternalSong(song: Pick<Song, 'id'> | null | undefined): boolean {
-  return !!song?.id.startsWith(DEEZER_PREVIEW_PREFIX)
+  return !!song && PREVIEW_ID.test(song.id)
+}
+
+/** The song's page in the iTunes Store when its preview is Apple's, which
+ * asks for that link beside it. */
+export function itunesStoreUrl(song: Pick<Song, 'id'> | null | undefined): string | null {
+  const match = song?.id.match(ITUNES_ID)
+  return match ? `https://music.apple.com/${match[1]}/song/${match[2]}?app=itunes` : null
 }
 
 /** A track from outside the library as a song a preview can play: its
- * 30-second Deezer preview. */
-export function deezerPreviewSong(
-  deezerId: number,
+ * 30-second preview. */
+export function previewSong(
+  previewId: string,
   track: { title: string; artist: string; album?: string },
 ): Song {
   return {
-    id: `${DEEZER_PREVIEW_PREFIX}${deezerId}`,
+    id: previewId,
     title: track.title,
     artist: track.artist,
     artistId: '',
     album: track.album ?? '',
     albumId: '',
-    duration: DEEZER_PREVIEW_SECONDS,
+    duration: EXTERNAL_PREVIEW_SECONDS,
     trackNumber: null,
     discNumber: null,
     year: null,
@@ -74,12 +82,12 @@ export function deezerPreviewSong(
   }
 }
 
-/** An artist's top tracks on Deezer, as songs a preview can play - empty
- * when Deezer has none with a preview. Looked up by name, so it works for
- * an artist outside the library too. */
+/** An artist's top songs as songs a preview can play - empty when there are
+ * none with a preview. Looked up by name, so it works for an artist outside
+ * the library too. */
 export async function artistPreviewSongs(artist: string): Promise<Song[]> {
-  const tracks = await getDeezerTracks({ op: 'artist', artist, limit: PREVIEW_SONGS })
+  const tracks = await getArtistPreviews(artist, PREVIEW_SONGS)
   return tracks
-    .filter((track) => track.deezerId)
-    .map((track) => deezerPreviewSong(track.deezerId, track))
+    .filter((track) => track.previewId)
+    .map((track) => previewSong(track.previewId, track))
 }

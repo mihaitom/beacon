@@ -520,6 +520,8 @@ export default {
     volume: 'Volume',
     autoplay: 'Autoplay',
     preview: 'Preview {index}/{count}',
+    courtesyOfItunes: 'courtesy of iTunes',
+    getOnItunes: 'Get it on iTunes',
     playFromHere: 'Play from here',
     liveRadio: 'Live · {time}',
     live: 'Live',
@@ -1658,7 +1660,7 @@ export default {
       'Evens out the volume of differently mastered recordings - "Track" normalizes each song individually, "Album" preserves the volume differences within an album. Applies to both local playback and casting; while already casting, a change only takes effect from the next track.',
     replayGainPreamp: 'Preamp',
     replayGainPreampHint:
-      "Raises every song alike. ReplayGain levels to a reference quieter than today's masters and the streaming services; about +4 to +6 dB brings it close to their level. Songs without ReplayGain data, such as Deezer previews and songs from an external source, are measured once.",
+      "Raises every song alike. ReplayGain levels to a reference quieter than today's masters and the streaming services; about +4 to +6 dB brings it close to their level. Songs without ReplayGain data, such as 30-second previews and songs from an external source, are measured once.",
     replayGainMobileHint:
       'On this device it applies to casting only: playing here goes straight through the browser so that it keeps running while the screen is locked, which leaves no way to adjust the volume of the audio on the way.',
     localQuality: 'Audio quality (this device)',
@@ -1737,7 +1739,7 @@ export default {
     failed: 'Could not reach {provider}.',
     preview: 'Play a 30-second preview',
     stopPreview: 'Stop the preview',
-    noPreview: 'No preview on Deezer',
+    noPreview: 'No preview available',
     sourceMood: 'A mood',
     sourceTheme: 'What the lyrics are about',
     sourceDescribe: 'Described in words',
@@ -2145,7 +2147,7 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Finding the background image and logo for the artist page you have open, the background behind Now Playing, and photos of suggested artists Deezer has none of. On a new installation, also the pictures behind the login page, of artists from Deezer's charts.",
+          "Finding the background image and logo for the artist page you have open, the background behind Now Playing, and photos of suggested artists Deezer has none of. On a new installation, also the pictures behind the login page, of artists from Deezer's charts or the most listened ones on ListenBrainz.",
         sends:
           'The MusicBrainz id of the artist whose page you have open, looked up at MusicBrainz by name first, and of suggested artists. Nothing about your library.',
       },
@@ -2155,6 +2157,13 @@ export default {
           "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews. On a new installation, its charts also provide the artists for the pictures behind the login page.",
         sends:
           "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title.",
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          "Finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist.",
+        sends:
+          "The artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store.",
       },
       wikidata: {
         name: 'Wikidata',

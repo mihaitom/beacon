@@ -460,13 +460,13 @@ import { MOODS } from '@/composables/sonicHomeShelves'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
   getDeezerGenres,
-  findDeezerPreview,
   searchDeezerPlaylists,
   type DeezerGenre,
   type DeezerPlaylist,
 } from '@/services/connect/deezer'
 import { getLocale } from '@/i18n'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { findPreview } from '@/services/connect/previews'
+import { previewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import type { ListenbrainzPeriod } from '@/services/connect/listenbrainz'
 import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/trackMatcher'
@@ -914,7 +914,7 @@ export default {
       return this.isPreviewing(index) ? this.$t('builder.stopPreview') : this.$t('builder.preview')
     },
 
-    /** Plays a row's 30-second Deezer preview the way an album or playlist
+    /** Plays a row's 30-second preview the way an album or playlist
      * preview plays (the store's startTracksPreview()): over the queue,
      * which waits paused, here or on the speakers being cast to. A second
      * click on the same row stops it. It goes on after the dialog closes -
@@ -927,16 +927,16 @@ export default {
       }
       this.previewLoadingIndex = index
       try {
-        const deezerId = await findDeezerPreview({
+        const previewId = await findPreview({
           artist: entry.track.artist,
           title: entry.track.title,
-          id: (entry.track as { deezerId?: number }).deezerId,
+          previewId: (entry.track as { previewId?: string }).previewId,
         })
-        if (!deezerId) {
+        if (!previewId) {
           this.noPreview.push(index)
           return
         }
-        const song = deezerPreviewSong(deezerId, entry.track)
+        const song = previewSong(previewId, entry.track)
         this.previewSongIds[index] = song.id
         await playback.startTracksPreview([song])
       } catch (error) {

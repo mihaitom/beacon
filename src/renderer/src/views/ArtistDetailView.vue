@@ -39,7 +39,7 @@
         <template #description>
           <artist-bio v-if="bio" :text="bio.text" :url="bio.url" :lang="bio.lang" />
         </template>
-        <!-- The preview needs nothing but Deezer, which needs no setup. -->
+        <!-- The preview needs no setup. -->
         <template #actions>
           <div class="detail-hero__actions-row">
             <v-btn
@@ -238,7 +238,7 @@ export default {
     }
   },
   computed: {
-    /** The top tracks are Deezer's, and so are their previews. */
+    /** Whether anyone has previews of the top tracks. */
     previewsOffered(): boolean {
       return useDeezerStore().previews
     },

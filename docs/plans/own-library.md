@@ -1579,7 +1579,9 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     A service busy, failing on its side or too slow: nothing kept, asked
     again soon; the background pass goes on with the next artist and
     pauses only when told to come back later. While Deezer is away,
-    ListenBrainz's similar artists are used all the same. An answer not
+    ListenBrainz's similar artists are used all the same, by the
+    MusicBrainz id connect finds for the exact name where the files have
+    none (one request a second, so only where Deezer names nobody). An answer not
     understood or a refusal (401, 403, 404, an error object) leaves
     Deezer's part as it was kept before until the refresh a week later, so
     one artist never holds up the rest and a Deezer that closes its API

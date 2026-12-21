@@ -45,7 +45,7 @@ from delivery.errors import delivery_error_response
 from lyrics.lookup import first_sung_line
 from media.base import Track
 
-from . import deezer, preview, replay_gain
+from . import preview, previews, replay_gain
 from .cast_position import start_position_sync
 from .equalizer import Band
 from .local_mixes import SongEntry
@@ -166,8 +166,8 @@ async def next_item(session: SessionState, current: MixItem) -> MixItem | None:
 
 
 async def _source_url(session: SessionState, item: MixItem) -> str | None:
-    if deezer.is_preview_id(item.song_id):
-        return await deezer.preview_stream_url(item.song_id)
+    if previews.is_preview_id(item.song_id):
+        return await previews.stream_url(item.song_id)
     return await asyncio.to_thread(session.media.get_stream_url, item.song_id)
 
 

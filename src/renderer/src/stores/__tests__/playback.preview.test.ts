@@ -9,7 +9,7 @@ import * as connectPlayback from '@/services/connect/playback'
 import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import { makeSong, makeStatus } from './fixtures'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { previewSong } from '@/services/playback/preview'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
 vi.mock('@/services/connect/accountSettings', () => ({
@@ -194,7 +194,7 @@ describe('previewing an album or playlist', () => {
 
   it("plays only the library's songs from the previewed one", async () => {
     const playback = await playingQueue()
-    const missing = deezerPreviewSong(7, { title: 'Bonus', artist: 'Artist' })
+    const missing = previewSong('deezer:7', { title: 'Bonus', artist: 'Artist' })
     await playback.startTracksPreview([album[0]!, missing, album[1]!])
     playback.preview!.whole = true
     playback.preview!.index = 2 // s1
@@ -205,7 +205,7 @@ describe('previewing an album or playlist', () => {
 
   it('has nothing to play from while a missing track is previewed', async () => {
     const playback = await playingQueue()
-    const missing = deezerPreviewSong(7, { title: 'Bonus', artist: 'Artist' })
+    const missing = previewSong('deezer:7', { title: 'Bonus', artist: 'Artist' })
     await playback.startTracksPreview([album[0]!, missing])
     playback.preview!.whole = true
     playback.preview!.index = 1
@@ -370,7 +370,7 @@ describe('previewing an album or playlist', () => {
   })
 
   describe('one track from outside the library', () => {
-    const track = deezerPreviewSong(42, { title: 'Believe', artist: 'Cher' })
+    const track = previewSong('deezer:42', { title: 'Believe', artist: 'Cher' })
 
     it('plays it over the queue, which waits paused where it was', async () => {
       const playback = await playingQueue()
@@ -410,7 +410,7 @@ describe('previewing an album or playlist', () => {
       // says most, and each is only 30 seconds.
       const playback = await playingQueue()
       const tracks = [1, 2, 3, 4, 5, 6, 7].map((id) =>
-        deezerPreviewSong(id, { title: `T${id}`, artist: 'A' }),
+        previewSong(`deezer:${id}`, { title: `T${id}`, artist: 'A' }),
       )
       await playback.startTracksPreview(tracks)
 
@@ -429,7 +429,7 @@ describe('previewing an album or playlist', () => {
       const playback = await playingQueue()
       await playback.startTracksPreview([track])
       playback.localPosition = 12
-      await playback.startTracksPreview([deezerPreviewSong(7, { title: 'T', artist: 'A' })])
+      await playback.startTracksPreview([previewSong('deezer:7', { title: 'T', artist: 'A' })])
       expect(playback.preview!.resumeAt).toBe(50)
     })
   })

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from core import account_settings, deezer, fanart, login_backdrops
+from core import account_settings, deezer, fanart, listenbrainz, login_backdrops
 
 IMAGE = "https://assets.fanart.tv/{}.jpg"
 
@@ -130,12 +130,24 @@ async def test_nobody_is_asked_where_fanart_is_switched_off(charts):
     charts.assert_not_called()
 
 
-async def test_a_failure_is_not_repeated_with_every_visit(charts):
+async def test_a_failure_is_not_repeated_with_every_visit(charts, monkeypatch):
     charts.side_effect = deezer.DeezerError("down")
+    down = AsyncMock(side_effect=listenbrainz.ListenbrainzError("down"))
+    monkeypatch.setattr(listenbrainz, "get_sitewide_top_artists", down)
     await login_backdrops.backdrops()
     await login_backdrops._task
     assert await login_backdrops.backdrops() == {"images": [], "more": False}
     assert charts.await_count == 1
+
+
+async def test_without_deezer_the_most_listened_artists_fill_in(charts, monkeypatch):
+    charts.side_effect = deezer.DeezerError("closed")
+    top = AsyncMock(return_value=["Nobody", "Radiohead", "Daft Punk"])
+    monkeypatch.setattr(listenbrainz, "get_sitewide_top_artists", top)
+    await login_backdrops.backdrops()
+    await login_backdrops._task
+    answer = await login_backdrops.backdrops()
+    assert set(_urls(answer)) == {IMAGE.format("Radiohead"), IMAGE.format("Daft Punk")}
 
 
 async def test_a_damaged_file_is_no_obstacle(charts):

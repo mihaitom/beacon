@@ -11,7 +11,7 @@ function track(title: string, titleShort = title, trackNumber = 0): DeezerAlbumT
     duration: 200,
     discNumber: 1,
     trackNumber,
-    deezerId: 1,
+    previewId: 'deezer:1',
     album: 'Album',
   }
 }
@@ -88,7 +88,7 @@ describe('compareWithEdition', () => {
 describe('songsWithMissing', () => {
   it('puts each missing track where the album page shows it', () => {
     const album = [track('Intro'), track('One'), track('Two'), track('Three'), track('Bonus')]
-    album.forEach((t, i) => (t.deezerId = i + 1))
+    album.forEach((t, i) => (t.previewId = `deezer:${i + 1}`))
     const library = songs('One', 'Three')
     const ids = songsWithMissing(library, compareWithEdition(library, album)).map((s) => s.id)
     expect(ids).toEqual(['deezer:1', 's0', 'deezer:3', 's1', 'deezer:5'])
@@ -96,7 +96,7 @@ describe('songsWithMissing', () => {
 
   it('leaves out a missing track Deezer has no preview of', () => {
     const album = [track('One'), track('Two')]
-    album[1]!.deezerId = 0
+    album[1]!.previewId = ''
     const library = songs('One')
     const ids = songsWithMissing(library, compareWithEdition(library, album)).map((s) => s.id)
     expect(ids).toEqual(['s0'])

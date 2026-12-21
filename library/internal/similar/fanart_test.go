@@ -14,20 +14,30 @@ import (
 // connect fakes connect's route: pictures by name, a status to fail with.
 type connect struct {
 	pictures map[string]string
+	ids      map[string]string
 	status   int
-	asked    []string
+	asked    []string // for pictures
+	askedIDs []string
 }
 
 func (f *fixture) connect() *connect {
-	c := &connect{pictures: map[string]string{}}
+	c := &connect{pictures: map[string]string{}, ids: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != FanartPath || r.Header.Get("X-Library-Token") != "token" {
+		if r.URL.Path != FanartPath && r.URL.Path != ArtistIDPath || r.Header.Get("X-Library-Token") != "token" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		c.asked = append(c.asked, r.URL.Query().Get("name")+"/"+r.URL.Query().Get("mbid"))
+		if name := r.URL.Query().Get("name"); r.URL.Path == ArtistIDPath {
+			c.askedIDs = append(c.askedIDs, name)
+		} else {
+			c.asked = append(c.asked, name+"/"+r.URL.Query().Get("mbid"))
+		}
 		if c.status != 0 {
 			w.WriteHeader(c.status)
+			return
+		}
+		if r.URL.Path == ArtistIDPath {
+			io.WriteString(w, js(map[string]string{"mbid": c.ids[r.URL.Query().Get("name")]}))
 			return
 		}
 		if url := c.pictures[r.URL.Query().Get("name")]; url != "" {
@@ -159,5 +169,49 @@ func TestSwitchedOffFanartIsNotAsked(t *testing.T) {
 	f.st.SetSetting(f.ctx, store.SettingExternalInfo, "off")
 	if f.svc.findPictures(f.ctx); len(c.asked) != 0 {
 		t.Errorf("asked %v", c.asked)
+	}
+}
+
+func TestWithoutDeezerAnArtistsIDIsFoundByName(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	c.ids["Alpha"] = "mb-alpha"
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "One"})
+	f.add(f.artist("Beta", ""), "Beta", song{title: "Two"})
+	f.fake.answer("/labs/similar-artists/json?mb-alpha", js([]map[string]any{{"artist_mbid": "mb-beta", "name": "Beta", "score": 9}}))
+	a, _, err := f.st.Artist(f.ctx, alpha, f.libs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	similar := func() []string {
+		present, _, err := f.svc.SimilarArtists(f.ctx, a, 5, false, f.libs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, p := range present {
+			names = append(names, p.Name)
+		}
+		return names
+	}
+	// MusicBrainz not answering is no answer to keep.
+	c.status = http.StatusServiceUnavailable
+	if got := similar(); len(got) != 0 {
+		t.Errorf("without an id: %v", got)
+	}
+	c.status = 0
+	if got := similar(); !slices.Equal(got, []string{"Beta"}) {
+		t.Errorf("similar: %v", got)
+	}
+}
+
+func TestWhereDeezerKnowsTheArtistNoIDIsAskedFor(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	f.add(f.artist("Alpha", ""), "Alpha", song{title: "One"})
+	f.deezerArtist("Alpha", 1, "", "Beta")
+	if f.svc.refresh(f.ctx); len(c.askedIDs) != 0 {
+		t.Errorf("asked connect about %v", c.askedIDs)
 	}
 }

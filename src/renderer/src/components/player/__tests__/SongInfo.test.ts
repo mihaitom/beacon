@@ -10,7 +10,7 @@ import { usePlaybackStore } from '@/stores/playback'
 import { useLibraryStore } from '@/stores/library'
 import SongInfo from '../SongInfo.vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { previewSong } from '@/services/playback/preview'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
 
 const vuetify = createVuetify({ components, directives })
@@ -140,7 +140,7 @@ describe('SongInfo', () => {
   describe('a Deezer preview is playing', () => {
     async function mountPreview() {
       const mounted = await mountInfo()
-      const song = deezerPreviewSong(42, { title: 'Believe', artist: 'Cher' })
+      const song = previewSong('deezer:42', { title: 'Believe', artist: 'Cher' })
       usePlaybackStore().preview = {
         songs: [song],
         picks: [0],

@@ -38,7 +38,7 @@ import type { Song } from '@/types/library'
  * `songCount` to know beforehand whether there is anything; without a
  * count it stays on until a load comes back empty. With `tracks` it plays
  * each song as it is (startTracksPreview()), for clips such as an
- * artist's Deezer top tracks. Its click stays its own, so a button inside
+ * artist's top tracks. Its click stays its own, so a button inside
  * a link does not follow it. */
 export default {
   name: 'PreviewButton',

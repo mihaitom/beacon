@@ -312,7 +312,7 @@ import {
 } from '@/services/library/libraryFilter'
 import { ratingSectionLabel } from '@/services/ratingSort'
 import type { EditionComparison } from '@/services/library/missingTracks'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { previewSong } from '@/services/playback/preview'
 import type { DeezerAlbumTrack } from '@/services/connect/deezer'
 import type { Song } from '@/types/library'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
@@ -712,7 +712,7 @@ export default {
       }
       for (const { track } of missing) {
         const song = {
-          ...deezerPreviewSong(track.deezerId, track),
+          ...previewSong(track.previewId, track),
           duration: track.duration,
           trackNumber: track.trackNumber || null,
           discNumber: track.discNumber,

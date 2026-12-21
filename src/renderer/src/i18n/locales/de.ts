@@ -527,6 +527,8 @@ export default {
     volume: 'Lautstärke',
     autoplay: 'Autoplay',
     preview: 'Vorschau {index}/{count}',
+    courtesyOfItunes: 'bereitgestellt von iTunes',
+    getOnItunes: 'Bei iTunes laden',
     playFromHere: 'Ab hier abspielen',
     liveRadio: 'Live · {time}',
     live: 'Live',
@@ -1686,7 +1688,7 @@ export default {
       'Gleicht die Lautstärke unterschiedlich lauter Aufnahmen an - „Titel“ normalisiert jeden Titel einzeln, „Album“ behält die Lautstärkeunterschiede innerhalb eines Albums bei. Gilt für lokale Wiedergabe und Casting; bei laufendem Casting wirkt eine Änderung erst ab dem nächsten Titel.',
     replayGainPreamp: 'Vorverstärkung',
     replayGainPreampHint:
-      'Hebt alle Titel gleichermaßen an. ReplayGain zielt auf einen leiseren Pegel als heutige Masterings und Streamingdienste; mit etwa +4 bis +6 dB liegt es nahe an deren Pegel. Titel ohne ReplayGain-Daten, etwa Deezer-Vorschauen und Titel aus externen Quellen, werden einmal vermessen.',
+      'Hebt alle Titel gleichermaßen an. ReplayGain zielt auf einen leiseren Pegel als heutige Masterings und Streamingdienste; mit etwa +4 bis +6 dB liegt es nahe an deren Pegel. Titel ohne ReplayGain-Daten, etwa 30-Sekunden-Vorschauen und Titel aus externen Quellen, werden einmal vermessen.',
     replayGainMobileHint:
       'Auf diesem Gerät gilt es nur fürs Casting: Die Wiedergabe hier läuft direkt über den Browser, damit sie bei gesperrtem Bildschirm weiterspielt - dabei lässt sich die Lautstärke des Tons unterwegs nicht anpassen.',
     localQuality: 'Audioqualität (dieses Gerät)',
@@ -1768,7 +1770,7 @@ export default {
     failed: '{provider} ist nicht erreichbar.',
     preview: '30-Sekunden-Vorschau abspielen',
     stopPreview: 'Vorschau stoppen',
-    noPreview: 'Keine Vorschau bei Deezer',
+    noPreview: 'Keine Vorschau verfügbar',
     sourceMood: 'Eine Stimmung',
     sourceTheme: 'Worum es im Text geht',
     sourceDescribe: 'In Worten beschrieben',
@@ -2176,7 +2178,7 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          'Sucht Hintergrundbild und Logo für die Künstlerseite, die du geöffnet hast, den Hintergrund hinter „Läuft gerade“ und Fotos vorgeschlagener Künstler, von denen Deezer keines hat. Auf einer neuen Installation auch die Bilder hinter der Anmeldeseite, von Künstlern aus den Deezer-Charts.',
+          'Sucht Hintergrundbild und Logo für die Künstlerseite, die du geöffnet hast, den Hintergrund hinter „Läuft gerade“ und Fotos vorgeschlagener Künstler, von denen Deezer keines hat. Auf einer neuen Installation auch die Bilder hinter der Anmeldeseite, von Künstlern aus den Deezer-Charts oder den meistgehörten bei ListenBrainz.',
         sends:
           'Die MusicBrainz-ID des Künstlers, dessen Seite du geöffnet hast, vorher bei MusicBrainz über den Namen gesucht, und die vorgeschlagener Künstler. Nichts über deine Bibliothek.',
       },
@@ -2186,6 +2188,13 @@ export default {
           'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers oder des Künstlers, dessen Seite du geöffnet hast. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau. Auf einer neuen Installation liefern die Charts außerdem die Künstler für die Bilder hinter der Anmeldeseite.',
         sends:
           'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel.',
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          'Findet und spielt die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste.',
+        sends:
+          'Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store.',
       },
       wikidata: {
         name: 'Wikidata',

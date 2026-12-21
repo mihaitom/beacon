@@ -11,8 +11,12 @@ import (
 	"time"
 )
 
-// FanartPath is connect's route for an artist's picture at Fanart.tv.
-const FanartPath = "/library-artist-picture"
+// connect's routes: an artist's picture at Fanart.tv, and the MusicBrainz id
+// of an artist called just that.
+const (
+	FanartPath   = "/library-artist-picture"
+	ArtistIDPath = "/library-artist-id"
+)
 
 // Fanart asks Fanart.tv through connect, which has the keys and finds the
 // MusicBrainz id of an artist whose files name none.
@@ -23,7 +27,7 @@ type Fanart struct {
 
 // NewFanart asks the connect at connectURL.
 func NewFanart(connectURL, token string) *Fanart {
-	return &Fanart{URL: strings.TrimRight(connectURL, "/") + FanartPath, Token: token,
+	return &Fanart{URL: strings.TrimRight(connectURL, "/"), Token: token,
 		// MusicBrainz lets connect ask once a second, everybody together.
 		Client: &http.Client{Timeout: time.Minute}}
 }
@@ -31,25 +35,46 @@ func NewFanart(connectURL, token string) *Fanart {
 // Picture is the address of the artist's picture, "" for none. An error
 // is Fanart.tv or MusicBrainz not answering, which says nothing about it.
 func (f *Fanart) Picture(ctx context.Context, name, mbid string) (string, error) {
-	q := url.Values{"name": {name}, "mbid": {mbid}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL+"?"+q.Encode(), nil)
-	if err != nil {
+	var found struct {
+		URL string `json:"url"`
+	}
+	err := f.get(ctx, FanartPath, url.Values{"name": {name}, "mbid": {mbid}}, &found)
+	return found.URL, err
+}
+
+// ArtistID is the MusicBrainz id of the artist called name, ErrNotFound for
+// one MusicBrainz does not know. Any other error means it was not asked.
+func (f *Fanart) ArtistID(ctx context.Context, name string) (string, error) {
+	var found struct {
+		MBID string `json:"mbid"`
+	}
+	if err := f.get(ctx, ArtistIDPath, url.Values{"name": {name}}, &found); err != nil {
 		return "", err
+	}
+	if found.MBID == "" {
+		return "", ErrNotFound
+	}
+	return found.MBID, nil
+}
+
+func (f *Fanart) get(ctx context.Context, path string, q url.Values, into any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL+path+"?"+q.Encode(), nil)
+	if err != nil {
+		return err
 	}
 	req.Header.Set("X-Library-Token", f.Token)
 	resp, err := f.Client.Do(req)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("connect answered %d", resp.StatusCode)
+	switch {
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return fmt.Errorf("%w: connect answered %d", ErrAway, resp.StatusCode)
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Errorf("connect answered %d", resp.StatusCode)
 	}
-	var found struct {
-		URL string `json:"url"`
-	}
-	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&found)
-	return found.URL, err
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(into)
 }
 
 // RunPictures finds, in the background, pictures at Fanart.tv for the

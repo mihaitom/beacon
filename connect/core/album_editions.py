@@ -1,16 +1,15 @@
 """core/album_editions.py - an album's fullest tracklist, for the album page's
 missing tracks.
 
-Deezer's largest edition first (core/deezer.py's get_album()), since only that
-one brings previews along. MusicBrainz where Deezer does not carry the album
-or does not answer: Deezer has announced the end of its public API for January
-2027. Both come back in the same shape, MusicBrainz's with no preview on any
-track.
+The largest edition of whoever brings previews along first: Deezer, or the
+iTunes Store once Deezer has none (core/previews.py). MusicBrainz where that
+one does not carry the album or does not answer. All come back in the same
+shape, MusicBrainz's with no preview on any track.
 """
 
 import logging
 
-from core import deezer, recommendations
+from core import deezer, itunes, recommendations
 
 logger = logging.getLogger("connect.album_editions")
 
@@ -99,7 +98,7 @@ def _tracks(release: dict, album: str) -> list[dict]:
                     "duration": round(length / 1000) if isinstance(length, int) else 0,
                     "discNumber": medium.get("position") or 1,
                     "trackNumber": track.get("position") or 0,
-                    "deezerId": 0,
+                    "previewId": "",
                     "album": album,
                 }
             )
@@ -135,16 +134,25 @@ async def _from_musicbrainz(artist: str, title: str) -> dict | None:
     return {"id": 0, "title": name, "link": link, "tracks": tracks}
 
 
-async def get_album(artist: str, title: str) -> dict | None:
-    """{id, title, link, tracks}, or None when neither carries the album.
-    Raises Unavailable when neither could say."""
+async def get_album(artist: str, title: str, country: str = "") -> dict | None:
+    """{id, title, link, tracks}, or None when nobody carries the album.
+    Raises Unavailable when nobody could say. `country` is the store's."""
     answered = False
-    if (await deezer.status())["available"]:
+    status = await deezer.status()
+    if not status["previews"]:
+        try:
+            album = await itunes.get_album(artist, title, country)
+            answered = True
+        except itunes.ItunesError:
+            album = None
+        if album:
+            return album
+    if status["available"]:
         try:
             album = await deezer.get_album(artist, title)
             answered = True
         except deezer.DeezerError as e:
-            answered = e.not_found
+            answered = answered or e.not_found
             album = None
         if album:
             return album

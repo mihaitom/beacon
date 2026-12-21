@@ -144,3 +144,19 @@ def test_nobody_answering_is_not_no_photo(client, library, ask, monkeypatch):
 def test_only_the_library_may_ask(client, library, ask):
     assert picture(client, token="wrong", name="Alpha", mbid=A).status_code == 401
     ask.assert_not_awaited()
+
+
+def test_the_library_finds_an_id_by_name(client, library, monkeypatch):
+    def ask(token="secret"):
+        headers = {"X-Library-Token": token}
+        return client.get("/library-artist-id", params={"name": "Alpha"}, headers=headers)
+
+    known = AsyncMock(return_value="mb-alpha")
+    monkeypatch.setattr(recommendations, "mbid_of_exactly", known)
+    assert ask("wrong").status_code == 401
+    known.assert_not_awaited()
+    assert ask().json() == {"mbid": "mb-alpha"}
+    known.return_value = None
+    assert ask().json() == {"mbid": ""}
+    known.side_effect = recommendations.MusicBrainzUnavailable("Alpha")
+    assert ask().status_code == 503

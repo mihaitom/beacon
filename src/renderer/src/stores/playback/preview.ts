@@ -44,7 +44,7 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
 
   /** Previews tracks that need not be in the library, all of them in
    * their order - a playlist builder row, or a suggested artist's top
-   * tracks - as their 30-second Deezer previews (deezerPreviewSong()).
+   * tracks - as their 30-second previews (previewSong()).
    * Everything else is startPreview()'s: the queue pauses and waits,
    * on this device or the speakers, and the end is silence. There is no
    * album or playlist to "Play from here" (`whole`). */

@@ -108,6 +108,7 @@ from routes.party import router as party_router
 from routes.play_history import router as play_history_router
 from routes.playback import router as playback_router
 from routes.plex_auth import router as plex_auth_router
+from routes.previews import router as previews_router
 from routes.proxy import close as close_proxy_client
 from routes.proxy import router as proxy_router
 from routes.radio import router as radio_router
@@ -622,6 +623,7 @@ app.include_router(device_link_router)
 app.include_router(device_link_v1_router)
 app.include_router(server_link_router)
 app.include_router(deezer_router)
+app.include_router(previews_router)
 app.include_router(external_source_router)
 app.include_router(external_ui_router)
 app.include_router(coverart_router)

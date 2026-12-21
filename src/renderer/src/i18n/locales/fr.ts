@@ -527,6 +527,8 @@ export default {
     volume: 'Volume',
     autoplay: 'Lecture automatique',
     preview: 'Aperçu {index}/{count}',
+    courtesyOfItunes: 'fourni par iTunes',
+    getOnItunes: 'Disponible sur iTunes',
     playFromHere: "Lire à partir d'ici",
     liveRadio: 'En direct · {time}',
     live: 'En direct',
@@ -1693,7 +1695,7 @@ export default {
       "Uniformise le volume des enregistrements masterisés différemment - « Titre » normalise chaque morceau individuellement, « Album » préserve les différences de volume au sein d'un album. S'applique à la lecture locale et à la diffusion ; pendant une diffusion en cours, un changement ne prend effet qu'à partir du morceau suivant.",
     replayGainPreamp: 'Préamplification',
     replayGainPreampHint:
-      "Relève tous les morceaux de la même façon. ReplayGain vise un niveau plus bas que les masters actuels et les services de streaming ; avec environ +4 à +6 dB, on s'approche de leur niveau. Les morceaux sans données ReplayGain, comme les extraits Deezer et ceux d'une source externe, sont mesurés une fois.",
+      "Relève tous les morceaux de la même façon. ReplayGain vise un niveau plus bas que les masters actuels et les services de streaming ; avec environ +4 à +6 dB, on s'approche de leur niveau. Les morceaux sans données ReplayGain, comme les extraits de 30 secondes et ceux d'une source externe, sont mesurés une fois.",
     replayGainMobileHint:
       "Sur cet appareil, cela ne s'applique qu'à la diffusion : la lecture passe ici directement par le navigateur afin de continuer lorsque l'écran est verrouillé, ce qui ne laisse aucun moyen d'ajuster le volume de l'audio en chemin.",
     localQuality: 'Qualité audio (cet appareil)',
@@ -1774,7 +1776,7 @@ export default {
     failed: 'Impossible de joindre {provider}.',
     preview: 'Écouter un extrait de 30 secondes',
     stopPreview: "Arrêter l'extrait",
-    noPreview: 'Pas d’extrait sur Deezer',
+    noPreview: 'Aucun extrait disponible',
     sourceMood: 'Une humeur',
     sourceTheme: 'Le sujet des paroles',
     sourceDescribe: 'Décrit avec des mots',
@@ -2188,7 +2190,7 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, le fond derrière « Lecture en cours » et les photos d'artistes suggérés dont Deezer n'a aucune. Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer.",
+          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, le fond derrière « Lecture en cours » et les photos d'artistes suggérés dont Deezer n'a aucune. Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer ou des plus écoutés sur ListenBrainz.",
         sends:
           "L'identifiant MusicBrainz de l'artiste dont vous avez la page ouverte, d'abord cherché par son nom chez MusicBrainz, et celui des artistes suggérés. Rien sur votre bibliothèque.",
       },
@@ -2198,6 +2200,13 @@ export default {
           "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion.",
         sends:
           "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album.",
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci.',
+        sends:
+          'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store.',
       },
       wikidata: {
         name: 'Wikidata',

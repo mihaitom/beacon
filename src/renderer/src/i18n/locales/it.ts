@@ -524,6 +524,8 @@ export default {
     volume: 'Volume',
     autoplay: 'Riproduzione automatica',
     preview: 'Anteprima {index}/{count}',
+    courtesyOfItunes: 'per gentile concessione di iTunes',
+    getOnItunes: 'Scarica da iTunes',
     playFromHere: 'Riproduci da qui',
     liveRadio: 'In diretta · {time}',
     live: 'In diretta',
@@ -1681,7 +1683,7 @@ export default {
       "Uniforma il volume di registrazioni masterizzate in modo diverso: «Brano» normalizza ogni canzone singolarmente, «Album» mantiene le differenze di volume all'interno di un album. Si applica sia alla riproduzione locale sia alla trasmissione; durante una trasmissione già in corso, una modifica ha effetto solo dal brano successivo.",
     replayGainPreamp: 'Preamplificazione',
     replayGainPreampHint:
-      'Alza tutti i brani allo stesso modo. ReplayGain punta a un livello più basso dei master odierni e dei servizi di streaming; con circa +4 a +6 dB ci si avvicina al loro livello. I brani senza dati ReplayGain, come le anteprime Deezer e quelli di una fonte esterna, vengono misurati una volta.',
+      'Alza tutti i brani allo stesso modo. ReplayGain punta a un livello più basso dei master odierni e dei servizi di streaming; con circa +4 a +6 dB ci si avvicina al loro livello. I brani senza dati ReplayGain, come le anteprime di 30 secondi e quelli di una fonte esterna, vengono misurati una volta.',
     replayGainMobileHint:
       "Su questo dispositivo vale solo per la trasmissione: la riproduzione qui passa direttamente dal browser per continuare a suonare a schermo bloccato, il che non lascia modo di regolare il volume dell'audio lungo il percorso.",
     localQuality: 'Qualità audio (questo dispositivo)',
@@ -1761,7 +1763,7 @@ export default {
     failed: 'Impossibile raggiungere {provider}.',
     preview: "Ascolta un'anteprima di 30 secondi",
     stopPreview: "Ferma l'anteprima",
-    noPreview: 'Nessuna anteprima su Deezer',
+    noPreview: 'Nessuna anteprima disponibile',
     sourceMood: 'Uno stato d’animo',
     sourceTheme: 'Di cosa parla il testo',
     sourceDescribe: 'Descritto a parole',
@@ -2172,7 +2174,7 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          'Cerca l’immagine di sfondo e il logo per la pagina artista che hai aperto, lo sfondo dietro «In riproduzione» e le foto di artisti suggeriti di cui Deezer non ne ha. In una nuova installazione, anche le immagini dietro la pagina di accesso, di artisti delle classifiche di Deezer.',
+          'Cerca l’immagine di sfondo e il logo per la pagina artista che hai aperto, lo sfondo dietro «In riproduzione» e le foto di artisti suggeriti di cui Deezer non ne ha. In una nuova installazione, anche le immagini dietro la pagina di accesso, di artisti delle classifiche di Deezer o dei più ascoltati su ListenBrainz.',
         sends:
           'L’id MusicBrainz dell’artista di cui hai aperto la pagina, cercato prima su MusicBrainz per nome, e quello degli artisti suggeriti. Niente sulla tua libreria.',
       },
@@ -2182,6 +2184,13 @@ export default {
           "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito o dell'artista di cui hai aperto la pagina. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime. In una nuova installazione, le sue classifiche forniscono anche gli artisti per le immagini dietro la pagina di accesso.",
         sends:
           "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album.",
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          'Trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo.',
+        sends:
+          'L’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store.',
       },
       wikidata: {
         name: 'Wikidata',

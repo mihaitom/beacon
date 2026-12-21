@@ -1,11 +1,12 @@
 import { fetchConnect } from './http'
+import { storeCountry } from './previews'
 import type { ListenbrainzTrack } from './listenbrainz'
 
 /** Same shape as a ListenBrainz track; Deezer has no MBIDs, so that field
  * is always empty. */
 export type DeezerTrack = ListenbrainzTrack & {
-  /** Lets getDeezerPreview() fetch this exact track instead of searching. */
-  deezerId: number
+  /** Lets findPreview() fetch this exact track instead of searching. */
+  previewId: string
 }
 
 export type DeezerOp = 'charts' | 'artist' | 'radio' | 'playlist'
@@ -49,7 +50,8 @@ export async function getDeezerTracks(query: DeezerQuery): Promise<DeezerTrack[]
   return data.tracks
 }
 
-/** Whether Deezer answers, and with previews (connect asks it now and then). */
+/** Whether Deezer answers (connect asks it now and then), and whether anyone
+ * has previews. */
 export async function getDeezerStatus(): Promise<{ available: boolean; previews: boolean }> {
   return fetchConnect<{ available: boolean; previews: boolean }>('/deezer/status')
 }
@@ -71,21 +73,6 @@ export async function searchDeezerPlaylists(query: string): Promise<DeezerPlayli
   return data.playlists
 }
 
-/** The Deezer track whose 30-second preview can be played for a track from
- * any service, or null when Deezer has none. `id` is a Deezer track id
- * where the track came from Deezer; otherwise it is looked up by artist
- * and title. connect fetches the audio itself when the preview plays. */
-export async function findDeezerPreview(track: {
-  artist: string
-  title: string
-  id?: number
-}): Promise<number | null> {
-  const params = new URLSearchParams({ artist: track.artist, title: track.title })
-  if (track.id) params.set('id', String(track.id))
-  const data = await fetchConnect<{ id: number }>(`/deezer/preview?${params.toString()}`)
-  return data.id || null
-}
-
 /** One track of an album's fullest edition (getDeezerAlbum()). */
 export interface DeezerAlbumTrack {
   /** With its version ("Song (Reprise)"), as the album lists it. */
@@ -96,8 +83,8 @@ export interface DeezerAlbumTrack {
   duration: number
   discNumber: number
   trackNumber: number
-  /** 0 where Deezer has no preview of it. */
-  deezerId: number
+  /** "" where there is no preview of it. */
+  previewId: string
   /** The edition's title. */
   album: string
 }
@@ -110,13 +97,17 @@ export interface DeezerAlbum {
 }
 
 /** The fullest edition of an album - the deluxe one where there is one:
- * Deezer's, else MusicBrainz's, whose tracks have no preview. Null when
- * neither carries the album. */
+ * Deezer's or the iTunes Store's, else MusicBrainz's, whose tracks have no
+ * preview. Null when nobody carries the album. */
 export async function getDeezerAlbum(album: {
   artist: string
   name: string
 }): Promise<DeezerAlbum | null> {
-  const params = new URLSearchParams({ artist: album.artist, title: album.name })
+  const params = new URLSearchParams({
+    artist: album.artist,
+    title: album.name,
+    country: storeCountry(),
+  })
   const data = await fetchConnect<{ album: DeezerAlbum | null }>(
     `/deezer/album?${params.toString()}`,
   )

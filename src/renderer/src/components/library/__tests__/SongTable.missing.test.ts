@@ -28,7 +28,7 @@ function missing(title: string, position: number, extra: Partial<DeezerAlbumTrac
       duration: 180,
       discNumber: 1,
       trackNumber: 0,
-      deezerId: 77,
+      previewId: 'deezer:77',
       album: 'Album (Deluxe)',
       ...extra,
     },
@@ -132,7 +132,7 @@ describe('missing tracks in a song table', () => {
 
   it('offers no preview of a track Deezer has none of', async () => {
     const start = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
-    const wrapper = mountTable([missing('Two', 1, { deezerId: 0 })])
+    const wrapper = mountTable([missing('Two', 1, { previewId: '' })])
 
     await wrapper.find('.missing-row').trigger('dblclick')
     await openMenu(wrapper)

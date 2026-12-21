@@ -52,7 +52,7 @@ async def test_chart_tracks_use_the_short_title_and_carry_display_fields():
             "album": "Random Access Memories",
             "coverArtUrl": "https://img/250.jpg",
             "duration": 248,
-            "deezerId": 0,
+            "previewId": "",
         }
     ]
 
@@ -135,7 +135,7 @@ async def test_artist_top_keeps_one_version_of_each_song_and_still_fills_the_lim
     with _patch_get(search, top) as get:
         tracks = await deezer.get_artist_top("Martin Garrix", 3)
     assert get.call_args_list[1].kwargs["params"]["limit"] == 6
-    assert [t["deezerId"] for t in tracks] == [1, 2, 5]
+    assert [t["previewId"] for t in tracks] == ["deezer:1", "deezer:2", "deezer:5"]
 
 
 async def test_unknown_artist_is_a_not_found_error():
@@ -330,7 +330,7 @@ def _hit(artist: str, title: str, short: str | None = None, rank: int = 0, **ext
 
 
 def test_deezer_tracks_carry_their_id_for_a_later_preview():
-    assert deezer._tracks({"data": [_hit("Cher", "Believe", rank=5)]})[0]["deezerId"] == 5
+    assert deezer._tracks({"data": [_hit("Cher", "Believe", rank=5)]})[0]["previewId"] == "deezer:5"
 
 
 def test_preview_prefers_the_plain_version_over_a_more_popular_remix():
@@ -338,14 +338,14 @@ def test_preview_prefers_the_plain_version_over_a_more_popular_remix():
         _hit("Massive Attack", "Teardrop (Dub)", short="Teardrop", rank=900),
         _hit("Massive Attack", "Teardrop", rank=100),
     ]
-    assert deezer._pick_preview(hits, "Massive Attack", "Teardrop")["rank"] == 100
+    assert deezer.pick_preview(hits, "Massive Attack", "Teardrop")["rank"] == 100
 
 
 def test_preview_falls_back_to_another_version_then_a_longer_title():
     remix = _hit("Cher", "Believe (Club Mix)", short="Believe", rank=2)
     longer = _hit("Cher", "Believe In Me", rank=9)
-    assert deezer._pick_preview([longer, remix], "Cher", "Believe") is remix
-    assert deezer._pick_preview([longer], "Cher", "Believe") is longer
+    assert deezer.pick_preview([longer, remix], "Cher", "Believe") is remix
+    assert deezer.pick_preview([longer], "Cher", "Believe") is longer
 
 
 def test_preview_needs_the_same_artist_and_a_preview():
@@ -353,22 +353,22 @@ def test_preview_needs_the_same_artist_and_a_preview():
         _hit("Sandstorm", "Teardrop", rank=999),
         _hit("Massive Attack", "Teardrop", rank=5, preview=""),
     ]
-    assert deezer._pick_preview(hits, "Massive Attack", "Teardrop") is None
+    assert deezer.pick_preview(hits, "Massive Attack", "Teardrop") is None
 
 
 def test_preview_matching_ignores_case_accents_and_punctuation():
     hit = _hit("Sigur Rós", "Hoppípolla", rank=1)
-    assert deezer._pick_preview([hit], "sigur ros", "Hoppipolla") is hit
+    assert deezer.pick_preview([hit], "sigur ros", "Hoppipolla") is hit
     hyphen = _hit("Ne‐Yo", "So Sick", rank=1)
-    assert deezer._pick_preview([hyphen], "Ne-Yo", "So Sick") is hyphen
+    assert deezer.pick_preview([hyphen], "Ne-Yo", "So Sick") is hyphen
 
 
 async def test_preview_by_id_checks_that_track_and_hands_out_no_url():
     with _patch_get(_hit("Daft Punk", "Around the World", rank=3)) as get:
-        found = await deezer.get_preview("", "", 3)
+        found = await deezer.get_preview("", "", "deezer:3")
     assert get.call_args.args[0].endswith("/track/3")
     # The signed URL expires, so it is fetched again when it plays.
-    assert found == {"id": 3, "link": "https://www.deezer.com/track/3"}
+    assert found == "deezer:3"
 
 
 async def test_a_preview_id_is_played_from_a_freshly_signed_url():
@@ -393,20 +393,20 @@ def test_preview_ids_are_told_from_library_ids():
 
 def test_preview_route(client):
     with _patch_get({"data": [_hit("Cher", "Believe", rank=7)]}) as get:
-        resp = client.get("/deezer/preview", params={"artist": "Cher", "title": "Believe"})
-    assert resp.json() == {"id": 7, "link": "https://www.deezer.com/track/7"}
+        resp = client.get("/previews/song", params={"artist": "Cher", "title": "Believe"})
+    assert resp.json() == {"id": "deezer:7"}
     assert get.call_args.kwargs["params"]["q"] == "Cher Believe"
 
     with _patch_get({"data": []}):
-        resp = client.get("/deezer/preview", params={"artist": "Nobody", "title": "Nothing"})
-    assert resp.json() == {"id": 0, "link": ""}
+        resp = client.get("/previews/song", params={"artist": "Nobody", "title": "Nothing"})
+    assert resp.json() == {"id": ""}
 
     no_data = {"error": {"type": "DataException", "message": "no data", "code": 800}}
     with _patch_get(no_data):
-        resp = client.get("/deezer/preview", params={"id": 1})
-    assert resp.json()["id"] == 0
+        resp = client.get("/previews/song", params={"id": "deezer:1"})
+    assert resp.json()["id"] == ""
 
-    assert client.get("/deezer/preview", params={"artist": "Cher"}).status_code == 422
+    assert client.get("/previews/song", params={"artist": "Cher"}).status_code == 422
 
 
 def test_the_waveform_of_a_preview_is_drawn_from_deezer_not_the_server(client, default_session):
@@ -485,7 +485,7 @@ async def test_album_takes_the_largest_edition_of_this_artists_album():
             "duration": 200,
             "discNumber": 1,
             "trackNumber": 14,
-            "deezerId": 10,
+            "previewId": "deezer:10",
             "album": "Random Access Memories (10th Anniversary Edition)",
         }
     ]
@@ -527,14 +527,14 @@ async def test_album_tracks_keep_the_version_and_mark_tracks_without_a_preview()
         "Song",
         2,
     )
-    assert second["deezerId"] == 0
+    assert second["previewId"] == ""
 
 
 def test_album_route(client):
     search = {"data": [_album(1, "Discovery", "Daft Punk", 1)]}
     with _patch_get(search, {"data": [_album_track(9, "Aerodynamic", 2)]}):
         resp = client.get("/deezer/album", params={"artist": "Daft Punk", "title": "Discovery"})
-    assert resp.json()["album"]["tracks"][0]["deezerId"] == 9
+    assert resp.json()["album"]["tracks"][0]["previewId"] == "deezer:9"
 
     with _patch_get({"data": []}):
         resp = client.get("/deezer/album", params={"artist": "Nobody", "title": "Nothing"})
@@ -558,7 +558,7 @@ def _deezer_down():
     ("path", "params"),
     [
         ("/deezer/playlists", {"q": "jazz"}),
-        ("/deezer/preview", {"artist": "Cher", "title": "Believe"}),
+        ("/previews/song", {"artist": "Cher", "title": "Believe"}),
         ("/deezer/album", {"artist": "Cher", "title": "Believe"}),
         ("/deezer/genres", {"lang": "de"}),
     ],

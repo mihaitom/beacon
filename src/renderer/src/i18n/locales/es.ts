@@ -526,6 +526,8 @@ export default {
     volume: 'Volumen',
     autoplay: 'Reproducción automática',
     preview: 'Avance {index}/{count}',
+    courtesyOfItunes: 'cortesía de iTunes',
+    getOnItunes: 'Consíguelo en iTunes',
     playFromHere: 'Reproducir desde aquí',
     liveRadio: 'En directo · {time}',
     live: 'En directo',
@@ -1686,7 +1688,7 @@ export default {
       'Iguala el volumen de grabaciones masterizadas de forma diferente - «Pista» normaliza cada canción individualmente, «Álbum» conserva las diferencias de volumen dentro de un álbum. Se aplica tanto a la reproducción local como a la transmisión; mientras ya se está transmitiendo, un cambio solo tiene efecto a partir de la siguiente pista.',
     replayGainPreamp: 'Preamplificación',
     replayGainPreampHint:
-      'Sube todas las canciones por igual. ReplayGain apunta a un nivel más bajo que los masters actuales y los servicios de streaming; con unos +4 a +6 dB queda cerca de su nivel. Las canciones sin datos de ReplayGain, como las vistas previas de Deezer y las de una fuente externa, se miden una vez.',
+      'Sube todas las canciones por igual. ReplayGain apunta a un nivel más bajo que los masters actuales y los servicios de streaming; con unos +4 a +6 dB queda cerca de su nivel. Las canciones sin datos de ReplayGain, como las vistas previas de 30 segundos y las de una fuente externa, se miden una vez.',
     replayGainMobileHint:
       'En este dispositivo se aplica solo a la transmisión: la reproducción aquí pasa directamente por el navegador para que siga sonando con la pantalla bloqueada, lo que no deja forma de ajustar el volumen del audio por el camino.',
     localQuality: 'Calidad de audio (este dispositivo)',
@@ -1766,7 +1768,7 @@ export default {
     failed: 'No se ha podido conectar con {provider}.',
     preview: 'Escuchar 30 segundos',
     stopPreview: 'Detener la escucha',
-    noPreview: 'Sin vista previa en Deezer',
+    noPreview: 'Sin vista previa disponible',
     sourceMood: 'Un estado de ánimo',
     sourceTheme: 'De qué trata la letra',
     sourceDescribe: 'Descrito con palabras',
@@ -2185,6 +2187,13 @@ export default {
           'Busca una foto y una página de artista para un artista sugerido, y para la página de artista que tengas abierta, estén o no activadas las recomendaciones, y llena una lista con los éxitos de Deezer, el top o la mezcla de un artista, o una lista de Deezer, y reproduce 30 segundos de una canción en el generador de listas o de los éxitos de un artista sugerido o del artista cuya página tengas abierta. En la página de un álbum, busca su edición en Deezer para mostrar qué canciones faltan en tu biblioteca, con sus fragmentos. En una instalación nueva, sus listas de éxitos también aportan los artistas para las imágenes de fondo de la página de inicio de sesión.',
         sends:
           'El nombre del artista consultado: uno sugerido, aquel cuya página tienes abierta o el que pediste en el generador de listas, y lo que escribes en su búsqueda de listas. Para los éxitos solo el género; Deezer deduce el país de dónde está el servidor de Beacon. Para escuchar un fragmento, el artista y el título; el propio servidor de Beacon descarga el fragmento y lo reproduce como cualquier otra canción, así que Deezer no ve este dispositivo. Para las canciones que faltan de un álbum, el artista y el título del álbum.',
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          'Buscar y reproducir las vistas previas de 30 segundos cuando Deezer ya no las tenga: de una canción en el generador de listas, de las canciones más populares de un artista y de las que faltan en un álbum, con la lista de canciones de este.',
+        sends:
+          'El artista y el título de la canción, el nombre del artista o el artista y el título del álbum, y el país al que corresponde el idioma de tu dispositivo. El servidor de Beacon pregunta y obtiene la vista previa, así que Apple no ve este dispositivo salvo que abras el enlace a iTunes Store.',
       },
       wikidata: {
         name: 'Wikidata',

@@ -21,7 +21,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from core import deezer
+from core import previews
 from core.state import TEST_TONE_TRACK_ID, list_target_pairs
 
 from . import config as lights_config
@@ -481,8 +481,8 @@ class LightController:
 async def _look_up(session, song_id: str) -> tuple[str, str | None, str | None]:
     """(stream url, cover url, cover art id) of a song; raises when the
     server fails."""
-    if deezer.is_preview_id(song_id):
-        return (await deezer.preview_stream_url(song_id) or "", None, None)
+    if previews.is_preview_id(song_id):
+        return (await previews.stream_url(song_id) or "", None, None)
     media = session.media
     stream_url = await asyncio.to_thread(media.get_stream_url, song_id)
     track = await asyncio.to_thread(media.get_track, song_id)

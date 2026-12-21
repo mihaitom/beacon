@@ -237,6 +237,13 @@ func (s *Service) ask(ctx context.Context, a *store.Artist) (*store.ArtistInfo, 
 	s.partly(a, "listenbrainz", err)
 
 	info, err := s.askDeezer(net, a, before)
+	if a.MBID == "" && len(info.Similar) == 0 {
+		byName, nameErr := s.similarByName(net, a)
+		if transient(nameErr) && err == nil {
+			return nil, nameErr
+		}
+		lb = byName
+	}
 	info.ArtistID = a.ID
 	info.Similar = mergeArtists(info.Similar, lb)
 	if err != nil {
@@ -250,6 +257,32 @@ func (s *Service) ask(ctx context.Context, a *store.Artist) (*store.ArtistInfo, 
 		return nil, err
 	}
 	return &info, nil
+}
+
+// similarByName are ListenBrainz's similar artists for one whose files name
+// no MusicBrainz id. Only where Deezer has none: the id costs a request to
+// MusicBrainz, which allows one a second.
+func (s *Service) similarByName(ctx context.Context, a *store.Artist) ([]store.SimilarArtist, error) {
+	mbid, err := s.mbidOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return remember(&s.memo, "lb-artists:"+mbid, func() ([]store.SimilarArtist, error) {
+		return s.LB.SimilarArtists(ctx, mbid, similarArtists)
+	})
+}
+
+// mbidOf is the artist's MusicBrainz id, from its files or by its name.
+func (s *Service) mbidOf(ctx context.Context, a *store.Artist) (string, error) {
+	if a.MBID != "" {
+		return a.MBID, nil
+	}
+	if s.Fanart == nil {
+		return "", ErrNotFound
+	}
+	return remember(&s.memo, "mbid:"+a.Name, func() (string, error) {
+		return s.Fanart.ArtistID(ctx, a.Name)
+	})
 }
 
 // askDeezer is Deezer's part of an artist's info: what it does not answer
@@ -581,8 +614,13 @@ func (s *Service) topWanted(ctx context.Context, artist *store.Artist, count int
 // similar ones together: its answers take seconds, too long for one each.
 func (s *Service) listenBrainzTop(ctx context.Context, artist *store.Artist, limit int) ([]Wanted, error) {
 	a, ok := ctx.Value(answerKey{}).(*answer)
-	if !ok || artist.MBID == "" {
+	// In a mix only the artist it is made around is worth asking an id for.
+	if !ok || artist.MBID == "" && a.mixOf != "" && a.mixOf != artist.ID {
 		return nil, ErrNotFound
+	}
+	mbid, err := s.mbidOf(ctx, artist)
+	if err != nil {
+		return nil, err
 	}
 	a.topsMu.Lock()
 	defer a.topsMu.Unlock()
@@ -596,8 +634,8 @@ func (s *Service) listenBrainzTop(ctx context.Context, artist *store.Artist, lim
 		}
 		// Once per answer, whatever comes of it.
 		a.tops = map[string][]Wanted{}
-		tops, err := remember(&s.memo, fmt.Sprintf("lb-top:%s:%d", artist.MBID, others), func() (map[string][]Wanted, error) {
-			return s.LB.TopSongs(ctx, artist.MBID, others, each)
+		tops, err := remember(&s.memo, fmt.Sprintf("lb-top:%s:%d", mbid, others), func() (map[string][]Wanted, error) {
+			return s.LB.TopSongs(ctx, mbid, others, each)
 		})
 		if err != nil {
 			return nil, err
@@ -606,10 +644,10 @@ func (s *Service) listenBrainzTop(ctx context.Context, artist *store.Artist, lim
 			a.tops = tops
 		}
 	}
-	if len(a.tops[artist.MBID]) == 0 {
+	if len(a.tops[mbid]) == 0 {
 		return nil, ErrNotFound
 	}
-	return a.tops[artist.MBID], nil
+	return a.tops[mbid], nil
 }
 
 // ArtistByName is the library artist getTopSongs names, as Navidrome finds

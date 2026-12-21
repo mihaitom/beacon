@@ -120,9 +120,9 @@ describe('lyrics cache re-check', () => {
     auth.serverType = 'subsonic'
     const getLyricsBySongId = stubFileLyrics(library, [])
     const { autoLyrics } = await import('@/services/connect/lyrics')
-    const { deezerPreviewSong } = await import('@/services/playback/preview')
+    const { previewSong } = await import('@/services/playback/preview')
 
-    await lyrics.ensureLoaded(deezerPreviewSong(42, { title: 'Believe', artist: 'Cher' }))
+    await lyrics.ensureLoaded(previewSong('deezer:42', { title: 'Believe', artist: 'Cher' }))
 
     expect(getLyricsBySongId).not.toHaveBeenCalled()
     expect(autoLyrics).not.toHaveBeenCalled()

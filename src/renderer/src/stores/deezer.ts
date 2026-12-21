@@ -5,9 +5,10 @@ const TTL_MS = 10 * 60_000
 
 let pending: Promise<void> | null = null
 
-/** Whether Deezer still answers, and with previews: its public API is
- * announced to end in January 2027. What needs it is not offered without it,
- * rather than failing on a click. Taken as there until connect says
+/** Whether Deezer still answers, its public API being announced to end in
+ * January 2027, and whether anyone has previews: Deezer, or the iTunes Store
+ * after it. What needs them is not offered without, rather than failing on a
+ * click. Taken as there until connect says
  * otherwise, so nothing flickers in on every page. */
 export const useDeezerStore = defineStore('deezer', {
   state: () => ({

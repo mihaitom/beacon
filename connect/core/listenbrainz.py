@@ -216,6 +216,20 @@ async def get_sitewide_top_recordings(period: str, limit: int) -> list[dict]:
     return _recordings_from_stats(data, max_per_artist=_MAX_PER_ARTIST)[:wanted]
 
 
+async def get_sitewide_top_artists(limit: int) -> list[str]:
+    """The most listened artists of all time: a week's or a month's are led
+    by whichever fandom is busiest."""
+    data = await _request(
+        "GET",
+        "/1/stats/sitewide/artists",
+        params={"range": "all_time", "count": _clamp(limit)},
+    )
+    payload = data.get("payload") if isinstance(data, dict) else None
+    entries = (payload or {}).get("artists") or []
+    names = (e.get("artist_name") for e in entries if isinstance(e, dict))
+    return [name for name in names if name]
+
+
 def to_listen(entry: object) -> dict | None:
     """One listen as the API and the export archive both write it. The API
     dates it in whole seconds, the export as a float (1795962808.0)."""

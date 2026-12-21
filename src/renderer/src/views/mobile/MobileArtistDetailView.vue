@@ -134,7 +134,7 @@ export default {
     }
   },
   computed: {
-    /** The top tracks are Deezer's, and so are their previews. */
+    /** Whether anyone has previews of the top tracks. */
     previewsOffered(): boolean {
       return useDeezerStore().previews
     },

@@ -135,7 +135,7 @@ export default {
       /** Which song each card's preview started with, so its button can
        * tell whether the preview playing is its own. */
       previewSongIds: {} as Record<string, string>,
-      /** Cards Deezer has no top tracks for, so their button says so. */
+      /** Cards without top tracks to preview, so their button says so. */
       noPreview: [] as string[],
     }
   },
@@ -194,7 +194,7 @@ export default {
         ? this.$t('builder.stopPreview')
         : this.$t('home.previewTopSongs')
     },
-    /** Plays the artist's top tracks on Deezer, 30 seconds each, as one
+    /** Plays the artist's top tracks, 30 seconds each, as one
      * preview (the store's startTracksPreview()). A second click stops it.
      * A failed lookup leaves the button as it was, to be tried again;
      * only an empty answer marks the card. */

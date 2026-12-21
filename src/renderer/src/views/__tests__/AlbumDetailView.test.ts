@@ -362,7 +362,7 @@ describe('AlbumDetailView missing tracks', () => {
     duration: 200,
     discNumber: 1,
     trackNumber: 0,
-    deezerId: 1,
+    previewId: 'deezer:1',
     album: 'Album One (Deluxe)',
   })
   const deezerAlbum = (...titles: string[]) => ({

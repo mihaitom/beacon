@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import * as deezer from '@/services/connect/deezer'
-import { artistPreviewSongs, deezerPreviewSong, pickPreviewSongs, PREVIEW_SONGS } from '../preview'
+import { getArtistPreviews } from '@/services/connect/previews'
+import {
+  artistPreviewSongs,
+  isExternalSong,
+  itunesStoreUrl,
+  pickPreviewSongs,
+  previewSong,
+  PREVIEW_SONGS,
+} from '../preview'
 
-vi.mock('@/services/connect/deezer', () => ({ getDeezerTracks: vi.fn() }))
+vi.mock('@/services/connect/previews', () => ({ getArtistPreviews: vi.fn() }))
 
 const songs = (...durations: number[]) =>
   durations.map((d, i) => makeSong(`s${i}`, { duration: d }))
@@ -34,33 +41,42 @@ describe('pickPreviewSongs', () => {
   })
 
   it("does not take a Deezer preview's 30 seconds for an interlude", () => {
-    const missing = deezerPreviewSong(7, { title: 'Bonus', artist: 'Artist' })
+    const missing = previewSong('deezer:7', { title: 'Bonus', artist: 'Artist' })
     expect(pickPreviewSongs([...songs(20, 200), missing])).toEqual([1, 2])
   })
 })
 
 describe('artistPreviewSongs', () => {
-  const track = (deezerId: number, title: string) => ({
-    deezerId,
-    title,
-    artist: 'Band',
-    album: 'Record',
-    mbid: '',
-    coverArtUrl: '',
-    duration: 0,
-  })
-
-  it("asks Deezer for the artist's top tracks and keeps the ones with a preview", async () => {
-    vi.mocked(deezer.getDeezerTracks).mockResolvedValue([track(1, 'One'), track(0, 'None')])
+  it("plays the artist's top songs that have a preview", async () => {
+    const track = (previewId: string, title: string) => ({
+      previewId,
+      title,
+      artist: 'Band',
+      album: 'Record',
+    })
+    vi.mocked(getArtistPreviews).mockResolvedValue([track('deezer:1', 'One'), track('', 'None')])
 
     const songs = await artistPreviewSongs('Band')
 
-    expect(deezer.getDeezerTracks).toHaveBeenCalledWith({
-      op: 'artist',
-      artist: 'Band',
-      limit: PREVIEW_SONGS,
-    })
-    expect(songs.map((song) => song.title)).toEqual(['One'])
-    expect(songs[0]!.id).toBe(deezerPreviewSong(1, track(1, 'One')).id)
+    expect(getArtistPreviews).toHaveBeenCalledWith('Band', PREVIEW_SONGS)
+    expect(songs.map((song) => [song.id, song.title, song.album])).toEqual([
+      ['deezer:1', 'One', 'Record'],
+    ])
+  })
+})
+
+describe('where a preview is from', () => {
+  it('is told from a library song, whichever source it has', () => {
+    expect(isExternalSong({ id: 'deezer:1' })).toBe(true)
+    expect(isExternalSong({ id: 'itunes:de:1' })).toBe(true)
+    expect(isExternalSong({ id: '1' })).toBe(false)
+  })
+
+  it("links to the store for Apple's, and only for those", () => {
+    expect(itunesStoreUrl({ id: 'itunes:de:42' })).toBe(
+      'https://music.apple.com/de/song/42?app=itunes',
+    )
+    expect(itunesStoreUrl({ id: 'deezer:42' })).toBeNull()
+    expect(itunesStoreUrl(null)).toBeNull()
   })
 })

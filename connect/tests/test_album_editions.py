@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from core import album_editions, deezer, recommendations
+from core import album_editions, deezer, itunes, recommendations
 
 
 def release(id, title, media, artist="Daft Punk", **more):
@@ -26,11 +26,12 @@ def track(title, position=1, **more):
 
 @pytest.fixture(autouse=True)
 def answers(monkeypatch):
-    """Deezer there but without the album; MusicBrainz per test."""
+    """Deezer there but without the album, Apple too; MusicBrainz per test."""
     monkeypatch.setattr(
         deezer, "status", AsyncMock(return_value={"available": True, "previews": True})
     )
     monkeypatch.setattr(deezer, "get_album", AsyncMock(return_value=None))
+    monkeypatch.setattr(itunes, "get_album", AsyncMock(return_value=None))
 
 
 def musicbrainz(monkeypatch, releases, media):
@@ -114,7 +115,7 @@ async def test_tracks_are_the_albums_songs_each_once(monkeypatch):
     assert [t["artist"] for t in tracks] == ["Daft Punk", "Daft Punk", "A feat. B"]
     assert [t["duration"] for t in tracks] == [200, 0, 200]
     # Nothing to preview, and the edition named.
-    assert all(t["deezerId"] == 0 and t["album"] == "Discovery" for t in tracks)
+    assert all(t["previewId"] == "" and t["album"] == "Discovery" for t in tracks)
 
 
 async def test_a_renamed_artist_is_the_same_artist(monkeypatch):
@@ -140,3 +141,23 @@ async def test_nobody_answering_is_not_an_unknown_album(monkeypatch):
     deezer.get_album.side_effect = deezer.DeezerError("refused")
     with pytest.raises(album_editions.Unavailable):
         await album_editions.get_album("Daft Punk", "Discovery")
+
+
+async def test_apples_edition_comes_first_once_deezer_has_no_previews(monkeypatch):
+    asked = musicbrainz(monkeypatch, [], [])
+    itunes.get_album.return_value = {"id": 2}
+    # Not while Deezer still has them.
+    assert await album_editions.get_album("Daft Punk", "Discovery", "de") is None
+    itunes.get_album.assert_not_awaited()
+    asked.reset_mock()
+    deezer.status.return_value = {"available": True, "previews": False}
+    assert await album_editions.get_album("Daft Punk", "Discovery", "de") == {"id": 2}
+    itunes.get_album.assert_awaited_once_with("Daft Punk", "Discovery", "de")
+    asked.assert_not_awaited()
+
+
+async def test_an_apple_that_is_away_leaves_the_others(monkeypatch):
+    itunes.get_album.side_effect = itunes.ItunesError("away")
+    deezer.status.return_value = {"available": True, "previews": False}
+    deezer.get_album.return_value = {"id": 1}
+    assert await album_editions.get_album("Daft Punk", "Discovery") == {"id": 1}

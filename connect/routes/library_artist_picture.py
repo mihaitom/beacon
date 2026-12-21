@@ -1,6 +1,9 @@
-"""routes/library_artist_picture.py - an artist's photo at Fanart.tv, for the library.
+"""routes/library_artist_picture.py - what the library asks connect about an artist.
 
-  GET /library-artist-picture    from the library only (library/internal/similar/fanart.go)
+  GET /library-artist-picture    the photo at Fanart.tv
+  GET /library-artist-id         the MusicBrainz id of an artist whose files name none
+
+Both from the library only (library/internal/similar/fanart.go).
 
 The library asks for the artists Deezer has no picture of; connect has the
 keys and the MusicBrainz lookup (core/artist_thumbs.py). An artist without a
@@ -9,7 +12,7 @@ photo is a null `url`; 503 says nobody answered, so it is asked again later.
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from core import artist_thumbs
+from core import artist_thumbs, recommendations
 from routes.library_plays import check_library_token
 
 router = APIRouter()
@@ -26,3 +29,16 @@ async def library_artist_picture(
         return {"url": await artist_thumbs.for_library(name, mbid)}
     except artist_thumbs.Unavailable as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+@router.get("/library-artist-id")
+async def library_artist_id(
+    name: str = Query(min_length=1),
+    x_library_token: str | None = Header(default=None),
+) -> dict:
+    """By the exact name; "" for an artist MusicBrainz does not know."""
+    check_library_token(x_library_token)
+    try:
+        return {"mbid": await recommendations.mbid_of_exactly(name) or ""}
+    except recommendations.MusicBrainzUnavailable as e:
+        raise HTTPException(status_code=503, detail="MusicBrainz did not answer") from e
