@@ -102,6 +102,9 @@ func (s *Server) getArtistInfo(v2 bool) handler {
 			}
 			if picture != "" {
 				base.SmallImageURL, base.MediumImageURL, base.LargeImageURL = pictureSizes(picture)
+				if base.PictureCredit, err = s.store.ArtistPictureCredit(ctx, artist.ID, picture); err != nil {
+					return nil, err
+				}
 			}
 		}
 		resp := s.envelope()

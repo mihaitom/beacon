@@ -33,7 +33,7 @@ func TestARenamedArtistIsLookedUpAgain(t *testing.T) {
 		if err := st.SaveArtistInfo(ctx, ArtistInfo{ArtistID: id, ImageURL: "x", FetchedAt: 1}); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SaveFanart(ctx, id, "y", time.Unix(1, 0)); err != nil {
+		if err := st.SaveFanart(ctx, id, "y", nil, time.Unix(1, 0)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -15,6 +15,7 @@ import (
 type connect struct {
 	pictures map[string]string
 	ids      map[string]string
+	credit   *store.PictureCredit
 	status   int
 	asked    []string // for pictures
 	askedIDs []string
@@ -41,7 +42,7 @@ func (f *fixture) connect() *connect {
 			return
 		}
 		if url := c.pictures[r.URL.Query().Get("name")]; url != "" {
-			io.WriteString(w, js(map[string]string{"url": url}))
+			io.WriteString(w, js(map[string]any{"url": url, "credit": c.credit}))
 			return
 		}
 		io.WriteString(w, `{"url":null}`)
@@ -213,5 +214,31 @@ func TestWhereDeezerKnowsTheArtistNoIDIsAskedFor(t *testing.T) {
 	f.deezerArtist("Alpha", 1, "", "Beta")
 	if f.svc.refresh(f.ctx); len(c.askedIDs) != 0 {
 		t.Errorf("asked connect about %v", c.askedIDs)
+	}
+}
+
+func TestAPicturesCreditIsKeptWithIt(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	alpha := f.artist("Alpha", "mb-alpha")
+	f.add(alpha, "Alpha", song{title: "One"})
+	f.svc.refresh(f.ctx)
+	c.pictures["Alpha"] = f.fake.root + "/pic/commons.jpg"
+	c.credit = &store.PictureCredit{Author: "Viktor Schanz", License: "CC BY-SA 4.0"}
+	f.svc.findPictures(f.ctx)
+	got, err := f.st.ArtistPictureCredit(f.ctx, alpha, f.picture(alpha))
+	if err != nil || got == nil || *got != *c.credit {
+		t.Errorf("credit %+v, %v", got, err)
+	}
+	// Deezer's picture is not that author's.
+	if got, err := f.st.ArtistPictureCredit(f.ctx, alpha, "https://x.dzcdn.net/a.jpg"); got != nil || err != nil {
+		t.Errorf("another picture's: %+v, %v", got, err)
+	}
+	// A later picture without a credit takes it away.
+	f.exec(`UPDATE artist_fanart SET fetched_at = 1`)
+	c.credit = nil
+	f.svc.findPictures(f.ctx)
+	if got, _ := f.st.ArtistPictureCredit(f.ctx, alpha, f.picture(alpha)); got != nil {
+		t.Errorf("still %+v", got)
 	}
 }

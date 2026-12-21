@@ -731,6 +731,7 @@ export const homeShelvesMixin = defineComponent({
           ...artist,
           imageUrl: enrichment?.image ?? null,
           largeImageUrl: enrichment?.imageLarge ?? null,
+          credit: enrichment?.credit ?? null,
           links,
         }
       })

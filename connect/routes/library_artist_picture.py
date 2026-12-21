@@ -1,6 +1,6 @@
 """routes/library_artist_picture.py - what the library asks connect about an artist.
 
-  GET /library-artist-picture    the photo at Fanart.tv
+  GET /library-artist-picture    a photo at Fanart.tv or Wikimedia Commons
   GET /library-artist-id         the MusicBrainz id of an artist whose files name none
 
 Both from the library only (library/internal/similar/fanart.go).
@@ -26,9 +26,10 @@ async def library_artist_picture(
 ) -> dict:
     check_library_token(x_library_token)
     try:
-        return {"url": await artist_thumbs.for_library(name, mbid)}
+        photo = await artist_thumbs.for_library(name, mbid) or {}
     except artist_thumbs.Unavailable as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    return {"url": photo.get("url"), "credit": photo.get("credit")}
 
 
 @router.get("/library-artist-id")

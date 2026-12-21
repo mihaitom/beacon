@@ -691,7 +691,8 @@ func TestADeezerThatStartsRefusingTakesNothingAway(t *testing.T) {
 	}
 }
 
-func TestAnArtistDeezerNoLongerKnowsLosesItsPicture(t *testing.T) {
+// A Deezer that closes may answer every search with nothing.
+func TestAnArtistDeezerNoLongerFindsKeepsItsPicture(t *testing.T) {
 	f := newFixture(t)
 	alpha := f.artist("Alpha", "")
 	f.add(alpha, "Alpha", song{title: "Seed"})
@@ -700,7 +701,7 @@ func TestAnArtistDeezerNoLongerKnowsLosesItsPicture(t *testing.T) {
 	f.exec(`UPDATE artist_info SET fetched_at = 1`)
 	f.fake.answer("/dz/search/artist?q=Alpha", `{"data":[]}`)
 	f.svc.refresh(f.ctx)
-	if info, err := f.st.ArtistInfo(f.ctx, alpha); err != nil || info.DeezerID != 0 || info.ImageURL != "" {
+	if info, err := f.st.ArtistInfo(f.ctx, alpha); err != nil || info.DeezerID != 1 || info.ImageURL == "" || info.FetchedAt == 1 {
 		t.Errorf("%+v %v", info, err)
 	}
 }

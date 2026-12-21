@@ -437,6 +437,7 @@ export default {
       },
     },
     showArtwork: "Afficher l'image",
+    photoBy: 'Photo : {author}',
     songInfo: 'Informations',
     copyArtistTitle: 'Copier artiste - titre',
     goToAlbum: "Aller à l'album",
@@ -2130,11 +2131,11 @@ export default {
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
       },
       libraryExternal: {
-        name: 'Deezer, ListenBrainz et Fanart.tv, pour la bibliothèque de Beacon',
+        name: 'Deezer, ListenBrainz, Fanart.tv et Wikimedia, pour la bibliothèque de Beacon',
         purpose:
           "Radio d'un titre, titres phares, artistes similaires et photos d'artistes de la bibliothèque de Beacon, pour Beacon et pour les autres applis. Uniquement avec de la musique montée dans l'image Docker.",
         sends:
-          "Les noms d'artistes et leurs identifiants MusicBrainz. Si Deezer n'a pas de photo d'un artiste, Fanart.tv est interrogé, et MusicBrainz pour l'identifiant s'il manque dans vos fichiers. Les photos sont récupérées sur le serveur d'images de Deezer ou de Fanart.tv et conservées sur votre serveur Beacon.",
+          "Les noms d'artistes et leurs identifiants MusicBrainz. Si Deezer n'a pas de photo d'un artiste, Fanart.tv est interrogé, puis Wikidata et Wikimedia Commons, et MusicBrainz pour l'identifiant s'il manque dans vos fichiers. Les photos sont récupérées sur les serveurs d'images de ces services, celles de Deezer à l'avance, et conservées sur votre serveur Beacon.",
       },
       libraryScrobbling: {
         name: 'Scrobbling depuis la bibliothèque de Beacon',
@@ -2207,6 +2208,12 @@ export default {
           'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci.',
         sends:
           'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store.',
+      },
+      commons: {
+        name: 'Wikimedia Commons',
+        purpose: "Photos d'artistes suggérés dont ni Deezer ni Fanart.tv n'a aucune.",
+        sends:
+          "L'identifiant MusicBrainz de l'artiste suggéré et le nom de la photo. Rien sur votre bibliothèque.",
       },
       wikidata: {
         name: 'Wikidata',

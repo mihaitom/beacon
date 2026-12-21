@@ -224,6 +224,7 @@ func run() error {
 	covers := artwork.New(st, data.Covers())
 	lookups := similar.New(st, version, logfmt.Named(log, "lib.similar"))
 	covers.Fetch = lookups.FetchPicture
+	go covers.KeepPictures(ctx, logfmt.Named(log, "lib.artwork"))
 	if cfg.connect != "" && cfg.playsToken != "" {
 		lookups.Fanart = similar.NewFanart(cfg.connect, cfg.playsToken)
 		go lookups.RunPictures(ctx)

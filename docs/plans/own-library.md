@@ -1600,6 +1600,15 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     missing MusicBrainz id by the exact name. An artist Deezer has not
     answered about within an hour is asked about too, so new artists get
     pictures once Deezer's API is gone. None: asked again after a week.
+    Where Fanart.tv has none, connect takes the photo Wikidata names for
+    the MusicBrainz id, from Wikimedia Commons (`core/commons.py`,
+    2026-12-22). Its author and licence are kept with the address
+    (migration `0029`) and answered as `pictureCredit` in
+    `getArtistInfo2`; Beacon's large picture view shows them.
+    Deezer's pictures are downloaded ahead of time by a background pass
+    (`internal/artwork/keep.go`), about 150 KB an artist, since an address
+    alone is worth nothing once Deezer takes the pictures down. A search
+    that no longer finds an artist it once knew leaves the picture too.
     Deezer's placeholder for an artist without
     a picture is recognised and not used. `artist.jpg` in the folders is
     not read yet. Visible by the rule the artist is: album artist of a

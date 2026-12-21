@@ -76,7 +76,7 @@ type Addresses struct {
 // Real are the services' own addresses. Deezer allows 50 requests in 5
 // seconds; ListenBrainz asks clients to keep it gentle.
 var Real = Addresses{
-	Labs: ListenBrainzLabs, ListenBrainz: ListenBrainzAPI, Deezer: DeezerAPI, PictureHosts: []string{"dzcdn.net", "fanart.tv"},
+	Labs: ListenBrainzLabs, ListenBrainz: ListenBrainzAPI, Deezer: DeezerAPI, PictureHosts: []string{"dzcdn.net", "fanart.tv", "wikimedia.org"},
 	DeezerSpace: 110 * time.Millisecond, ListenBrainzSpace: 250 * time.Millisecond,
 }
 
@@ -291,6 +291,9 @@ func (s *Service) askDeezer(ctx context.Context, a *store.Artist, before *store.
 	kept := store.ArtistInfo{DeezerID: before.DeezerID, ImageURL: before.ImageURL, Similar: before.Similar}
 	dz, err := s.Deezer.FindArtist(ctx, a.Name)
 	switch {
+	case errors.Is(err, ErrNotFound) && before.DeezerID != 0:
+		// It was there: a search gone empty is no reason to lose the picture.
+		return kept, nil
 	case errors.Is(err, ErrNotFound):
 		return store.ArtistInfo{}, nil
 	case transient(err):

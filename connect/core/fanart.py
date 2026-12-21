@@ -484,25 +484,25 @@ def stored_portraits() -> list[dict]:
 
 # ── image bytes ──────────────────────────────────────────────────────────────
 
-# Only Fanart.tv's own image hosts may be fetched through get_image() below.
+# Only Fanart.tv's own image hosts, and Wikimedia's for the photos of
+# core/commons.py, may be fetched through get_image() below.
 # The URLs come from Fanart.tv's API, but the route that serves them is
 # reachable by anyone with the token, and an open image proxy is an SSRF
 # hole (a caller passing http://169.254.169.254/...). An allowlist is the
 # cheap fix; the Fanart.tv CDN has been assets.fanart.tv, and this tolerates
 # a subdomain change.
-_ALLOWED_IMAGE_SUFFIX = ".fanart.tv"
+_ALLOWED_IMAGE_SUFFIXES = (".fanart.tv", ".wikimedia.org")
 
 
 def is_allowed_image_url(url: str) -> bool:
-    """Whether this is a Fanart.tv image URL this backend may fetch."""
+    """Whether this is an image URL this backend may fetch."""
     try:
         parsed = httpx.URL(url)
     except (httpx.InvalidURL, ValueError):
         return False
     if parsed.scheme != "https":
         return False
-    host = parsed.host or ""
-    return host == _ALLOWED_IMAGE_SUFFIX.lstrip(".") or host.endswith(_ALLOWED_IMAGE_SUFFIX)
+    return f".{parsed.host}".endswith(_ALLOWED_IMAGE_SUFFIXES)
 
 
 # The widths connect scales an image down to on request, for a screen that

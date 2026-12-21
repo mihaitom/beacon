@@ -271,6 +271,7 @@ _CALLS = {
     "getAlbum": {"id": "7"},
     "getAlbumList2": {"type": "newest", "musicFolderId": ["1", "2"]},
     "getArtist": {"id": "9"},
+    "getArtistInfo2": {"id": "9", "count": "0"},
     "getArtists": {"musicFolderId": "1"},
     "getLyricsBySongId": {"id": "42"},
     "getMusicFolders": {},

@@ -25,6 +25,22 @@
         <div v-if="view.subtitle" class="text-body-small text-medium-emphasis">
           {{ view.subtitle }}
         </div>
+        <div
+          v-if="credit"
+          class="artwork-lightbox__credit text-body-small text-medium-emphasis"
+          @click.stop
+        >
+          <a :href="credit.page" target="_blank" rel="noopener">{{
+            $t('library.photoBy', { author: credit.author || 'Wikimedia Commons' })
+          }}</a>
+          <template v-if="credit.license">
+            ·
+            <a v-if="credit.licenseUrl" :href="credit.licenseUrl" target="_blank" rel="noopener">{{
+              credit.license
+            }}</a>
+            <template v-else>{{ credit.license }}</template>
+          </template>
+        </div>
       </div>
     </div>
   </v-dialog>
@@ -34,7 +50,8 @@
 import CoverArt from './CoverArt.vue'
 import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
-import type { ArtworkView } from '@/types/events'
+import { useLinkedServersStore } from '@/stores/linkedServers'
+import type { ArtworkView, PictureCredit } from '@/types/events'
 
 // The artwork's box, and with it the dialog's own width. Both sides are
 // viewport units on purpose: CoverArt.vue's box is a square whose width and
@@ -52,6 +69,13 @@ const ART_SIZE = 'min(72vh, 86vw)'
 // See placeholderUrl() for why this particular number.
 const PLACEHOLDER_SIZE = 300
 
+/** The artist behind the id of a looked-up picture, `ar-<artist>_<hash>`,
+ * with the server it is on kept in front. */
+function artistOfPicture(coverArtId: string | null | undefined): string | null {
+  const match = coverArtId?.match(/^(srv:[^:]+:)?ar-(.+)_[0-9a-f]{8}$/)
+  return match ? `${match[1] ?? ''}${match[2]}` : null
+}
+
 export default {
   name: 'ArtworkLightbox',
   components: { CoverArt },
@@ -62,6 +86,7 @@ export default {
       // fades out, and dropping the artwork on the same tick would blank
       // the picture before the animation that is still showing it ends.
       view: null as ArtworkView | null,
+      credit: null as PictureCredit | null,
       listener: null as ((view: ArtworkView) => void) | null,
     }
   },
@@ -95,8 +120,23 @@ export default {
     this.listener = (view: ArtworkView) => {
       this.view = view
       this.visible = true
+      this.credit = view.credit ?? null
+      if (!view.credit) void this.loadCredit(view)
     }
     emitter.on('showArtwork', this.listener)
+  },
+  methods: {
+    /** Only Beacon's own library has pictures that need one. */
+    async loadCredit(view: ArtworkView) {
+      const artist = artistOfPicture(view.coverArtId)
+      if (!artist || !useLinkedServersStore().isOwnLibrary(artist)) return
+      try {
+        const credit = await useLibraryStore().client().artistPictureCredit(artist)
+        if (this.view?.coverArtId === view.coverArtId) this.credit = credit
+      } catch (error) {
+        console.error('[artwork] The picture credit could not be loaded:', error)
+      }
+    },
   },
   beforeUnmount() {
     if (this.listener) emitter.off('showArtwork', this.listener)
@@ -175,9 +215,18 @@ export default {
 }
 
 /* The caption is one line over the dimmed backdrop. */
+.artwork-lightbox__caption a {
+  color: inherit;
+}
+
 .artwork-lightbox__caption > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Except the credit: cut off, it would lose the licence. */
+.artwork-lightbox__caption > .artwork-lightbox__credit {
+  white-space: normal;
 }
 </style>

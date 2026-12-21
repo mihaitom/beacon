@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from core import artist_thumbs, fanart, recommendations
+from core import artist_thumbs, commons, fanart, recommendations
 
 A = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
 B = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11"
@@ -16,6 +16,8 @@ SMALL = "https://assets.fanart.tv/preview/a.jpg"
 
 @pytest.fixture(autouse=True)
 def _cache(tmp_path, monkeypatch):
+    """No cache, and nothing at Wikimedia Commons."""
+    monkeypatch.setattr(commons, "photo", AsyncMock(return_value=None))
     monkeypatch.setattr(artist_thumbs, "_PATH", str(tmp_path / "artist-thumbs.json"))
 
 
@@ -45,14 +47,20 @@ async def test_only_artists_deezer_has_no_photo_of_are_asked_about(ask):
 
     assert got["Has"] == images["Has"]
     # The most liked one, and Deezer's page still linked.
-    assert got["Placeholder"] == {"image": SMALL, "image_large": PHOTO, "link": "d2"}
+    assert got["Placeholder"] == {
+        "image": SMALL,
+        "image_large": PHOTO,
+        "credit": None,
+        "link": "d2",
+    }
     ask.assert_awaited_once_with(A)
 
 
 async def test_an_answer_is_kept_a_photo_as_much_as_none(ask):
     ask.side_effect = [{"artistthumb": [{"url": PHOTO}]}, None]
     first = await artist_thumbs.fill_in({"A": None, "B": None}, {"A": A})
-    assert first == {"A": {"image": SMALL, "image_large": PHOTO, "link": None}, "B": None}
+    shown = {"image": SMALL, "image_large": PHOTO, "credit": None, "link": None}
+    assert first == {"A": shown, "B": None}
     await artist_thumbs.fill_in({"B": None}, {"B": B})
 
     ask.side_effect = AssertionError("asked again")
@@ -94,6 +102,41 @@ def test_artist_images_ask_fanart_only_when_ids_come_along(client, ask, monkeypa
     assert r.json()["images"]["A"]["image_large"] == PHOTO
 
 
+COMMONS = {
+    "url": "https://thumb.wikimedia.org/a/960px-A.jpg",
+    "small": "https://thumb.wikimedia.org/a/330px-A.jpg",
+    "credit": {"author": "Viktor Schanz", "license": "CC BY-SA 4.0"},
+}
+
+
+async def test_commons_fills_in_where_fanart_has_none(ask):
+    ask.return_value = None
+    commons.photo.return_value = COMMONS
+    got = await artist_thumbs.fill_in({"A": None}, {"A": A})
+    assert got["A"] == {
+        "image": COMMONS["small"],
+        "image_large": COMMONS["url"],
+        "credit": COMMONS["credit"],
+        "link": None,
+    }
+    kept = {url for urls in fanart._kept_for_others for url in urls()}
+    assert {COMMONS["url"], COMMONS["small"]} <= kept
+
+
+async def test_commons_is_not_asked_where_fanart_has_one(ask):
+    await artist_thumbs.fill_in({"A": None}, {"A": A})
+    commons.photo.assert_not_awaited()
+
+
+async def test_a_commons_that_is_away_is_no_answer_to_keep(ask):
+    ask.return_value = None
+    commons.photo.side_effect = httpx.ConnectError("away")
+    assert await artist_thumbs.fill_in({"A": None}, {"A": A}) == {"A": None}
+    commons.photo.side_effect = None
+    commons.photo.return_value = COMMONS
+    assert (await artist_thumbs.fill_in({"A": None}, {"A": A}))["A"]["image"] == COMMONS["small"]
+
+
 # ── for the library ───────────────────────────────────────────────────────
 
 
@@ -116,7 +159,7 @@ def musicbrainz(monkeypatch, answer):
 
 def test_the_library_gets_a_photo_by_id_without_musicbrainz(client, library, ask, monkeypatch):
     asked = musicbrainz(monkeypatch, None)
-    assert picture(client, name="Alpha", mbid=A).json() == {"url": PHOTO}
+    assert picture(client, name="Alpha", mbid=A).json() == {"url": PHOTO, "credit": None}
     asked.assert_not_awaited()
 
 
@@ -124,13 +167,13 @@ def test_an_artist_without_an_id_is_found_by_its_exact_name(client, library, ask
     musicbrainz(
         monkeypatch, {"artists": [{"id": B, "name": "Kate Bush"}, {"id": A, "name": "bush"}]}
     )
-    assert picture(client, name="Bush").json() == {"url": PHOTO}
+    assert picture(client, name="Bush").json() == {"url": PHOTO, "credit": None}
     ask.assert_awaited_once_with(A)
 
 
 def test_another_artists_photo_is_worse_than_none(client, library, ask, monkeypatch):
     musicbrainz(monkeypatch, {"artists": [{"id": B, "name": "Kate Bush"}]})
-    assert picture(client, name="Bush").json() == {"url": None}
+    assert picture(client, name="Bush").json() == {"url": None, "credit": None}
     ask.assert_not_awaited()
 
 

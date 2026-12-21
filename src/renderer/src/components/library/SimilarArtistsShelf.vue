@@ -101,6 +101,7 @@ import { useDeezerStore } from '@/stores/deezer'
 import { usePlaybackStore } from '@/stores/playback'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import CoverArt from './CoverArt.vue'
+import type { PictureCredit } from '@/types/events'
 import ExternalLinksMenu from './ExternalLinksMenu.vue'
 import CardShelf from './CardShelf.vue'
 import { observeCardsAcross, skeletonsAcross } from './cardRowFit'
@@ -115,6 +116,7 @@ export interface SimilarArtistDisplay extends SimilarArtist {
   /** The same photo, big enough for the artwork viewer — see ArtistImage's
    * own note on why the card does not simply use this one. */
   largeImageUrl: string | null
+  credit?: PictureCredit | null
   links: Partial<Record<ExternalLinkKey, string>>
 }
 
@@ -236,6 +238,7 @@ export default {
         // the viewer instantly while the large one downloads instead of a
         // skeleton appearing over a picture the person could already see.
         placeholderImageUrl: artist.imageUrl,
+        credit: artist.credit,
         title: artist.name,
         // Matches how the card itself renders it (CoverArt's rounded
         // branch), so the picture does not change shape on the way into

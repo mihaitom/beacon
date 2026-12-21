@@ -60,6 +60,14 @@ export const useLinkedServersStore = defineStore('linkedServers', {
       new Set(state.servers.filter((server) => server.moved_in > 0).map((server) => server.key)),
     /** '' for the main server, then the linked ones. */
     keys: (state): string[] => ['', ...state.servers.map((server) => server.key)],
+    /** Whether an item is in a Beacon's own library, this one's or a linked
+     * one's. */
+    isOwnLibrary(): (id: string | null | undefined) => boolean {
+      return (id) => {
+        const server = this.byKey.get(serverOf(id))
+        return server ? server.software === 'beacon' : useAuthStore().isOwnLibrary
+      }
+    },
     /** What the server an item is on can do. What this Beacon as a whole
      * allows stays authStore.capabilities: being admin on a linked server
      * means nothing outside of it. */

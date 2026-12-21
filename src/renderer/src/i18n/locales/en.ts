@@ -431,6 +431,7 @@ export default {
       },
     },
     showArtwork: 'Show image',
+    photoBy: 'Photo: {author}',
     songInfo: 'Info',
     copyArtistTitle: 'Copy artist - title',
     goToAlbum: 'Go to album',
@@ -2087,11 +2088,11 @@ export default {
           "Ids of songs and artists (a mix's starting songs, the queue, the songs you skipped), what you search for, and the mood or theme you picked. Only to the address you entered.",
       },
       libraryExternal: {
-        name: "Deezer, ListenBrainz and Fanart.tv, for Beacon's own library",
+        name: "Deezer, ListenBrainz, Fanart.tv and Wikimedia, for Beacon's own library",
         purpose:
           "Song radio, top songs, similar artists and artist pictures from Beacon's own library, for Beacon and for other apps. Only with music mounted in the Docker image.",
         sends:
-          "Artist names and MusicBrainz ids. For an artist Deezer has no picture of, Fanart.tv is asked, and MusicBrainz for the id if your files have none. The pictures are fetched from Deezer's or Fanart.tv's image server and kept on your Beacon server.",
+          "Artist names and MusicBrainz ids. For an artist Deezer has no picture of, Fanart.tv is asked and then Wikidata and Wikimedia Commons, and MusicBrainz for the id if your files have none. The pictures are fetched from these services' image servers, Deezer's ahead of time, and kept on your Beacon server.",
       },
       libraryScrobbling: {
         name: "Scrobbling from Beacon's own library",
@@ -2164,6 +2165,12 @@ export default {
           "Finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist.",
         sends:
           "The artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store.",
+      },
+      commons: {
+        name: 'Wikimedia Commons',
+        purpose: 'Photos of suggested artists that neither Deezer nor Fanart.tv has any of.',
+        sends:
+          'The MusicBrainz id of the suggested artist and the name of the photo. Nothing about your library.',
       },
       wikidata: {
         name: 'Wikidata',

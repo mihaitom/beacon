@@ -438,6 +438,7 @@ export default {
       },
     },
     showArtwork: 'Bild anzeigen',
+    photoBy: 'Foto: {author}',
     songInfo: 'Info',
     copyArtistTitle: 'Interpret - Titel kopieren',
     goToAlbum: 'Zum Album',
@@ -2118,11 +2119,11 @@ export default {
           'IDs von Songs und Künstlern (die Ausgangssongs eines Mixes, die Warteschlange, übersprungene Songs), deine Suchbegriffe und die gewählte Stimmung oder das Thema. Nur an die eingetragene Adresse.',
       },
       libraryExternal: {
-        name: 'Deezer, ListenBrainz und Fanart.tv, für Beacons eigene Bibliothek',
+        name: 'Deezer, ListenBrainz, Fanart.tv und Wikimedia, für Beacons eigene Bibliothek',
         purpose:
           'Song-Radio, Top-Songs, ähnliche Künstler und Künstlerbilder aus Beacons eigener Bibliothek, für Beacon und für andere Apps. Nur mit Musik, die im Docker-Image eingebunden ist.',
         sends:
-          'Künstlernamen und MusicBrainz-IDs. Hat Deezer kein Bild eines Künstlers, wird Fanart.tv gefragt, und MusicBrainz nach der ID, falls sie in deinen Dateien fehlt. Die Bilder kommen vom Bildserver von Deezer oder Fanart.tv und werden auf deinem Beacon-Server aufbewahrt.',
+          'Künstlernamen und MusicBrainz-IDs. Hat Deezer kein Bild eines Künstlers, werden Fanart.tv und danach Wikidata und Wikimedia Commons gefragt, und MusicBrainz nach der ID, falls sie in deinen Dateien fehlt. Die Bilder kommen von den Bildservern dieser Dienste, die von Deezer schon im Voraus, und werden auf deinem Beacon-Server aufbewahrt.',
       },
       libraryScrobbling: {
         name: 'Scrobbeln aus Beacons eigener Bibliothek',
@@ -2195,6 +2196,12 @@ export default {
           'Findet und spielt die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste.',
         sends:
           'Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store.',
+      },
+      commons: {
+        name: 'Wikimedia Commons',
+        purpose: 'Fotos vorgeschlagener Künstler, von denen weder Deezer noch Fanart.tv eines hat.',
+        sends:
+          'Die MusicBrainz-ID des vorgeschlagenen Künstlers und den Namen des Fotos. Nichts über deine Bibliothek.',
       },
       wikidata: {
         name: 'Wikidata',

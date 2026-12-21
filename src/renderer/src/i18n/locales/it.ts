@@ -435,6 +435,7 @@ export default {
       },
     },
     showArtwork: 'Mostra immagine',
+    photoBy: 'Foto: {author}',
     songInfo: 'Informazioni',
     copyArtistTitle: 'Copia artista - titolo',
     goToAlbum: "Vai all'album",
@@ -2114,11 +2115,11 @@ export default {
           "Gli ID di brani e artisti (i brani di partenza di un mix, la coda, i brani saltati), ciò che cerchi e l'atmosfera o il tema scelto. Solo all'indirizzo inserito.",
       },
       libraryExternal: {
-        name: 'Deezer, ListenBrainz e Fanart.tv, per la libreria di Beacon',
+        name: 'Deezer, ListenBrainz, Fanart.tv e Wikimedia, per la libreria di Beacon',
         purpose:
           "Radio del brano, brani più ascoltati, artisti simili e immagini degli artisti dalla libreria di Beacon, per Beacon e per le altre app. Solo con la musica montata nell'immagine Docker.",
         sends:
-          'Nomi degli artisti e ID MusicBrainz. Se Deezer non ha un’immagine di un artista, viene chiesta a Fanart.tv, e l’ID a MusicBrainz se manca nei tuoi file. Le immagini vengono scaricate dal server di immagini di Deezer o di Fanart.tv e conservate sul tuo server Beacon.',
+          'Nomi degli artisti e ID MusicBrainz. Se Deezer non ha un’immagine di un artista, viene chiesta a Fanart.tv e poi a Wikidata e Wikimedia Commons, e l’ID a MusicBrainz se manca nei tuoi file. Le immagini vengono scaricate dai server di immagini di questi servizi, quelle di Deezer in anticipo, e conservate sul tuo server Beacon.',
       },
       libraryScrobbling: {
         name: 'Scrobbling dalla libreria di Beacon',
@@ -2191,6 +2192,12 @@ export default {
           'Trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo.',
         sends:
           'L’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store.',
+      },
+      commons: {
+        name: 'Wikimedia Commons',
+        purpose: 'Foto di artisti suggeriti di cui né Deezer né Fanart.tv ne ha.',
+        sends:
+          'L’id MusicBrainz dell’artista suggerito e il nome della foto. Niente sulla tua libreria.',
       },
       wikidata: {
         name: 'Wikidata',

@@ -127,14 +127,72 @@ func (s *Store) ArtistsWithoutPicture(ctx context.Context, now time.Time, limit 
 		tags.VariousArtists, limit)
 }
 
-// SaveFanart keeps the address of an artist's picture at Fanart.tv, ""
-// for none. An artist gone meanwhile is no error.
-func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, image_url, fetched_at)
-		SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
-		ON CONFLICT (artist_id) DO UPDATE SET image_url = excluded.image_url, fetched_at = excluded.fetched_at`,
-		artistID, imageURL, at.Unix(), artistID)
+// PictureCredit names who made a picture, for those whose licence asks for
+// it: the ones from Wikimedia Commons.
+type PictureCredit struct {
+	Author     string `json:"author,omitempty" xml:"author,attr,omitempty"`
+	License    string `json:"license,omitempty" xml:"license,attr,omitempty"`
+	LicenseURL string `json:"licenseUrl,omitempty" xml:"licenseUrl,attr,omitempty"`
+	// Page is the picture's own, with everything about it.
+	Page string `json:"page,omitempty" xml:"page,attr,omitempty"`
+}
+
+// SaveFanart keeps the address of an artist's picture at Fanart.tv or
+// Wikimedia Commons, "" for none, and its credit if it needs one. An artist
+// gone meanwhile is no error.
+func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, credit *PictureCredit, at time.Time) error {
+	var kept []byte
+	if credit != nil {
+		var err error
+		if kept, err = json.Marshal(credit); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, image_url, credit, fetched_at)
+		SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
+		ON CONFLICT (artist_id) DO UPDATE SET image_url = excluded.image_url, credit = excluded.credit,
+		fetched_at = excluded.fetched_at`,
+		artistID, imageURL, string(kept), at.Unix(), artistID)
 	return err
+}
+
+// ArtistPictureCredit is the credit of the picture at imageURL, nil for one
+// that needs none.
+func (s *Store) ArtistPictureCredit(ctx context.Context, artistID, imageURL string) (*PictureCredit, error) {
+	var kept string
+	err := s.db.QueryRowContext(ctx, `SELECT credit FROM artist_fanart WHERE artist_id = ? AND image_url = ?`,
+		artistID, imageURL).Scan(&kept)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && kept == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var credit PictureCredit
+	if err := json.Unmarshal([]byte(kept), &credit); err != nil {
+		return nil, err
+	}
+	return &credit, nil
+}
+
+// DeezerPictures are the addresses of the pictures Deezer has of artists
+// with songs.
+func (s *Store) DeezerPictures(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT i.image_url FROM artist_info i JOIN artist ar ON ar.id = i.artist_id
+		WHERE i.image_url != '' AND `+artistPresent+` ORDER BY i.artist_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			return nil, err
+		}
+		out = append(out, url)
+	}
+	return out, rows.Err()
 }
 
 // artistPictureID is the cover id of an artist's looked-up picture. The

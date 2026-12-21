@@ -1,5 +1,6 @@
 import { fanartImageUrl } from './fanartImageUrl'
 import { fetchConnect } from './http'
+import type { PictureCredit } from '@/types/events'
 
 export interface SimilarArtist {
   name: string
@@ -16,6 +17,8 @@ export interface ArtistImage {
    * would be waste, while the artwork viewer fills most of a window and
    * made 250px look exactly like 250px. */
   imageLarge: string | null
+  /** For a photo from Wikimedia Commons. */
+  credit: PictureCredit | null
   link: string | null
 }
 
@@ -39,7 +42,9 @@ export async function getSimilarArtists(seeds: string[], limit = 100): Promise<S
 }
 
 function throughConnect(url: string | null): string | null {
-  return url && /^https:\/\/([^/]+\.)?fanart\.tv\//.test(url) ? fanartImageUrl(url) : url
+  return url && /^https:\/\/([^/]+\.)?(fanart\.tv|wikimedia\.org)\//.test(url)
+    ? fanartImageUrl(url)
+    : url
 }
 
 /** Deezer photo + artist-page link for each of `names` (cached
@@ -56,7 +61,7 @@ function throughConnect(url: string | null): string | null {
  * already provided); ArtistDetailView.vue just shows nothing.
  *
  * With `mbids`, one per name, an artist Deezer has no photo of gets
- * Fanart.tv's, loaded through connect like all of Fanart.tv's images. Leave
+ * Fanart.tv's or Wikimedia Commons', loaded through connect. Leave
  * them out where Fanart.tv is switched off. */
 export async function getArtistImages(
   names: string[],
@@ -69,7 +74,12 @@ export async function getArtistImages(
   const data = await fetchConnect<{
     images: Record<
       string,
-      { image: string | null; image_large?: string | null; link: string | null } | null
+      {
+        image: string | null
+        image_large?: string | null
+        credit?: PictureCredit | null
+        link: string | null
+      } | null
     >
   }>(`/recommendations/artist-images?${params.toString()}`)
   return Object.fromEntries(
@@ -81,6 +91,7 @@ export async function getArtistImages(
         // that has not been updated) leaves the viewer with the card's own
         // picture, which is what it used to get anyway.
         imageLarge: throughConnect(entry.image_large ?? entry.image),
+        credit: entry.credit ?? null,
         link: entry.link,
       },
     ]),

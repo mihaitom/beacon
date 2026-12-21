@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - 30-second previews come from the iTunes Store once Deezer has none any more, with a link to the song there: an artist's top songs, an album's missing songs and the tracks in the playlist builder
-- Artist photos from Fanart.tv where Deezer has none, for the artists of Beacon's own library and the suggested artists on Home
+- Artist photos from Fanart.tv or else Wikimedia Commons where Deezer has none, for the artists of Beacon's own library and the suggested artists on Home. The large view names a Commons photo's author and licence
+- The own library downloads Deezer's photos of all its artists ahead of time, so they stay when Deezer closes its public API, announced for January 2027
 - "Missing songs" on an album page also compares with MusicBrainz, for albums Deezer does not carry
 - The playlist builder can make a mix around an artist from ListenBrainz too
 - The own library takes an artist's top songs from ListenBrainz where Deezer has none, and finds similar artists there even if your files carry no MusicBrainz ids
@@ -26,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
 - The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
-- The own library keeps the artist pictures it already has when Deezer refuses to answer, and still finds similar artists through ListenBrainz while Deezer is away. Deezer has announced that it will close its public API in January 2027
+- The own library keeps the artist pictures it already has when Deezer refuses to answer or no longer finds the artist, and still finds similar artists through ListenBrainz while Deezer is away
 - A suggested artist no longer stays without a photo for good because Deezer could not be reached once
 - Strange Attractors: the figures stand the right way up, seen from slightly above. They were upside down and mirrored, and the Rössler attractor hung at the top edge of the picture
 - Milky Way: storms on gas giants and craters on rocky worlds and moons are no longer cut off in straight lines, and the shadow of a planet's rings no longer flickers as grain
