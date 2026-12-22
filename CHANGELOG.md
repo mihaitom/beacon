@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Own library: measuring leaves WAV and AIFF files with an incomplete header alone, such as recordings that were cut short. In rare cases such a file no longer played afterwards
+- Own library: some WAV and AIFF files could be measured only once
 - With crossfade on, a cast no longer stops about a minute before the end of a song when preparing the next transition takes long
 - "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
 - The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer

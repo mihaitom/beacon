@@ -90,3 +90,32 @@ func TestOnlyAnUnmarkedRequestFromThisMachineIsInside(t *testing.T) {
 		}
 	}
 }
+
+// Making room must not hand anyone guessing a fresh start: what goes are
+// the keys whose failures ran out, and none for a key already counted.
+func TestMakingRoomKeepsWhoIsStillStopped(t *testing.T) {
+	l, now := clocked(2, time.Minute)
+	for i := range maxKeys - 1 {
+		l.Hit(fmt.Sprintf("old%d", i))
+	}
+	*now = now.Add(2 * time.Minute)
+	l.Hit("guesser")
+	l.Hit("guesser")
+	*now = now.Add(time.Second)
+	l.Hit("new")
+	if !l.Exceeded("guesser") {
+		t.Error("the guesser may try again")
+	}
+	if _, kept := l.hits["old0"]; kept {
+		t.Error("a key whose failures ran out kept")
+	}
+
+	for i := range maxKeys - len(l.hits) {
+		*now = now.Add(time.Microsecond)
+		l.Hit(fmt.Sprintf("more%d", i))
+	}
+	l.Hit("new")
+	if !l.Exceeded("guesser") {
+		t.Error("a key counted before pushed the guesser out")
+	}
+}
