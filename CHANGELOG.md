@@ -22,8 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- With crossfade on, a cast no longer stops about a minute before the end of a song when preparing the next transition takes long
 - "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
 - The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
+- The offer to take over the queue saved on the server only comes once the login page is left
 - A suggested artist no longer stays without a photo for good because Deezer could not be reached once
 - Strange Attractors: the figures stand the right way up, seen from slightly above. They were upside down and mirrored, and the Rössler attractor hung at the top edge of the picture
 - Milky Way: storms on gas giants and craters on rocky worlds and moons are no longer cut off in straight lines, and the shadow of a planet's rings no longer flickers as grain

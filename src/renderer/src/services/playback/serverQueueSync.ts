@@ -114,9 +114,13 @@ function observe(server: ServerPlayQueue | null, isByIndex: boolean): void {
   oursSeenAt = ours ? Date.now() : 0
 }
 
+// Signed in comes a moment before the login page is left, longer where it
+// still has something to set up - and a queue is nothing to offer there.
+let isLoginPage = (): boolean => false
+
 function enabled(): boolean {
   const auth = useAuthStore()
-  return auth.authenticated && auth.capabilities.serverQueue
+  return auth.authenticated && auth.capabilities.serverQueue && !isLoginPage()
 }
 
 /** Songs of a linked server or an external source are in the queue. The main
@@ -372,8 +376,10 @@ export function serverQueueLoadState(): ServerQueueLoadState {
   return 'ready'
 }
 
-/** Call once, from App.vue. */
-export function initServerQueueSync(): void {
+/** Call once, from App.vue. `onLoginPage` is watched, so it has to read
+ * something reactive. */
+export function initServerQueueSync(onLoginPage = isLoginPage): void {
+  isLoginPage = onLoginPage
   const playback = usePlaybackStore()
 
   watch(

@@ -27,6 +27,13 @@ from fastapi.responses import JSONResponse
 # or exported manually), never via a plain .env file alone.
 load_dotenv()
 
+# Before numpy is first imported, which reads it once. OpenBLAS's own threads
+# do not survive the forks connect makes for every ffmpeg: one during a
+# matrix product leaves that product, and every later one, waiting for ever
+# (docs/investigations/casting/cast-stops-a-minute-before-the-song-ends.md).
+# Its threads gain nothing on matrices this small.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 from core import (
     account_settings,
     api_keys,

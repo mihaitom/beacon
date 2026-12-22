@@ -98,9 +98,10 @@ _ANALYSE_SECONDS = 60.0
 # How long the lyrics lookup for where the singing starts may take; the
 # plan goes ahead without it after that.
 _VOCALS_TIMEOUT_SECONDS = 10.0
-# Lead kept while rendering waits for a transition's plan (_waits_for_plan):
-# above _STARVE_LEAD_SECONDS, so the wait never turns into silence.
-_PLAN_WAIT_LEAD_SECONDS = 3.0
+# Lead kept while rendering waits for a transition's plan (_waits_for_plan).
+# The device gets nothing meanwhile, and a Sonos gives a stream up after 10 s
+# without data: of the 15 s lead (LOOKAHEAD_SECONDS) at most 7 go on waiting.
+_PLAN_WAIT_LEAD_SECONDS = 8.0
 # An excerpt's fades (_take_float()), so a preview neither starts nor stops
 # mid-note. Under a crossfade they change nothing audible.
 _EXCERPT_FADE_IN_SECONDS = 0.5

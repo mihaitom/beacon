@@ -5,10 +5,14 @@ deliveries)."""
 
 import asyncio
 import logging
+import os
 import shutil
+import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from starlette.routing import Route
@@ -297,3 +301,28 @@ def test_retired_settings_are_named_in_the_log(monkeypatch, caplog):
     assert len(warned) == 2
     assert "NAVIDROME_INTERNAL_URL" in warned[0] and "login page" in warned[0]
     assert "LASTFM_API_KEY" in warned[1] and "Last.fm" in warned[1]
+
+
+# ── numpy's threads ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="looks the symbol up the Linux way")
+def test_numpy_multiplies_matrices_on_the_calling_thread_alone():
+    # In a process of its own: numpy reads the setting on its first import,
+    # which here happened long ago. Asked of OpenBLAS itself, so an import of
+    # numpy moved ahead of the setting fails this too.
+    ask = (
+        "import ctypes, main, numpy as np\n"
+        "blas = ctypes.CDLL(np._core._multiarray_umath.__file__)\n"
+        "print(blas.scipy_openblas_get_num_threads64_())"
+    )
+    asked = subprocess.run(
+        [sys.executable, "-c", ask],
+        check=False,
+        cwd=Path(main.__file__).parent,
+        env={k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert asked.stdout.split()[-1:] == ["1"], asked.stderr
