@@ -31,6 +31,7 @@ dev = [
     "ruff>=0.15.13",
     "pytest-cov>=7.1.0",
     "pytest-timeout>=2.3",
+    "pytest-xdist>=3.8",
 ]
 
 [tool.ruff]

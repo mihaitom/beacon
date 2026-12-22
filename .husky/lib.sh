@@ -27,17 +27,66 @@ if [ -n "${LC_ALL:-}" ] && [ -n "$(locale 2>&1 >/dev/null)" ]; then
   export LC_ALL=C.UTF-8
 fi
 
+# How long one step may take before it counts as stuck. Several times what
+# the slowest takes (about a minute), so a busy machine does not reach it.
+STEP_LIMIT=${STEP_LIMIT:-300}
+
+# bounded "the command" "the file for its output" "what is being checked"
+#
+# Runs it for STEP_LIMIT seconds at most and returns its status, 124 when it
+# was stopped for taking longer. Into a file, not $(...): that waits until
+# everything holding the pipe is gone, so one process a test left behind
+# held a finished push for ever.
+bounded() {
+  # macOS has no timeout(1).
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 10 "$STEP_LIMIT" sh -c "$1" >"$2" 2>&1 </dev/null &
+  else
+    sh -c "$1" >"$2" 2>&1 </dev/null &
+  fi
+  child=$!
+  # timeout(1) has a process group of its own, which Ctrl+C in the terminal
+  # does not reach; told to stop, it takes the whole group with it.
+  trap 'kill "$child" 2>/dev/null; rm -f "$2"; exit 130' INT TERM
+  started=$(date +%s)
+  told=0
+  while kill -0 "$child" 2>/dev/null; do
+    sleep 0.2
+    ticks=$((($(date +%s) - started) / 30))
+    if [ -t 1 ] && [ "$ticks" -gt "$told" ]; then
+      told=$ticks
+      printf '  … %s still running (%s s)\n' "$3" "$((told * 30))"
+    fi
+  done
+  bounded_status=0
+  wait "$child" || bounded_status=$?
+  trap - INT TERM
+  return "$bounded_status"
+}
+
 # run "what is being checked" "the command" ["how to fix it"]
 #
 # The output is captured rather than streamed, so the verdict can quote the
 # first thing that actually went wrong. The cost is that a long step (either
-# test suite) prints nothing until it is done — the "→ …" line above it is
-# what says which one is running.
+# test suite) prints nothing of its own until it is done.
 run() {
   if [ -t 1 ]; then printf '→ %s…\n' "$1"; fi
-  if output=$(sh -c "$2" 2>&1); then
-    if [ -t 1 ]; then printf '%s\n' "$output"; fi
+  log=$(mktemp)
+  status=0
+  bounded "$2" "$log" "$1" || status=$?
+  output=$(cat "$log")
+  rm -f "$log"
+  if [ "$status" = 0 ]; then
+    if [ -t 1 ]; then printf '%s\n✓ %s\n' "$output" "$1"; fi
     return 0
+  fi
+  if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+    {
+      printf '✗ %s: stuck, stopped after %s s - the last thing it said: %s\n' "$1" "$STEP_LIMIT" \
+        "$(printf '%s\n' "$output" | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-200)"
+      printf '%s\n' "$output"
+    } >&2
+    exit 1
   fi
 
   # The line that names the actual problem, not the first line that happens

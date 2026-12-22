@@ -1,9 +1,13 @@
 . .husky/lib.sh
 
 # The test suites and the type-check, moved here from pre-commit, where they
-# held every commit up. Measured 2026-11-07: pytest ~125s, test:unit ~75s,
-# vue-tsc ~22s, test:layout ~15s; go test ~30s (2026-12-14). CI runs them again, but only after the
-# branch has left this machine.
+# held every commit up. Measured 2026-12-22: pytest ~50s on eight processes
+# (270s on one), test:unit ~100s, vue-tsc ~35s, test:layout ~25s, go test
+# ~30s.
+# CI runs them again, but only after the branch has left this machine.
+#
+# None can hold the push up for ever: run() stops a step after STEP_LIMIT
+# seconds, and pytest and go stop a stuck test before that and name it.
 
 # Everything the pushed commits change, across every ref in this push. git
 # hands each one over on stdin as
@@ -38,12 +42,14 @@ has_changes() {
 
 # Frontend, backend and library run side by side: they share nothing, and
 # the machine has the cores. The push then takes as long as the slowest
-# (pytest) instead of all added up. Each one is a subshell, so run()'s
+# (the frontend's tests) instead of all added up. Each one is a subshell, so run()'s
 # exit on a failure ends only that one; the others still finish and
 # report their own verdict.
 pids=""
 
 if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.browser\.config\.ts)'; then
+  # One after the other: each takes every core it can get, and the type-check
+  # beside them saved nothing (measured 2026-12-22).
   (
     # All of src/, main and preload included - CI's type-check follows the
     # same paths.
@@ -59,7 +65,7 @@ if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.br
 fi
 
 if has_changes '^connect/'; then
-  run "Python tests" "cd connect && uv run --group dev pytest" &
+  run "Python tests" "cd connect && uv run --group dev pytest -n 8 --dist worksteal" &
   pids="$pids $!"
 fi
 
@@ -67,9 +73,12 @@ fi
 # Without ffmpeg the scanner and API tests skip here; CI has it and fails
 # instead (LIBRARY_TESTS_NEED_FFMPEG).
 if has_changes '^library/'; then
-  run "Go tests" "cd library && go test ./..." &
+  run "Go tests" "cd library && go test -timeout 240s ./..." &
   pids="$pids $!"
 fi
+
+# Ctrl+C ends the suites too, instead of leaving them running unseen.
+trap 'kill $pids 2>/dev/null; exit 130' INT TERM
 
 # husky runs this with `sh -e`: a bare failing `wait` would end the hook
 # before the other half has been waited for.

@@ -80,6 +80,7 @@ pnpm format:check        # prettier
 pnpm screenshots         # README screenshots as WebP, set up in scripts/screenshots/shots.mjs
 
 cd connect && uv run pytest                        # backend suite
+cd connect && uv run pytest -n 8 --dist worksteal  # the same in a minute instead of five, as the push hook runs it
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
 
