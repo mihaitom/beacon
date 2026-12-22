@@ -7,7 +7,8 @@ Both from the library only (library/internal/similar/fanart.go).
 
 The library asks for the artists Deezer has no picture of; connect has the
 keys and the MusicBrainz lookup (core/artist_thumbs.py). An artist without a
-photo is a null `url`; 503 says nobody answered, so it is asked again later.
+photo is a null `url`, with `unknown` when MusicBrainz knows nobody of that
+name, which is worth asking again far later; 503 says nobody answered, so it is asked again later.
 """
 
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -25,11 +26,14 @@ async def library_artist_picture(
     x_library_token: str | None = Header(default=None),
 ) -> dict:
     check_library_token(x_library_token)
+    unknown = False
     try:
         photo = await artist_thumbs.for_library(name, mbid) or {}
+    except artist_thumbs.UnknownArtist:
+        photo, unknown = {}, True
     except artist_thumbs.Unavailable as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
-    return {"url": photo.get("url"), "credit": photo.get("credit")}
+    return {"url": photo.get("url"), "credit": photo.get("credit"), "unknown": unknown}
 
 
 @router.get("/library-artist-id")

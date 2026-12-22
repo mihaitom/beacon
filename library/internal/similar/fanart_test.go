@@ -16,6 +16,7 @@ type connect struct {
 	pictures map[string]string
 	ids      map[string]string
 	credit   *store.PictureCredit
+	unknown  bool // MusicBrainz knows none of them
 	status   int
 	asked    []string // for pictures
 	askedIDs []string
@@ -45,7 +46,7 @@ func (f *fixture) connect() *connect {
 			io.WriteString(w, js(map[string]any{"url": url, "credit": c.credit}))
 			return
 		}
-		io.WriteString(w, `{"url":null}`)
+		io.WriteString(w, js(map[string]any{"url": nil, "unknown": c.unknown}))
 	}))
 	f.t.Cleanup(srv.Close)
 	f.svc.Fanart = NewFanart(srv.URL+"/", "token")
@@ -107,38 +108,95 @@ func TestFanartFillsInWhereDeezerHasNoPicture(t *testing.T) {
 	}
 }
 
+// later lets time pass for the pictures, and for the pause after a busy
+// MusicBrainz.
+func (f *fixture) later(d time.Duration) {
+	f.exec(`UPDATE artist_fanart SET ask_at = ask_at - ?`, int64(d/time.Second))
+	f.svc.idsPaused = f.svc.idsPaused.Add(-d)
+}
+
 func TestFanartIsAskedAgainInTime(t *testing.T) {
 	f := newFixture(t)
 	c := f.connect()
-	alpha, beta := f.artist("Alpha", ""), f.artist("Beta", "")
+	alpha, beta := f.artist("Alpha", "mb-alpha"), f.artist("Beta", "mb-beta")
 	f.add(alpha, "Alpha", song{title: "One"})
 	f.add(beta, "Beta", song{title: "Two"})
 	f.svc.refresh(f.ctx)
+	asks := func(when string, want ...string) {
+		t.Helper()
+		c.asked = nil
+		f.svc.findPictures(f.ctx)
+		if slices.Sort(c.asked); !slices.Equal(c.asked, want) {
+			t.Errorf("%s asked %v, want %v", when, c.asked, want)
+		}
+	}
 
-	// A failure is not an answer.
+	// A failure is not an answer, and not asked again right away.
 	c.status = http.StatusServiceUnavailable
 	if wait := f.svc.findPictures(f.ctx); wait < time.Minute {
 		t.Errorf("tries again after %v", wait)
 	}
-	c.status, c.asked = 0, nil
+	c.status = 0
 	c.pictures["Alpha"] = f.fake.root + "/pic/alpha.jpg"
-	f.svc.findPictures(f.ctx)
-	if len(c.asked) != 2 {
-		t.Errorf("after a failure asked %v", c.asked)
-	}
+	asks("right after a failure")
+	f.later(2 * time.Hour)
+	asks("two hours after a failure", "Alpha/mb-alpha", "Beta/mb-beta")
 	// Eight days on, only the one without a picture.
-	c.asked = nil
-	f.exec(`UPDATE artist_fanart SET fetched_at = fetched_at - 8 * 86400`)
-	f.svc.findPictures(f.ctx)
-	if !slices.Equal(c.asked, []string{"Beta/"}) {
-		t.Errorf("after a week asked %v", c.asked)
-	}
+	f.later(8 * 24 * time.Hour)
+	asks("after a week", "Beta/mb-beta")
 	// Later a failure leaves the picture there is.
-	f.exec(`UPDATE artist_fanart SET fetched_at = 1`)
+	f.later(31 * 24 * time.Hour)
 	c.status = http.StatusServiceUnavailable
-	f.svc.findPictures(f.ctx)
+	asks("after a month", "Alpha/mb-alpha", "Beta/mb-beta")
 	if f.picture(alpha) == "" {
 		t.Error("a failure took the picture")
+	}
+}
+
+func TestANameMusicBrainzDoesNotKnowIsAskedAboutRarely(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	f.add(f.artist("Alpha & Beta", ""), "Alpha", song{title: "One"})
+	f.svc.refresh(f.ctx)
+	c.unknown = true
+	f.svc.findPictures(f.ctx)
+	f.later(60 * 24 * time.Hour)
+	if f.svc.findPictures(f.ctx); len(c.asked) != 1 {
+		t.Errorf("after two months asked %v", c.asked)
+	}
+	f.later(31 * 24 * time.Hour)
+	if f.svc.findPictures(f.ctx); len(c.asked) != 2 {
+		t.Errorf("after three months asked %v", c.asked)
+	}
+}
+
+func TestABusyMusicBrainzIsLeftAloneForAWhile(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
+		f.add(f.artist(name, ""), name, song{title: name})
+	}
+	f.svc.refresh(f.ctx)
+	c.status = http.StatusServiceUnavailable
+	if wait := f.svc.findPictures(f.ctx); len(c.asked) != 1 || wait > time.Minute {
+		t.Errorf("asked %v, then waits %v", c.asked, wait)
+	}
+	// Meanwhile the ones that need no MusicBrainz.
+	c.status = 0
+	f.add(f.artist("Delta", "mb-delta"), "Delta", song{title: "Four"})
+	first := c.asked[0]
+	c.asked = nil
+	if f.svc.findPictures(f.ctx); !slices.Equal(c.asked, []string{"Delta/mb-delta"}) {
+		t.Errorf("during the pause asked %v", c.asked)
+	}
+	if wait := f.svc.findPictures(f.ctx); wait > idsPause || wait < idsPause/2 {
+		t.Errorf("nothing left to ask, waits %v", wait)
+	}
+	// Then the others, not the one that failed.
+	f.later(idsPause)
+	c.asked = nil
+	if f.svc.findPictures(f.ctx); len(c.asked) != 2 || slices.Contains(c.asked, first) {
+		t.Errorf("after the pause asked %v, %s failed before", c.asked, first)
 	}
 }
 
@@ -235,7 +293,7 @@ func TestAPicturesCreditIsKeptWithIt(t *testing.T) {
 		t.Errorf("another picture's: %+v, %v", got, err)
 	}
 	// A later picture without a credit takes it away.
-	f.exec(`UPDATE artist_fanart SET fetched_at = 1`)
+	f.exec(`UPDATE artist_fanart SET ask_at = 1`)
 	c.credit = nil
 	f.svc.findPictures(f.ctx)
 	if got, _ := f.st.ArtistPictureCredit(f.ctx, alpha, f.picture(alpha)); got != nil {

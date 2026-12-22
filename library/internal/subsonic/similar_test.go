@@ -113,7 +113,7 @@ func TestArtistInfoNamesThePicturesAuthor(t *testing.T) {
 	e := newEnv(t)
 	alpha := e.artistID("Alpha")
 	credit := &store.PictureCredit{Author: "Viktor Schanz", License: "CC BY-SA 4.0"}
-	if err := e.store.SaveFanart(t.Context(), alpha, "https://thumb.wikimedia.org/a.jpg", credit, time.Now()); err != nil {
+	if err := e.store.SaveFanart(t.Context(), alpha, "https://thumb.wikimedia.org/a.jpg", credit, time.Now(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	info := e.ok("getArtistInfo2", "id", alpha)["artistInfo2"].(map[string]any)

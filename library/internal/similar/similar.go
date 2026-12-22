@@ -44,6 +44,8 @@ type Service struct {
 	// Fanart has pictures of artists Deezer has none of; nil without connect.
 	Fanart *Fanart
 	Log    *slog.Logger
+	// idsPaused is until when RunPictures leaves MusicBrainz alone.
+	idsPaused time.Time
 
 	memo memo
 

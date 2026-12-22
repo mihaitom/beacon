@@ -34,17 +34,21 @@ func NewFanart(connectURL, token string) *Fanart {
 		Client: &http.Client{Timeout: time.Minute}}
 }
 
-// Picture is the address of the artist's picture, "" for none, with its
-// credit if it needs one: Fanart.tv's, or Wikimedia Commons' where that has
-// none. An error is one of them or MusicBrainz not answering, which says
-// nothing about it.
-func (f *Fanart) Picture(ctx context.Context, name, mbid string) (string, *store.PictureCredit, error) {
-	var found struct {
-		URL    string               `json:"url"`
-		Credit *store.PictureCredit `json:"credit"`
-	}
+// Picture is what connect found: the address of the artist's picture, "" for
+// none, with its credit if it needs one.
+type Picture struct {
+	URL    string               `json:"url"`
+	Credit *store.PictureCredit `json:"credit"`
+	// Unknown says MusicBrainz has nobody called that.
+	Unknown bool `json:"unknown"`
+}
+
+// Picture is Fanart.tv's, or Wikimedia Commons' where that has none. An error
+// is one of them or MusicBrainz not answering, which says nothing about it.
+func (f *Fanart) Picture(ctx context.Context, name, mbid string) (Picture, error) {
+	var found Picture
 	err := f.get(ctx, FanartPath, url.Values{"name": {name}, "mbid": {mbid}}, &found)
-	return found.URL, found.Credit, err
+	return found, err
 }
 
 // ArtistID is the MusicBrainz id of the artist called name, ErrNotFound for
@@ -96,34 +100,74 @@ func (s *Service) RunPictures(ctx context.Context) {
 	}
 }
 
+// When an artist is asked about again: after a picture, without one, when
+// MusicBrainz knows nobody of that name (mostly several artists in one), and
+// when nobody answered.
+const (
+	againWithPicture = 30 * 24 * time.Hour
+	againWithout     = 7 * 24 * time.Hour
+	againUnknown     = 90 * 24 * time.Hour
+	againUnanswered  = time.Hour
+)
+
+// idsPause is how long MusicBrainz is left alone once it was too busy to
+// answer. Artists whose files name their id go on meanwhile.
+const idsPause = 3 * time.Minute
+
 // findPictures asks for one batch and says when to look again.
 func (s *Service) findPictures(ctx context.Context) time.Duration {
 	const later = 10 * time.Minute
 	if s.Fanart == nil || !s.on(ctx) {
 		return later
 	}
-	artists, err := s.Store.ArtistsWithoutPicture(ctx, time.Now(), 20)
+	artists, err := s.Store.ArtistsWithoutPicture(ctx, time.Now(), time.Now().Before(s.idsPaused), 20)
 	if err != nil {
 		s.Log.Error("artists without a picture not read", "err", err)
 		return later
 	}
-	answered := 0
+	if len(artists) == 0 {
+		if left := time.Until(s.idsPaused); left > 0 {
+			return left
+		}
+		return later
+	}
+	answered, paused := 0, false
 	for _, a := range artists {
-		picture, credit, err := s.Fanart.Picture(ctx, a.Name, a.MBID)
+		if paused && a.MBID == "" {
+			continue
+		}
+		picture, err := s.Fanart.Picture(ctx, a.Name, a.MBID)
 		if ctx.Err() != nil {
 			return later
 		}
 		if err != nil {
 			s.Log.Debug("artist picture not asked at Fanart.tv", "artist", a.Name, "err", err)
+			if err := s.Store.PostponeFanart(ctx, a.ID, time.Now().Add(againUnanswered)); err != nil {
+				s.Log.Error("artist picture not postponed", "artist", a.Name, "err", err)
+				return later
+			}
+			if a.MBID == "" {
+				paused = true
+				s.idsPaused = time.Now().Add(idsPause)
+				s.Log.Info("MusicBrainz is busy: artist pictures that need it pause", "for", idsPause)
+			}
 			continue
 		}
-		if err := s.Store.SaveFanart(ctx, a.ID, picture, credit, time.Now()); err != nil {
+		again := againWithout
+		switch {
+		case picture.URL != "":
+			again = againWithPicture
+		case picture.Unknown:
+			again = againUnknown
+		}
+		now := time.Now()
+		if err := s.Store.SaveFanart(ctx, a.ID, picture.URL, picture.Credit, now, now.Add(again)); err != nil {
 			s.Log.Error("artist picture not kept", "artist", a.Name, "err", err)
 			return later
 		}
 		answered++
 	}
-	if answered == 0 {
+	if answered == 0 && !paused {
 		return later
 	}
 	return time.Second

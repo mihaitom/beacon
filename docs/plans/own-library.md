@@ -1600,7 +1600,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     `GET /library-artist-picture`, which has the keys and looks up a
     missing MusicBrainz id by the exact name. An artist Deezer has not
     answered about within an hour is asked about too, so new artists get
-    pictures should Deezer's API go. None: asked again after a week.
+    pictures should Deezer's API go. When to ask again is kept with the
+    answer (`ask_at`, migration `0030`): a month after a picture, a week
+    without one, three months for a name MusicBrainz does not know, an
+    hour when nobody answered. A busy MusicBrainz is left alone for three
+    minutes; artists with an id in their files go on meanwhile.
     Where Fanart.tv has none, connect takes the photo Wikidata names for
     the MusicBrainz id, from Wikimedia Commons (`core/commons.py`,
     2026-12-22). Its author and licence are kept with the address

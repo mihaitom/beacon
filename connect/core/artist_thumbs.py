@@ -41,6 +41,10 @@ class Unavailable(Exception):
     whether there is a photo."""
 
 
+class UnknownArtist(Exception):
+    """MusicBrainz has nobody called that."""
+
+
 async def _ask(mbid: str) -> dict | None:
     """{url, small, credit}, credit None for Fanart.tv's."""
     if not _MBID.fullmatch(mbid):
@@ -145,10 +149,12 @@ async def fill_in(images: dict[str, dict | None], mbids: dict[str, str]) -> dict
 
 async def for_library(name: str, mbid: str) -> dict | None:
     """{url, credit} of the photo of an artist in Beacon's own library, whose files may not
-    name a MusicBrainz id. Raises Unavailable."""
+    name a MusicBrainz id. Raises Unavailable and UnknownArtist."""
     if not mbid:
         try:
-            mbid = await recommendations.mbid_of_exactly(name) or ""
+            mbid = await recommendations.mbid_of_exactly(name, background=True) or ""
         except recommendations.MusicBrainzUnavailable as e:
             raise Unavailable("MusicBrainz did not answer") from e
+        if not mbid:
+            raise UnknownArtist(name)
     return await _ask(mbid)

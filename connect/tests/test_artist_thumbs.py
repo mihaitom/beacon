@@ -159,7 +159,11 @@ def musicbrainz(monkeypatch, answer):
 
 def test_the_library_gets_a_photo_by_id_without_musicbrainz(client, library, ask, monkeypatch):
     asked = musicbrainz(monkeypatch, None)
-    assert picture(client, name="Alpha", mbid=A).json() == {"url": PHOTO, "credit": None}
+    assert picture(client, name="Alpha", mbid=A).json() == {
+        "url": PHOTO,
+        "credit": None,
+        "unknown": False,
+    }
     asked.assert_not_awaited()
 
 
@@ -167,14 +171,28 @@ def test_an_artist_without_an_id_is_found_by_its_exact_name(client, library, ask
     musicbrainz(
         monkeypatch, {"artists": [{"id": B, "name": "Kate Bush"}, {"id": A, "name": "bush"}]}
     )
-    assert picture(client, name="Bush").json() == {"url": PHOTO, "credit": None}
+    assert picture(client, name="Bush").json() == {"url": PHOTO, "credit": None, "unknown": False}
     ask.assert_awaited_once_with(A)
 
 
 def test_another_artists_photo_is_worse_than_none(client, library, ask, monkeypatch):
     musicbrainz(monkeypatch, {"artists": [{"id": B, "name": "Kate Bush"}]})
-    assert picture(client, name="Bush").json() == {"url": None, "credit": None}
+    assert picture(client, name="Bush").json() == {"url": None, "credit": None, "unknown": True}
     ask.assert_not_awaited()
+
+
+def test_a_known_artist_without_a_photo_is_not_unknown(client, library, ask):
+    ask.return_value = None
+    assert picture(client, name="Alpha", mbid=A).json()["unknown"] is False
+
+
+def test_a_busy_musicbrainz_is_asked_once_for_the_library(client, library, ask, monkeypatch):
+    # The library waits minutes before the next one (similar/fanart.go).
+    busy = httpx.Response(503, request=httpx.Request("GET", "https://musicbrainz.org"))
+    get = AsyncMock(return_value=busy)
+    monkeypatch.setattr(recommendations._client, "get", get)
+    assert picture(client, name="Bush").status_code == 503
+    assert get.await_count == 1
 
 
 def test_nobody_answering_is_not_no_photo(client, library, ask, monkeypatch):

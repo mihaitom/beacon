@@ -136,13 +136,15 @@ class MbNotFound(Exception):
     """MusicBrainz has no such entity - an answer, unlike a failed request."""
 
 
-async def mb_get(path: str, params: dict[str, str]) -> dict | None:
+async def mb_get(path: str, params: dict[str, str], *, background: bool = False) -> dict | None:
     """One MusicBrainz lookup under the shared rate limit, asked again while
     MusicBrainz is busy (see _MB_ATTEMPTS). None when the request failed,
     which callers must not cache; MbNotFound when MusicBrainz answered that
-    there is no such entity."""
+    there is no such entity. In the `background` it is asked once: the caller
+    leaves a busy MusicBrainz alone for a while, and says so in the log."""
     global _mb_last_call
-    for attempt in range(1, _MB_ATTEMPTS + 1):
+    attempts = 1 if background else _MB_ATTEMPTS
+    for attempt in range(1, attempts + 1):
         # Taken per attempt, so other lookups get their turn in between.
         async with _mb_lock:
             wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
@@ -150,14 +152,15 @@ async def mb_get(path: str, params: dict[str, str]) -> dict | None:
                 await asyncio.sleep(wait)
             try:
                 r = await _client.get(f"{_MB_BASE_URL}{path}", params={**params, "fmt": "json"})
-                if r.status_code == 503 and attempt < _MB_ATTEMPTS:
+                if r.status_code == 503 and attempt < attempts:
                     continue
                 if r.status_code in (400, 404):
                     raise MbNotFound(path)
                 r.raise_for_status()
                 return r.json()
             except (httpx.HTTPError, ValueError) as e:
-                logger.warning(f"[recommendations] MusicBrainz request failed for {path}: {e}")
+                level = logging.DEBUG if background else logging.WARNING
+                logger.log(level, f"[recommendations] MusicBrainz request failed for {path}: {e}")
                 return None
             finally:
                 _mb_last_call = time.monotonic()
@@ -282,12 +285,13 @@ async def resolve_mbid(name: str) -> str | None:
         return None
 
 
-async def mbid_of_exactly(name: str) -> str | None:
+async def mbid_of_exactly(name: str, *, background: bool = False) -> str | None:
     """The MusicBrainz ID of an artist called just that, for a background
     pass over a library: unlike resolve_mbid(), a similar name is no match,
-    and no answer raises MusicBrainzUnavailable."""
+    and no answer raises MusicBrainzUnavailable. `background` as in mb_get()."""
+    query = {"query": f"artist:{phrase(name)}", "limit": "5"}
     try:
-        data = await mb_get("artist/", {"query": f"artist:{phrase(name)}", "limit": "5"})
+        data = await mb_get("artist/", query, background=background)
     except MbNotFound:
         return None
     if data is None:

@@ -111,20 +111,20 @@ const artistPresent = `(EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id
 			WHERE aa.artist_id = ar.id AND al.missing = 0))`
 
 // ArtistsWithoutPicture are the artists to ask Fanart.tv about: those
-// Deezer has no picture of, never asked first. One it had none of is asked
-// again after a week, one it had after a month. An artist Deezer has not
-// answered about counts after an hour, so a Deezer that is gone does not
-// leave new artists waiting.
-func (s *Store) ArtistsWithoutPicture(ctx context.Context, now time.Time, limit int) ([]*Artist, error) {
+// Deezer has no picture of and whose time has come (SaveFanart,
+// PostponeFanart), never asked first. An artist Deezer has not answered
+// about counts after an hour, so a Deezer that is gone does not leave new
+// artists waiting. onlyWithID leaves out those MusicBrainz has to be asked
+// about first.
+func (s *Store) ArtistsWithoutPicture(ctx context.Context, now time.Time, onlyWithID bool, limit int) ([]*Artist, error) {
 	return s.artists(ctx, `SELECT ar.id, ar.name, ar.sort_name, ar.order_name, ar.mbz_artist_id, 0, ''
 		FROM artist ar LEFT JOIN artist_info i ON i.artist_id = ar.id
 		LEFT JOIN artist_fanart f ON f.artist_id = ar.id
 		WHERE COALESCE(i.image_url, '') = '' AND (i.artist_id IS NOT NULL OR ar.created_at < ?)
-		AND (f.artist_id IS NULL OR f.fetched_at < CASE WHEN f.image_url = '' THEN ? ELSE ? END)
+		AND (f.artist_id IS NULL OR f.ask_at <= ?) AND (ar.mbz_artist_id != '' OR NOT ?)
 		AND ar.name != ? AND `+artistPresent+`
-		ORDER BY f.fetched_at IS NOT NULL, f.fetched_at, ar.id LIMIT ?`,
-		now.Add(-time.Hour).Unix(), now.AddDate(0, 0, -7).Unix(), now.AddDate(0, 0, -30).Unix(),
-		tags.VariousArtists, limit)
+		ORDER BY f.artist_id IS NOT NULL, f.ask_at, ar.id LIMIT ?`,
+		now.Add(-time.Hour).Unix(), now.Unix(), onlyWithID, tags.VariousArtists, limit)
 }
 
 // PictureCredit names who made a picture, for those whose licence asks for
@@ -138,9 +138,9 @@ type PictureCredit struct {
 }
 
 // SaveFanart keeps the address of an artist's picture at Fanart.tv or
-// Wikimedia Commons, "" for none, and its credit if it needs one. An artist
-// gone meanwhile is no error.
-func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, credit *PictureCredit, at time.Time) error {
+// Wikimedia Commons, "" for none, and its credit if it needs one. It is asked
+// about again at askAt. An artist gone meanwhile is no error.
+func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, credit *PictureCredit, at, askAt time.Time) error {
 	var kept []byte
 	if credit != nil {
 		var err error
@@ -148,11 +148,20 @@ func (s *Store) SaveFanart(ctx context.Context, artistID, imageURL string, credi
 			return err
 		}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, image_url, credit, fetched_at)
-		SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, image_url, credit, fetched_at, ask_at)
+		SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
 		ON CONFLICT (artist_id) DO UPDATE SET image_url = excluded.image_url, credit = excluded.credit,
-		fetched_at = excluded.fetched_at`,
-		artistID, imageURL, string(kept), at.Unix(), artistID)
+		fetched_at = excluded.fetched_at, ask_at = excluded.ask_at`,
+		artistID, imageURL, string(kept), at.Unix(), askAt.Unix(), artistID)
+	return err
+}
+
+// PostponeFanart asks about an artist again at askAt, after a question nobody
+// answered: what is known of its picture stays.
+func (s *Store) PostponeFanart(ctx context.Context, artistID string, askAt time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO artist_fanart (artist_id, fetched_at, ask_at)
+		SELECT ?, 0, ? WHERE EXISTS (SELECT 1 FROM artist WHERE id = ?)
+		ON CONFLICT (artist_id) DO UPDATE SET ask_at = excluded.ask_at`, artistID, askAt.Unix(), artistID)
 	return err
 }
 
