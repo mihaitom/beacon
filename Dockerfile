@@ -161,7 +161,7 @@ RUN sh /build/verify-ffmpeg.sh /usr/local/bin/ffmpeg /build/ffmpeg/required-comp
 # so the binary needs nothing from the final image. It reports Beacon's
 # version: a development build's from BEACON_VERSION, a release's from
 # package.json.
-FROM golang:1.26-alpine AS library-builder
+FROM golang:1.27-alpine AS library-builder
 
 WORKDIR /src
 COPY library/go.mod library/go.sum ./
