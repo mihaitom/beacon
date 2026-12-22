@@ -692,3 +692,23 @@ func TestOnScannedReportsEachScan(t *testing.T) {
 		t.Fatalf("reported %v, want [true false]", got)
 	}
 }
+
+func TestOneExplicitSongMakesTheAlbumExplicit(t *testing.T) {
+	f := newFixture(t)
+	for album, advisories := range map[string][]string{"Explicit": {"2", "1", ""}, "Clean": {"2", ""}, "Unmarked": {"", ""}} {
+		for i, advisory := range advisories {
+			song := testmusic.Song("Song", "Alpha", album, i+1)
+			if advisory != "" {
+				song["ITUNESADVISORY"] = []string{advisory}
+			}
+			f.write(album+"/"+strconv.Itoa(i)+".mp3", song)
+		}
+	}
+	f.mustRun()
+	for album, want := range map[string]string{"Explicit": "explicit", "Clean": "clean", "Unmarked": ""} {
+		var got string
+		if err := f.store.DB().QueryRow(`SELECT explicit_status FROM album WHERE name = ?`, album).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %q, want %q (%v)", album, got, want, err)
+		}
+	}
+}

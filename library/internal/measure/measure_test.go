@@ -18,6 +18,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
@@ -486,5 +487,77 @@ func TestAnUnreadableJournalStopsMeasuring(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(a); !bytes.Equal(got, before) {
 		t.Error("written")
+	}
+}
+
+// An album gain is one for all its songs: with one unreadable there is
+// none, and that song is not marked as measured.
+func TestAnUnreadableSongLeavesItsAlbumWithoutAlbumGain(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.flac", "A", 1, 6)
+	broken := f.tone("A/2.flac", "A", 2, 6)
+	f.scanNow()
+	// As a failing disk leaves it: same size and time, other bytes.
+	fi, err := os.Stat(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, make([]byte, fi.Size()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(broken, fi.ModTime(), fi.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+
+	st := f.measure(Request{Loudness: true})
+	if st.Written != 1 || st.ProblemCount != 1 || st.Problems[0].Kind != ProblemUnreadable {
+		t.Errorf("status %+v", st)
+	}
+	tags := f.tags(a)
+	if len(tags["REPLAYGAIN_TRACK_GAIN"]) != 1 || len(tags["REPLAYGAIN_ALBUM_GAIN"]) != 0 {
+		t.Errorf("the other song's tags %v", tags)
+	}
+	var marked int
+	f.store.DB().QueryRow(`SELECT loudness_checked_mtime FROM song WHERE path = 'A/2.flac'`).Scan(&marked)
+	if marked != 0 {
+		t.Error("the unreadable song is marked as measured")
+	}
+}
+
+func TestOverwritingRenewsAnAlbumGainThatDisagrees(t *testing.T) {
+	f := newFixture(t, Config{})
+	a := f.tone("A/1.mp3", "A", 1, 6, "-metadata", "REPLAYGAIN_ALBUM_GAIN=-3.00 dB")
+	b := f.tone("A/2.mp3", "A", 2, 18)
+	f.scanNow()
+	if st := f.measure(Request{Loudness: true, Overwrite: true}); st.Written != 2 || st.ProblemCount != 0 {
+		t.Fatalf("status %+v", st)
+	}
+	one, two := f.tags(a)["REPLAYGAIN_ALBUM_GAIN"], f.tags(b)["REPLAYGAIN_ALBUM_GAIN"]
+	if len(one) != 1 || len(two) != 1 || one[0] != two[0] || one[0] == "-3.00 dB" {
+		t.Errorf("album gains %q and %q", one, two)
+	}
+}
+
+func TestAKeptValueDoesNotHideOneReadBackDifferently(t *testing.T) {
+	gain := -7.0
+	var read tags.Track
+	read.ReplayGain.TrackGain, read.ReplayGain.AlbumGain = &gain, &gain
+	got := readBackDiffers([]tagwrite.Field{{Key: tagwrite.TrackGain, Value: "-6.50 dB"}, {Key: tagwrite.AlbumGain, Value: "-6.50 dB"}},
+		[]string{tagwrite.TrackGain}, read)
+	if len(got) != 1 || got[0] != tagwrite.AlbumGain {
+		t.Errorf("differing %q", got)
+	}
+}
+
+// Pausing with nothing running must not hold up the next run.
+func TestAPauseWithNothingRunningHoldsNothingUp(t *testing.T) {
+	f := newFixture(t, Config{})
+	f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	f.job.Pause()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := f.job.Run(ctx, Request{Loudness: true}); err != nil || f.job.Status().Written != 1 {
+		t.Errorf("%v, status %+v", err, f.job.Status())
 	}
 }

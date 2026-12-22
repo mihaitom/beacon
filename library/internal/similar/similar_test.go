@@ -802,3 +802,18 @@ func TestAMixAsksListenBrainzOnceForAllItsArtists(t *testing.T) {
 		t.Errorf("ListenBrainz asked %d times", asked)
 	}
 }
+
+// Deezer refuses with a 200 and an error in it: taken for an answer, the
+// artist would be kept as one without anything similar.
+func TestDeezersQuotaIsNotTakenForAnAnswer(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "")
+	f.add(alpha, "Alpha", song{title: "Seed"})
+	f.fake.answer("/dz/search/artist?q=Alpha", `{"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}`)
+	if wait := f.svc.refresh(f.ctx); wait < time.Minute {
+		t.Errorf("tries again after %v", wait)
+	}
+	if _, err := f.st.ArtistInfo(f.ctx, alpha); err == nil {
+		t.Error("the refusal was kept as an answer")
+	}
+}

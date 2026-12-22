@@ -1,6 +1,9 @@
 package tags
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestSyncedLyricsWithSharedTimestampsAndMetadata(t *testing.T) {
 	l, ok := ParseLyrics("\ufeff[ar:Someone]\n[offset:+250]\n[00:12.5]Chorus\n[00:01.00][00:20.123]Again\n")
@@ -40,5 +43,17 @@ func TestPlainLyricsAreUnsyncedAndKeepInnerBlankLines(t *testing.T) {
 func TestEmptyLyricsAreNone(t *testing.T) {
 	if _, ok := ParseLyrics(" \n\n"); ok {
 		t.Fatal("blank text counted as lyrics")
+	}
+}
+
+// A line and its translation share a time: which comes first is the file's.
+func TestLinesOfOneTimeKeepTheFilesOrder(t *testing.T) {
+	l, _ := ParseLyrics("[00:05.00]Later\n[00:01.00]Bonjour\n[00:01.00]Hello\n[00:01.00]Hallo\n")
+	var got []string
+	for _, line := range l.Lines {
+		got = append(got, line.Value)
+	}
+	if !slices.Equal(got, []string{"Bonjour", "Hello", "Hallo", "Later"}) {
+		t.Errorf("order %q", got)
 	}
 }

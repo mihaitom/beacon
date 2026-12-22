@@ -677,3 +677,22 @@ func TestAFileRecordedOutsideTheTrashIsLeftAndKeptOnRecord(t *testing.T) {
 		t.Errorf("file there %v, on record %d, song known %d", exists(outside), files, songs)
 	}
 }
+
+// A loose song chosen together with an album does not keep the album's
+// folder from going.
+func TestALooseSongDeletedWithAnAlbumLetsTheAlbumsFolderGo(t *testing.T) {
+	e := newEnv(t)
+	loose := e.song("Loose.mp3")
+	album := e.song("Z/Album/01.mp3")
+	e.file("Z/Album/cover.jpg")
+	e.song("Z/Other/01.mp3")
+	if _, err := e.delete(loose, album); err != nil {
+		t.Fatal(err)
+	}
+	if exists(e.at("Z/Album")) {
+		t.Error("the emptied folder is still there")
+	}
+	if !exists(e.at(".beacon-deleted/Z/Album/cover.jpg")) {
+		t.Error("the cover is not in the trash")
+	}
+}
