@@ -1,8 +1,44 @@
 # Plan: Tauri v2 on the desktop, native shells on the phone
 
-Status: planned 2026-12-17, revised 2026-12-22, phase 0 started. Branch
-once there is code: `feature/tauri-poc`, code under `tauri/`, Electron
-stays untouched beside it.
+Status: **the desktop part is rejected (2026-12-22)** after phase 0, see
+below; the desktop app stays on Electron. The phone part is open, nothing
+built yet.
+
+## Decision: no Tauri on the desktop
+
+Hardly any gain, and several drawbacks. Measured on Linux, WebKitGTK (the
+engine Tauri uses there) against Electron:
+
+| | WebKitGTK | Electron |
+| --- | --- | --- |
+| FLAC, MP3, AAC, Opus | play | play |
+| ALAC | no | no |
+| Transcodes: start and seek | works | works |
+| Gapless | no gap | no gap |
+| Crossfade | 3.4 s overlap | 3.4 s overlap |
+| Butterchurn at 2560x1440 | 60 fps | 60 fps |
+| Media keys ("next" tried) | work | work |
+| Memory shortly after the start | about 480 MB | about 480 MB |
+
+The memory is a snapshot of a development build, on Linux only. The hour of
+playback was not measured: a somewhat better number would not have changed
+the decision. Windows and macOS were not measured either.
+
+**For it:** a smaller installer. connect and ffmpeg are about 60 MB packed,
+the installers are 146 to 226 MB (2.0.0).
+
+**Against it:**
+
+- No less memory seen, and playback at best as good as today.
+- On Linux, playback would depend on the WebKitGTK and the GStreamer plugins
+  the system has. Electron brings its own.
+- macOS would get Safari's quirks, which the Electron app does not have.
+- Updater, taskbar buttons and moving existing installations over would have
+  to be built, for the smaller part of the users.
+
+Worth another look only if Electron itself becomes a problem. The desktop
+sections below stay as the record of what was planned and measured; phases
+1 and 2 were not started.
 
 ## What it is for
 
@@ -120,12 +156,10 @@ library of its own. Nobody listened to music yet.
 
 Not checked: equalizer, radio, an hour of playback, and listening.
 
-**So far:** Linux does not fail on the engine. What is in doubt is the
-reason to do it: without less memory only the smaller installer is left.
-Before phase 1, measure an hour of playback with a production build in
-MiniBrowser against Electron.
+**Outcome:** Linux does not fail on the engine, but the reason to switch is
+gone: without less memory only the smaller installer is left.
 
-## Phase 1 - Tauri shell
+## Phase 1 - Tauri shell (rejected, not started)
 
 - Rust toolchain and Tauri CLI v2.
 - The Tauri project loads the existing renderer build. Build it into its
@@ -141,7 +175,7 @@ MiniBrowser against Electron.
   shell either; Windows has no SIGTERM for this.
 - Updater and taskbar buttons are left out on purpose.
 
-## Phase 2 - desktop measurements
+## Phase 2 - desktop measurements (rejected, not started)
 
 - Linux natively, Windows in a VM with audio passed through. connect and
   ffmpeg for Windows come out of the released installer, not from a build
@@ -232,13 +266,10 @@ Real devices are only available now and then, for a few minutes. So:
 - The result as an entry in `docs/investigations/`, including the ways
   ruled out, and a decision per platform: continue or leave it.
 
-## Order
+## Next
 
-1. Phase 0 on Linux, and beside it the phone's first check (web app, screen
-   off, 30 minutes).
-2. Depending on the two: Tauri shell, or the fork's Android app.
-
-The bottleneck is device testing, not the code.
+The phone's first check: the web app in the phone's browser, screen off, 30
+minutes across several songs. Then, depending on it, the fork's Android app.
 
 ## Later: iOS
 
