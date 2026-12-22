@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 func (e *env) artistID(name string) string {
@@ -103,5 +106,22 @@ func TestAPictureThatCannotBeFetchedFallsBackToTheAlbum(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		t.Error("a stranger got the picture")
+	}
+}
+
+func TestArtistInfoNamesThePicturesAuthor(t *testing.T) {
+	e := newEnv(t)
+	alpha := e.artistID("Alpha")
+	credit := &store.PictureCredit{Author: "Viktor Schanz", License: "CC BY-SA 4.0"}
+	if err := e.store.SaveFanart(t.Context(), alpha, "https://thumb.wikimedia.org/a.jpg", credit, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	info := e.ok("getArtistInfo2", "id", alpha)["artistInfo2"].(map[string]any)
+	if got, _ := info["pictureCredit"].(map[string]any); got["author"] != "Viktor Schanz" || got["license"] != "CC BY-SA 4.0" {
+		t.Errorf("credit %v", info["pictureCredit"])
+	}
+	other := e.ok("getArtistInfo2", "id", e.artistID("Beta"))["artistInfo2"].(map[string]any)
+	if _, there := other["pictureCredit"]; there {
+		t.Errorf("a credit without a picture: %v", other)
 	}
 }

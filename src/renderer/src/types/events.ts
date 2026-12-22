@@ -69,6 +69,16 @@ export type AppEvents = {
  * sources the artwork has (a cover art id resolved through the batch
  * endpoint, or a ready-made artist photo URL — see CoverArt.vue's own
  * props), plus what to name it underneath. */
+/** Who made a picture, where its licence wants that said: the artist photos
+ * from Wikimedia Commons (connect/core/commons.py). */
+export interface PictureCredit {
+  author?: string
+  license?: string
+  licenseUrl?: string
+  /** The picture's own page. */
+  page?: string
+}
+
 export interface ArtworkView {
   // Both nullable, matching what the library's own types hand out (an album
   // with no cover, an artist with no photo) and what CoverArt.vue's props
@@ -88,4 +98,6 @@ export interface ArtworkView {
    * through keeps the viewer from squaring one off. */
   rounded?: boolean
   fallbackIcon?: string
+  /** Looked up by the viewer itself for an artist of Beacon's own library. */
+  credit?: PictureCredit | null
 }

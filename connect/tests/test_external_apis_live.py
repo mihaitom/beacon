@@ -25,7 +25,7 @@ import asyncio
 import httpx
 import pytest
 
-from core import deezer, fanart, listenbrainz, party_probe, radio_browser, recommendations
+from core import deezer, fanart, itunes, listenbrainz, party_probe, radio_browser, recommendations
 from media import plex
 
 pytestmark = pytest.mark.live
@@ -79,7 +79,7 @@ async def test_deezer_charts_and_genres():
     assert any(g["id"] == 0 for g in genres), "the overall chart (id 0) is missing"
 
     chart = await deezer.get_chart(0, 5)
-    assert chart and all(t["title"] and t["artist"] and t["deezerId"] for t in chart)
+    assert chart and all(t["title"] and t["artist"] and t["previewId"] for t in chart)
 
 
 async def test_deezer_artist_top_and_radio():
@@ -100,11 +100,24 @@ async def test_deezer_playlists():
 
 async def test_deezer_preview_and_album():
     preview = await deezer.get_preview(ARTIST, TRACK)
-    assert preview and preview["id"]
-    audio = await deezer.preview_stream_url(f"{deezer.PREVIEW_ID_PREFIX}{preview['id']}")
+    assert preview
+    audio = await deezer.preview_stream_url(preview)
     assert audio and audio.startswith("https://")
 
     album = await deezer.get_album(ARTIST, ALBUM)
+    assert album and len(album["tracks"]) >= 10
+
+
+async def test_itunes_previews_and_album():
+    preview = await itunes.get_preview(ARTIST, TRACK, "de")
+    assert preview
+    audio = await itunes.preview_stream_url(preview)
+    assert audio and audio.startswith("https://")
+
+    top = await itunes.get_artist_top(ARTIST, 6, "de")
+    assert len(top) == 6
+
+    album = await itunes.get_album(ARTIST, ALBUM, "de")
     assert album and len(album["tracks"]) >= 10
 
 

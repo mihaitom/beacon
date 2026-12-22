@@ -21,7 +21,7 @@ import numpy as np
 
 from media.base import ReplayGain
 
-from . import client_cert, deezer, external_source
+from . import client_cert, external_source, previews
 from .ffmpeg import FFMPEG_BIN
 
 logger = logging.getLogger("connect.loudness")
@@ -258,12 +258,12 @@ async def _duration(song_id: str) -> float:
 
 def measurable(song_id: str | None) -> bool:
     """Whether `song_id` is one of the songs measured here."""
-    return deezer.is_preview_id(song_id) or external_source.is_external_id(song_id)
+    return previews.is_preview_id(song_id) or external_source.is_external_id(song_id)
 
 
 async def _source_url(song_id: str) -> str | None:
-    if deezer.is_preview_id(song_id):
-        return await deezer.preview_stream_url(song_id)
+    if previews.is_preview_id(song_id):
+        return await previews.stream_url(song_id)
     try:
         return await _in_thread(external_source.get_stream_url, song_id)
     except KeyError:

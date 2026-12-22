@@ -41,7 +41,7 @@ const MAX_ENTRY_TEXELS = MAX_ENTRIES / 4
 const TILE_ROWS = Math.ceil((TILES + MAX_ENTRY_TEXELS) / LINES_WIDTH)
 
 /** In the preset's buffer: the number of points, the picture's width and
- * height in pixels, then each point as u, v (0-1, v upwards), width in
+ * height in pixels, then each point as u, v (0-1, v downwards), width in
  * pixels (below zero: no stretch to the next point), r, g, b. */
 const HEADER = 3
 const POINT_FLOATS = 6
@@ -75,6 +75,9 @@ export class LineLayer {
   }
   private counts = new Int32Array(TILES)
   private fill = new Int32Array(TILES)
+  /** Each stretch's tiles, first and last across and down: worked out while
+   * counting, used again while filling. */
+  private ranges = new Int32Array(MAX_LINE_POINTS * 4)
   // Textures this layer gave their full size; any other - none yet, one of
   // a lost context, Butterchurn's stand-in - is allocated afresh.
   private allocated = new WeakSet<WebGLTexture>()
@@ -152,28 +155,32 @@ export class LineLayer {
 
     // Each stretch into every tile its line could colour, newest first.
     const counts = this.counts
+    const fill = this.fill
     counts.fill(0)
     const tileW = width / TILES_X
     const tileH = height / TILES_Y
-    const visit = (i: number, tile: (index: number) => void) => {
+    const ranges = this.ranges
+    for (let i = count - 2; i >= 0; i--) {
       const a = i * 8
+      if (points[a + 3] !== 0) continue
       const b = a + 8
       const reach = Math.max(points[a + 2]!, points[b + 2]!) / 2 + 1
-      const x0 = Math.min(points[a]!, points[b]!) * width - reach
-      const x1 = Math.max(points[a]!, points[b]!) * width + reach
-      const y0 = Math.min(points[a + 1]!, points[b + 1]!) * height - reach
-      const y1 = Math.max(points[a + 1]!, points[b + 1]!) * height + reach
-      const tx0 = Math.max(0, Math.floor(x0 / tileW))
-      const tx1 = Math.min(TILES_X - 1, Math.floor(x1 / tileW))
-      const ty0 = Math.max(0, Math.floor(y0 / tileH))
-      const ty1 = Math.min(TILES_Y - 1, Math.floor(y1 / tileH))
+      const ax = points[a]! * width
+      const bx = points[b]! * width
+      const ay = points[a + 1]! * height
+      const by = points[b + 1]! * height
+      const tx0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach) / tileW))
+      const tx1 = Math.min(TILES_X - 1, Math.floor((Math.max(ax, bx) + reach) / tileW))
+      const ty0 = Math.max(0, Math.floor((Math.min(ay, by) - reach) / tileH))
+      const ty1 = Math.min(TILES_Y - 1, Math.floor((Math.max(ay, by) + reach) / tileH))
+      const r = i * 4
+      ranges[r] = tx0
+      ranges[r + 1] = tx1
+      ranges[r + 2] = ty0
+      ranges[r + 3] = ty1
       for (let ty = ty0; ty <= ty1; ty++) {
-        for (let tx = tx0; tx <= tx1; tx++) tile(ty * TILES_X + tx)
+        for (let tx = tx0; tx <= tx1; tx++) counts[ty * TILES_X + tx]!++
       }
-    }
-    const drawn = (i: number) => points[i * 8 + 3] === 0
-    for (let i = count - 2; i >= 0; i--) {
-      if (drawn(i)) visit(i, (t) => counts[t]!++)
     }
     // Header texels, then each tile's run of entries.
     let next = 0
@@ -183,19 +190,25 @@ export class LineLayer {
       tiles[t * 4 + 1] = n
       tiles[t * 4 + 2] = 0
       tiles[t * 4 + 3] = 0
-      this.fill[t] = next
+      fill[t] = next
       next += n
     }
     const entries = TILES * 4
     for (let i = count - 2; i >= 0; i--) {
-      if (!drawn(i)) continue
-      visit(i, (t) => {
-        const slot = this.fill[t]!
-        if (slot - tiles[t * 4]! < tiles[t * 4 + 1]!) {
-          tiles[entries + slot] = i
-          this.fill[t] = slot + 1
+      if (points[i * 8 + 3] !== 0) continue
+      const r = i * 4
+      const tx1 = ranges[r + 1]!
+      const ty1 = ranges[r + 3]!
+      for (let ty = ranges[r + 2]!; ty <= ty1; ty++) {
+        for (let tx = ranges[r]!; tx <= tx1; tx++) {
+          const t = ty * TILES_X + tx
+          const slot = fill[t]!
+          if (slot - tiles[t * 4]! < tiles[t * 4 + 1]!) {
+            tiles[entries + slot] = i
+            fill[t] = slot + 1
+          }
         }
-      })
+      }
     }
     this.packed.pointRows = Math.max(1, Math.ceil((count * 2) / LINES_WIDTH))
     this.packed.tileRows = Math.max(1, Math.ceil((TILES + Math.ceil(next / 4)) / LINES_WIDTH))

@@ -12,7 +12,7 @@
         <h1 class="page-title">{{ artist.name }}</h1>
         <div class="text-body-small text-medium-emphasis">{{ meta }}</div>
       </div>
-      <preview-button :key="artist.id" :load="loadPreview" tracks compact />
+      <preview-button v-if="previewsOffered" :key="artist.id" :load="loadPreview" tracks compact />
       <v-btn
         v-if="authStore.capabilities.favorites"
         :icon="artist.starred ? 'mdi-heart' : 'mdi-heart-outline'"
@@ -87,6 +87,7 @@
 </template>
 
 <script lang="ts">
+import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useLinkedServersStore } from '@/stores/linkedServers'
@@ -133,6 +134,10 @@ export default {
     }
   },
   computed: {
+    /** Whether anyone has previews of the top tracks. */
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -161,6 +166,7 @@ export default {
     '$route.params.id': 'loadArtist',
   },
   created() {
+    void useDeezerStore().ensure()
     this.loadArtist()
   },
   methods: {

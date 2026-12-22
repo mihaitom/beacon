@@ -54,7 +54,7 @@ scan.
 | `library/internal/fsmove`    | Moving files aside without overwriting any, and taking unfinished moves back at the start: shared by the trash and the duplicates |
 | `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
-| `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library |
+| `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer, ListenBrainz and Fanart.tv (through connect), matched onto the library |
 | `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
 | `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
 | `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in |
@@ -80,6 +80,7 @@ pnpm format:check        # prettier
 pnpm screenshots         # README screenshots as WebP, set up in scripts/screenshots/shots.mjs
 
 cd connect && uv run pytest                        # backend suite
+cd connect && uv run pytest -n 8 --dist worksteal  # the same in a minute instead of five, as the push hook runs it
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
 

@@ -90,13 +90,21 @@ func (s *Server) getArtistInfo(v2 bool) handler {
 		var present []*store.Artist
 		var others []string
 		if s.similar != nil {
-			if known := s.similar.Info(ctx, artist); known != nil && known.ImageURL != "" {
-				base.SmallImageURL, base.MediumImageURL, base.LargeImageURL = pictureSizes(known.ImageURL)
-			}
 			present, others, err = s.similar.SimilarArtists(ctx, artist, clamp(r.intOr("count", 20), 0, 100),
 				r.boolOr("includeNotPresent", false), r.libs)
 			if err != nil {
 				return nil, err
+			}
+			// After the lookup above, which may just have found it.
+			picture, err := s.store.ArtistPicture(ctx, artist.ID, r.libs)
+			if err != nil {
+				return nil, err
+			}
+			if picture != "" {
+				base.SmallImageURL, base.MediumImageURL, base.LargeImageURL = pictureSizes(picture)
+				if base.PictureCredit, err = s.store.ArtistPictureCredit(ctx, artist.ID, picture); err != nil {
+					return nil, err
+				}
 			}
 		}
 		resp := s.envelope()

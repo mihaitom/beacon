@@ -4,6 +4,9 @@ there). No test runs ffmpeg; what matters is that the stream is paced and
 looped like a cast track, and what the device is told."""
 
 import asyncio
+import os
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -90,3 +93,18 @@ def test_the_beep_is_looped_from_a_file_not_over_http():
 
     for source in (endless, station):
         assert Path(source).read_bytes() == debug._test_tone_bytes()
+
+
+def test_the_looped_tone_goes_with_the_process(tmp_path):
+    """50 MB each time, in what is often memory."""
+    code = "from routes import debug; print(debug._loopable_test_tone())"
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parents[1],
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert Path(done.stdout.splitlines()[-1]).parent == tmp_path
+    assert not list(tmp_path.glob("beacon-test-tone-*"))

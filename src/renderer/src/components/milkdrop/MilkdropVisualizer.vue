@@ -68,6 +68,7 @@ import { RenderScale } from '@/services/milkdrop/resolution'
 import { isDemandingPreset, loadPresetFile } from '@/services/milkdrop/presets'
 import { compilePresetShaders } from '@/services/milkdrop/shaderCompile'
 import { showBeat, type BeatNow } from '@/services/milkdrop/beatSignal'
+import { BeatSource } from '@/services/milkdrop/liveBeats'
 import { keepLoopsRolled } from '@/services/milkdrop/loops'
 import { clearStarting, markTooHeavy, noteStarting } from '@/services/milkdrop/deviceLimits'
 import { park, unpark } from '@/services/milkdrop/parking'
@@ -82,6 +83,8 @@ const LABEL_MS = 5000
 // Butterchurn's own frame size: what it reads from an analyser per frame,
 // and what connect sends per frame while casting.
 const WAVEFORM_SAMPLES = 1024
+// connect's _SAMPLE_RATE (core/audio_analysis.py).
+const CAST_SAMPLE_RATE = 44100
 const SILENCE = new Uint8Array(WAVEFORM_SAMPLES).fill(128)
 // Drawn this many frames, a preset has started: a hang would have come
 // before (see services/milkdrop/deviceLimits.ts).
@@ -139,6 +142,11 @@ interface Runtime {
   /** Lines a preset draws in its shader (see lineLayer.ts). */
   lines: LineLayer
   labelIsName: boolean
+  /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
+  beats: BeatSource
+  /** What it listens to: the analyser's samples, or the last ones sent. */
+  heard: Uint8Array<ArrayBuffer> | null
+  lastWaveform: Uint8Array | null
 }
 
 export default {
@@ -179,7 +187,8 @@ export default {
       type: Function as PropType<(() => AnalyserNode) | null>,
       default: null,
     },
-    /** The song's analysed beat, read every frame (beatSignal.ts). */
+    /** The song's analysed beat, read every frame (beatSignal.ts). Null
+     * for none: the beat is then found in the samples (liveBeats.ts). */
     beat: {
       type: Function as PropType<(() => BeatNow | null) | null>,
       default: null,
@@ -227,6 +236,9 @@ export default {
         bla: new BlaKeeper(),
         lines: new LineLayer(),
         labelIsName: false,
+        beats: new BeatSource(),
+        heard: null,
+        lastWaveform: null,
       }),
     }
   },
@@ -273,7 +285,7 @@ export default {
       } else {
         // Butterchurn wants an audio context even when it is handed its
         // samples: an offline one opens no audio device and plays nothing.
-        this.rt.audio = analyser?.context ?? new OfflineAudioContext(2, 1, 44100)
+        this.rt.audio = analyser?.context ?? new OfflineAudioContext(2, 1, CAST_SAMPLE_RATE)
         this.rt.visualizer = butterchurn.createVisualizer(this.rt.audio, canvas, {
           width,
           height,
@@ -329,6 +341,23 @@ export default {
     drawLines(buffer: ArrayLike<number>, at: number): void {
       if (this.rt.visualizer) this.rt.lines.upload(this.rt.visualizer, buffer, at)
     },
+    /** The newest samples, for finding the beat; null for the ones of the
+     * last frame again. */
+    newSamples(waveform: Uint8Array | null): Uint8Array | null {
+      if (waveform) {
+        if (waveform === this.rt.lastWaveform) return null
+        this.rt.lastWaveform = waveform
+        return waveform
+      }
+      const analyser = this.rt.analyser
+      if (!analyser) return null
+      // The analyser's whole window: a shorter array gets its oldest part.
+      if (this.rt.heard?.length !== analyser.fftSize) {
+        this.rt.heard = new Uint8Array(analyser.fftSize)
+      }
+      analyser.getByteTimeDomainData(this.rt.heard)
+      return this.rt.heard
+    },
     canvasSize(): { width: number; height: number } {
       const rect = (this.$refs.stage as HTMLElement).getBoundingClientRect()
       const scale = this.rt.renderScale?.scale ?? 1
@@ -357,14 +386,25 @@ export default {
       if (!this.rt.visualizer || !this.rt.presetKey) return
       if (!this.playing && this.ready) return
       this.rt.renderScale?.begin()
-      showBeat(this.beat?.() ?? null)
+      const waveform = this.waveform ? (this.waveform() ?? SILENCE) : null
+      showBeat(
+        this.rt.beats.at(
+          this.beat?.() ?? null,
+          now,
+          this.newSamples(waveform),
+          this.rt.analyser?.context.sampleRate ?? CAST_SAMPLE_RATE,
+        ),
+      )
       showLines(this.drawLines)
-      if (this.waveform) {
+      if (waveform) {
         // Mono: connect decodes one channel. Frames come at ~43/s, so a
         // frame at 60 Hz sometimes draws the same samples twice.
-        const samples = this.waveform() ?? SILENCE
         this.rt.visualizer.render({
-          audioLevels: { timeByteArray: samples, timeByteArrayL: samples, timeByteArrayR: samples },
+          audioLevels: {
+            timeByteArray: waveform,
+            timeByteArrayL: waveform,
+            timeByteArrayR: waveform,
+          },
         })
       } else {
         this.rt.visualizer.render()

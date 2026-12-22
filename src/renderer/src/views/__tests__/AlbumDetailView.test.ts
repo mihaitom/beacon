@@ -27,7 +27,10 @@ vi.mock('@/services/connect/fanart', async (importOriginal) => ({
   rememberBackground: vi.fn(),
 }))
 
-vi.mock('@/services/connect/deezer', () => ({ getDeezerAlbum: vi.fn() }))
+vi.mock('@/services/connect/deezer', () => ({
+  getDeezerAlbum: vi.fn(),
+  getDeezerStatus: vi.fn().mockResolvedValue({ available: true, previews: true }),
+}))
 
 vi.mock('@/services/connect/recommendations', () => ({
   getAlbumBio: vi.fn().mockResolvedValue(null),
@@ -359,7 +362,7 @@ describe('AlbumDetailView missing tracks', () => {
     duration: 200,
     discNumber: 1,
     trackNumber: 0,
-    deezerId: 1,
+    previewId: 'deezer:1',
     album: 'Album One (Deluxe)',
   })
   const deezerAlbum = (...titles: string[]) => ({

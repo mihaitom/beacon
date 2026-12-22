@@ -30,12 +30,13 @@ recommendation path is two calls, so the second waits its turn.
 
 import asyncio
 import logging
+import random
 import time
 from urllib.parse import quote
 
 import httpx
 
-from core.recommendations import resolve_mbid
+from core.recommendations import MusicBrainzUnavailable, find_mbid
 from lyrics.shared import USER_AGENT
 
 logger = logging.getLogger("connect.listenbrainz")
@@ -215,6 +216,20 @@ async def get_sitewide_top_recordings(period: str, limit: int) -> list[dict]:
     return _recordings_from_stats(data, max_per_artist=_MAX_PER_ARTIST)[:wanted]
 
 
+async def get_sitewide_top_artists(limit: int) -> list[str]:
+    """The most listened artists of all time: a week's or a month's are led
+    by whichever fandom is busiest."""
+    data = await _request(
+        "GET",
+        "/1/stats/sitewide/artists",
+        params={"range": "all_time", "count": _clamp(limit)},
+    )
+    payload = data.get("payload") if isinstance(data, dict) else None
+    entries = (payload or {}).get("artists") or []
+    names = (e.get("artist_name") for e in entries if isinstance(e, dict))
+    return [name for name in names if name]
+
+
 def to_listen(entry: object) -> dict | None:
     """One listen as the API and the export archive both write it. The API
     dates it in whole seconds, the export as a float (1795962808.0)."""
@@ -328,50 +343,88 @@ async def get_artist_top_recordings(artist: str, limit: int) -> list[dict]:
     for artist pages; a name that resolves to nothing is reported as
     not-found rather than searched for as an empty string.
 
-    The obvious endpoint, /1/popularity/top-recordings-for-artist, is now
-    token-gated (401 without one, measured live 2026-09-20), so this uses LB
-    Radio's public /1/lb-radio/artist instead. That returns the artist's
-    recordings — including the occasional remix or collaboration — in no
-    particular order, but each carries total_listen_count, so sorting by
-    that gives back the "most listened" ranking. max_similar_artists=0 keeps
-    it to this artist rather than a radio around them, and
-    max_recordings_per_artist=limit is what lets more than a couple through
-    (at the default of 2, a 50-track request returned 2)."""
-    mbid = await resolve_mbid(artist)
+    The obvious endpoint, /1/popularity/top-recordings-for-artist, wanted a
+    token on 2026-09-20 and answered with a page that verifies a browser on
+    2026-12-21, so this uses LB Radio's /1/lb-radio/artist instead. That
+    draws `count` recordings at random (two requests for 20 had none in
+    common), so the most listened tenth is asked for whole and sorted here.
+    An artist with too few recordings for that is asked for whole."""
+    wanted = _clamp(limit)
+    mbid = await _artist_mbid(artist)
+    entries = await _radio(mbid, begin=_TOP_TENTH, count=_WHOLE, each=_WHOLE)
+    if len(entries) < wanted:
+        entries = await _radio(mbid, begin=0, count=_WHOLE, each=_WHOLE)
+    entries.sort(key=lambda entry: entry.get("total_listen_count") or 0, reverse=True)
+    return await resolve_recordings(_recording_mbids(entries)[:wanted])
+
+
+# Where LB Radio's popularity range starts, in percent of an artist's
+# recordings: the most listened tenth, and for a mix the fifth, so it is not
+# made of B-sides.
+_TOP_TENTH = 90
+_TOP_FIFTH = 80
+# More than the tenth of any artist: Radiohead's are 217.
+_WHOLE = 5000
+# How many acts besides the artist a radio draws on.
+_RADIO_ARTISTS = 15
+
+
+async def get_artist_radio(artist: str, limit: int) -> list[dict]:
+    """A mix of the artist and acts like it, drawn anew on every call as
+    Deezer's is."""
+    wanted = _clamp(limit)
+    entries = await _radio(
+        await _artist_mbid(artist),
+        begin=_TOP_FIFTH,
+        count=wanted * 2,
+        each=max(5, wanted // 5),
+        similar=_RADIO_ARTISTS,
+    )
+    mbids = _recording_mbids(entries)
+    # They come artist by artist.
+    return await resolve_recordings(random.sample(mbids, min(wanted, len(mbids))))
+
+
+async def _artist_mbid(artist: str) -> str:
+    try:
+        mbid = await find_mbid(artist)
+    except MusicBrainzUnavailable as e:
+        raise ListenbrainzError("MusicBrainz did not answer") from e
     if not mbid:
         raise ListenbrainzError(f"No ListenBrainz artist matches {artist!r}", not_found=True)
-    wanted = _clamp(limit)
+    return mbid
+
+
+async def _radio(mbid: str, *, begin: int, count: int, each: int, similar: int = 0) -> list[dict]:
+    """LB Radio's recordings of an artist and up to `similar` like it, `each`
+    of every one at most, drawn at random from the most listened ones."""
     data = await _request(
         "GET",
         f"/1/lb-radio/artist/{mbid}",
         params={
             "mode": "easy",
-            "pop_begin": 0,
+            "pop_begin": begin,
             "pop_end": 100,
-            "count": wanted,
-            "max_similar_artists": 0,
-            "max_recordings_per_artist": wanted,
+            "count": count,
+            "max_similar_artists": similar,
+            "max_recordings_per_artist": each,
         },
         timeout=_RADIO_TIMEOUT,
     )
     if not isinstance(data, dict):
         return []
-    entries = [
+    return [
         entry
         for recordings in data.values()
         if isinstance(recordings, list)
         for entry in recordings
         if isinstance(entry, dict)
     ]
-    entries.sort(key=lambda entry: entry.get("total_listen_count") or 0, reverse=True)
-    mbids: list[str] = []
-    seen: set[str] = set()
-    for entry in entries:
-        recording_mbid = entry.get("recording_mbid")
-        if recording_mbid and recording_mbid not in seen:
-            seen.add(recording_mbid)
-            mbids.append(recording_mbid)
-    return await resolve_recordings(mbids[:wanted])
+
+
+def _recording_mbids(entries: list[dict]) -> list[str]:
+    """Each once, in the order given."""
+    return list(dict.fromkeys(e["recording_mbid"] for e in entries if e.get("recording_mbid")))
 
 
 async def get_recommendation_mbids(username: str, limit: int) -> list[str]:

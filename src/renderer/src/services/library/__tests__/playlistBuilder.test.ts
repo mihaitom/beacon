@@ -273,14 +273,9 @@ describe('defaultName', () => {
 
 describe('opsFor', () => {
   it('offers only what each service can build from', () => {
-    expect(opsFor('listenbrainz').map((option) => option.value)).toEqual([
-      'charts',
-      'genre',
-      'artist',
-      'mytop',
-      'recommended',
-    ])
-    expect(opsFor('deezer').map((option) => option.value)).not.toContain('genre')
+    // Playlists are Deezer's, a listening history ListenBrainz's.
+    expect(opsFor('listenbrainz').map((option) => option.value)).not.toContain('playlist')
+    expect(opsFor('deezer').map((option) => option.value)).not.toContain('mytop')
   })
 })
 

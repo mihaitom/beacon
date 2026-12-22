@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // APIVersion is the Subsonic API version answered, the one Navidrome
@@ -383,6 +385,9 @@ type ArtistInfoBase struct {
 	SmallImageURL  string `xml:"smallImageUrl,omitempty" json:"smallImageUrl,omitempty"`
 	MediumImageURL string `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
 	LargeImageURL  string `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
+	// PictureCredit is Beacon's own, for a picture whose licence wants its
+	// author named.
+	PictureCredit *store.PictureCredit `xml:"pictureCredit,omitempty" json:"pictureCredit,omitempty"`
 }
 
 // ArtistInfo is getArtistInfo's: similar artists in Subsonic v1's shape.

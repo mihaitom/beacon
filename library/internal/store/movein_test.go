@@ -333,7 +333,9 @@ func TestMovingInFindsAlbumsAndArtists(t *testing.T) {
 	for in, want := range map[MoveInArtist]string{
 		{Name: "x", MBID: "art-1"}: "ar-mb",
 		{Name: "a band"}:           "ar-tag",
-		{Name: "Unseen"}:           "", // no song or album of it here
+		// Tagged here without the id the other server knows.
+		{Name: "a band", MBID: "art-unknown"}: "ar-tag",
+		{Name: "Unseen"}:                      "", // no song or album of it here
 	} {
 		if got := m.artist(in); got != want {
 			t.Errorf("%+v: %q, want %q", in, got, want)

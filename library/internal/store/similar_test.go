@@ -33,6 +33,9 @@ func TestARenamedArtistIsLookedUpAgain(t *testing.T) {
 		if err := st.SaveArtistInfo(ctx, ArtistInfo{ArtistID: id, ImageURL: "x", FetchedAt: 1}); err != nil {
 			t.Fatal(err)
 		}
+		if err := st.SaveFanart(ctx, id, "y", nil, time.Unix(1, 0), time.Unix(2, 0)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	err = st.writeGroups(ctx, groupChange{
 		libraryID:      lib.ID,
@@ -49,6 +52,20 @@ func TestARenamedArtistIsLookedUpAgain(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	var kept []string
+	rows, err := st.db.Query(`SELECT artist_id FROM artist_fanart`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		kept = append(kept, id)
+	}
+	rows.Close()
+	if len(kept) != 1 || kept[0] != "a1" {
+		t.Errorf("Fanart.tv's pictures kept for %v, want only the artist not renamed", kept)
 	}
 	if _, err := st.ArtistInfo(ctx, "a1"); err != nil {
 		t.Errorf("a new sort name is no reason to ask again: %v", err)

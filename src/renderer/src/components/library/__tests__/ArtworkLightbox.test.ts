@@ -10,6 +10,7 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import CoverArt from '../CoverArt.vue'
@@ -93,5 +94,54 @@ describe('ArtworkLightbox placeholder', () => {
     await flushPromises()
 
     expect(lazySrc(wrapper)).toBe('')
+  })
+})
+
+describe('ArtworkLightbox picture credit', () => {
+  const credit = {
+    author: 'Viktor Schanz',
+    license: 'CC BY-SA 4.0',
+    page: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+  }
+
+  function ownLibrary(answer: unknown) {
+    const artistPictureCredit = vi.fn().mockResolvedValue(answer)
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      coverArtUrl: () => '',
+      artistPictureCredit,
+    } as unknown as SubsonicClient)
+    useAuthStore().health = { session_server_software: 'beacon' } as never
+    return artistPictureCredit
+  }
+
+  it('names the author of a picture that came with one', async () => {
+    mountLightbox()
+    emitter.emit('showArtwork', { imageUrl: 'https://x/a.jpg', title: 'Tide', credit })
+    await flushPromises()
+    expect(document.body.textContent).toContain('Viktor Schanz')
+    expect(document.body.textContent).toContain('CC BY-SA 4.0')
+  })
+
+  it("looks it up for an artist's picture in the own library, and forgets it after", async () => {
+    const asked = ownLibrary(credit)
+    const wrapper = mountLightbox()
+    emitter.emit('showArtwork', { coverArtId: 'ar-abc_1234abcd', title: 'Tide' })
+    await flushPromises()
+    expect(asked).toHaveBeenCalledWith('abc')
+    expect(wrapper.vm.credit).toEqual(credit)
+
+    emitter.emit('showArtwork', { coverArtId: 'al-abc_1234abcd', title: 'Album' })
+    await flushPromises()
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(wrapper.vm.credit).toBeNull()
+  })
+
+  it('asks no other server', async () => {
+    const asked = ownLibrary(credit)
+    useAuthStore().health = { session_server_software: 'navidrome' } as never
+    mountLightbox()
+    emitter.emit('showArtwork', { coverArtId: 'ar-abc_1234abcd', title: 'Tide' })
+    await flushPromises()
+    expect(asked).not.toHaveBeenCalled()
   })
 })

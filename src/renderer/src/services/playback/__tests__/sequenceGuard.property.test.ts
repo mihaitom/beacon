@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { createSequenceGuard } from '../sequenceGuard'
 
 describe('sequenceGuard (property-based)', () => {
-  it('of any run of begin() calls, only the token from the last one is current', () => {
-    fc.assert(
+  it('of any run of begin() calls, only the token from the last one is current', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 50 }), (count) => {
         const guard = createSequenceGuard()
         const tokens = Array.from({ length: count }, () => guard.begin())
@@ -15,12 +15,12 @@ describe('sequenceGuard (property-based)', () => {
     )
   })
 
-  it('a token, once superseded, never becomes current again — no matter how many more begin() calls follow', () => {
+  it('a token, once superseded, never becomes current again — no matter how many more begin() calls follow', async () => {
     // The exact shape of the race switchToIndexGuard/startCurrentGuard
     // exist for: a slow older call (e.g. the first of two rapid clicks)
     // resolving after a newer, faster one has already won must never read
     // as "still current".
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 2, max: 50 }), (count) => {
         const guard = createSequenceGuard()
         const first = guard.begin()
@@ -30,8 +30,8 @@ describe('sequenceGuard (property-based)', () => {
     )
   })
 
-  it('interleaving isCurrent() checks between begin() calls never reports more than one token current at a time', () => {
-    fc.assert(
+  it('interleaving isCurrent() checks between begin() calls never reports more than one token current at a time', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 2, max: 30 }), (count) => {
         const guard = createSequenceGuard()
         const tokens: number[] = []

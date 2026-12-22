@@ -134,7 +134,7 @@ export default {
     // one-time read at store-creation time).
     initAccountScopedStores()
     usePlaybackStore().init()
-    initServerQueueSync()
+    initServerQueueSync(() => this.$route.meta.layout === 'auth')
     // Room lights following this device's own playback, where switched on.
     initLightsReport()
     // What this device plays, for the account's own apps.

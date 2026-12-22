@@ -174,16 +174,26 @@ const SERVICES = {
       // Same partial gating as MusicBrainz above.
       optOut: 'recommendationsPartial',
     },
+    // Only for a preview, and only once Deezer has none.
+    { key: 'itunes', host: 'itunes.apple.com', url: 'https://www.apple.com/itunes/' },
+    // Only for a photo neither Deezer nor Fanart.tv has, and off with the
+    // latter.
+    {
+      key: 'commons',
+      host: 'www.wikidata.org, commons.wikimedia.org, upload.wikimedia.org, thumb.wikimedia.org',
+      url: 'https://commons.wikimedia.org/',
+      optOut: 'fanart',
+    },
     // Both only ever for the artist page that is open, like the links
     // above, so neither carries a chip.
     { key: 'wikidata', host: 'www.wikidata.org', url: 'https://www.wikidata.org/' },
     { key: 'wikipedia', host: 'wikipedia.org', url: 'https://www.wikipedia.org/' },
     { key: 'plexAuth', host: 'plex.tv', url: 'https://www.plex.tv/' },
     // Beacon's own library asks these for other apps as much as for Beacon,
-    // so they are listed apart from Beacon's own Deezer and ListenBrainz.
+    // so they are listed apart from Beacon's own Deezer, ListenBrainz, Fanart.tv and Wikimedia.
     {
       key: 'libraryExternal',
-      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org',
+      host: 'api.deezer.com, dzcdn.net, labs.api.listenbrainz.org, webservice.fanart.tv, assets.fanart.tv, www.wikidata.org, commons.wikimedia.org, upload.wikimedia.org, thumb.wikimedia.org, musicbrainz.org',
       url: 'https://www.deezer.com/',
       optOut: 'libraryExternal',
     },

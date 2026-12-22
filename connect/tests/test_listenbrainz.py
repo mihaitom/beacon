@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from core import listenbrainz
+from core.recommendations import MusicBrainzUnavailable
 
 
 @pytest.fixture(autouse=True)
@@ -178,7 +179,7 @@ async def test_user_query_names_the_user_in_the_path():
 @pytest.mark.asyncio
 async def test_artist_query_resolves_the_name_to_an_mbid():
     with (
-        patch.object(listenbrainz, "resolve_mbid", AsyncMock(return_value="artist-mbid")),
+        patch.object(listenbrainz, "find_mbid", AsyncMock(return_value="artist-mbid")),
         _patch_request(200, {}) as request,
     ):
         await listenbrainz.get_artist_top_recordings("Portishead", 10)
@@ -206,7 +207,7 @@ async def test_artist_query_sorts_by_listen_count_and_caps_to_the_limit():
         return _response(200, payload if "lb-radio/artist" in path else metadata)
 
     with (
-        patch.object(listenbrainz, "resolve_mbid", AsyncMock(return_value="artist-mbid")),
+        patch.object(listenbrainz, "find_mbid", AsyncMock(return_value="artist-mbid")),
         patch.object(listenbrainz._client, "request", AsyncMock(side_effect=fake_request)),
     ):
         tracks = await listenbrainz.get_artist_top_recordings("Act", 2)
@@ -252,7 +253,7 @@ async def test_tag_is_lowercased_before_the_lookup():
 
 @pytest.mark.asyncio
 async def test_an_unresolvable_artist_is_not_found():
-    with patch.object(listenbrainz, "resolve_mbid", AsyncMock(return_value=None)):
+    with patch.object(listenbrainz, "find_mbid", AsyncMock(return_value=None)):
         with pytest.raises(listenbrainz.ListenbrainzError) as excinfo:
             await listenbrainz.get_artist_top_recordings("nobody", 10)
 
@@ -747,3 +748,52 @@ async def test_a_failed_recommendation_lookup_is_not_remembered():
         artists = await listenbrainz.get_recommended_artists("someone", 10)
 
     assert artists == [{"name": "Portishead", "mbid": "p", "score": 1}]
+
+
+async def test_artist_radio_draws_anew_from_the_artist_and_acts_like_it():
+    around = {
+        artist: [{"recording_mbid": f"{artist}{i}"} for i in range(20)] for artist in ("a", "b")
+    }
+    request = AsyncMock(return_value=around)
+    with (
+        patch.object(listenbrainz, "find_mbid", AsyncMock(return_value="a")),
+        patch.object(listenbrainz, "_request", request),
+        patch.object(listenbrainz, "resolve_recordings", AsyncMock(side_effect=lambda m: m)),
+    ):
+        first = await listenbrainz.get_artist_radio("A", 20)
+        second = await listenbrainz.get_artist_radio("A", 20)
+
+    assert len(first) == len(set(first)) == 20
+    assert {mbid[0] for mbid in first} == {"a", "b"}
+    assert first != second
+    assert request.await_args.kwargs["params"]["max_similar_artists"] > 0
+
+
+async def _top_params(recordings: int, wanted: int) -> list[tuple[int, int]]:
+    """(pop_begin, count) of every LB Radio request for an artist's top."""
+    entries = [{"recording_mbid": str(i), "total_listen_count": i} for i in range(recordings)]
+    request = AsyncMock(return_value={"a": entries})
+    with (
+        patch.object(listenbrainz, "find_mbid", AsyncMock(return_value="a")),
+        patch.object(listenbrainz, "_request", request),
+        patch.object(listenbrainz, "resolve_recordings", AsyncMock(side_effect=lambda m: m)),
+    ):
+        await listenbrainz.get_artist_top_recordings("A", wanted)
+    params = [call.kwargs["params"] for call in request.await_args_list]
+    return [(p["pop_begin"], p["count"]) for p in params]
+
+
+async def test_the_top_is_asked_for_whole_since_lb_radio_draws_at_random():
+    # Far more than wanted, or it would be any 10 of them.
+    [(begin, count)] = await _top_params(recordings=200, wanted=10)
+    assert begin > 0 and count >= 1000
+    # Too few in the top range: everything there is.
+    assert [begin for begin, _ in await _top_params(recordings=5, wanted=10)][-1] == 0
+
+
+async def test_musicbrainz_being_busy_is_not_an_unknown_artist():
+    busy = AsyncMock(side_effect=MusicBrainzUnavailable("A"))
+    with patch.object(listenbrainz, "find_mbid", busy):
+        with pytest.raises(listenbrainz.ListenbrainzError) as e:
+            await listenbrainz.get_artist_radio("A", 10)
+    assert not e.value.not_found

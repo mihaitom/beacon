@@ -1553,8 +1553,12 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     login (decided 2026-12-14). Beacon shows biographies through connect
     anyway. ListenBrainz's main API answers anonymous GETs with a page
     that verifies a browser (measured 2026-12-14; its labs API and POSTs
-    are not affected), so an artist's top recordings come from Deezer
-    alone, where Navidrome asks ListenBrainz too.
+    are not affected), so an artist's top recordings came from Deezer
+    alone. It answered plain GETs again on 2026-12-21, and with Deezer's
+    public API possibly ending in January 2027 (a community manager's
+    word, not confirmed by Deezer) LB Radio is now asked
+    where Deezer has none: once per answer, a mix's artists together,
+    since it takes seconds. Should the page come back, it is as before.
   - *Matching* what they name onto the library: the recording id first,
     then title and artist folded, with additions that name no other
     recording left out ("(Remastered 2011)", "- Radio Edit", "feat. ...";
@@ -1575,17 +1579,42 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
     request never waits for one that is stale, only for one never asked.
     A service busy, failing on its side or too slow: nothing kept, asked
     again soon; the background pass goes on with the next artist and
-    pauses only when told to come back later. An answer not understood
-    leaves its part empty until the refresh a week later, so one artist
-    never holds up the rest. The picture's check failing only leaves the
-    album's cover.
+    pauses only when told to come back later. While Deezer is away,
+    ListenBrainz's similar artists are used all the same, by the
+    MusicBrainz id connect finds for the exact name where the files have
+    none (one request a second, so only where Deezer names nobody). An answer not
+    understood or a refusal (401, 403, 404, an error object) leaves
+    Deezer's part as it was kept before until the refresh a week later, so
+    one artist never holds up the rest and a Deezer that closes its API
+    (possibly in January 2027) takes no picture away. The picture's
+    check failing leaves the one known, else the album's cover.
     Similar recordings and top songs are kept in memory for an hour, since
     Beacon asks again whenever its queue runs low.
   - *Pictures:* an artist Deezer has a picture of gets it as its cover
     (`ar-<id>_<hash of the address>`, so a new picture is a new id),
     fetched once into the cover cache on disk (no new cache), only from
     Deezer's image host; else an album's cover as before, also when the
-    picture cannot be fetched. Deezer's placeholder for an artist without
+    picture cannot be fetched. An artist Deezer has none of gets
+    Fanart.tv's `artistthumb` (`fanart.go`, table `artist_fanart`,
+    2026-12-21), found by a background pass of its own through connect's
+    `GET /library-artist-picture`, which has the keys and looks up a
+    missing MusicBrainz id by the exact name. An artist Deezer has not
+    answered about within an hour is asked about too, so new artists get
+    pictures should Deezer's API go. When to ask again is kept with the
+    answer (`ask_at`, migration `0030`): a month after a picture, a week
+    without one, three months for a name MusicBrainz does not know, an
+    hour when nobody answered. A busy MusicBrainz is left alone for three
+    minutes; artists with an id in their files go on meanwhile.
+    Where Fanart.tv has none, connect takes the photo Wikidata names for
+    the MusicBrainz id, from Wikimedia Commons (`core/commons.py`,
+    2026-12-22). Its author and licence are kept with the address
+    (migration `0029`) and answered as `pictureCredit` in
+    `getArtistInfo2`; Beacon's large picture view shows them.
+    Deezer's pictures are downloaded ahead of time by a background pass
+    (`internal/artwork/keep.go`), about 150 KB an artist, since an address
+    alone is worth nothing once Deezer takes the pictures down. A search
+    that no longer finds an artist it once knew leaves the picture too.
+    Deezer's placeholder for an artist without
     a picture is recognised and not used. `artist.jpg` in the folders is
     not read yet. Visible by the rule the artist is: album artist of a
     present album or credited on a present song. `getArtistInfo`'s image

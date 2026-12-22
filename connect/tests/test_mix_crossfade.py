@@ -16,6 +16,7 @@ from core.beat_analysis import ANALYSIS_RATE, analyse_samples
 from core.mix_dsp import DELAY_FRAMES
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
+from core.streamer import LOOKAHEAD_SECONDS
 from core.transition_planner import Settings
 
 from .test_mix_engine import FakeClock, FakeDeck
@@ -356,9 +357,27 @@ async def test_after_a_seek_rendering_waits_for_the_plan_rather_than_racing_past
     await _render_with_analysis_held(rig, lambda r: r.clock.now >= begun + 1.0, tick=0.05)
     told = rig.engine.transitions()[-1]
     assert told["kind"] == "beatmix"
-    assert told["start"] == pytest.approx(33.184, abs=0.01)  # the whole ease
+    assert told["start"] == pytest.approx(32.247, abs=0.01)  # the whole ease
     # Waiting cost no silence: nothing was held.
     assert all(e.playing for e in rig.engine.timeline.entries if e.song_id is not None)
+
+
+async def test_an_analysis_that_hangs_never_leaves_the_device_without_data_for_long():
+    # A Sonos closes a stream that brings nothing for 10 s.
+    songs = {"a": tone(440, 100), "b": tone(660, 100)}
+    rig = Rig(songs, CROSSFADE, lead=LOOKAHEAD_SECONDS)
+    ring, longest, written_at = rig.engine.ring, 0.0, rig.clock.now
+
+    def looked(r) -> bool:
+        nonlocal longest, head, written_at
+        if ring.head != head:
+            head, written_at = ring.head, r.clock.now
+        longest = max(longest, r.clock.now - written_at)
+        return False
+
+    head = ring.head
+    await _render_with_analysis_held(rig, looked, tick=0.25)
+    assert 0 < longest < 9.0
 
 
 async def test_a_preview_blends_excerpts_and_marks_their_song_positions():

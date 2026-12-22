@@ -1,8 +1,44 @@
 # Plan: Tauri v2 on the desktop, native shells on the phone
 
-Status: planned 2026-12-17, nothing built yet. Branch when it starts:
-`feature/tauri-poc`, code under `tauri/`, Electron stays untouched beside
-it.
+Status: **the desktop part is rejected (2026-12-22)** after phase 0, see
+below; the desktop app stays on Electron. The phone part is open, nothing
+built yet.
+
+## Decision: no Tauri on the desktop
+
+Hardly any gain, and several drawbacks. Measured on Linux, WebKitGTK (the
+engine Tauri uses there) against Electron:
+
+| | WebKitGTK | Electron |
+| --- | --- | --- |
+| FLAC, MP3, AAC, Opus | play | play |
+| ALAC | no | no |
+| Transcodes: start and seek | works | works |
+| Gapless | no gap | no gap |
+| Crossfade | 3.4 s overlap | 3.4 s overlap |
+| Butterchurn at 2560x1440 | 60 fps | 60 fps |
+| Media keys ("next" tried) | work | work |
+| Memory shortly after the start | about 480 MB | about 480 MB |
+
+The memory is a snapshot of a development build, on Linux only. The hour of
+playback was not measured: a somewhat better number would not have changed
+the decision. Windows and macOS were not measured either.
+
+**For it:** a smaller installer. connect and ffmpeg are about 60 MB packed,
+the installers are 146 to 226 MB (2.0.0).
+
+**Against it:**
+
+- No less memory seen, and playback at best as good as today.
+- On Linux, playback would depend on the WebKitGTK and the GStreamer plugins
+  the system has. Electron brings its own.
+- macOS would get Safari's quirks, which the Electron app does not have.
+- Updater, taskbar buttons and moving existing installations over would have
+  to be built, for the smaller part of the users.
+
+Worth another look only if Electron itself becomes a problem. The desktop
+sections below stay as the record of what was planned and measured; phases
+1 and 2 were not started.
 
 ## What it is for
 
@@ -20,66 +56,148 @@ hands playback to the platform's player (see "Android" below); Tauri adds
 nothing there, because the page comes from the server and the audio does
 not run in the web view.
 
+The phone question reaches more people: Beacon is used far more from Docker
+than as a desktop app. Its first check needs no code, so it does not wait
+for the desktop.
+
+## What counts as a yes on the desktop
+
+Set before measuring, so the result is not argued into shape:
+
+- No step back in playback: every format, gapless, crossfade and seek that
+  works in Electron works there too.
+- At least 30 % less memory after an hour of playback, summed over all
+  processes of the app, connect not counted (it is the same in both).
+- Butterchurn at a steady 60 frames per second on the real GPU.
+
+Installer size is no criterion, because the answer is known: connect and
+ffmpeg alone are about 60 MB packed, today's installers are 146 to 226 MB
+(2.0.0). Smaller is certain, how much is written down along the way.
+
 ## What we know going in
 
 - Tauri uses the system web view: WebView2 (Chromium) on Windows,
   WKWebView (Safari's engine) on macOS, WebKitGTK on Linux. Windows is
-  expected to just work; **Linux and macOS decide**.
+  expected to just work; **Linux decides first**.
   - macOS would get every WebKit quirk the Safari path already handles
     (transcodes over HLS, seek only after `canplay`). The Electron app on
     macOS does not have them today.
   - Linux plays audio through GStreamer: which formats play depends on the
-    plugins the user has installed. Web Audio (gapless, crossfade, local
-    mix), WebGL (Butterchurn) and the media keys (MPRIS from
-    `mediaSession.ts`) are unknown there.
+    plugins the user has installed. The AppImage can carry them
+    (`bundleMediaFramework`), a `.deb` has to name them as dependencies.
+  - `prefersHls()` stays false there: WebKitGTK reports Apple as its vendor,
+    but offers no HLS by default (see phase 0).
+- **connect refuses the page's origin.** It allows `null` (Electron's
+  `file://`) and `http://localhost`. A Tauri page comes from
+  `tauri://localhost` (Linux, macOS) or `http://tauri.localhost`
+  (Windows), so those have to be added in `connect/main.py`. Whether
+  WKWebView lets such a page fetch from `http://localhost` at all is not
+  confirmed.
+- **connect does not fit Tauri's sidecar.** `externalBin` takes a single
+  file, the PyInstaller build is a folder. It ships as a resource and is
+  started from Rust.
 - The bridge is thin: `secureStorage`, `appConfig`, `appLifecycle`,
-  `appLog`, `updater`, `taskbar` in `src/preload/index.ts`. All but the
-  Windows taskbar buttons have a Tauri plugin counterpart; those would need
-  Rust against the Windows API.
-- The installers carry connect and the bundled ffmpeg either way, so the
-  size gain is only Chromium's share.
-- Windows and macOS are tested in VMs, Linux natively. macOS runs as
-  OSX-KVM (Apple's licence allows macOS only on Apple hardware; a VM is
-  slow). GitHub Actions macOS runners are the fallback for builds, not for
-  listening.
-- No GPU passthrough into the VMs. With a single GPU the host loses its
-  display while the VM runs, IOMMU has to be switched on first, and macOS
-  has no drivers for current AMD cards (support ended with RDNA2) nor for
-  any NVIDIA card newer than Pascal (last driver for macOS 10.13) - so
-  passthrough would help Windows at most. It is not needed there: WebView2
-  is Chromium, the engine Electron already renders Butterchurn with. The
-  frame rate that is actually in question is WebKitGTK's, and that is
-  measured natively on Linux with the real GPU. In the macOS VM Butterchurn
-  is only checked for running at all.
+  `appLog`, `updater`, `taskbar` in `src/preload/index.ts`. The Windows
+  taskbar buttons would need Rust against the Windows API.
 
-## Phase 0 - setup (about 1-2 h, plus the macOS VM)
+## macOS: built, not judged
 
-- Rust toolchain and Tauri CLI v2; on Linux webkit2gtk-4.1 and the
-  GStreamer plugins.
-- Windows and macOS VMs with audio passed through, so playback can be
-  heard, not only seen.
+No macOS VM. OSX-KVM is x86, the released app is arm64 only: connect and
+ffmpeg would have to be built for x64 just for the VM, and what is measured
+is a build nobody gets. GitHub Actions' macOS runners show whether it
+builds and starts. Sound needs someone with an Apple Silicon Mac; until
+then macOS stays "undecided" and keeps Electron.
 
-## Phase 1 - Tauri shell (about half a day)
+## Phase 0 - the engine without Tauri (Linux)
 
+WebKitGTK 4.1's own `MiniBrowser` is the engine Tauri uses. It opens
+Beacon's web UI, no shell needed:
+
+- `canPlayType` and real playback of FLAC, Opus, MP3, AAC, ALAC
+- `navigator.vendor`, and so whether transcodes take the HLS path; seek in
+  a transcode
+- Web Audio: visualizer, equalizer, gapless and crossfade
+- Butterchurn's frame rate against Electron
+- MPRIS and media keys
+
+**Stop criterion:** if formats or Web Audio fail here without a fix in
+reach, the desktop answer for Linux is no, and phases 1 and 2 are only
+worth it if a Windows-only Tauri app would be.
+
+### Results, 2026-12-22
+
+WebKitGTK 2.54.5 against the repo's Electron on the same machine (Arch,
+Radeon, 144 Hz), with quiet test tones read back through Web Audio. The app
+ran as the web build from the dev server, with a connect, data folder and
+library of its own. Nobody listened to music yet.
+
+- **Formats:** WAV, FLAC (also 96 kHz), MP3, AAC, Opus and Vorbis play and
+  seek. ALAC does not, and neither does it in Electron. AAC works here
+  through `gst-plugins-bad`; a system without that or `gst-libav` was not
+  tried.
+- **Transcodes** to MP3, AAC and Opus start, seek and start in the middle,
+  over the plain stream.
+- **HLS** is off in WebKitGTK unless `WEBKIT_GST_ENABLE_HLS_SUPPORT=1` is
+  set. Leave it off: with it, single songs play but the mix's live playlist
+  stops after about four seconds, so gapless and crossfade break.
+- **Gapless and crossfade:** no silence at the song change, the crossfade
+  overlaps for 3.4 s in both engines.
+- **Butterchurn:** 60 frames per second at 2560x1440 in both, with the
+  adaptive resolution off, four demanding presets and a light one.
+- **MPRIS:** title, artist and album arrive, "next" comes back to the page.
+  Not in a private window.
+- **Memory:** no gain seen. About 480 MB (PSS, all processes) for both,
+  seconds after a song started, in a development build. MiniBrowser's own
+  window is 77 MB of it.
+- Now and then the first song stayed silent right after the login, in both
+  engines, sometimes with a 410 for the mix. The test signs in and plays
+  within two seconds, on an account other windows share; cause not looked
+  into.
+
+Not checked: equalizer, radio, an hour of playback, and listening.
+
+**Outcome:** Linux does not fail on the engine, but the reason to switch is
+gone: without less memory only the smaller installer is left.
+
+## Phase 1 - Tauri shell (rejected, not started)
+
+- Rust toolchain and Tauri CLI v2.
 - The Tauri project loads the existing renderer build. Build it into its
   own folder, never over `out/` while a dev session is running.
 - A layer that provides `window.api` over `invoke()`: secureStorage
-  (keyring plugin), appConfig, appLifecycle, appLog. The renderer stays
-  unchanged.
+  (keyring), appConfig, appLifecycle, appLog. The renderer stays unchanged,
+  connect gets the origins above.
+- connect started from Rust with port, token and data folder the way the
+  Electron main does it. A data folder of its own, never the installed
+  app's.
+- Quitting in the same order as today: the renderer stops the cast, then
+  connect ends, then the app. No connect left behind after a crash of the
+  shell either; Windows has no SIGTERM for this.
 - Updater and taskbar buttons are left out on purpose.
 
-## Phase 2 - desktop measurements (about half a day to a day)
+## Phase 2 - desktop measurements (rejected, not started)
 
-- connect as a sidecar, port and token the way the Electron main does it.
-- Checklist on Linux, Windows (VM) and macOS (VM):
-  - FLAC, Opus, MP3, AAC/ALAC play
-  - gapless and crossfade, seek in transcodes
-  - Butterchurn frame rate against Electron, on Linux; in the VMs only
-    whether it runs
-  - media keys and the system's media controls
-  - installer size, and memory after an hour of playback, against Electron
-- Stop criterion: if Linux fails on formats or Web Audio, the desktop
-  answer is no.
+- Linux natively, Windows in a VM with audio passed through. connect and
+  ffmpeg for Windows come out of the released installer, not from a build
+  of our own.
+- The phase 0 list again, now in the shell, plus:
+  - memory after an hour of playback, against Electron, same songs
+  - system media controls and media keys
+  - quitting while casting, and killing the shell
+  - installer size
+- No GPU passthrough into the VM: WebView2 is Chromium, the engine Electron
+  already renders Butterchurn with. There it only has to run.
+
+## To answer before a yes becomes a product
+
+Not built in the proof of concept, but a yes is worth nothing without it:
+
+- How an installed Electron app gets to the Tauri one: electron-updater
+  fetches from the releases and expects its own installers.
+- What happens to the login (`safeStorage`) and to what the page keeps in
+  localStorage and IndexedDB: another engine and another origin start
+  empty.
+- Two shells to maintain while macOS stays on Electron.
 
 ## Android
 
@@ -119,10 +237,12 @@ Steps:
 4. Weigh the cost: a second playback path that every future playback
    feature has to think of, and crossfade/gapless missing on the phone.
 
-Also settle before publishing an APK: Google announced developer
-verification for apps on certified devices, also outside the Play Store
-(some countries from 2026, worldwide from 2027, with a way around it for
-experienced users). Not checked in detail.
+Also settle before publishing an APK: Google's developer verification for
+apps on certified devices, also outside the Play Store. As of Google's blog
+post of March 2026: a free account without ID covers up to 20 devices;
+unverified apps can still be installed, but only after the user has gone
+through a one-time release with a day's wait. A public APK would rather need
+the full verification. Dates and requirements not checked further.
 
 ### Testing without a device at hand
 
@@ -146,12 +266,10 @@ Real devices are only available now and then, for a few minutes. So:
 - The result as an entry in `docs/investigations/`, including the ways
   ruled out, and a decision per platform: continue or leave it.
 
-## Estimate
+## Next
 
-Desktop (phases 0 to 2): about one and a half working days, plus the time
-the VMs take to set up. Android: reading and building the fork's app
-about a day; taking it in depends on step 3. The bottleneck is device
-testing, not the code.
+The phone's first check: the web app in the phone's browser, screen off, 30
+minutes across several songs. Then, depending on it, the fork's Android app.
 
 ## Later: iOS
 
@@ -167,7 +285,7 @@ silence after pause and play from the lock screen.
   `playback` category, and playback through `AVQueuePlayer` with lock
   screen controls through `MPNowPlayingInfoCenter`. The renderer side would
   reuse the Android work's `playbackEngine.ts`.
-- Building needs Xcode, so the macOS VM from phase 0.
+- Building needs Xcode, so a Mac or a macOS runner on GitHub Actions.
 - Sideloading without jailbreak, as of 2026-12 (from blogs, not checked
   against Apple's documentation):
   - SideStore / AltStore Classic, worldwide: the user signs the `.ipa`

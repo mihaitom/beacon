@@ -502,6 +502,8 @@ def test_only_fanart_hosts_may_be_fetched():
     it is handed, so only Fanart.tv's own hosts get through."""
     assert fanart.is_allowed_image_url("https://assets.fanart.tv/fanart/a.jpg")
     assert fanart.is_allowed_image_url("https://fanart.tv/a.jpg")
+    assert fanart.is_allowed_image_url("https://thumb.wikimedia.org/a.jpg")
+    assert not fanart.is_allowed_image_url("https://evilwikimedia.org/a.jpg")
     assert not fanart.is_allowed_image_url("http://assets.fanart.tv/a.jpg")
     assert not fanart.is_allowed_image_url("https://evil.example.com/a.jpg")
     assert not fanart.is_allowed_image_url("https://169.254.169.254/latest/meta-data")

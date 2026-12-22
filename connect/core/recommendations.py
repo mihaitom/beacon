@@ -132,17 +132,19 @@ _mb_last_call = 0.0
 _MB_ATTEMPTS = 3
 
 
-class _MbNotFound(Exception):
+class MbNotFound(Exception):
     """MusicBrainz has no such entity - an answer, unlike a failed request."""
 
 
-async def _mb_get(path: str, params: dict[str, str]) -> dict | None:
+async def mb_get(path: str, params: dict[str, str], *, background: bool = False) -> dict | None:
     """One MusicBrainz lookup under the shared rate limit, asked again while
     MusicBrainz is busy (see _MB_ATTEMPTS). None when the request failed,
-    which callers must not cache; _MbNotFound when MusicBrainz answered that
-    there is no such entity."""
+    which callers must not cache; MbNotFound when MusicBrainz answered that
+    there is no such entity. In the `background` it is asked once: the caller
+    leaves a busy MusicBrainz alone for a while, and says so in the log."""
     global _mb_last_call
-    for attempt in range(1, _MB_ATTEMPTS + 1):
+    attempts = 1 if background else _MB_ATTEMPTS
+    for attempt in range(1, attempts + 1):
         # Taken per attempt, so other lookups get their turn in between.
         async with _mb_lock:
             wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
@@ -150,14 +152,15 @@ async def _mb_get(path: str, params: dict[str, str]) -> dict | None:
                 await asyncio.sleep(wait)
             try:
                 r = await _client.get(f"{_MB_BASE_URL}{path}", params={**params, "fmt": "json"})
-                if r.status_code == 503 and attempt < _MB_ATTEMPTS:
+                if r.status_code == 503 and attempt < attempts:
                     continue
                 if r.status_code in (400, 404):
-                    raise _MbNotFound(path)
+                    raise MbNotFound(path)
                 r.raise_for_status()
                 return r.json()
             except (httpx.HTTPError, ValueError) as e:
-                logger.warning(f"[recommendations] MusicBrainz request failed for {path}: {e}")
+                level = logging.DEBUG if background else logging.WARNING
+                logger.log(level, f"[recommendations] MusicBrainz request failed for {path}: {e}")
                 return None
             finally:
                 _mb_last_call = time.monotonic()
@@ -208,13 +211,17 @@ def first_artist(name: str) -> str | None:
     return parts[0]
 
 
-def _phrase(value: str) -> str:
+def phrase(value: str) -> str:
     """`value` as a quoted phrase in a MusicBrainz (Lucene) search - a quote
     or backslash in a name would otherwise end the phrase early."""
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-async def resolve_mbid(name: str) -> str | None:
+class MusicBrainzUnavailable(Exception):
+    """MusicBrainz did not answer."""
+
+
+async def find_mbid(name: str) -> str | None:
     """Artist name -> MusicBrainz ID, cache-first (see this module's own
     docstring). Only a *positive* result is cached. A response with no
     artists is deliberately not remembered: a MusicBrainz hiccup returning
@@ -223,7 +230,7 @@ async def resolve_mbid(name: str) -> str | None:
     Notorious B.I.G.") permanently. Resolution is user-triggered rather than
     a background pass, so a miss is simply looked up again on the next call
     instead of being kept for a fixed period. A network/HTTP failure writes
-    nothing either (see the early return below). A legacy bare `null` in an
+    nothing either and raises MusicBrainzUnavailable. A legacy bare `null` in an
     existing cache is ignored and re-resolved, so those self-heal."""
     # The "_v2" bucket is deliberate: the first version took MusicBrainz's
     # top hit unchecked, which resolved "Bush" to Kate Bush (her name
@@ -238,11 +245,11 @@ async def resolve_mbid(name: str) -> str | None:
         return cached
 
     try:
-        data = await _mb_get("artist/", {"query": f"artist:{_phrase(name)}", "limit": "5"})
-    except _MbNotFound:
+        data = await mb_get("artist/", {"query": f"artist:{phrase(name)}", "limit": "5"})
+    except MbNotFound:
         return None
     if data is None:
-        return None
+        raise MusicBrainzUnavailable(name)
 
     artists = data.get("artists") or []
     # MusicBrainz's Lucene query matches the name as a word anywhere in an
@@ -268,6 +275,36 @@ async def resolve_mbid(name: str) -> str | None:
         cache.setdefault("mbid_by_name_v2", {})[key] = mbid
         _save_cache(cache)
     return mbid
+
+
+async def resolve_mbid(name: str) -> str | None:
+    """find_mbid() for callers to whom no answer is the same as no artist."""
+    try:
+        return await find_mbid(name)
+    except MusicBrainzUnavailable:
+        return None
+
+
+async def mbid_of_exactly(name: str, *, background: bool = False) -> str | None:
+    """The MusicBrainz ID of an artist called just that, for a background
+    pass over a library: unlike resolve_mbid(), a similar name is no match,
+    and no answer raises MusicBrainzUnavailable. `background` as in mb_get()."""
+    query = {"query": f"artist:{phrase(name)}", "limit": "5"}
+    try:
+        data = await mb_get("artist/", query, background=background)
+    except MbNotFound:
+        return None
+    if data is None:
+        raise MusicBrainzUnavailable(name)
+    wanted = name.strip().casefold()
+    return next(
+        (
+            a.get("id")
+            for a in data.get("artists") or []
+            if (a.get("name") or "").strip().casefold() == wanted
+        ),
+        None,
+    )
 
 
 def cached_mbids(names: Iterable[str]) -> dict[str, str]:
@@ -315,8 +352,8 @@ async def _fetch_url_rels(mbid: str) -> list[str] | None:
     (just the musicbrainz self-link, everything else missing forever
     after), long after MusicBrainz itself had recovered."""
     try:
-        data = await _mb_get(f"artist/{mbid}", {"inc": "url-rels"})
-    except _MbNotFound:
+        data = await mb_get(f"artist/{mbid}", {"inc": "url-rels"})
+    except MbNotFound:
         return None
     if data is None:
         return None
@@ -577,14 +614,14 @@ async def _release_group_id(
     try:
         if mbid:
             try:
-                release = await _mb_get(f"release/{mbid}", {"inc": "release-groups"})
+                release = await mb_get(f"release/{mbid}", {"inc": "release-groups"})
                 group = ((release or {}).get("release-group") or {}).get("id")
-            except _MbNotFound:
-                group_data = await _mb_get(f"release-group/{mbid}", {})
+            except MbNotFound:
+                group_data = await mb_get(f"release-group/{mbid}", {})
                 group = (group_data or {}).get("id")
         else:
-            query = f"releasegroup:{_phrase(album)} AND artist:{_phrase(artist)}"
-            found = await _mb_get("release-group/", {"query": query, "limit": "5"})
+            query = f"releasegroup:{phrase(album)} AND artist:{phrase(artist)}"
+            found = await mb_get("release-group/", {"query": query, "limit": "5"})
             wanted = album.strip().casefold()
             exact = [
                 g
@@ -593,7 +630,7 @@ async def _release_group_id(
             ]
             exact.sort(key=lambda g: _type_rank(g, kind))
             group = exact[0].get("id") if exact else None
-    except _MbNotFound:
+    except MbNotFound:
         group = None
 
     if group:
@@ -622,8 +659,8 @@ async def get_album_bio(
     ref = _load_cache().get("wiki_by_release_group", {}).get(group)
     if ref is None:
         try:
-            data = await _mb_get(f"release-group/{group}", {"inc": "url-rels"})
-        except _MbNotFound:
+            data = await mb_get(f"release-group/{group}", {"inc": "url-rels"})
+        except MbNotFound:
             data = {}
         if data is None:
             return None
@@ -766,6 +803,11 @@ def rank_similar(per_seed: list[list[dict]], seed_names_lower: set[str], limit: 
     return ranked[:limit]
 
 
+class _DeezerUnavailable(Exception):
+    """Deezer did not answer the question, which says nothing about whether
+    it knows the artist."""
+
+
 async def _fetch_deezer(name: str) -> dict | None:
     """One Deezer artist search — deliberately not cache-aware itself (see
     get_artist_images(), the only caller, for why: batching several of
@@ -780,19 +822,23 @@ async def _fetch_deezer(name: str) -> dict | None:
     of an empty string is a known Deezer "no photo" sentinel baked into the
     URL), with the real ~4M-fan Radiohead second. Filters to exact
     (case-insensitive) name matches and picks the one with the most fans
-    instead of trusting result order."""
+    instead of trusting result order.
+
+    None is Deezer's answer that it has nobody of that name; no answer
+    raises _DeezerUnavailable."""
     try:
         r = await _client.get(_DEEZER_SEARCH_URL, params={"q": name})
         r.raise_for_status()
         data = r.json()
-    except httpx.HTTPError as e:
-        logger.warning(f"[recommendations] Deezer search failed for {name!r}: {e}")
-        return None
+    except (httpx.HTTPError, ValueError) as e:
+        raise _DeezerUnavailable(str(e)) from e
+    # A spent quota or a refusal comes as HTTP 200 with an error object.
+    artists = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(artists, list):
+        raise _DeezerUnavailable(f"no result list: {str(data)[:200]}")
 
     key = name.strip().lower()
-    candidates = [
-        a for a in (data.get("data") or []) if (a.get("name") or "").strip().lower() == key
-    ]
+    candidates = [a for a in artists if (a.get("name") or "").strip().lower() == key]
     if not candidates:
         return None
     best = max(candidates, key=lambda a: a.get("nb_fan") or 0)
@@ -839,7 +885,9 @@ async def get_artist_images(names: list[str]) -> dict[str, dict | None]:
     "not owned" subset HomeView.vue narrowed get_similar_artists() down to
     — this has no idea what's in anyone's library itself), cache-first,
     keyed by the exact name string passed in so the caller can zip results
-    back onto its own list without a second lowercasing pass."""
+    back onto its own list without a second lowercasing pass. A failed
+    lookup comes back as None but is not cached: the cache has no expiry,
+    so one outage would otherwise cost an artist its photo for good."""
     cache = _load_cache()
     deezer_cache = cache.setdefault("deezer_by_name", {})
 
@@ -853,10 +901,17 @@ async def get_artist_images(names: list[str]) -> dict[str, dict | None]:
             to_fetch.append(name)
 
     if to_fetch:
-        fetched = await asyncio.gather(*(_fetch_deezer(name) for name in to_fetch))
-        for name, result in zip(to_fetch, fetched):
-            deezer_cache[name.strip().lower()] = result
-            results[name] = result
+
+        async def fetch(name: str) -> None:
+            try:
+                results[name] = await _fetch_deezer(name)
+            except _DeezerUnavailable as e:
+                logger.warning(f"[recommendations] Deezer search failed for {name!r}: {e}")
+                results[name] = None
+            else:
+                deezer_cache[name.strip().lower()] = results[name]
+
+        await asyncio.gather(*(fetch(name) for name in to_fetch))
         _save_cache(cache)
 
     # Applied on the way out rather than on the way into the cache, so an

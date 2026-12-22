@@ -113,6 +113,7 @@
 
 <script lang="ts">
 import { formatTotalDuration } from '@/services/totalDuration'
+import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
 import { useLinkedServersStore } from '@/stores/linkedServers'
@@ -386,13 +387,14 @@ export default {
       if (!this.edition) {
         this.missingLoading = true
         try {
-          const deezerAlbum = await getDeezerAlbum(album)
+          void useDeezerStore().ensure()
+          const fullest = await getDeezerAlbum(album)
           if (this.album !== album) return
-          if (!deezerAlbum) {
+          if (!fullest) {
             this.missingToast('library.missingTracksNotFound')
             return
           }
-          this.edition = compareWithEdition(album.songs, deezerAlbum.tracks)
+          this.edition = compareWithEdition(album.songs, fullest.tracks)
         } catch (error) {
           console.error('[album-detail] Missing tracks lookup failed:', error)
           this.$emitter.emit('toast', {

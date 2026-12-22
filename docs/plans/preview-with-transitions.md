@@ -213,7 +213,7 @@ station sits over the queue:
   (`MobileTransportControls.vue`). The waveform is not draggable meanwhile.
 - i18n keys in all five locales.
 
-## Tracks from Deezer (the playlist builder, suggested artists)
+## Tracks from outside the library (the playlist builder, suggested artists)
 
 Added 2026-11-01. Each row of the playlist builder's result can be
 previewed, library track or not, as Deezer's own 30-second preview - and it
@@ -222,11 +222,11 @@ other. A card in Home's "New artists to explore" previews that artist's
 top six Deezer tracks the same way, one after another.
 
 - The app makes each track a `Song` with the id `deezer:<Deezer track id>`
-  (`deezerPreviewSong()` in `services/playback/preview.ts`) and starts them
+  (`previewSong()` in `services/playback/preview.ts`) and starts them
   with `startTracksPreview()`: every one picked, in its order (Deezer's
   top tracks are already the ones that say most), `whole: false`, no Play
   from here.
-- connect tells such an id apart (`core/deezer.py`'s `is_preview_id()`):
+- connect tells such an id apart (`core/previews.py`'s `is_preview_id()`):
   its audio is Deezer's preview URL, asked for fresh on every play because
   Deezer signs it for about 15 minutes - in the mix's `url_fn`, the
   waveform and the cast visualizer. `PreviewSongs.item()` plays it whole
@@ -235,8 +235,16 @@ top six Deezer tracks the same way, one after another.
 - No lyrics, heart, rating, menu or Song Radio while it plays
   (`currentSongInLibrary`): the server knows nothing of it.
 - Which Deezer track: by its id for a Deezer list, by artist and title for
-  Last.fm and ListenBrainz (`_pick_preview()`: same artist, the title as
+  Last.fm and ListenBrainz (`pick_preview()`: same artist, the title as
   asked before another version of it, no hit rather than a wrong one).
+- Once Deezer has no previews (its public API may end in January
+  2027), `core/previews.py` takes them from Apple's iTunes Search API
+  instead (`core/itunes.py`), with ids like `itunes:de:42`: the store of the
+  country the device's language belongs to. Apple allows about 20 requests a
+  minute, so its answers are remembered for an hour. Its terms want a
+  preview streamed and never stored, and a credit with a link to the song
+  beside it, which is `PreviewStatus.vue`'s. That Beacon mixes, measures and
+  visualizes them is a reading of those terms, decided on 2026-12-21.
 - Known gap: another client sharing the cast cannot resolve a `deezer:`
   id from the library, so it does not take such a preview up from the
   status.

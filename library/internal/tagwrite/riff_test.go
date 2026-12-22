@@ -1,6 +1,7 @@
 package tagwrite
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -106,4 +107,124 @@ func TestAChunkAfterTheTagIsStillFound(t *testing.T) {
 		t.Errorf("chunks %q", ids)
 	}
 	formSizeFits(t, p)
+}
+
+// oddForm is a WAV or AIFF file whose last chunk is audio of odd length,
+// without its pad byte, as some programs leave it.
+func oddForm(t *testing.T, name, codec string) (string, binary.ByteOrder) {
+	t.Helper()
+	p := encode(t, name, "-c:a", codec, "-ac", "1", "-af", "atrim=end_sample=44099",
+		"-map_metadata", "-1", "-fflags", "+bitexact")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order binary.ByteOrder = binary.LittleEndian
+	id := "data"
+	if string(b[:4]) == "FORM" {
+		order, id = binary.BigEndian, "SSND"
+	}
+	at := bytes.Index(b, []byte(id))
+	n := int(order.Uint32(b[at+4:]))
+	if n%2 == 0 {
+		t.Fatalf("%d bytes of audio, not an odd number", n)
+	}
+	b = b[:at+8+n]
+	order.PutUint32(b[4:], uint32(len(b)-8))
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p, order
+}
+
+// tagChunkAligned checks the ID3 chunk is where a reader going from chunk
+// to chunk, each padded to an even length, comes by.
+func tagChunkAligned(t *testing.T, p string, order binary.ByteOrder) {
+	t.Helper()
+	b, _ := os.ReadFile(p)
+	for off := 12; off+8 <= len(b); {
+		if string(b[off:off+4]) == "ID3 " {
+			return
+		}
+		n := int(order.Uint32(b[off+4:]))
+		off += 8 + n + n&1
+	}
+	t.Error("no ID3 chunk at a chunk's place")
+}
+
+func TestAudioWithoutItsPadByteGetsOneBeforeTheTag(t *testing.T) {
+	for name, codec := range map[string]string{"a.wav": "pcm_s24le", "b.aiff": "pcm_s24be"} {
+		t.Run(name, func(t *testing.T) {
+			p, order := oddForm(t, name, codec)
+			audio := audioOf(t, p)
+			write(t, newJournal(), p, measured, Options{})
+			tagChunkAligned(t, p, order)
+			formSizeFits(t, p)
+			wantTags(t, p, measured)
+			if audioOf(t, p) != audio {
+				t.Error("the audio changed")
+			}
+			if !write(t, newJournal(), p, []Field{{TrackGain, "-6.61 dB"}}, Options{Overwrite: true}).InPlace {
+				t.Error("the second write not in place")
+			}
+		})
+	}
+}
+
+// Beacon 2.0.0 put the tag right after such audio, without the pad byte,
+// and then refused the file. The next write puts it right.
+func TestATagWrittenWithoutThePadByteIsPutRight(t *testing.T) {
+	for name, codec := range map[string]string{"a.wav": "pcm_s24le", "b.aiff": "pcm_s24be"} {
+		t.Run(name, func(t *testing.T) {
+			p, order := oddForm(t, name, codec)
+			bare, _ := os.ReadFile(p)
+			audio := audioOf(t, p)
+			write(t, newJournal(), p, measured, Options{})
+			b, _ := os.ReadFile(p)
+			b = append(b[:len(bare)], b[len(bare)+1:]...)
+			order.PutUint32(b[4:], uint32(len(b)-8))
+			os.WriteFile(p, b, 0o644)
+
+			write(t, newJournal(), p, []Field{{TrackGain, "-6.61 dB"}}, Options{Overwrite: true})
+			tagChunkAligned(t, p, order)
+			formSizeFits(t, p)
+			wantTags(t, p, append([]Field{{TrackGain, "-6.61 dB"}}, measured[1:]...))
+			if audioOf(t, p) != audio {
+				t.Error("the audio changed")
+			}
+		})
+	}
+}
+
+func TestStrayBytesAfterTheLastChunkLeaveTheFileAlone(t *testing.T) {
+	p := encode(t, "a.wav")
+	b, _ := os.ReadFile(p)
+	b = append(b, 0, 0, 0, 0)
+	binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+	os.WriteFile(p, b, 0o644)
+	if _, err := Write(t.Context(), newJournal(), p, expectOf(t, p), measured, Options{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("written: %v", err)
+	}
+}
+
+// A recording cut short, or one written to a pipe, says it holds nothing.
+// A tag put at the end it names would tear its header apart.
+func TestAFormSayingItHoldsNoAudioIsLeftAlone(t *testing.T) {
+	for _, name := range []string{"a.wav", "b.aiff"} {
+		for _, size := range []uint32{0, 4} {
+			p := encode(t, name)
+			b, _ := os.ReadFile(p)
+			binary.BigEndian.PutUint32(b[4:], size)
+			if name == "a.wav" {
+				binary.LittleEndian.PutUint32(b[4:], size)
+			}
+			os.WriteFile(p, b, 0o644)
+			if _, err := Write(t.Context(), newJournal(), p, expectOf(t, p), measured, Options{}); !errors.Is(err, ErrUnsupported) {
+				t.Errorf("%s of %d bytes written: %v", name, size, err)
+			}
+			if a, _ := os.ReadFile(p); !bytes.Equal(a, b) {
+				t.Errorf("%s of %d bytes changed", name, size)
+			}
+		}
+	}
 }

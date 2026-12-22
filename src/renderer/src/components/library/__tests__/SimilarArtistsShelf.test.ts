@@ -12,7 +12,7 @@ import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import type { ArtworkView } from '@/types/events'
 import * as deezerApi from '@/services/connect/deezer'
-import type { DeezerTrack } from '@/services/connect/deezer'
+import * as previewsApi from '@/services/connect/previews'
 import { usePartyStore } from '@/stores/party'
 import { usePlaybackStore } from '@/stores/playback'
 import ExternalLinksMenu from '../ExternalLinksMenu.vue'
@@ -56,6 +56,7 @@ describe('SimilarArtistsShelf', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+    vi.spyOn(deezerApi, 'getDeezerStatus').mockResolvedValue({ available: true, previews: true })
   })
 
   describe('opening the photo full size', () => {
@@ -206,29 +207,21 @@ describe('SimilarArtistsShelf', () => {
   })
 
   describe('previewing an artist', () => {
-    function deezerTrack(deezerId: number, title: string): DeezerTrack {
-      return {
-        title,
-        artist: 'The Tide',
-        mbid: '',
-        album: 'Low Water',
-        coverArtUrl: '',
-        duration: 200,
-        deezerId,
-      }
+    function track(previewId: string, title: string) {
+      return { title, artist: 'The Tide', album: 'Low Water', previewId }
     }
 
     function previewButton(wrapper: ReturnType<typeof mountShelf>) {
       return wrapper.get('.similar-artists-card-preview')
     }
 
-    it("plays the artist's Deezer top tracks, in their order, as one preview", async () => {
+    it("plays the artist's top tracks, in their order, as one preview", async () => {
       const fetch = vi
-        .spyOn(deezerApi, 'getDeezerTracks')
+        .spyOn(previewsApi, 'getArtistPreviews')
         .mockResolvedValue([
-          deezerTrack(3, 'Third'),
-          deezerTrack(0, 'No id'),
-          deezerTrack(1, 'First'),
+          track('deezer:3', 'Third'),
+          track('', 'No preview'),
+          track('deezer:1', 'First'),
         ])
       const start = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
       const wrapper = mountShelf([makeArtist({ name: 'The Tide' })])
@@ -236,16 +229,24 @@ describe('SimilarArtistsShelf', () => {
       await previewButton(wrapper).trigger('click')
       await flushPromises()
 
-      expect(fetch).toHaveBeenCalledWith({ op: 'artist', artist: 'The Tide', limit: 6 })
-      // A track without a Deezer id has no preview to fetch.
+      expect(fetch).toHaveBeenCalledWith('The Tide', 6)
+      // A track without a preview has nothing to play.
       expect(start.mock.calls[0]![0].map((song) => [song.id, song.title])).toEqual([
         ['deezer:3', 'Third'],
         ['deezer:1', 'First'],
       ])
     })
 
+    it('offers none once nobody has previews any more', async () => {
+      vi.mocked(deezerApi.getDeezerStatus).mockResolvedValue({ available: true, previews: false })
+      const wrapper = mountShelf()
+      await flushPromises()
+
+      expect(wrapper.find('.similar-artists-card-preview').exists()).toBe(false)
+    })
+
     it('stops its own preview on a second click', async () => {
-      vi.spyOn(deezerApi, 'getDeezerTracks').mockResolvedValue([deezerTrack(3, 'Third')])
+      vi.spyOn(previewsApi, 'getArtistPreviews').mockResolvedValue([track('deezer:3', 'Third')])
       const playback = usePlaybackStore()
       vi.spyOn(playback, 'startTracksPreview').mockImplementation(async (songs) => {
         playback.preview = { songs, picks: [0], index: 0, resumeAt: 0, whole: false }
@@ -263,9 +264,9 @@ describe('SimilarArtistsShelf', () => {
     })
 
     it("a preview of another artist is not this card's to stop", async () => {
-      vi.spyOn(deezerApi, 'getDeezerTracks')
-        .mockResolvedValueOnce([deezerTrack(3, 'Third')])
-        .mockResolvedValueOnce([deezerTrack(4, 'Fourth')])
+      vi.spyOn(previewsApi, 'getArtistPreviews')
+        .mockResolvedValueOnce([track('deezer:3', 'Third')])
+        .mockResolvedValueOnce([track('deezer:4', 'Fourth')])
       const playback = usePlaybackStore()
       const start = vi.spyOn(playback, 'startTracksPreview').mockImplementation(async (songs) => {
         playback.preview = { songs, picks: [0], index: 0, resumeAt: 0, whole: false }
@@ -287,7 +288,7 @@ describe('SimilarArtistsShelf', () => {
     })
 
     it('marks an artist Deezer has no top tracks for, without playing anything', async () => {
-      vi.spyOn(deezerApi, 'getDeezerTracks').mockResolvedValue([])
+      vi.spyOn(previewsApi, 'getArtistPreviews').mockResolvedValue([])
       const start = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
       const wrapper = mountShelf()
 
@@ -300,7 +301,7 @@ describe('SimilarArtistsShelf', () => {
 
     it('leaves the button to be tried again after a failed lookup', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      vi.spyOn(deezerApi, 'getDeezerTracks').mockRejectedValue(new Error('502'))
+      vi.spyOn(previewsApi, 'getArtistPreviews').mockRejectedValue(new Error('502'))
       const wrapper = mountShelf()
 
       await previewButton(wrapper).trigger('click')

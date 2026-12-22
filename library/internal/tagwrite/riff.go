@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -43,7 +44,8 @@ func riffHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 	}
 
 	var chunks []riffChunk
-	for off := int64(12); off+8 <= formEnd; {
+	off := int64(12)
+	for off+8 <= formEnd {
 		ch := make([]byte, 8)
 		if _, err := r.ReadAt(ch, off); err != nil {
 			return plan{}, err
@@ -53,8 +55,17 @@ func riffHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 		if off+8+n > formEnd {
 			return plan{}, fmt.Errorf("%w: a chunk past the end of the file", ErrUnsupported)
 		}
+		if n&1 == 1 && unpaddedID3(r, end-1, formEnd) {
+			end--
+		}
 		chunks = append(chunks, riffChunk{id: string(ch[:4]), off: off, dataLen: n, paddedEnd: min(end, formEnd)})
 		off = end
+	}
+
+	// A recording cut short says it holds nothing: what is put at the end
+	// it names would land in the middle of it.
+	if !slices.ContainsFunc(chunks, func(c riffChunk) bool { return c.id == "data" || c.id == "SSND" }) {
+		return plan{}, fmt.Errorf("%w: no audio within the length the file says", ErrUnsupported)
 	}
 
 	var tag *riffChunk
@@ -65,6 +76,11 @@ func riffHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 			}
 			tag = &chunks[i]
 		}
+	}
+
+	if tag == nil && off < formEnd {
+		// A chunk after them would start where no reader looks.
+		return plan{}, fmt.Errorf("%w: stray bytes after the last chunk", ErrUnsupported)
 	}
 
 	id, data, oldEnd := "ID3 ", []byte(nil), formEnd
@@ -97,7 +113,12 @@ func riffHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 	e := tp.edits[0]
 	newData := append(append([]byte{}, e.data...), data[e.oldLen:]...)
 
-	chunk := []byte(id)
+	var chunk []byte
+	if at%2 == 1 {
+		// The chunk before is of odd length and has no pad byte.
+		chunk = append(chunk, 0)
+	}
+	chunk = append(chunk, id...)
 	chunk = order.AppendUint32(chunk, uint32(len(newData)))
 	chunk = append(chunk, newData...)
 	if len(newData)%2 == 1 {
@@ -112,6 +133,17 @@ func riffHead(r *io.SectionReader, fields []Field, overwrite bool) (plan, error)
 		{off: 4, oldLen: 4, data: order.AppendUint32(nil, uint32(newForm))},
 		{off: at, oldLen: oldLen, data: chunk},
 	}}, nil
+}
+
+// unpaddedID3 says whether an ID3 chunk starts at off, right after a chunk
+// of odd length: Beacon 2.0.0 wrote it so where that chunk had no pad byte.
+func unpaddedID3(r io.ReaderAt, off, formEnd int64) bool {
+	if off+8 > formEnd {
+		return false
+	}
+	id := make([]byte, 4)
+	_, err := r.ReadAt(id, off)
+	return err == nil && string(id) == "ID3 "
 }
 
 // infoTargets are the INFO list's fields as TagLib reads them, and the

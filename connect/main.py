@@ -27,6 +27,13 @@ from fastapi.responses import JSONResponse
 # or exported manually), never via a plain .env file alone.
 load_dotenv()
 
+# Before numpy is first imported, which reads it once. OpenBLAS's own threads
+# do not survive the forks connect makes for every ffmpeg: one during a
+# matrix product leaves that product, and every later one, waiting for ever
+# (docs/investigations/casting/cast-stops-a-minute-before-the-song-ends.md).
+# Its threads gain nothing on matrices this small.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 from core import (
     account_settings,
     api_keys,
@@ -81,6 +88,7 @@ from routes.external_source import ui_router as external_ui_router
 from routes.fanart import router as fanart_router
 from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
+from routes.library_artist_picture import router as library_artist_picture_router
 from routes.library_audiomuse import router as library_audiomuse_router
 from routes.library_plays import router as library_plays_router
 from routes.library_take_in import router as library_take_in_router
@@ -107,6 +115,7 @@ from routes.party import router as party_router
 from routes.play_history import router as play_history_router
 from routes.playback import router as playback_router
 from routes.plex_auth import router as plex_auth_router
+from routes.previews import router as previews_router
 from routes.proxy import close as close_proxy_client
 from routes.proxy import router as proxy_router
 from routes.radio import router as radio_router
@@ -612,6 +621,7 @@ app.include_router(downloads_router)
 app.include_router(own_library_router)
 app.include_router(library_plays_router)
 app.include_router(library_audiomuse_router)
+app.include_router(library_artist_picture_router)
 app.include_router(library_take_in_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)
@@ -620,6 +630,7 @@ app.include_router(device_link_router)
 app.include_router(device_link_v1_router)
 app.include_router(server_link_router)
 app.include_router(deezer_router)
+app.include_router(previews_router)
 app.include_router(external_source_router)
 app.include_router(external_ui_router)
 app.include_router(coverart_router)

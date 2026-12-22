@@ -22,6 +22,7 @@ on the same terms, and album-bio from the album page.
 
 from fastapi import APIRouter, Depends, Query
 
+from core import artist_thumbs
 from core.auth import require_token
 from core.recommendations import (
     get_album_bio,
@@ -42,8 +43,12 @@ async def similar_artists(seed: list[str] = Query(default=[]), limit: int = 100)
 
 
 @router.get("/artist-images")
-async def artist_images(name: list[str] = Query(default=[])):
+async def artist_images(name: list[str] = Query(default=[]), mbid: list[str] = Query(default=[])):
+    """With `mbid`, one for each `name` in the same order, an artist Deezer
+    has no photo of gets Fanart.tv's."""
     images = await get_artist_images(name)
+    if len(mbid) == len(name):
+        images = await artist_thumbs.fill_in(images, dict(zip(name, mbid)))
     return {"images": images}
 
 

@@ -61,8 +61,8 @@
     </template>
 
     <tile-context-menu ref="menu">
-      <context-menu-section :label="$t('library.menuPlayback')" />
-      <v-list-item :disabled="!canPreview" @click="togglePreview">
+      <context-menu-section v-if="previewsOffered" :label="$t('library.menuPlayback')" />
+      <v-list-item v-if="previewsOffered" :disabled="!canPreview" @click="togglePreview">
         <template #prepend><v-icon :icon="previewIcon" size="small" /></template>
         <v-list-item-title>{{ previewLabel }}</v-list-item-title>
       </v-list-item>
@@ -77,8 +77,9 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import { useDeezerStore } from '@/stores/deezer'
 import { usePlaybackStore } from '@/stores/playback'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { previewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import { formatDuration } from '@/services/library/songFormat'
 import type { SongColumn } from '@/services/library/songColumns'
@@ -100,21 +101,25 @@ export default {
   },
   computed: {
     previewSongId(): string {
-      return deezerPreviewSong(this.track.deezerId, this.track).id
+      return previewSong(this.track.previewId, this.track).id
     },
     previewing(): boolean {
       const playback = usePlaybackStore()
       return !!playback.preview && playback.currentSong?.id === this.previewSongId
     },
+    /** Not once nobody has previews any more. */
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     canPreview(): boolean {
-      return this.track.deezerId > 0 && !previewHeardByGuests()
+      return this.previewsOffered && !!this.track.previewId && !previewHeardByGuests()
     },
     previewIcon(): string {
-      if (!this.track.deezerId) return 'mdi-music-note-off'
+      if (!this.track.previewId) return 'mdi-music-note-off'
       return this.previewing ? 'mdi-stop' : 'mdi-play'
     },
     previewLabel(): string {
-      if (!this.track.deezerId) return this.$t('builder.noPreview')
+      if (!this.track.previewId) return this.$t('builder.noPreview')
       return this.previewing ? this.$t('builder.stopPreview') : this.$t('builder.preview')
     },
     duration(): string {
@@ -147,7 +152,7 @@ export default {
       if (!this.canPreview || this.starting) return
       this.starting = true
       try {
-        const song = deezerPreviewSong(this.track.deezerId, this.track)
+        const song = previewSong(this.track.previewId, this.track)
         await playback.startTracksPreview([song])
       } finally {
         this.starting = false

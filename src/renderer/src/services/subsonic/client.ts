@@ -1,3 +1,4 @@
+import type { PictureCredit } from '@/types/events'
 import md5 from 'blueimp-md5'
 import type {
   AlbumList2Response,
@@ -327,6 +328,16 @@ export class SubsonicClient {
   async getArtists(folders: string[] = []): Promise<Artist[]> {
     const data = await this.get<ArtistsResponse>('getArtists.view', folderParam(folders))
     return (data.artists.index ?? []).flatMap((index) => (index.artist ?? []).map(mapArtist))
+  }
+
+  /** Who made the artist's picture, where its licence wants that said. Only
+   * Beacon's own library answers with one. */
+  async artistPictureCredit(id: string): Promise<PictureCredit | null> {
+    const data = await this.get<{ artistInfo2?: { pictureCredit?: PictureCredit } }>(
+      'getArtistInfo2.view',
+      { id, count: '0' },
+    )
+    return data.artistInfo2?.pictureCredit ?? null
   }
 
   async getArtist(id: string): Promise<Artist> {

@@ -339,8 +339,10 @@ export default {
     hideMissingTracks: 'Masquer les manquants',
     notInLibrary: 'Pas dans votre bibliothèque',
     missingTracksNone: 'Votre bibliothèque contient tous les titres de cet album.',
-    missingTracksNotFound: "Deezer ne propose pas cet album, il n'y a donc rien à comparer.",
-    missingTracksError: "Impossible de trouver l'album sur Deezer.",
+    missingTracksNotFound:
+      'Aucune liste de titres n’a été trouvée pour cet album, il n’y a donc rien à comparer.',
+    missingTracksError:
+      'Impossible de rechercher la liste des titres de l’album. Réessayez dans un instant.',
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
@@ -435,6 +437,7 @@ export default {
       },
     },
     showArtwork: "Afficher l'image",
+    photoBy: 'Photo : {author}',
     songInfo: 'Informations',
     copyArtistTitle: 'Copier artiste - titre',
     goToAlbum: "Aller à l'album",
@@ -525,6 +528,8 @@ export default {
     volume: 'Volume',
     autoplay: 'Lecture automatique',
     preview: 'Aperçu {index}/{count}',
+    courtesyOfItunes: 'Fourni par iTunes',
+    getOnItunes: 'Disponible sur iTunes',
     playFromHere: "Lire à partir d'ici",
     liveRadio: 'En direct · {time}',
     live: 'En direct',
@@ -1499,7 +1504,7 @@ export default {
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
       externalInfo: {
         title: "Titres similaires et photos d'artistes",
-        label: 'Bibliothèque : interroger Deezer et ListenBrainz',
+        label: 'Bibliothèque : interroger Deezer, ListenBrainz et Fanart.tv',
         hint: "Pour la radio de titres, les titres populaires, les artistes similaires et les photos d'artistes, la bibliothèque envoie des noms d'artistes et des identifiants MusicBrainz, pour tous les comptes et les autres applis. Désactivé, elle répond uniquement à partir de votre musique.",
       },
       scrobbling: {
@@ -1674,7 +1679,7 @@ export default {
       "Découvrir sur l'accueil propose des artistes proches de ce que vous écoutez, recherchés auprès de MusicBrainz, ListenBrainz et Deezer avec un ou deux noms d'artistes de votre bibliothèque. Désactivé, il propose des albums au hasard. Avec plusieurs serveurs multimédias, la radio de titres, la radio d'artiste et la lecture automatique interrogent aussi MusicBrainz et ListenBrainz.",
     fanartEnabled: 'Visuels d’artiste de Fanart.tv',
     fanartEnabledHint:
-      "Fonds et logos d'artiste sur les pages d'artiste et dans « Lecture en cours ». Fonctionne sans clé personnelle ; avec une, les requêtes comptent sur votre propre limite.",
+      "Fonds et logos d'artiste sur les pages d'artiste et dans « Lecture en cours », et photos d'artistes suggérés dont Deezer n'a aucune. Fonctionne sans clé personnelle ; avec une, les requêtes comptent sur votre propre limite.",
     listenbrainzUsername: 'Nom d’utilisateur ListenBrainz',
     listenbrainzHint:
       "Votre nom public ListenBrainz, sans mot de passe : il remplit « Recommandé pour vous » sur l'accueil et sert de valeur par défaut au générateur de playlists.",
@@ -1691,7 +1696,7 @@ export default {
       "Uniformise le volume des enregistrements masterisés différemment - « Titre » normalise chaque morceau individuellement, « Album » préserve les différences de volume au sein d'un album. S'applique à la lecture locale et à la diffusion ; pendant une diffusion en cours, un changement ne prend effet qu'à partir du morceau suivant.",
     replayGainPreamp: 'Préamplification',
     replayGainPreampHint:
-      "Relève tous les morceaux de la même façon. ReplayGain vise un niveau plus bas que les masters actuels et les services de streaming ; avec environ +4 à +6 dB, on s'approche de leur niveau. Les morceaux sans données ReplayGain, comme les extraits Deezer et ceux d'une source externe, sont mesurés une fois.",
+      "Relève tous les morceaux de la même façon. ReplayGain vise un niveau plus bas que les masters actuels et les services de streaming ; avec environ +4 à +6 dB, on s'approche de leur niveau. Les morceaux sans données ReplayGain, comme les extraits de 30 secondes et ceux d'une source externe, sont mesurés une fois.",
     replayGainMobileHint:
       "Sur cet appareil, cela ne s'applique qu'à la diffusion : la lecture passe ici directement par le navigateur afin de continuer lorsque l'écran est verrouillé, ce qui ne laisse aucun moyen d'ajuster le volume de l'audio en chemin.",
     localQuality: 'Qualité audio (cet appareil)',
@@ -1772,7 +1777,7 @@ export default {
     failed: 'Impossible de joindre {provider}.',
     preview: 'Écouter un extrait de 30 secondes',
     stopPreview: "Arrêter l'extrait",
-    noPreview: 'Pas d’extrait sur Deezer',
+    noPreview: 'Aucun extrait disponible',
     sourceMood: 'Une humeur',
     sourceTheme: 'Le sujet des paroles',
     sourceDescribe: 'Décrit avec des mots',
@@ -1832,6 +1837,7 @@ export default {
     sourceCharts: 'Classements',
     sourceGenre: 'Top titres d’un genre',
     sourceArtist: 'Top titres d’un artiste',
+    sourceRadio: 'Mix autour d’un artiste',
     sourceMyTop: 'Mes plus écoutés',
     sourceRecommended: 'Recommandé pour moi',
     username: 'Nom d’utilisateur ListenBrainz',
@@ -1846,6 +1852,7 @@ export default {
     nameCharts: 'ListenBrainz classement',
     nameGenre: 'ListenBrainz {tag}',
     nameArtist: 'ListenBrainz {artist}',
+    nameRadio: 'Radio {artist}',
     nameMyTop: 'Mes plus écoutés ({period})',
     nameRecommended: 'Recommandé pour moi',
   },
@@ -2124,11 +2131,11 @@ export default {
           "Les identifiants de titres et d'artistes (les titres de départ d'un mix, la file d'attente, les titres passés), ce que vous recherchez et l'ambiance ou le thème choisi. Uniquement à l'adresse saisie.",
       },
       libraryExternal: {
-        name: 'Deezer et ListenBrainz, pour la bibliothèque de Beacon',
+        name: 'Deezer, ListenBrainz, Fanart.tv et Wikimedia, pour la bibliothèque de Beacon',
         purpose:
           "Radio d'un titre, titres phares, artistes similaires et photos d'artistes de la bibliothèque de Beacon, pour Beacon et pour les autres applis. Uniquement avec de la musique montée dans l'image Docker.",
         sends:
-          "Les noms d'artistes et leurs identifiants MusicBrainz. Les photos sont récupérées sur le serveur d'images de Deezer et conservées sur votre serveur Beacon.",
+          "Les noms d'artistes et leurs identifiants MusicBrainz. Si Deezer n'a pas de photo d'un artiste, Fanart.tv est interrogé, puis Wikidata et Wikimedia Commons, et MusicBrainz pour l'identifiant s'il manque dans vos fichiers. Les photos sont récupérées sur les serveurs d'images de ces services, celles de Deezer à l'avance, et conservées sur votre serveur Beacon.",
       },
       libraryScrobbling: {
         name: 'Scrobbling depuis la bibliothèque de Beacon',
@@ -2164,13 +2171,14 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          "Associe les noms d'artistes à un identifiant stable, sur lequel reposent les recommandations. Sert aussi aux liens et au paragraphe Wikipédia de la page d'un artiste, que les recommandations soient activées ou non.",
-        sends: "Des noms d'artistes de votre bibliothèque.",
+          "Associe les noms d'artistes à un identifiant stable, sur lequel reposent les recommandations. Sert aussi aux liens et au paragraphe Wikipédia de la page d'un artiste, que les recommandations soient activées ou non, et à la liste des titres d'un album lorsque vous demandez les titres manquants et que Deezer ne l'a pas.",
+        sends:
+          "Des noms d'artistes de votre bibliothèque et le nom de l'album dont vous demandez les titres manquants.",
       },
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          "Proposer des artistes similaires pour « Nouveaux artistes à découvrir » et remplir une playlist à partir des classements ListenBrainz, des meilleurs titres d'un artiste ou de votre propre historique d'écoute.",
+          "Proposer des artistes similaires pour « Nouveaux artistes à découvrir » et remplir une playlist à partir des classements ListenBrainz, des meilleurs titres d'un artiste, d'un mix autour d'un artiste ou de votre propre historique d'écoute.",
         sends:
           "Pour les artistes similaires, les identifiants MusicBrainz des artistes de départ. Pour le générateur de playlists, ce que vous avez demandé - un nom d'artiste ou le nom public ListenBrainz que vous avez saisi. Rien de votre bibliothèque n'est envoyé ; la correspondance se fait sur votre appareil. Pour compléter l'année d'écoute de la page Statistiques, tes écoutes publiques de la dernière année sont aussi lues une fois.",
       },
@@ -2183,9 +2191,9 @@ export default {
       fanart: {
         name: 'Fanart.tv',
         purpose:
-          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, ainsi que le fond derrière « Lecture en cours ». Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer.",
+          "Recherche l'image de fond et le logo pour la page d'artiste que vous avez ouverte, le fond derrière « Lecture en cours » et les photos d'artistes suggérés dont Deezer n'a aucune. Sur une nouvelle installation, aussi les images derrière la page de connexion, d'artistes des classements Deezer ou des plus écoutés sur ListenBrainz.",
         sends:
-          "Le nom de l'artiste dont vous avez la page ouverte, pour en trouver d'abord l'identifiant MusicBrainz. Rien sur votre bibliothèque.",
+          "L'identifiant MusicBrainz de l'artiste dont vous avez la page ouverte, d'abord cherché par son nom chez MusicBrainz, et celui des artistes suggérés. Rien sur votre bibliothèque.",
       },
       deezer: {
         name: 'Deezer',
@@ -2193,6 +2201,19 @@ export default {
           "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion.",
         sends:
           "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album.",
+      },
+      itunes: {
+        name: 'Apple iTunes',
+        purpose:
+          'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci.',
+        sends:
+          'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store.',
+      },
+      commons: {
+        name: 'Wikimedia Commons',
+        purpose: "Photos d'artistes suggérés dont ni Deezer ni Fanart.tv n'a aucune.",
+        sends:
+          "L'identifiant MusicBrainz de l'artiste suggéré et le nom de la photo. Rien sur votre bibliothèque.",
       },
       wikidata: {
         name: 'Wikidata',

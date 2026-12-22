@@ -1,6 +1,7 @@
 /** The beat a preset can follow instead of guessing at one from the bass
  * itself: connect's analysis of the song, the one the room lights play
- * along with (services/milkdrop/songBeats.ts). Store-free, so the party
+ * along with (services/milkdrop/songBeats.ts), or the beat found in the
+ * samples while there is none (liveBeats.ts). Store-free, so the party
  * guest page can carry the visualizer without it. */
 
 export interface BeatNow {

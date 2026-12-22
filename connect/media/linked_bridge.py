@@ -47,6 +47,7 @@ ENDPOINTS = frozenset(
         "getAlbum",
         "getAlbumList2",
         "getArtist",
+        "getArtistInfo2",
         "getArtists",
         "getCoverArt",
         "getLyricsBySongId",

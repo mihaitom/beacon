@@ -20,6 +20,7 @@ import type { SubsonicClient } from '@/services/subsonic/client'
 import PlaylistBuilderDialog from '../PlaylistBuilderDialog.vue'
 import * as listenbrainzApi from '@/services/connect/listenbrainz'
 import * as deezerApi from '@/services/connect/deezer'
+import * as previewsApi from '@/services/connect/previews'
 import * as audiomuseApi from '@/services/connect/audiomuse'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 
@@ -71,6 +72,7 @@ describe('PlaylistBuilderDialog', () => {
     // client at all would reach the real one and its localhost URL.
     vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue(undefined)
     vi.spyOn(deezerApi, 'getDeezerGenres').mockResolvedValue([])
+    vi.spyOn(deezerApi, 'getDeezerStatus').mockResolvedValue({ available: true, previews: true })
     // AudioMuse is not set up unless a test says otherwise.
     vi.spyOn(audiomuseApi, 'getAudioMuseStatus').mockResolvedValue({ available: false })
     // The remembered service lives here and would otherwise leak from one
@@ -111,6 +113,28 @@ describe('PlaylistBuilderDialog', () => {
 
     expect(vm.foundCount).toBe(1)
     expect(dialogText()).toContain('not in library')
+  })
+
+  it('makes a mix around an artist from ListenBrainz', async () => {
+    const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
+    stubSearch([])
+    const { vm } = await openDialog()
+    vm.op = 'radio'
+    vm.artist = 'Cher'
+    await (vm as unknown as { search: () => Promise<void> }).search()
+
+    expect(getTracks).toHaveBeenCalledWith(expect.objectContaining({ op: 'radio', artist: 'Cher' }))
+  })
+
+  it('moves on to ListenBrainz when Deezer no longer answers', async () => {
+    vi.mocked(deezerApi.getDeezerStatus).mockResolvedValue({ available: false, previews: false })
+    const { vm } = await openDialog()
+    vm.open('deezer')
+    await flushPromises()
+
+    expect(vm.source).toBe('listenbrainz')
+    const offered = vm.providerOptions as { value: string }[]
+    expect(offered.map((option) => option.value)).not.toContain('deezer')
   })
 
   it('copies one missing track as an "Artist - Title" line', async () => {
@@ -636,7 +660,7 @@ describe('PlaylistBuilderDialog', () => {
           album: '',
           coverArtUrl: '',
           duration: 0,
-          deezerId: 0,
+          previewId: '',
         },
       ])
       stubSearch([makeSong('s1', { title: 'Dai Dai', artist: 'Shakira' })])
@@ -724,7 +748,7 @@ describe('PlaylistBuilderDialog', () => {
           album: '',
           coverArtUrl: '',
           duration: 0,
-          deezerId: 0,
+          previewId: '',
         },
       ])
       stubSearch([makeSong('s1', { title: 'Song', artist: 'Someone' })])
@@ -778,7 +802,7 @@ describe('PlaylistBuilderDialog', () => {
     }
 
     function dzTrack(title: string, artist: string) {
-      return { title, artist, mbid: '', album: '', coverArtUrl: '', duration: 0, deezerId: 0 }
+      return { title, artist, mbid: '', album: '', coverArtUrl: '', duration: 0, previewId: '' }
     }
 
     it('asks for an artist radio and names the playlist after it', async () => {
@@ -864,7 +888,9 @@ describe('PlaylistBuilderDialog', () => {
 
   describe('previews', () => {
     /** A result step with one track the library does not have. */
-    async function resultWithMissingTrack(track: Record<string, unknown> = { deezerId: 42 }) {
+    async function resultWithMissingTrack(
+      track: Record<string, unknown> = { previewId: 'deezer:42' },
+    ) {
       vi.spyOn(deezerApi, 'getDeezerTracks').mockResolvedValue([
         {
           title: 'Song',
@@ -873,7 +899,7 @@ describe('PlaylistBuilderDialog', () => {
           album: 'An Album',
           coverArtUrl: '',
           duration: 0,
-          deezerId: 0,
+          previewId: '',
           ...track,
         },
       ])
@@ -895,32 +921,36 @@ describe('PlaylistBuilderDialog', () => {
     }
 
     it('plays it the way an album preview plays, by its Deezer id', async () => {
-      const find = vi.spyOn(deezerApi, 'findDeezerPreview').mockResolvedValue(42)
+      const find = vi.spyOn(previewsApi, 'findPreview').mockResolvedValue('deezer:42')
       const start = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
       await resultWithMissingTrack()
 
       previewButton().click()
       await flushPromises()
 
-      expect(find).toHaveBeenCalledWith({ artist: 'Someone', title: 'Song', id: 42 })
+      expect(find).toHaveBeenCalledWith({
+        artist: 'Someone',
+        title: 'Song',
+        previewId: 'deezer:42',
+      })
       expect(start).toHaveBeenCalledWith([
         expect.objectContaining({ id: 'deezer:42', title: 'Song', artist: 'Someone' }),
       ])
     })
 
     it('looks a track from another service up by its name', async () => {
-      const find = vi.spyOn(deezerApi, 'findDeezerPreview').mockResolvedValue(7)
+      const find = vi.spyOn(previewsApi, 'findPreview').mockResolvedValue('itunes:de:7')
       vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
-      await resultWithMissingTrack({ deezerId: undefined })
+      await resultWithMissingTrack({ previewId: undefined })
 
       previewButton().click()
       await flushPromises()
 
-      expect(find).toHaveBeenCalledWith({ artist: 'Someone', title: 'Song', id: undefined })
+      expect(find).toHaveBeenCalledWith({ artist: 'Someone', title: 'Song', previewId: undefined })
     })
 
     it('stops its own preview on a second click', async () => {
-      vi.spyOn(deezerApi, 'findDeezerPreview').mockResolvedValue(42)
+      vi.spyOn(previewsApi, 'findPreview').mockResolvedValue('deezer:42')
       const playback = usePlaybackStore()
       vi.spyOn(playback, 'startTracksPreview').mockImplementation(async (songs) => {
         playback.preview = { songs, picks: [0], index: 0, resumeAt: 0, whole: false }
@@ -937,8 +967,8 @@ describe('PlaylistBuilderDialog', () => {
       expect(end).toHaveBeenCalledTimes(1)
     })
 
-    it('marks a track Deezer has no preview for, without playing anything', async () => {
-      vi.spyOn(deezerApi, 'findDeezerPreview').mockResolvedValue(null)
+    it('marks a track there is no preview of, without playing anything', async () => {
+      vi.spyOn(previewsApi, 'findPreview').mockResolvedValue(null)
       const start = vi.spyOn(usePlaybackStore(), 'startTracksPreview').mockResolvedValue()
       await resultWithMissingTrack()
 

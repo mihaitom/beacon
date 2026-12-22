@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-22
+
+### Added
+
+- **Ready for Beacon without Deezer**, in case its public API closes in January 2027, as a Deezer community manager wrote. Deezer itself has not confirmed it. Where Deezer has nothing or no longer answers, other services step in:
+  - 30-second previews come from the iTunes Store, with a link to the song there
+  - Artist photos come from Fanart.tv or Wikimedia Commons, for the own library and the suggested artists on Home. The own library also downloads Deezer's photos ahead of time, so they stay
+  - Top songs, similar artists and the playlist builder's mix around an artist come from ListenBrainz, "Missing songs" on an album page from MusicBrainz
+  - Deezer's charts and playlists in the playlist builder have no replacement and are hidden while Deezer does not answer
+
+### Changed
+
+- Beatmix finds the first beat of the bar far more often, so the two songs' bars line up and the bass changes over on the one. The next song also takes over at the start of one of its phrases more often, instead of in the middle. The room lights follow the bars better too
+- Beacon's own Milkdrop visuals flash on the beat with radio, for party guests and in a song's first seconds too, where they used to flash on any loud bass note. Most songs profit, a few with an unclear beat do not
+- The Milkdrop visuals Milky Way and Fractal Zoom are easier on the graphics card: about 10 to 40 % less work in most Milky Way scenes and about 15 % less in the deep zooms, so weaker cards can show them sharper. Strange Attractors takes a little less of the processor
+
+### Fixed
+
+- Own library: measuring leaves WAV and AIFF files with an incomplete header alone, such as recordings that were cut short. In rare cases such a file no longer played afterwards
+- Own library: some WAV and AIFF files could be measured only once
+- With crossfade on, a cast no longer stops about a minute before the end of a song when preparing the next transition takes long
+- "Top recordings of an artist" from ListenBrainz in the playlist builder brings the artist's most listened songs. It was a random pick of their songs
+- The playlist builder no longer says an artist does not exist when MusicBrainz was only too busy to answer
+- The offer to take over the queue saved on the server only comes once the login page is left
+- A suggested artist no longer stays without a photo for good because Deezer could not be reached once
+- Strange Attractors: the figures stand the right way up, seen from slightly above. They were upside down and mirrored, and the Rössler attractor hung at the top edge of the picture
+- Milky Way: storms on gas giants and craters on rocky worlds and moons are no longer cut off in straight lines, and the shadow of a planet's rings no longer flickers as grain
+
 ## [2.0.0] - 2026-12-19
 
 ### Highlights

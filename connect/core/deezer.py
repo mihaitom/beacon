@@ -14,8 +14,10 @@ request comes from, which here is the connect server's. For a server at home
 that is the listener's own country.
 """
 
+import asyncio
 import logging
 import re
+import time
 import unicodedata
 from urllib.parse import urlsplit
 
@@ -45,6 +47,7 @@ _MAX_PLAYLIST_TRACKS = 500
 
 # Deezer's "no data" error code: an id that does not exist.
 _NO_DATA = 800
+_QUOTA = 4
 
 _PLAYLIST_PATH = re.compile(r"/playlist/(\d+)")
 # Share links are short redirects to the real page. Only these hosts are
@@ -53,17 +56,22 @@ _PLAYLIST_PATH = re.compile(r"/playlist/(\d+)")
 _SHARE_HOSTS = {"link.deezer.com", "deezer.page.link"}
 _DEEZER_HOSTS = {"deezer.com", "www.deezer.com"}
 
+# What marks a song id as one of Deezer's previews (core/previews.py).
+PREVIEW_ID_PREFIX = "deezer:"
+
 _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT})
 
 
 class DeezerError(Exception):
     """Same split as core/listenbrainz.py's ListenbrainzError: `not_found`
     is something the listener can correct (an artist Deezer does not know),
-    anything else is upstream."""
+    anything else is upstream. `busy` is the request quota spent, over in
+    seconds."""
 
-    def __init__(self, message: str, not_found: bool = False) -> None:
+    def __init__(self, message: str, not_found: bool = False, busy: bool = False) -> None:
         super().__init__(message)
         self.not_found = not_found
+        self.busy = busy
 
 
 def _clamp(limit: int) -> int:
@@ -88,13 +96,52 @@ async def _get(path: str, *, language: str = "", **params) -> dict:
         message = error.get("message") if isinstance(error, dict) else str(error)
         code = error.get("code") if isinstance(error, dict) else None
         logger.warning(f"[deezer] {path} -> {message}")
-        raise DeezerError(f"Deezer: {message}", not_found=code == _NO_DATA)
+        raise DeezerError(f"Deezer: {message}", not_found=code == _NO_DATA, busy=code == _QUOTA)
     return data
+
+
+# Whether Deezer still answers. Its public API may end in January
+# 2027, and may lose its previews before its searches or the other way round.
+# Asked with the search the previews need, which is the same in every country.
+_STATUS_TTL = 3600.0
+_STATUS_RETRY = 600.0
+_STATUS_TIMEOUT = 5.0
+_status: dict[str, bool] | None = None
+_status_until = 0.0
+_status_lock = asyncio.Lock()
+
+
+async def status() -> dict[str, bool]:
+    """{available, previews}: whether Deezer answers, and with previews. Good
+    for an hour, a "no" for ten minutes."""
+    global _status, _status_until
+    async with _status_lock:
+        if _status is not None and time.monotonic() < _status_until:
+            return _status
+        try:
+            async with asyncio.timeout(_STATUS_TIMEOUT):
+                data = await _get("/search", q="love", limit=10)
+            entries = [e for e in data.get("data") or [] if isinstance(e, dict)]
+            found = {
+                "available": bool(entries),
+                "previews": any(e.get("preview") for e in entries),
+            }
+        except TimeoutError:
+            found = {"available": False, "previews": False}
+        except DeezerError as e:
+            # Busy is not gone: whatever was known stays.
+            known = _status or {"available": True, "previews": True}
+            found = known if e.busy else {"available": False, "previews": False}
+        if found != _status:
+            logger.info(f"[deezer] {found}")
+        _status = found
+        _status_until = time.monotonic() + (_STATUS_TTL if all(found.values()) else _STATUS_RETRY)
+        return found
 
 
 def _tracks(data: dict) -> list[dict]:
     """Deezer's track objects in the shape every builder source returns.
-    Deezer has no MBIDs, so that field stays empty; `deezerId` is what lets
+    Deezer has no MBIDs, so that field stays empty; `previewId` is what lets
     a preview of this exact track be fetched later (get_preview())."""
     tracks = []
     for entry in data.get("data") or []:
@@ -117,7 +164,7 @@ def _tracks(data: dict) -> list[dict]:
                 "album": (album.get("title") or "").strip(),
                 "coverArtUrl": album.get("cover_medium") or "",
                 "duration": duration if isinstance(duration, int) else 0,
-                "deezerId": track_id if isinstance(track_id, int) else 0,
+                "previewId": f"{PREVIEW_ID_PREFIX}{track_id}" if isinstance(track_id, int) else "",
             }
         )
     return tracks
@@ -171,7 +218,7 @@ async def get_artist_top(artist: str, limit: int) -> list[dict]:
     data = await _get(f"/artist/{artist_id}/top", limit=_clamp(limit * 2))
     unique, seen = [], set()
     for track in _tracks(data):
-        key = _plain(track["title"])
+        key = plain(track["title"])
         if key not in seen:
             seen.add(key)
             unique.append(track)
@@ -260,7 +307,7 @@ async def get_playlist_tracks(playlist_id: int) -> list[dict]:
 _PREVIEW_CANDIDATES = 25
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Case, accents and punctuation folded away, for comparing a name the
     way the renderer's own matcher does (services/stringMatch.ts)."""
     folded = unicodedata.normalize("NFKD", text.casefold())
@@ -269,7 +316,7 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w]+", " ", folded).split())
 
 
-def _pick_preview(entries: list, artist: str, title: str) -> dict | None:
+def pick_preview(entries: list, artist: str, title: str) -> dict | None:
     """The hit that really is this artist's song: the artist has to match,
     and the title in order of preference exactly as asked, then the same
     title in another version (title_short drops "(Radio Edit)", "(Remix)"),
@@ -277,15 +324,15 @@ def _pick_preview(entries: list, artist: str, title: str) -> dict | None:
     the plain version, so the plain one is preferred whatever its rank; the
     most popular only decides within a tier. No hit rather than a wrong one
     - a preview of a different song is worse than none."""
-    want_artist, want_title = _plain(artist), _plain(title)
+    want_artist, want_title = plain(artist), plain(title)
     as_asked, other_version, prefixed = [], [], []
     for entry in entries:
         if not isinstance(entry, dict) or not entry.get("preview"):
             continue
-        if _plain((entry.get("artist") or {}).get("name") or "") != want_artist:
+        if plain((entry.get("artist") or {}).get("name") or "") != want_artist:
             continue
-        full = _plain(entry.get("title") or "")
-        short = _plain(entry.get("title_short") or "") or full
+        full = plain(entry.get("title") or "")
+        short = plain(entry.get("title_short") or "") or full
         if full == want_title:
             as_asked.append(entry)
         elif short == want_title:
@@ -296,31 +343,26 @@ def _pick_preview(entries: list, artist: str, title: str) -> dict | None:
     return max(pool, key=lambda e: e.get("rank") or 0) if pool else None
 
 
-# A Deezer preview stands in a preview run (core/preview.py) as a song with
-# this id prefix, so the mix engine, the cast and the waveform can tell it
-# from a library song and fetch its audio from Deezer instead.
-PREVIEW_ID_PREFIX = "deezer:"
-
-
 def is_preview_id(song_id: str | None) -> bool:
     return bool(song_id) and song_id.startswith(PREVIEW_ID_PREFIX)
 
 
-async def get_preview(artist: str, title: str, track_id: int = 0) -> dict | None:
-    """The Deezer track a preview can be played of, for a track from any
-    of the builder's services: {id, link}, or None when Deezer has no
-    preview of it. A Deezer track is checked by its id; anything else is
+async def get_preview(artist: str, title: str, preview_id: str = "") -> str | None:
+    """The preview id of a track from any of the builder's services, or
+    None when Deezer has no preview of it. A Deezer track is checked by its
+    id; anything else is
     looked up by name. The audio URL itself is not handed out - it expires
     (about 15 minutes, measured), so preview_stream_url() asks for a fresh
     one whenever the preview is played."""
-    if track_id:
-        entry = await _get(f"/track/{int(track_id)}")
+    track_id = preview_id.removeprefix(PREVIEW_ID_PREFIX)
+    if track_id.isdecimal():
+        entry = await _get(f"/track/{track_id}")
     else:
         data = await _get("/search", q=f"{artist} {title}", limit=_PREVIEW_CANDIDATES)
-        entry = _pick_preview(data.get("data") or [], artist, title)
+        entry = pick_preview(data.get("data") or [], artist, title)
     if not entry or not entry.get("preview") or not isinstance(entry.get("id"), int):
         return None
-    return {"id": entry["id"], "link": entry.get("link") or ""}
+    return f"{PREVIEW_ID_PREFIX}{entry['id']}"
 
 
 async def preview_stream_url(song_id: str) -> str | None:
@@ -355,42 +397,47 @@ _EDITION_WORDS = re.compile(
 )
 
 
-def _album_base(title: str) -> str:
-    """The album's name with its edition suffixes taken off, folded the way
-    _plain() folds: "Random Access Memories (10th Anniversary Edition)" and
-    "Random Access Memories" are the same album."""
+def without_edition(title: str) -> str:
+    """The album's name with its edition suffixes taken off."""
     while True:
         match = _EDITION_SUFFIX.search(title)
         if not match or not _EDITION_WORDS.search(next(g for g in match.groups() if g)):
             break
         title = title[: match.start()]
-    return _plain(title)
+    return title
 
 
-def _pick_album(entries: list, artist: str, title: str) -> dict | None:
+def album_base(title: str) -> str:
+    """without_edition(), folded the way plain() folds: "Random Access
+    Memories (10th Anniversary Edition)" and "Random Access Memories" are the
+    same album."""
+    return plain(without_edition(title))
+
+
+def pick_album(entries: list, artist: str, title: str) -> dict | None:
     """The edition with the most tracks among the hits that are this
     artist's album, the exact title winning a tie. None rather than a
     different album: everything on it would show up as missing."""
-    want_artist, want_base, want_exact = _plain(artist), _album_base(title), _plain(title)
+    want_artist, want_base, want_exact = plain(artist), album_base(title), plain(title)
     pool = [
         entry
         for entry in entries
         if isinstance(entry, dict)
         and isinstance(entry.get("id"), int)
-        and _plain((entry.get("artist") or {}).get("name") or "") == want_artist
-        and _album_base(entry.get("title") or "") == want_base
+        and plain((entry.get("artist") or {}).get("name") or "") == want_artist
+        and album_base(entry.get("title") or "") == want_base
     ]
     if not pool:
         return None
     return max(
         pool,
-        key=lambda e: (e.get("nb_tracks") or 0, _plain(e.get("title") or "") == want_exact),
+        key=lambda e: (e.get("nb_tracks") or 0, plain(e.get("title") or "") == want_exact),
     )
 
 
 def _album_tracks(data: dict) -> list[dict]:
     """The full title, not title_short as elsewhere: on an album's own
-    tracklist "Song" and "Song (Reprise)" are two tracks. `deezerId` is 0
+    tracklist "Song" and "Song (Reprise)" are two tracks. `previewId` is ""
     where Deezer has no preview of the track."""
     tracks = []
     for entry in data.get("data") or []:
@@ -411,7 +458,9 @@ def _album_tracks(data: dict) -> list[dict]:
                 "duration": duration if isinstance(duration, int) else 0,
                 "discNumber": disc if isinstance(disc, int) and disc > 0 else 1,
                 "trackNumber": position if isinstance(position, int) else 0,
-                "deezerId": track_id if isinstance(track_id, int) and entry.get("preview") else 0,
+                "previewId": f"{PREVIEW_ID_PREFIX}{track_id}"
+                if isinstance(track_id, int) and entry.get("preview")
+                else "",
             }
         )
     return tracks
@@ -421,7 +470,7 @@ async def get_album(artist: str, title: str) -> dict | None:
     """The largest Deezer edition of an album and its tracklist:
     {id, title, link, tracks}, or None when Deezer does not carry it."""
     data = await _get("/search/album", q=f"{artist} {title}", limit=_ALBUM_CANDIDATES)
-    album = _pick_album(data.get("data") or [], artist, title)
+    album = pick_album(data.get("data") or [], artist, title)
     if not album:
         return None
     title = (album.get("title") or "").strip()

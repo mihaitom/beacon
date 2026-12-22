@@ -39,8 +39,7 @@
         <template #description>
           <artist-bio v-if="bio" :text="bio.text" :url="bio.url" :lang="bio.lang" />
         </template>
-        <!-- Always there: the preview needs nothing but Deezer, which
-         - needs no setup. -->
+        <!-- The preview needs no setup. -->
         <template #actions>
           <div class="detail-hero__actions-row">
             <v-btn
@@ -54,7 +53,7 @@
             </v-btn>
             <!-- Keyed by artist: the page stays mounted from one artist to
              - the next, and one without previews must not leave it off. -->
-            <preview-button :key="artist.id" :load="loadPreview" tracks />
+            <preview-button v-if="previewsOffered" :key="artist.id" :load="loadPreview" tracks />
             <external-links-menu v-if="externalLinks.length" :links="externalLinks" />
             <download-button
               :take-in="!!takeInId"
@@ -130,6 +129,7 @@
 </template>
 
 <script lang="ts">
+import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useLinkedServersStore } from '@/stores/linkedServers'
@@ -238,6 +238,10 @@ export default {
     }
   },
   computed: {
+    /** Whether anyone has previews of the top tracks. */
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -330,6 +334,7 @@ export default {
     },
   },
   created() {
+    void useDeezerStore().ensure()
     this.loadArtist()
   },
   watch: {

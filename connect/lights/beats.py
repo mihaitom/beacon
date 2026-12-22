@@ -31,27 +31,23 @@ import numpy as np
 from core.beat_analysis import (
     _ENVELOPE_OFFSET,
     _FPS,
-    _HOP,
     ANALYSIS_RATE,
     _fold,
     beat_strengths,
     grid_from_envelopes,
-    low_passed,
+    level_rise,
 )
+from core.downbeat import find_downbeat
 from core.transition_planner import MIN_CONFIDENCE
 
 # The kick's share of the envelope that checks a song's tempo and whether it
 # has a beat at all: house puts its hi-hats between the beats, and the full
 # band alone folds on them.
 _KICK_SHARE = 0.6
-# Level windows: 25 ms holds a whole period of a 40 Hz kick, and its attack
-# is over within 30. A snare or clap is shorter and needs no more than this.
-_PUNCH_WINDOW_SECONDS, _PUNCH_RISE_SECONDS = 0.025, 0.03
+# Level windows as in punch_envelope(): a snare or clap is shorter than a
+# kick and needs no more than this.
 _SNAP_WINDOW_SECONDS, _SNAP_RISE_SECONDS = 0.012, 0.015
 _SNAP_HZ = (300.0, 3000.0)
-# A kick's level rises steepest this long after its start, so the chain would
-# land that much late: measured on 19 songs against their separated kicks.
-_PUNCH_LAG_SECONDS = 0.015
 # The punch's share of what the chain follows. Where the kick is not the
 # loudest thing in the bass, the onsets keep it on the beat: on 59 songs a
 # share of 1 left one at 35 % of its beats on the kick and 0.7 at 69 %, while
@@ -97,29 +93,6 @@ class Beats:
         return 60.0 / self.period
 
 
-def _level_rise(
-    signal: np.ndarray, frames: int, window: float, rise: float, lag: float = 0.0
-) -> np.ndarray:
-    """How far `signal`'s level jumps, one value per onset envelope frame and
-    in the same time (frame t is t / _FPS + _ENVELOPE_OFFSET into the song)."""
-    w, r = int(window * ANALYSIS_RATE), int(rise * ANALYSIS_RATE)
-    power = np.concatenate([[0.0], np.cumsum(signal.astype(np.float64) ** 2)])
-    level = np.sqrt(np.maximum(power[w:] - power[:-w], 0.0) / w)
-    rising = np.concatenate([[0.0], np.cumsum(np.maximum(level[r:] - level[:-r], 0.0))])
-    seconds = np.arange(frames) / _FPS + _ENVELOPE_OFFSET + lag
-    centres = seconds * ANALYSIS_RATE - (w + r) / 2
-    start = np.clip((centres - _HOP / 2).astype(int), 0, len(rising) - 1)
-    end = np.clip(start + _HOP, 0, len(rising) - 1)
-    return (rising[end] - rising[start]) / _HOP
-
-
-def punch_envelope(samples: np.ndarray, frames: int) -> np.ndarray:
-    """The kick: how far the level below 150 Hz jumps."""
-    return _level_rise(
-        low_passed(samples), frames, _PUNCH_WINDOW_SECONDS, _PUNCH_RISE_SECONDS, _PUNCH_LAG_SECONDS
-    )
-
-
 def band_passed(samples: np.ndarray, low: float, high: float) -> np.ndarray:
     spectrum = np.fft.rfft(samples)
     hz = np.fft.rfftfreq(len(samples), 1 / ANALYSIS_RATE)
@@ -130,12 +103,14 @@ def band_passed(samples: np.ndarray, low: float, high: float) -> np.ndarray:
 def snap_envelope(samples: np.ndarray, frames: int) -> np.ndarray:
     """A snare or clap: how far the level of the band it cracks in jumps."""
     band = band_passed(samples, *_SNAP_HZ)
-    return _level_rise(band, frames, _SNAP_WINDOW_SECONDS, _SNAP_RISE_SECONDS)
+    return level_rise(band, frames, _SNAP_WINDOW_SECONDS, _SNAP_RISE_SECONDS)
 
 
-def find_beats(full: np.ndarray, kick: np.ndarray, punch: np.ndarray) -> Beats | None:
-    """The beats of a song from its onset envelopes (onset_envelopes()) and
-    punch_envelope(), or None where it has no beat worth following."""
+def find_beats(
+    samples: np.ndarray, full: np.ndarray, kick: np.ndarray, punch: np.ndarray
+) -> Beats | None:
+    """The beats of a song from its samples, their onset envelopes
+    (onset_envelopes()) and punch_envelope(), or None where it has no beat worth following."""
     grid = grid_from_envelopes(full, kick)
     if grid is None:
         return None
@@ -152,7 +127,7 @@ def find_beats(full: np.ndarray, kick: np.ndarray, punch: np.ndarray) -> Beats |
     times = frames / _FPS + _ENVELOPE_OFFSET
     return Beats(
         times=times,
-        downbeat=_downbeat(kick, times),
+        downbeat=find_downbeat(samples, times, beat_strengths(punch, times))[0],
         period=float(np.median(np.diff(times))),
     )
 
@@ -230,9 +205,3 @@ def _kicks_between(punch: np.ndarray, frames: np.ndarray) -> bool:
     between = np.sort(beat_strengths(punch, (times[:-1] + times[1:]) / 2))
     on_top = on[len(on) // 2 :].mean()
     return on_top > 0 and between[len(between) // 2 :].mean() >= _KICKS_BETWEEN_BEATS * on_top
-
-
-def _downbeat(kick: np.ndarray, times: np.ndarray) -> int:
-    """Of the four beats in a bar (4/4 assumed), the one with most kick."""
-    strength = beat_strengths(kick, times)
-    return int(np.argmax([strength[j::4].sum() for j in range(4)]))

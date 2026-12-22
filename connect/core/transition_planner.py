@@ -27,6 +27,9 @@ kinds of plan:
     is known and within reach, the overlap ends on it instead, so the
     new voice comes in the moment the old song is gone - and where it
     starts early, the whole mix shortens to end there;
+  - without that, the swap moves by up to two bars onto the start of one of
+    the incoming song's phrases, where they can be told: songs are built in
+    fours of bars, and the bass coming in is the start of something;
   - around the swap, where both songs are fullest, both songs' mids dip
     by MID_DIP_DB: that is where voices and chords sit.
 - **crossfade**: the same moves on a clock instead of a beat grid, for
@@ -93,6 +96,9 @@ _BAR_CHOICES = (16, 8, 4, 2, 1)
 # up to _VOCAL_REACH_BARS where that ends it on the incoming singing.
 POST_SWAP_BARS = 2
 _VOCAL_REACH_BARS = 4
+_PHRASE_BARS = 4
+# The fewest bars the incoming song comes in over when the swap is moved.
+_MIN_BARS_IN = 2
 # Both songs' mids around the swap: down this far at it, over a bar either
 # side (a quarter of a crossfade). Listening 3 in
 # docs/investigations/transitions/beatmix-pop-rock-hip-hop.md.
@@ -375,12 +381,16 @@ def _beatmix(
         return "no_room"
     in_start = joins_at(bars)
     before, total = bars // 2, overlap_bars(bars, settings.preview)
+    fit = None
     if in_vocals is not None and bars > 1 and not settings.preview:
         # Moved only where the incoming beat is not set to start on the swap.
         late_join = in_start > first
         fit = _vocal_fit(bars, round((in_vocals - in_start) / stream_bar), late_join)
-        if fit and fit[1] * bar <= out_room and fit[1] * stream_bar <= in_region.end - in_start:
-            before, total = fit
+    if fit is None and not settings.preview and abs(stream_bar / (4 * inn.period) - 1) < 0.1:
+        # Not where the incoming song counts two bars to one of these.
+        fit = _phrase_fit(before, total, in_region.phrase, in_start, stream_bar)
+    if fit and fit[1] * bar <= out_room and fit[1] * stream_bar <= in_region.end - in_start:
+        before, total = fit
     out_start = out_end - total * bar
     overlap = total * stream_bar
     # On a downbeat - halfway into the bars set, or for a one-bar mix on
@@ -421,6 +431,22 @@ def _vocal_fit(bars: int, sung: int, late_join: bool) -> tuple[int, int] | None:
     if 2 <= sung <= before and not late_join:
         return sung - 1, sung
     return None
+
+
+def _phrase_fit(
+    before: int, total: int, phrase: float | None, in_start: float, bar: float
+) -> tuple[int, int] | None:
+    """(bars before the swap, bars in all) with the swap moved onto the
+    nearest start of one of the incoming song's phrases, `phrase` being one -
+    or None where that changes the length set by too much."""
+    if phrase is None:
+        return None
+    move = round((phrase - in_start) / bar - before) % _PHRASE_BARS
+    if move == _PHRASE_BARS - 1:
+        move = -1
+    if abs(move) > before // 2 or before + move < _MIN_BARS_IN:
+        return None
+    return before + move, total + move
 
 
 def _curve(start: float, end: float, rising: bool) -> Lane:

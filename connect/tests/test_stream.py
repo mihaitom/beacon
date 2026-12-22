@@ -938,6 +938,21 @@ async def test_ffmpeg_failure_mid_stream_reports_not_streaming_without_marking_e
     assert payload["streaming"] is False
 
 
+async def test_what_the_device_took_is_counted_for_the_diagnostics(client, default_session):
+    _configure_and_set_track(client, default_session)
+    with patch("routes.stream.stream_tracks", side_effect=_real_stream):
+        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        chunks = resp.body_iterator
+        await anext(chunks)
+        conn = default_session.state.recent_streams[-1]
+        conn.last_handoff = 0.0
+        # Asking for the next one is what says the first was taken.
+        await anext(chunks)
+        assert conn.bytes_delivered == len(b"chunk-1")
+        assert conn.last_handoff > 0
+        await chunks.aclose()
+
+
 async def _source_unavailable(*args, **kwargs):
     raise SourceUnavailableError("error:0A000086:SSL routines::certificate verify failed")
     yield b""  # pragma: no cover - makes this an async generator

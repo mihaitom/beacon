@@ -219,6 +219,13 @@ func New(s *store.Store, f Fetcher, written func(), log *slog.Logger) *Job {
 		written: written, wake: make(chan struct{}, 1), placed: map[int64][]placedFile{}}
 }
 
+// WithFree has the space left told by free instead of the disk, for tests
+// that must not depend on how full it is.
+func (j *Job) WithFree(free func(root string) (uint64, error)) *Job {
+	j.free = free
+	return j
+}
+
 // Available is whether songs can be fetched at all: there is a connect to
 // fetch them.
 func (j *Job) Available() bool { return j != nil && j.fetch != nil }

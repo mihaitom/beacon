@@ -6,7 +6,8 @@ open the login page sees them, which was a deliberate choice.
 
 A new installation has none yet. Until it has enough, artists from Deezer's
 charts fill in (from the track charts: the artist charts are led by audio
-dramas in some countries, whichever genre is asked for). They are kept apart
+dramas in some countries, whichever genre is asked for), or ListenBrainz's
+most listened ones where Deezer does not answer. They are kept apart
 from core/fanart.py's own cache, which the library's headers show and which
 would otherwise count them as artists somebody listens to here.
 """
@@ -18,7 +19,7 @@ import os
 import random
 import time
 
-from core import account_settings, deezer, fanart
+from core import account_settings, deezer, fanart, listenbrainz
 from core.paths import cache_dir
 
 logger = logging.getLogger("connect.login_backdrops")
@@ -91,7 +92,10 @@ def _own(may_ask: bool) -> list[dict]:
 
 async def _chart_artists() -> list[str]:
     """The charts' artists, taking turns between the genres."""
-    charts = [await deezer.get_chart(genre, _CHART_TRACKS) for genre in _CHART_GENRES]
+    try:
+        charts = [await deezer.get_chart(genre, _CHART_TRACKS) for genre in _CHART_GENRES]
+    except deezer.DeezerError:
+        return await listenbrainz.get_sitewide_top_artists(len(_CHART_GENRES) * _CHART_TRACKS)
     ranked = [
         chart[i]["artist"] for i in range(_CHART_TRACKS) for chart in charts if i < len(chart)
     ]

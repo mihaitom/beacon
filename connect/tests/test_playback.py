@@ -17,6 +17,7 @@ from core.cast_position import (
     resync_position_periodically,
     start_position_sync,
 )
+from core.claims import claims
 from core.playback_clock import POSITION_RESYNC_THRESHOLD
 from core.radio_position import RadioPositionTracker
 from core.session import build_status_dict, compute_position
@@ -1407,6 +1408,36 @@ def test_stop_resets_state(client, default_session):
     assert default_session.state.current_track is None
 
 
+def test_a_play_the_speaker_refuses_leaves_the_one_playing_in_place(client, default_session):
+    """And the refusing one free for everybody else."""
+    client.post("/config", json={"url": "http://nav:4533", "credential": "x"})
+    st = default_session.state
+    with (
+        patch.object(
+            default_session.media, "get_track", return_value=Track("1", "Song", "Artist", 60, "")
+        ),
+        patch.object(default_session.media, "get_stream_url", return_value="u/1"),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play,
+    ):
+        body = {"song_ids": ["1"], "target_type": "chromecast"}
+        client.post("/play", json={**body, "target_name": "TV"})
+        playing = st.active_delivery
+        play.side_effect = RuntimeError("no")
+        assert "error" in client.post("/play", json={**body, "target_name": "Kitchen"}).json()
+
+    assert st.active_delivery is playing
+    assert claims.owner_of("chromecast", "Kitchen") is None
+
+
+def test_stop_stops_the_speaker(client, default_session):
+    """Without it the session is over for Beacon and the music plays on."""
+    default_session.state.is_streaming = True
+    default_session.state.active_delivery = SonosDelivery("Küche")
+    with patch.object(SonosDelivery, "stop", new=AsyncMock()) as stop:
+        client.post("/stop")
+    stop.assert_awaited_once()
+
+
 def test_stop_stops_the_radio_metadata_watch(client, default_session):
     with patch.object(default_session, "stop_radio_metadata_watch") as stop:
         client.post("/stop")
@@ -1487,6 +1518,20 @@ def test_resume_clears_paused_flag(client, default_session):
     assert r.status_code == 200
     assert r.json()["paused"] is False
     assert default_session.state.clock.is_paused is False
+
+
+def test_resume_tells_the_other_clients(client, default_session):
+    """The remote and the other windows hear of it from the broadcast alone."""
+    default_session.media = SubsonicClient("http://nav")
+    default_session.state.is_streaming = True
+    default_session.state.current_track = Track("1", "Song", "Artist", 180, "")
+    client.post("/pause")
+    q = default_session.event_bus.subscribe()
+
+    client.post("/resume")
+
+    heard = [q.get_nowait() for _ in range(q.qsize())]
+    assert heard and heard[-1]["paused"] is False
 
 
 def test_pause_resume_roundtrip_with_position_offset(client, default_session):

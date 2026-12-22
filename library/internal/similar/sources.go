@@ -1,6 +1,7 @@
 package similar
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 // The services' addresses; the tests point them elsewhere.
 const (
 	ListenBrainzLabs = "https://labs.api.listenbrainz.org"
+	ListenBrainzAPI  = "https://api.listenbrainz.org"
 	DeezerAPI        = "https://api.deezer.com"
 )
 
@@ -78,11 +80,29 @@ type client struct {
 }
 
 func (c *client) getJSON(ctx context.Context, address string, into any) (*http.Response, error) {
-	if err := c.gate.wait(ctx); err != nil {
-		return nil, err
-	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
+		return nil, err
+	}
+	return c.doJSON(req, into)
+}
+
+func (c *client) postJSON(ctx context.Context, address string, body, into any) error {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	_, err = c.doJSON(req, into)
+	return err
+}
+
+func (c *client) doJSON(req *http.Request, into any) (*http.Response, error) {
+	if err := c.gate.wait(req.Context()); err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.agent)
@@ -110,12 +130,12 @@ func (c *client) getJSON(ctx context.Context, address string, into any) (*http.R
 }
 
 // ListenBrainz asks by MusicBrainz id, so it is never wrong about who is
-// meant, and knows nothing without one. Only its labs API: the main one
-// answers anonymous GETs with a page that verifies a browser (2026-12-14),
-// and an artist's top recordings there want a token besides.
+// meant, and knows nothing without one. The labs API where it can: the
+// main one answered anonymous GETs with a page that verifies a browser
+// (2026-12-14) and data again a week later, so only TopSongs relies on it.
 type ListenBrainz struct {
 	client
-	Labs string
+	Labs, API string
 }
 
 // Recording is one ListenBrainz names as similar.
@@ -178,15 +198,83 @@ func (lb *ListenBrainz) SimilarArtists(ctx context.Context, mbid string, limit i
 	return out, nil
 }
 
+// wholeTenth is more than the most listened tenth of any artist's recordings.
+const wholeTenth = 5000
+
+// played is a recording and how often it was listened to.
+type played struct {
+	MBID  string `json:"recording_mbid"`
+	Count int    `json:"total_listen_count"`
+}
+
+// TopSongs are the most listened songs, best first, of the artist and of up
+// to similar others like it, at most each of every one, by MusicBrainz id.
+// The endpoint is LB Radio's: the one for an artist's top recordings has
+// wanted a token at times. It draws at random from the range asked for, so
+// the top tenth is asked for whole and sorted here, and an artist alone with
+// too few recordings for that is asked for whole. It names recordings by id
+// only, so another request asks what they are called.
+func (lb *ListenBrainz) TopSongs(ctx context.Context, mbid string, similar, each int) (map[string][]Wanted, error) {
+	found, err := lb.radio(ctx, mbid, similar, 90)
+	if err == nil && similar == 0 && len(found[mbid]) < each {
+		found, err = lb.radio(ctx, mbid, 0, 0)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for artist, recordings := range found {
+		slices.SortStableFunc(recordings, func(a, b played) int { return cmp.Compare(b.Count, a.Count) })
+		found[artist] = recordings[:min(each, len(recordings))]
+		for _, r := range found[artist] {
+			ids = append(ids, r.MBID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, ErrNotFound
+	}
+	type named struct {
+		Name string `json:"name"`
+	}
+	var names map[string]struct {
+		Recording, Artist, Release named
+	}
+	body := map[string]any{"recording_mbids": ids, "inc": "artist release"}
+	if err := lb.postJSON(ctx, lb.API+"/1/metadata/recording/", body, &names); err != nil {
+		return nil, err
+	}
+	out := map[string][]Wanted{}
+	for artist, recordings := range found {
+		for _, r := range recordings {
+			if n, ok := names[r.MBID]; ok && n.Recording.Name != "" {
+				out[artist] = append(out[artist], Wanted{Title: n.Recording.Name, Artist: n.Artist.Name,
+					Album: n.Release.Name, RecordingMBID: r.MBID})
+			}
+		}
+	}
+	return out, nil
+}
+
+// radio is what LB Radio has for an artist and up to similar others, from
+// the given percentile of listens on.
+func (lb *ListenBrainz) radio(ctx context.Context, mbid string, similar, from int) (map[string][]played, error) {
+	var found map[string][]played
+	q := url.Values{"mode": {"easy"}, "pop_begin": {strconv.Itoa(from)}, "pop_end": {"100"},
+		"count": {strconv.Itoa(wholeTenth * (similar + 1))}, "max_similar_artists": {strconv.Itoa(similar)},
+		"max_recordings_per_artist": {strconv.Itoa(wholeTenth)}}
+	_, err := lb.getJSON(ctx, lb.API+"/1/lb-radio/artist/"+url.PathEscape(mbid)+"?"+q.Encode(), &found)
+	return found, err
+}
+
 // Deezer asks by name: it finds an artist only when the name matches.
 type Deezer struct {
 	client
 	API string
 	// probe asks for a picture without following its redirect.
 	probe *http.Client
-	// PictureHost is the domain pictures come from: an address Deezer's
-	// answer names elsewhere is not fetched.
-	PictureHost string
+	// PictureHosts are the domains pictures come from, Fanart.tv's too: an
+	// address an answer names elsewhere is not fetched.
+	PictureHosts []string
 }
 
 type deezerArtist struct {
@@ -207,7 +295,11 @@ type deezerError struct {
 
 func (d *Deezer) get(ctx context.Context, path string, into any) error {
 	var raw json.RawMessage
-	if _, err := d.getJSON(ctx, d.API+path, &raw); err != nil {
+	if _, err := d.getJSON(ctx, d.API+path, &raw); errors.Is(err, ErrNotFound) {
+		// An artist Deezer does not know is a 200 with an error; a real 404
+		// is the address gone, which says nothing about the artist.
+		return errors.New("deezer HTTP 404")
+	} else if err != nil {
 		return err
 	}
 	var refused deezerError
@@ -329,8 +421,10 @@ func (d *Deezer) Picture(ctx context.Context, a *deezerArtist) (string, error) {
 // FetchPicture downloads a picture for the cover cache.
 func (d *Deezer) FetchPicture(ctx context.Context, address string) ([]byte, error) {
 	u, err := url.Parse(address)
-	if err != nil || (u.Hostname() != d.PictureHost && !strings.HasSuffix(u.Hostname(), "."+d.PictureHost)) {
-		return nil, fmt.Errorf("not a Deezer picture: %q", address)
+	if err != nil || !slices.ContainsFunc(d.PictureHosts, func(host string) bool {
+		return u.Hostname() == host || strings.HasSuffix(u.Hostname(), "."+host)
+	}) {
+		return nil, fmt.Errorf("not an artist picture's address: %q", address)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {

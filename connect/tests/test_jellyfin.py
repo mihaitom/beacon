@@ -362,6 +362,24 @@ def test_check_quick_connect_authenticated_true(monkeypatch):
     assert check_quick_connect_authenticated("http://jf:8096", "sec-1") is True
 
 
+def _answers_401_in_json(url, **kwargs):
+    return httpx.Response(401, json={"title": "no"}, request=httpx.Request("GET", url))
+
+
+def test_a_refused_quick_connect_check_is_not_read_as_still_waiting(monkeypatch):
+    monkeypatch.setattr(http_client, "get", _answers_401_in_json)
+    with pytest.raises(httpx.HTTPStatusError):
+        check_quick_connect_authenticated("http://jf:8096", "sec-1")
+
+
+def test_a_refused_request_is_reported_as_refused(monkeypatch):
+    """Not as a song with fields missing: the status is what says that the
+    token has expired."""
+    monkeypatch.setattr(http_client, "get", _answers_401_in_json)
+    with pytest.raises(httpx.HTTPStatusError):
+        _client().get_track("1")
+
+
 def test_check_quick_connect_authenticated_false(monkeypatch):
     def fake_get(url, **kwargs):
         return httpx.Response(200, json={"Authenticated": False}, request=httpx.Request("GET", url))

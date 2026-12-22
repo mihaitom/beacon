@@ -762,6 +762,17 @@ func TestNavidromeMediaRetrieval(t *testing.T) {
 			t.Errorf("lyrics %v", l)
 		}
 	})
+	t.Run("getLyrics finds a song's lyrics by title, and by its artist only", func(t *testing.T) {
+		for _, q := range [][]string{{"title", "embedded plain"}, {"title", "Embedded Plain", "artist", "lyric tester"}} {
+			l := e.ok("getLyrics", q...)["lyrics"].(map[string]any)
+			if l["value"] != "A plain line" || l["artist"] != "Lyric Tester" || l["title"] != "Embedded Plain" {
+				t.Errorf("%v: lyrics %v", q, l)
+			}
+		}
+		if l := e.ok("getLyrics", "title", "Embedded Plain", "artist", "Someone else")["lyrics"].(map[string]any); l["value"] != "" {
+			t.Errorf("another artist's lyrics %v", l)
+		}
+	})
 	t.Run("getLyricsBySongId: missing id, unknown song", func(t *testing.T) {
 		e.failsAs(e.call("getLyricsBySongId", auth(owner, ownerPw)), ErrMissingParam)
 		e.failsAs(e.call("getLyricsBySongId", auth(owner, ownerPw, "id", "non-existent-id")), ErrNotFound)

@@ -108,3 +108,28 @@ The first version searched the levels from the top and was up to three
 times slower than no skipping in shallow views, where most searches fail;
 climbing from level 1 and stopping at the first failure fixed that (each
 level holds for no more than the one below).
+
+## Making the loop cheaper (2026-12-21)
+
+Measured on a Radeon RX 9070 XT at 2560x1440 with the GPU's own clock, the
+scene held still.
+
+**Kept:** the Mandelbrot set has a loop of its own (`mandelbrot`), apart from
+its relatives (`relative`), so neither asks for the power on every step.
+Elephant Valley, the heaviest scene, went from 6.2 / 10.5 / 12.0 ms (30, 60
+and 93 % in) to 5.3 / 9.0 / 10.3, the same in six runs in either order; the
+relatives save 10-20 %. Their picture is identical. In the Mandelbrot scenes
+up to 3 % of the colour values differ, in the fine grain only: the formula
+is the same, the compiler rounds it differently.
+
+**Ruled out:**
+
+- **Reading each orbit point once** instead of twice (as this step's end and
+  the next one's start): same picture, but up to 5 % slower in most scenes.
+- **Skipping more generously** (`LINEAR` in `bla.ts` at 2^-20 or 2^-16
+  instead of 2^-24): 2^-20 saves another 10-20 % at the end of the zooms, but
+  in Elephant Valley at 2^29, 6 of 110 random pixels then escape more than
+  two steps off an exact count, against 2 with 2^-24, and 13 at 2^-16.
+
+Single runs scatter by up to 40 % as the card changes its clock. Take the
+lower quartile, and compare in both orders before believing a difference.

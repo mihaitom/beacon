@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import type { ServerPlayQueue } from '@/services/subsonic/client'
 
@@ -342,6 +343,18 @@ describe('only while the server copy is our own', () => {
     await Promise.resolve()
 
     expect(client.savePlayQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers a queue only once the login page is left', async () => {
+    const { sync, client, toasts } = await load({ queue: serverQueue() })
+    const loginPage = ref(true)
+    sync.initServerQueueSync(() => loginPage.value)
+
+    await sync.checkServerQueue({ force: true })
+    expect(client.getPlayQueue).not.toHaveBeenCalled()
+
+    loginPage.value = false
+    await vi.waitFor(() => expect(toasts).toHaveLength(1))
   })
 
   it("forgets what it knew about the server with the playback store's restore", async () => {

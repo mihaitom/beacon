@@ -65,6 +65,7 @@
          - Preview button plays an album. Beside the photo, not on it: the
          - photo is a button of its own. -->
         <v-btn
+          v-if="previewsOffered"
           :icon="previewIcon(artist)"
           :color="isPreviewing(artist) ? 'primary' : undefined"
           :loading="previewLoading === artist.mbid"
@@ -96,9 +97,11 @@ import { emitter } from '@/emitter'
 import type { SimilarArtist } from '@/services/connect/recommendations'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
+import { useDeezerStore } from '@/stores/deezer'
 import { usePlaybackStore } from '@/stores/playback'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
 import CoverArt from './CoverArt.vue'
+import type { PictureCredit } from '@/types/events'
 import ExternalLinksMenu from './ExternalLinksMenu.vue'
 import CardShelf from './CardShelf.vue'
 import { observeCardsAcross, skeletonsAcross } from './cardRowFit'
@@ -113,6 +116,7 @@ export interface SimilarArtistDisplay extends SimilarArtist {
   /** The same photo, big enough for the artwork viewer — see ArtistImage's
    * own note on why the card does not simply use this one. */
   largeImageUrl: string | null
+  credit?: PictureCredit | null
   links: Partial<Record<ExternalLinkKey, string>>
 }
 
@@ -133,7 +137,7 @@ export default {
       /** Which song each card's preview started with, so its button can
        * tell whether the preview playing is its own. */
       previewSongIds: {} as Record<string, string>,
-      /** Cards Deezer has no top tracks for, so their button says so. */
+      /** Cards without top tracks to preview, so their button says so. */
       noPreview: [] as string[],
     }
   },
@@ -151,6 +155,9 @@ export default {
       required: true,
     },
   },
+  created() {
+    void useDeezerStore().ensure()
+  },
   mounted() {
     // The row, not this component's own $el: the template leads with a
     // comment, which makes this a fragment whose $el is that comment node.
@@ -161,6 +168,9 @@ export default {
     })
   },
   computed: {
+    previewsOffered(): boolean {
+      return useDeezerStore().previews
+    },
     /** Not while guests listening along to a party would hear it - the
      * same rule as an album's Preview button. */
     previewAvailable(): boolean {
@@ -186,7 +196,7 @@ export default {
         ? this.$t('builder.stopPreview')
         : this.$t('home.previewTopSongs')
     },
-    /** Plays the artist's top tracks on Deezer, 30 seconds each, as one
+    /** Plays the artist's top tracks, 30 seconds each, as one
      * preview (the store's startTracksPreview()). A second click stops it.
      * A failed lookup leaves the button as it was, to be tried again;
      * only an empty answer marks the card. */
@@ -228,6 +238,7 @@ export default {
         // the viewer instantly while the large one downloads instead of a
         // skeleton appearing over a picture the person could already see.
         placeholderImageUrl: artist.imageUrl,
+        credit: artist.credit,
         title: artist.name,
         // Matches how the card itself renders it (CoverArt's rounded
         // branch), so the picture does not change shape on the way into

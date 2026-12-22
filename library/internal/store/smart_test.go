@@ -113,6 +113,9 @@ func TestSmartRulesChooseTheSongs(t *testing.T) {
 		{"a percentage is at least one", `{"all": [{"all": []}], "sort": "title", "limitPercent": 10}`, []string{"blue"}},
 		{"an unknown sort field is skipped", `{"all": [{"all": []}], "sort": "nonsense,-year,title"}`,
 			[]string{"paranoid", "blue", "sowhat"}},
+		{"a number as text", `{"all": [{"gt": {"year": "1965"}}]}`, []string{"paranoid"}},
+		{"an empty sort field is skipped", `{"all": [{"all": []}], "sort": ",-year,+title"}`,
+			[]string{"paranoid", "blue", "sowhat"}},
 		{"like signs are taken as they are", `{"all": [{"contains": {"title": "%"}}]}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

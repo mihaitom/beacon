@@ -1,4 +1,5 @@
 import { defineComponent } from 'vue'
+import { useFanartStore } from '@/stores/fanart'
 import { useLibraryStore } from '@/stores/library'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useAuthStore } from '@/stores/auth'
@@ -691,7 +692,7 @@ export const homeShelvesMixin = defineComponent({
       if (only !== 'artists') this.randomAlbums = albums
       else this.heldOverAlbums = albums
     },
-    /** Deezer photo plus MusicBrainz's own page and whichever of
+    /** Deezer photo (or Fanart.tv's) plus MusicBrainz's own page and whichever of
      * Spotify/Apple Music/TIDAL/YouTube/Discogs it has on file (the same
      * set ArtistDetailView.vue shows for an owned artist) for each artist
      * in `artists` — two independent lookups, Promise.allSettled so one
@@ -703,7 +704,10 @@ export const homeShelvesMixin = defineComponent({
      * to. */
     async enrichArtistDiscoveries(artists: SimilarArtist[]): Promise<SimilarArtistDisplay[]> {
       const [images, linksByMbid] = await Promise.allSettled([
-        getArtistImages(artists.map((a) => a.name)),
+        getArtistImages(
+          artists.map((a) => a.name),
+          useFanartStore().enabled ? artists.map((a) => a.mbid) : [],
+        ),
         getArtistLinksByMbid(artists.map((a) => a.mbid)),
       ])
       if (images.status === 'rejected') {
@@ -727,6 +731,7 @@ export const homeShelvesMixin = defineComponent({
           ...artist,
           imageUrl: enrichment?.image ?? null,
           largeImageUrl: enrichment?.imageLarge ?? null,
+          credit: enrichment?.credit ?? null,
           links,
         }
       })

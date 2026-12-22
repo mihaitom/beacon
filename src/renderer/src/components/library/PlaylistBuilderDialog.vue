@@ -300,6 +300,7 @@
                      - missing one be heard. Played like an album's or
                      - playlist's preview, so casting it works too. -->
                     <v-btn
+                      v-if="deezerStore.previews"
                       :icon="previewIcon(index)"
                       :loading="previewLoadingIndex === index"
                       :disabled="!previewAvailable || noPreview.includes(index)"
@@ -445,6 +446,7 @@
 </template>
 
 <script lang="ts">
+import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
 import CoverArt from './CoverArt.vue'
 import SongContextMenu from './SongContextMenu.vue'
@@ -458,13 +460,13 @@ import { MOODS } from '@/composables/sonicHomeShelves'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
   getDeezerGenres,
-  findDeezerPreview,
   searchDeezerPlaylists,
   type DeezerGenre,
   type DeezerPlaylist,
 } from '@/services/connect/deezer'
 import { getLocale } from '@/i18n'
-import { deezerPreviewSong } from '@/services/playback/preview'
+import { findPreview } from '@/services/connect/previews'
+import { previewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import type { ListenbrainzPeriod } from '@/services/connect/listenbrainz'
 import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/trackMatcher'
@@ -580,6 +582,9 @@ export default {
         this.tag = value ?? ''
       },
     },
+    deezerStore() {
+      return useDeezerStore()
+    },
     audiomuseStore() {
       return useAudioMuseStore()
     },
@@ -634,10 +639,11 @@ export default {
     providerName(): string {
       return PROVIDER_NAMES[this.source]
     },
-    /** AudioMuse only while it answers - without it every query could only
-     * fail. */
+    /** Deezer and AudioMuse only while they answer - without them every query
+     * could only fail. */
     providerOptions(): SegmentedOption[] {
-      const sources: BuilderSource[] = ['deezer', 'listenbrainz']
+      const sources: BuilderSource[] = ['listenbrainz']
+      if (this.deezerStore.available) sources.unshift('deezer')
       if (this.audiomuseStore.available) sources.push('audiomuse')
       return sources.map((value) => ({ title: PROVIDER_NAMES[value], value }))
     },
@@ -781,7 +787,10 @@ export default {
       if (this.source === 'deezer') void this.loadDeezerGenres()
       if (this.source === 'audiomuse') void this.loadSonicLists()
       void this.audiomuseStore.ensure().then((available) => {
-        if (!available && this.source === 'audiomuse') this.source = 'deezer'
+        if (!available && this.source === 'audiomuse') this.leaveSource()
+      })
+      void this.deezerStore.ensure().then(() => {
+        if (!this.deezerStore.available && this.source === 'deezer') this.leaveSource()
       })
       this.visible = true
       // The name field matches against these, so they have to be loaded
@@ -790,6 +799,11 @@ export default {
       // only costs the name suggestions, and the store has already recorded
       // it - without the catch this would surface as an unhandled rejection.
       void this.libraryStore.fetchPlaylists().catch(() => {})
+    },
+
+    /** To the first service there is, from one that does not answer. */
+    leaveSource(): void {
+      this.source = this.providerOptions[0]!.value as BuilderSource
     },
 
     /** Once per dialog: the genre list only changes with Deezer itself. A
@@ -900,7 +914,7 @@ export default {
       return this.isPreviewing(index) ? this.$t('builder.stopPreview') : this.$t('builder.preview')
     },
 
-    /** Plays a row's 30-second Deezer preview the way an album or playlist
+    /** Plays a row's 30-second preview the way an album or playlist
      * preview plays (the store's startTracksPreview()): over the queue,
      * which waits paused, here or on the speakers being cast to. A second
      * click on the same row stops it. It goes on after the dialog closes -
@@ -913,16 +927,16 @@ export default {
       }
       this.previewLoadingIndex = index
       try {
-        const deezerId = await findDeezerPreview({
+        const previewId = await findPreview({
           artist: entry.track.artist,
           title: entry.track.title,
-          id: (entry.track as { deezerId?: number }).deezerId,
+          previewId: (entry.track as { previewId?: string }).previewId,
         })
-        if (!deezerId) {
+        if (!previewId) {
           this.noPreview.push(index)
           return
         }
-        const song = deezerPreviewSong(deezerId, entry.track)
+        const song = previewSong(previewId, entry.track)
         this.previewSongIds[index] = song.id
         await playback.startTracksPreview([song])
       } catch (error) {

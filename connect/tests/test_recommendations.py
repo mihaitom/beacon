@@ -590,16 +590,46 @@ def test_an_unrecognised_image_url_falls_back_to_itself():
     assert recommendations._with_large_image(None) is None
 
 
-async def test_fetch_deezer_returns_none_on_a_search_failure(caplog):
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"side_effect": httpx.ConnectError("unreachable")},
+        {"status": 403, "json": {}},
+        {"status": 200, "text": "<html>closed</html>"},
+        # Deezer's own way of saying the quota is spent.
+        {"status": 200, "json": {"error": {"message": "Quota limit exceeded", "code": 4}}},
+        {"status": 200, "json": []},
+    ],
+)
+async def test_get_artist_images_asks_again_after_a_failed_lookup(failure, caplog):
     import logging
 
-    with patch.object(recommendations, "_client") as client:
-        client.get = AsyncMock(side_effect=httpx.ConnectError("unreachable"))
-        with caplog.at_level(logging.WARNING, logger="connect.recommendations"):
-            result = await recommendations._fetch_deezer("Radiohead")
+    url = "https://api.deezer.com/search/artist"
+    if "side_effect" in failure:
+        failed = failure["side_effect"]
+    else:
+        body = {k: v for k, v in failure.items() if k != "status"}
+        failed = httpx.Response(failure["status"], request=httpx.Request("GET", url), **body)
+    found = {
+        "name": "Radiohead",
+        "nb_fan": 1,
+        "picture_medium": "m",
+        "picture_xl": "x",
+        "link": "l",
+    }
+    with tempfile.TemporaryDirectory() as d:
+        with (
+            patch.object(recommendations, "_PATH", _tmp_path(d)),
+            patch.object(recommendations, "_client") as client,
+        ):
+            client.get = AsyncMock(side_effect=[failed, _deezer_response(url, [found])])
+            with caplog.at_level(logging.WARNING, logger="connect.recommendations"):
+                first = await recommendations.get_artist_images(["Radiohead"])
+            second = await recommendations.get_artist_images(["Radiohead"])
 
-    assert result is None
+    assert first == {"Radiohead": None}
     assert "Deezer search failed" in caplog.text
+    assert second == {"Radiohead": {"image": "m", "image_large": "x", "link": "l"}}
 
 
 async def test_fetch_deezer_returns_none_when_the_match_has_neither_image_nor_link():
@@ -1577,7 +1607,7 @@ async def test_get_album_bio_serves_a_second_visit_from_the_cache():
 
 
 def test_phrase_escapes_what_would_end_a_search_phrase():
-    assert recommendations._phrase('Say "Hi" \\ now') == '"Say \\"Hi\\" \\\\ now"'
+    assert recommendations.phrase('Say "Hi" \\ now') == '"Say \\"Hi\\" \\\\ now"'
 
 
 def test_cached_mbids_reads_only_resolved_names_and_asks_nobody():

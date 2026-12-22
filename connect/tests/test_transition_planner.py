@@ -276,6 +276,44 @@ def test_a_beat_set_to_start_on_the_swap_keeps_its_swap():
     assert_bars(plan, 8)
 
 
+@pytest.mark.parametrize(
+    ("phrase_bar", "swap_bar"),
+    [(0, 4), (8, 4), (1, 5), (2, 6), (6, 6), (3, 3), (11, 3)],
+)
+def test_the_swap_moves_onto_the_incoming_phrase(phrase_bar, swap_bar):
+    region = replace(in_region(), phrase=0.5 + phrase_bar * IN_BAR)
+    plan = plan_transition(BARS_8, OUT, IN, out_region(), region)
+    assert plan.in_start == pytest.approx(0.5)
+    assert plan.swap_at == pytest.approx(swap_bar * IN_BAR)
+    # The old song is gone as soon after it as ever, on its own last downbeat.
+    assert plan.overlap - plan.swap_at == pytest.approx(POST_SWAP_BARS * IN_BAR)
+    assert plan.out_end == pytest.approx(out_region().grid.downbeats(180, 238)[-1])
+
+
+def test_singing_in_reach_counts_before_the_phrase():
+    region = replace(in_region(), phrase=0.5 + 2 * IN_BAR)
+    vocals = 0.5 + 7 * IN_BAR
+    plan = plan_transition(BARS_8, OUT, IN, out_region(), region, vocals)
+    assert plan.swap_at == pytest.approx(4 * IN_BAR)
+    assert plan.in_start + plan.overlap == pytest.approx(vocals)
+
+
+@pytest.mark.parametrize("bars", [1, 2, 4])
+def test_a_short_mix_is_not_stretched_out_to_a_phrase(bars):
+    settings = replace(BARS_8, beatmix_bars=bars)
+    as_set = plan_transition(settings, OUT, IN, out_region(), in_region())
+    # The nearest phrase starts two bars past the swap.
+    region = replace(in_region(), phrase=as_set.in_start + (bars // 2 + 2) * IN_BAR)
+    assert plan_transition(settings, OUT, IN, out_region(), region) == as_set
+
+
+def test_bars_counted_double_leave_the_phrase_alone():
+    region = replace(in_region(bpm=63.0), phrase=0.5 + 240 / 63)
+    as_set = plan_transition(BARS_8, OUT, IN, out_region(), replace(region, phrase=None))
+    assert as_set.kind == "beatmix"
+    assert plan_transition(BARS_8, OUT, IN, out_region(), region) == as_set
+
+
 def test_a_crossfade_into_singing_ends_where_it_starts():
     plan = plan_transition(CROSSFADE, OUT, IN, in_vocals=7.0)
     assert plan.kind == "crossfade" and plan.in_start + plan.overlap == pytest.approx(7.0)

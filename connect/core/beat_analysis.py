@@ -35,16 +35,17 @@ The method is the textbook one, kept small:
    tempo. A true grid piles the onsets into one narrow peak; the sharpest
    fold gives period and phase at once. Confidence is how sharp that peak
    is, and whether the two halves of the stretch agree on the phase.
-4. **Downbeat**: 4/4 assumed; of the four beats in a bar, the one with the
-   most kick energy.
+4. **Downbeat**: 4/4 assumed; of the four beats in a bar, the one where the
+   bass, the chords and the sound change most (core/downbeat.py).
 """
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
+from .downbeat import find_downbeat, find_phrase
 from .streamer import pcm_decode_cmd
 
 logger = logging.getLogger("connect.mix")
@@ -89,6 +90,12 @@ _FADE_DROP_DB = 10.0
 _FADE_JITTER_DB = 1.5
 # Bars further below the stretch's typical one than this are its silence.
 _AUDIBLE_DB = 40.0
+# punch_envelope()'s level windows: 25 ms holds a whole period of a 40 Hz
+# kick, and its attack is over within 30.
+_PUNCH_WINDOW_SECONDS, _PUNCH_RISE_SECONDS = 0.025, 0.03
+# A kick's level rises steepest this long after its start, so its onset
+# would be put that much late: measured on 19 songs against their separated kicks.
+_PUNCH_LAG_SECONDS = 0.015
 # How long an analysis decode may take before the transition goes ahead
 # without it.
 _DECODE_TIMEOUT_SECONDS = 20.0
@@ -135,6 +142,9 @@ class RegionAnalysis:
     # intro, an ambient tail, a fade), but nothing to mix on.
     beat_start: float | None = None
     beat_end: float | None = None
+    # A downbeat a phrase of four bars starts on, so every fourth from it
+    # does; None where the song does not say.
+    phrase: float | None = None
 
 
 # ── The envelope ───────────────────────────────────────────────────────────
@@ -151,6 +161,29 @@ def onset_envelopes(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     full = _normalise(rise.sum(axis=1))
     kick = _normalise(rise[:, :_KICK_BINS].sum(axis=1))
     return full, kick
+
+
+def level_rise(
+    signal: np.ndarray, frames: int, window: float, rise: float, lag: float = 0.0
+) -> np.ndarray:
+    """How far `signal`'s level jumps, one value per onset envelope frame and
+    in the same time (frame t is t / _FPS + _ENVELOPE_OFFSET into the song)."""
+    w, r = int(window * ANALYSIS_RATE), int(rise * ANALYSIS_RATE)
+    power = np.concatenate([[0.0], np.cumsum(signal.astype(np.float64) ** 2)])
+    level = np.sqrt(np.maximum(power[w:] - power[:-w], 0.0) / w)
+    rising = np.concatenate([[0.0], np.cumsum(np.maximum(level[r:] - level[:-r], 0.0))])
+    seconds = np.arange(frames) / _FPS + _ENVELOPE_OFFSET + lag
+    centres = seconds * ANALYSIS_RATE - (w + r) / 2
+    start = np.clip((centres - _HOP / 2).astype(int), 0, len(rising) - 1)
+    end = np.clip(start + _HOP, 0, len(rising) - 1)
+    return (rising[end] - rising[start]) / _HOP
+
+
+def punch_envelope(samples: np.ndarray, frames: int) -> np.ndarray:
+    """The kick: how far the level below 150 Hz jumps."""
+    return level_rise(
+        low_passed(samples), frames, _PUNCH_WINDOW_SECONDS, _PUNCH_RISE_SECONDS, _PUNCH_LAG_SECONDS
+    )
 
 
 def _normalise(envelope: np.ndarray) -> np.ndarray:
@@ -240,12 +273,15 @@ def _sharpness(hist: np.ndarray) -> np.ndarray:
 def beat_grid(samples: np.ndarray, bpm_hint: float | None = None) -> BeatGrid | None:
     """The beat grid of `samples` (mono float, ANALYSIS_RATE), in seconds
     from its own start; None where there is nothing beat-like at all."""
-    return grid_from_envelopes(*onset_envelopes(samples), bpm_hint)
+    full, kick = onset_envelopes(samples)
+    grid = grid_from_envelopes(full, kick, bpm_hint)
+    return grid and with_downbeat(grid, samples, len(full))
 
 
 def grid_from_envelopes(
     full: np.ndarray, kick: np.ndarray, bpm_hint: float | None = None
 ) -> BeatGrid | None:
+    """The grid with its bars not placed yet; see with_downbeat()."""
     if len(full) < _FPS * 8 or not full.any():
         return None
     coarse = _tempo_period(full, bpm_hint)
@@ -280,31 +316,27 @@ def grid_from_envelopes(
         1.0 if drift < 0.025 else 0.3
     )
 
-    # Downbeat: which of the four beat classes carries the most kick.
-    beat_frames = phase_hops + np.arange(int((len(kick) - phase_hops) // period) + 1) * period
-    beat_frames = beat_frames[beat_frames < len(kick) - 1].astype(int)
-    strength = np.zeros(4)
-    for j in range(4):
-        picked = beat_frames[j::4]
-        window = np.add.outer(picked, np.arange(-2, 3))
-        window = window[(window >= 0).all(axis=1) & (window < len(kick)).all(axis=1)]
-        strength[j] = kick[window].max(axis=1).sum() if len(window) else 0.0
-    order = np.argsort(strength)[::-1]
-    downbeat_class = int(order[0])
-    db_conf = (
-        float(1.0 - strength[order[1]] / strength[order[0]]) if strength[order[0]] > 0 else 0.0
-    )
-
     to_seconds = 1.0 / _FPS
     phase = phase_hops * to_seconds + _ENVELOPE_OFFSET
     beat = period * to_seconds
     return BeatGrid(
         period=beat,
         phase=phase,
-        downbeat=phase + downbeat_class * beat,
+        downbeat=phase,
         confidence=confidence,
-        downbeat_confidence=db_conf,
+        downbeat_confidence=0.0,
     )
+
+
+def with_downbeat(grid: BeatGrid, samples: np.ndarray, frames: int) -> BeatGrid:
+    """`grid` with its bars placed, from `samples` and the length of their
+    onset envelopes (core/downbeat.py)."""
+    beats = grid.beats(0.0, len(samples) / ANALYSIS_RATE - grid.period / 2)
+    punch = beat_strengths(punch_envelope(samples, frames), beats)
+    first, confidence = find_downbeat(samples, beats, punch)
+    if len(beats) <= first:
+        return grid
+    return replace(grid, downbeat=float(beats[first]), downbeat_confidence=confidence)
 
 
 def beat_bounds(
@@ -405,10 +437,14 @@ def analyse_samples(
     )
     full, kick = onset_envelopes(samples)
     grid = grid_from_envelopes(full, kick, bpm_hint)
-    beat_start = beat_end = None
+    beat_start = beat_end = phrase = None
     if grid is not None:
+        grid = with_downbeat(grid, samples, len(full))
         bounds = beat_bounds(samples, full, grid)
         beat_start, beat_end = (None if b is None else start + b for b in bounds)
+        bars = grid.downbeats(0.0, end - start - 4 * grid.period)
+        first = find_phrase(samples, bars)
+        phrase = None if first is None else start + float(bars[first])
         grid = BeatGrid(
             period=grid.period,
             phase=grid.phase + start,
@@ -416,7 +452,7 @@ def analyse_samples(
             confidence=grid.confidence,
             downbeat_confidence=grid.downbeat_confidence,
         )
-    return RegionAnalysis(start, end, sound_start, sound_end, grid, beat_start, beat_end)
+    return RegionAnalysis(start, end, sound_start, sound_end, grid, beat_start, beat_end, phrase)
 
 
 async def analyse_region(

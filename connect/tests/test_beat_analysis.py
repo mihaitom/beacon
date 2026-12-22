@@ -1,5 +1,6 @@
 """Tests for core/beat_analysis.py, on synthetic material whose beats are
-known exactly: a kick on the downbeat, hats on the other three beats."""
+known exactly: a kick on the downbeat, hats on the other three beats, and a
+bass that goes to its next note with every bar."""
 
 import shutil
 import wave
@@ -16,6 +17,7 @@ from core.beat_analysis import (
     beat_grid,
     sound_bounds,
 )
+from core.downbeat import find_downbeat, find_phrase
 
 SR = ANALYSIS_RATE
 
@@ -32,7 +34,17 @@ def track(bpm: float, seconds: float, phase: float, downbeat: int = 0, noise=0.0
             burst = 0.3 * rng.standard_normal(len(n)) * np.exp(-n / (0.005 * SR))
         i = int(t * SR)
         x[i : i + len(n)] += burst[: len(x) - i]
+    x += bassline(len(x), phase + downbeat * 60 / bpm, 240 / bpm)
     return x + noise * rng.standard_normal(len(x)).astype(np.float32)
+
+
+def bassline(length: int, one: float, bar: float) -> np.ndarray:
+    """A held note a bar, with its overtones, changing at `one` and on every
+    bar from there."""
+    t = np.arange(length) / SR
+    notes = np.array([55.0, 73.4, 65.4, 98.0])[np.floor((t - one) / bar).astype(int) % 4]
+    turn = np.cumsum(notes) / SR * 2 * np.pi
+    return (0.08 * np.sin(turn) + 0.02 * np.sin(4 * turn)).astype(np.float32)
 
 
 def phase_error(grid, phase: float) -> float:
@@ -83,15 +95,99 @@ def test_a_kick_that_moves_between_the_halves_still_counts_as_drift():
     assert grid is None or grid.confidence < 0.5
 
 
+def _bars_off(grid, one: float) -> float:
+    bar = 4 * grid.period
+    return ((grid.downbeat - one + bar / 2) % bar) - bar / 2
+
+
 @pytest.mark.parametrize("downbeat", [0, 1, 3])
-def test_the_downbeat_is_the_beat_with_the_kick(downbeat):
+def test_the_downbeat_is_the_beat_with_the_kick_and_the_new_note(downbeat):
     bpm, phase = 124, 0.2
     grid = beat_grid(track(bpm, 30, phase, downbeat=downbeat))
-    expected = phase + downbeat * 60 / bpm
-    bar = 4 * grid.period
-    off = ((grid.downbeat - expected + bar / 2) % bar) - bar / 2
-    assert abs(off) < 0.01
+    assert abs(_bars_off(grid, phase + downbeat * 60 / bpm)) < 0.01
     assert grid.downbeat_confidence > 0.3
+
+
+@pytest.mark.parametrize("downbeat", [0, 2, 3])
+def test_with_a_kick_on_every_beat_the_bass_tells_the_downbeat(downbeat):
+    """House, and most pop to a degree: the kick says nothing about the bar."""
+    x = _kick_with_hats(124, 40)
+    x += bassline(len(x), downbeat * 60 / 124, 240 / 124)
+    grid = beat_grid(x)
+    assert abs(_bars_off(grid, downbeat * 60 / 124)) < 0.03
+    assert grid.downbeat_confidence > 0.3
+
+
+def test_a_kick_louder_on_the_three_does_not_move_the_downbeat():
+    bpm = 120
+    x = _kick_with_hats(bpm, 40)
+    x += bassline(len(x), 0.0, 240 / bpm)
+    n = np.arange(int(0.08 * SR))
+    thump = 0.4 * np.sin(2 * np.pi * 55 * n / SR) * np.exp(-n / (0.03 * SR))
+    for t in np.arange(1.0, 39.0, 240 / bpm):
+        x[int(t * SR) : int(t * SR) + len(n)] += thump.astype(np.float32)
+    assert abs(_bars_off(beat_grid(x), 0.0)) < 0.03
+
+
+def _held(seconds: float, notes: list[float], one: float, bar: float) -> np.ndarray:
+    """A plain tone a bar, going to the next of `notes` at `one`."""
+    t = np.arange(int(seconds * SR)) / SR
+    hz = np.array(notes)[np.floor((t - one) / bar).astype(int) % len(notes)]
+    return np.sin(np.cumsum(hz) / SR * 2 * np.pi)
+
+
+def test_the_bass_going_on_outweighs_a_chord_change_on_the_three():
+    beats = np.arange(0.5, 39, 0.5)
+    x = 0.2 * _held(40, [55.0, 73.4, 65.4, 98.0], 0.5, 2.0)
+    x += 0.02 * _held(40, [440.0, 587.3, 523.3, 784.0], 1.5, 2.0)
+    first, _ = find_downbeat(x, beats, np.ones(len(beats)))
+    assert first == 0
+
+
+@pytest.mark.parametrize("accent", [0, 1, 2, 3])
+def test_drums_alone_go_by_their_accent(accent):
+    """Notes and chords that never change have no say, however their last
+    decimals wobble."""
+    beats = np.arange(0.5, 39, 0.5)
+    rng = np.random.default_rng(3)
+    x = 0.2 * _held(40, [55.0], 0.5, 2.0) + 0.05 * _held(40, [440.0], 0.5, 2.0)
+    # The wobble favours another beat than the accent does.
+    for t in beats[(accent + 2) % 4 :: 4]:
+        i = int(t * SR)
+        x[i : i + SR // 4] += 0.004 * np.sin(2 * np.pi * 90 * np.arange(SR // 4) / SR)
+    punch = 0.4 + 0.01 * rng.random(len(beats))
+    punch[accent::4] = 0.7
+    assert find_downbeat(x, beats, punch)[0] == accent
+
+
+def _sections(first: int, bars: int = 24, bar: float = 2.0) -> np.ndarray:
+    """A chord that changes with every fourth bar from `first`, and a little
+    with every bar."""
+    x = np.zeros(int(bars * bar * SR))
+    t = np.arange(int(bar * SR)) / SR
+    for k in range(bars):
+        section = (k - first) // 4
+        hz = [220.0, 330.0, 494.0, 740.0][section % 4]
+        tone = 0.2 * np.sin(2 * np.pi * hz * t) + 0.02 * np.sin(2 * np.pi * (880 + 40 * k) * t)
+        i = int(k * bar * SR)
+        x[i : i + len(t)] = tone
+    return x
+
+
+@pytest.mark.parametrize("first", [0, 1, 2, 3])
+def test_a_phrase_starts_where_the_sound_changes_every_four_bars(first):
+    assert find_phrase(_sections(first), np.arange(24) * 2.0) == first
+    # Louder than the bassline, which repeats every four bars as well.
+    song = track(120, 48, 0.0) + 3 * _sections(first).astype(np.float32)
+    region = analyse_samples(song, start=30.0)
+    off = (region.phrase - 30.0 - first * 2.0) % 8.0
+    assert min(off, 8.0 - off) < 0.05
+
+
+def test_bars_that_are_all_alike_have_no_phrase():
+    assert find_phrase(track(120, 48, 0.0), np.arange(24) * 2.0) is None
+    # Nor do too few of them.
+    assert find_phrase(_sections(1), np.arange(8) * 2.0) is None
 
 
 def test_the_servers_bpm_settles_which_octave():
@@ -123,8 +219,8 @@ def test_silence_at_either_end_is_found():
     )
     start, end = sound_bounds(x)
     assert start == pytest.approx(0.5, abs=0.06)
-    # The last hat is at 3.5s into the track and rings for a few ms.
-    assert 3.95 < end < 4.15
+    # The bass is held to the end of the 4 s track.
+    assert end == pytest.approx(4.5, abs=0.06)
     assert sound_bounds(np.zeros(SR, dtype=np.float32)) is None
 
 

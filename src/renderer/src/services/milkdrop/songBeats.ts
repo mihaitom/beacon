@@ -9,6 +9,9 @@ import type { BeatNow } from './beatSignal'
 
 // connect takes 1-2 s for a pop song; asked again this often meanwhile.
 const ANALYSIS_POLL_MS = 1000
+// The reported position corrects itself by less than this; further back is
+// a seek.
+const STEP_BACK_SECONDS = 0.25
 
 interface Followed {
   songId: string
@@ -20,12 +23,14 @@ export class SongBeats {
   private followed: Followed | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private clock = playbackClock()
+  private position = -Infinity
 
   /** The song to follow; null for none. */
   follow(songId: string | null): void {
     if (songId === (this.followed?.songId ?? null)) return
     clearTimeout(this.timer)
     this.clock = playbackClock()
+    this.position = -Infinity
     this.followed = songId ? { songId, song: null, heardFrom: 1 } : null
     if (songId) void this.load(songId)
   }
@@ -39,7 +44,11 @@ export class SongBeats {
   at(now: number, position: number, playing: boolean): BeatNow | null {
     const followed = this.followed
     if (!followed?.song) return null
-    const beat = followed.song.beatAt(this.clock(now, position, playing))
+    // Stepping back over a beat would play it twice.
+    const heard = this.clock(now, position, playing)
+    const corrected = heard < this.position && this.position - heard < STEP_BACK_SECONDS
+    if (!corrected) this.position = heard
+    const beat = followed.song.beatAt(this.position)
     if (!beat) return null
     const hit = followed.song.hit(beat[0])
     return { index: beat[0], strength: hit >= followed.heardFrom ? hit : 0 }

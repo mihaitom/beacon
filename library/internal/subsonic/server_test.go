@@ -163,7 +163,7 @@ func newEnvWith(t *testing.T, write func(t *testing.T, root string)) *env {
 	t.Cleanup(fakeSrv.Close)
 	services.url = fakeSrv.URL
 	lookups := similar.NewAt(st, "test", log, similar.Addresses{
-		Labs: fakeSrv.URL + "/labs", Deezer: fakeSrv.URL + "/dz", PictureHost: "127.0.0.1",
+		Labs: fakeSrv.URL + "/labs", ListenBrainz: fakeSrv.URL + "/lb", Deezer: fakeSrv.URL + "/dz", PictureHosts: []string{"127.0.0.1"},
 	})
 	covers := artwork.New(st, t.TempDir())
 	covers.Fetch = lookups.FetchPicture
