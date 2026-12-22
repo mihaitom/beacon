@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { createPositionTracker } from '../positionTracker'
 
 // Domain: elapsed/duration in seconds (a song is never literally 0s long in
@@ -13,8 +13,8 @@ const dtMsArb = fc.integer({ min: 0, max: 600_000 })
 const nowArb = fc.integer({ min: 0, max: 10 ** 9 })
 
 describe('positionTracker (property-based)', () => {
-  it('extrapolate() never exceeds duration, however much time has passed', () => {
-    fc.assert(
+  it('extrapolate() never exceeds duration, however much time has passed', async () => {
+    await fc.assert(
       fc.property(elapsedArb, durationArb, nowArb, dtMsArb, (elapsed, duration, base, dt) => {
         const tracker = createPositionTracker()
         tracker.record(Math.min(elapsed, duration), base)
@@ -23,8 +23,8 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('extrapolate() never goes backward between two reads with no record()/reset() in between', () => {
-    fc.assert(
+  it('extrapolate() never goes backward between two reads with no record()/reset() in between', async () => {
+    await fc.assert(
       fc.property(elapsedArb, nowArb, dtMsArb, dtMsArb, (elapsed, base, dt1, dt2) => {
         const tracker = createPositionTracker()
         tracker.record(elapsed, base)
@@ -35,8 +35,8 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('extrapolate() reads back exactly the recorded value at the moment of record()', () => {
-    fc.assert(
+  it('extrapolate() reads back exactly the recorded value at the moment of record()', async () => {
+    await fc.assert(
       fc.property(elapsedArb, nowArb, (elapsed, now) => {
         const tracker = createPositionTracker()
         tracker.record(elapsed, now)
@@ -45,8 +45,8 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('reset() always makes extrapolate() report 0, regardless of any prior anchor', () => {
-    fc.assert(
+  it('reset() always makes extrapolate() report 0, regardless of any prior anchor', async () => {
+    await fc.assert(
       fc.property(elapsedArb, nowArb, dtMsArb, durationArb, (elapsed, now, dt, duration) => {
         const tracker = createPositionTracker()
         tracker.record(elapsed, now)
@@ -57,7 +57,7 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('a fresh record() re-anchors outright whenever it is not a small backwards correction', () => {
+  it('a fresh record() re-anchors outright whenever it is not a small backwards correction', async () => {
     // This is the exact shape of the "0:00 stuck" / "stale position"
     // changelog bugs: a correction (record()) landing mid-flight must win
     // outright, never get blended with or overridden by extrapolation from
@@ -67,7 +67,7 @@ describe('positionTracker (property-based)', () => {
     // — see MAX_SMOOTHED_REWIND_SECONDS in positionTracker.ts. Excluded
     // here rather than weakening the assertion, so this keeps saying
     // exactly what it always did about every other case.
-    fc.assert(
+    await fc.assert(
       fc.property(
         elapsedArb,
         elapsedArb,
@@ -87,13 +87,13 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('a small backwards correction holds the displayed position instead of rewinding it', () => {
+  it('a small backwards correction holds the displayed position instead of rewinding it', async () => {
     // The seek bar's time counter visibly ticking backwards, reported live.
     // The backend slews a recalibrated position_offset in over two seconds
     // (connect/core/playback_clock.py), so a status tick landing mid-slew
     // legitimately reads a little below the previous one — that must not
     // reach the display.
-    fc.assert(
+    await fc.assert(
       fc.property(
         elapsedArb,
         fc.double({ min: 0.01, max: 1.5, noNaN: true }),
@@ -111,11 +111,11 @@ describe('positionTracker (property-based)', () => {
     )
   })
 
-  it('the displayed position never goes backward across an arbitrary run of small corrections', () => {
+  it('the displayed position never goes backward across an arbitrary run of small corrections', async () => {
     // The invariant that actually matters to a listener, stated directly:
     // whatever sequence of ticks the backend sends, as long as each one is
     // within the smoothing window, what is on screen only ever advances.
-    fc.assert(
+    await fc.assert(
       fc.property(
         elapsedArb,
         nowArb,
@@ -153,14 +153,14 @@ describe('positionTracker (property-based)', () => {
   // is fixed at 0 (unclamped) here so the monotonicity check below isn't
   // muddied by a different clamp on every step — clamping itself is already
   // covered above.
-  it('holds its invariants across arbitrary sequences of record()/reset()/extrapolate() calls', () => {
+  it('holds its invariants across arbitrary sequences of record()/reset()/extrapolate() calls', async () => {
     const action = fc.oneof(
       fc.record({ type: fc.constant('record' as const), elapsed: elapsedArb }),
       fc.record({ type: fc.constant('reset' as const) }),
       fc.record({ type: fc.constant('check' as const) }),
     )
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.tuple(action, dtMsArb), { minLength: 1, maxLength: 40 }), (steps) => {
         const tracker = createPositionTracker()
         let now = 0
