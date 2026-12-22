@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - Beatmix finds the first beat of the bar far more often, so the two songs' bars line up and the bass changes over on the one. The next song also takes over at the start of one of its phrases more often, instead of in the middle. The room lights follow the bars better too
-- Beacon's own Milkdrop visuals flash on the beat with radio, for party guests and in a song's first seconds too, where they used to flash on any loud bass note. Most songs profit, a few with an unclear beat do not
+- Beacon's own Milkdrop visuals flash on the beat with radio played on this device, for party guests and in a song's first seconds too, where they used to flash on any loud bass note. Most songs profit, a few with an unclear beat do not
 - The Milkdrop visuals Milky Way and Fractal Zoom are easier on the graphics card: about 10 to 40 % less work in most Milky Way scenes and about 15 % less in the deep zooms, so weaker cards can show them sharper. Strange Attractors takes a little less of the processor
 
 ### Fixed
