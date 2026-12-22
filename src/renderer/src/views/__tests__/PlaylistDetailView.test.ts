@@ -356,6 +356,25 @@ describe('PlaylistDetailView', () => {
       expect(banner(wrapper)).toBeNull()
     })
 
+    it('shows what the server has when the undo fails', async () => {
+      // The bridges put the list back entry by entry and can stop partway.
+      const { library, vm, wrapper, server } = await mountAgainstServer()
+      vi.spyOn(library, 'removeFromPlaylist').mockImplementation(async () => {
+        server.songs = [songs[0]!, songs[2]!]
+      })
+      vi.spyOn(library, 'restorePlaylistSongs').mockImplementation(async () => {
+        server.songs = [songs[0]!]
+        throw new Error('network error')
+      })
+      await vm.onRemove({ indexes: [1], songs: [songs[1]!] })
+
+      await undoButton(wrapper)!.trigger('click')
+      await flushPromises()
+
+      expect(vm.playlist.songs.map((song) => song.id)).toEqual(['a'])
+      expect(banner(wrapper)?.props('notice').level).toBe('error')
+    })
+
     it('says so instead of showing a headings row when the last track goes', async () => {
       // An empty playlist is a state the app already had (Subsonic and
       // Jellyfin can create one outright, see capabilities.ts) — removing

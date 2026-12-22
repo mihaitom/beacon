@@ -3,6 +3,7 @@ off the event loop without racing another thread through a shared
 dependency."""
 
 import asyncio
+import importlib
 import threading
 import time
 from unittest.mock import patch
@@ -24,7 +25,13 @@ def test_concurrent_imports_are_serialized_not_raced():
     in_progress = threading.Event()
     overlap_detected = threading.Event()
 
+    real_import_module = importlib.import_module
+
     def fake_import_module(name):
+        # The patch is process-wide: another test's leftover thread may be
+        # importing something of its own meanwhile.
+        if not name.startswith("fake_module_"):
+            return real_import_module(name)
         if in_progress.is_set():
             overlap_detected.set()
         in_progress.set()

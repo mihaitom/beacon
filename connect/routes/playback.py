@@ -17,6 +17,7 @@ from core.cast_position import start_position_sync
 from core.claims import claims
 from core.local_mixes import SongEntry
 from core.mix_cast import SongHint, TransitionSettings, transitions_on
+from core.mix_engine import MixEngine
 from core.playlist_url import resolve_stream_url
 from core.radio_position import RadioPositionTracker
 from core.radio_relay import relay_format_for_target
@@ -436,6 +437,192 @@ def _gain_of(session: SessionState, req: PlayRequest, track: Track) -> float:
     return replay_gain.multiplier(track.replay_gain, mode, preamp)
 
 
+async def _find_track(
+    session: SessionState, req: PlayRequest, queue_index: int
+) -> tuple[PlayRequest, int, Track] | dict:
+    """The song to play, with the request and queue index that go with it:
+    both change when its server is off and another one plays instead. An
+    error body when there is none."""
+    track_id = req.song_ids[queue_index]
+    try:
+        # to_thread: session.media is a synchronous HTTP client, and
+        # calling it inline blocks the event loop — every open /stream
+        # socket included — for the length of the request. Measured at
+        # 4.75s on beacon-dev 2026-08-22 during a media-server DNS
+        # hiccup.
+        track = await asyncio.to_thread(session.media.get_track, track_id)
+    except Exception as e:
+        logger.warning(f"[play] Track {track_id} not found: {e}")
+        found = None
+        if await server_away.is_away(session, track_id):
+            found = await _play_instead(session, req, queue_index)
+        if found is None:
+            return {"error": f"Track not found: {e}"}
+        queue_index, track = found
+        req = req.model_copy(update={"start_position": 0.0, "gain": _gain_of(session, req, track)})
+    return req, queue_index, track
+
+
+def _remember_sound_settings(st: AppState, req: PlayRequest) -> None:
+    """What the request says about the sound, kept for the songs after it."""
+    if req.equalizers is not None:
+        st.equalizers = sanitize_curves(req.equalizers)
+    if req.device_formats is not None:
+        st.device_formats = sanitize_device_formats(req.device_formats)
+    if req.replay_gain_mode is not None:
+        st.replay_gain_mode = req.replay_gain_mode
+    if req.replay_gain_preamp is not None:
+        st.replay_gain_preamp = req.replay_gain_preamp
+
+
+async def _output_format_for(
+    session: SessionState, req: PlayRequest, target, track: Track
+) -> OutputFormat:
+    """Resolved once here and cached on session.state — /stream reads it
+    for its own Content-Type header instead of probing again (see
+    core/streamer.py's resolve_output_format()). to_thread: get_stream_url()
+    is instant for Subsonic/Jellyfin but Plex's needs a real network
+    lookup first (see media/plex.py's docstring); resolve_output_format()
+    itself shells out to ffmpeg, also blocking."""
+    if target is not None:
+        # Before anything is resolved for it: a DLNA renderer's codecs
+        # are its own answer, asked here (delivery/dlna.py).
+        await target.prepare()
+    track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
+    max_rate, max_depth, max_channels = audio_capability_limits(target)
+    _remember_sound_settings(session.state, req)
+    formats = session.state.device_formats
+    output_format = await resolve_output_format(
+        track_url,
+        gain=req.gain,
+        equalized=equalizer.any_active(session.state.equalizers, target),
+        max_sample_rate=max_rate,
+        max_bit_depth=max_depth,
+        max_channels=max_channels,
+        device_codecs=playable_codecs(target, formats),
+        convert_to=conversion_target(target, formats),
+    )
+    if req.song_hints:
+        session.state.song_hints = {k: v.model_dump() for k, v in req.song_hints.items()}
+    if transitions_on(req.transitions):
+        return mix_cast.mix_output_format(session, target, output_format)
+    return output_format
+
+
+async def _refusal_to_cast(target, session: SessionState, force: bool) -> dict | None:
+    """The error body when this session may not play on `target`; None once
+    the device is claimed for it."""
+    # Before claiming: a refused dispatch must not leave a device
+    # locked to this session. See docs/plans/cast-permissions.md.
+    forbidden = await cast_permissions.authorize_async(session)
+    if forbidden:
+        logger.info(f"[play] Refused: {forbidden}")
+        return forbidden
+    return await _claim_or_takeover(target, session, force)
+
+
+async def _load_for_play(
+    session: SessionState,
+    req: PlayRequest,
+    target,
+    track: Track,
+    queue_index: int,
+    start_position: float,
+    output_format: OutputFormat,
+) -> MixEngine | None:
+    """Makes `track` the session's current one, not dispatched yet. Returns
+    the mix it plays through, None without transitions."""
+    st = session.state
+    st.current_track = track
+    st.current_track_gain = req.gain
+    st.current_output_format = output_format
+    st.is_streaming = True
+    # A song played ends a preview: it only stood in for the queue.
+    st.preview = None
+    if st.radio_info is not None:
+        session.stop_radio_metadata_watch()
+        await session.stop_radio_relay()
+    st.radio_info = None
+    mix = None
+    if transitions_on(req.transitions):
+        st.transitions = req.transitions
+        item = replace(mix_cast.mix_item(session, track, queue_index, req.gain), gain=req.gain)
+        mix = mix_cast.new_mix(session, item, start_position)
+        st.mix = mix
+        # A mix's clock counts stream time - see core/mix_cast.py.
+        st.clock.start(0.0)
+        if req.paused:
+            st.clock.pause(0.0)
+    else:
+        st.mix = None
+        st.clock.start(start_position)
+        if req.paused:
+            # Frozen exactly where it was told to start. start() above has
+            # just zeroed position_offset, so resume_offset comes out at
+            # start_position — which is what /resume dispatches from.
+            st.clock.pause(start_position)
+    st.track_ended = False
+    st.song_starts += 1
+    st.active_delivery = target
+    # The whole queue (history included), not just this one track — see
+    # AppState.queue's comment. A caller that only ever sends a single id
+    # (queue_index defaults to 0 either way) still falls straight through
+    # to advance_or_end()'s "mark ended" branch once this track finishes,
+    # identical to before queue_index existed.
+    st.queue = req.song_ids
+    st.queue_index = queue_index
+    st.original_queue = req.original_queue
+    st.shuffle = req.shuffle
+    st.repeat_mode = req.repeat_mode
+    st.autoplay_enabled = req.autoplay_enabled
+    st.autoplay_batch_size = req.autoplay_batch_size
+    return mix
+
+
+async def _dispatch_play(
+    session: SessionState,
+    target,
+    url: str,
+    mix: MixEngine | None,
+    previous: dict[str, Any],
+    dispatch_delivery_seq: int,
+) -> dict | None:
+    """Has `target` play what _load_for_play() loaded. Returns an error body
+    if it refused, with the session put back to `previous`."""
+    st = session.state
+    track, output_format = st.current_track, st.current_output_format
+    # internal=True: fetched directly by the cast device, not the browser —
+    # see MediaClient.get_cover_art_url's docstring.
+    album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
+    if mix is not None:
+        # Before dispatching: a fast device connects before
+        # play() even returns (see play_tracks()).
+        mix.start()
+    try:
+        await target.play(
+            url,
+            track.title,
+            track.artist,
+            album_art_url,
+            # A mix has no length; it goes on with the queue.
+            None if mix is not None else float(track.duration),
+            track.album,
+            output_format.content_type,
+        )
+    except Exception as e:
+        logger.exception("[play] Delivery error")
+        if mix is not None:
+            mix.stop()
+        _restore_after_failed_play(st, previous, dispatch_delivery_seq)
+        # Dispatch never actually reached the device — release the
+        # claim just granted above instead of leaving it locked to
+        # this session (device_in_use for everyone else) with
+        # nothing actually playing on it.
+        await release_claims(target, session)
+        return delivery_error_response(e, target)
+    return None
+
+
 @router.post("/play")
 async def play_tracks(
     req: PlayRequest, session: SessionState = Depends(require_authenticated_session)
@@ -462,26 +649,10 @@ async def play_tracks(
         # wrong track; falls back to "the queue starts here", same as before
         # queue_index existed.
         queue_index = req.queue_index if 0 <= req.queue_index < len(req.song_ids) else 0
-        track_id = req.song_ids[queue_index]
-        try:
-            # to_thread: session.media is a synchronous HTTP client, and
-            # calling it inline blocks the event loop — every open /stream
-            # socket included — for the length of the request. Measured at
-            # 4.75s on beacon-dev 2026-08-22 during a media-server DNS
-            # hiccup.
-            track = await asyncio.to_thread(session.media.get_track, track_id)
-        except Exception as e:
-            logger.warning(f"[play] Track {track_id} not found: {e}")
-            found = None
-            if await server_away.is_away(session, track_id):
-                found = await _play_instead(session, req, queue_index)
-            if found is None:
-                return {"error": f"Track not found: {e}"}
-            queue_index, track = found
-            track_id = track.id
-            req = req.model_copy(
-                update={"start_position": 0.0, "gain": _gain_of(session, req, track)}
-            )
+        found = await _find_track(session, req, queue_index)
+        if isinstance(found, dict):
+            return found
+        req, queue_index, track = found
 
         target = resolve_target(
             req.targets,
@@ -496,55 +667,14 @@ async def play_tracks(
             f" seq={req.seq}" + (f" (start {start_position:.1f}s)" if start_position > 0.5 else "")
         )
 
-        # Resolved once here and cached on session.state — /stream reads it
-        # for its own Content-Type header instead of probing again (see
-        # core/streamer.py's resolve_output_format()). to_thread: get_stream_url()
-        # is instant for Subsonic/Jellyfin but Plex's needs a real network
-        # lookup first (see media/plex.py's docstring); resolve_output_format()
-        # itself shells out to ffmpeg, also blocking.
-        if target is not None:
-            # Before anything is resolved for it: a DLNA renderer's codecs
-            # are its own answer, asked here (delivery/dlna.py).
-            await target.prepare()
-        track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
-        max_rate, max_depth, max_channels = audio_capability_limits(target)
-        if req.equalizers is not None:
-            session.state.equalizers = sanitize_curves(req.equalizers)
-        if req.device_formats is not None:
-            session.state.device_formats = sanitize_device_formats(req.device_formats)
-        if req.replay_gain_mode is not None:
-            session.state.replay_gain_mode = req.replay_gain_mode
-        if req.replay_gain_preamp is not None:
-            session.state.replay_gain_preamp = req.replay_gain_preamp
-        formats = session.state.device_formats
-        output_format = await resolve_output_format(
-            track_url,
-            gain=req.gain,
-            equalized=equalizer.any_active(session.state.equalizers, target),
-            max_sample_rate=max_rate,
-            max_bit_depth=max_depth,
-            max_channels=max_channels,
-            device_codecs=playable_codecs(target, formats),
-            convert_to=conversion_target(target, formats),
-        )
-        mixing = transitions_on(req.transitions)
-        if req.song_hints:
-            session.state.song_hints = {k: v.model_dump() for k, v in req.song_hints.items()}
-        if mixing:
-            output_format = mix_cast.mix_output_format(session, target, output_format)
+        output_format = await _output_format_for(session, req, target, track)
         # After the format, not before it: the URL ends in its extension.
         url = stream_url(session.session_id, output_format.content_type)
 
         if target:
-            # Before claiming: a refused dispatch must not leave a device
-            # locked to this session. See docs/plans/cast-permissions.md.
-            forbidden = await cast_permissions.authorize_async(session)
-            if forbidden:
-                logger.info(f"[play] Refused: {forbidden}")
-                return forbidden
-            conflict = await _claim_or_takeover(target, session, req.force)
-            if conflict:
-                return conflict
+            refusal = await _refusal_to_cast(target, session, req.force)
+            if refusal:
+                return refusal
 
         st = session.state
 
@@ -561,95 +691,30 @@ async def play_tracks(
         previous = _snapshot_for_play(st)
         previous_mix = st.mix
 
-        st.current_track = track
-        st.current_track_gain = req.gain
-        st.current_output_format = output_format
-        st.is_streaming = True
-        # A song played ends a preview: it only stood in for the queue.
-        st.preview = None
-        if st.radio_info is not None:
-            session.stop_radio_metadata_watch()
-            await session.stop_radio_relay()
-        st.radio_info = None
-        mix = None
-        if mixing:
-            st.transitions = req.transitions
-            item = replace(mix_cast.mix_item(session, track, queue_index, req.gain), gain=req.gain)
-            mix = mix_cast.new_mix(session, item, start_position)
-            st.mix = mix
-            # A mix's clock counts stream time - see core/mix_cast.py.
-            st.clock.start(0.0)
-            if req.paused:
-                st.clock.pause(0.0)
-        else:
-            st.mix = None
-            st.clock.start(start_position)
-            if req.paused:
-                # Frozen exactly where it was told to start. start() above has
-                # just zeroed position_offset, so resume_offset comes out at
-                # start_position — which is what /resume dispatches from.
-                st.clock.pause(start_position)
-        st.track_ended = False
-        st.song_starts += 1
-        st.active_delivery = target
+        mix = await _load_for_play(
+            session, req, target, track, queue_index, start_position, output_format
+        )
         # Captured right after the write above — see active_delivery_seq's
-        # own comment in core/state.py for why the except branch below
+        # own comment in core/state.py for why _dispatch_play()
         # needs this rather than unconditionally restoring active_delivery
         # on a failed dispatch.
         dispatch_delivery_seq = st.active_delivery_seq
-        # The whole queue (history included), not just this one track — see
-        # AppState.queue's comment. A caller that only ever sends a single id
-        # (queue_index defaults to 0 either way) still falls straight through
-        # to advance_or_end()'s "mark ended" branch once this track finishes,
-        # identical to before queue_index existed.
-        st.queue = req.song_ids
-        st.queue_index = queue_index
-        st.original_queue = req.original_queue
-        st.shuffle = req.shuffle
-        st.repeat_mode = req.repeat_mode
-        st.autoplay_enabled = req.autoplay_enabled
-        st.autoplay_batch_size = req.autoplay_batch_size
 
         if target and not req.paused:
-            # internal=True: fetched directly by the cast device, not the browser —
-            # see MediaClient.get_cover_art_url's docstring.
-            album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
             # A mix and the song by itself are two different streams.
             stream = "mix" if mix is not None else "song"
-            if _is_duplicate_dispatch(st, f"play:{target}:{track_id}:{stream}"):
-                if mix is not None and previous_mix is not None:
-                    # The device was not dispatched again, so it is still
-                    # reading the mix it already has; that one stays.
-                    st.mix = previous_mix
-                    st.clock = previous["clock"]
-                    mix = None
-            else:
-                if mix is not None:
-                    # Before dispatching: a fast device connects before
-                    # play() even returns (see current_track above).
-                    mix.start()
-                try:
-                    await target.play(
-                        url,
-                        track.title,
-                        track.artist,
-                        album_art_url,
-                        # A mix has no length; it goes on with the queue.
-                        None if mix is not None else float(track.duration),
-                        track.album,
-                        output_format.content_type,
-                    )
-                except Exception as e:
-                    logger.exception("[play] Delivery error")
-                    if mix is not None:
-                        mix.stop()
-                    _restore_after_failed_play(st, previous, dispatch_delivery_seq)
-                    # Dispatch never actually reached the device — release the
-                    # claim just granted above instead of leaving it locked to
-                    # this session (device_in_use for everyone else) with
-                    # nothing actually playing on it.
-                    await release_claims(target, session)
-                    return delivery_error_response(e, target)
+            if not _is_duplicate_dispatch(st, f"play:{target}:{track.id}:{stream}"):
+                error = await _dispatch_play(
+                    session, target, url, mix, previous, dispatch_delivery_seq
+                )
+                if error:
+                    return error
+            elif mix is not None and previous_mix is not None:
+                # The device was not dispatched again, so it is still
+                # reading the mix it already has; that one stays.
+                st.mix = previous_mix
+                st.clock = previous["clock"]
+                mix = None
 
         if previous_mix is not None and previous_mix is not st.mix:
             previous_mix.stop()

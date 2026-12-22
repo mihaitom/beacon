@@ -2087,6 +2087,19 @@ def test_host_actions_on_no_party_are_not_found(client, method, path, body):
     assert getattr(client, method)(path, json=body).status_code == 404
 
 
+@pytest.mark.parametrize("change", ["kick", "disable"])
+def test_guests_hear_at_once_that_they_are_out(client, guest_client, change):
+    """Their page reads its state again only when told to."""
+    _join(guest_client, _start(client))
+    guest_id = client.get("/party-host/status").json()["guests"][0]["guest_id"]
+    updates = party.event_bus.subscribe()
+    if change == "kick":
+        client.delete(f"/party-host/guests/{guest_id}")
+    else:
+        client.post("/party-host/disable")
+    assert updates.get_nowait() == {"kind": "update"}
+
+
 def test_kicking_a_guest_who_is_not_there_is_not_found(client):
     _start(client)
     assert client.delete("/party-host/guests/nobody").status_code == 404

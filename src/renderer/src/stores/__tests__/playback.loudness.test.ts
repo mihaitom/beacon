@@ -99,6 +99,18 @@ describe('playback of songs without ReplayGain', () => {
     expect(loadMeasuredLoudness).toHaveBeenCalledWith(next.id)
   })
 
+  it('measures one that starts without startCurrent(), as after a reload', () => {
+    measureReturns(Promise.resolve())
+    const playback = usePlaybackStore()
+    playback.setReplayGainMode('song')
+    const song = externalSong()
+    playback.setQueue([song], 0)
+
+    playback.startLocalSong(song, 30, false)
+
+    expect(loadMeasuredLoudness).toHaveBeenCalledWith(song.id)
+  })
+
   it('measures nothing with ReplayGain off, or for a library song', async () => {
     const playback = usePlaybackStore()
     playback.setQueue([externalSong()], 0)

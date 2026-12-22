@@ -17,6 +17,7 @@ from core.cast_position import (
     resync_position_periodically,
     start_position_sync,
 )
+from core.claims import claims
 from core.playback_clock import POSITION_RESYNC_THRESHOLD
 from core.radio_position import RadioPositionTracker
 from core.session import build_status_dict, compute_position
@@ -1405,6 +1406,27 @@ def test_stop_resets_state(client, default_session):
     assert r.json()["status"] == "stopped"
     assert default_session.state.is_streaming is False
     assert default_session.state.current_track is None
+
+
+def test_a_play_the_speaker_refuses_leaves_the_one_playing_in_place(client, default_session):
+    """And the refusing one free for everybody else."""
+    client.post("/config", json={"url": "http://nav:4533", "credential": "x"})
+    st = default_session.state
+    with (
+        patch.object(
+            default_session.media, "get_track", return_value=Track("1", "Song", "Artist", 60, "")
+        ),
+        patch.object(default_session.media, "get_stream_url", return_value="u/1"),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play,
+    ):
+        body = {"song_ids": ["1"], "target_type": "chromecast"}
+        client.post("/play", json={**body, "target_name": "TV"})
+        playing = st.active_delivery
+        play.side_effect = RuntimeError("no")
+        assert "error" in client.post("/play", json={**body, "target_name": "Kitchen"}).json()
+
+    assert st.active_delivery is playing
+    assert claims.owner_of("chromecast", "Kitchen") is None
 
 
 def test_stop_stops_the_speaker(client, default_session):

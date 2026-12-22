@@ -577,6 +577,18 @@ def test_a_covers_length_is_not_passed_on(browser, key):
     assert "content-length" in _rest(browser, "stream", id=f"srv:{key}:42").headers
 
 
+def test_an_address_is_settled_on_its_own_host_only(main_server, other_server):
+    """The login is sent to the address this comes to, so a redirect may
+    change the way there but never the host."""
+    elsewhere = other_server.url.replace("127.0.0.1", "localhost")
+    main_server.answer = lambda path: RedirectResponse(f"{elsewhere}/{path}")
+    assert linked_servers._settled("subsonic", main_server.url) == main_server.url
+
+    main_server.answer = lambda path: RedirectResponse(f"{other_server.url}/music/{path}")
+    other_server.answer = lambda path: JSONResponse({})
+    assert linked_servers._settled("subsonic", main_server.url) == f"{other_server.url}/music"
+
+
 def test_a_linked_server_cannot_serve_a_page_from_beacons_address(browser, key, other_server):
     other_server.answer = lambda path: Response("<script>", media_type="text/html")
     answer = _rest(browser, "getCoverArt", id=f"srv:{key}:42")
