@@ -296,6 +296,16 @@ def test_client_identifier_stable_across_calls():
 # ── get_account_username ─────────────────────────────────────────────────────
 
 
+def test_a_refused_username_lookup_fails_instead_of_naming_nobody(monkeypatch):
+    monkeypatch.setattr(
+        http_client,
+        "get",
+        lambda url, **kwargs: httpx.Response(401, json={}, request=httpx.Request("GET", url)),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        get_account_username("acct-tok")
+
+
 def test_get_account_username_prefers_username_field(monkeypatch):
     def fake_get(url, **kwargs):
         assert url == "https://plex.tv/api/v2/user"

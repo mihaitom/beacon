@@ -571,6 +571,12 @@ def test_no_login_follows_a_redirect_to_another_address(browser, key, main_serve
     assert main_server.requests == []
 
 
+def test_a_covers_length_is_not_passed_on(browser, key):
+    """Plex gets it wrong, and a cover cut to a wrong length does not load."""
+    assert "content-length" not in _rest(browser, "getCoverArt", id=f"srv:{key}:42").headers
+    assert "content-length" in _rest(browser, "stream", id=f"srv:{key}:42").headers
+
+
 def test_a_linked_server_cannot_serve_a_page_from_beacons_address(browser, key, other_server):
     other_server.answer = lambda path: Response("<script>", media_type="text/html")
     answer = _rest(browser, "getCoverArt", id=f"srv:{key}:42")

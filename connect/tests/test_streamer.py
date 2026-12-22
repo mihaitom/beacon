@@ -769,6 +769,13 @@ def test_resolve_output_format_downmixes_and_resamples_together():
     assert fmt.source_channels == 6
 
 
+def test_a_downmix_is_named_in_the_label():
+    info = _info("flac", sample_rate=44100, bit_depth=16, channels=6)
+    with patch("core.streamer._probe_source", AsyncMock(return_value=info)):
+        fmt = asyncio.run(resolve_output_format("http://nav/stream", max_channels=2))
+    assert "2ch" in fmt.label
+
+
 def test_resolve_output_format_never_upmixes_a_source_below_the_channel_limit():
     # The cap is a ceiling, not a target: a mono source stays mono rather
     # than being "helpfully" doubled into a stereo one.

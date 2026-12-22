@@ -614,7 +614,9 @@ async def play_tracks(
             # internal=True: fetched directly by the cast device, not the browser —
             # see MediaClient.get_cover_art_url's docstring.
             album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
-            if _is_duplicate_dispatch(st, f"play:{target}:{track_id}"):
+            # A mix and the song by itself are two different streams.
+            stream = "mix" if mix is not None else "song"
+            if _is_duplicate_dispatch(st, f"play:{target}:{track_id}:{stream}"):
                 if mix is not None and previous_mix is not None:
                     # The device was not dispatched again, so it is still
                     # reading the mix it already has; that one stays.

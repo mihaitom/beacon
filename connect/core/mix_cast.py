@@ -327,6 +327,9 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
         old.stop()
     if target is not None:
         track: Track = item.payload
+        # The device leaves what /play last gave it, so the same /play again
+        # is no repeat.
+        st.last_dispatch_key = None
         try:
             await target.play(*dispatch_args(session, track, fmt))
         except Exception as e:

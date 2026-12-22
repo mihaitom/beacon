@@ -174,6 +174,29 @@ def test_a_duplicate_play_keeps_the_mix_the_device_is_reading(client, default_se
     assert default_session.state.mix is first and not first.stopped
 
 
+@pytest.mark.parametrize("first, second", [(GAPLESS, None), (None, GAPLESS)])
+def test_switching_transitions_right_after_a_play_reaches_the_device(
+    client, default_session, media, first, second
+):
+    """The same song on the same device, but a different stream: taken for a
+    repeated request, the device went on reading one that was not there."""
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        _play(client, transitions=first)
+        _play(client, transitions=second)
+    assert play.await_count == 2
+
+
+def test_a_play_right_after_another_mix_took_the_device_reaches_it(
+    client, default_session, media, no_waveforms
+):
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        _play(client)
+        client.post("/seek", json={"position": 60})
+        _play(client)
+    assert play.await_count == 3
+    assert default_session.state.mix.start_position == 0
+
+
 def test_a_paused_play_holds_the_mix_without_starting_it(client, default_session, media):
     with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
         _play(client, paused=True, start_position=42)
@@ -490,6 +513,15 @@ async def test_the_next_song_is_found_after_the_queue_was_rearranged(default_ses
     assert (item.song_id, item.queue_index) == ("1", 3)
 
 
+async def test_a_song_queued_twice_goes_on_from_the_place_it_played_at(default_session):
+    queue = ["1", "2", "3", "1", "4"]
+    item = await _next(default_session, MixItem("1", 3), queue=queue)
+    assert (item.song_id, item.queue_index) == ("4", 4)
+    # One song further up was taken out: the nearer of the two is meant.
+    item = await _next(default_session, MixItem("1", 4), queue=queue)
+    assert (item.song_id, item.queue_index) == ("4", 4)
+
+
 async def test_repeat_one_plays_the_same_song_again(default_session):
     current = MixItem("1", 0)
     assert await _next(default_session, current, queue=["1", "2"], repeat_mode="one") is current
@@ -515,6 +547,15 @@ async def test_the_next_song_carries_its_hint(default_session):
     default_session.state.song_hints = {"2": {"gain": 0.4, "album_id": "al", "track": 2}}
     item = await _next(default_session, MixItem("1", 0), queue=["1", "2"])
     assert (item.gain, item.album_id, item.track) == (0.4, "al", 2)
+
+
+def test_a_known_gain_is_kept_unless_the_app_sent_one(default_session):
+    st = default_session.state
+    st.replay_gain_mode = "song"
+    song = replace(TRACKS["2"], replay_gain=ReplayGain(track_gain=-6.0))
+    assert mix_cast.mix_item(default_session, song, 1, 0.8).gain == 0.8
+    st.song_hints = {"2": {"gain": 0.4}}
+    assert mix_cast.mix_item(default_session, song, 1, 0.8).gain == 0.4
 
 
 async def test_a_song_past_the_hints_gets_its_own_replay_gain(default_session):

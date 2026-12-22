@@ -1,5 +1,6 @@
 """Tests for SubsonicClient — especially the internal_url logic."""
 
+import httpx
 import pytest
 
 from media import SubsonicClient, http_client
@@ -347,3 +348,34 @@ def test_get_users_returns_empty_when_the_server_sends_nothing(monkeypatch):
     monkeypatch.setattr(c, "_get", lambda endpoint, **params: {})
 
     assert c.get_users() == []
+
+
+# ── Where the login address really leads ─────────────────────────────────────
+
+
+def _answers_from(address: str):
+    """http_client.get after following a redirect to `address`."""
+
+    def get(url, **kwargs):
+        return httpx.Response(
+            200,
+            json={"subsonic-response": {"status": "ok", "song": {"id": "1"}}},
+            request=httpx.Request("GET", f"{address}/rest/getSong.view?id=1"),
+        )
+
+    return get
+
+
+def test_the_address_a_redirect_led_to_is_remembered(monkeypatch):
+    monkeypatch.setattr(http_client, "get", _answers_from("https://music.example"))
+    c = _client(url="http://music.example")
+    c.get_track("1")
+    assert c.resolved_url == "https://music.example"
+
+
+def test_an_internal_address_is_never_given_out_as_the_servers(monkeypatch):
+    """The browser may not be able to reach it."""
+    monkeypatch.setattr(http_client, "get", _answers_from("http://nav:4533"))
+    c = _client(url="https://music.example", internal_url="http://nav:4533")
+    c.get_track("1")
+    assert c.resolved_url == ""

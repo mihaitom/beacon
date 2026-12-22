@@ -105,6 +105,25 @@ def _relay_with_fake_ffmpeg(url="http://station", content_type="audio/mpeg", std
     return relay, proc, titles
 
 
+async def test_stopping_the_relay_leaves_nothing_running():
+    """Even with an ffmpeg whose output never ends."""
+    relay, proc, _ = _relay_with_fake_ffmpeg()
+
+    async def silent(n):
+        await asyncio.Event().wait()
+
+    proc.stdout.read = silent
+    with patch.object(relay_mod._client, "stream", _mock_stream({}, [b"audio"])):
+        await relay.start()
+        tasks = {relay._fetch_task, relay._audio_fanout_task, relay._orphan_task}
+        assert None not in tasks
+        await relay.stop()
+        _, running = await asyncio.wait(tasks, timeout=1)
+    for task in running:
+        task.cancel()
+    assert not running
+
+
 class TestDeviceOutputArgs:
     def test_copies_an_already_mp3_station(self):
         args, content_type, _, reason = _device_output_args("audio/mpeg")

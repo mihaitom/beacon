@@ -1792,6 +1792,21 @@ def test_chromecast_play_fails_when_the_device_refuses_the_stream():
         asyncio.run(d.play("http://stream", "Title"))
 
 
+def test_chromecast_play_waits_for_a_refusal_that_takes_a_moment():
+    """The answer comes over the network, so play() has to wait for it."""
+    cast = MagicMock()
+
+    def refuse_shortly(*args, callback_function, **kwargs):
+        threading.Timer(0.05, callback_function, (True, {"type": "LOAD_FAILED"})).start()
+
+    cast.media_controller.play_media.side_effect = refuse_shortly
+    with (
+        patch.object(ChromecastDelivery, "_get_device", return_value=cast),
+        pytest.raises(MediaRejectedError, match="LOAD_FAILED"),
+    ):
+        asyncio.run(ChromecastDelivery("TV").play("http://stream", "Title"))
+
+
 def test_chromecast_play_fails_when_the_connection_goes_before_the_answer():
     cast = MagicMock()
     cast.media_controller.play_media.side_effect = lambda *args, callback_function, **kw: (
