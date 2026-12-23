@@ -756,6 +756,9 @@ func TestTargetNames(t *testing.T) {
 			AlbumArtist: "SA", Year: 2001}, "SA/Unknown Album (2001)/From server.mp3"},
 		{tags.Track{Compilation: true, DisplayArtist: "One", Title: "x", Album: "Hits"},
 			store.TakeInSong{}, "Various Artists/Hits/x.mp3"},
+		// Under the first of several.
+		{tags.Parse(map[string][]string{"ALBUMARTIST": {"A & B"}, "ARTIST": {"A & B feat. C"}, "ARTISTS": {"A", "B", "C"}, "ALBUM": {"Hits"}, "TITLE": {"x"}}),
+			store.TakeInSong{}, "A/Hits/x.mp3"},
 		{tags.Track{DisplayAlbumArtist: "\t", Title: "\x00"}, store.TakeInSong{}, "Unknown Artist/Unknown Album/Untitled.mp3"},
 	}
 	for _, c := range cases {

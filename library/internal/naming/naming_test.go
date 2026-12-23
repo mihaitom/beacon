@@ -8,7 +8,7 @@ import (
 )
 
 func song(change Values) Values {
-	v := Values{AlbumArtist: "AA", Artist: "A", Album: "Al", Year: "2001", Disc: "1", Track: "03", Title: "T", Format: "FLAC"}
+	v := Values{MainArtist: "MA", AlbumArtist: "AA", Artist: "A", Album: "Al", Year: "2001", Disc: "1", Track: "03", Title: "T", Format: "FLAC"}
 	for k, s := range change {
 		v[k] = s
 	}
@@ -21,10 +21,10 @@ func TestAPatternFilledIn(t *testing.T) {
 		change  Values
 		want    string
 	}{
-		{"", nil, "AA/Al (2001)/1-03 T"},
-		{"", Values{AlbumArtist: "", Year: "", Disc: ""}, "A/Al/03 T"},
+		{"", nil, "MA/Al (2001)/1-03 T"},
+		{"", Values{MainArtist: "", Year: "", Disc: ""}, "A/Al/03 T"},
 		// The disc says nothing without the number behind it.
-		{"", Values{Track: ""}, "AA/Al (2001)/T"},
+		{"", Values{Track: ""}, "MA/Al (2001)/T"},
 		{"/{artist}/{album}/{track} - {title}", nil, "A/Al/03 - T"},
 		{"{artist}/[Disc {disc}/]{title}", nil, "A/Disc 1/T"},
 		{"{artist}/[Disc {disc}/]{title}", Values{Disc: ""}, "A/T"},

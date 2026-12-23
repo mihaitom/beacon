@@ -119,7 +119,6 @@ import TagBulkRow from '@/components/tools/TagBulkRow.vue'
 import {
   bulkGroup,
   canWrite,
-  searchesAnew,
   type BulkAlbum,
   type BulkGroup,
   type BulkMode,
@@ -269,27 +268,27 @@ export default {
     async write(albums: BulkAlbum[]): Promise<void> {
       // What was asked about is what is written.
       const { mode } = this
-      const songs = albums
-        .filter((album) => !searchesAnew(album))
-        .reduce((sum, album) => sum + album[mode].songs, 0)
-      // Only looked for once more: nothing is written, so nothing to ask.
       const ids = albums.map(({ id }) => id)
-      if (albums.every(searchesAnew)) {
+      const send = async () => {
         if (await this.attempt(() => useTagBulkStore().write(ids, mode))) this.clearTicks()
-        return
       }
+      // Only looked for once more: no file is touched, so nothing to ask.
+      if (albums.every(({ retry }) => retry === 'search')) return send()
+      const back = albums.filter(({ retry }) => retry === 'undo').length
+      const written = albums.filter(({ retry }) => retry !== 'undo' && retry !== 'search')
+      const songs = written.reduce((sum, album) => sum + album[mode].songs, 0)
       const agreed = await this.ask({
         title: `${this.actionLabel(albums.length)}?`,
         lines: [
           songs ? this.$t('tagging.bulk.willWrite', { n: this.$n(songs) }, songs) : '',
-          this.$t(`tagging.bulk.will.${mode}`),
-          this.$t('tagging.bulk.canUndo'),
+          back ? this.$t('tagging.bulk.takesBack', { n: this.$n(back) }, back) : '',
+          written.length ? this.$t(`tagging.bulk.will.${mode}`) : '',
+          written.length ? this.$t('tagging.bulk.canUndo') : '',
         ].filter(Boolean),
         confirm: this.$t('importing.go'),
         cancel: this.$t('common.cancel'),
       })
-      if (!agreed) return
-      if (await this.attempt(() => useTagBulkStore().write(ids, mode))) this.clearTicks()
+      if (agreed) await send()
     },
     async settle(albums: BulkAlbum[]): Promise<void> {
       const ids = albums.map(({ id }) => id)

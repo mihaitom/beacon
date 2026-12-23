@@ -18,13 +18,14 @@ import (
 )
 
 // Default is how files are named until an administrator chooses otherwise.
-const Default = "{albumartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}"
+const Default = "{mainartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}"
 
 // MaxPattern is as long as a pattern may be.
 const MaxPattern = 500
 
 // The names a pattern may use.
 const (
+	MainArtist   = "mainartist" // the first where the album has several (tags.MainArtist)
 	AlbumArtist  = "albumartist"
 	Artist       = "artist"
 	Album        = "album"
@@ -41,7 +42,7 @@ const (
 
 // known are all of them; the settings offer them too
 // (services/connect/filePaths.ts).
-var known = []string{AlbumArtist, Artist, Album, Year, Disc, Track, Title, OriginalYear, Version, Genre, Type, Format}
+var known = []string{MainArtist, AlbumArtist, Artist, Album, Year, Disc, Track, Title, OriginalYear, Version, Genre, Type, Format}
 
 // Values are a song's, by name. One that leaves nothing of a file name
 // counts as none.
@@ -211,7 +212,7 @@ func (p Pattern) Path(v Values) (path string, missing []string) {
 }
 
 // placeholders stand for what a song coming from elsewhere does not say.
-var placeholders = map[string]string{Title: "Untitled", Album: "Unknown Album", Artist: "Unknown Artist", AlbumArtist: "Unknown Artist"}
+var placeholders = map[string]string{Title: "Untitled", Album: "Unknown Album", Artist: "Unknown Artist", MainArtist: "Unknown Artist", AlbumArtist: "Unknown Artist"}
 
 // PathAnyway is Path with a placeholder for every missing value.
 func (p Pattern) PathAnyway(v Values) string {

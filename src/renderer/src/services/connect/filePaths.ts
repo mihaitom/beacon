@@ -8,6 +8,7 @@ import { postPatiently, type TagChangeStarted } from './tagging'
 /** What a pattern may name (library/internal/naming), as the settings list
  * it. */
 export const PATTERN_NAMES = [
+  'mainartist',
   'albumartist',
   'artist',
   'album',
@@ -25,11 +26,11 @@ export const PATTERN_NAMES = [
 /** Patterns to choose from, named below `settings.paths.template`. The
  * first is the library's default. */
 export const PATTERN_TEMPLATES = [
-  { key: 'year', pattern: '{albumartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}' },
-  { key: 'plain', pattern: '{albumartist|artist}/{album}/[[{disc}-]{track} - ]{title}' },
+  { key: 'year', pattern: '{mainartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}' },
+  { key: 'plain', pattern: '{mainartist|artist}/{album}/[[{disc}-]{track} - ]{title}' },
   {
     key: 'discs',
-    pattern: '{albumartist|artist}/[{year} - ]{album}/[Disc {disc}/][{track} - ]{title}',
+    pattern: '{mainartist|artist}/[{year} - ]{album}/[Disc {disc}/][{track} - ]{title}',
   },
 ] as const
 

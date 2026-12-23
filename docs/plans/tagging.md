@@ -200,6 +200,14 @@ where one is missing, replace, or leave them.
   first, and only the plan that was shown is carried out.
 - A song without a value the pattern needs stays where it is, and says which.
   Downloads get a placeholder instead, as they have to go somewhere.
+- `{mainartist}` (2026-12-23, the default since): the first artist of an album
+  by several (`tags.MainArtist`). "&" alone never splits a name. One of the
+  album's songs has to spell the credit out with its list of artists, else the
+  first of the album's own artists counts, else the whole credit. The album
+  artist's first MusicBrainz id settles it where a song has an artist with that
+  id; it is kept with the song, so every file is read once more. Tried
+  read-only on 965 real folders with several names: 701 got a main artist, 33 of them by the id, and
+  no band's name was split in the samples looked at.
 - Album artist, year and genre are the album's, not the song's, so that one
   album goes into one folder.
 - Never over an existing file. Lyrics go with their song, covers and
@@ -321,9 +329,17 @@ all: with two libraries joined, album by album takes too long.
   history as one edited by hand. The whole run can be taken back as well.
 - A file that changed since the search fails only its album. Trying again looks
   for it anew instead of writing values worked out for another file.
+- A library's folder out of reach is waited for, in the search and in the
+  writing: files that cannot be read then say nothing about their album.
+- A song that names another edition, by its id, barcode or catalogue number,
+  gets nothing of the edition found, its date included.
+- Tags written without their cover, because no service answered, count as not
+  finished. Trying again finds the cover alone; the undo takes back both.
 - Files are not renamed along.
 - Measured with 1,500 albums (18,000 songs) on local disk: 0.26 s of work per
-  album found, on top of MusicBrainz' own pace, and 0.34 s per album written. The
+  album found, on top of MusicBrainz' own pace, and 0.34 s per album written. It
+  grows with the library, which is grouped anew each time: a review measured
+  about 1.8 s per album written with 120,000 songs. The
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
 

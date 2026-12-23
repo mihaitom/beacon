@@ -160,7 +160,7 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 			t.MBReleaseTrackID, t.MBRecordingID, t.MBAlbumID, t.MBReleaseGroupID,
 			rg.TrackGain, rg.TrackPeak, rg.AlbumGain, rg.AlbumPeak,
 			w.Props.Duration, w.Props.BitRate, w.Props.SampleRate, w.Props.BitDepth, w.Props.Channels,
-			w.Suffix, w.Props.HasPicture, t.Title == "", t.TrackSide, now,
+			w.Suffix, w.Props.HasPicture, t.Title == "", t.TrackSide, t.AlbumArtistByID(), now,
 		}
 		if isNew {
 			_, err = tx.ExecContext(ctx, `INSERT INTO song (
@@ -175,7 +175,7 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 				mbz_release_track_id, mbz_recording_id, mbz_album_id, mbz_release_group_id,
 				rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak,
 				duration, bitrate, sample_rate, bit_depth, channels,
-				suffix, has_picture, untitled, track_side, updated_at, id, created_at
+				suffix, has_picture, untitled, track_side, album_artist_by_id, updated_at, id, created_at
 			) VALUES (`+placeholders(len(args)+2)+`)`, append(args, id, addedAt(w.Added, now))...)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE song SET
@@ -190,7 +190,7 @@ func (s *Store) WriteSongs(ctx context.Context, batch []SongWrite) ([]string, er
 				mbz_release_track_id = ?, mbz_recording_id = ?, mbz_album_id = ?, mbz_release_group_id = ?,
 				rg_track_gain = ?, rg_track_peak = ?, rg_album_gain = ?, rg_album_peak = ?,
 				duration = ?, bitrate = ?, sample_rate = ?, bit_depth = ?, channels = ?,
-				suffix = ?, has_picture = ?, untitled = ?, track_side = ?, updated_at = ?,
+				suffix = ?, has_picture = ?, untitled = ?, track_side = ?, album_artist_by_id = ?, updated_at = ?,
 				missing = 0, missing_since = 0, deleted_at = 0
 				WHERE id = ?`, append(args, id)...)
 		}

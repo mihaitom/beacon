@@ -24,6 +24,7 @@ export function bulkAlbum(id: string, change: Partial<BulkAlbum> = {}): BulkAlbu
     error: '',
     detail: '',
     changeId: '',
+    retry: '',
     ...change,
   }
 }
@@ -37,6 +38,7 @@ export function bulkRun(albums: BulkAlbum[], change: Partial<BulkRun> = {}): Bul
     total: albums.length,
     writing: { done: 0, total: 0 },
     undoable: 0,
+    unreachable: false,
     rev: '1',
     full: true,
     albums,

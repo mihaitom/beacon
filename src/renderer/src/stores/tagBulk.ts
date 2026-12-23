@@ -122,7 +122,7 @@ export const useTagBulkStore = defineStore('tagBulk', {
     report(albums: readonly BulkAlbum[]): void {
       const ended = albums.filter(({ id }) => underway.has(id))
       underway = new Set()
-      const good = ended.filter(({ state }) => state === (undoing ? 'undone' : 'written')).length
+      const good = ended.filter(({ state }) => state === 'undone' || state === 'written').length
       const bad = ended.filter(({ state }) => state === 'failed').length
       // Also when all failed: some files may have been written by then.
       if (good || bad) useTaggingStore().refresh({})

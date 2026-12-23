@@ -54,7 +54,7 @@ Every file that changes is written anew, so a backup or snapshot stores all of t
 
 ## Why was an album not written with the others?
 
-The list under "Not written" says why. Often a file changed after the search: trying again looks the album up anew. Albums that would be split or joined with another one are never written from the list; open them to decide yourself.
+The list under "Not finished" says why. Often a file changed after the search: trying again looks the album up anew. If only the cover could not be loaded, the tags are written already, and trying again finds the cover alone. While the music folder cannot be reached, Beacon waits and then goes on by itself. Albums that would be split or joined with another one are never written from the list; open them to decide yourself.
 
 ## Will MusicBrainz overwrite tags I care about?
 
@@ -75,6 +75,12 @@ Some formats hold less than others. WMA, for example, has room for only one genr
 ## I changed the path in Settings. Why are my files still in the old place?
 
 A new path only counts for music that comes in from then on: imports and downloads from linked servers. Files already there move when you choose "Rename files", in an album's menu or for a whole library under Tools > Tags & files. You see the folders before and after first.
+
+## Why does one artist have many folders, like "A feat. B" and "A & C"?
+
+The path then uses `{albumartist}`, the album's whole credit. Choose one of the ways under Settings > Tags & files, or write `{mainartist}` in your own path, and rename the files once more: they all go into the first artist's folder.
+
+An album still has a folder of its own if its tags only name the artists together. Tagging it with MusicBrainz adds them one by one.
 
 ## Why were some files not renamed?
 

@@ -1,6 +1,7 @@
 package importing
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -712,15 +713,24 @@ var leadingNumber = regexp.MustCompile(`^\d{1,3}[\s._-]+`)
 // name gives every song its target, by the library's pattern. Album artist,
 // year and genre are the album's, so that one album goes into one folder.
 func name(pattern naming.Pattern, root string, songs []readied) {
-	type album struct{ artists, years, genres, originals []string }
+	type album struct {
+		artists, years, genres, originals []string
+		own                               map[string][]string // the names in each album artist
+		songs                             [][]string
+		byID                              map[string]string // the first of them, by its id
+	}
 	albums := map[string]*album{}
 	for _, s := range songs {
 		key := tags.Fold(s.track.Album)
 		if albums[key] == nil {
-			albums[key] = &album{}
+			albums[key] = &album{own: map[string][]string{}, byID: map[string]string{}}
 		}
 		a := albums[key]
-		a.artists = append(a.artists, albumArtistOf(s.track))
+		credit := albumArtistOf(s.track)
+		a.artists = append(a.artists, credit)
+		a.own[credit] = tags.Names(s.track.AlbumArtists)
+		a.byID[credit] = cmp.Or(a.byID[credit], s.track.AlbumArtistByID())
+		a.songs = append(a.songs, tags.Names(s.track.Artists))
 		a.years = append(a.years, naming.Number(s.track.Year))
 		a.originals = append(a.originals, naming.Number(s.track.OriginalYear))
 		a.genres = append(a.genres, first(s.track.Genres))
@@ -733,8 +743,10 @@ func name(pattern naming.Pattern, root string, songs []readied) {
 			title = leadingNumber.ReplaceAllString(stem(path.Base(s.of.shown)), "")
 		}
 		suffix := path.Ext(s.of.rel)
+		artist := mostCommon(a.artists)
 		to := pattern.PathAnyway(naming.Values{
-			naming.AlbumArtist:  mostCommon(a.artists),
+			naming.MainArtist:   tags.MainArtist(artist, a.byID[artist], a.own[artist], a.songs),
+			naming.AlbumArtist:  artist,
 			naming.Artist:       s.track.DisplayArtist,
 			naming.Album:        s.track.Album,
 			naming.Version:      s.track.AlbumVersion,

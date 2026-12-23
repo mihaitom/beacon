@@ -52,6 +52,9 @@ export interface BulkAlbum {
   error: string
   detail: string
   changeId: string
+  /** What trying a failed one again does: `search` when its files are other
+   * ones by now. '' for nothing. */
+  retry: '' | 'write' | 'search' | 'undo'
 }
 
 export interface BulkRun {
@@ -65,6 +68,8 @@ export interface BulkRun {
   writing: { done: number; total: number }
   /** How many albums an undo would take back. */
   undoable: number
+  /** The music folder cannot be reached, and all waits for it. */
+  unreachable: boolean
   /** Asked with it, the next answer has only what changed since. */
   rev: string
   full: boolean
@@ -143,17 +148,10 @@ export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
   }
 }
 
-/** Trying it again looks for it anew: nothing found, or its files are other
- * ones by now. */
-export function searchesAnew({ state, error, changeId }: BulkAlbum): boolean {
-  return (
-    state === 'failed' && !changeId && (error === 'changed' || error === 'musicbrainz_unreachable')
-  )
-}
-
-/** Whether it can be written from the list, rather than on its page. */
+/** Whether it can be written from the list, rather than on its page. A
+ * failed one is tried again, each in the way `retry` says. */
 export function canWrite(album: BulkAlbum, mode: BulkMode): boolean {
-  if (searchesAnew(album)) return true
+  if (album.retry === 'search' || album.retry === 'undo') return true
   if (album.state !== 'found' && album.state !== 'failed') return false
   return hasEffect(album[mode]) && !album[mode].regroups && album.error !== 'confirm'
 }

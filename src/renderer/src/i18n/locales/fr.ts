@@ -619,7 +619,7 @@ export default {
       groups: {
         clear: 'Sans ambiguïté',
         check: 'À vérifier',
-        failed: 'Non écrits',
+        failed: 'Inachevés',
         searching: 'En recherche',
         unchanged: 'Rien à changer',
         none: 'Introuvables',
@@ -644,13 +644,15 @@ export default {
         missing: 'Seuls les champs vides sont remplis, les valeurs présentes restent.',
         all: 'Les valeurs présentes sont aussi remplacées par celles de MusicBrainz.',
       },
+      takesBack: 'Un album sera annulé. | {n} albums seront annulés.',
+      unreachable: 'Le dossier de musique est inaccessible. Beacon continuera dès son retour.',
       canUndo: 'Tu peux l’annuler pendant 30 jours.',
       regroups:
         'Diviserait ou réunirait des albums, ce qui n’est possible que sur la page de l’album',
       locked: 'un fichier ne peut pas être écrit | {n} fichiers ne peuvent pas être écrits',
       writtenMany: 'Tags écrits pour un album | Tags écrits pour {n} albums',
       undoneMany: 'Un album annulé | {n} albums annulés',
-      notWritten: 'Un album n’a pas été écrit. | {n} albums n’ont pas été écrits.',
+      notWritten: 'Un album est resté inachevé. | {n} albums sont restés inachevés.',
       notWrittenHint: 'Les résultats sous Outils > Tags et fichiers disent pourquoi.',
       undo: {
         button: 'Tout annuler',
@@ -769,6 +771,9 @@ export default {
       release_not_found: 'MusicBrainz ne connaît pas cette édition.',
       musicbrainz_unreachable: 'MusicBrainz est injoignable. Réessayez dans un instant.',
       cover_unreachable: 'Les services de pochettes sont injoignables. Réessayez dans un instant.',
+      cover_left:
+        'Les tags sont écrits, il ne manque que la pochette : les services de pochettes étaient injoignables.',
+      unreadable: 'Les fichiers de cet album sont illisibles.',
       acoustid_unreachable: 'AcoustID est injoignable. Réessayez dans un instant.',
       acoustid_key_needed: 'AcoustID doit d’abord être connecté.',
       acoustid_key_rejected: 'AcoustID ne connaît pas cette clé.',
@@ -1583,6 +1588,7 @@ export default {
       example: 'Exemple',
       rename: 'Renommer les fichiers existants',
       names: {
+        mainartist: 'Artiste principal',
         albumartist: 'Artiste de l’album',
         artist: 'Artiste',
         album: 'Album',

@@ -85,7 +85,16 @@ type Album struct {
 	Detail   string            `json:"detail"`
 	// ChangeID is the change that wrote into its files, all or some.
 	ChangeID string `json:"changeId"`
+	// Retry is what trying a failed one again does, "" for nothing.
+	Retry string `json:"retry"`
 }
+
+// What Retry says.
+const (
+	RetryWrite  = "write"
+	RetrySearch = "search" // looked for anew: its files are other ones by now
+	RetryUndo   = "undo"
+)
 
 // Run is all of it.
 type Run struct {
@@ -96,6 +105,8 @@ type Run struct {
 	Total     int      `json:"total"`
 	Writing   Progress `json:"writing"`
 	Undoable  int      `json:"undoable"`
+	// Unreachable: a library's folder is, and all waits for it.
+	Unreachable bool `json:"unreachable"`
 	// Rev names this state. Full is false for only what changed since one.
 	Rev    string  `json:"rev"`
 	Full   bool    `json:"full"`
@@ -116,6 +127,13 @@ type album struct {
 	Task string `json:"task,omitempty"`
 	// StartedAt is when its task began, in unix seconds.
 	StartedAt int64 `json:"startedAt,omitempty"`
+	// Before is the state it was queued in.
+	Before string `json:"before,omitempty"`
+	// UndoFailed: it failed at being taken back, not at being written.
+	UndoFailed bool `json:"undoFailed,omitempty"`
+	// Earlier are changes from before ChangeID, the last one last: what got
+	// written of an album before it was tried again.
+	Earlier []string `json:"earlier,omitempty"`
 
 	rev    uint64
 	awayAt time.Time
@@ -129,7 +147,7 @@ func (a *album) busy() bool { return a.State == Queued || a.State == Writing }
 func (a *album) unsearched() bool { return a.State == Waiting || a.State == Unavailable }
 
 func (a *album) undoable() bool {
-	return a.ChangeID != "" && (a.State == Written || a.State == Failed || a.State == Done)
+	return a.ChangeID != "" && !a.busy() && a.State != Undone
 }
 
 func (a *album) effect(mode string) Effect {
@@ -143,14 +161,14 @@ func (a *album) effect(mode string) Effect {
 func (a *album) unqueued() *album {
 	next := *a
 	switch {
-	case a.Error != "":
-		next.State = Failed
+	case a.Before != "":
+		next.State = a.Before
 	case a.Task == taskUndo:
 		next.State = Written
 	default:
 		next.State = Found
 	}
-	next.Task, next.StartedAt = "", 0
+	next.Task, next.StartedAt, next.Before = "", 0, ""
 	return &next
 }
 
@@ -194,6 +212,8 @@ type Job struct {
 	cancelAsk context.CancelFunc
 	answered  time.Time // by MusicBrainz, the last time
 	pausedTo  time.Time
+	// unreachable: pausedTo is for a library's folder to come back.
+	unreachable bool
 
 	wake chan struct{}
 	now  func() time.Time
@@ -356,6 +376,7 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 	}
 	out := &Run{ID: j.run.ID, CreatedAt: j.run.CreatedAt, State: j.state(), Total: len(j.albums),
 		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Albums: []Album{}}
+	out.Unreachable = j.unreachable && out.State != RunReady && out.State != RunStopped
 	if out.State == RunWriting || out.State == RunUndoing {
 		out.Writing = j.progress
 	}
@@ -379,6 +400,7 @@ func (a *album) shown() Album {
 	if a.State != Failed {
 		out.Error, out.Detail = "", ""
 	}
+	out.Retry = a.retry()
 	out.Doubts = append([]importing.Doubt{}, a.Doubts...)
 	for _, e := range []*Effect{&out.Missing, &out.All} {
 		e.Fields = append([]string{}, e.Fields...)
@@ -431,7 +453,7 @@ func (j *Job) followHistory(ctx context.Context) error {
 			return nil
 		}
 		next := *a
-		if next.State = Written; is {
+		if next.State = Written; is && !next.earlier() {
 			next.State = Undone
 		}
 		return &next
@@ -542,23 +564,26 @@ func (j *Job) setSearching(ctx context.Context, on bool) error {
 }
 
 // Write queues the albums among ids that mode does something to; none is
-// no error. Those whose files are other ones by now, or that MusicBrainz
-// said nothing about, are looked for again instead.
+// no error. Those that failed are tried again, each as retry says.
 func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 	chosen := set(ids)
 	err := j.queue(ctx, mode, RunUndoing, func(a *album) bool {
-		return chosen[a.ID] && !a.outdated() && (a.State == Found || a.State == Failed) && !a.effect(mode).empty()
+		return chosen[a.ID] && (a.State == Found || a.retry() == RetryWrite) && !a.effect(mode).empty()
 	})
 	if err != nil {
+		return err
+	}
+	if err := j.queue(ctx, taskUndo, RunUndoing, func(a *album) bool { return chosen[a.ID] && a.retry() == RetryUndo }); err != nil {
 		return err
 	}
 	j.changing.Lock()
 	defer j.changing.Unlock()
 	n, err := j.change(ctx, func(a *album) *album {
-		if !chosen[a.ID] || !a.outdated() {
+		if !chosen[a.ID] || a.retry() != RetrySearch {
 			return nil
 		}
-		return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting}}
+		return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting,
+			ChangeID: a.ChangeID}, Earlier: a.Earlier}
 	})
 	if n == 0 || err != nil {
 		return err
@@ -566,9 +591,32 @@ func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 	return j.setSearching(ctx, true)
 }
 
-// outdated: trying to write it again would fail again.
-func (a *album) outdated() bool {
-	return a.State == Failed && a.ChangeID == "" && (a.Error == tagging.KeyChanged || a.Error == keyNoAnswer)
+// again are the failures that only another look at the files or another
+// question gets past.
+var again = []string{tagging.KeyChanged, keyNoAnswer, keyUnreadable, keyCoverLeft}
+
+// retry is what trying a failed album again comes down to. Once anything was
+// written into its files, the values worked out before are for other ones.
+func (a *album) retry() string {
+	switch {
+	case a.State != Failed:
+		return ""
+	case a.UndoFailed && a.ChangeID != "":
+		return RetryUndo
+	case a.UndoFailed, a.ChangeID != "", slices.Contains(again, a.Error):
+		return RetrySearch
+	}
+	return RetryWrite
+}
+
+// earlier goes on to the change before ChangeID, false without one.
+func (a *album) earlier() bool {
+	n := len(a.Earlier)
+	if n == 0 {
+		return false
+	}
+	a.ChangeID, a.Earlier = a.Earlier[n-1], a.Earlier[:n-1:n-1]
+	return true
 }
 
 func set(ids []string) map[string]bool {
@@ -599,7 +647,7 @@ func (j *Job) queue(ctx context.Context, task, not string, which func(*album) bo
 			return nil
 		}
 		next := *a
-		next.State, next.Task = Queued, task
+		next.State, next.Task, next.Before = Queued, task, a.State
 		return &next
 	})
 	if n == 0 {

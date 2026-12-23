@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -741,4 +742,16 @@ func (e *env) pattern(p string) {
 		e.t.Fatal(err)
 	}
 	e.lib.Pattern = p
+}
+
+func TestAnAlbumOfSeveralArtistsIsFiledUnderTheFirst(t *testing.T) {
+	e := newEnv(t)
+	for i, artists := range [][]string{{"Dave", "Sia"}, {"Dave"}} {
+		tags := tagged("S"+strconv.Itoa(i+1), "X", "Duets", i+1, "")
+		tags["ALBUMARTIST"], tags["ARTISTS"] = []string{"Dave & Sia"}, artists
+		testmusic.Write(t, e.in, "drop/"+strconv.Itoa(i+1)+".flac", tags)
+	}
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	e.holds(e.root, "Dave/Duets/01 S1.flac", "Dave/Duets/02 S2.flac")
 }

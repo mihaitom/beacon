@@ -117,7 +117,7 @@ import PathTrail from './PathTrail.vue'
 
 /** Handed to the text rather than written in it: vue-i18n reads braces and
  * bars in a message as its own. */
-const SYNTAX = { optional: '[ ({year})]', first: '{albumartist|artist}' }
+const SYNTAX = { optional: '[ ({year})]', first: '{mainartist|artist}' }
 
 type Template = (typeof PATTERN_TEMPLATES)[number]
 

@@ -13,10 +13,11 @@ import (
 // ReadVersion goes up whenever Parse reads a file differently, or what is
 // stored from it is worked out differently (2: Fold keeps Japanese and
 // other non-Latin marks, so song order titles change; 3: whether a file has
-// a title of its own; 4: numbers of a vinyl's side). A library read with an
+// a title of its own; 4: numbers of a vinyl's side; 5: who the album artist's
+// first MusicBrainz id is). A library read with an
 // older one has every file read again on its next scan, since an unchanged
 // file is otherwise never looked at twice.
-const ReadVersion = 4
+const ReadVersion = 5
 
 // VariousArtistsMBID is MusicBrainz' "Various Artists", the album artist
 // of a compilation that names none.
@@ -61,6 +62,8 @@ type Track struct {
 
 	AlbumArtists       []Credit
 	DisplayAlbumArtist string
+	// The first of its MusicBrainz ids, see AlbumArtistByID.
+	albumArtistID string
 
 	Album        string
 	SortAlbum    string
@@ -146,6 +149,7 @@ func Parse(raw map[string][]string) Track {
 	t.Compilation = truthy(get("COMPILATION"))
 	t.AlbumArtists = credits(raw, "ALBUMARTISTS", "ALBUMARTIST", "ALBUMARTISTSORT", "MUSICBRAINZ_ALBUMARTISTID")
 	t.DisplayAlbumArtist = displayName(raw["ALBUMARTIST"], t.AlbumArtists)
+	t.albumArtistID = strings.ToLower(first(splitAll(raw["MUSICBRAINZ_ALBUMARTISTID"], listSeparators)))
 	if len(t.AlbumArtists) == 1 && t.AlbumArtists[0].MBID == VariousArtistsMBID {
 		t.Compilation = true
 	}

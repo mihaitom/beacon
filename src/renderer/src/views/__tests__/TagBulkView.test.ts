@@ -152,24 +152,29 @@ describe('writing', () => {
     expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
   })
 
-  it('looks again, unasked, for those whose files changed or that got no answer', async () => {
+  it('looks again, unasked, where no file is touched by it', async () => {
+    const nothing = effect({ fields: [], cover: false })
     await show([
-      bulkAlbum('a', { state: 'failed', error: 'changed' }),
-      bulkAlbum('b', {
-        state: 'failed',
-        error: 'musicbrainz_unreachable',
-        missing: effect({ fields: [], cover: false }),
-      }),
-      // Partly written: that has to be taken back first.
-      bulkAlbum('c', {
-        state: 'failed',
-        error: 'musicbrainz_unreachable',
-        changeId: 'x',
-        missing: effect({ fields: [], cover: false }),
-      }),
+      bulkAlbum('a', { state: 'failed', error: 'changed', retry: 'search', missing: nothing }),
+      bulkAlbum('b', { state: 'failed', error: 'confirm', retry: 'write' }),
     ])
-    await click(many('retry', 2))
-    expect(calls.write).toHaveBeenCalledWith(['a', 'b'], 'missing')
+    await click(many('retry', 1))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
+  it('takes back what could not be taken back, once that is confirmed', async () => {
+    await show([bulkAlbum('a', { state: 'failed', error: 'denied', changeId: 'c', retry: 'undo' })])
+    await click(many('retry', 1))
+    expect(document.body.textContent).toContain(many('takesBack', 1))
+    expect(document.body.textContent).not.toContain(t('tagging.bulk.will.missing'))
+    expect(calls.write).not.toHaveBeenCalled()
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
+  it('says that it waits for the music folder', async () => {
+    await show([bulkAlbum('a', { state: 'waiting' })], { state: 'searching', unreachable: true })
+    expect(wrapper.text()).toContain(t('tagging.bulk.unreachable'))
   })
 
   it('shows a refusal, and keeps what was ticked', async () => {

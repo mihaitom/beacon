@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -29,10 +30,11 @@ var belongs = []struct {
 	{"track", []string{"tracktotal"}, false},
 	{"disc", []string{"disctotal", "discsubtitle"}, false},
 	{"mb_release", []string{"mb_recording", "mb_releasetrack", "mb_releasegroup"}, true},
-	// What differs from one edition to the next.
-	{"mb_release", []string{"tracktotal", "disctotal", "discsubtitle", "media", "barcode", "catalognumber", "label",
-		"releasecountry", "releasestatus", "albumversion"}, false},
 }
+
+// edition are the fields that differ from one edition of an album to the next.
+var edition = []string{"mb_release", "mb_releasetrack", "date", "tracktotal", "disctotal", "discsubtitle", "media", "barcode",
+	"catalognumber", "label", "releasecountry", "releasestatus", "albumversion"}
 
 // wanted are the values of a match that change a song with these fields.
 func wanted(has, match map[string][]string, mode string) map[string][]string {
@@ -56,6 +58,44 @@ func wanted(has, match map[string][]string, mode string) map[string][]string {
 			for _, field := range b.fields {
 				delete(out, field)
 			}
+		}
+	}
+	if otherEdition(has, match) {
+		for _, field := range edition {
+			delete(out, field)
+		}
+	}
+	return out
+}
+
+// otherEdition: the song says it is from another one than the match.
+func otherEdition(has, match map[string][]string) bool {
+	if len(clean("mb_release", has["mb_release"])) > 0 && !sameValues("mb_release", has["mb_release"], match["mb_release"]) {
+		return true
+	}
+	for _, field := range []string{"barcode", "catalognumber"} {
+		a, b := codes(has[field]), codes(match[field])
+		// One release can have several, of which a file names one.
+		if len(a) > 0 && len(b) > 0 && !slices.ContainsFunc(a, func(c string) bool { return slices.Contains(b, c) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// codes are barcodes or catalogue numbers without what is written in one
+// place and not in another: "CK 64935" and "ck-64935", the zeros in front.
+func codes(values []string) []string {
+	var out []string
+	for _, v := range values {
+		v = strings.TrimLeft(strings.Map(func(r rune) rune {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				return -1
+			}
+			return unicode.ToLower(r)
+		}, v), "0")
+		if v != "" {
+			out = append(out, v)
 		}
 	}
 	return out

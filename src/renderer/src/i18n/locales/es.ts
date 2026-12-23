@@ -617,7 +617,7 @@ export default {
       groups: {
         clear: 'Claros',
         check: 'Necesita un vistazo',
-        failed: 'No escritos',
+        failed: 'Sin terminar',
         searching: 'Buscando',
         unchanged: 'Nada que cambiar',
         none: 'No encontrados',
@@ -642,12 +642,15 @@ export default {
         missing: 'Solo se rellenan los campos vacíos, los valores que tienes se quedan.',
         all: 'Los valores que tienes también se sustituyen por los de MusicBrainz.',
       },
+      takesBack: 'Se deshará un álbum. | Se desharán {n} álbumes.',
+      unreachable:
+        'No se puede acceder a la carpeta de música. Beacon continuará en cuanto vuelva a estar disponible.',
       canUndo: 'Puedes deshacerlo durante 30 días.',
       regroups: 'Dividiría o uniría álbumes, y eso solo se puede hacer en la página del álbum',
       locked: 'un archivo no se puede escribir | {n} archivos no se pueden escribir',
       writtenMany: 'Etiquetas escritas en un álbum | Etiquetas escritas en {n} álbumes',
       undoneMany: 'Un álbum deshecho | {n} álbumes deshechos',
-      notWritten: 'Un álbum no se escribió. | {n} álbumes no se escribieron.',
+      notWritten: 'Un álbum quedó sin terminar. | {n} álbumes quedaron sin terminar.',
       notWrittenHint: 'Los resultados en Herramientas > Etiquetas y archivos dicen por qué.',
       undo: {
         button: 'Deshacer todo',
@@ -768,6 +771,9 @@ export default {
         'No se puede acceder a MusicBrainz. Inténtalo de nuevo en un momento.',
       cover_unreachable:
         'No se puede acceder a los servicios de portadas. Inténtalo de nuevo en un momento.',
+      cover_left:
+        'Las etiquetas están escritas, solo falta la portada: no se pudo acceder a los servicios de portadas.',
+      unreadable: 'No se pueden leer los archivos de este álbum.',
       acoustid_unreachable: 'No se puede acceder a AcoustID. Inténtalo de nuevo en un momento.',
       acoustid_key_needed: 'Primero hay que conectar AcoustID.',
       acoustid_key_rejected: 'AcoustID no conoce esta clave.',
@@ -1579,6 +1585,7 @@ export default {
       example: 'Ejemplo',
       rename: 'Renombrar los archivos existentes',
       names: {
+        mainartist: 'Artista principal',
         albumartist: 'Artista del álbum',
         artist: 'Artista',
         album: 'Álbum',

@@ -520,6 +520,8 @@ const REFUSALS = [
   'musicbrainz_unreachable',
   'acoustid_unreachable',
   'cover_unreachable',
+  'cover_left',
+  'unreadable',
   'acoustid_key_needed',
   'acoustid_key_rejected',
 ] as const

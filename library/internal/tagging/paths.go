@@ -165,6 +165,7 @@ func ValuesOf(s store.NamedSong) naming.Values {
 		s.Title = ""
 	}
 	return naming.Values{
+		naming.MainArtist:   cmp.Or(s.MainArtist, s.GroupedArtist, s.AlbumArtist),
 		naming.AlbumArtist:  cmp.Or(s.GroupedArtist, s.AlbumArtist),
 		naming.Artist:       s.Artist,
 		naming.Album:        s.Album,

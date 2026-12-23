@@ -1,6 +1,12 @@
 package store
 
-import "context"
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+
+	"github.com/mihaitom/beacon/library/internal/tags"
+)
 
 // NamedSong is a present song as its path is made (internal/naming). The
 // album's values are those of the album it is grouped into, so that all of
@@ -15,6 +21,7 @@ type NamedSong struct {
 	Genre, ReleaseType  string
 	Suffix              string
 	GroupedArtist       string // the album's, as Beacon shows it
+	MainArtist          string // the first of those, tags.MainArtist
 	AlbumID             string
 	Bitrate             int
 	Size                int64
@@ -45,7 +52,74 @@ func (s *Store) namedSongs(ctx context.Context, query string, args ...any) ([]Na
 		}
 		out = append(out, n)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.nameMainArtists(ctx, out)
+}
+
+// nameMainArtists fills in MainArtist. Every song of an album counts for it,
+// also those that are not among these.
+func (s *Store) nameMainArtists(ctx context.Context, songs []NamedSong) error {
+	credits := map[string]string{} // by album
+	var ids []string
+	for _, n := range songs {
+		if _, known := credits[n.AlbumID]; !known && n.AlbumID != "" {
+			credits[n.AlbumID] = n.GroupedArtist
+			ids = append(ids, n.AlbumID)
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT album_id, artists, album_artist, album_artists, album_artist_by_id FROM song
+		WHERE missing = 0 AND album_id IN (SELECT value FROM json_each(?)) ORDER BY album_id, artists, album_artists, album_artist_by_id`, jsonList(ids))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type names struct {
+		byID  string
+		own   []string
+		songs [][]string
+	}
+	of := map[string]*names{}
+	for rows.Next() {
+		var id, credit, artists, own, byID string
+		if err := rows.Scan(&id, &artists, &credit, &own, &byID); err != nil {
+			return err
+		}
+		if of[id] == nil {
+			of[id] = &names{}
+		}
+		a := of[id]
+		a.songs = append(a.songs, creditNames(artists))
+		if credit == credits[id] {
+			a.byID = cmp.Or(a.byID, byID)
+			if a.own == nil {
+				a.own = creditNames(own)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	main := make(map[string]string, len(of))
+	for id, a := range of {
+		main[id] = tags.MainArtist(credits[id], a.byID, a.own, a.songs)
+	}
+	for i := range songs {
+		songs[i].MainArtist = main[songs[i].AlbumID]
+	}
+	return nil
+}
+
+// creditNames are the names in a stored list of credits.
+func creditNames(stored string) []string {
+	var cs []storedCredit
+	_ = json.Unmarshal([]byte(stored), &cs)
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = c.Name
+	}
+	return out
 }
 
 // SongsToName are a library's present songs, or those of albums only, in

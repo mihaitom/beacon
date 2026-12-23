@@ -375,10 +375,15 @@ A few examples:
 | Path                                                  | Result                                    |
 | ----------------------------------------------------- | ----------------------------------------- |
 | `{artist}/{album}/{track} - {title}`                  | `Artist/Album/03 - Title.flac`            |
-| `{albumartist\|artist}/{album}[ ({year})]/{title}`    | `Album Artist/Album (2001)/Title.flac`    |
+| `{mainartist\|artist}/{album}[ ({year})]/{title}`     | `Main Artist/Album (2001)/Title.flac`     |
 | `{albumartist}/{album}/[Disc {disc}/]{track} {title}` | `Album Artist/Album/Disc 1/03 Title.flac` |
 
 - `/` starts a new folder.
+- `{mainartist}` is the first artist of an album by several: "David Guetta,
+  Alok & Stick Figure" goes into the folder `David Guetta`. A name like "Simon &
+  Garfunkel" stays whole, and so does one where the tags do not say who the
+  first artist is. `{albumartist}` is always the whole credit. The tags stay as
+  they are.
 - A part in `[ ]` is left out when a value in it is missing.
 - With `|` between them, the first value that a song has is taken.
 - For brackets in the name itself, write `\[` and `\]`.

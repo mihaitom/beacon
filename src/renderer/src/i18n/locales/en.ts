@@ -611,7 +611,7 @@ export default {
       groups: {
         clear: 'Clear',
         check: 'Needs a look',
-        failed: 'Not written',
+        failed: 'Not finished',
         searching: 'Still looking',
         unchanged: 'Nothing to change',
         none: 'Not found',
@@ -636,12 +636,14 @@ export default {
         missing: 'Only empty fields are filled in, values you have stay.',
         all: 'Values you have are replaced by those from MusicBrainz too.',
       },
+      takesBack: 'One album is undone. | {n} albums are undone.',
+      unreachable: 'The music folder cannot be reached. Beacon goes on as soon as it is back.',
       canUndo: 'You can undo this for 30 days.',
       regroups: "Would split or join albums, which only the album's page can do",
       locked: 'one file cannot be written | {n} files cannot be written',
       writtenMany: 'Tags written for one album | Tags written for {n} albums',
       undoneMany: 'One album undone | {n} albums undone',
-      notWritten: 'One album was not written. | {n} albums were not written.',
+      notWritten: 'One album was not finished. | {n} albums were not finished.',
       notWrittenHint: 'The results under Tools > Tags & files say why.',
       undo: {
         button: 'Undo everything',
@@ -756,6 +758,9 @@ export default {
       release_not_found: 'MusicBrainz does not know this release.',
       musicbrainz_unreachable: 'MusicBrainz cannot be reached. Please try again in a moment.',
       cover_unreachable: 'The cover services cannot be reached. Please try again in a moment.',
+      cover_left:
+        'The tags are written, only the cover is missing: the services for it could not be reached.',
+      unreadable: 'The files of this album cannot be read.',
       acoustid_unreachable: 'AcoustID cannot be reached. Please try again in a moment.',
       acoustid_key_needed: 'AcoustID needs to be connected first.',
       acoustid_key_rejected: 'AcoustID does not know this key.',
@@ -1553,6 +1558,7 @@ export default {
       example: 'Example',
       rename: 'Rename existing files',
       names: {
+        mainartist: 'Main artist',
         albumartist: 'Album artist',
         artist: 'Artist',
         album: 'Album',

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -30,6 +31,9 @@ const (
 	keyNoAnswer = "musicbrainz_unreachable"
 	keyNoCover  = "cover_unreachable"
 	keyCoverOut = "cover_gone"
+	// The tags are written, the picture could not be had.
+	keyCoverLeft  = "cover_left"
+	keyUnreadable = "unreadable"
 )
 
 // Load takes up the run a stop left behind. After tagging's Recover, which
@@ -97,13 +101,20 @@ func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 	undo := a.Task == taskUndo
 	next.Task, next.StartedAt, next.Error, next.Detail = "", 0, "", ""
 	if c.Written > 0 && !undo {
+		if a.ChangeID != "" {
+			next.Earlier = append(slices.Clone(a.Earlier), a.ChangeID)
+		}
 		next.ChangeID = c.ID
 	}
+	next.UndoFailed, next.Before = undo && c.State != store.TagDone, ""
 	switch {
 	case c.State == store.TagRunning: // its library is out of reach
 		next.State, next.Error = Failed, tagging.KeyInterrupted
 	case c.State != store.TagDone:
 		next.State, next.Error, next.Detail = Failed, c.Error, c.Detail
+	case undo && next.earlier():
+		// Not all of it yet: its turn comes again.
+		next.State, next.Task = Queued, taskUndo
 	case undo:
 		next.State = Undone
 	default:
@@ -143,6 +154,9 @@ func (j *Job) Run(ctx context.Context) {
 func (j *Job) next(ctx context.Context) (*album, context.Context, time.Duration) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if d := j.pausedTo.Sub(j.now()); j.unreachable && d > 0 {
+		return nil, nil, d
+	}
 	for _, a := range j.albums {
 		if a.State == Queued {
 			return a, nil, 0
@@ -193,6 +207,9 @@ func (j *Job) search(ctx context.Context, a *album) {
 		return // it still waits
 	}
 	switch {
+	case errors.Is(err, ondisk.ErrOutOfReach):
+		j.awaitFolder(a)
+		return // it still waits
 	case errors.Is(err, errNoAnswer):
 		j.log.Info("no answer about an album yet", "album", a.Name, "err", err)
 		j.mu.Lock()
@@ -213,14 +230,61 @@ func (j *Job) search(ctx context.Context, a *album) {
 
 func (j *Job) fail(a *album, err error) {
 	a.State = Failed
-	a.Error, a.Detail = j.rules.Name(err)
+	var no refusal
+	if errors.As(err, &no) {
+		a.Error, a.Detail = string(no), ""
+	} else {
+		a.Error, a.Detail = j.rules.Name(err)
+	}
 	j.log.Warn("an album is not written with the others", "album", a.Name, "err", err)
 }
 
 var errNoAnswer = errors.New("no answer from MusicBrainz")
 
+// awaitFolder pauses all work while an album's library is out of reach:
+// nothing read or not found there says anything.
+func (j *Job) awaitFolder(a *album) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if !j.unreachable {
+		j.log.Warn("tagging many albums waits for the library's folder", "album", a.Name)
+	}
+	j.unreachable, j.pausedTo = true, j.now().Add(outage)
+}
+
+// reached: every library with songs of an album can be looked into.
+func (j *Job) reached(ctx context.Context, album string) error {
+	songs, err := j.store.TagSongs(ctx, nil, []string{album})
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, s := range songs {
+		if !seen[s.LibraryPath] && !ondisk.Reachable(s.LibraryPath) {
+			return ondisk.ErrOutOfReach
+		}
+		seen[s.LibraryPath] = true
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.unreachable = false
+	return nil
+}
+
 // look asks for an album and works out what its match would change.
 func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
+	next, f, err := j.lookAt(ctx, a)
+	if ctx.Err() != nil || (next.State == Found && next.Locked == 0 && err == nil) {
+		return next, f, err
+	}
+	// What did not go well may be the folder's fault.
+	if away := j.reached(ctx, a.ID); away != nil {
+		return next, nil, away
+	}
+	return next, f, err
+}
+
+func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	next := *a
 	next.Error, next.Detail = "", ""
 	files, err := j.tagging.Read(ctx, nil, []string{a.ID})
@@ -235,6 +299,12 @@ func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
 	}
 	if len(files) == 0 {
 		return &next, nil, store.ErrNotFound
+	}
+	if !slices.ContainsFunc(files, func(f tagging.File) bool { return f.Locked != tagging.LockedUnreadable }) {
+		return &next, nil, refusal(keyUnreadable)
+	}
+	if err := j.reached(ctx, a.ID); err != nil {
+		return &next, nil, err
 	}
 	match, err := j.ask(ctx, files)
 	if err != nil {
@@ -285,8 +355,8 @@ func (j *Job) ask(ctx context.Context, files []tagging.File) (*importing.Match, 
 	return j.matcher.Match(ctx, req)
 }
 
-// edition is what of a release is needed for its cover.
-type edition struct {
+// pictured is what of a release is needed for its cover.
+type pictured struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	Artist       string `json:"artist"`
@@ -296,7 +366,7 @@ type edition struct {
 
 // weigh fills in what both ways of writing would do.
 func (j *Job) weigh(ctx context.Context, a *album, f *found, files []tagging.File, match *importing.Match) error {
-	var release edition
+	var release pictured
 	if err := json.Unmarshal(match.Release, &release); err != nil {
 		return err
 	}
@@ -376,6 +446,10 @@ func (j *Job) effect(ctx context.Context, files []tagging.File, match map[string
 
 // work does an album's task, and records how it ended.
 func (j *Job) work(ctx context.Context, a *album) {
+	if err := j.reached(ctx, a.ID); errors.Is(err, ondisk.ErrOutOfReach) {
+		j.awaitFolder(a)
+		return // still in line
+	}
 	started := *a
 	started.State, started.StartedAt = Writing, time.Now().Unix()
 	if !j.replace(ctx, a, &started, nil) {
@@ -386,6 +460,9 @@ func (j *Job) work(ctx context.Context, a *album) {
 		return // Load finds out at the next start
 	}
 	j.replace(ctx, &started, next, nil)
+	if next.busy() {
+		return
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.progress.Done++
@@ -393,14 +470,14 @@ func (j *Job) work(ctx context.Context, a *album) {
 
 func (j *Job) do(ctx context.Context, a *album) *album {
 	var id string
-	var err error
+	var err, noCover error
 	if a.Task == taskUndo {
 		id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) {
 			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, nil)
 		})
 	} else {
 		var req tagging.Request
-		if req, err = j.request(ctx, a); err == nil {
+		if req, noCover, err = j.request(ctx, a); err == nil {
 			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
 		}
 	}
@@ -408,11 +485,15 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 		return a.unqueued()
 	}
 	next := *a
-	next.Task, next.StartedAt, next.Error, next.Detail = "", 0, "", ""
+	next.Task, next.StartedAt, next.Before, next.UndoFailed, next.Error, next.Detail = "", 0, "", false, "", ""
 	if err == nil {
 		c, err := j.store.TagChangeByID(ctx, id)
 		if err == nil {
-			return j.ended(ctx, a, c)
+			next := j.ended(ctx, a, c)
+			if next.State == Written && noCover != nil && !errors.Is(noCover, tagging.ErrNoCover) {
+				next.State, next.Error = Failed, keyCoverLeft
+			}
+			return next
 		}
 		j.fail(&next, err)
 		return &next
@@ -420,18 +501,20 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 	if a.Task == taskUndo {
 		switch {
 		case errors.Is(err, tagging.ErrUndone):
-			next.State = Undone
+			if next.State = Undone; next.earlier() {
+				next.State, next.Task = Queued, taskUndo
+			}
 			return &next
 		case errors.Is(err, tagging.ErrNothingLeft), errors.Is(err, store.ErrNotFound):
-			next.ChangeID = "" // nor would there be the next time
+			// Nor would there be the next time.
+			if next.ChangeID = ""; next.earlier() {
+				next.State, next.Task = Queued, taskUndo
+				return &next
+			}
 		}
+		next.UndoFailed = true
 	}
-	var no refusal
-	if errors.As(err, &no) {
-		next.State, next.Error = Failed, string(no)
-	} else {
-		j.fail(&next, err)
-	}
+	j.fail(&next, err)
 	return &next
 }
 
@@ -440,11 +523,12 @@ type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-// request is what writing an album comes down to.
-func (j *Job) request(ctx context.Context, a *album) (tagging.Request, error) {
+// request is what writing an album comes down to, and why its cover is not
+// part of it.
+func (j *Job) request(ctx context.Context, a *album) (tagging.Request, error, error) {
 	f, err := j.found(ctx, a.ID)
 	if err != nil {
-		return tagging.Request{}, err
+		return tagging.Request{}, nil, err
 	}
 	req := tagging.Request{Name: a.Name, CoverMissing: true, Changes: f.Missing}
 	if a.Task == All {
@@ -461,20 +545,20 @@ func (j *Job) request(ctx context.Context, a *album) (tagging.Request, error) {
 		req.Changes = slices.DeleteFunc(req.Changes, func(c tagging.Change) bool { return len(c.Fields) == 0 })
 		if len(req.Changes) == 0 && a.effect(a.Task).Cover {
 			if errors.Is(err, tagging.ErrNoCover) {
-				return req, refusal(keyCoverOut)
+				return req, err, refusal(keyCoverOut)
 			}
-			return req, refusal(keyNoCover)
+			return req, err, refusal(keyNoCover)
 		}
 	}
 	for i := range req.Changes {
 		c := &req.Changes[i]
 		c.Loose = slices.Collect(maps.Keys(c.Fields))
 	}
-	return req, nil
+	return req, err, nil
 }
 
 func (j *Job) cover(ctx context.Context, release json.RawMessage) (string, error) {
-	var r edition
+	var r pictured
 	if err := json.Unmarshal(release, &r); err != nil {
 		return "", err
 	}

@@ -488,3 +488,27 @@ func TestNewFoldersAreAsOpenAsTheOldOne(t *testing.T) {
 		}
 	}
 }
+
+// One song that lists its artists is enough for the whole album, and all go
+// into the folder of the first.
+func TestAnAlbumOfSeveralArtistsGoesToTheFirst(t *testing.T) {
+	e := named(t, "")
+	write := func(rel, title, artist, albumArtist string, track int, artists ...string) {
+		tags := testmusic.Song(title, artist, "Duets", track)
+		tags["ALBUMARTIST"] = []string{albumArtist}
+		if len(artists) > 0 {
+			tags["ARTISTS"] = artists
+		}
+		testmusic.Write(t, e.root, rel, tags)
+	}
+	write("x/1.flac", "One", "Dave & Sia", "Dave & Sia", 1, "Dave", "Sia")
+	write("x/2.flac", "Two", "Dave", "Dave & Sia", 2)
+	write("y/1.flac", "One", "Iron & Wine", "Iron & Wine", 1)
+	// No song names the second one, only the ids say whose it is.
+	tags := testmusic.Song("Three", "Dave", "Solo", 1)
+	tags["ALBUMARTIST"], tags["MUSICBRAINZ_ARTISTID"], tags["MUSICBRAINZ_ALBUMARTISTID"] = []string{"Dave & Mia"}, []string{"d"}, []string{"d", "m"}
+	testmusic.Write(t, e.root, "z/1.flac", tags)
+	e.scan()
+	e.rename()
+	e.isDisk("Dave/Duets/01 One.flac", "Dave/Duets/02 Two.flac", "Dave/Solo/01 Three.flac", "Iron & Wine/Duets/01 One.flac")
+}

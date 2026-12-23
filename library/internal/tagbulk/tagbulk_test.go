@@ -326,7 +326,11 @@ func TestAFieldThatBelongsToAnotherFollowsIt(t *testing.T) {
 		"the same artist": {map[string][]string{"artist": {" Miles  Davis"}, "albumartist": {"Various"}, "track": {"03"}, "mb_release": {"REL"}},
 			[]string{"artists", "barcode", "compilation", "date", "mb_artist", "mb_releasegroup", "tracktotal"}},
 		"another artist": {map[string][]string{"artist": {"M. Davis"}, "albumartist": {"DJ"}, "track": {"4"}, "mb_release": {"other"}},
-			[]string{"date"}},
+			[]string{}},
+		"another edition by its barcode": {map[string][]string{"barcode": {"124"}},
+			[]string{"albumartist", "artist", "artists", "compilation", "mb_artist", "mb_releasegroup", "track"}},
+		"the same barcode": {map[string][]string{"barcode": {"0 12-3"}, "track": {"3"}, "albumartist": {"DJ"}, "artist": {"M. Davis"}},
+			[]string{"date", "mb_release", "mb_releasegroup", "tracktotal"}},
 		"another id alone": {map[string][]string{"mb_artist": {"id-b"}, "mb_releasegroup": {"other"}, "tracktotal": {"8"}},
 			[]string{"albumartist", "barcode", "compilation", "date", "track"}},
 	} {
@@ -434,8 +438,99 @@ func TestACoverNobodyHasKeepsNothingElseBack(t *testing.T) {
 	e.write(Missing, "Bare", "More")
 	e.work()
 	e.is("Bare", Failed, "cover_unreachable")
-	e.is("More", Written, "")
+	e.is("More", Failed, "cover_left")
 	e.has("More/1.flac", "DATE", "1999")
+
+	// Looked for again, only the picture is left to write.
+	e.mb.cover = picture(t)
+	e.write(Missing, "More")
+	e.work()
+	if a := e.of("More"); a.State != Found || !a.Missing.Cover || len(a.Missing.Fields) > 0 {
+		t.Fatalf("%+v", a)
+	}
+	e.write(Missing, "More")
+	e.work()
+	e.is("More", Written, "")
+	if img, _ := taglib.ReadImage(filepath.Join(e.root, "More/1.flac")); len(img) == 0 {
+		t.Error("no cover")
+	}
+	// It took two changes, and both are taken back.
+	e.undo()
+	e.work()
+	e.is("More", Undone, "")
+	e.has("More/1.flac", "DATE")
+	if img, _ := taglib.ReadImage(filepath.Join(e.root, "More/1.flac")); len(img) > 0 {
+		t.Error("the cover stayed")
+	}
+}
+
+// away takes the music out of reach, as a share that is not mounted.
+func (e *env) away() (back func()) {
+	e.t.Helper()
+	kept := e.root + ".away"
+	if err := errors.Join(os.Rename(e.root, kept), os.Mkdir(e.root, 0o755)); err != nil {
+		e.t.Fatal(err)
+	}
+	return func() {
+		if err := errors.Join(os.Remove(e.root), os.Rename(kept, e.root)); err != nil {
+			e.t.Fatal(err)
+		}
+		e.clock = e.clock.Add(outage + time.Second)
+	}
+}
+
+func TestAShareThatIsAwayIsWaitedFor(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	back := e.away()
+	e.search()
+	e.is("One", Waiting, "")
+	e.is("Two", Waiting, "")
+	if r := e.run(); !r.Unreachable || r.State != RunSearching {
+		t.Errorf("%+v", r)
+	}
+	back()
+	e.work()
+	e.is("One", Found, "")
+	if e.run().Unreachable {
+		t.Error("still away")
+	}
+
+	// Gone while MusicBrainz is asked.
+	e.mb.asking = func(context.Context) { back = e.away(); e.mb.asking = nil }
+	e.search("Two")
+	e.is("Two", Waiting, "")
+	back()
+	e.work()
+	e.is("Two", Found, "")
+
+	back = e.away()
+	e.write(Missing, "Two")
+	e.work()
+	e.is("Two", Queued, "")
+	back()
+	e.work()
+	e.is("Two", Written, "")
+}
+
+func TestAnAlbumNobodyCanReadFailsAlone(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["Two"] = says("r2", year)
+	if err := os.Remove(filepath.Join(e.root, "One/1.flac")); err != nil {
+		t.Fatal(err)
+	}
+	e.search()
+	e.is("One", Failed, "unreadable")
+	e.is("Two", Found, "")
+	if a := e.of("One"); a.Retry != RetrySearch {
+		t.Errorf("%+v", a)
+	}
 }
 
 func TestLockedSongsAreLeftOut(t *testing.T) {
@@ -914,11 +1009,11 @@ func TestAWriteThatGotHalfwayCanBeTakenBack(t *testing.T) {
 	started.State = Writing
 	e.job.replace(e.ctx, a, &started, nil)
 	e.job.do(e.ctx, &started)
-	if _, err := e.store.DB().Exec(`UPDATE tag_change SET state = 'partial', error = 'changed', detail = 'x'`); err != nil {
+	if _, err := e.store.DB().Exec(`UPDATE tag_change SET state = 'partial', error = 'denied', detail = 'x'`); err != nil {
 		t.Fatal(err)
 	}
 	e.restart()
-	e.is("One", Failed, "changed")
+	e.is("One", Failed, "denied")
 	if r := e.run(); r.Undoable != 1 {
 		t.Fatalf("%+v", r)
 	}
@@ -928,8 +1023,40 @@ func TestAWriteThatGotHalfwayCanBeTakenBack(t *testing.T) {
 	if err := e.job.Stop(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.is("One", Failed, "changed")
+	e.is("One", Failed, "denied")
+	// Tried again it is looked for, and can still be taken back.
+	if a := e.of("One"); a.Retry != RetrySearch {
+		t.Errorf("%+v", a)
+	}
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Found, "")
+	if r := e.run(); r.Undoable != 1 {
+		t.Errorf("%+v", r)
+	}
 	e.undo()
+	e.work()
+	e.is("One", Undone, "")
+	e.has("One/1.flac", "DATE")
+}
+
+func TestAnUndoThatFailedIsTriedAgainAsOne(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.write(Missing, "One")
+	e.work()
+	real := e.job.rules.Guard
+	e.job.rules.Guard = func(func() error) error { return errors.New("no") }
+	e.undo()
+	e.work()
+	if a := e.of("One"); a.State != Failed || a.Retry != RetryUndo {
+		t.Fatalf("%+v", a)
+	}
+	e.job.rules.Guard = real
+	e.write(Missing, "One")
 	e.work()
 	e.is("One", Undone, "")
 	e.has("One/1.flac", "DATE")

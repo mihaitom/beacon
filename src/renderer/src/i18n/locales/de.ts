@@ -627,7 +627,7 @@ export default {
       groups: {
         clear: 'Eindeutig',
         check: 'Braucht einen Blick',
-        failed: 'Nicht geschrieben',
+        failed: 'Nicht fertig',
         searching: 'Wird noch gesucht',
         unchanged: 'Nichts zu ändern',
         none: 'Nicht gefunden',
@@ -652,12 +652,15 @@ export default {
         missing: 'Nur leere Felder werden gefüllt, vorhandene Werte bleiben.',
         all: 'Auch vorhandene Werte werden durch die von MusicBrainz ersetzt.',
       },
+      takesBack: 'Ein Album wird zurückgenommen. | {n} Alben werden zurückgenommen.',
+      unreachable:
+        'Der Musikordner ist nicht erreichbar. Beacon macht weiter, sobald er wieder da ist.',
       canUndo: 'Du kannst das 30 Tage lang rückgängig machen.',
       regroups: 'Würde Alben teilen oder zusammenlegen, das geht nur auf der Seite des Albums',
       locked: 'eine Datei lässt sich nicht beschreiben | {n} Dateien lassen sich nicht beschreiben',
       writtenMany: 'Tags für ein Album geschrieben | Tags für {n} Alben geschrieben',
       undoneMany: 'Ein Album rückgängig gemacht | {n} Alben rückgängig gemacht',
-      notWritten: 'Ein Album wurde nicht geschrieben. | {n} Alben wurden nicht geschrieben.',
+      notWritten: 'Ein Album ist nicht fertig geworden. | {n} Alben sind nicht fertig geworden.',
       notWrittenHint: 'Warum, steht unter Werkzeuge > Tags & Dateien bei den Ergebnissen.',
       undo: {
         button: 'Alles rückgängig machen',
@@ -781,6 +784,9 @@ export default {
         'MusicBrainz ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
       cover_unreachable:
         'Die Cover-Dienste sind nicht erreichbar. Bitte gleich noch einmal versuchen.',
+      cover_left:
+        'Die Tags sind geschrieben, nur das Cover fehlt noch: Die Quellen dafür waren nicht erreichbar.',
+      unreadable: 'Die Dateien dieses Albums lassen sich nicht lesen.',
       acoustid_unreachable: 'AcoustID ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
       acoustid_key_needed: 'AcoustID muss zuerst verbunden werden.',
       acoustid_key_rejected: 'AcoustID kennt diesen Schlüssel nicht.',
@@ -1593,6 +1599,7 @@ export default {
       example: 'Beispiel',
       rename: 'Vorhandene Dateien umbenennen',
       names: {
+        mainartist: 'Hauptkünstler',
         albumartist: 'Albumkünstler',
         artist: 'Künstler',
         album: 'Album',

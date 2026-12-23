@@ -791,7 +791,12 @@ func Target(pattern string, t tags.Track, s store.TakeInSong, suffix string) (st
 	if albumArtist == "" && t.Compilation {
 		albumArtist = tags.VariousArtists
 	}
+	mainArtist := albumArtist
+	if t.DisplayAlbumArtist != "" {
+		mainArtist = t.MainAlbumArtist()
+	}
 	v := naming.Values{
+		naming.MainArtist:   mainArtist,
 		naming.AlbumArtist:  albumArtist,
 		naming.Artist:       first(t.DisplayArtist, s.Artist),
 		naming.Album:        first(t.Album, s.Album),
