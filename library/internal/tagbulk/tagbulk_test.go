@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -938,13 +939,13 @@ func TestARestartGoesOnWhereItWas(t *testing.T) {
 	// the history knows.
 	a, _, _ := e.job.next(e.ctx)
 	started := *a
-	started.State, started.StartedAt = Writing, time.Now().Unix()
+	started.State = Writing
 	e.job.replace(e.ctx, a, &started, nil)
 	e.job.do(e.ctx, &started)
 	// And one that had not begun.
 	b, _, _ := e.job.next(e.ctx)
 	begun := *b
-	begun.State, begun.StartedAt = Writing, time.Now().Unix()
+	begun.State = Writing
 	e.job.replace(e.ctx, b, &begun, nil)
 
 	e.restart()
@@ -964,7 +965,7 @@ func TestARestartGoesOnWhereItWas(t *testing.T) {
 	e.undo()
 	a, _, _ = e.job.next(e.ctx)
 	started = *a
-	started.State, started.StartedAt = Writing, time.Now().Unix()
+	started.State = Writing
 	e.job.replace(e.ctx, a, &started, nil)
 	e.job.do(e.ctx, &started)
 	e.restart()
@@ -988,9 +989,11 @@ func TestARestartKnowsWhichChangeWasItsOwn(t *testing.T) {
 	e.search()
 	e.write(Missing, "One")
 	a, _, _ := e.job.next(e.ctx)
-	started := *a
-	started.State, started.StartedAt = Writing, time.Now().Unix()+5
-	e.job.replace(e.ctx, a, &started, nil)
+	started, err := e.job.started(e.ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.job.replace(e.ctx, a, started, nil)
 	e.restart()
 	e.is("One", Queued, "")
 	e.work()
@@ -1115,4 +1118,54 @@ func TestOnlyWhatChangedIsAnswered(t *testing.T) {
 	if e.run() != nil {
 		t.Error("there again")
 	}
+}
+
+// Taken back, but for a value somebody typed meanwhile.
+func TestAnUndoSaysWhatItLeftAlone(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", map[string][]string{"date": {"1999"}, "genre": {"Rock"}})
+	e.search()
+	e.write(Missing, "One")
+	e.work()
+	if err := taglib.WriteTags(filepath.Join(e.root, "One/1.flac"), map[string][]string{"GENRE": {"Jazz, and long enough to show"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	e.undo()
+	e.work()
+	e.is("One", Undone, "")
+	if !e.of("One").Kept {
+		t.Error("not said")
+	}
+	e.has("One/1.flac", "GENRE", "Jazz, and long enough to show")
+	e.has("One/1.flac", "DATE")
+
+	e.search()
+	e.write(Missing, "One")
+	e.work()
+	e.undo()
+	e.work()
+	if a := e.of("One"); a.State != Undone || a.Kept {
+		t.Errorf("%+v", a)
+	}
+}
+
+func TestAnAlbumOfTooManySongsSaysSo(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	song, err := os.ReadFile(filepath.Join(e.root, "One/1.flac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range importing.MaxMatched {
+		if err := os.WriteFile(filepath.Join(e.root, "One", fmt.Sprintf("copy %d.flac", i)), song, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.is("One", Failed, keyTooMany)
 }

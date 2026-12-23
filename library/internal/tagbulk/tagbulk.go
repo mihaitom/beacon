@@ -89,6 +89,8 @@ type Album struct {
 	Detail   string            `json:"detail"`
 	// ChangeID is the change that wrote into its files, all or some.
 	ChangeID string `json:"changeId"`
+	// Kept: undone but for values somebody changed since.
+	Kept bool `json:"kept"`
 	// Retry is what trying a failed one again does, "" for nothing.
 	Retry string `json:"retry"`
 	// Parts are the albums a joined one is made of, the largest first, whose
@@ -154,8 +156,9 @@ type album struct {
 	Album
 	// Task is what a queued album waits for: Missing, All or taskUndo.
 	Task string `json:"task,omitempty"`
-	// StartedAt is when its task began, in unix seconds.
-	StartedAt int64 `json:"startedAt,omitempty"`
+	// Seen are the last changes to its songs when its task began: any other
+	// is its own.
+	Seen []string `json:"seen,omitempty"`
 	// Before is the state it was queued in.
 	Before string `json:"before,omitempty"`
 	// UndoFailed: it failed at being taken back, not at being written.
@@ -210,7 +213,7 @@ func (a *album) unqueued() *album {
 	default:
 		next.State = Found
 	}
-	next.Task, next.StartedAt, next.Before = "", 0, ""
+	next.Task, next.Seen, next.Before = "", nil, ""
 	return &next
 }
 
@@ -656,7 +659,7 @@ func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 
 // again are the failures that only another look at the files or another
 // question gets past.
-var again = []string{tagging.KeyChanged, keyNoAnswer, keyUnreadable, keyCoverLeft}
+var again = []string{tagging.KeyChanged, keyNoAnswer, keyUnreadable, keyCoverLeft, keyTooMany}
 
 // retry is what trying a failed album again comes down to. Once anything was
 // written into its files, the values worked out before are for other ones.

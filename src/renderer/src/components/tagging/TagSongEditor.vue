@@ -313,8 +313,8 @@ export default {
           },
         )
         if (change === false) return
-        if (change?.state === 'failed') {
-          this.failure = this.$t('tagging.nothingWritten')
+        if (!change || change.state === 'failed') {
+          this.failure = this.$t(change ? 'tagging.nothingWritten' : 'tagging.lostTrack')
           // Its error says why in the notice; a second try needs the file
           // as it is now.
           this.stale = true

@@ -97,7 +97,7 @@ export const useTaggingStore = defineStore('tagging', {
           emitter.emit('toast', {
             level: 'information',
             title: t('tagging.undoRegroupsTitle'),
-            message: `${t('tagging.undoRegroups')} ${t('tagging.undoKeepsMarks')}`,
+            message: t('tagging.undoRegroups'),
             timeoutMs: UNDO_OFFER_MS,
             action: {
               label: t('tagging.undoAnyway'),

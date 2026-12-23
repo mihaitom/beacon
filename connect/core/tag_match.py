@@ -19,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
+from weakref import WeakValueDictionary
 
 from core import deezer, recommendations
 
@@ -302,7 +303,7 @@ _RELEASE_INC = "artist-credits+recordings+labels+release-groups+isrcs+media+genr
 _KEPT_SECONDS = 10 * 60
 _KEPT_RELEASES = 8
 _releases: dict[str, tuple[float, dict]] = {}
-_fetching = asyncio.Lock()
+_fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
 # MusicBrainz refuses every other request at busy times, for longer than
@@ -333,16 +334,19 @@ async def fetch_release(id: str) -> dict:
     """The release with everything fields() needs. Raises ReleaseNotFound."""
     if not mbid(id):
         raise ReleaseNotFound(id)
-    # One at a time, so a second question for the same one finds it kept.
-    async with _fetching:
+    # A second question for the same one waits, and finds it kept.
+    lock = _fetching.setdefault(id, asyncio.Lock())
+    async with lock:
         kept = _kept(id)
         if kept:
             return kept
         release = await _ask(f"release/{id}", {"inc": _RELEASE_INC})
         if release is None or not release.get("id"):
             raise ReleaseNotFound(id)
-        _releases.pop(id, None)
-        _releases[id] = (time.monotonic(), release)
+        # Also by the id it has now, if it was merged into another.
+        for name in {id, release["id"]}:
+            _releases.pop(name, None)
+            _releases[name] = (time.monotonic(), release)
         while len(_releases) > _KEPT_RELEASES:
             del _releases[next(iter(_releases))]
         return release
@@ -958,11 +962,13 @@ def matched(
     files: list[File],
     chosen: dict[str, str | None] | None = None,
     heard: dict[str, list[str]] | None = None,
+    want: Wanted | None = None,
 ) -> dict:
-    """A release beside the files, as the dialog shows it."""
+    """A release beside the files, as the dialog shows it. `want` is for files
+    that do not name their album themselves."""
     pairs = pair(release, files, chosen, heard)
     own = release["id"] in _own_releases(files)
-    shape = candidate(release, score(release, files, wanted(files)), own)
+    shape = candidate(release, score(release, files, want or wanted(files)), own)
     return {
         "release": {
             **shape,
@@ -1026,7 +1032,7 @@ async def best(
     release = await fetch_release(found[0]["id"])
 
     def compared() -> dict | None:
-        shown = matched(release, files)
+        shown = matched(release, files, want=wanted(files, artist, album))
         points = shown["release"]["score"]
         if points < _LIKELY_SCORE:
             return None
@@ -1046,24 +1052,47 @@ async def best(
 # Asked for in full, to learn which album they are editions of.
 _MAX_OWN_RELEASES = 3
 _MAX_GROUPS = 2
+_MAX_EDITION_PAGES = 8
+# Of those that seemed to hold all songs, how many are looked at in full.
+_MAX_HOLDING = 3
 _EDITIONS_INC = "recordings+media+release-groups"
 
 
-async def _groups_of(files: list[File], want: Wanted) -> list[str]:
-    """The albums (release groups) the files could be of, the likeliest first."""
+async def _groups_of(files: list[File], want: Wanted) -> tuple[list[str], set[str]]:
+    """The albums (release groups) the files could be of, the likeliest first,
+    and the releases the files name, by the ids those have now."""
     own = Counter(id for f in files if (id := mbid(f.mb_release)))
-    groups = []
+    groups, named_now = [], set()
     for id, _ in own.most_common(_MAX_OWN_RELEASES):
         try:
             release = await fetch_release(id)
         except ReleaseNotFound:
             continue
+        named_now.add(release["id"])
         groups.append((release.get("release-group") or {}).get("id") or "")
     if not any(groups):
         named = await _by_name(want)
         named.sort(key=lambda entry: -score(entry, files, want))
         groups = [(entry.get("release-group") or {}).get("id") or "" for entry in named]
-    return _once([group for group in groups if group])[:_MAX_GROUPS]
+    return _once([group for group in groups if group])[:_MAX_GROUPS], named_now
+
+
+async def _editions(group: str) -> list[dict]:
+    """All editions of an album with their songs. MusicBrainz answers with
+    fewer than asked for once they have many songs together."""
+    found: dict[str, dict] = {}
+    offset = 0
+    for _ in range(_MAX_EDITION_PAGES):
+        query = {"release-group": group, "inc": _EDITIONS_INC, "limit": str(_SEARCH_LIMIT)}
+        if offset:
+            query["offset"] = str(offset)
+        answer = await _ask("release", query) or {}
+        page = answer.get("releases") or []
+        found.update({release["id"]: release for release in page if release.get("id")})
+        offset += len(page)
+        if not page or offset >= (answer.get("release-count") or 0):
+            break
+    return list(found.values())
 
 
 def _all_on(release: dict, files: list[File]) -> list[File] | None:
@@ -1096,7 +1125,9 @@ async def best_together(
     """As best(), for the files of several albums that may be parts of one:
     the edition that holds all of them, however many songs are missing. None
     where there is no such edition, which leaves the parts what they are."""
-    own = _own_releases(files)
+    want = wanted(files, artist, album)
+    groups, own = await _groups_of(files, want)
+    own |= _own_releases(files)
 
     def holding(releases: list[dict]) -> list[str]:
         """The editions with all of the files: one they name themselves, then
@@ -1115,15 +1146,14 @@ async def best_together(
 
         return [release["id"] for release in sorted(fit, key=rank)]
 
-    for group in await _groups_of(files, wanted(files, artist, album)):
-        query = {"release-group": group, "inc": _EDITIONS_INC, "limit": str(_SEARCH_LIMIT)}
-        editions = (await _ask("release", query) or {}).get("releases") or []
-        for id in (await asyncio.to_thread(holding, editions))[:1]:
+    for group in groups:
+        editions = await _editions(group)
+        for id in (await asyncio.to_thread(holding, editions))[:_MAX_HOLDING]:
             release = await fetch_release(id)
             listed = await asyncio.to_thread(_all_on, release, files)
             if listed is None:
                 continue
-            shown = await asyncio.to_thread(matched, release, listed)
+            shown = await asyncio.to_thread(matched, release, listed, want=want)
             return {
                 "release": shown["release"],
                 "fields": shown["fields"],

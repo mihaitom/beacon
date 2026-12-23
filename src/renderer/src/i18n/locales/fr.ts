@@ -583,8 +583,6 @@ export default {
       'Beacon a perdu la trace de cette modification. Outils > Tags et fichiers montre comment elle s’est terminée.',
     undoRegroupsTitle: 'Annuler et regrouper les albums ?',
     undoRegroups: 'Avec les anciens tags, des albums se séparent ou fusionnent à nouveau.',
-    undoKeepsMarks:
-      'Un album qui se sépare à nouveau ne récupère pas son favori, sa note ni ses écoutes : ils restent à l’album avec lequel il avait fusionné.',
     undoAnyway: 'Annuler quand même',
     failed: 'Cela n’a pas fonctionné : {error}',
     bulk: {
@@ -641,7 +639,12 @@ export default {
       split: 'Séparer',
       beside:
         'Une autre partie n’est pas sélectionnée | {n} autres parties ne sont pas sélectionnées',
-      state: { written: 'Écrit', undone: 'Annulé', done: 'Terminé' },
+      state: {
+        written: 'Écrit',
+        undone: 'Annulé',
+        undoneMostly: 'Annulé, sauf les valeurs modifiées depuis',
+        done: 'Terminé',
+      },
       join: 'Réunir en un album | Réunir en {n} albums',
       write: 'Appliquer à un album | Appliquer à {n} albums',
       writePicked: 'Appliquer à la sélection',
@@ -783,6 +786,7 @@ export default {
       cover_left:
         'Les tags sont écrits, il ne manque que la pochette : les services de pochettes étaient injoignables.',
       unreadable: 'Les fichiers de cet album sont illisibles.',
+      too_many: 'Cet album a trop de morceaux pour une recherche sur MusicBrainz (500 au maximum).',
       acoustid_unreachable: 'AcoustID est injoignable. Réessayez dans un instant.',
       acoustid_key_needed: 'AcoustID doit d’abord être connecté.',
       acoustid_key_rejected: 'AcoustID ne connaît pas cette clé.',
@@ -985,6 +989,7 @@ export default {
       none: 'Introuvable sur MusicBrainz',
       unavailable: 'MusicBrainz est injoignable. Beacon réessaiera de lui-même.',
       found: 'Trouvé sur MusicBrainz',
+      too_many: 'Cet album a trop de morceaux pour une recherche sur MusicBrainz (500 au maximum).',
     },
     finished: 'Ajouté à la bibliothèque : {name}',
     finishedMany: 'Un album ajouté à la bibliothèque | {n} albums ajoutés à la bibliothèque',

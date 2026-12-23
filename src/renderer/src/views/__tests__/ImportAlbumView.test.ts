@@ -315,6 +315,57 @@ describe('replacing what the library has', () => {
     expect(sent()).toMatchObject({ files: ['b'], replace: { b: 'old' } })
   })
 
+  it('goes on asking after an answer that did not come', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      answer([file('a', { there: [there({ checking: true })] }), file('b')])
+      await toReview()
+      vi.mocked(getImportAlbum).mockRejectedValueOnce(new Error('away'))
+      await vi.advanceTimersByTimeAsync(3000)
+      answer([file('a', { there: [there({ damaged: true })] }), file('b')])
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(document.body.textContent).toContain(t('importing.bench.damaged'))
+      // An album that is gone is not asked about for good.
+      answer([file('a', { there: [there({ checking: true })] }), file('b')])
+      await open()
+      vi.mocked(getImportAlbum).mockRejectedValue(new ImportRefused('not_found'))
+      await vi.advanceTimersByTimeAsync(3000)
+      const calls = vi.mocked(getImportAlbum).mock.calls.length
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(vi.mocked(getImportAlbum).mock.calls).toHaveLength(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps what was decided when the files are read again', async () => {
+    const had = file('a', { there: [there()] })
+    answer([had, file('b')])
+    await toReview()
+    tickReplace().click()
+    await flushPromises()
+    const view = wrapper.findComponent(ImportAlbumView).vm as unknown as {
+      read(): Promise<unknown>
+    }
+    await view.read()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['a', 'b'], replace: { a: 'old' } })
+  })
+
+  it('decides anew about a song that is another one by now', async () => {
+    answer([file('a', { there: [there()] }), file('b')])
+    await toReview()
+    tickReplace().click()
+    await flushPromises()
+    answer([file('a', { revision: 'other', there: [there()] }), file('b')])
+    const view = wrapper.findComponent(ImportAlbumView).vm as unknown as {
+      read(): Promise<unknown>
+    }
+    await view.read()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['b'], replace: {} })
+  })
+
   it('forgets a tick when another song is shown there', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {

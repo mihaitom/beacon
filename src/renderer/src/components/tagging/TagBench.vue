@@ -553,6 +553,7 @@ export default {
         this.choosing = false
         return
       }
+      const before = this.recordings
       this.recordings = recordings
       this.picking = candidate.id
       this.failure = ''
@@ -574,6 +575,7 @@ export default {
         void this.loadCover(match)
       } catch (error) {
         if (!this.left && this.picking === candidate.id) {
+          this.recordings = before // so that another click tries again
           this.failure = this.source.describe(error)
         }
       } finally {

@@ -29,6 +29,7 @@ import TileContextMenu from '@/components/library/TileContextMenu.vue'
 import { emitter } from '@/emitter'
 import { copyToClipboard } from '@/services/clipboard'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
+import { loadForPreview } from '@/services/playback/previewLoading'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Song } from '@/types/library'
 
@@ -64,7 +65,8 @@ export default {
       const { item } = this
       if (!item?.load) return
       try {
-        await usePlaybackStore().startPreview(await item.load())
+        const songs = await loadForPreview(item.load)
+        if (songs) await usePlaybackStore().startPreview(songs)
       } catch (error) {
         console.error('[importing] The songs to listen to could not be loaded:', error)
         emitter.emit('toast', {

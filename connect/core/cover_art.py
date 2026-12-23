@@ -72,7 +72,7 @@ async def _get(url: str, limit: int, hosts: tuple[str, ...]) -> bytes:
         if not _allowed(url, hosts):
             raise Unavailable("sent to a host that is not the source's")
         async with _client.stream("GET", url) as response:
-            if response.is_redirect:
+            if response.has_redirect_location:
                 url = str(response.url.join(response.headers["location"]))
                 continue
             if response.status_code == 404:

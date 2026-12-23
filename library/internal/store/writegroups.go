@@ -19,6 +19,7 @@ type groupChange struct {
 	oldSongArtists map[string][]string
 	albumMarks     []markMove
 	artistMarks    []markMove
+	albumsBack     []string // ids of albums that were part of another
 }
 
 // writeGroups writes a regroup's result in one transaction, touching only
@@ -154,6 +155,22 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 		return err
 	}
 	// Last, when it shows what is still there: that keeps its marks.
+	for _, id := range c.albumsBack {
+		if err := bringBack(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	for _, m := range c.albumMarks {
+		if _, still := c.newAlbums[m.from]; still {
+			continue
+		}
+		if err := rememberGone(ctx, tx, c.libraryID, oldAlbumByID[m.from].key, m); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM album_gone WHERE gone_at <= ?`, time.Now().Add(-goneKept).Unix()); err != nil {
+		return err
+	}
 	if err := followMarks(ctx, tx, ItemAlbum, c.albumMarks); err != nil {
 		return err
 	}

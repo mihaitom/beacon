@@ -302,6 +302,10 @@ type item struct {
 	same bool
 	// old is the song it takes the place of.
 	old *store.AlbumSong
+	// with is the song it is named after, wherever that ends up, with after
+	// behind the name.
+	with  *item
+	after string
 	// twin has the same bytes for the same place: one is enough.
 	twin *item
 }
@@ -777,10 +781,11 @@ func first(values []string) string {
 // else in a folder once all of its music goes.
 func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied) ([]*item, error) {
 	var files []*file
-	targets := map[*file]string{}
-	for _, s := range songs {
+	songOf := map[*file]*item{}
+	for i := range songs {
+		s := &songs[i]
 		files = append(files, s.of.file)
-		targets[s.of.file] = s.target
+		songOf[s.of.file] = &s.item
 	}
 	var out []*item
 	add := func(f *file, target string, data []byte) error {
@@ -792,7 +797,7 @@ func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied)
 			out = append(out, it)
 			return err
 		}
-		it.tmp = filepath.Join(root, Folder, copyName(f, ".beside"))
+		it.tmp = filepath.Join(root, Folder, copyName(f, besideSuffix+plainSuffix(f.rel)))
 		err := copyWhole(it.tmp, func(part string) error {
 			if data != nil {
 				return writeWhole(part, data)
@@ -857,8 +862,15 @@ func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied)
 		}
 		for _, f := range l.beside {
 			if s := songNamedLike(f, files); s != nil {
-				if err := add(f, stem(targets[s])+strings.TrimPrefix(tags.NFC(f.rel), tags.NFC(stem(s.rel))), nil); err != nil {
+				song, after := songOf[s], strings.TrimPrefix(tags.NFC(f.rel), tags.NFC(stem(s.rel)))
+				if err := add(f, stem(song.target)+after, nil); err != nil {
 					return out, err
+				}
+				if it := out[len(out)-1]; !it.same {
+					it.with, it.after = song, after
+					if it.twin != nil && it.twin.with != song {
+						it.twin = nil // each song keeps its own
+					}
 				}
 				continue
 			}
@@ -974,6 +986,9 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	for _, it := range items {
 		if it.same || it.twin != nil {
 			continue
+		}
+		if it.with != nil {
+			it.target = stem(below(lib.Path, it.with.dst)) + it.after
 		}
 		if err := j.placeOne(whole, lib, it); err != nil {
 			if it.from != nil {

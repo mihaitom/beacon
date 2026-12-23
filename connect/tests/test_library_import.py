@@ -209,3 +209,41 @@ def test_the_route_asks_for_parts_together(client, library, monkeypatch):
         body = {"files": [{"id": "s1"}], "together": sent_as}
         shown = client.post("/library-import/match", json=body, headers=HEADERS).json()
         assert shown == {"match": answer}
+
+
+async def test_all_pages_of_editions_are_looked_through(musicbrainz):
+    asked, answers = musicbrainz
+    editions(answers, edition(BARE, SONGS[:2]), edition(DELUXE, SONGS))
+    first, second = answers["release"]["releases"]
+    # Fewer at once than asked for, as MusicBrainz does it.
+    answers["release"] = None
+
+    async def paged(path, params, **_):
+        asked.append((path, params))
+        if path != "release":
+            return answers[path]
+        page = [second] if params.get("offset") == "1" else [first]
+        return {"releases": page, "release-count": 2}
+
+    tag_match.recommendations.mb_get = paged
+    found = await tag_match.best_together([replace(f, mb_release=BARE) for f in album_files()[:3]])
+    assert found["release"]["id"] == DELUXE
+
+
+async def test_an_edition_merged_into_another_is_still_the_files_own(musicbrainz):
+    _, answers = musicbrainz
+    old = "01d00000-0000-4000-8000-000000000003"
+    editions(answers, edition(BARE, SONGS), edition(DELUXE, [*SONGS, ("Afterglow", 222)]))
+    answers[f"release/{old}"] = answers[f"release/{DELUXE}"]
+    files = [replace(f, mb_release=old) for f in album_files()[:2]]
+    assert (await tag_match.best_together(files))["release"]["id"] == DELUXE
+
+
+async def test_a_folders_names_count_to_the_end(musicbrainz):
+    _, answers = musicbrainz
+    one = edition(BARE, SONGS)
+    editions(answers, one)
+    files = [replace(f, album="", albumartist="", artist="") for f in album_files()]
+    found = await tag_match.best(files, "The Piers", "Low Tide")
+    named = await tag_match.best(album_files())
+    assert found["release"]["score"] == named["release"]["score"]

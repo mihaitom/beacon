@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,6 +296,24 @@ func TestAPowerCutNeverCostsTheLastCopy(t *testing.T) {
 	e.job.settleOpen(e.ctx)
 	e.holds(e.root)
 	e.holds(e.in, "other/b.flac", RescueFolder+"/A - Song.flac")
+}
+
+func TestWhatGoesAlongIsRescuedAsWhatItIs(t *testing.T) {
+	e := newEnv(t)
+	write(t, e.in, "other/b.txt", "something")
+	write(t, e.root, Folder+"/"+copyName(&file{rel: "drop/a.lrc"}, besideSuffix+plainSuffix("drop/a.lrc")), "words")
+	write(t, e.root, Folder+"/"+copyName(&file{rel: "drop/notes"}, besideSuffix+plainSuffix("drop/notes")), "notes")
+	write(t, e.root, Folder+"/"+copyName(&file{rel: "drop/c"}, besideSuffix+plainSuffix("drop/c"))+".part", "half")
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root)
+	var suffixes []string
+	for _, f := range files(t, filepath.Join(e.in, RescueFolder)) {
+		suffixes = append(suffixes, filepath.Ext(f))
+	}
+	slices.Sort(suffixes)
+	if !slices.Equal(suffixes, []string{"", ".lrc"}) {
+		t.Errorf("%q", suffixes)
+	}
 }
 
 func TestACopyWhoseOriginalIsThereIsClearedAway(t *testing.T) {

@@ -573,8 +573,6 @@ export default {
     lostTrack: 'Beacon lost track of this change. Tools > Tags & files shows how it went.',
     undoRegroupsTitle: 'Undo and regroup albums?',
     undoRegroups: 'With the old tags, albums split up or merge again.',
-    undoKeepsMarks:
-      'An album that splits off again does not get back its own favourite, rating and plays: they stay with the album it had merged into.',
     undoAnyway: 'Undo anyway',
     failed: 'That did not work: {error}',
     bulk: {
@@ -632,7 +630,12 @@ export default {
       parts: '{songs} from {n} albums',
       split: 'Separate',
       beside: 'One more part is not selected | {n} more parts are not selected',
-      state: { written: 'Written', undone: 'Undone', done: 'Done' },
+      state: {
+        written: 'Written',
+        undone: 'Undone',
+        undoneMostly: 'Undone, but for values changed since',
+        done: 'Done',
+      },
       join: 'Join into one album | Join into {n} albums',
       write: 'Apply to one album | Apply to {n} albums',
       writePicked: 'Apply to selected',
@@ -769,6 +772,7 @@ export default {
       cover_left:
         'The tags are written, only the cover is missing: the services for it could not be reached.',
       unreadable: 'The files of this album cannot be read.',
+      too_many: 'This album has too many songs for a search on MusicBrainz (500 at most).',
       acoustid_unreachable: 'AcoustID cannot be reached. Please try again in a moment.',
       acoustid_key_needed: 'AcoustID needs to be connected first.',
       acoustid_key_rejected: 'AcoustID does not know this key.',
@@ -968,6 +972,7 @@ export default {
       none: 'Not found on MusicBrainz',
       unavailable: 'MusicBrainz cannot be reached. Beacon tries again on its own.',
       found: 'Found on MusicBrainz',
+      too_many: 'This album has too many songs for a search on MusicBrainz (500 at most).',
     },
     finished: 'Added to the library: {name}',
     finishedMany: 'One album added to the library | {n} albums added to the library',

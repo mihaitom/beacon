@@ -131,12 +131,22 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	if err != nil {
 		return err
 	}
+	remembered, err := s.albumsGone(ctx, libraryID)
+	if err != nil {
+		return err
+	}
 	albumIDFor, albumMarks := passOn(keys, func(k string) string {
 		if a, ok := oldAlbumByKey[k]; ok {
 			return a.id
 		}
 		return ""
-	}, goneAlbums)
+	}, goneAlbums, remembered)
+	var back []string
+	for _, k := range keys {
+		if id := albumIDFor[k]; id == remembered[k] {
+			back = append(back, id)
+		}
+	}
 
 	// Artists, across the songs' own credits and their album artists.
 	type artistUse struct {
@@ -240,7 +250,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 			return a.id
 		}
 		return ""
-	}, goneArtists)
+	}, goneArtists, nil)
 
 	// The new state.
 	newAlbums := map[string]*albumRow{}
@@ -283,6 +293,7 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		songArtists:    songArtists,
 		oldSongArtists: oldSongArtists,
 		albumMarks:     albumMarks,
+		albumsBack:     back,
 		artistMarks:    artistMarks,
 	})
 }
@@ -330,10 +341,11 @@ type markMove struct{ from, to string }
 
 // passOn gives every key an id: the one it already had; otherwise that of
 // the album or artist it takes the place of, the one most songs come from
-// when several became one; otherwise a new one. The marks of those whose id
+// when several became one; otherwise the one remembered for it, or a new
+// one. The marks of those whose id
 // is not kept go to the one that took their place. One previous id is never
 // handed to two keys.
-func passOn(keys []string, existing func(string) string, gone []departed) (map[string]string, []markMove) {
+func passOn(keys []string, existing func(string) string, gone []departed, remembered map[string]string) (map[string]string, []markMove) {
 	out := make(map[string]string, len(keys))
 	for _, k := range keys {
 		if id := existing(k); id != "" {
@@ -353,7 +365,7 @@ func passOn(keys []string, existing func(string) string, gone []departed) (map[s
 	}
 	for _, k := range keys {
 		if out[k] == "" {
-			out[k] = NewID()
+			out[k] = cmp.Or(remembered[k], NewID())
 		}
 	}
 	var marks []markMove

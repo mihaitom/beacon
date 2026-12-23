@@ -112,16 +112,22 @@ async def _ask(path: str, user_key: str = "", *, params=None, form=None) -> dict
                 data=form,
                 headers=headers,
             )
-            answer = response.json()
-        except (httpx.HTTPError, ValueError) as e:
+        except httpx.HTTPError as e:
             raise Unavailable(f"{path}: {type(e).__name__}") from e
+        try:
+            answer = response.json()
+        except ValueError:
+            answer = None  # a server in front of it that is busy sends a page
+        busy = response.status_code in (429, 503)
         if not isinstance(answer, dict):
-            raise Unavailable(f"{path}: not its answer")
+            if not busy:
+                raise Unavailable(f"{path}: not its answer")
+            answer = {}
         if answer.get("status") == "ok":
             return answer
         error = answer.get("error")
         code = error.get("code") if isinstance(error, dict) else None
-        if response.status_code != 429 and code != _TOO_MANY_REQUESTS:
+        if not busy and code != _TOO_MANY_REQUESTS:
             if not isinstance(code, int):
                 raise Unavailable(f"{path}: HTTP {response.status_code}")
             raise Refused(code)
@@ -280,7 +286,9 @@ def _ids(entries) -> list[str]:
 
 def _read(answer: dict) -> Heard:
     results = [r for r in answer.get("results") or [] if isinstance(r, dict)]
-    results = [r for r in results if (r.get("score") or 0) >= _MIN_SCORE]
+    results = [
+        r for r in results if isinstance(r.get("score"), int | float) and r["score"] >= _MIN_SCORE
+    ]
     heard = Heard()
     for result in sorted(results, key=lambda r: -r["score"]):
         recordings = [r for r in result.get("recordings") or [] if isinstance(r, dict)]
@@ -333,6 +341,7 @@ async def listen(library: str, songs: list[dict]) -> dict[str, Heard]:
         # The first failure answers for all; the rest need not be asked.
         for task in tasks:
             task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     return {song["id"]: found for song, found in zip(songs, heard, strict=True)}
 
 

@@ -12,6 +12,8 @@ import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFix
 import type { BulkAlbum, BulkRun } from '@/services/connect/tagBulk'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
+import TagBulkRow from '@/components/tools/TagBulkRow.vue'
+import { useLibraryStore } from '@/stores/library'
 import TagBulkView from '../TagBulkView.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -134,6 +136,17 @@ describe('writing', () => {
     expect(calls.write).toHaveBeenCalledWith(['b'], 'missing')
   })
 
+  it('counts ticked ones the search hides, instead of taking all it shows', async () => {
+    const more = Array.from({ length: 30 }, (_, i) => bulkAlbum(`more${i}`))
+    await show([bulkAlbum('a'), bulkAlbum('b'), ...more])
+    await tick('Album a')
+    await wrapper.find(`input[aria-label="${t('importing.search')}"]`).setValue('Album b')
+    await flushPromises()
+    await click(many('write', 1))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
   it('puts doubtful ones aside', async () => {
     await show([bulkAlbum('a', { clear: false }), bulkAlbum('b', { clear: false })])
     await tick('Album a')
@@ -221,6 +234,22 @@ describe('parts of one album', () => {
     useTagBulkStore().run = bulkRun([{ ...joined, state: 'written' }])
     await flushPromises()
     expect(split().exists()).toBe(false)
+  })
+
+  it('are listened to as the one album they are once written', async () => {
+    const fetchAlbum = vi.fn(async (id: string) => ({ songs: [{ id: `song-${id}` }] }))
+    useLibraryStore().fetchAlbum = fetchAlbum as never
+    await show([joined])
+    // Found anew: the row of another group is another one.
+    const listen = () =>
+      (wrapper.findComponent(TagBulkRow).vm as unknown as { hear: () => Promise<unknown> }).hear()
+    await listen()
+    expect(fetchAlbum.mock.calls.map(([id]) => id)).toEqual(['j', 'k'])
+    fetchAlbum.mockClear()
+    useTagBulkStore().run = bulkRun([{ ...joined, state: 'written' }])
+    await flushPromises()
+    await listen()
+    expect(fetchAlbum.mock.calls.map(([id]) => id)).toEqual(['j'])
   })
 
   it('are opened together', async () => {

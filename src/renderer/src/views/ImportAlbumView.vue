@@ -242,11 +242,33 @@ export default {
       if (album.state === 'queued' || album.state === 'taking') throw new ImportRefused('busy')
       if (opening === this.opening) {
         this.release = release
+        const { files: before, thereOf: had, leftOut, replacing } = this
         this.show(album, files, beside)
         this.leaveOut()
+        if (before.length) this.keepChoices(before, had, leftOut, replacing)
         this.listenAgain()
       }
       return files
+    },
+    /** Read again, what was decided about a song holds, as long as it and the
+     * library's song beside it are the same ones. */
+    keepChoices(
+      before: ImportFile[],
+      had: Record<string, There>,
+      leftOut: string[],
+      replacing: string[],
+    ): void {
+      const revisions = new Map(before.map(({ id, revision }) => [id, revision]))
+      const known = new Set(
+        this.files
+          .filter(({ id, revision }) => revisions.get(id) === revision)
+          .map(({ id }) => id)
+          .filter((id) => had[id]?.id === this.thereOf[id]?.id),
+      )
+      this.leftOut = this.files
+        .filter(({ id }) => (known.has(id) ? leftOut : this.leftOut).includes(id))
+        .map(({ id }) => id)
+      this.replacing = replacing.filter((id) => known.has(id) && !this.leftOut.includes(id))
     },
     join(other: string): Promise<void> {
       return this.regroup(async (store) => {
@@ -302,8 +324,9 @@ export default {
           const free = Object.keys(before).filter((id) => !this.thereOf[id])
           if (free.length) this.leftOut = this.leftOut.filter((id) => !free.includes(id))
         } catch (error) {
+          if (opening !== this.opening) return
           console.warn('[importing] the songs already there were not read again:', error)
-          return
+          if (importErrorKey(error) === 'not_found') return
         }
         this.listenAgain()
       }, LISTENING_MS)

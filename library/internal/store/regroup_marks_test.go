@@ -245,15 +245,21 @@ func TestMergedAlbumsKeepTheMarksOfAll(t *testing.T) {
 	}
 	e.settled(e.lib)
 
-	// Put back, the album that kept its id keeps what was merged into it.
+	// Put back, each is what it was, but for what was said about it since.
+	e.exec(`UPDATE annotation SET rating = 1 WHERE user_id = ? AND item_id = ?`, e.bob, bigID)
 	e.retag(track("Disc 1", "Ada"), small...)
 	e.retag(track("Disc 2", "Ada"), big...)
 	e.regroup(e.lib)
 	if got := e.albumOf(big...); got != bigID {
 		t.Errorf("after undoing: %s, want %s", got, bigID)
 	}
-	e.has("ann after undoing", e.ann, ItemAlbum, bigID, merged)
-	e.has("the album split off again", e.ann, ItemAlbum, e.albumOf(small...), Annotation{})
+	if got := e.albumOf(small...); got != smallID {
+		t.Errorf("split off again as %s, want %s", got, smallID)
+	}
+	e.has("ann after undoing", e.ann, ItemAlbum, bigID, Annotation{StarredAt: 20, Rating: 5, PlayCount: 4, PlayedAt: 40})
+	e.has("the album split off again", e.ann, ItemAlbum, smallID, Annotation{StarredAt: 10, Rating: 2, PlayCount: 3, PlayedAt: 50})
+	e.has("bob, who rated the merged one", e.bob, ItemAlbum, bigID, Annotation{Rating: 1})
+	e.has("bob, split off again", e.bob, ItemAlbum, smallID, Annotation{Rating: 4})
 	e.settled(e.lib)
 }
 
@@ -294,11 +300,53 @@ func TestAnAlbumJoiningAnotherHandsItsMarksOver(t *testing.T) {
 	e.has("bob", e.bob, ItemAlbum, to, Annotation{StarredAt: 6, Rating: 1})
 	e.settled(e.lib)
 
-	// Put back: the marks stay with the album that never went.
+	// Put back, the marks go along.
 	e.retag(track("Joins", "Ada"), joins...)
 	e.regroup(e.lib)
-	e.has("undone", e.ann, ItemAlbum, to, Annotation{StarredAt: 5, Rating: 3})
-	e.has("undone, back", e.ann, ItemAlbum, e.albumOf(joins...), Annotation{})
+	if got := e.albumOf(joins...); got != from {
+		t.Errorf("back as %s, want %s", got, from)
+	}
+	e.has("undone", e.ann, ItemAlbum, to, Annotation{})
+	e.has("undone, back", e.ann, ItemAlbum, from, Annotation{StarredAt: 5, Rating: 3})
+	e.has("undone, bob", e.bob, ItemAlbum, to, Annotation{Rating: 1})
+	e.has("undone, back, bob", e.bob, ItemAlbum, from, Annotation{StarredAt: 6})
+	e.settled(e.lib)
+}
+
+// A favourite taken away while two were one does not come back on that one.
+func TestAnAlbumThatComesBackLeavesNewerMarksAlone(t *testing.T) {
+	e := newRegroupEnv(t)
+	joins, stays := e.add(e.lib, 1, track("Joins", "Ada")), e.add(e.lib, 2, track("Stays", "Ada"))
+	e.regroup(e.lib)
+	from, to := e.albumOf(joins...), e.albumOf(stays...)
+	e.mark(e.ann, ItemAlbum, from, Annotation{Rating: 3})
+	e.mark(e.ann, ItemAlbum, to, Annotation{StarredAt: 5})
+	e.retag(track("Stays", "Ada"), joins...)
+	e.regroup(e.lib)
+	e.exec(`UPDATE annotation SET starred_at = NULL WHERE item_id = ?`, to)
+	e.retag(track("Joins", "Ada"), joins...)
+	e.regroup(e.lib)
+	e.has("the one that stayed", e.ann, ItemAlbum, to, Annotation{})
+	e.has("the one that is back", e.ann, ItemAlbum, from, Annotation{Rating: 3})
+}
+
+func TestAnAlbumGoneLongAgoIsANewOne(t *testing.T) {
+	e := newRegroupEnv(t)
+	joins, stays := e.add(e.lib, 1, track("Joins", "Ada")), e.add(e.lib, 2, track("Stays", "Ada"))
+	e.regroup(e.lib)
+	from := e.albumOf(joins...)
+	e.retag(track("Stays", "Ada"), joins...)
+	e.regroup(e.lib)
+	e.albumOf(append(joins, stays...)...)
+	e.exec(`UPDATE album_gone SET gone_at = gone_at - 31 * 86400`)
+	e.retag(track("Joins", "Ada"), joins...)
+	e.regroup(e.lib)
+	if e.albumOf(joins...) == from {
+		t.Error("remembered for good")
+	}
+	if n := e.one(`SELECT count(*) FROM album_gone`); n != "0" {
+		t.Errorf("%s kept", n)
+	}
 }
 
 func TestAStraySongBringsNoMarks(t *testing.T) {

@@ -73,7 +73,7 @@ export interface ImportAlbum {
   /** How many name no title, artist or album. */
   untagged: number
   /** `unavailable`: MusicBrainz is away, and asked again later. */
-  matching: 'waiting' | 'none' | 'found' | 'unavailable'
+  matching: 'waiting' | 'none' | 'found' | 'unavailable' | 'too_many'
   match: ImportMatch | null
 }
 

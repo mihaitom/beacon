@@ -756,3 +756,28 @@ func TestAnotherPartIsAddedByHand(t *testing.T) {
 		t.Errorf("%+v", a)
 	}
 }
+
+// A third part that came and went takes nothing of what was known before.
+func TestAThirdPartThatIsGoneLeavesTheOthersJoined(t *testing.T) {
+	e := newEnv(t)
+	e.partWith("x", 1, map[string]string{"ALBUMVERSION": "A"})
+	e.partWith("y", 2, map[string]string{"ALBUMVERSION": "B"})
+	e.answers(true, nil)
+	e.only()
+	e.partWith("z", 3, map[string]string{"ALBUMVERSION": "C"})
+	if all := e.arrive(); shape(all) != "x+y+z" {
+		t.Fatal(shape(all))
+	}
+	if err := os.RemoveAll(filepath.Join(e.in, "z")); err != nil {
+		t.Fatal(err)
+	}
+	asked := len(e.matcher.asked)
+	for range 2 {
+		if all := e.arrive(); shape(all) != "x+y" || all[0].Matching != MatchFound {
+			t.Errorf("%s %+v", shape(all), all)
+		}
+	}
+	if len(e.matcher.asked) != asked {
+		t.Error("asked again")
+	}
+}

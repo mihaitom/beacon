@@ -8,6 +8,7 @@ import {
   fetchReleaseCover,
   followTagChange,
   getTagChange,
+  listenToSongs,
   listTagChanges,
   matchReleases,
   readTags,
@@ -39,6 +40,25 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('listening', () => {
+  const songs = Array.from({ length: 100 }, (_, i) => `s${i}`)
+
+  it('asks for a long album in parts, and has all of it in the end', async () => {
+    fetchMock.mockImplementation(async (_: string, init: RequestInit) => {
+      const { songs } = JSON.parse(init.body as string) as { songs: string[] }
+      return answer({ recordings: Object.fromEntries(songs.map((id) => [id, [id]])) })
+    })
+    expect(Object.keys(await listenToSongs(songs))).toEqual(songs)
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('does not go on once nobody waits for it', async () => {
+    fetchMock.mockImplementation(async () => answer({ recordings: {} }))
+    await listenToSongs(songs, () => !fetchMock.mock.calls.length)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('reading', () => {

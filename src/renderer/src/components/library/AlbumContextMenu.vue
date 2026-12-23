@@ -95,6 +95,7 @@ import { canEditTags } from '@/services/library/tagEditing'
 import { useLibraryStore } from '@/stores/library'
 import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
+import { loadForPreview } from '@/services/playback/previewLoading'
 import { usePlaybackStore } from '@/stores/playback'
 import { emitter } from '@/emitter'
 import type { Album, Song } from '@/types/library'
@@ -162,7 +163,7 @@ export default {
       if (songs) await usePlaybackStore().playSongList(songs, 0, false, songs.length > 1)
     },
     async preview(): Promise<void> {
-      const songs = await this.withSongs()
+      const songs = await loadForPreview(async () => (await this.withSongs()) ?? [])
       if (songs) await usePlaybackStore().startPreview(songs)
     },
     async playNext(): Promise<void> {

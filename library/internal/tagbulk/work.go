@@ -34,6 +34,7 @@ const (
 	// The tags are written, the picture could not be had.
 	keyCoverLeft  = "cover_left"
 	keyUnreadable = "unreadable"
+	keyTooMany    = "too_many" // songs to ask for
 	// How the API names a tagging.ConfirmError.
 	keyRegroups = "confirm"
 )
@@ -81,7 +82,7 @@ func (j *Job) Load(ctx context.Context) error {
 // nothing got into the files it waits for its turn again.
 func (j *Job) cutOff(ctx context.Context, a *album) *album {
 	again := *a
-	again.State, again.StartedAt = Queued, 0
+	again.State, again.Seen = Queued, nil
 	changes, err := j.changesTo(ctx, a)
 	if err != nil {
 		j.log.Error("what became of an album is not known", "album", a.Name, "err", err)
@@ -92,7 +93,7 @@ func (j *Job) cutOff(ctx context.Context, a *album) *album {
 		kind, target = store.TagUndo, a.ChangeID
 	}
 	for _, c := range changes {
-		if c.CreatedAt >= a.StartedAt && c.Kind == kind && c.What == store.ChangeTags && c.TargetID == target && c.Written > 0 {
+		if !slices.Contains(a.Seen, c.ID) && c.Kind == kind && c.What == store.ChangeTags && c.TargetID == target && c.Written > 0 {
 			return j.ended(ctx, a, c)
 		}
 	}
@@ -103,7 +104,7 @@ func (j *Job) cutOff(ctx context.Context, a *album) *album {
 func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 	next := *a
 	undo := a.Task == taskUndo
-	next.Task, next.StartedAt, next.Error, next.Detail = "", 0, "", ""
+	next.Task, next.Seen, next.Error, next.Detail = "", nil, "", ""
 	if c.Written > 0 && !undo {
 		if a.ChangeID != "" {
 			next.Earlier = append(slices.Clone(a.Earlier), a.ChangeID)
@@ -121,8 +122,9 @@ func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 		next.State, next.Task = Queued, taskUndo
 	case undo:
 		next.State = Undone
+		next.Kept = a.Kept || j.keptSome(ctx, c.ID)
 	default:
-		next.State = Written
+		next.State, next.Kept = Written, false
 	}
 	j.follow(ctx, &next)
 	// Its picture may be another one now.
@@ -130,6 +132,12 @@ func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 		next.CoverArt = art
 	}
 	return &next
+}
+
+// keptSome: an undo left values alone that somebody changed since.
+func (j *Job) keptSome(ctx context.Context, id string) bool {
+	files, err := j.store.TagChangeFiles(ctx, id)
+	return err == nil && slices.ContainsFunc(files, func(f store.TagChangeFile) bool { return len(f.Skipped) > 0 })
 }
 
 // Run works on the run until ctx ends.
@@ -329,6 +337,9 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	if err := j.reached(ctx, a); err != nil {
 		return &next, nil, err
 	}
+	if len(files) > importing.MaxMatched && (!a.joined() || a.ChangeID != "") {
+		return &next, nil, refusal(keyTooMany)
+	}
 	match, err := j.ask(ctx, files, a.joined())
 	if err != nil {
 		return &next, nil, errors.Join(errNoAnswer, err)
@@ -500,22 +511,41 @@ func (j *Job) work(ctx context.Context, a *album) {
 		j.awaitFolder(a)
 		return // still in line
 	}
-	started := *a
-	started.State, started.StartedAt = Writing, time.Now().Unix()
-	if !j.replace(ctx, a, &started, nil) {
+	started, err := j.started(ctx, a)
+	if err != nil {
+		if ctx.Err() == nil {
+			next := *a
+			next.Task, next.Before, next.UndoFailed = "", "", a.Task == taskUndo
+			j.fail(&next, err)
+			j.replace(ctx, a, &next, nil)
+		}
 		return
 	}
-	next := j.do(ctx, &started)
+	if !j.replace(ctx, a, started, nil) {
+		return
+	}
+	next := j.do(ctx, started)
 	if ctx.Err() != nil {
 		return // Load finds out at the next start
 	}
-	j.replace(ctx, &started, next, nil)
+	j.replace(ctx, started, next, nil)
 	if next.busy() {
 		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.progress.Done++
+}
+
+// started is an album whose task begins.
+func (j *Job) started(ctx context.Context, a *album) (*album, error) {
+	next := *a
+	next.State, next.Seen = Writing, nil
+	changes, err := j.changesTo(ctx, a)
+	for _, c := range changes {
+		next.Seen = append(next.Seen, c.ID)
+	}
+	return &next, err
 }
 
 func (j *Job) do(ctx context.Context, a *album) *album {
@@ -536,7 +566,7 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 		return a.unqueued()
 	}
 	next := *a
-	next.Task, next.StartedAt, next.Before, next.UndoFailed, next.Error, next.Detail = "", 0, "", false, "", ""
+	next.Task, next.Seen, next.Before, next.UndoFailed, next.Error, next.Detail = "", nil, "", false, "", ""
 	if err == nil {
 		c, err := j.store.TagChangeByID(ctx, id)
 		if err == nil {

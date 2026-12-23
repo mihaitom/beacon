@@ -330,3 +330,17 @@ async def test_no_answer_is_not_nothing_heard(linked, answer):
     linked[1]["lookup"] = answer
     with pytest.raises(acoustid.Unavailable):
         await acoustid.listen(LIBRARY, [song("a")])
+
+
+async def test_a_busy_server_in_front_of_it_is_asked_again(linked):
+    page = httpx.Response(503, text="<html>try later</html>")
+    linked[1]["lookup"] = [page, results({"score": 1, "recordings": [{"id": "r"}]})]
+    assert (await acoustid.listen(LIBRARY, [song("a")]))["a"].recordings == ["r"]
+    linked[1]["lookup"] = httpx.Response(200, text="<html>hello</html>")
+    with pytest.raises(acoustid.Unavailable):
+        await acoustid.listen(LIBRARY, [song("a")])
+
+
+async def test_a_result_without_a_score_is_left_out(linked):
+    linked[1]["lookup"] = results({"score": "high", "recordings": [{"id": "r"}]})
+    assert (await acoustid.listen(LIBRARY, [song("a")]))["a"].recordings == []

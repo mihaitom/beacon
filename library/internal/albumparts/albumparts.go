@@ -26,7 +26,8 @@ func WithoutDisc(album string) string {
 
 // Song is what tells a song from the others on an album.
 type Song struct {
-	Disc, Track int // 0 for none
+	Disc, Track int    // 0 for none
+	Side        string // "A1", where Track is 0
 	Title       string
 	Duration    float64 // seconds, 0 for unknown
 }
@@ -64,7 +65,6 @@ func Unions(parts []Part, apart func(a, b string) bool) []Union {
 			near[k] = append(near[k], i)
 		}
 	}
-	taken := make([]bool, len(parts))
 	order := make([]int, len(parts))
 	for i := range order {
 		order[i] = i
@@ -77,36 +77,69 @@ func Unions(parts []Part, apart func(a, b string) bool) []Union {
 	for at, i := range order {
 		rank[i] = at
 	}
-	var out []Union
+	keep := func(i, o int) bool {
+		return akin(parts[i], parts[o]) && !overlap(parts[i], parts[o]) && !apart(parts[i].ID, parts[o].ID)
+	}
+	every := func(in, others []int, f func(i, o int) bool) bool {
+		return !slices.ContainsFunc(in, func(i int) bool {
+			return slices.ContainsFunc(others, func(o int) bool { return !f(i, o) })
+		})
+	}
+	// What is certain first, or a part that only may belong to one of two
+	// would keep the other out.
+	sure := make([][]int, len(parts)) // by its first part
+	of := make([]int, len(parts))
+	for i := range of {
+		of[i] = -1
+	}
+	joined := func(in []int, f func(in, others []int) bool) []int {
+		var beside []int
+		for _, i := range in {
+			for _, k := range keys(parts[i]) {
+				beside = append(beside, near[k]...)
+			}
+		}
+		slices.SortFunc(beside, func(a, b int) int { return rank[a] - rank[b] })
+		for _, o := range slices.Compact(beside) {
+			others := []int{o}
+			if of[o] >= 0 {
+				others = sure[of[o]]
+			}
+			if !slices.Contains(in, o) && f(in, others) {
+				in = append(slices.Clip(in), others...)
+			}
+		}
+		return in
+	}
 	for _, first := range order {
-		if taken[first] {
+		if of[first] >= 0 {
 			continue
 		}
-		in := []int{first}
-		var others []int
-		for _, k := range keys(parts[first]) {
-			others = append(others, near[k]...)
+		in := joined([]int{first}, func(in, others []int) bool {
+			return len(others) == 1 && of[others[0]] < 0 && every(in, others, func(i, o int) bool { return together(parts[i], parts[o]) && keep(i, o) })
+		})
+		for _, i := range in {
+			of[i] = first
 		}
-		slices.SortFunc(others, func(a, b int) int { return rank[a] - rank[b] })
-		certain := true
-		for _, o := range slices.Compact(others) {
-			if o == first || taken[o] {
-				continue
-			}
-			fits := !slices.ContainsFunc(in, func(i int) bool {
-				return !akin(parts[i], parts[o]) || overlap(parts[i], parts[o]) || apart(parts[i].ID, parts[o].ID)
-			})
-			if fits {
-				certain = certain && !slices.ContainsFunc(in, func(i int) bool { return !together(parts[i], parts[o]) })
-				in = append(in, o)
-			}
+		sure[first] = in
+	}
+	var out []Union
+	done := make([]bool, len(parts))
+	for _, first := range order {
+		if of[first] != first || done[first] {
+			continue
+		}
+		in := joined(sure[first], func(in, others []int) bool {
+			return !done[of[others[0]]] && every(in, others, keep)
+		})
+		for _, i := range in {
+			done[of[i]] = true
 		}
 		if len(in) == 1 {
 			continue
 		}
-		u := Union{Certain: certain}
+		u := Union{Certain: len(in) == len(sure[first])}
 		for _, i := range in {
-			taken[i] = true
 			u.Parts = append(u.Parts, parts[i].ID)
 		}
 		slices.Sort(u.Parts)
@@ -174,7 +207,7 @@ func overlap(a, b Part) bool {
 const sameLength = 5
 
 func same(x, y Song) bool {
-	if x.Track > 0 && x.Track == y.Track && max(x.Disc, 1) == max(y.Disc, 1) {
+	if (x.Track > 0 || x.Side != "") && x.Track == y.Track && x.Side == y.Side && max(x.Disc, 1) == max(y.Disc, 1) {
 		return true
 	}
 	// An album can hold two songs called "Intro".

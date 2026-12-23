@@ -146,8 +146,9 @@ taking a number.
 Song ids do not depend on the tags. Album and artist ids can change
 (`carryID` in `store/regroup.go`):
 
-- Two albums that become one get a new id, since their songs come from two.
-  The favourite and the rating stay with the old albums.
+- Two albums that become one keep the id most songs come from, with the
+  marks of both. What each had is remembered for 30 days (`album_gone`):
+  taken apart again, they are the albums they were.
 - An artist who gets a MusicBrainz id can get a new one, if another library
   still lists them without it.
 

@@ -430,10 +430,25 @@ export function loadRelease(request: {
 }
 
 /** Has AcoustID recognise the songs by their sound. */
-export function listenToSongs(
+/** So many at once: a long album on a slow share would take longer than a
+ * proxy waits for an answer. */
+const LISTENED_AT_ONCE = 40
+
+/** What AcoustID hears in each song. `wanted` is asked before each part. */
+export async function listenToSongs(
   songs: string[],
-): Promise<{ recordings: HeardRecordings; releases: string[] }> {
-  return fetchConnect('/own-library/tagging/listen', { method: 'POST', body: { songs } })
+  wanted: () => boolean = () => true,
+): Promise<HeardRecordings> {
+  const heard: HeardRecordings = {}
+  for (let start = 0; start < songs.length && wanted(); start += LISTENED_AT_ONCE) {
+    const some = songs.slice(start, start + LISTENED_AT_ONCE)
+    const { recordings } = await fetchConnect<{ recordings: HeardRecordings }>(
+      '/own-library/tagging/listen',
+      { method: 'POST', body: { songs: some } },
+    )
+    Object.assign(heard, recordings)
+  }
+  return heard
 }
 
 export interface ReleaseCover {
@@ -524,6 +539,7 @@ const REFUSALS = [
   'cover_unreachable',
   'cover_left',
   'unreadable',
+  'too_many',
   'acoustid_key_needed',
   'acoustid_key_rejected',
 ] as const

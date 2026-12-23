@@ -170,6 +170,17 @@ describe('editing in the song sheet', () => {
   })
 
   // Reading and editing are one list: nothing of it goes when it is edited.
+  it('keeps what was typed when nobody knows what became of the save', async () => {
+    save.mockResolvedValue(null)
+    await edit()
+    await type('title', 'Two')
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.lostTrack'))
+    expect(editor().exists()).toBe(true)
+    await click(t('tagging.readAgain'))
+    expect(document.querySelector<HTMLInputElement>('.tag-song__form input')!.value).toBe('Two')
+  })
+
   it('keeps every row in its order, those that are no tag to be read', async () => {
     getSongDetails.mockResolvedValue({
       id: 's1',

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math/bits"
 	"os/exec"
@@ -155,7 +157,16 @@ func (c *Chromaprint) fingerprint(ctx context.Context, s store.DuplicateCandidat
 		if unread := ondisk.ReadWhole(ctx, at); unread != nil {
 			return nil, unread
 		}
-		fp, err = c.whole(ctx, at, s.Duration)
+		if fp, err = c.whole(ctx, at, s.Duration); err != nil && ctx.Err() == nil {
+			// Not the file's doing: ffmpeg was not there or was stopped, or
+			// the share dropped out again.
+			if exit := (*exec.ExitError)(nil); errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) || (errors.As(err, &exit) && !exit.Exited()) {
+				return nil, err
+			}
+			if unread := ondisk.ReadWhole(ctx, at); unread != nil {
+				return nil, unread
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

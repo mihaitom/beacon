@@ -254,3 +254,24 @@ exec cat "$2"
 		t.Errorf("%v %v", same, err)
 	}
 }
+
+// An ffmpeg that is killed says nothing about the song, and is asked again.
+func TestAnFFmpegThatWasStoppedIsAskedAgain(t *testing.T) {
+	dir := t.TempDir()
+	ff := filepath.Join(dir, "ffmpeg")
+	script := `#!/bin/sh
+case "$*" in *-muxers*) echo " E chromaprint Chromaprint"; exit;; esac
+kill -9 $$
+`
+	if err := os.WriteFile(ff, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.flac"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := store.DuplicateCandidate{ID: "a", LibraryPath: dir, Path: "a.flac", Duration: 30, Size: 1}
+	c := &Chromaprint{FFmpeg: ff, Log: slog.New(slog.DiscardHandler)}
+	if _, err := c.Heard(t.Context(), a, a); err == nil || len(c.cache) != 0 {
+		t.Errorf("%v, %d kept", err, len(c.cache))
+	}
+}

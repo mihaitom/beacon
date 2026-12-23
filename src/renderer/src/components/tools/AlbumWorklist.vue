@@ -143,11 +143,13 @@ export default {
       if (!words) return albums
       return albums.filter((album) => this.textOf(album).toLocaleLowerCase().includes(words))
     },
+    /** Also those the search hides: what is done must not turn from them to
+     * whatever is shown. */
     picked(): Album[] {
-      return this.shown.filter(({ id }) => this.ticked.has(id))
+      return (this.albums ?? []).filter(({ id }) => this.ticked.has(id))
     },
     allTicked(): boolean {
-      return this.shown.length > 0 && this.picked.length === this.shown.length
+      return this.shown.length > 0 && this.shown.every(({ id }) => this.ticked.has(id))
     },
   },
   watch: {
@@ -167,7 +169,13 @@ export default {
       this.ticked = ticked
     },
     tickAll(): void {
-      this.ticked = new Set(this.allTicked ? [] : this.shown.map(({ id }) => id))
+      const ticked = new Set(this.ticked)
+      const off = this.allTicked
+      for (const { id } of this.shown) {
+        if (off) ticked.delete(id)
+        else ticked.add(id)
+      }
+      this.ticked = ticked
     },
   },
 }

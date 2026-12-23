@@ -663,6 +663,21 @@ describe('what is shown is what gets written', () => {
     expect(review().props('unticked')).toEqual(['genre'])
   })
 
+  it('reads the open edition again on a second click when the first one failed', async () => {
+    await open()
+    await pick()
+    const listened = () =>
+      wrapper
+        .findComponent(TagMatchSearch)
+        .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['other'] })
+    vi.mocked(loadRelease).mockClear().mockRejectedValueOnce(new Error('away'))
+    listened()
+    await flushPromises()
+    listened()
+    await flushPromises()
+    expect(loadRelease).toHaveBeenCalledTimes(2)
+  })
+
   it('names the track a file is taken for when its title is left alone', async () => {
     const track = t('tagging.pair.track', { title: 'Two' })
     await open()

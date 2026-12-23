@@ -1979,3 +1979,13 @@ def test_a_failed_search_counts_as_none_found(client, monkeypatch):
 
     monkeypatch.setattr(hue, "discover", discover)
     assert client.get("/lights").json()["found"] == []
+
+
+async def test_a_song_waiting_in_the_import_folder_is_known_to_no_server(monkeypatch):
+    from core import import_songs
+    from lights.controller import _look_up
+
+    monkeypatch.setattr(import_songs, "stream_url", lambda media, id: f"http://library/{id}")
+    session = SessionState("s1")
+    session.media = None  # not asked for a track or a cover
+    assert await _look_up(session, "import:a") == ("http://library/import:a", None, None)

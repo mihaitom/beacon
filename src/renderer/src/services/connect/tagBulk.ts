@@ -61,6 +61,8 @@ export interface BulkAlbum {
   error: string
   detail: string
   changeId: string
+  /** Undone but for values somebody changed since. */
+  kept?: boolean
   /** What trying a failed one again does: `search` when its files are other
    * ones by now. '' for nothing. */
   retry: '' | 'write' | 'search' | 'undo'

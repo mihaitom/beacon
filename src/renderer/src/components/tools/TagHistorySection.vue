@@ -333,7 +333,7 @@ export default {
           const ask = this.$refs.ask as InstanceType<typeof AskDialog>
           const yes = await ask.ask({
             title: this.$t('tagging.undoRegroupsTitle'),
-            lines: [this.$t('tagging.undoRegroups'), this.$t('tagging.undoKeepsMarks')],
+            lines: [this.$t('tagging.undoRegroups')],
             confirm: this.$t('tagging.undoAnyway'),
             cancel: this.$t('common.cancel'),
           })

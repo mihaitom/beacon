@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mihaitom/beacon/library/internal/albumparts"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
@@ -70,6 +71,9 @@ type song struct {
 	raw   map[string][]string // its tags as TagLib keys them
 	track tags.Track
 	known store.AlbumSong
+	// again: it could not be read at readAt for reasons not its own.
+	again  bool
+	readAt time.Time
 }
 
 // unfinished are names of downloads under way, or files beside one.
@@ -427,7 +431,7 @@ func (j *Job) readAll(ctx context.Context, folders []*folder, show func(read, to
 			continue
 		}
 		for _, s := range f.songs {
-			if s.song == nil {
+			if s.song == nil || (s.song.again && j.now().Sub(s.song.readAt) > askAgain) {
 				waiting = append(waiting, one{in: f, file: s})
 				f.unread++
 			}
@@ -441,7 +445,7 @@ func (j *Job) readAll(ctx context.Context, folders []*folder, show func(read, to
 	for range min(readAtOnce, len(waiting)) {
 		readers.Go(func() {
 			for o := range todo {
-				o.song = j.read(o.file)
+				o.song = j.read(ctx, o.file)
 				done <- o
 			}
 		})
@@ -645,17 +649,29 @@ func NamedByFolder(folder string) (artist, album string) {
 }
 
 // read reads a file that has arrived.
-func (j *Job) read(f *file) *song {
+func (j *Job) read(ctx context.Context, f *file) *song {
 	s := &song{file: f, Song: Song{ID: songID(f.rel), Path: f.shown, Size: f.size, Format: format(f.rel),
 		Revision: fmt.Sprintf("%d-%d", f.mod.UnixNano(), f.size), Fields: map[string][]string{}}}
 	if !scanner.AudioSuffixes[strings.ToLower(format(f.rel))] {
 		s.Locked = tagging.LockedUnreadable // music all the same, of a kind Beacon does not play
 		return s
 	}
-	read, err := scanner.ReadFile(j.root, f.rel)
+	var read store.SongWrite
 	var edit tagedit.File
-	if err == nil {
-		edit, err = tagedit.Read(f.abs)
+	tags := func() (err error) {
+		if read, err = scanner.ReadFile(j.root, f.rel); err == nil {
+			edit, err = tagedit.Read(f.abs)
+		}
+		return err
+	}
+	err := tags()
+	if err != nil {
+		// A share that dropped out for a moment says nothing about the file.
+		if unread := ondisk.ReadWhole(ctx, f.abs); unread != nil {
+			s.again, s.readAt = true, j.now()
+		} else {
+			err = tags()
+		}
 	}
 	if err != nil {
 		j.log.Warn("a file in the import folder cannot be read", "path", f.shown, "err", err)
@@ -690,6 +706,9 @@ func filesOf(songs []*song) string {
 	var parts []string
 	for _, s := range songs {
 		parts = append(parts, s.rel, fmt.Sprintf("%d-%d", s.mod.UnixNano(), s.size))
+		if s.again {
+			parts = append(parts, "unread")
+		}
 	}
 	return idOf(parts...)
 }

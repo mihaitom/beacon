@@ -224,6 +224,7 @@ func TestTwoEditionsBecomeOneAlbumAndTwoAgain(t *testing.T) {
 				}
 			}
 
+			partA, partB := e.idOf("A"), e.idOf("B")
 			e.search()
 			found := e.only()
 			if found.State != Found || !found.Joins || !found.Clear || found.Songs != 4 || len(found.Parts) != 2 || found.ID != found.Parts[0].ID ||
@@ -285,6 +286,13 @@ func TestTwoEditionsBecomeOneAlbumAndTwoAgain(t *testing.T) {
 			e.has("B/d.flac", "TRACKNUMBER", "9")
 			e.has("B/d.flac", "ALBUM", "Low Tide (Deluxe)")
 			kept("taken back")
+			if e.idOf("A") != partA || e.idOf("B") != partB {
+				t.Error("the parts are other albums than before")
+			}
+			marks, err := e.store.Annotations(e.ctx, user.ID, store.ItemAlbum, []string{partA, partB})
+			if err != nil || marks[partA].StarredAt == 0 || marks[partA].Rating != 0 || marks[partB].StarredAt != 0 || marks[partB].Rating != 5 {
+				t.Errorf("marks of the parts %+v %v", marks, err)
+			}
 
 			// Taken apart now, they are the albums there are.
 			if err := e.job.Split(e.ctx, e.only().ID); err != nil {
@@ -350,7 +358,7 @@ func TestARestartKnowsWhatBecameOfAJoinedAlbum(t *testing.T) {
 		t.Helper()
 		a, _, _ := e.job.next(e.ctx)
 		started := *a
-		started.State, started.StartedAt = Writing, time.Now().Unix()
+		started.State = Writing
 		e.job.replace(e.ctx, a, &started, nil)
 		e.job.do(e.ctx, &started)
 		e.restart()
@@ -390,7 +398,7 @@ func TestAJoinedAlbumWrittenInPartIsTakenBackOrGoneOnWith(t *testing.T) {
 		e.writeAll(Missing)
 		a, _, _ := e.job.next(e.ctx)
 		started := *a
-		started.State, started.StartedAt = Writing, time.Now().Unix()
+		started.State = Writing
 		e.job.replace(e.ctx, a, &started, nil)
 		f, err := e.job.found(e.ctx, a.ID)
 		if err != nil {
@@ -458,7 +466,7 @@ func TestAWriteThatToreAnAlbumApartIsTakenBack(t *testing.T) {
 	e.write(Missing, "One")
 	a, _, _ := e.job.next(e.ctx)
 	started := *a
-	started.State, started.StartedAt = Writing, time.Now().Unix()
+	started.State = Writing
 	e.job.replace(e.ctx, a, &started, nil)
 	f, _ := e.job.found(e.ctx, a.ID)
 	over := make(chan struct{})

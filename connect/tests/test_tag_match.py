@@ -2,6 +2,8 @@
 be, which file is which track, and the tags that follow. MusicBrainz' answers
 are made up in the shape it gives them."""
 
+import asyncio
+
 import pytest
 
 from core import recommendations, tag_match
@@ -822,3 +824,21 @@ async def test_preferences_do_not_show_in_the_score(musicbrainz):
 )
 def test_settings_without_preferences(settings):
     assert tag_match.Preferences.of(settings) == tag_match.Preferences()
+
+
+async def test_one_release_that_hangs_holds_up_no_other(musicbrainz, monkeypatch):
+    _, answers = musicbrainz
+    answers[f"release/{uid(1)}"] = {**release(), "id": uid(1)}
+    known, hangs = recommendations.mb_get, asyncio.Event()
+
+    async def mb_get(path, params, **more):
+        if path == f"release/{uid(0)}":
+            await hangs.wait()
+        return await known(path, params, **more)
+
+    monkeypatch.setattr(recommendations, "mb_get", mb_get)
+    slow = asyncio.create_task(tag_match.fetch_release(uid(0)))
+    await asyncio.sleep(0)
+    other = await asyncio.wait_for(tag_match.fetch_release(uid(1)), 1)
+    assert other["id"] == uid(1)
+    slow.cancel()

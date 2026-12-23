@@ -88,3 +88,34 @@ it('takes the songs of the library as they are, and only those asked for', async
   expect(library.fetchAlbum).toHaveBeenCalledTimes(1)
   expect(listeningId(file('a'), false)).toBe('a')
 })
+
+it('stays silent when the songs come after something else was chosen', async () => {
+  const playback = usePlaybackStore()
+  const play = vi.fn()
+  playback.startTracksPreview = play
+  const answers: ((songs: Song[]) => void)[] = []
+  const load = () => new Promise<Song[]>((resolve) => answers.push(resolve))
+  const first = mountFor(load)
+  const second = mountFor(load)
+  await first.find('button').trigger('click')
+  await second.find('button').trigger('click')
+  answers[1]!([{ id: 'second' } as Song])
+  await flushPromises()
+  answers[0]!([{ id: 'first' } as Song])
+  await flushPromises()
+  expect(play.mock.calls).toEqual([[[{ id: 'second' }]]])
+})
+
+it('stays silent when the page was left meanwhile', async () => {
+  const play = vi.fn()
+  usePlaybackStore().startTracksPreview = play
+  let answer!: (songs: Song[]) => void
+  await mountFor(() => new Promise((resolve) => (answer = resolve)))
+    .find('button')
+    .trigger('click')
+  window.location.hash = '#/elsewhere'
+  answer([{ id: 'a' } as Song])
+  await flushPromises()
+  expect(play).not.toHaveBeenCalled()
+  window.location.hash = ''
+})

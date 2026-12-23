@@ -74,7 +74,7 @@ func (a *agreed) is() string {
 }
 
 func (s *Store) partSongs(ctx context.Context, parts map[string]*AlbumPart, all bool, only string) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, coalesce(album_id, ''), disc, track, title, duration,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, coalesce(album_id, ''), disc, track, track_side, title, duration,
 			lower(mbz_album_id), lower(mbz_release_group_id)
 		FROM song WHERE missing = 0 AND (?1 OR album_id IN (SELECT value FROM json_each(?2)))`, all, only)
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Store) partSongs(ctx context.Context, parts map[string]*AlbumPart, all 
 	for rows.Next() {
 		var id, album, release, group string
 		var song albumparts.Song
-		if err := rows.Scan(&id, &album, &song.Disc, &song.Track, &song.Title, &song.Duration, &release, &group); err != nil {
+		if err := rows.Scan(&id, &album, &song.Disc, &song.Track, &song.Side, &song.Title, &song.Duration, &release, &group); err != nil {
 			return err
 		}
 		p := parts[album]

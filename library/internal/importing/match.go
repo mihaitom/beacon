@@ -150,6 +150,8 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	switch {
 	case err != nil:
 		next.Matching, next.awayAt = MatchUnavailable, j.now()
+	case match == nil && len(a.songs) > MaxMatched:
+		next.Matching = MatchTooMany
 	case match == nil:
 		next.Matching = MatchNone
 	default:

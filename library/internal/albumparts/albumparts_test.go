@@ -45,6 +45,14 @@ func TestUnions(t *testing.T) {
 		{"samplers of one edition", []Part{with(part("a", 1), func(p *Part) { p.Various = true; release("r")(p) }),
 			with(part("b", 2), func(p *Part) { p.Various = true; release("r")(p) })}, of(true, "a", "b")},
 		{"no names", []Part{{ID: "a"}, {ID: "b"}}, nil},
+		{"one that only may belong does not keep a certain one out", []Part{part("a", 1, 2, 3),
+			with(part("b", 4, 5), func(p *Part) { p.Version = "Deluxe" }), part("c", 4)}, of(true, "a", "c")},
+		{"two certain ones and a doubtful third", []Part{part("a", 1, 2),
+			with(part("b", 4), func(p *Part) { p.Version = "Deluxe" }), part("c", 3)}, of(false, "a", "b", "c")},
+		{"the same place on a record", []Part{with(part("a", 0), func(p *Part) { p.Songs[0].Side = "A1" }),
+			with(part("b", 0), func(p *Part) { p.Songs[0].Side, p.Songs[0].Title = "A1", "Other" })}, nil},
+		{"two places on a record", []Part{with(part("a", 0), func(p *Part) { p.Songs[0].Side = "A1" }),
+			with(part("b", 0), func(p *Part) { p.Songs[0].Side, p.Songs[0].Title = "B1", "Other" })}, of(true, "a", "b")},
 		{"a copy beside two parts", []Part{part("a", 1, 2), part("b", 3), part("c", 3)}, of(true, "a", "b")},
 	}
 	for _, c := range cases {

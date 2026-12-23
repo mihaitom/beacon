@@ -579,8 +579,6 @@ export default {
       'Beacon ha perso di vista questa modifica. Strumenti > Tag e file mostra com’è andata.',
     undoRegroupsTitle: 'Annullare e raggruppare di nuovo gli album?',
     undoRegroups: 'Con i vecchi tag alcuni album si dividono di nuovo o si uniscono.',
-    undoKeepsMarks:
-      'Un album che si divide di nuovo non riottiene preferito, valutazione e ascolti: restano all’album con cui si era unito.',
     undoAnyway: 'Annulla comunque',
     failed: 'Non ha funzionato: {error}',
     bulk: {
@@ -639,7 +637,12 @@ export default {
       parts: '{songs} da {n} album',
       split: 'Separa',
       beside: 'Un’altra parte non è selezionata | Altre {n} parti non sono selezionate',
-      state: { written: 'Scritto', undone: 'Annullato', done: 'Fatto' },
+      state: {
+        written: 'Scritto',
+        undone: 'Annullato',
+        undoneMostly: 'Annullato, tranne i valori cambiati da allora',
+        done: 'Fatto',
+      },
       join: 'Unisci in un album | Unisci in {n} album',
       write: 'Applica a un album | Applica a {n} album',
       writePicked: 'Applica ai selezionati',
@@ -780,6 +783,7 @@ export default {
       cover_left:
         'I tag sono scritti, manca solo la copertina: i servizi di copertine non erano raggiungibili.',
       unreadable: 'I file di questo album non sono leggibili.',
+      too_many: 'Questo album ha troppi brani per una ricerca su MusicBrainz (al massimo 500).',
       acoustid_unreachable: 'AcoustID non è raggiungibile. Riprova tra un momento.',
       acoustid_key_needed: 'Prima bisogna collegare AcoustID.',
       acoustid_key_rejected: 'AcoustID non conosce questa chiave.',
@@ -981,6 +985,7 @@ export default {
       none: 'Non trovato su MusicBrainz',
       unavailable: 'MusicBrainz non è raggiungibile. Beacon riproverà da solo.',
       found: 'Trovato su MusicBrainz',
+      too_many: 'Questo album ha troppi brani per una ricerca su MusicBrainz (al massimo 500).',
     },
     finished: 'Aggiunto alla libreria: {name}',
     finishedMany: 'Un album aggiunto alla libreria | {n} album aggiunti alla libreria',

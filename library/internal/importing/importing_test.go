@@ -833,3 +833,67 @@ func TestTheFirstLookSaysThatItLooks(t *testing.T) {
 		t.Error("the first look does not say when it looks")
 	}
 }
+
+// The song's name is taken by another one: its lyrics go where it goes.
+func TestLyricsFollowASongThatGetsAnotherName(t *testing.T) {
+	e := newEnv(t)
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("One", "A", "Low Tide", 1, "1999"))
+	write(t, e.in, "drop/a.lrc", "mine")
+	a := e.only()
+	write(t, e.root, "A/Low Tide (1999)/01 One.flac", "another one")
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	e.holds(e.root, "A/Low Tide (1999)/01 One.flac", "A/Low Tide (1999)/01 One_1.flac", "A/Low Tide (1999)/01 One_1.lrc")
+}
+
+func TestAFileThatCouldNotBeReadForAMomentIsReadAgain(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	e := newEnv(t)
+	e.album()
+	at := filepath.Join(e.in, "drop/one.flac")
+	os.Chmod(at, 0)
+	before := e.only()
+	if s := before.Songs()[0]; s.Locked != tagging.LockedUnreadable {
+		t.Fatalf("%+v", s)
+	}
+	os.Chmod(at, 0o644)
+	e.now = e.now.Add(askAgain)
+	after := e.only()
+	if s := after.Songs()[0]; s.Locked != "" || after.Revision == before.Revision {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestAnAlbumOfTooManySongsIsNotSaidToBeUnknown(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	e.arrive()
+	for id, a := range e.job.albums {
+		many := *a
+		many.Matching = MatchWaiting
+		for len(many.songs) <= MaxMatched {
+			many.songs = append(many.songs, a.songs[0])
+		}
+		e.job.albums[id] = &many
+	}
+	e.matcher.asked = nil
+	e.job.matchNext(e.ctx)
+	if a := e.job.Status().Albums[0]; a.Matching != MatchTooMany || len(e.matcher.asked) != 0 {
+		t.Errorf("%s, asked %d times", a.Matching, len(e.matcher.asked))
+	}
+}
+
+func TestTwoSongsOfOneNameKeepTheirLyrics(t *testing.T) {
+	e := newEnv(t)
+	first, second := tagged("One", "A", "Low Tide", 1, "1999"), tagged("One", "A", "Low Tide", 1, "1999")
+	second["COMMENT"] = []string{"another take"}
+	testmusic.Write(t, e.in, "drop/a.flac", first)
+	testmusic.Write(t, e.in, "drop/b.flac", second)
+	write(t, e.in, "drop/a.lrc", "words")
+	write(t, e.in, "drop/b.lrc", "words")
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	e.holds(e.root, "A/Low Tide (1999)/01 One.flac", "A/Low Tide (1999)/01 One.lrc",
+		"A/Low Tide (1999)/01 One_1.flac", "A/Low Tide (1999)/01 One_1.lrc")
+}

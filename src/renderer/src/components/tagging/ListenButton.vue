@@ -18,6 +18,7 @@
 import type { PropType } from 'vue'
 import { emitter } from '@/emitter'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
+import { loadForPreview } from '@/services/playback/previewLoading'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Song } from '@/types/library'
 
@@ -50,7 +51,8 @@ export default {
       if (this.loading) return
       this.loading = true
       try {
-        await usePlaybackStore().startTracksPreview(await this.load())
+        const songs = await loadForPreview(this.load)
+        if (songs) await usePlaybackStore().startTracksPreview(songs)
       } catch (error) {
         console.error('[listen] The song could not be loaded:', error)
         emitter.emit('toast', {

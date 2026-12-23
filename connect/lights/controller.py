@@ -21,7 +21,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from core import previews
+from core import import_songs, previews
 from core.state import TEST_TONE_TRACK_ID, list_target_pairs
 
 from . import config as lights_config
@@ -484,6 +484,8 @@ async def _look_up(session, song_id: str) -> tuple[str, str | None, str | None]:
     if previews.is_preview_id(song_id):
         return (await previews.stream_url(song_id) or "", None, None)
     media = session.media
+    if import_songs.is_import_id(song_id):
+        return (import_songs.stream_url(media, song_id) or "", None, None)
     stream_url = await asyncio.to_thread(media.get_stream_url, song_id)
     track = await asyncio.to_thread(media.get_track, song_id)
     cover_id = track.cover_art_id or None

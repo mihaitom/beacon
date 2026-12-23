@@ -53,6 +53,7 @@ const (
 const (
 	MatchWaiting     = "waiting"
 	MatchNone        = "none"
+	MatchTooMany     = "too_many" // songs to ask for (MaxMatched)
 	MatchFound       = "found"
 	MatchUnavailable = "unavailable" // tried again
 )

@@ -68,7 +68,22 @@ func copyKey(rel string, size, mtime int64) string {
 }
 
 // A complete copy; one being made, or a tag editor's, is called otherwise.
-var completeCopy = regexp.MustCompile(`^([0-9a-f]{32})-[0-9A-Za-z]+\.[a-z0-9]+$`)
+var completeCopy = regexp.MustCompile(`^([0-9a-f]{32})-[0-9A-Za-z]+(` + besideSuffix + `)?(\.[a-z0-9]+)?$`)
+
+// besideSuffix marks the copy of a file that goes along with songs; its own
+// suffix follows.
+const besideSuffix = "-beside"
+
+var plain = regexp.MustCompile(`^\.[a-z0-9]+$`)
+
+// plainSuffix is a file's suffix, "" for one that could be taken for a copy
+// not yet complete.
+func plainSuffix(name string) string {
+	if s := strings.ToLower(path.Ext(name)); plain.MatchString(s) && s != ".part" {
+		return s
+	}
+	return ""
+}
 
 // RescueFolder is where in the import folder a copy goes whose original is
 // gone.
@@ -103,7 +118,7 @@ func (j *Job) clean(ctx context.Context) {
 		}
 		for _, e := range entries {
 			abs := filepath.Join(folder, e.Name())
-			if m := completeCopy.FindStringSubmatch(e.Name()); m != nil {
+			if m := completeCopy.FindStringSubmatch(e.Name()); m != nil && path.Ext(e.Name()) != ".part" {
 				if originals == nil {
 					if originals, err = j.originals(ctx); err != nil {
 						j.log.Warn("copies made for an import stay: whether their originals are there is not known", "library", l.Name, "err", err)
@@ -173,9 +188,11 @@ func (j *Job) rescue(ctx context.Context, lib store.Library, abs string) error {
 	part := to + ".part"
 	_ = os.Remove(part) // this one's, from a try before
 	if err := copyChecked(ctx, &file{abs: abs, size: fi.Size(), mod: fi.ModTime()}, part); err != nil {
+		_ = os.Remove(part) // or the folder would count as arriving
 		return err
 	}
 	if err := fsmove.NoReplace(part, to); err != nil {
+		_ = os.Remove(part)
 		return err
 	}
 	if err := syncAbove(j.root, []string{to}); err != nil {

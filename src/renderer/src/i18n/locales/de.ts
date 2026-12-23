@@ -585,8 +585,6 @@ export default {
       'Beacon hat diese Änderung aus den Augen verloren. Wie sie ausging, steht unter Werkzeuge > Tags & Dateien.',
     undoRegroupsTitle: 'Rückgängig machen und Alben neu gruppieren?',
     undoRegroups: 'Mit den alten Tags zerfallen Alben wieder oder werden zu einem.',
-    undoKeepsMarks:
-      'Ein Album, das sich wieder abspaltet, bekommt Favorit, Bewertung und Wiedergaben nicht zurück: Sie bleiben beim Album, mit dem es zusammengelegt war.',
     undoAnyway: 'Trotzdem rückgängig machen',
     failed: 'Das hat nicht geklappt: {error}',
     bulk: {
@@ -648,7 +646,12 @@ export default {
       parts: '{songs} aus {n} Alben',
       split: 'Trennen',
       beside: 'Ein weiterer Teil ist nicht ausgewählt | {n} weitere Teile sind nicht ausgewählt',
-      state: { written: 'Geschrieben', undone: 'Rückgängig gemacht', done: 'Erledigt' },
+      state: {
+        written: 'Geschrieben',
+        undone: 'Rückgängig gemacht',
+        undoneMostly: 'Rückgängig gemacht, außer seither geänderten Werten',
+        done: 'Erledigt',
+      },
       join: 'Zu einem Album zusammenlegen | Zu {n} Alben zusammenlegen',
       write: 'Ein Album übernehmen | {n} Alben übernehmen',
       writePicked: 'Ausgewählte übernehmen',
@@ -795,6 +798,7 @@ export default {
       cover_left:
         'Die Tags sind geschrieben, nur das Cover fehlt noch: Die Quellen dafür waren nicht erreichbar.',
       unreadable: 'Die Dateien dieses Albums lassen sich nicht lesen.',
+      too_many: 'Dieses Album hat zu viele Songs für eine Suche auf MusicBrainz (höchstens 500).',
       acoustid_unreachable: 'AcoustID ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
       acoustid_key_needed: 'AcoustID muss zuerst verbunden werden.',
       acoustid_key_rejected: 'AcoustID kennt diesen Schlüssel nicht.',
@@ -999,6 +1003,7 @@ export default {
       none: 'Auf MusicBrainz nicht gefunden',
       unavailable: 'MusicBrainz ist nicht erreichbar. Beacon versucht es von selbst noch einmal.',
       found: 'Auf MusicBrainz gefunden',
+      too_many: 'Dieses Album hat zu viele Songs für eine Suche auf MusicBrainz (höchstens 500).',
     },
     finished: 'Zur Bibliothek hinzugefügt: {name}',
     finishedMany: 'Ein Album zur Bibliothek hinzugefügt | {n} Alben zur Bibliothek hinzugefügt',

@@ -62,7 +62,7 @@ beforeEach(() => {
   vi.mocked(getAcoustId).mockReset().mockResolvedValue({ state: 'linked' })
   vi.mocked(listenToSongs)
     .mockReset()
-    .mockResolvedValue({ recordings: { a: ['rec'], b: [] }, releases: [] })
+    .mockResolvedValue({ a: ['rec'], b: [] })
   vi.mocked(matchReleases)
     .mockReset()
     .mockResolvedValue([candidate('r1')])
@@ -169,7 +169,7 @@ describe('TagMatchSearch', () => {
     const wrapper = await mountIt()
     await listen(wrapper)!.trigger('click')
     await flushPromises()
-    expect(listenToSongs).toHaveBeenCalledWith(['a', 'b'])
+    expect(listenToSongs).toHaveBeenCalledWith(['a', 'b'], expect.any(Function))
     const recordings = { a: ['rec'], b: [] }
     expect(matchReleases).toHaveBeenLastCalledWith({ files, recordings })
     await wrapper.find('li button').trigger('click')

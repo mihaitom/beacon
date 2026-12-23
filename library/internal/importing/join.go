@@ -124,7 +124,7 @@ func (a *Album) compared() {
 	tagged := true // every song says what album it is on, and all the same
 	for _, s := range a.songs {
 		t := s.track
-		p.Songs = append(p.Songs, albumparts.Song{Disc: cmp.Or(t.Disc, discNamed(t.Album, path.Base(s.dir()))), Track: t.Track,
+		p.Songs = append(p.Songs, albumparts.Song{Disc: cmp.Or(t.Disc, discNamed(t.Album, path.Base(s.dir()))), Track: t.Track, Side: t.TrackSide,
 			Title: cmp.Or(t.Title, leadingNumber.ReplaceAllString(stem(path.Base(s.shown)), "")), Duration: s.Duration})
 		if s.Locked == tagging.LockedUnreadable {
 			continue
@@ -329,6 +329,14 @@ func (j *Job) grouped(parts []*Album) *grouping {
 			in = append(in, as[number(id)])
 		}
 		m := maybe{key: keyOf(all)}
+		if v := j.verdicts[m.key]; v.answered() && v.joins {
+			// Shown already, before another part came and went.
+			for _, p := range all {
+				j.proven[p.ID] = m.key
+			}
+			merge(u.Parts)
+			continue
+		}
 		// Some of them may be one album without asking.
 		if len(in) > 2 {
 			for _, sure := range albumparts.Unions(in, func(a, b string) bool {

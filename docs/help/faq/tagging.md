@@ -32,7 +32,7 @@ Because every file is written anew, a backup or snapshot stores edited files aga
 
 Under Tools > Tags & files, in the history, for 30 days. This goes for tags, covers and renamed files. Beacon puts back only what is still as it wrote it, and says what it left alone. You can undo an undo as well.
 
-If two albums became one, their favourites and ratings went to that one, and an undo does not divide them up again.
+If two albums became one, an undo within 30 days makes them two again, each with the favourites, ratings and plays it had before. What was starred or rated since then stays with the album it was given to.
 
 ## Why does an album count as incomplete?
 

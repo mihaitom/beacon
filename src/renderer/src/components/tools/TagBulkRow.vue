@@ -110,7 +110,9 @@ export default {
         case 'searching':
           return album.state === 'unavailable' ? this.$t('importing.matching.unavailable') : ''
         case 'written':
-          return this.$t(`tagging.bulk.state.${album.state}`)
+          return this.$t(
+            `tagging.bulk.state.${album.state === 'undone' && album.kept ? 'undoneMostly' : album.state}`,
+          )
         default:
           return ''
       }
@@ -149,8 +151,10 @@ export default {
       return locked ? this.$t('tagging.bulk.locked', { n: this.$n(locked) }, locked) : ''
     },
     hear(): () => Promise<Song[]> {
-      const { id, parts } = this.album
-      return () => albumSongs(parts?.length ? parts.map((part) => part.id) : [id])
+      const { id, parts, state } = this.album
+      // Written, they are one album: those of the parts are gone.
+      const ids = parts?.length && state !== 'written' ? parts.map((part) => part.id) : [id]
+      return () => albumSongs(ids)
     },
     refusal(): string {
       const { state, error, detail } = this.album

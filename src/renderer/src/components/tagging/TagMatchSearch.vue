@@ -249,7 +249,10 @@ export default {
       this.failure = ''
       this.heardNote = ''
       try {
-        const { recordings } = await listenToSongs(this.files.map((file) => file.id))
+        const recordings = await listenToSongs(
+          this.files.map((file) => file.id),
+          () => mine === this.asked,
+        )
         if (mine !== this.asked) return
         this.recordings = recordings
         const heard = Object.values(recordings).filter((ids) => ids.length).length

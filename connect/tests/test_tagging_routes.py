@@ -528,3 +528,10 @@ def test_the_release_group_is_known_from_the_release(
     client.post(f"{URL}/cover", json={"release": RELEASE})
     assert archive[0][-1] == art("release-group", GROUP, 1200)
     assert tag_match.kept_release_group(RELEASE) == GROUP
+
+
+async def test_a_redirect_to_nowhere_is_no_cover(monkeypatch):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(302)))
+    monkeypatch.setattr(cover_art, "_client", client)
+    with pytest.raises(cover_art.Unavailable):
+        await cover_art.front("11111111-1111-4111-8111-111111111111")

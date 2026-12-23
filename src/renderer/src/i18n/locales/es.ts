@@ -582,8 +582,6 @@ export default {
       'Beacon perdió de vista este cambio. Herramientas > Etiquetas y archivos muestra cómo terminó.',
     undoRegroupsTitle: '¿Deshacer y reagrupar álbumes?',
     undoRegroups: 'Con las etiquetas anteriores hay álbumes que vuelven a dividirse o a unirse.',
-    undoKeepsMarks:
-      'Un álbum que vuelve a separarse no recupera su favorito, su valoración ni sus reproducciones: se quedan en el álbum con el que se había unido.',
     undoAnyway: 'Deshacer de todos modos',
     failed: 'No ha funcionado: {error}',
     bulk: {
@@ -638,7 +636,12 @@ export default {
       parts: '{songs} de {n} álbumes',
       split: 'Separar',
       beside: 'Hay otra parte sin seleccionar | Hay {n} partes más sin seleccionar',
-      state: { written: 'Escrito', undone: 'Deshecho', done: 'Listo' },
+      state: {
+        written: 'Escrito',
+        undone: 'Deshecho',
+        undoneMostly: 'Deshecho, salvo los valores cambiados desde entonces',
+        done: 'Listo',
+      },
       join: 'Unir en un álbum | Unir en {n} álbumes',
       write: 'Aplicar a un álbum | Aplicar a {n} álbumes',
       writePicked: 'Aplicar a los seleccionados',
@@ -782,6 +785,8 @@ export default {
       cover_left:
         'Las etiquetas están escritas, solo falta la portada: no se pudo acceder a los servicios de portadas.',
       unreadable: 'No se pueden leer los archivos de este álbum.',
+      too_many:
+        'Este álbum tiene demasiadas canciones para buscarlo en MusicBrainz (500 como máximo).',
       acoustid_unreachable: 'No se puede acceder a AcoustID. Inténtalo de nuevo en un momento.',
       acoustid_key_needed: 'Primero hay que conectar AcoustID.',
       acoustid_key_rejected: 'AcoustID no conoce esta clave.',
@@ -983,6 +988,8 @@ export default {
       none: 'No encontrado en MusicBrainz',
       unavailable: 'No se puede acceder a MusicBrainz. Beacon lo intentará de nuevo por sí solo.',
       found: 'Encontrado en MusicBrainz',
+      too_many:
+        'Este álbum tiene demasiadas canciones para buscarlo en MusicBrainz (500 como máximo).',
     },
     finished: 'Añadido a la biblioteca: {name}',
     finishedMany: 'Un álbum añadido a la biblioteca | {n} álbumes añadidos a la biblioteca',

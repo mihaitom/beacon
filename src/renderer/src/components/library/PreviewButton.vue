@@ -28,6 +28,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import { loadForPreview } from '@/services/playback/previewLoading'
 import { usePlaybackStore } from '@/stores/playback'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import type { Song } from '@/types/library'
@@ -69,7 +70,8 @@ export default {
       if (!songs && this.load) {
         this.loading = true
         try {
-          songs = await this.load()
+          songs = await loadForPreview(this.load)
+          if (!songs) return
         } catch (error) {
           console.error('[preview] Failed to load the songs:', error)
           return
