@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
+import { markRaw } from 'vue'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { accountScopedKey } from '@/services/accountKey'
 import {
   describeImportRefusal,
   getImportFolder,
+  stopImport,
   takeIn,
   type ImportAlbum,
   type ImportFolder,
@@ -134,7 +136,8 @@ export const useImportingStore = defineStore('importing', {
         try {
           const folder = await getImportFolder()
           if (mine !== asked) return
-          this.folder = folder
+          // Thousands of albums, replaced as a whole and never changed.
+          this.folder = markRaw(folder)
           this.failed = false
           this.compare(folder)
         } catch (error) {
@@ -230,6 +233,12 @@ export const useImportingStore = defineStore('importing', {
       for (const { id } of albums) if (!no.has(id)) underway.add(id)
       await this.load()
       return refused
+    },
+
+    /** What waits in line stays in the folder. */
+    async stop(): Promise<void> {
+      await stopImport()
+      await this.load()
     },
 
     /** The library goes on; nobody here is left to be told. */

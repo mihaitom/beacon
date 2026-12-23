@@ -108,7 +108,6 @@ export default {
     source(): BenchSource {
       return {
         title: this.$t('tagging.menu'),
-        lastStep: this.$t('tagging.steps.saved'),
         saveLabel: this.$t('common.save'),
         unchangedToo: false,
         willDo: (songs) => this.$t('tagging.willWrite', { n: this.$n(songs) }, songs),

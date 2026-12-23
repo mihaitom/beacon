@@ -3,9 +3,6 @@
     <section>
       <div class="tag-review__head">
         <h2 class="eyebrow-label">{{ $t('tagging.whatChanges') }}</h2>
-        <span v-if="match && groups.length" class="text-body-small text-medium-emphasis">
-          {{ $t('tagging.untick') }}
-        </span>
       </div>
       <p v-if="!groups.length" class="text-body-medium text-medium-emphasis">
         {{ $t('tagging.noChanges') }}
@@ -49,7 +46,7 @@
           </component>
         </li>
       </ul>
-      <div v-if="match" class="tag-review__card tag-review__cover">
+      <div v-if="match && (cover || coverState)" class="tag-review__card tag-review__cover">
         <img v-if="cover?.thumbnail" :src="cover.thumbnail" alt="" class="tag-review__thumbnail" />
         <div class="tag-review__card-text">
           <p class="text-body-small text-medium-emphasis">{{ $t('tagging.cover.title') }}</p>
@@ -59,10 +56,7 @@
           <p v-else-if="coverState === 'failed'" class="text-body-small text-error">
             {{ $t('tagging.cover.failed') }}
           </p>
-          <p v-else-if="!cover" class="text-body-small text-medium-emphasis">
-            {{ $t('tagging.cover.none') }}
-          </p>
-          <template v-else>
+          <template v-else-if="cover">
             <p class="text-body-small text-medium-emphasis">
               {{ $t('tagging.cover.missingNow', { n: $n(withoutCover) }, withoutCover) }}
               {{ $t('tagging.cover.source', { source: COVER_SOURCES[cover.source] }) }}
@@ -103,45 +97,63 @@
     <section>
       <div class="tag-review__head">
         <h2 class="eyebrow-label">{{ $t('tagging.songs') }}</h2>
-        <template v-if="doubtful">
-          <span class="text-body-small text-warning tag-review__doubtful">
-            {{ $t('tagging.pair.toCheck', { n: $n(doubtful) }, doubtful) }}
-          </span>
-          <v-btn
-            variant="text"
-            size="small"
-            rounded="pill"
-            :aria-pressed="onlyDoubtful"
-            @click="onlyDoubtful = !onlyDoubtful"
-          >
-            {{ $t(onlyDoubtful ? 'tagging.pair.showAll' : 'tagging.pair.showDoubtful') }}
-          </v-btn>
-        </template>
-      </div>
-      <ul class="beacon-panel beacon-panel--flush tag-review__songs">
-        <tag-review-row
-          v-for="file in shownFiles"
-          :key="file.id"
-          :file="file"
-          :changes="changesOf.get(file.id)"
-          :paired="!!match"
-          :pair="match?.pairs[file.id]"
-          :track="trackOf(file.id)"
-          :discs="discs"
-          :locked="!writable(file)"
-          :busy="busy"
-          :written="written.includes(file.id)"
-          :start-open="files.length <= 3 && !match"
-          :optional="optional"
-          :left-out="leftOut.includes(file.id)"
-          @take="take(file.id, $event)"
-          @choose="openTracks"
+        <span v-if="doubtful" class="text-body-small text-warning">
+          {{ $t('tagging.pair.toCheck', { n: $n(doubtful) }, doubtful) }}
+        </span>
+        <span v-else-if="!shownFiles.length" class="text-body-small text-medium-emphasis">
+          {{ $t(leftOut.length ? 'tagging.songsQuiet' : 'tagging.songsFine') }}
+        </span>
+        <v-btn
+          v-if="match && worthALook.length < files.length"
+          variant="text"
+          size="small"
+          rounded="pill"
+          :append-icon="all ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          :aria-expanded="all"
+          class="tag-review__all"
+          @click="all = !all"
         >
-          <template v-if="$slots.about" #about>
-            <slot name="about" :file="file" />
+          {{
+            all
+              ? $t('tagging.fewerSongs')
+              : $t('tagging.allSongs', { n: $n(files.length) }, files.length)
+          }}
+        </v-btn>
+      </div>
+      <div
+        v-if="shownFiles.length"
+        role="list"
+        class="beacon-panel beacon-panel--flush tag-review__songs"
+      >
+        <!-- A folder of loose songs is one album here, however many. -->
+        <v-virtual-scroll renderless :items="shownFiles" :item-height="ROW_ESTIMATE">
+          <template #default="{ item: file, itemRef }">
+            <tag-review-row
+              :ref="itemRef"
+              :key="file.id"
+              role="listitem"
+              :file="file"
+              :changes="changesOf.get(file.id)"
+              :paired="!!match"
+              :pair="match?.pairs[file.id]"
+              :track="trackOf(file.id)"
+              :discs="discs"
+              :locked="!writable(file)"
+              :busy="busy"
+              :written="written.includes(file.id)"
+              :start-open="files.length <= 3 && !match"
+              :optional="optional"
+              :left-out="leftOut.includes(file.id)"
+              @take="take(file.id, $event)"
+              @choose="openTracks"
+            >
+              <template v-if="$slots.about" #about>
+                <slot name="about" :file="file" />
+              </template>
+            </tag-review-row>
           </template>
-        </tag-review-row>
-      </ul>
+        </v-virtual-scroll>
+      </div>
     </section>
 
     <!-- One menu for every row, at the button it was opened from: a select
@@ -205,6 +217,8 @@ const COVER_SOURCES = {
  * at before every save. */
 const MAIN = ['title', 'artist', 'album', 'albumartist', 'date', 'genre']
 
+const ROW_ESTIMATE = 49
+
 export type CoverMode = 'missing' | 'replace' | 'leave'
 
 /** What would be written, before it is: per field for the whole album,
@@ -229,6 +243,8 @@ export default {
     written: { type: Array as PropType<string[]>, default: () => [] },
     /** Songs nothing is done to, by id. */
     leftOut: { type: Array as PropType<string[]>, default: () => [] },
+    /** Songs shown at once although nothing speaks against their match. */
+    notable: { type: Array as PropType<string[]>, default: () => [] },
     /** Which ones those are is the administrator's choice. */
     optional: { type: Boolean, default: false },
   },
@@ -236,8 +252,10 @@ export default {
   data() {
     return {
       COVER_SOURCES,
+      ROW_ESTIMATE,
       more: false,
-      onlyDoubtful: false,
+      /** Every song, not only those worth a look. */
+      all: false,
       choosing: false,
       choosingFor: '',
       anchor: null as HTMLElement | null,
@@ -277,8 +295,15 @@ export default {
     doubtful(): number {
       return this.files.filter(this.isDoubtful).length
     },
+    worthALook(): TagFile[] {
+      const notable = new Set(this.notable)
+      return this.files.filter(
+        (file) => this.isDoubtful(file) || !this.writable(file) || notable.has(file.id),
+      )
+    },
+    /** Without a match there is no saying which ones those are. */
     shownFiles(): TagFile[] {
-      return this.onlyDoubtful && this.doubtful ? this.files.filter(this.isDoubtful) : this.files
+      return this.all || !this.match ? this.files : this.worthALook
     },
     coverOptions() {
       return (['missing', 'replace', 'leave'] as const).map((value) => ({
@@ -349,7 +374,7 @@ export default {
   margin-bottom: 8px;
 }
 
-.tag-review__doubtful {
+.tag-review__all {
   margin-inline-start: auto;
 }
 
@@ -436,10 +461,5 @@ label.tag-review__card:hover {
 .tag-review__cover-mode {
   flex: none;
   white-space: nowrap;
-}
-
-.tag-review__songs {
-  list-style: none;
-  margin: 0;
 }
 </style>

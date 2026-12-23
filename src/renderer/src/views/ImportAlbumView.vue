@@ -5,6 +5,7 @@
     :key="opening"
     v-model:left-out="leftOut"
     :source="source"
+    :notable="notable"
     :fallback-name="album?.name || album?.folder"
     optional
   >
@@ -67,7 +68,7 @@ import {
   type ImportFile,
   type ImportThere as There,
 } from '@/services/connect/importing'
-import type { TagSaveRequest } from '@/services/connect/tagging'
+import type { ReleaseCandidate, TagSaveRequest } from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
 import { useImportingStore } from '@/stores/importing'
 
@@ -95,6 +96,7 @@ export default {
       opening: 0,
       following: false,
       album: null as ImportAlbum | null,
+      release: null as ReleaseCandidate | null,
       files: [] as ImportFile[],
       beside: [] as string[],
       leftOut: [] as string[],
@@ -131,6 +133,15 @@ export default {
         })
         .map(({ id }) => id)
     },
+    /** Songs to decide about. The others the library has just stay out. */
+    notable(): string[] {
+      return Object.entries(this.thereOf)
+        .filter(
+          ([id, there]) =>
+            isUpgrade(there) || there.unheard || there.otherCut || !this.leftOut.includes(id),
+        )
+        .map(([id]) => id)
+    },
     listening(): boolean {
       return this.files.some(({ there }) => there.some(({ checking }) => checking))
     },
@@ -139,20 +150,14 @@ export default {
       const { length } = this.beside
       return [
         there ? this.$t('importing.bench.someThere', { n: this.$n(there) }, there) : '',
-        length
-          ? this.$t(
-              'importing.bench.beside',
-              { n: this.$n(length), files: this.beside.join(', ') },
-              length,
-            )
-          : '',
+        length ? this.$t('importing.bench.beside', { n: this.$n(length) }, length) : '',
+        this.listening ? this.$t('importing.bench.listening') : '',
         useImportingStore().folder?.removes === false ? this.$t('importing.copies') : '',
       ].filter(Boolean)
     },
     source(): BenchSource {
       return {
         title: this.$t('importing.title'),
-        lastStep: this.$t('importing.bench.added'),
         saveLabel: this.$t('importing.add'),
         unchangedToo: true,
         willDo: (songs) => {
@@ -162,7 +167,7 @@ export default {
           return `${added} ${this.$t('importing.bench.willReplace', { n: this.$n(old) }, old)}`
         },
         read: this.read,
-        found: () => this.album?.match?.release ?? null,
+        found: () => this.release,
         save: this.save,
         saved: this.toList,
         home: this.toList,
@@ -213,10 +218,11 @@ export default {
     },
     async read(): Promise<ImportFile[]> {
       const { opening } = this
-      const { album, files, beside } = await getImportAlbum(this.albumId)
+      const { album, release, files, beside } = await getImportAlbum(this.albumId)
       if (album.state === 'arriving') throw new ImportRefused('arriving')
       if (album.state === 'queued' || album.state === 'taking') throw new ImportRefused('busy')
       if (opening === this.opening) {
+        this.release = release
         this.show(album, files, beside)
         this.leaveOut()
         this.listenAgain()
@@ -289,6 +295,7 @@ export default {
           ),
           // The cover is the album's: a song without values of its own has
           // no change.
+          better: false,
           changes: request.changes.filter(({ fields }) => Object.keys(fields).length > 0),
           cover: request.cover,
           coverMode: request.coverMode,

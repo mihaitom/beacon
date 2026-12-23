@@ -24,7 +24,8 @@ export interface ImportDoubt {
 }
 
 export interface ImportMatch {
-  release: ReleaseCandidate
+  /** Its id at MusicBrainz. */
+  release: string
   /** Nothing speaks against it. */
   clear: boolean
   doubts: ImportDoubt[]
@@ -56,6 +57,8 @@ export interface ImportAlbum {
   /** How many of those are of better quality in the folder. */
   better: Record<string, number>
   unreadable: number
+  /** How many name no title, artist or album. */
+  untagged: number
   /** `unavailable`: MusicBrainz is away, and asked again later. */
   matching: 'waiting' | 'none' | 'found' | 'unavailable'
   match: ImportMatch | null
@@ -122,6 +125,8 @@ export interface ImportFile extends TagFile {
 
 export interface ImportAlbumFiles {
   album: ImportAlbum
+  /** The edition found for it. */
+  release: ReleaseCandidate | null
   files: ImportFile[]
   /** What goes along with the songs: covers, lyrics, booklets. */
   beside: string[]
@@ -137,6 +142,8 @@ export interface ImportTake {
   files: string[] | null
   /** The library's song each of these files takes the place of, by id. */
   replace: Record<string, string>
+  /** Without `files`: better songs take the place of the library's. */
+  better: boolean
   changes: TagChangeRequest[]
   /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
   cover: string
@@ -192,6 +199,11 @@ export async function takeIn(albums: ImportTake[]): Promise<ImportRefusal[]> {
   return refused
 }
 
+/** What waits in line stays in the folder; the album under way is finished. */
+export async function stopImport(): Promise<void> {
+  await fetchConnect('/own-library/import/stop', { method: 'POST' })
+}
+
 /** One album refused, where only that one was asked for. */
 export class ImportRefused extends Error {
   constructor(
@@ -210,6 +222,20 @@ export function importErrorKey(error: unknown): string | null {
 /** How many of its songs a library could still get. */
 export function songsToTake(album: ImportAlbum, library: number): number {
   return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
+}
+
+export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'arriving'
+
+/** What there is to do about an album, null while it is being added. A
+ * doubtful match is no reason to look at it when its files name themselves:
+ * then it keeps its own tags. */
+export function importGroup(album: ImportAlbum, library: number): ImportGroup | null {
+  const { state, match, untagged, better, there } = album
+  if (state === 'queued' || state === 'taking') return null
+  if (state !== 'ready') return state
+  if (songsToTake(album, library)) return match?.clear || !untagged ? 'new' : 'check'
+  if (better[library]) return 'better'
+  return there[library] ? 'there' : 'check'
 }
 
 /** Whether Beacon suggests taking the new file for the old one. */

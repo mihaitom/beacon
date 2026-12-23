@@ -42,6 +42,9 @@ type Take struct {
 	// Replace names the library's song that one of Songs takes the place of:
 	// the one shown, by its id.
 	Replace map[string]string
+	// Better, with Songs nil: songs the library has in worse quality are
+	// taken too, and replace those.
+	Better  bool
 	Changes []tagging.Change
 	// Cover is the id tagging.KeepCover gave, "" for none.
 	Cover        string
@@ -59,6 +62,7 @@ type plan struct {
 	cover   []byte
 	missing bool
 	replace map[string]string
+	better  bool
 }
 
 // Take has an album taken in after those asked for before, or says why not.
@@ -102,7 +106,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 			if err != nil {
 				return err
 			}
-			missing = missing || there == nil || there.Checking
+			missing = missing || there == nil || there.Checking || (p.better && there.better())
 		}
 		if !missing {
 			return ErrNothing
@@ -135,7 +139,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 
 func (j *Job) planned(t Take, a *Album) (plan, error) {
 	p := plan{lib: t.Library, chosen: t.Songs != nil, matched: t.Matched, missing: t.CoverMissing || t.Matched,
-		fields: map[string]map[string][]string{}, replace: t.Replace}
+		fields: map[string]map[string][]string{}, replace: t.Replace, better: t.Better && t.Songs == nil}
 	byID := map[string]*song{}
 	for _, s := range a.songs {
 		byID[s.ID] = s
@@ -241,11 +245,47 @@ func (j *Job) take(ctx context.Context, p plan) {
 		j.taken = slices.Insert(j.taken, 0, t)
 		j.taken = j.taken[:min(len(j.taken), keptTaken)]
 		j.changes++
+		j.unscanned = true
 		j.mu.Unlock()
+	}
+	j.takenOne()
+}
+
+// scanEvery is how often a long queue has its songs scanned on the way: a
+// scan reads the whole library, and an album is through in seconds.
+const scanEvery = 5 * time.Minute
+
+// takenOne has what was put in place scanned and what stayed offered again:
+// at the end of the queue, not after each of a thousand albums.
+func (j *Job) takenOne() {
+	j.mu.Lock()
+	last := len(j.queue) == 0
+	scan := j.unscanned && (last || j.now().Sub(j.scanAsked) > scanEvery)
+	if scan {
+		j.unscanned, j.scanAsked = false, j.now()
+	}
+	j.mu.Unlock()
+	if scan {
 		j.written()
 	}
-	// What stayed is offered again.
-	wake(j.lookNow)
+	if last {
+		wake(j.lookNow)
+	}
+}
+
+// Stop has the albums still waiting in line stay. The one being taken in is
+// finished.
+func (j *Job) Stop() {
+	j.mu.Lock()
+	for _, p := range j.queue {
+		j.change(p.album.ID, func(a *Album) { a.State, a.Done, a.Total = Ready, 0, 0 })
+	}
+	j.queue = nil
+	taking := j.takingLocked()
+	j.mu.Unlock()
+	if !taking {
+		j.takenOne()
+	}
 }
 
 // item is a file to be put in place: a checked copy in Folder.
@@ -312,7 +352,24 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	}
 	var songs []readied
 	left, replaced := 0, map[string]bool{}
+	done := func(i int) {
+		j.mu.Lock()
+		j.change(p.album.ID, func(a *Album) { a.Done = i + 1 })
+		j.mu.Unlock()
+	}
 	for i, s := range p.songs {
+		if !p.chosen {
+			// Not copied only to find out that it stays.
+			found, err := x.find(ctx, true, s.known)
+			if err != nil {
+				return Taken{}, &tagging.FileError{Path: s.shown, Err: err}
+			}
+			if found != nil && !(p.better && found.better()) {
+				left++
+				done(i)
+				continue
+			}
+		}
 		r, err := j.ready(ctx, root, p, s)
 		if r.tmp != "" {
 			items = append(items, r.item) // cleared away also after an error
@@ -332,15 +389,23 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 				return Taken{}, &tagging.FileError{Path: s.shown, Err: err}
 			}
 			there = found != nil
+			if there && p.better && found.better() && !replaced[found.SongID] {
+				err := j.mayReplace(ctx, r, found.song)
+				switch {
+				case err == nil:
+					r.old, there = &found.song, false
+					replaced[found.SongID] = true
+				case !errors.Is(err, ErrDamaged) && !errors.Is(err, tagwrite.ErrChanged):
+					return Taken{}, err
+				}
+			}
 		}
 		if there {
 			left++
 		} else {
 			songs = append(songs, r)
 		}
-		j.mu.Lock()
-		j.change(p.album.ID, func(a *Album) { a.Done = i + 1 })
-		j.mu.Unlock()
+		done(i)
 	}
 	if len(songs) == 0 {
 		return Taken{}, ErrNothing

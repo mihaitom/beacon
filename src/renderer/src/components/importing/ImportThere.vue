@@ -1,12 +1,16 @@
 <template>
   <div class="import-there text-body-small">
-    <p class="text-medium-emphasis import-there__text">
-      {{ $t('importing.bench.there', { path: there.path }) }}
+    <p class="text-medium-emphasis" :title="there.path">
+      {{ $t('importing.bench.there') }} ·
       <span class="import-there__sound">{{ sounds }}</span>
     </p>
-    <p v-if="there.checking" class="text-medium-emphasis">
-      {{ $t('importing.bench.listening') }}
-    </p>
+    <v-progress-circular
+      v-if="there.checking"
+      indeterminate
+      size="14"
+      width="2"
+      :aria-label="$t('importing.bench.listening')"
+    />
     <p v-else-if="there.damaged" class="text-warning">{{ $t('importing.bench.damaged') }}</p>
     <p v-else :class="better ? 'import-there__better' : 'text-medium-emphasis'">
       {{ $t(`importing.bench.quality.${there.quality}`) }}
@@ -78,11 +82,6 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 14px;
-}
-
-.import-there__text {
-  flex-basis: 100%;
-  overflow-wrap: anywhere;
 }
 
 .import-there__sound {

@@ -22,7 +22,7 @@ func (s *Server) WithImport(j *importing.Job) *Server {
 
 // ImportMatch is the release an album likely is.
 type ImportMatch struct {
-	Release json.RawMessage   `json:"release"`
+	Release string            `json:"release"` // its id
 	Clear   bool              `json:"clear"`
 	Doubts  []importing.Doubt `json:"doubts"`
 }
@@ -49,8 +49,10 @@ type ImportAlbum struct {
 	// Better is how many of those are of better quality here.
 	Better     map[int64]int `json:"better"`
 	Unreadable int           `json:"unreadable"`
-	Matching   string        `json:"matching"`
-	Match      *ImportMatch  `json:"match"`
+	// Untagged is how many name no title, artist or album.
+	Untagged int          `json:"untagged"`
+	Matching string       `json:"matching"`
+	Match    *ImportMatch `json:"match"`
 }
 
 // ImportTaken is an album taken in.
@@ -105,7 +107,7 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 	songs := a.Songs()
 	out := ImportAlbum{ID: a.ID, Revision: a.Revision, Folder: a.Folder, Name: a.Name, Artist: a.Artist, Year: a.Year,
 		Songs: len(songs), Formats: []string{}, State: a.State, Done: a.Done, Total: a.Total, Error: a.Error, Detail: a.Detail,
-		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching}
+		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching, Untagged: a.Untagged()}
 	for _, song := range songs {
 		out.Size += song.Size
 		out.Duration += song.Duration
@@ -125,7 +127,7 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 		}
 	}
 	if m := a.Match; m != nil {
-		out.Match = &ImportMatch{Release: m.Release, Clear: m.Clear, Doubts: append([]importing.Doubt{}, m.Doubts...)}
+		out.Match = &ImportMatch{Release: m.ReleaseID(), Clear: m.Clear, Doubts: append([]importing.Doubt{}, m.Doubts...)}
 	}
 	return out
 }
@@ -187,7 +189,11 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 		slices.SortFunc(f.There, func(a, b ImportThere) int { return int(a.Library - b.Library) })
 		files = append(files, f)
 	}
-	return map[string]any{"album": importAlbumOf(a, present), "files": files, "beside": a.Beside()}, nil
+	var release json.RawMessage
+	if a.Match != nil {
+		release = a.Match.Release
+	}
+	return map[string]any{"album": importAlbumOf(a, present), "release": release, "files": files, "beside": a.Beside()}, nil
 }
 
 // maxImported is how many albums one request takes in.
@@ -207,6 +213,8 @@ type ImportTakeRequest struct {
 		// Replace names the library's song one of Files takes the place of,
 		// both by id.
 		Replace map[string]string `json:"replace"`
+		// Better: with no Files named, better songs replace the library's.
+		Better  bool `json:"better"`
 		Changes []struct {
 			ID       string              `json:"id"`
 			Revision string              `json:"revision"`
@@ -247,7 +255,7 @@ func (s *Server) importTake(r *http.Request, _ *caller) (any, error) {
 			refused = append(refused, ImportRefused{ID: a.ID, Error: keyNoLibrary})
 			continue
 		}
-		take := importing.Take{ID: a.ID, Revision: a.Revision, Library: libs[i], Matched: a.Matched, Songs: a.Files, Replace: a.Replace,
+		take := importing.Take{ID: a.ID, Revision: a.Revision, Library: libs[i], Matched: a.Matched, Songs: a.Files, Replace: a.Replace, Better: a.Better,
 			Cover: a.Cover, CoverMissing: a.CoverMode == "missing"}
 		for _, c := range a.Changes {
 			take.Changes = append(take.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose})
@@ -263,6 +271,14 @@ func (s *Server) importTake(r *http.Request, _ *caller) (any, error) {
 		queued++
 	}
 	return map[string]any{"queued": queued, "refused": refused}, nil
+}
+
+// importStop is POST /import/stop: what waits in line stays.
+func (s *Server) importStop(*http.Request, *caller) (any, error) {
+	if s.imports != nil {
+		s.imports.Stop()
+	}
+	return map[string]any{}, nil
 }
 
 func importRefusal(err error) error {

@@ -281,6 +281,14 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   somebody opens the album. A damaged new file replaces nothing.
   The page sends the id of the song it showed, and another one is refused. A
   file that cannot be read is "unheard", never damaged and never another song.
+- **Many at once** (2026-12-23, for joining two libraries): the page shows one
+  group at a time, with one button for all or those ticked. A doubtful match
+  only needs a look when the files do not name themselves, else the album keeps
+  its own tags. Replacing in bulk goes by format and bitrate; damage is not
+  looked for, since that means playing every file. A long line of albums is
+  scanned every five minutes and at its end, and the folder is not walked
+  meanwhile. Measured on local disk: 1,500 albums with 18,000 songs are
+  answered in 20 ms, or 0.4 s after each change.
 - **A power cut** can lose a new name while the original is gone already. So
   the target folders are synced before the first original is removed, and
   without that the originals stay. A copy left in `.beacon-import/` is only

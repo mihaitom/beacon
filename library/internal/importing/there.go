@@ -59,8 +59,8 @@ type shelf struct {
 	mu     sync.Mutex
 	named  map[string][]string // album ids by name
 	songs  map[string][]store.AlbumSong
-	known  map[string]*There // what was found, by song and match
-	placed []store.AlbumSong
+	known  map[string]*There            // what was found, by song and match
+	placed map[string][]store.AlbumSong // by album name
 }
 
 // shelfAge is how long what a library has is taken as read: tags can change
@@ -91,7 +91,8 @@ func (j *Job) shelf(ctx context.Context, lib store.Library) (*shelf, error) {
 	if err != nil {
 		return nil, err
 	}
-	x = &shelf{job: j, lib: lib, named: map[string][]string{}, songs: map[string][]store.AlbumSong{}, known: map[string]*There{}}
+	x = &shelf{job: j, lib: lib, named: map[string][]string{}, songs: map[string][]store.AlbumSong{}, known: map[string]*There{},
+		placed: map[string][]store.AlbumSong{}}
 	for id, name := range names {
 		x.named[albumKey(name)] = append(x.named[albumKey(name)], id)
 	}
@@ -100,7 +101,7 @@ func (j *Job) shelf(ctx context.Context, lib store.Library) (*shelf, error) {
 	fresh := slices.DeleteFunc(j.placed[lib.ID], func(p placed) bool { return j.now().Sub(p.at) > placedFor })
 	j.placed[lib.ID] = fresh
 	for _, p := range fresh {
-		x.placed = append(x.placed, p.song)
+		x.place(p.song)
 	}
 	j.shelves[lib.ID] = x
 	return x, nil
@@ -129,8 +130,15 @@ const placedFor = time.Hour
 func (x *shelf) add(songs ...store.AlbumSong) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.placed = append(x.placed, songs...)
+	for _, s := range songs {
+		x.place(s)
+	}
 	x.known = map[string]*There{}
+}
+
+func (x *shelf) place(s store.AlbumSong) {
+	key := albumKey(s.Album)
+	x.placed[key] = append(x.placed[key], s)
 }
 
 // on are the library's songs on an album; with x.mu held.
@@ -145,8 +153,8 @@ func (x *shelf) on(ctx context.Context, album string) ([]store.AlbumSong, error)
 		x.songs[key] = songs
 	}
 	out := slices.Clone(songs)
-	for _, p := range x.placed {
-		if albumKey(p.Album) != key || slices.ContainsFunc(songs, func(s store.AlbumSong) bool { return s.Path == p.Path }) {
+	for _, p := range x.placed[key] {
+		if slices.ContainsFunc(songs, func(s store.AlbumSong) bool { return s.Path == p.Path }) {
 			continue
 		}
 		if _, err := os.Lstat(ondisk.Path(x.lib.Path, p.Path)); err == nil {
@@ -209,6 +217,10 @@ func (x *shelf) find(ctx context.Context, listen bool, as ...store.AlbumSong) (*
 	x.mu.Unlock()
 	return found, nil
 }
+
+// better: the new one is taken for this without being asked about each.
+// Another cut would be lost with it, however it sounds.
+func (t *There) better() bool { return t.SongID != "" && !t.Checking && t.Quality > 0 && !t.OtherCut }
 
 // sameOnAlbum: songs of one album. Their numbers tell two interludes apart,
 // but not the same recording on two editions.

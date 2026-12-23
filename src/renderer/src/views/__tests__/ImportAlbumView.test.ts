@@ -15,7 +15,12 @@ import {
   type ImportThere,
 } from '@/services/connect/importing'
 import type { OwnLibrary } from '@/services/connect/ownLibrary'
-import { fetchReleaseCover, loadRelease, type ReleaseMatch } from '@/services/connect/tagging'
+import {
+  fetchReleaseCover,
+  loadRelease,
+  type ReleaseCandidate,
+  type ReleaseMatch,
+} from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
 import { useImportingStore } from '@/stores/importing'
 import TagReview from '@/components/tagging/TagReview.vue'
@@ -81,9 +86,18 @@ function there(change: Partial<ImportThere> = {}): ImportThere {
   }
 }
 
-function answer(files: ImportFile[], change: Partial<ImportAlbum> = {}): void {
+function answer(
+  files: ImportFile[],
+  change: Partial<ImportAlbum> = {},
+  found: ReleaseCandidate | null = null,
+): void {
   const album = { id: 'im', revision: 'rev', name: 'Album', state: 'ready', match: null, ...change }
-  vi.mocked(getImportAlbum).mockResolvedValue({ album: album as ImportAlbum, files, beside: [] })
+  vi.mocked(getImportAlbum).mockResolvedValue({
+    album: album as ImportAlbum,
+    release: found,
+    files,
+    beside: [],
+  })
 }
 
 let wrapper: VueWrapper
@@ -175,9 +189,7 @@ describe('adding an album', () => {
   })
 
   it('opens the edition found before, and sends its values', async () => {
-    answer([file('a')], {
-      match: { release, clear: false, doubts: [] } as unknown as ImportAlbum['match'],
-    })
+    answer([file('a')], {}, release as unknown as ReleaseCandidate)
     vi.mocked(loadRelease).mockResolvedValue({
       release,
       tracks: [{ id: 't1', disc: 1, position: 1, number: '1', title: 'One', length: 200 }],
@@ -195,7 +207,7 @@ describe('adding an album', () => {
   it('leaves out what the library has, unless it is ticked', async () => {
     answer([file('a', { there: [there()] }), file('b')])
     await toReview()
-    expect(document.body.textContent).toContain('Band/a.flac')
+    expect(document.body.textContent).toContain(t('importing.bench.there'))
     const review = wrapper.findComponent(TagReview)
     expect(review.props('leftOut')).toEqual(['a'])
     const tick = document.querySelector<HTMLInputElement>(

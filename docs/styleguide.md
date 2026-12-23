@@ -327,19 +327,23 @@ them the history by day. A tool with something to work through starts from
 what is there to do, in pictures, not from a column of buttons.
 
 Import (`components/tools/ImportSection.vue`) is there only where there is an
-import folder. Its albums are rows in one `.beacon-panel--flush` per group,
-grouped by what there is to do about them: being added, not added, clear
-matches, to check, still arriving. A doubt about a match is a line of words in
-`warning` ("Only 7 of 12 songs are here"), never a bare score. The one filled button
-is for what needs no look; everything else opens the album's page. There, a
+import folder. It shows one group at a time, by what there is to do about its
+albums, picked with chips that carry a count: a first import can be thousands
+of albums, and five lists below each other were too much to start with. Each
+group has one filled button that acts on all of it or on what is ticked, and
+says how many that is. A row has no buttons: a tick, the album, and in a few
+words what sets it apart ("8 new, 4 already there"), the whole of it a link to
+the album's page. The list is virtual, on the page's own scroll. On that page a
 song the library has says under its row how the two files compare, with a tick
 to replace the old one; what Beacon suggests is in `primary`, never ticked by
 itself.
 
 The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
 an album of the library and for one in the import folder alike) is a
-workbench: choices on the left, what they change on the right, each scrolling
-on its own, and one bar of buttons at the foot that stays in reach. The new
+workbench. The editions stand on the left only until one is open; then the page
+is what it would change, and "Other edition" brings them back. Of the songs it
+shows those that need a look, the rest behind "Show all". Each side scrolls on
+its own, and there is one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on
 the theme's colours. Old against new looks the same everywhere (`TagChange.vue`):
 only the words that differ are marked, new ones in `success`, old ones struck

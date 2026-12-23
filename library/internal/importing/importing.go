@@ -187,10 +187,13 @@ type Job struct {
 	changes int // albums taken in: what was seen before one is out of date
 	taken   []Taken
 	queue   []plan
-	watched time.Time
-	looked  time.Time
-	shelves map[int64]*shelf
-	shelved time.Time
+	// unscanned: songs were put in place since a scan was last asked for.
+	unscanned bool
+	scanAsked time.Time
+	watched   time.Time
+	looked    time.Time
+	shelves   map[int64]*shelf
+	shelved   time.Time
 	// placed are the songs no scan may have read yet, by library.
 	placed map[int64][]placed
 	// waiting: songs are to replace others once a scan has read them.

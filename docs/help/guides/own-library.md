@@ -412,9 +412,9 @@ New music can wait in a folder of its own, the one your downloads or ripped
 CDs land in, until you file it into a library. Mount that folder at `/import`:
 
 ```yaml
-    volumes:
-      - /srv/music:/music
-      - /srv/import:/import
+volumes:
+  - /srv/music:/music
+  - /srv/import:/import
 ```
 
 It has to lie outside of your music. If one is part of the other, Beacon says
@@ -428,12 +428,23 @@ administrators:
    changed for a minute, and no download may be under way there. A folder with
    disc folders in it (`CD1`, `CD2`) is one album. Loose files are sorted by
    the album their tags name.
-2. **It looks the album up at MusicBrainz.** If everything fits, the match
-   is clear, and all clear ones can be taken in together. If not, Beacon says
-   why, for example that only 7 of 12 songs are here. Open the album to choose
-   another edition, or to edit its tags by hand. You can also take it in just
-   as it is.
-3. **You pick the library and confirm.** Nothing is moved before.
+2. **It looks the album up at MusicBrainz** and sorts it into a group: "New",
+   "Better than yours", "Needs a look" or "Already there".
+3. **You pick the library and add them**, all of a group at once or only those
+   you select. Nothing is moved before you confirm. "Stop" leaves the albums
+   that still wait in the import folder.
+
+New albums get the tags from MusicBrainz where everything fits, and otherwise
+keep their own. "Keep tags" leaves them all as they are, and then nothing has
+to wait for MusicBrainz, which takes hours for thousands of albums. Only an
+album whose files lack a title, artist or album name and that has no clear
+match needs a look. Open it to choose another edition or to edit its tags by
+hand.
+
+**Joining two libraries:** mount the second one at `/import`, choose "Keep
+tags" if its tags are fine, and add everything under "New". Then replace what is
+listed under "Better than yours". What remains under "Already there" are songs
+you have, and you can delete those files yourself.
 
 The songs are tagged, named by the library's path (see "Renaming files") and
 filed. Lyrics go along with their song. Covers and booklets go along once all the
@@ -446,7 +457,9 @@ in the import folder as it was.
   remix or another take is a song of its own, while a radio edit of the same
   recording is shown as another cut of it. If you select one by hand, it is
   added beside the one that is there.
-- **Replacing:** open the album to see how the two files compare. Beacon also
+- **Replacing** many at once is under "Better than yours". It goes by format
+  and bitrate, and leaves other cuts alone. Open an album to see how the two
+  files compare. Beacon then also
   listens to the library's file and says if it is damaged. Where the new one is
   better, or the old one is damaged, "Replace" suggests itself; you can tick it
   for any other song too. The new file takes the old one's place, name,

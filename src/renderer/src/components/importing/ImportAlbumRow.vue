@@ -1,86 +1,51 @@
 <template>
-  <li v-intersect.once="onSeen" class="import-row">
-    <span class="import-row__cover">
-      <img v-if="cover" :src="cover" alt="" class="import-row__image" />
-      <v-icon v-else icon="mdi-album" size="28" />
-    </span>
-    <div class="import-row__text">
-      <component
-        :is="canOpen ? 'router-link' : 'span'"
-        v-bind="canOpen ? { to: { name: 'import-album', params: { id: album.id } } } : {}"
-        class="import-row__name"
-      >
-        {{ name }}
-      </component>
-      <p class="text-body-small text-medium-emphasis">{{ line }}</p>
-      <p v-if="album.folder && album.folder !== name" class="text-body-small text-medium-emphasis">
-        {{ album.folder }}
-      </p>
-      <p v-for="doubt in doubts" :key="doubt" class="text-body-small text-warning">{{ doubt }}</p>
-      <p v-if="there" class="text-body-small text-medium-emphasis">
-        {{ songs ? $t('importing.there', { n: $n(there) }, there) : $t('importing.allThere') }}
-      </p>
-      <p v-if="better" class="text-body-small import-row__better">
-        {{ $t('importing.better', { n: $n(better) }, better) }}
-      </p>
-      <p v-if="refusal" class="text-body-small text-error" role="alert">{{ refusal }}</p>
-    </div>
-    <div v-if="underway" class="import-row__progress">
-      <span class="text-body-small text-medium-emphasis">
-        {{
-          album.state === 'queued'
-            ? $t('importing.queued')
-            : $t('importing.adding', { done: $n(album.done), total: $n(album.total) })
-        }}
+  <div class="import-row">
+    <v-checkbox-btn
+      v-if="tickable"
+      :model-value="ticked"
+      :aria-label="$t('importing.pick', { name })"
+      color="primary"
+      density="compact"
+      class="import-row__tick"
+      @update:model-value="$emit('tick', !!$event)"
+    />
+    <component
+      :is="canOpen ? 'router-link' : 'div'"
+      v-bind="canOpen ? { to: { name: 'import-album', params: { id: album.id } } } : {}"
+      class="import-row__album"
+    >
+      <span class="import-row__cover">
+        <img v-if="cover" :src="cover" alt="" class="import-row__image" />
+        <v-icon v-else icon="mdi-album" size="22" />
       </span>
-      <v-progress-linear
-        v-if="album.state === 'taking'"
-        :model-value="album.total ? (album.done / album.total) * 100 : 0"
-        :indeterminate="!album.done"
-        color="primary"
-        rounded
-        :aria-label="name"
-      />
-    </div>
-    <div v-else-if="canOpen" class="import-row__actions">
-      <v-btn
-        v-if="songs && canAdd"
-        variant="text"
-        rounded="pill"
-        :disabled="busy"
-        @click="$emit('take', false)"
+      <span class="import-row__text">
+        <span class="import-row__name">{{ name }}</span>
+        <span class="text-body-small text-medium-emphasis">{{ line }}</span>
+      </span>
+      <span
+        class="text-body-small import-row__state"
+        :class="refusal ? 'text-error' : 'text-medium-emphasis'"
+        :role="refusal ? 'alert' : undefined"
       >
-        {{ $t('importing.asItIs') }}
-      </v-btn>
-      <v-btn
-        variant="tonal"
-        rounded="pill"
-        :to="{ name: 'import-album', params: { id: album.id } }"
-      >
-        {{ $t('importing.check') }}
-      </v-btn>
-      <v-btn
-        v-if="songs && canAdd && album.match?.clear"
-        color="primary"
-        variant="flat"
-        rounded="pill"
-        :disabled="busy"
-        @click="$emit('take', true)"
-      >
-        {{ $t('importing.add') }}
-      </v-btn>
-    </div>
-  </li>
+        {{ refusal || state }}
+      </span>
+      <v-icon v-if="canOpen" icon="mdi-chevron-right" size="20" class="import-row__open" />
+    </component>
+  </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import { describeImportRefusal, songsToTake, type ImportAlbum } from '@/services/connect/importing'
+import {
+  describeImportRefusal,
+  importGroup,
+  songsToTake,
+  type ImportAlbum,
+} from '@/services/connect/importing'
 import { editionCover } from '@/services/library/editionCovers'
-import { formatDuration, formatSize } from '@/services/library/songFormat'
 
-/** One album in the import folder: what it is taken for, what speaks
- * against that, and what can be done with it. */
+/** One album in the import folder: which one it is, and in a few words what
+ * is special about it. Everything else is on its page. */
 export default {
   name: 'ImportAlbumRow',
   props: {
@@ -89,52 +54,45 @@ export default {
     library: { type: Number, required: true },
     /** Why it was refused just now. */
     refused: { type: String, default: '' },
-    busy: { type: Boolean, default: false },
+    tickable: { type: Boolean, default: false },
+    ticked: { type: Boolean, default: false },
   },
-  emits: { take: (matched: boolean) => typeof matched === 'boolean' },
+  emits: { tick: (on: boolean) => typeof on === 'boolean' },
   data() {
-    return { cover: '', seen: false, left: new AbortController() }
+    return { cover: '', left: new AbortController() }
   },
   computed: {
     name(): string {
       return this.album.name || this.album.folder || this.$t('tagging.unnamed')
     },
     line(): string {
-      const { artist, year, songs, formats, duration, size } = this.album
-      return [
-        artist,
-        year || '',
-        this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs),
-        formats.join(', '),
-        formatDuration(duration),
-        formatSize(size),
-      ]
+      const { artist, year, songs } = this.album
+      return [artist, year || '', this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs)]
         .filter(Boolean)
         .join(' · ')
     },
     canOpen(): boolean {
       return this.album.state === 'ready' || this.album.state === 'failed'
     },
-    canAdd(): boolean {
-      return this.library > 0
+    /** What sets it apart from the others in its group. */
+    state(): string {
+      const { album, library } = this
+      const there = album.there[library] ?? 0
+      const better = album.better[library] ?? 0
+      switch (importGroup(album, library)) {
+        case 'new': {
+          const n = songsToTake(album, library)
+          return there ? this.$t('importing.state.some', { n: this.$n(n), there }, n) : ''
+        }
+        case 'better':
+          return this.$t('importing.state.better', { n: this.$n(better) }, better)
+        case 'check':
+          return this.doubts
+        default:
+          return ''
+      }
     },
-    underway(): boolean {
-      return this.album.state === 'queued' || this.album.state === 'taking'
-    },
-    there(): number {
-      return this.album.there[this.library] ?? 0
-    },
-    /** Reason enough to open an album the library has. */
-    better(): number {
-      return this.canOpen ? (this.album.better[this.library] ?? 0) : 0
-    },
-    /** How many a library could still get. */
-    songs(): number {
-      return songsToTake(this.album, this.library)
-    },
-    /** Why it is worth a look, in words. */
-    doubts(): string[] {
-      if (!this.canOpen) return []
+    doubts(): string {
       const { matching, match, unreadable } = this.album
       const lines =
         matching === 'found'
@@ -145,7 +103,7 @@ export default {
       if (unreadable) {
         lines.push(this.$t('importing.unreadable', { n: this.$n(unreadable) }, unreadable))
       }
-      return lines
+      return lines.join(' · ')
     },
     refusal(): string {
       if (this.refused) return this.refused
@@ -153,31 +111,30 @@ export default {
       return state === 'failed' ? describeImportRefusal(error, detail, this.$t) : ''
     },
     release(): string {
-      return this.album.match?.release.id ?? ''
+      return this.album.match?.release ?? ''
     },
   },
   watch: {
-    release() {
-      void this.loadCover()
+    // Only the rows on screen exist, and one is given another album as the
+    // list scrolls.
+    release: {
+      immediate: true,
+      handler() {
+        void this.loadCover()
+      },
     },
   },
   beforeUnmount() {
     this.left.abort()
   },
   methods: {
-    /** Of hundreds of albums, only the covers looked at are fetched. */
-    onSeen(seen: boolean): void {
-      if (!seen || this.seen) return
-      this.seen = true
-      void this.loadCover()
-    },
     async loadCover(): Promise<void> {
       const { release } = this
       this.left.abort()
       this.left = new AbortController()
       const { signal } = this.left
       this.cover = ''
-      if (!release || !this.seen) return
+      if (!release) return
       try {
         const cover = await editionCover(release, signal)
         if (!signal.aborted) this.cover = cover
@@ -194,20 +151,43 @@ export default {
 .import-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 12px 18px;
+  gap: 4px;
+  min-height: 64px;
+  padding-inline: 12px 18px;
+  border-bottom: 1px solid var(--beacon-hairline);
 }
 
-.import-row + .import-row {
-  border-top: 1px solid var(--beacon-hairline);
+.import-row:hover {
+  background: var(--beacon-hover);
+}
+
+.import-row__tick {
+  flex: none;
+}
+
+.import-row__album {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding-block: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.import-row__album:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
 }
 
 .import-row__cover {
   display: grid;
   flex: none;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: 6px;
   overflow: hidden;
   border-radius: 4px;
   background: rgba(var(--v-theme-on-surface), 0.06);
@@ -221,55 +201,31 @@ export default {
 }
 
 .import-row__text {
-  flex: 1;
+  display: flex;
+  flex: 1 1 50%;
+  flex-direction: column;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+
+.import-row__text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .import-row__name {
-  color: inherit;
   font-weight: 600;
-  text-decoration: none;
 }
 
-a.import-row__name:hover {
-  text-decoration: underline;
+.import-row__state {
+  flex: 0 1 auto;
+  max-width: 50%;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
-a.import-row__name:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
-}
-
-.import-row__better {
-  color: rgb(var(--v-theme-primary));
-}
-
-.import-row__progress {
-  display: flex;
-  flex: 0 1 220px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.import-row__actions {
-  display: flex;
+.import-row__open {
   flex: none;
-  gap: 8px;
-}
-
-/* Measured on the tools page. */
-@container (max-width: 879px) {
-  .import-row {
-    flex-wrap: wrap;
-  }
-
-  .import-row__text {
-    flex-basis: calc(100% - 80px);
-  }
-
-  .import-row__actions {
-    flex-wrap: wrap;
-  }
+  opacity: 0.5;
 }
 </style>

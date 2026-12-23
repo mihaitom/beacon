@@ -53,6 +53,9 @@ func (m *Match) release() release {
 	return r
 }
 
+// ReleaseID is the release's id at MusicBrainz.
+func (m *Match) ReleaseID() string { return m.release().ID }
+
 // MatchFile is a file as connect wants it described.
 type MatchFile struct {
 	ID             string  `json:"id"`

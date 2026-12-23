@@ -80,6 +80,14 @@ var junk = map[string]bool{".ds_store": true, "thumbs.db": true, "desktop.ini": 
 // look walks the folder and works out its albums.
 func (j *Job) look(ctx context.Context) {
 	j.settleOpen(ctx)
+	j.mu.Lock()
+	inLine := len(j.queue) > 0
+	j.mu.Unlock()
+	if inLine {
+		// Albums leave faster than a large folder is walked, which would be
+		// out of date each time. The end of the queue asks for a look.
+		return
+	}
 	state, removes := j.reach(ctx)
 	if state != OK {
 		j.mu.Lock()
@@ -344,6 +352,17 @@ func songNamedLike(f *file, songs []*file) *file {
 }
 
 func stem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
+
+// Untagged is how many of its songs name no title, artist or album.
+func (a *Album) Untagged() int {
+	n := 0
+	for _, s := range a.songs {
+		if s.Locked != tagging.LockedUnreadable && (s.track.Title == "" || s.track.DisplayArtist == "" || s.track.Album == "") {
+			n++
+		}
+	}
+	return n
+}
 
 func shownFolder(folder string) string {
 	if folder == "." {

@@ -572,3 +572,120 @@ func TestWithoutAWorkingFFmpegNothingIsDamaged(t *testing.T) {
 		t.Errorf("no ffmpeg to speak of: %v %v", damaged, err)
 	}
 }
+
+// ── many at once ────────────────────────────────────────────────────────────
+
+// An album merged with one the library has: the better song replaces, the new
+// one comes in, the same and the worse stay, and nobody was asked about each.
+func TestBetterSongsReplaceWithoutBeingNamed(t *testing.T) {
+	e := newEnv(t)
+	e.have("Old/1.mp3", tagged("One", "A", "Tide", 1, ""))
+	e.have("Old/2.flac", tagged("Two", "A", "Tide", 2, ""))
+	testmusic.Write(t, e.in, "drop/1.flac", tagged("One", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/2.mp3", tagged("Two", "A", "Tide", 2, ""))
+	testmusic.Write(t, e.in, "drop/3.mp3", tagged("Three", "A", "Tide", 3, ""))
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision, Better: true})
+	if got := e.job.Status().Taken; len(got) != 1 || got[0].Songs != 2 || got[0].Left != 1 || got[0].Replaced != 1 {
+		t.Fatalf("%+v", got)
+	}
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, ".beacon-duplicates/Old/1.mp3", "Old/1.flac", "Old/2.flac", "A/Tide/03 Three.mp3")
+	e.holds(e.in, "drop/2.mp3")
+}
+
+func TestWithoutBeingToldNothingIsReplaced(t *testing.T) {
+	e := newEnv(t)
+	e.have("Old/1.mp3", tagged("One", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/1.flac", tagged("One", "A", "Tide", 1, ""))
+	a := e.only()
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); !errors.Is(err, ErrNothing) {
+		t.Errorf("%v", err)
+	}
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision, Better: true}); err != nil {
+		t.Errorf("%v", err)
+	}
+}
+
+// Damaged itself, the better one stays out, and the rest of its album comes
+// in all the same.
+func TestADamagedBetterSongDoesNotKeepItsAlbumOut(t *testing.T) {
+	e := newEnv(t)
+	tune(t, e.root, "x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	e.scan()
+	broken(t, tune(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, "")))
+	testmusic.Write(t, e.in, "drop/b.mp3", tagged("New", "A", "Tide", 2, ""))
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision, Better: true})
+	e.holds(e.root, "x.mp3", "A/Tide/02 New.mp3")
+	e.holds(e.in, "drop/a.flac")
+}
+
+func (e *env) threeAlbums() []Album {
+	for _, n := range []string{"X", "Y", "Z"} {
+		testmusic.Write(e.t, e.in, n+"/1.mp3", tagged("One", "A", n, 1, ""))
+	}
+	return e.arrive()
+}
+
+func TestStoppedAlbumsWaitAsBefore(t *testing.T) {
+	e := newEnv(t)
+	for _, a := range e.threeAlbums() {
+		if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, _ := e.job.nextTake()
+	e.job.Stop()
+	e.job.take(e.ctx, p)
+	if _, waits := e.job.nextTake(); waits {
+		t.Error("still in line")
+	}
+	all := e.job.Status().Albums
+	if len(all) != 2 || all[0].State != Ready || all[1].State != Ready {
+		t.Fatalf("%+v", all)
+	}
+	if err := e.ask(Take{ID: all[0].ID, Revision: all[0].Revision}); err != nil {
+		t.Errorf("not to be added any more: %v", err)
+	}
+}
+
+// A scan reads the whole library, so a long line of albums is not one each.
+func TestALongLineIsScannedAtItsEnd(t *testing.T) {
+	e := newEnv(t)
+	scans := 0
+	e.job.written = func() { scans++ }
+	e.job.scanAsked = e.now
+	albums := e.threeAlbums()
+	e.job.scanAsked = e.now
+	for _, a := range albums {
+		if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range albums {
+		p, _ := e.job.nextTake()
+		e.job.take(e.ctx, p)
+		if want := i / 2; scans != want {
+			t.Errorf("after %d: %d scans, want %d", i+1, scans, want)
+		}
+	}
+}
+
+// A radio edit in better quality is not worth the long version it would cost.
+func TestAnotherCutIsNotReplacedInBulk(t *testing.T) {
+	e := newEnv(t)
+	e.alike = true
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	if _, err := e.store.DB().Exec(`UPDATE song SET duration = 200`); err != nil {
+		t.Fatal(err)
+	}
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	a := e.only()
+	e.there(false)
+	e.listen()
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision, Better: true}); !errors.Is(err, ErrNothing) {
+		t.Errorf("%v", err)
+	}
+}

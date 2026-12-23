@@ -9,15 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - **Edit tags in Beacon's own library.** Administrators can edit a song's tags in its info dialog, and a whole album at once with "Edit tags" in the album's menu, written straight into the files
-  - An album gets a page of its own: the editions MusicBrainz knows on the left, with their covers, and what the chosen one would change on the right, song by song. Nothing is written before you have seen it. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
+  - An album gets a page of its own: you pick the edition MusicBrainz knows, and see what it would change and which songs need a look. Nothing is written before that. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
   - Tools > Tags & files shows how much of your music is tagged completely and which albums lack a year, a cover, a genre or something else. A click opens an album to put it right, and the search finds any other
   - Preferred countries and types of release come first in that list, unwanted types last (Settings > Tags & files)
   - Files can be renamed to match their tags, for one album or a whole library: the path is up to you, for example `artist/album/number - title`, and you first see the folders as they are now and as they will be. Covers and lyrics move along, and downloads from linked servers follow the same path. One path counts for all libraries, or each has its own
   - Every change, renamed files included, is listed there too and can be undone for 30 days. Values another program changed since stay as they are
   - Beacon asks first when a change would split an album or join it with another one
 - **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists the albums that arrive there. Beacon looks them up at MusicBrainz, and once you confirm, tags them, names the files and moves them into the library of your choice
-  - Clear matches can be taken in together. For the others Beacon says what does not fit, for example that songs are missing, and you can choose another edition or edit the tags by hand
-  - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it: favourites, playlists and plays stay, and the old file is kept in a folder of its own for 30 days
+  - Thousands of albums can be added at once, for example to join two libraries, with the tags from MusicBrainz or the ones they have. Beacon sorts them into new ones, better ones, ones that need a look and ones you already have, and the rest can be stopped at any time
+  - Where something does not fit, Beacon says what, for example that songs are missing, and you can choose another edition or edit the tags by hand
+  - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it, for one album or for many: favourites, playlists and plays stay, and the old file is kept in a folder of its own for 30 days
   - Live versions, remixes and other takes count as songs of their own
   - Covers, booklets and lyrics move along
 - The own library recognises WAV and AIFF files another program damaged while tagging, so that the song ends in noise: Tools > Duplicates marks them and suggests another copy

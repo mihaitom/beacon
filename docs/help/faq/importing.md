@@ -17,19 +17,25 @@ If the tab is there but says that the folder is part of the library, the import 
 
 Beacon waits until nothing in its folder has changed for a minute and no unfinished download (`.part`, `.crdownload` and the like) lies there. A download that broke off keeps the album waiting: finish it, or remove the unfinished file. While the Import page is open Beacon looks every half minute, otherwise every few minutes.
 
-## Why can an album not be added with one click?
+## Can I join two big libraries this way?
 
-Because something does not fit the edition Beacon found at MusicBrainz, and the list says what: songs are missing, there are more than the edition has, or a song could be another one. Open the album to choose another edition or to edit the tags by hand. "Add as it is" takes it in with the tags it has.
+Yes. Mount the second one at `/import` and add everything under "New" at once. If its tags are fine, choose "Keep tags": Beacon then does not have to look up every album at MusicBrainz first, which takes hours for thousands of them. After that, "Better than yours" lists the albums where the second library has the better files. You can leave the page while it works, and "Stop" keeps the albums that still wait where they are.
+
+Adding cannot be undone, so try it with a few selected albums first.
+
+## Why does an album need a look?
+
+Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: songs are missing, there are more than the edition has, or a song could be another one. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
 
 ## The library already has a song. What happens to the new file?
 
-Nothing, unless you say so: it is marked and stays in the import folder. If you open the album, you can add it beside the one that is there, or let it replace that one.
+Nothing, unless you say so: it stays in the import folder. If you open the album, you can add it beside the one that is there, or let it replace that one.
 
 Only songs on the same album count. A song you have on a best-of is still added with its original album, so that no album ends up with holes.
 
 ## Does Beacon see that my new file is better, or that the old one is damaged?
 
-Yes, once you open the album. It compares format and bitrate, lossless before lossy, and plays the library's file through in the background to find out whether it breaks off early. That takes a few seconds per song. Where the new file is better or the old one is damaged, Beacon suggests replacing it. It never does so by itself, and "Add all clear ones" replaces nothing. If it cannot read the file at that moment, for example because a network share is away, it says so and tries again later.
+Better files are listed under "Better than yours", by format and bitrate, lossless before lossy. For damage you have to open the album: Beacon then plays the library's file through in the background to find out whether it breaks off early. That takes a few seconds per song. Where the new file is better or the old one is damaged, Beacon suggests replacing it. It never does so by itself, and adding new albums replaces nothing. If it cannot read the file at that moment, for example because a network share is away, it says so and tries again later.
 
 A crackle or a skip in the middle of a file is not found, only a file that ends too soon or cannot be played at all, and a WAV or AIFF file whose end another program wrote over.
 

@@ -342,7 +342,8 @@ describe('matching', () => {
       fields: { b: { title: ['One'] } },
     })
     vi.mocked(loadRelease).mockResolvedValue(swapped)
-    await review().findAll('.tag-review-row__track')[1]!.trigger('click')
+    // Only the doubtful one is there until all are asked for.
+    await review().findAll('.tag-review-row__track')[0]!.trigger('click')
     await flushPromises()
     const tracks = [...document.querySelectorAll<HTMLElement>('[role="listbox"] .v-list-item')]
     tracks.find((item) => item.textContent!.includes('One'))!.click()
@@ -354,13 +355,27 @@ describe('matching', () => {
     ])
   })
 
-  it('marks the doubtful pairs with the reason and can show only them', async () => {
+  it('shows the doubtful pairs with the reason, and all when asked', async () => {
     await open()
     await pick()
     expect(review().text()).toContain(t('tagging.pair.notes.length'))
-    await click(t('tagging.pair.showDoubtful'))
     expect(review().text()).toContain('b.flac')
     expect(review().text()).not.toContain('a.flac')
+    await click(t('tagging.allSongs', { n: '2' }, 2))
+    expect(review().text()).toContain('a.flac')
+  })
+
+  it('puts the other editions away once one is open, and brings them back', async () => {
+    await open()
+    const editions = () => wrapper.findComponent(TagMatchSearch)
+    expect(editions().isVisible()).toBe(true)
+    await pick()
+    expect(editions().isVisible()).toBe(false)
+    const search = editions().vm
+    await click(t('tagging.otherEdition'))
+    expect(editions().isVisible()).toBe(true)
+    // The same list, not another search.
+    expect(editions().vm).toBe(search)
   })
 
   it('leaves the match out of what is typed by hand, and keeps it for coming back', async () => {

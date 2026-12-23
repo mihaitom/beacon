@@ -28,20 +28,16 @@
           <h1 ref="heading" tabindex="-1" class="detail-title tag-bench__title">{{ name }}</h1>
           <p class="text-body-medium text-medium-emphasis">{{ subtitle }}</p>
         </div>
-        <ol v-if="files.length" class="tag-bench__steps text-body-medium">
-          <li
-            v-for="(one, index) in STEPS"
-            :key="one"
-            :class="{
-              'tag-bench__step--done': index < stage || saved,
-              'tag-bench__step--now': index === stage && !saved,
-            }"
-            :aria-current="index === stage ? 'step' : undefined"
-          >
-            <v-icon v-if="index < stage || saved" icon="mdi-check" size="16" />
-            {{ one === 'saved' ? source.lastStep : $t(`tagging.steps.${one}`) }}
-          </li>
-        </ol>
+        <v-btn
+          v-if="step === 'match' && match && !closed"
+          variant="text"
+          rounded="pill"
+          prepend-icon="mdi-swap-horizontal"
+          :aria-expanded="editionsShown"
+          @click="choosing = !choosing"
+        >
+          {{ $t('tagging.otherEdition') }}
+        </v-btn>
       </header>
 
       <main class="tag-bench__body" :inert="closed || undefined">
@@ -55,8 +51,8 @@
           <!-- Kept while it is typed by hand: back means back to the same
              - list. Other words typed make it another search. -->
           <tag-match-search
-            v-if="files.length"
-            v-show="step === 'match'"
+            v-if="searched || searchWanted"
+            v-show="editionsShown"
             :key="searchKey"
             :files="searchFiles"
             :initial-artist="searchFiles[0]?.albumartist || searchFiles[0]?.artist"
@@ -66,7 +62,7 @@
             class="tag-bench__editions"
             @pick="pick"
           />
-          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
+          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': !editionsShown }">
             <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
             <v-btn
               v-if="stale"
@@ -106,6 +102,7 @@
               :written="written"
               :left-out="leftOut"
               :optional="optional"
+              :notable="notable"
               :class="{ 'tag-bench__review--old': !!picking }"
               @update:cover-mode="coverMode = $event as CoverMode"
               @pair="choose"
@@ -115,6 +112,13 @@
                 <slot name="about" :file="file" />
               </template>
             </tag-review>
+            <div v-else-if="picking" class="tag-bench__waiting" role="status">
+              <v-progress-circular
+                indeterminate
+                color="primary"
+                :aria-label="$t('common.loading')"
+              />
+            </div>
             <empty-state
               v-else
               icon="mdi-music-box-multiple-outline"
@@ -243,8 +247,6 @@ import type { BenchSource } from './benchSource'
 
 type Step = 'match' | 'edit' | 'review'
 
-const STEPS = ['find', 'check', 'saved'] as const
-
 /**
  * The page an album's tags are put right on: the editions MusicBrainz knows
  * on the left, what the open one changes on the right, or everything typed
@@ -267,13 +269,14 @@ export default {
     progress: { type: Number, default: 0 },
     /** Songs that are shown but nothing is done to, by id. */
     leftOut: { type: Array as PropType<string[]>, default: () => [] },
+    /** Songs shown at once although nothing speaks against their match. */
+    notable: { type: Array as PropType<string[]>, default: () => [] },
     /** Songs can be left out by a tick at each. */
     optional: { type: Boolean, default: false },
   },
   emits: ['update:leftOut'],
   data() {
     return {
-      STEPS,
       files: [] as TagFile[],
       loading: false,
       loadError: '',
@@ -284,6 +287,10 @@ export default {
       searchFiles: [] as MatchFile[],
       match: null as ReleaseMatch | null,
       recordings: {} as HeardRecordings,
+      /** The other editions are wanted beside the one that is open. */
+      choosing: false,
+      /** They were looked for: that asks MusicBrainz, which is slow. */
+      searched: false,
       /** The candidate being opened. */
       picking: '',
       /** The administrator's own pairs, which every pairing keeps to. */
@@ -339,10 +346,12 @@ export default {
       const from = country && countryName(country, this.$i18n.locale, this.$t)
       return [artist, date, from, formats, label, catalogNumber].filter(Boolean).join(' · ')
     },
-    /** 0 looking for it, 1 checking, 2 being written. */
-    stage(): number {
-      if (this.saving || this.saved) return 2
-      return this.step === 'review' || (this.step === 'match' && this.match) ? 1 : 0
+    /** Until one is open, then only when asked for. */
+    editionsShown(): boolean {
+      return this.step === 'match' && (this.choosing || (!this.match && !this.picking))
+    },
+    searchWanted(): boolean {
+      return this.files.length > 0 && this.editionsShown
     },
     searchKey(): string {
       return JSON.stringify(this.searchFiles)
@@ -429,6 +438,11 @@ export default {
       return this.taking.filter((file) => changed.has(file.id) || this.getsCover(file)).length
     },
   },
+  watch: {
+    searchWanted(wanted: boolean) {
+      this.searched ||= wanted
+    },
+  },
   created() {
     void this.read()
   },
@@ -479,6 +493,7 @@ export default {
     },
     dropMatch(): void {
       this.match = null
+      this.choosing = false
       this.chosen = {}
       this.unticked = []
       this.cover = null
@@ -492,6 +507,7 @@ export default {
       // is nothing new to load, and a click must not undo anything.
       if (same && JSON.stringify(recordings) === JSON.stringify(this.recordings)) {
         this.picking = ''
+        this.choosing = false
         return
       }
       this.recordings = recordings
@@ -695,33 +711,6 @@ export default {
 /* Focused by the steps, not by hand. */
 .tag-bench__title:focus {
   outline: none;
-}
-
-.tag-bench__steps {
-  display: flex;
-  flex: none;
-  gap: 4px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tag-bench__steps li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.tag-bench__steps .tag-bench__step--now {
-  background: rgba(var(--v-theme-primary), 0.14);
-  color: rgb(var(--v-theme-primary));
-}
-
-.tag-bench__steps .tag-bench__step--done {
-  color: rgb(var(--v-theme-success));
 }
 
 .tag-bench__body {

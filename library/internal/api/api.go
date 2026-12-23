@@ -241,6 +241,7 @@ func (s *Server) routes() map[string]route {
 		"GET /import":             {adminOnly, s.importStatus},
 		"GET /import/albums/{id}": {adminOnly, s.importAlbum},
 		"POST /import/take":       {adminOnly, s.importTake},
+		"POST /import/stop":       {adminOnly, s.importStop},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

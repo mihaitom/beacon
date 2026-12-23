@@ -20,8 +20,6 @@ export interface BenchSaving {
  * of them. */
 export interface BenchSource {
   title: string
-  /** What the last of the steps is called. */
-  lastStep: string
   saveLabel: string
   /** Songs nothing changes in are worth saving too. */
   unchangedToo: boolean

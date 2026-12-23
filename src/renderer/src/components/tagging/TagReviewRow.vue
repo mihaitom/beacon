@@ -1,5 +1,5 @@
 <template>
-  <li class="tag-review-row">
+  <div class="tag-review-row">
     <div class="tag-review-row__main" :class="{ 'tag-review-row__main--out': leftOut }">
       <span class="text-body-small text-medium-emphasis tag-review-row__file" :title="file.path">
         <v-checkbox-btn
@@ -57,7 +57,7 @@
         size="20"
         color="success"
         class="tag-review-row__state"
-        :aria-label="$t('tagging.steps.saved')"
+        :aria-label="$t('tagging.written')"
       />
       <button
         v-else-if="!locked && !leftOut && changes.length"
@@ -90,7 +90,7 @@
       :changes="changes"
       class="tag-review-row__changes"
     />
-  </li>
+  </div>
 </template>
 
 <script lang="ts">
@@ -173,8 +173,8 @@ export default {
   padding: 6px 16px;
 }
 
-.tag-review-row + .tag-review-row {
-  border-top: 1px solid var(--beacon-hairline);
+.tag-review-row {
+  border-bottom: 1px solid var(--beacon-hairline);
 }
 
 .tag-review-row__main {

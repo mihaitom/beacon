@@ -346,6 +346,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /import":             {adminOnly, fixed("/import", "")},
 		"GET /import/albums/{id}": {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
 		"POST /import/take":       {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},
+		"POST /import/stop":       {adminOnly, fixed("/import/stop", "")},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")
 		}},

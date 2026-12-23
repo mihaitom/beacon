@@ -7,7 +7,12 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import type { ImportAlbum, ImportFolder, ImportTaken } from '@/services/connect/importing'
+import type {
+  ImportAlbum,
+  ImportFolder,
+  ImportTake,
+  ImportTaken,
+} from '@/services/connect/importing'
 import type { OwnLibrary } from '@/services/connect/ownLibrary'
 import { useImportingStore } from '@/stores/importing'
 import ImportSection from '../ImportSection.vue'
@@ -35,12 +40,13 @@ function album(id: string, change: Partial<ImportAlbum> = {}): ImportAlbum {
     there: {},
     better: {},
     unreadable: 0,
+    untagged: 0,
     matching: 'found',
     match: {
-      release: { id: `r-${id}` },
+      release: '',
       clear: true,
       doubts: [],
-    } as unknown as ImportAlbum['match'],
+    },
     ...change,
   }
 }
@@ -63,6 +69,7 @@ async function show(change: Partial<ImportFolder> | null, libraries = [1]): Prom
   take = vi.fn().mockResolvedValue([])
   store.take = take as unknown as typeof store.take
   wrapper = mount(ImportSection, {
+    attachTo: document.body,
     global: { plugins: [vuetify, i18n], stubs: { RouterLink: RouterLinkStub } },
   })
   await flushPromises()
@@ -71,65 +78,116 @@ async function show(change: Partial<ImportFolder> | null, libraries = [1]): Prom
 const button = (text: string) => wrapper.findAll('button').find((b) => b.text() === text)
 
 beforeEach(() => setActivePinia(createPinia()))
-afterEach(() => wrapper.unmount())
+afterEach(() => {
+  wrapper.unmount()
+  document.body.innerHTML = ''
+})
+
+const act = (kind: string, n: number) => button(t(`importing.actions.${kind}`, { n: String(n) }, n))
+const tab = (key: string) =>
+  wrapper.findAll('.v-chip').find((chip) => chip.text().startsWith(t(`importing.groups.${key}`)))
+const sent = () => take.mock.calls[0]![0] as ImportTake[]
+const tick = (name: string) =>
+  wrapper.find(`input[aria-label="${t('importing.pick', { name })}"]`).setValue(true)
+
+async function agree(yes = true): Promise<void> {
+  await flushPromises()
+  const label = t(yes ? 'importing.go' : 'common.cancel')
+  const found = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === label,
+  )
+  found!.click()
+  await flushPromises()
+}
+
+const unclear = { release: '', clear: false, doubts: [{ kind: 'missing', have: 7, of: 12 }] }
 
 describe('adding', () => {
-  it('sends a clear match with what the library found', async () => {
-    await show({ albums: [album('a')] })
-    await button(t('importing.add'))!.trigger('click')
-    expect(take).toHaveBeenCalledWith([
-      expect.objectContaining({
-        id: 'a',
-        revision: 'rev-a',
-        library: 1,
-        matched: true,
-        files: null,
-        changes: [],
-      }),
-    ])
-  })
-
-  it('sends an album as it is without the match', async () => {
-    await show({ albums: [album('a', { matching: 'none', match: null })] })
-    // Unmatched, there is nothing to add it as but itself.
-    expect(button(t('importing.add'))).toBeUndefined()
-    await button(t('importing.asItIs'))!.trigger('click')
-    expect(take.mock.calls[0]![0]).toMatchObject([{ id: 'a', matched: false }])
-  })
-
-  it('adds all clear ones at once, but none the library has whole', async () => {
+  it('adds all new ones at once, each with the tags it should have', async () => {
     await show({
       albums: [
         album('a'),
-        album('b'),
+        // Well tagged, a doubtful match is no reason to stop at it.
+        album('b', { match: unclear as ImportAlbum['match'] }),
         album('c', { there: { 1: 10 } }),
-        album('d', {
-          match: {
-            ...album('d').match!,
-            clear: false,
-            doubts: [{ kind: 'missing', have: 7, of: 12 }],
-          },
-        }),
+        album('d', { match: unclear as ImportAlbum['match'], untagged: 3 }),
+        album('e', { matching: 'waiting', match: null }),
       ],
     })
-    await button(t('importing.addAll', { n: '2' }, 2))!.trigger('click')
-    expect(take.mock.calls[0]![0].map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
+    await act('new', 2)!.trigger('click')
+    expect(take).not.toHaveBeenCalled()
+    await agree()
+    expect(sent().map(({ id, matched, better }) => [id, matched, better])).toEqual([
+      ['a', true, false],
+      ['b', false, false],
+    ])
+    expect(sent()[0]).toMatchObject({ revision: 'rev-a', library: 1, files: null, changes: [] })
+  })
+
+  it('does nothing when that is called off', async () => {
+    await show({ albums: [album('a'), album('b')] })
+    await act('new', 2)!.trigger('click')
+    await agree(false)
+    expect(take).not.toHaveBeenCalled()
+  })
+
+  it('waits for no match when the tags are kept', async () => {
+    await show({ albums: [album('a'), album('e', { matching: 'waiting', match: null })] })
+    await button(t('importing.tags.own'))!.trigger('click')
+    await act('new', 2)!.trigger('click')
+    await agree()
+    expect(sent().map(({ matched }) => matched)).toEqual([false, false])
+  })
+
+  it('adds only those ticked', async () => {
+    await show({ albums: [album('a'), album('b'), album('c')] })
+    await tick('Album b')
+    await act('new', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent().map(({ id }) => id)).toEqual(['b'])
+  })
+
+  it('ticks and adds only what the search shows', async () => {
+    await show({
+      albums: Array.from({ length: 20 }, (_, i) =>
+        album(String(i), { artist: i < 3 ? 'Wanted' : 'Band' }),
+      ),
+    })
+    await wrapper.find('input[type="text"]').setValue('wanted')
+    await act('new', 3)!.trigger('click')
+    await agree()
+    expect(sent().map(({ id }) => id)).toEqual(['0', '1', '2'])
+  })
+
+  it('replaces worse songs only in their own group', async () => {
+    await show({
+      albums: [
+        album('a', { there: { 1: 4 }, better: { 1: 2 } }),
+        album('b', { there: { 1: 10 }, better: { 1: 2 } }),
+      ],
+    })
+    await act('new', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent()).toMatchObject([{ id: 'a', better: false }])
+    take.mockClear()
+    await tab('better')!.trigger('click')
+    await act('better', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent()).toMatchObject([{ id: 'b', better: true }])
   })
 
   it('counts what is there for the library chosen', async () => {
     await show({ albums: [album('a', { there: { 1: 10 } })] }, [1, 2])
-    expect(wrapper.text()).toContain(t('importing.allThere'))
-    expect(button(t('importing.add'))).toBeUndefined()
+    expect(act('new', 1)).toBeUndefined()
     useImportingStore().chooseLibrary(2)
     await flushPromises()
-    expect(wrapper.text()).not.toContain(t('importing.allThere'))
-    expect(button(t('importing.add'))).toBeDefined()
+    expect(act('new', 1)).toBeDefined()
   })
 
   it('says at the album why it was refused', async () => {
     await show({ albums: [album('a')] })
     take.mockResolvedValue([{ id: 'a', error: 'no_space', detail: '' }])
-    await button(t('importing.add'))!.trigger('click')
+    await act('new', 1)!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain(t('importing.refused.no_space'))
   })
@@ -137,19 +195,24 @@ describe('adding', () => {
   it('says that nothing could be sent, and lets it be tried again', async () => {
     await show({ albums: [album('a')] })
     take.mockRejectedValue(new Error('gone'))
-    await button(t('importing.add'))!.trigger('click')
+    await act('new', 1)!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('gone')
-    expect(button(t('importing.add'))!.attributes('disabled')).toBeUndefined()
+    expect(act('new', 1)!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('can be stopped while albums wait in line', async () => {
+    await show({ albums: [album('a', { state: 'taking' }), album('b', { state: 'queued' })] })
+    const stop = vi.fn().mockResolvedValue(undefined)
+    useImportingStore().stop = stop
+    await button(t('importing.stop'))!.trigger('click')
+    expect(stop).toHaveBeenCalled()
   })
 })
 
 describe('what is shown', () => {
   it('names the doubts about a match', async () => {
-    const match = { ...album('a').match!, clear: false }
-    await show({
-      albums: [album('a', { match: { ...match, doubts: [{ kind: 'missing', have: 7, of: 12 }] } })],
-    })
+    await show({ albums: [album('a', { match: unclear as ImportAlbum['match'], untagged: 1 })] })
     expect(wrapper.text()).toContain(t('importing.doubt.missing', { have: '7', of: '12' }))
   })
 
@@ -160,14 +223,15 @@ describe('what is shown', () => {
         album('b', { state: 'taking', done: 1, total: 9 }),
       ],
     })
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAllComponents({ name: 'VCheckboxBtn' })).toHaveLength(0)
+    expect(button(t('importing.stop'))).toBeUndefined()
     expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(0)
   })
 
   it('says why an album failed, which can be added again', async () => {
     await show({ albums: [album('a', { state: 'failed', error: 'no_space' })] })
     expect(wrapper.text()).toContain(t('importing.refused.no_space'))
-    expect(button(t('importing.add'))).toBeDefined()
+    expect(act('failed', 1)).toBeDefined()
   })
 
   it('leads to an album added once the library has read it', async () => {
