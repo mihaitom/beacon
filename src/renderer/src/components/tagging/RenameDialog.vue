@@ -5,9 +5,10 @@
         {{ $t('tagging.rename.title', { name: request.name }) }}
       </v-card-title>
       <v-card-text class="rename-dialog">
-        <p v-if="loading" class="text-body-medium text-medium-emphasis" role="status">
-          {{ $t('tagging.rename.checking') }}
-        </p>
+        <div v-if="loading" class="rename-dialog__checking" role="status">
+          <v-progress-linear indeterminate color="primary" height="6" rounded />
+          <p class="text-body-medium">{{ $t('tagging.rename.checking') }}</p>
+        </div>
         <tag-save-progress v-else-if="saving" />
         <template v-else>
           <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
@@ -247,6 +248,14 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* As TagSaveProgress.vue, which follows it. */
+.rename-dialog__checking {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 0;
 }
 
 .rename-dialog__again,
