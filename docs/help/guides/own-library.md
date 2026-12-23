@@ -302,14 +302,17 @@ stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
 Administrators can change what is in the files, in the browser:
 
 - **One song:** open its info dialog and press the pencil.
-- **An album:** choose "Edit tags" in the album's menu. Album fields are filled
-  in once for all songs; one that differs between songs is only written if you
-  change it.
-- **From MusicBrainz:** "Match with MusicBrainz" in the album's dialog lists the
-  editions that fit. You can change the search words or paste the link of a
-  release. Then check which file is which song: a doubtful one is marked, with
-  the reason. MusicBrainz' values replace the ones in the file, genres
-  included; untick what you want to keep. What MusicBrainz does not know stays.
+- **An album:** choose "Edit tags" in the album's menu or on its page. Beacon
+  asks MusicBrainz right away and lists the editions that fit, with their
+  covers; one that surely fits is opened at once. Pick another, change the
+  search words or paste the link of a release. Beside it you see what changes.
+- **Check the songs:** a file that may be another song is marked, with the
+  reason, and can be given the right one. MusicBrainz' values replace the ones
+  in the file, genres included; click a field to keep what is there. What
+  MusicBrainz does not know stays.
+- **By hand:** "Edit by hand" on the same page. Album fields are filled in once
+  for all songs; one that differs between songs is only written if you change
+  it.
 - **Preferred editions:** under Settings > Tags & files you can name countries and
   types that come first in that list, and types you do not want. This decides
   between editions that fit equally well; how well one fits does not change, and
@@ -325,8 +328,8 @@ change would split an album or join it with another one. Good to know:
 - All files of a change are prepared and checked first. If one cannot be
   written, none is.
 - Every file is written anew, so a backup or a snapshot stores it again in full.
-- A file changed by another program in the meantime is not written; open the
-  dialog again.
+- A file changed by another program in the meantime is not written; let Beacon
+  read the files again.
 - A hardlinked file is only written if you allow it. Its second name, in a
   download client's folder for example, keeps the old version, so both take up
   space from then on.
@@ -362,7 +365,7 @@ A few examples:
 - For brackets in the name itself, write `\[` and `\]`.
 
 A new path only counts for downloads from linked servers at first. Files already
-there move when you say so: "Rename files" in an album's menu or its tag dialog,
+there move when you say so: "Rename files" in an album's menu or where its tags are edited,
 or for a whole library under Tools > Tags & files. You see every old and new path before;
 for a large library that is a summary first, with the full list one click away.
 Good to know:

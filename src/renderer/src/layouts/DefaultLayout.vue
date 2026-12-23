@@ -87,6 +87,7 @@
           <v-list-item
             v-if="authStore.administersOwnLibrary"
             to="/tools"
+            :active="$route.path.startsWith('/tools')"
             prepend-icon="mdi-tools"
             :title="$t('nav.tools')"
           />

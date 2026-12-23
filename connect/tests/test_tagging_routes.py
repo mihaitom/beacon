@@ -27,6 +27,7 @@ ROUTES = [
     ("POST", "/listen", {"songs": ["s1"]}),
     ("POST", "/cover", {"release": RELEASE}),
     ("GET", "/acoustid", None),
+    ("POST", "/edition-cover", {"release": RELEASE}),
     ("POST", "/acoustid", {}),
     ("DELETE", "/acoustid", None),
 ]
@@ -270,6 +271,7 @@ def archive(monkeypatch):
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handle), follow_redirects=False)
     monkeypatch.setattr(cover_art, "_client", client)
+    cover_art._editions.clear()
     return asked, answers
 
 
@@ -300,6 +302,30 @@ def test_a_cover_is_handed_to_the_library(client, own_library, library_api, arch
     }
     assert calls[1]["url"].endswith("/library/v1/tagging/covers")
     assert calls[1]["content"] == JPEG
+
+
+def test_an_editions_own_small_cover_or_none(client, own_library, library_api, archive):
+    asked, answers = archive
+    url = art("release", RELEASE, 250)
+
+    # Away is not the same as none: it is asked again.
+    answers[url] = httpx.Response(503)
+    r = client.post(f"{URL}/edition-cover", json={"release": RELEASE})
+    assert (r.status_code, r.json()["detail"]) == (502, "cover_unreachable")
+
+    answers[url] = httpx.Response(200, content=PNG)
+    small = f"data:image/png;base64,{base64.b64encode(PNG).decode()}"
+    for _ in range(2):
+        r = client.post(f"{URL}/edition-cover", json={"release": RELEASE})
+        assert r.json() == {"thumbnail": small}
+    assert asked == [url, url]
+
+    # The album's cover would not tell this edition from the next.
+    cover_art._editions.clear()
+    del answers[url]
+    r = client.post(f"{URL}/edition-cover", json={"release": RELEASE})
+    assert r.json() == {"thumbnail": ""}
+    assert asked == [url] * 3
 
 
 async def test_the_albums_cover_where_the_edition_has_none(archive):

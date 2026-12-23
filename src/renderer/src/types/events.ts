@@ -60,10 +60,6 @@ export type AppEvents = {
   // Songs went into the trash, these and all of these albums': song
   // tables take them out at once, the tools page's list reloads.
   songsDeleted: { songs: string[]; albums: string[] }
-  // Asks to edit the tags of albums of Beacon's own library
-  // (TagAlbumDialog.vue, mounted once in App.vue), from an album's menu or
-  // its page. name is what the dialog and the history call them.
-  editTags: { albums: string[]; name: string }
   // Asks to move files of Beacon's own library to where its pattern puts
   // them (RenameDialog.vue, mounted once in App.vue): a whole library's or
   // albums'. name is what the dialog and the history call them.

@@ -429,6 +429,15 @@ export async function fetchReleaseCover(
   }
 }
 
+/** The small cover of just this edition, '' when the archive has none. */
+export async function fetchEditionCover(release: string): Promise<string> {
+  const { thumbnail } = await fetchConnect<{ thumbnail: string }>(
+    '/own-library/tagging/edition-cover',
+    { method: 'POST', body: { release } },
+  )
+  return thumbnail
+}
+
 export interface AcoustIdLink {
   state: 'unavailable' | 'unlinked' | 'linking' | 'linked'
   /** Where Beacon is approved, while linking. */

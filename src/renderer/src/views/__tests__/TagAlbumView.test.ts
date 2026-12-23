@@ -3,11 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import { emitter } from '@/emitter'
 import { ConnectApiError } from '@/services/connect/http'
 import {
   fetchReleaseCover,
@@ -21,10 +21,12 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
-import TagAlbumDialog from '../TagAlbumDialog.vue'
-import TagAlbumForm from '../TagAlbumForm.vue'
-import TagMatchSearch from '../TagMatchSearch.vue'
-import TagReview from '../TagReview.vue'
+import appRouter from '@/router'
+import { useAuthStore } from '@/stores/auth'
+import TagAlbumForm from '@/components/tagging/TagAlbumForm.vue'
+import TagMatchSearch from '@/components/tagging/TagMatchSearch.vue'
+import TagReview from '@/components/tagging/TagReview.vue'
+import TagAlbumView from '../TagAlbumView.vue'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
@@ -32,6 +34,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   previewTags: vi.fn(),
   loadRelease: vi.fn(),
   fetchReleaseCover: vi.fn(),
+  fetchEditionCover: vi.fn().mockResolvedValue(''),
   matchReleases: vi.fn().mockResolvedValue([]),
   getAcoustId: vi.fn().mockResolvedValue({ state: 'unavailable' }),
 }))
@@ -78,8 +81,16 @@ const DONE = { id: 'c', state: 'done' } as TagChange
 let wrapper: VueWrapper
 let save: ReturnType<typeof vi.fn>
 
-async function open(): Promise<void> {
-  emitter.emit('editTags', { albums: ['al'], name: 'Album' })
+let router: Router
+
+async function open(album = 'al'): Promise<void> {
+  await router.push({ name: 'tag-album', params: { id: album } })
+  await flushPromises()
+}
+
+/** Leaving is only over once nothing is asked any more. */
+async function leave(): Promise<void> {
+  void router.push('/')
   await flushPromises()
 }
 
@@ -106,8 +117,12 @@ async function type(name: string, value: string): Promise<void> {
 
 const typeTitle = (value: string) => type(`${t('tagging.fields.title')}: a.flac`, value)
 
+async function byHand(): Promise<void> {
+  await open()
+  await click(t('tagging.byHand'))
+}
+
 async function pick(): Promise<void> {
-  await click(t('tagging.match.title'))
   wrapper
     .findComponent(TagMatchSearch)
     .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['rec'] })
@@ -115,7 +130,7 @@ async function pick(): Promise<void> {
 }
 
 const review = () => wrapper.findComponent(TagReview)
-const isOpen = () => wrapper.findComponent({ name: 'VDialog' }).props('modelValue')
+const isOpen = () => router.currentRoute.value.name === 'tag-album'
 const sent = () => save.mock.calls[0]![0]
 
 beforeEach(() => {
@@ -128,9 +143,26 @@ beforeEach(() => {
   vi.mocked(fetchReleaseCover).mockReset().mockResolvedValue(null)
   save = vi.fn().mockResolvedValue(DONE)
   useTaggingStore().save = save as never
-  wrapper = mount(TagAlbumDialog, {
+  useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
+  const blank = { template: '<div />' }
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: blank },
+      // As the app has them: a name it does not know leads nowhere.
+      ...appRouter
+        .getRoutes()
+        .filter(({ name }) => name === 'album-detail' || name === 'tag-album')
+        .map(({ path, name }) => ({
+          path,
+          name,
+          component: name === 'tag-album' ? TagAlbumView : blank,
+        })),
+    ],
+  })
+  wrapper = mount(RouterView, {
     attachTo: document.body,
-    global: { plugins: [vuetify, i18n] },
+    global: { plugins: [vuetify, i18n, router], stubs: { CoverArt: true } },
   })
 })
 
@@ -141,7 +173,7 @@ afterEach(() => {
 
 describe('typing', () => {
   it('writes what was typed, after a look at it', async () => {
-    await open()
+    await byHand()
     expect(button(t('tagging.review'))!.disabled).toBe(true)
     await typeTitle('New')
     await click(t('tagging.review'))
@@ -151,38 +183,72 @@ describe('typing', () => {
       name: 'Album',
       changes: [{ id: 'a', revision: 'rev-a', fields: { title: ['New'] } }],
     })
-    expect(isOpen()).toBe(false)
+    // The page says how it went, and leads on without a question.
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    await click(t('tagging.openAlbum'))
+    expect(router.currentRoute.value.path).toBe('/albums/al')
+  })
+
+  it('leads on to the album the songs are in after the save', async () => {
+    await byHand()
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'merged' })])
+    await click(t('common.save'))
+    expect(readTags).toHaveBeenLastCalledWith({ songs: ['a'] })
+    await click(t('tagging.openAlbum'))
+    expect(router.currentRoute.value.path).toBe('/albums/merged')
   })
 
   it('does not go on with a number that is none', async () => {
-    await open()
+    await byHand()
     await type(`${t('tagging.fields.track')}: a.flac`, 'x')
     expect(button(t('tagging.review'))!.disabled).toBe(true)
   })
 
   it('asks before typed values are thrown away', async () => {
-    await open()
+    await byHand()
     await typeTitle('New')
-    await click(t('common.cancel'))
-    expect(isOpen()).toBe(true)
+    await leave()
     await click(t('tagging.discard.cancel'))
     expect(isOpen()).toBe(true)
-    await click(t('common.cancel'))
+    await leave()
     await click(t('tagging.discard.confirm'))
     expect(isOpen()).toBe(false)
   })
 
-  it('closes unasked when nothing was typed', async () => {
-    await open()
-    await click(t('common.cancel'))
+  it('is left unasked when nothing was typed, and for the login whatever was', async () => {
+    router.addRoute({ path: '/login', name: 'login', component: { template: '<div />' } })
+    await byHand()
+    await leave()
+    expect(isOpen()).toBe(false)
+    await byHand()
+    await typeTitle('New')
+    void router.push('/login')
+    await flushPromises()
     expect(isOpen()).toBe(false)
   })
 
-  it('starts from nothing the next time', async () => {
-    await open()
+  it('starts from nothing with the next album', async () => {
+    await byHand()
     await typeTitle('New')
-    await open()
+    void router.push('/tools/albums/other')
+    await flushPromises()
+    await click(t('tagging.discard.confirm'))
+    expect(readTags).toHaveBeenLastCalledWith({ albums: ['other'] })
+    await click(t('tagging.byHand'))
     expect(wrapper.findComponent(TagAlbumForm).props('songs')).toEqual({})
+  })
+
+  it('searches anew only when something else was typed', async () => {
+    await byHand()
+    const search = wrapper.findComponent(TagMatchSearch).vm
+    await click(t('tagging.match.title'))
+    expect(wrapper.findComponent(TagMatchSearch).vm).toBe(search)
+    await click(t('tagging.byHand'))
+    await typeTitle('New')
+    await click(t('tagging.match.title'))
+    expect(wrapper.findComponent(TagMatchSearch).props('files')[0]!.title).toBe('New')
   })
 
   it('says why the files could not be read', async () => {
@@ -272,12 +338,11 @@ describe('matching', () => {
     expect(review().text()).not.toContain('a.flac')
   })
 
-  it('goes back to the search without the match', async () => {
+  it('leaves the match out of what is typed by hand, and keeps it for coming back', async () => {
     await open()
-    await typeTitle('Typed')
     await pick()
-    await click(t('nav.back'))
-    await click(t('nav.back'))
+    await click(t('tagging.byHand'))
+    await typeTitle('Typed')
     await click(t('tagging.review'))
     await click(t('common.save'))
     expect(sent().changes).toEqual([
@@ -285,24 +350,21 @@ describe('matching', () => {
     ])
   })
 
-  it('stays with the form when the release answers after going back to it', async () => {
-    let answer!: (found: ReleaseMatch) => void
-    vi.mocked(loadRelease).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  it('finds the match as it was left when nothing was typed', async () => {
     await open()
     await pick()
-    await click(t('nav.back'))
-    answer(match())
-    await flushPromises()
-    expect(wrapper.findComponent(TagAlbumForm).exists()).toBe(true)
+    await click(t('tagging.byHand'))
     expect(review().exists()).toBe(false)
+    await click(t('nav.back'))
+    expect(review().props('match')).toEqual(match())
   })
 
-  it('ignores a release that answers after the dialog was opened anew', async () => {
+  it('ignores a release that answers after another album was opened', async () => {
     let answer!: (found: ReleaseMatch) => void
     vi.mocked(loadRelease).mockReturnValue(new Promise((resolve) => (answer = resolve)))
     await open()
     await pick()
-    await open()
+    await open('other')
     answer(match())
     await flushPromises()
     expect(review().exists()).toBe(false)
@@ -358,7 +420,6 @@ describe('the cover', () => {
     await pick()
     await click(t('tagging.cover.replace'))
     expect(review().props('coverMode')).toBe('replace')
-    await click(t('nav.back'))
     vi.mocked(fetchReleaseCover).mockResolvedValue({ ...COVER, source: 'deezer' })
     wrapper.findComponent(TagMatchSearch).vm.$emit('pick', { id: 'r2' } as ReleaseCandidate, {})
     await flushPromises()
@@ -381,7 +442,7 @@ describe('the cover', () => {
 
 describe('saving', () => {
   async function toReview(): Promise<void> {
-    await open()
+    await byHand()
     await typeTitle('New')
     await click(t('tagging.review'))
   }
@@ -474,25 +535,41 @@ describe('saving', () => {
     expect(document.body.textContent).toContain(t('tagging.nothingWritten'))
   })
 
-  it('can be closed meanwhile, and does not close what was opened since', async () => {
+  it('says how far a save got that only half worked', async () => {
+    save.mockResolvedValue({ id: 'c', state: 'partial', done: 1 })
+    await toReview()
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.filesWritten', { n: 1 }, 1))
+    expect(review().props('written')).toEqual([])
+  })
+
+  it('has the files read again when the save was lost sight of', async () => {
+    save.mockResolvedValue(null)
+    await toReview()
+    await click(t('common.save'))
+    expect(button(t('common.save'))!.disabled).toBe(true)
+    expect(button(t('tagging.readAgain'))).toBeDefined()
+  })
+
+  it('can be left meanwhile, and says nothing about what was opened since', async () => {
     let end!: (change: TagChange) => void
     save.mockReturnValue(new Promise((resolve) => (end = resolve)))
     await toReview()
     await click(t('common.save'))
-    await click(t('common.close'))
+    await leave()
     expect(isOpen()).toBe(false)
-    await open()
+    await open('other')
     end(DONE)
     await flushPromises()
-    expect(isOpen()).toBe(true)
+    expect(document.body.textContent).not.toContain(t('tagging.savedHint'))
   })
 
-  it('starts nothing once it was closed while still checking', async () => {
+  it('starts nothing once it was left while still checking', async () => {
     let checked!: (answer: { files: number; warnings: []; fitted: [] }) => void
     vi.mocked(previewTags).mockReturnValue(new Promise((resolve) => (checked = resolve)) as never)
     await toReview()
     await click(t('common.save'))
-    await click(t('common.cancel'))
+    await leave()
     await click(t('tagging.discard.confirm'))
     checked({ files: 1, warnings: [], fitted: [] })
     await flushPromises()
@@ -506,7 +583,7 @@ describe('files that cannot be written', () => {
       file('a', { title: ['1'] }, { locked: 'hardlinked' }),
       file('b', { title: ['2'] }, { locked: 'unsupported' }),
     ])
-    await open()
+    await byHand()
     expect(document.body.textContent).toContain(t('tagging.locked.unsupported'))
     const title = () =>
       document.querySelector<HTMLInputElement>(

@@ -50,7 +50,7 @@
       <v-text-field
         v-model="key"
         :label="$t('tagging.acoustid.key')"
-        variant="outlined"
+        variant="solo-filled"
         density="compact"
         hide-details
         autocomplete="off"

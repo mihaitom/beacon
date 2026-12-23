@@ -1,34 +1,60 @@
 <template>
   <li class="tag-review-row">
     <div class="tag-review-row__main">
-      <div class="tag-review-row__side">
-        <span class="text-body-medium tag-review-row__name">{{ title }}</span>
-        <span class="text-body-small text-medium-emphasis tag-review-row__name">
-          {{ [name, duration].filter(Boolean).join(' · ') }}
+      <span class="text-body-small text-medium-emphasis tag-review-row__file" :title="file.path">
+        {{ name }}
+      </span>
+      <component
+        :is="paired ? 'button' : 'span'"
+        v-bind="
+          paired
+            ? {
+                type: 'button',
+                disabled: busy,
+                'aria-haspopup': 'listbox',
+                'aria-label': $t('tagging.pair.choose', { title }),
+              }
+            : {}
+        "
+        class="text-body-medium tag-review-row__track"
+        :class="{ 'tag-review-row__track--none': paired && !track }"
+        @click="paired && $emit('choose', file.id, $event.currentTarget as HTMLElement)"
+      >
+        <span v-if="paired" class="text-medium-emphasis tag-review-row__number">{{ number }}</span>
+        <span class="tag-review-row__title">
+          <template v-if="paired && !track">{{ $t('tagging.pair.none') }}</template>
+          <tag-change v-else-if="titleChange" :change="titleChange" />
+          <template v-else>{{ title }}</template>
         </span>
-      </div>
-      <template v-if="paired">
-        <v-icon icon="mdi-arrow-right" size="16" class="tag-review-row__arrow" />
-        <button
-          type="button"
-          class="tag-review-row__track"
-          aria-haspopup="listbox"
-          :disabled="busy"
-          :aria-label="$t('tagging.pair.choose', { title })"
-          @click="$emit('choose', file.id, $event.currentTarget as HTMLElement)"
-        >
-          <span class="tag-review-row__side">
-            <span
-              class="text-body-medium tag-review-row__name"
-              :class="{ 'text-medium-emphasis': !track }"
-            >
-              {{ track ? track.title : $t('tagging.pair.none') }}
-            </span>
-            <span v-if="track" class="text-body-small text-medium-emphasis">{{ trackLine }}</span>
-          </span>
-          <v-icon icon="mdi-unfold-more-horizontal" size="18" />
-        </button>
-      </template>
+        <v-icon
+          v-if="paired"
+          icon="mdi-unfold-more-horizontal"
+          size="16"
+          class="tag-review-row__hint"
+        />
+      </component>
+      <v-icon
+        v-if="written"
+        icon="mdi-check-circle"
+        size="20"
+        color="success"
+        class="tag-review-row__state"
+        :aria-label="$t('tagging.steps.saved')"
+      />
+      <button
+        v-else-if="!locked && changes.length"
+        type="button"
+        class="text-body-small text-medium-emphasis tag-review-row__toggle"
+        :aria-expanded="open"
+        :aria-label="`${$t('tagging.whatChanges')}: ${title}`"
+        @click="open = !open"
+      >
+        {{ $t('tagging.fieldCount', { n: $n(changes.length) }, changes.length) }}
+        <v-icon :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
+      </button>
+      <span v-else-if="!locked" class="text-body-small text-medium-emphasis tag-review-row__toggle">
+        {{ $t('tagging.unchanged') }}
+      </span>
     </div>
     <p v-if="doubts" class="text-body-small text-warning tag-review-row__doubt">
       <v-icon icon="mdi-alert-outline" size="16" />
@@ -37,20 +63,11 @@
     <p v-if="locked" class="text-body-small text-error">
       {{ $t(`tagging.locked.${file.locked}`) }}
     </p>
-    <template v-else>
-      <button
-        v-if="changes.length"
-        type="button"
-        class="text-body-small text-medium-emphasis tag-review-row__toggle"
-        :aria-expanded="open"
-        @click="open = !open"
-      >
-        <v-icon :icon="open ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="16" />
-        {{ summary }}
-      </button>
-      <p v-else class="text-body-small text-medium-emphasis">{{ $t('tagging.noChanges') }}</p>
-      <tag-change-rows v-if="open" :changes="changes" class="tag-review-row__changes" />
-    </template>
+    <tag-change-rows
+      v-else-if="open && changes.length"
+      :changes="changes"
+      class="tag-review-row__changes"
+    />
   </li>
 </template>
 
@@ -58,7 +75,8 @@
 import type { PropType } from 'vue'
 import type { ReleaseTrack, TagFile, TagValueChange, TrackPair } from '@/services/connect/tagging'
 import { formatDuration } from '@/services/library/songFormat'
-import { fileName, groupOf, valueText } from '@/services/library/tagEditing'
+import { fileName, valueText } from '@/services/library/tagEditing'
+import TagChange from './TagChange.vue'
 import TagChangeRows from './TagChangeRows.vue'
 
 const NO_CHANGES: TagValueChange[] = []
@@ -66,7 +84,7 @@ const NO_CHANGES: TagValueChange[] = []
 /** One file under review: which track it is, and what that changes. */
 export default {
   name: 'TagReviewRow',
-  components: { TagChangeRows },
+  components: { TagChange, TagChangeRows },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     changes: { type: Array as PropType<TagValueChange[]>, default: () => NO_CHANGES },
@@ -74,8 +92,12 @@ export default {
     paired: { type: Boolean, default: false },
     pair: { type: Object as PropType<TrackPair>, default: undefined },
     track: { type: Object as PropType<ReleaseTrack>, default: undefined },
+    /** How many the release has: with one, its number says nothing. */
+    discs: { type: Number, default: 1 },
     locked: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
+    /** Its new values are in the file. */
+    written: { type: Boolean, default: false },
     startOpen: { type: Boolean, default: false },
   },
   emits: ['choose'],
@@ -89,25 +111,24 @@ export default {
     title(): string {
       return valueText(this.file.fields.title) || this.name
     },
-    duration(): string {
-      return formatDuration(this.file.duration) ?? ''
-    },
-    trackLine(): string {
+    number(): string {
       const { track } = this
       if (!track) return ''
-      const number = `${track.disc}-${track.number || track.position}`
-      return [number, formatDuration(track.length)].filter(Boolean).join(' · ')
+      const number = track.number || String(track.position)
+      return this.discs > 1 ? `${track.disc}-${number}` : number
+    },
+    titleChange(): TagValueChange | undefined {
+      return this.changes.find(({ name }) => name === 'title')
     },
     /** Why the pair is worth a look, in words. */
     doubts(): string {
       if (!this.pair || this.pair.confidence !== 'check') return ''
-      const notes = this.pair.notes.map((note) => this.$t(`tagging.pair.notes.${note}`))
+      const notes = this.pair.notes.map((note) => {
+        const words = this.$t(`tagging.pair.notes.${note}`)
+        if (note !== 'length' || !this.track?.length) return words
+        return `${words} (${formatDuration(this.file.duration)} / ${formatDuration(this.track.length)})`
+      })
       return notes.join(' · ') || this.$t('tagging.pair.check')
-    },
-    /** The names of what changes, an artist's four fields as one. */
-    summary(): string {
-      const groups = [...new Set(this.changes.map(({ name }) => groupOf(name)))]
-      return groups.map((key) => this.$t(`tagging.fields.${key}`)).join(', ')
     },
   },
 }
@@ -118,7 +139,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 18px;
+  padding: 6px 16px;
 }
 
 .tag-review-row + .tag-review-row {
@@ -126,48 +147,41 @@ export default {
 }
 
 .tag-review-row__main {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(7rem, auto);
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  min-height: 36px;
 }
 
-.tag-review-row__side {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.tag-review-row__name {
+.tag-review-row__file {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tag-review-row__arrow {
-  flex: none;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
 .tag-review-row__track {
   appearance: none;
   display: flex;
-  flex: 1 1 0;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--beacon-hairline);
+  padding: 5px 10px;
+  border: 0;
   border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
+  font-size: 0.9rem;
   text-align: left;
+}
+
+button.tag-review-row__track {
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
-.tag-review-row__track:hover:not(:disabled) {
+button.tag-review-row__track:hover:not(:disabled) {
   background: var(--beacon-hover);
 }
 
@@ -177,39 +191,67 @@ export default {
   outline-offset: 1px;
 }
 
+.tag-review-row__track--none {
+  color: rgb(var(--v-theme-warning));
+}
+
+.tag-review-row__number {
+  flex: none;
+  min-width: 1.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-review-row__title {
+  font-weight: 600;
+  min-width: 0;
+}
+
+/* Says that the song can be another one; loud only when pointed at. */
+.tag-review-row__hint {
+  opacity: 0.35;
+}
+
+button.tag-review-row__track:hover .tag-review-row__hint {
+  opacity: 1;
+}
+
+.tag-review-row__state {
+  justify-self: end;
+}
+
+.tag-review-row__toggle {
+  appearance: none;
+  justify-self: end;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+button.tag-review-row__toggle {
+  cursor: pointer;
+}
+
 .tag-review-row__doubt {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.tag-review-row__toggle {
-  appearance: none;
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-
 .tag-review-row__changes {
-  padding: 4px 0 6px 22px;
+  padding: 4px 0 10px;
 }
 
-@media (max-width: 600px) {
+@container (max-width: 620px) {
   .tag-review-row__main {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .tag-review-row__arrow {
-    display: none;
-  }
-
-  .tag-review-row__side {
-    flex: none;
+  .tag-review-row__file {
+    grid-column: 1 / -1;
   }
 }
 </style>

@@ -46,7 +46,7 @@
           chips
           closable-chips
           density="compact"
-          variant="outlined"
+          variant="solo-filled"
           hide-details
           class="dupes__libraries"
         />
@@ -87,7 +87,7 @@
         :items="libraryFilter"
         :label="$t('tools.missing.library')"
         density="compact"
-        variant="outlined"
+        variant="solo-filled"
         hide-details
         class="dupes__words"
       />
@@ -96,7 +96,7 @@
         :label="$t('tools.duplicates.filter')"
         prepend-inner-icon="mdi-magnify"
         density="compact"
-        variant="outlined"
+        variant="solo-filled"
         hide-details
         clearable
         class="dupes__words"

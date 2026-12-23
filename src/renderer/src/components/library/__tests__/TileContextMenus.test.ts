@@ -566,16 +566,16 @@ describe('ArtworkLightbox', () => {
 describe("editing an album's tags from its menu", () => {
   beforeEach(freshPinia)
 
-  it('is offered for the own library only, and names the album', () => {
+  it('is offered for the own library only, and opens the page for it', () => {
     const album = { id: 'al1', name: 'Album One', songs: [] } as unknown as Album
-    const asked = vi.fn()
-    emitter.on('editTags', asked)
+    const push = vi.fn()
     const mountMenu = (id: string) =>
       mount(AlbumContextMenu, {
         props: { album: { ...album, id } },
         global: {
           ...globalOptions,
           stubs: { ...globalOptions.stubs, TileContextMenu: { template: '<div><slot /></div>' } },
+          mocks: { $router: { push } },
         },
       })
     const entry = (id: string) =>
@@ -589,7 +589,6 @@ describe("editing an album's tags from its menu", () => {
     auth.health = { session_library_beside: true } as typeof auth.health
     expect(entry('srv:home:al1')).toBeUndefined()
     void entry('al1')!.trigger('click')
-    expect(asked).toHaveBeenCalledWith({ albums: ['al1'], name: 'Album One' })
-    emitter.off('editTags', asked)
+    expect(push).toHaveBeenCalledWith({ name: 'tag-album', params: { id: 'al1' } })
   })
 })

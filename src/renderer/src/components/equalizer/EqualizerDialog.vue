@@ -155,7 +155,7 @@
             :label="$t('equalizer.presetName')"
             :maxlength="presetNameMax"
             density="compact"
-            variant="outlined"
+            variant="solo-filled"
             hide-details
             autofocus
             class="eq__grow"

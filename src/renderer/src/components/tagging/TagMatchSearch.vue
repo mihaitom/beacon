@@ -1,19 +1,31 @@
 <template>
   <div class="tag-search">
-    <form class="tag-search__terms" @submit.prevent="searchTerms">
+    <div class="tag-search__head">
+      <h2 class="eyebrow-label tag-search__title">{{ $t('tagging.match.which') }}</h2>
+      <v-btn
+        variant="text"
+        size="small"
+        rounded="pill"
+        :append-icon="termsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        :aria-expanded="termsOpen"
+        @click="termsOpen = !termsOpen"
+      >
+        {{ $t('tagging.match.otherTerms') }}
+      </v-btn>
+    </div>
+    <form v-show="termsOpen" class="tag-search__terms" @submit.prevent="searchTerms">
       <v-text-field
-        ref="first"
         v-model="artist"
         :label="$t('tagging.fields.albumartist')"
-        variant="outlined"
-        density="compact"
+        variant="solo-filled"
+        density="comfortable"
         hide-details
       />
       <v-text-field
         v-model="album"
         :label="$t('tagging.fields.album')"
-        variant="outlined"
-        density="compact"
+        variant="solo-filled"
+        density="comfortable"
         hide-details
       />
       <v-text-field
@@ -21,98 +33,86 @@
         :label="$t('tagging.match.link')"
         placeholder="https://musicbrainz.org/release/..."
         :error-messages="linkWrong ? $t('tagging.match.linkWrong') : ''"
-        variant="outlined"
-        density="compact"
+        variant="solo-filled"
+        density="comfortable"
         hide-details="auto"
-        class="tag-search__link"
       />
-      <div class="tag-search__buttons">
-        <v-btn
-          v-if="acoustid && acoustid.state !== 'unavailable'"
-          variant="tonal"
-          rounded="pill"
-          prepend-icon="mdi-ear-hearing"
-          :loading="listening"
-          :disabled="searching || !!picking"
-          @click="listen"
-        >
-          {{ $t('tagging.match.listen') }}
-        </v-btn>
-        <v-btn
-          type="submit"
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-magnify"
-          :loading="searching"
-          :disabled="listening || !!picking"
-        >
-          {{ $t('tagging.match.search') }}
-        </v-btn>
-      </div>
+      <v-btn
+        type="submit"
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-magnify"
+        :loading="searching"
+        :disabled="listening"
+        class="tag-search__submit"
+      >
+        {{ $t('tagging.match.search') }}
+      </v-btn>
     </form>
 
-    <div v-if="linking && acoustid?.state !== 'linked'" class="beacon-panel">
-      <h3 class="eyebrow-label panel-title">AcoustID</h3>
-      <tag-acoust-id :link="acoustid" @update:link="onLink" />
-    </div>
-
-    <p v-if="listening" class="text-body-small text-medium-emphasis" role="status">
-      {{ $t('tagging.match.listeningHint') }}
-    </p>
-    <p v-if="heardNote" class="text-body-small text-medium-emphasis" role="status">
-      {{ heardNote }}
-    </p>
     <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
-    <p v-else-if="searching" class="text-body-medium text-medium-emphasis" role="status">
-      {{ $t('tagging.match.searching') }}
-    </p>
+    <div v-else-if="searching" role="status">
+      <p class="visually-hidden">{{ $t('tagging.match.searching') }}</p>
+      <div v-for="n in SHOWN" :key="n" class="tag-search__blank" aria-hidden="true" />
+    </div>
     <p v-else-if="candidates && !candidates.length" class="text-body-medium text-medium-emphasis">
       {{ $t('tagging.match.none') }}
     </p>
 
-    <ul v-if="candidates?.length" class="beacon-panel beacon-panel--flush tag-search__list">
-      <li v-for="candidate in candidates" :key="candidate.id">
-        <button
-          type="button"
-          class="tag-search__candidate"
-          :disabled="!!picking"
-          @click="$emit('pick', candidate, recordings)"
-        >
-          <span class="tag-search__text">
-            <span class="text-body-medium tag-search__title">
-              {{ candidate.title }}
-              <span v-if="candidate.disambiguation" class="text-medium-emphasis">
-                ({{ candidate.disambiguation }})
-              </span>
-            </span>
-            <span class="text-body-small text-medium-emphasis">{{ editionOf(candidate) }}</span>
-            <span class="text-body-small">
-              <span :class="countClass(candidate)">
-                {{
-                  $t('tagging.match.songCount', { n: candidate.trackCount }, candidate.trackCount)
-                }}
-              </span>
-              <template v-if="candidate.own"> · {{ $t('tagging.match.own') }}</template>
-            </span>
-          </span>
-          <v-progress-circular
-            v-if="picking === candidate.id"
-            indeterminate
-            size="20"
-            width="2"
-            color="primary"
+    <template v-if="candidates?.length && !searching">
+      <ul class="tag-search__list">
+        <li v-for="(candidate, index) in shown" :key="candidate.id">
+          <tag-edition
+            :edition="candidate"
+            :songs="files.length"
+            :album="album"
+            :best="index === 0 && isSure(candidate)"
+            :picked="candidate.id === (picking || picked)"
+            :loading="candidate.id === picking"
+            @pick="$emit('pick', candidate, recordings)"
           />
-          <span
-            v-else
-            class="text-body-medium tag-search__score"
-            :title="$t('tagging.match.score')"
-          >
-            {{ percent(candidate.score) }}
-          </span>
-        </button>
-      </li>
-    </ul>
+        </li>
+      </ul>
+      <v-btn
+        v-if="shown.length < candidates.length"
+        variant="text"
+        rounded="pill"
+        append-icon="mdi-chevron-down"
+        class="tag-search__more"
+        @click="all = true"
+      >
+        {{
+          $t(
+            'tagging.match.moreEditions',
+            { n: $n(candidates.length - shown.length) },
+            candidates.length - shown.length,
+          )
+        }}
+      </v-btn>
+    </template>
+
+    <div v-if="acoustid && acoustid.state !== 'unavailable'" class="tag-search__listen">
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-ear-hearing"
+        :loading="listening"
+        :disabled="searching"
+        @click="listen"
+      >
+        {{ $t('tagging.match.listen') }}
+      </v-btn>
+      <p v-if="listening" class="text-body-small text-medium-emphasis" role="status">
+        {{ $t('tagging.match.listeningHint') }}
+      </p>
+      <p v-if="heardNote" class="text-body-small text-medium-emphasis" role="status">
+        {{ heardNote }}
+      </p>
+    </div>
+    <div v-if="linking && acoustid?.state !== 'linked'" class="beacon-panel">
+      <h3 class="eyebrow-label panel-title">AcoustID</h3>
+      <tag-acoust-id :link="acoustid" @update:link="onLink" />
+    </div>
   </div>
 </template>
 
@@ -131,29 +131,37 @@ import {
   type ReleaseCandidate,
 } from '@/services/connect/tagging'
 import { releaseIdIn } from '@/services/library/tagEditing'
-import { countryName } from '@/services/library/releaseCountries'
-import { releaseTypeName } from '@/services/library/releaseTypes'
-import { formatPercent } from '@/services/library/statsFormat'
 import TagAcoustId from './TagAcoustId.vue'
+import TagEdition from './TagEdition.vue'
 
-/** A release for the whole world may list a hundred. */
-const COUNTRIES_SHOWN = 3
+/** Editions listed at first. The best ones come first, and each one more
+ * is another cover to fetch. */
+const SHOWN = 5
+/** From this score on, with the right number of songs, the first one is
+ * opened without being asked for: nothing is written by that. */
+const SURE = 90
 
 /** Finding the album on MusicBrainz: by what its files say, by words, by a
  * pasted link, or by how the songs sound. */
 export default {
   name: 'TagMatchSearch',
-  components: { TagAcoustId },
+  components: { TagAcoustId, TagEdition },
   props: {
     files: { type: Array as PropType<MatchFile[]>, required: true },
     initialArtist: { type: String, default: '' },
     initialAlbum: { type: String, default: '' },
     /** The candidate being opened, by id. */
     picking: { type: String, default: '' },
+    /** The one that is open. */
+    picked: { type: String, default: '' },
   },
   emits: ['pick'],
   data() {
     return {
+      SHOWN,
+      termsOpen: false,
+      /** The whole list, not only its first few. */
+      all: false,
       artist: this.initialArtist,
       album: this.initialAlbum,
       link: '',
@@ -171,6 +179,12 @@ export default {
       asked: 0,
     }
   },
+  computed: {
+    shown(): ReleaseCandidate[] {
+      const candidates = this.candidates ?? []
+      return this.all ? candidates : candidates.slice(0, SHOWN)
+    },
+  },
   watch: {
     link() {
       this.linkWrong = false
@@ -187,24 +201,18 @@ export default {
     this.asked += 1
   },
   methods: {
-    percent(score: number): string {
-      return formatPercent(score, this.$i18n.locale)
+    isSure(candidate: ReleaseCandidate): boolean {
+      return (
+        candidate.own || (candidate.score >= SURE && candidate.trackCount === this.files.length)
+      )
     },
-    editionOf(c: ReleaseCandidate): string {
-      const label = [c.label, c.catalogNumber].filter(Boolean).join(' ')
-      const types = c.types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
-      const more = c.countries.length - COUNTRIES_SHOWN
-      const countries =
-        c.countries
-          .slice(0, COUNTRIES_SHOWN)
-          .map((code) => countryName(code, this.$i18n.locale, this.$t))
-          .join(', ') + (more > 0 ? ` +${this.$n(more)}` : '')
-      return [c.artist, types, c.date.slice(0, 4), countries, c.formats, label]
-        .filter(Boolean)
-        .join(' · ')
-    },
-    countClass(candidate: ReleaseCandidate): string {
-      return candidate.trackCount === this.files.length ? 'text-medium-emphasis' : 'text-warning'
+    /** A pasted link names one release: that is the one, sure or not. */
+    found(candidates: ReleaseCandidate[], named: boolean): void {
+      this.candidates = candidates
+      this.all = false
+      const [first] = candidates
+      if (!first) this.termsOpen = true
+      else if (named || this.isSure(first)) this.$emit('pick', first, this.recordings)
     },
     searchTerms(): Promise<void> {
       if (!this.link.trim()) return this.search({ artist: this.artist, album: this.album })
@@ -219,7 +227,7 @@ export default {
       try {
         const heard = Object.keys(this.recordings).length ? { recordings: this.recordings } : {}
         const candidates = await matchReleases({ files: this.files, ...terms, ...heard })
-        if (mine === this.asked) this.candidates = candidates
+        if (mine === this.asked) this.found(candidates, !!terms.release)
       } catch (error) {
         if (mine === this.asked) this.failure = describeTagError(error, this.$t)
       } finally {
@@ -270,79 +278,53 @@ export default {
 .tag-search {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+}
+
+.tag-search__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .tag-search__terms {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  /* Outlined labels rise over their field's edge. */
-  padding-top: 6px;
-}
-
-.tag-search__link,
-.tag-search__buttons {
-  grid-column: 1 / -1;
-}
-
-.tag-search__buttons {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  gap: 12px;
+  /* Outlined labels rise over their field's edge. */
+  padding: 6px 0 10px;
+}
+
+.tag-search__submit {
+  align-self: flex-end;
 }
 
 .tag-search__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   list-style: none;
   margin: 0;
+  padding: 0;
 }
 
-.tag-search__list > li + li {
-  border-top: 1px solid var(--beacon-hairline);
+/* As high as an edition, so the list does not jump when it comes. */
+.tag-search__blank {
+  height: 74px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
 }
 
-.tag-search__candidate {
-  appearance: none;
+.tag-search__more {
+  align-self: flex-start;
+}
+
+.tag-search__listen {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  padding: 10px 18px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.tag-search__candidate:hover:not(:disabled) {
-  background: var(--beacon-hover);
-}
-
-.tag-search__candidate:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: -2px;
-}
-
-.tag-search__candidate:disabled {
-  cursor: default;
-}
-
-.tag-search__text {
-  display: flex;
-  flex: 1;
   flex-direction: column;
-  min-width: 0;
-}
-
-.tag-search__title {
-  font-weight: 600;
-}
-
-.tag-search__score {
-  font-variant-numeric: tabular-nums;
+  align-items: flex-start;
+  gap: 8px;
 }
 </style>

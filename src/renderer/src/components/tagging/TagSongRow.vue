@@ -85,9 +85,10 @@ export default {
 .tag-song-row__input {
   min-width: 0;
   padding: 5px 10px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  /* The look of the app's fields (solo-filled); the edge is for the states. */
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: transparent;
+  background: rgba(var(--v-theme-on-surface), 0.07);
   color: inherit;
   font: inherit;
   /* Below 16px a phone browser zooms in on it. */

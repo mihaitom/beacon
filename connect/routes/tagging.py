@@ -1,9 +1,11 @@
 """routes/tagging.py - what MusicBrainz, AcoustID and the Cover Art Archive
-know about files of Beacon's own library, for the tagging dialog.
+know about files of Beacon's own library, for the page tags are edited on.
 
   POST   /own-library/tagging/match      the releases they could be
   POST   /own-library/tagging/release    one of them beside the files
   POST   /own-library/tagging/listen     their recordings, by their sound
+  POST   /own-library/tagging/edition-cover
+                                         a small one, to tell editions apart
   POST   /own-library/tagging/cover      a release's cover, handed to the library
   GET, POST, DELETE
          /own-library/tagging/acoustid   the administrator's key at AcoustID
@@ -102,6 +104,10 @@ class CoverRequest(BaseModel):
     album: Text = ""
     # The iTunes Store asked, as for previews.
     country: Annotated[str, Field(max_length=8)] = ""
+
+
+class EditionRequest(BaseModel):
+    release: Text
 
 
 class KeyRequest(BaseModel):
@@ -238,6 +244,18 @@ async def cover(req: CoverRequest, session: SessionState = Depends(_administrato
         raise HTTPException(status_code=502, detail=COVER_UNREACHABLE) from e
     kept = await _ask_library(session, "POST", "tagging/covers", image, _COVER_SECONDS)
     return {"id": kept.get("id") or "", "thumbnail": thumbnail, "source": source}
+
+
+@router.post("/edition-cover")
+async def edition_cover(req: EditionRequest, session: SessionState = Depends(_administrator)):
+    id = tag_match.release_id(req.release)
+    if not id:
+        raise HTTPException(status_code=404, detail=RELEASE_NOT_FOUND)
+    try:
+        return {"thumbnail": await cover_art.of_edition(id)}
+    except cover_art.Unavailable as e:
+        logger.info(f"[tagging] small cover of {id}: {e}")
+        raise HTTPException(status_code=502, detail=COVER_UNREACHABLE) from e
 
 
 @router.get("/acoustid")

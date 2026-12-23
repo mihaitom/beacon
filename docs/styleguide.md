@@ -319,6 +319,14 @@ part of the address (`/tools/missing`), every tool stays mounted, and a
 tab carries a count of what waits on its tool, so there is a reason to
 open it without opening it first.
 
+The page an album's tags are edited on (`views/TagAlbumView.vue`) is a
+workbench: choices on the left, what they change on the right, each scrolling
+on its own, and one bar of buttons at the foot that stays in reach. The new
+cover lights the top of the page, blurred and faint enough for text to stay on
+the theme's colours. Old against new looks the same everywhere (`TagChange.vue`):
+only the words that differ are marked, new ones in `success`, old ones struck
+through and muted.
+
 ## Surfaces
 
 ```html
@@ -793,6 +801,11 @@ Not for a value that happens to be short. A bitrate, a format or a year is
 one fact and stays plain text - chipping those turns a spec sheet into
 confetti. A list of identifiers (ISRC) stays text too: it is there to be
 copied, not scanned.
+
+Every field that is typed or picked in is `variant="solo-filled"`: text
+fields, selects, comboboxes, text areas. `outlined` is for `v-btn-toggle`,
+not for fields. A bare `<input>`, where a list has too many rows for a
+Vuetify field in each (`TagSongRow.vue`), takes the same filled look.
 
 What a multiple `v-select` has picked is chips (`chips`, `closable-chips`
 or a `#chip` slot with the same look), whatever the values are - the lyrics

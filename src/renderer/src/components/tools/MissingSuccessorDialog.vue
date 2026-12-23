@@ -13,7 +13,7 @@
           :label="$t('tools.missing.successorSearch')"
           prepend-inner-icon="mdi-magnify"
           density="compact"
-          variant="outlined"
+          variant="solo-filled"
           hide-details
           clearable
           @update:model-value="searchSoon"

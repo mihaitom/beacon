@@ -525,12 +525,26 @@ export default {
       XW: 'Monde entier',
     },
     menu: 'Modifier les tags',
-    title: 'Tags de {name}',
     forAlbum: 'Pour tout l’album',
     songs: 'Morceaux',
     moreFields: 'Plus de champs',
     lessFields: 'Moins de champs',
     review: 'Vérifier les modifications',
+    empty: 'vide',
+    untick: 'Cliquez sur un champ pour le laisser tel quel.',
+    unchanged: 'Inchangé',
+    fieldCount: 'Un champ | {n} champs',
+    moreDetails: 'Un détail de plus | {n} détails de plus',
+    byHand: 'Modifier à la main',
+    openAlbum: 'Aller à l’album',
+    pickTitle: 'De quelle édition s’agit-il ?',
+    pickText:
+      'Choisissez-en une pour voir ce qu’elle changerait. Rien n’est enregistré sans votre accord.',
+    willWrite:
+      'Un fichier sera modifié. Le son reste tel quel. | {n} fichiers seront modifiés. Le son reste tel quel.',
+    leaveHint: 'Écriture en cours. Vous pouvez quitter cette page, elle continue.',
+    savedHint: 'Enregistré. Vous pouvez l’annuler pendant 30 jours sous Outils > Tags et fichiers.',
+    steps: { find: 'Trouver', check: 'Vérifier', saved: 'Enregistré' },
     whatChanges: 'Ce qui change',
     noChanges: 'Rien ne change ici.',
     inSongs: 'dans un morceau | dans {n} morceaux',
@@ -669,8 +683,6 @@ export default {
     },
     match: {
       title: 'Comparer avec MusicBrainz',
-      offer:
-        'MusicBrainz peut remplir l’essentiel, pochette comprise. Vous voyez chaque modification avant qu’elle soit enregistrée.',
       link: 'Lien vers une édition sur MusicBrainz',
       linkWrong: 'Ce n’est pas un lien vers une édition.',
       search: 'Rechercher',
@@ -682,7 +694,10 @@ export default {
       heard: '{n} morceaux sur {total} reconnus à leur son',
       songCount: 'Un morceau | {n} morceaux',
       own: 'Indiquée dans les fichiers',
-      score: 'Degré de correspondance',
+      which: 'Quelle édition ?',
+      best: 'Meilleure correspondance',
+      otherTerms: 'Chercher autrement',
+      moreEditions: 'Une autre édition | {n} autres éditions',
     },
     acoustid: {
       intro:

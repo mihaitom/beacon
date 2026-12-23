@@ -302,7 +302,7 @@ export default {
   methods: {
     editTags(): void {
       if (!this.album) return
-      emitter.emit('editTags', { albums: [this.album.id], name: this.album.name })
+      void this.$router.push({ name: 'tag-album', params: { id: this.album.id } })
     },
     /** Tags changed: the same page with the new values, without the empty
      * moment of loadAlbum(). Two albums that became one have a new id, and

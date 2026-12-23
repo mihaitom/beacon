@@ -28,7 +28,7 @@
       @create="createPlaylist"
       @select="addToPlaylist"
     />
-    <!-- Writes into the files (TagAlbumDialog.vue) or moves them
+    <!-- Writes into the files (TagAlbumView.vue) or moves them
        - (RenameDialog.vue): an administrator of
        - Beacon's own library only. -->
     <v-list-item v-if="taggable" @click="editTags">
@@ -176,7 +176,7 @@ export default {
       dialog?.open(songs.map((song) => song.id))
     },
     editTags(): void {
-      emitter.emit('editTags', { albums: [this.album.id], name: this.album.name })
+      void this.$router.push({ name: 'tag-album', params: { id: this.album.id } })
     },
     renameFiles(): void {
       emitter.emit('renameFiles', { albums: [this.album.id], name: this.album.name })

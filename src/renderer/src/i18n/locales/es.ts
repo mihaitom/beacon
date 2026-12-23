@@ -524,12 +524,26 @@ export default {
       XW: 'Todo el mundo',
     },
     menu: 'Editar etiquetas',
-    title: 'Etiquetas de {name}',
     forAlbum: 'Para todo el álbum',
     songs: 'Canciones',
     moreFields: 'Más campos',
     lessFields: 'Menos campos',
     review: 'Revisar los cambios',
+    empty: 'vacío',
+    untick: 'Haz clic en un campo para dejarlo como está.',
+    unchanged: 'Sin cambios',
+    fieldCount: 'Un campo | {n} campos',
+    moreDetails: 'Un dato más | {n} datos más',
+    byHand: 'Editar a mano',
+    openAlbum: 'Ir al álbum',
+    pickTitle: '¿Qué edición es?',
+    pickText: 'Elige una y verás qué cambiaría. No se guarda nada hasta que tú lo digas.',
+    willWrite:
+      'Se cambiará un archivo. El sonido queda como está. | Se cambiarán {n} archivos. El sonido queda como está.',
+    leaveHint: 'Escribiendo. Puedes salir de esta página; continúa.',
+    savedHint:
+      'Guardado. Puedes deshacerlo durante 30 días en Herramientas > Etiquetas y archivos.',
+    steps: { find: 'Buscar', check: 'Revisar', saved: 'Guardado' },
     whatChanges: 'Qué cambia',
     noChanges: 'Aquí no cambia nada.',
     inSongs: 'en una canción | en {n} canciones',
@@ -670,8 +684,6 @@ export default {
     },
     match: {
       title: 'Comparar con MusicBrainz',
-      offer:
-        'MusicBrainz puede rellenar casi todo esto, también la portada. Verás cada cambio antes de guardarlo.',
       link: 'Enlace a una edición en MusicBrainz',
       linkWrong: 'Esto no es un enlace a una edición.',
       search: 'Buscar',
@@ -683,7 +695,10 @@ export default {
       heard: '{n} de {total} canciones reconocidas por su sonido',
       songCount: 'Una canción | {n} canciones',
       own: 'Figura en los archivos',
-      score: 'Cuánto encaja',
+      which: '¿Qué edición?',
+      best: 'La que mejor encaja',
+      otherTerms: 'Buscar de otra forma',
+      moreEditions: 'Una edición más | {n} ediciones más',
     },
     acoustid: {
       intro:

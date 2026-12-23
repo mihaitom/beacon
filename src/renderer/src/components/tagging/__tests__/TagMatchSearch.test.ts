@@ -21,6 +21,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   getAcoustId: vi.fn(),
   listenToSongs: vi.fn(),
   matchReleases: vi.fn(),
+  fetchEditionCover: vi.fn().mockResolvedValue(''),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -82,7 +83,27 @@ describe('TagMatchSearch', () => {
     const wrapper = await mountIt()
     expect(matchReleases).toHaveBeenCalledWith({ files })
     await wrapper.find('li button').trigger('click')
-    expect(wrapper.emitted('pick')).toEqual([[candidate('r1'), {}]])
+    expect(wrapper.emitted('pick')!.at(-1)).toEqual([candidate('r1'), {}])
+  })
+
+  it('opens the first one by itself only when it surely fits', async () => {
+    const picked = async (change: Partial<ReleaseCandidate>) => {
+      vi.mocked(matchReleases).mockResolvedValue([{ ...candidate('r1'), ...change }])
+      return !!(await mountIt()).emitted('pick')
+    }
+    expect(await picked({})).toBe(true)
+    expect(await picked({ trackCount: 3 })).toBe(false)
+    expect(await picked({ score: 60 })).toBe(false)
+    expect(await picked({ score: 60, trackCount: 3, own: true })).toBe(true)
+  })
+
+  it('opens the one a link names, however badly it fits', async () => {
+    const wrapper = await mountIt()
+    vi.mocked(matchReleases).mockResolvedValue([{ ...candidate(ID), score: 10 }])
+    await link(wrapper).setValue(`https://musicbrainz.org/release/${ID}`)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('pick')!.at(-1)![0]).toMatchObject({ id: ID })
   })
 
   it('searches with changed words', async () => {
@@ -137,7 +158,7 @@ describe('TagMatchSearch', () => {
     const recordings = { a: ['rec'], b: [] }
     expect(matchReleases).toHaveBeenLastCalledWith({ files, recordings })
     await wrapper.find('li button').trigger('click')
-    expect(wrapper.emitted('pick')![0]![1]).toEqual(recordings)
+    expect(wrapper.emitted('pick')!.at(-1)![1]).toEqual(recordings)
   })
 
   it('does not offer to listen where it cannot', async () => {

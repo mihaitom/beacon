@@ -522,12 +522,26 @@ export default {
       XW: 'Tutto il mondo',
     },
     menu: 'Modifica tag',
-    title: 'Tag di {name}',
     forAlbum: 'Per tutto l’album',
     songs: 'Brani',
     moreFields: 'Altri campi',
     lessFields: 'Meno campi',
     review: 'Rivedi le modifiche',
+    empty: 'vuoto',
+    untick: 'Fai clic su un campo per lasciarlo com’è.',
+    unchanged: 'Invariato',
+    fieldCount: 'Un campo | {n} campi',
+    moreDetails: 'Un altro dettaglio | Altri {n} dettagli',
+    byHand: 'Modifica a mano',
+    openAlbum: 'Vai all’album',
+    pickTitle: 'Quale edizione è?',
+    pickText:
+      'Scegline una e vedrai cosa cambierebbe. Non viene salvato nulla finché non lo dici tu.',
+    willWrite:
+      'Verrà modificato un file. L’audio resta com’è. | Verranno modificati {n} file. L’audio resta com’è.',
+    leaveHint: 'Scrittura in corso. Puoi lasciare questa pagina, continua da sola.',
+    savedHint: 'Salvato. Puoi annullarlo per 30 giorni in Strumenti > Tag e file.',
+    steps: { find: 'Trova', check: 'Controlla', saved: 'Salvato' },
     whatChanges: 'Cosa cambia',
     noChanges: 'Qui non cambia nulla.',
     inSongs: 'in un brano | in {n} brani',
@@ -664,8 +678,6 @@ export default {
     },
     match: {
       title: 'Confronta con MusicBrainz',
-      offer:
-        'MusicBrainz può compilare quasi tutto, anche la copertina. Vedi ogni modifica prima che venga salvata.',
       link: 'Link a un’edizione su MusicBrainz',
       linkWrong: 'Questo non è un link a un’edizione.',
       search: 'Cerca',
@@ -677,7 +689,10 @@ export default {
       heard: '{n} brani su {total} riconosciuti dal suono',
       songCount: 'Un brano | {n} brani',
       own: 'Indicata nei file',
-      score: 'Quanto corrisponde',
+      which: 'Quale edizione?',
+      best: 'Corrisponde meglio',
+      otherTerms: 'Cerca diversamente',
+      moreEditions: 'Un’altra edizione | Altre {n} edizioni',
     },
     acoustid: {
       intro:

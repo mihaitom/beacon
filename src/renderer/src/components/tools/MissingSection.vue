@@ -12,7 +12,7 @@
         :items="libraryItems"
         :label="$t('tools.missing.library')"
         density="compact"
-        variant="outlined"
+        variant="solo-filled"
         hide-details
         class="missing__library"
       />

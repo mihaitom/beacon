@@ -66,6 +66,26 @@ before anything can be written.
   keeps to MusicBrainz' one request a second already. The privacy dialog
   gets an entry.
 
+**A page instead of the dialog** (decided 2026-12-23): 900 pixels were too
+narrow for editions beside songs, and administrators decide whether Beacon is
+used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
+
+- MusicBrainz is asked on opening. An edition with the right number of songs
+  and a score of 90 or more, or the one the files name, is opened by itself;
+  that writes nothing.
+- Editions are told apart by year, country and their own small cover
+  (`/edition-cover`, the archive only: another edition's picture would mislead).
+- Title, artist, album, album artist, date and genres are shown, the rest is
+  folded.
+- "By hand" leaves the match out of what is saved, and going back finds it as
+  it was, unless something was typed: then it is searched anew.
+- Songs are ticked off only at the end. The library's progress counts mostly
+  the checked copies, of which none is in place before all are.
+
+Next, in the same look: an overview of what is worth fixing on Tools > Tags &
+files (needs a query of its own in the library), and renaming shown as folders
+before and after.
+
 ### A2. Writing, the risky part
 
 `tagwrite` writes one value per field and knows only ReplayGain and BPM: any
@@ -218,9 +238,6 @@ where one is missing, replace, or leave them.
 - Discogs, Deezer or iTunes as a source of tags. Covers do come from Deezer
   and then the iTunes Store where the Cover Art Archive has none or is away
   (decided 2026-12-23): found by artist and title, so the source is named.
-
-Maybe later: a list on the tools page of what is worth fixing, such as albums
-that fell apart or songs without a number.
 
 ## Testing
 

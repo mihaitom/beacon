@@ -525,12 +525,27 @@ export default {
       XW: 'Weltweit',
     },
     menu: 'Tags bearbeiten',
-    title: 'Tags von {name}',
     forAlbum: 'Für das ganze Album',
     songs: 'Songs',
     moreFields: 'Weitere Felder',
     lessFields: 'Weniger Felder',
     review: 'Änderungen ansehen',
+    empty: 'leer',
+    untick: 'Klick auf ein Feld, um es zu lassen, wie es ist.',
+    unchanged: 'Unverändert',
+    fieldCount: 'Ein Feld | {n} Felder',
+    moreDetails: 'Eine weitere Angabe | {n} weitere Angaben',
+    byHand: 'Von Hand bearbeiten',
+    openAlbum: 'Zum Album',
+    pickTitle: 'Welche Ausgabe ist es?',
+    pickText:
+      'Wähle eine aus, dann siehst du, was sie ändern würde. Gespeichert wird erst, wenn du es sagst.',
+    willWrite:
+      'Eine Datei wird geändert. Der Ton bleibt, wie er ist. | {n} Dateien werden geändert. Der Ton bleibt, wie er ist.',
+    leaveHint: 'Wird geschrieben. Du kannst die Seite verlassen, es läuft weiter.',
+    savedHint:
+      'Gespeichert. Unter Werkzeuge > Tags & Dateien kannst du es 30 Tage lang rückgängig machen.',
+    steps: { find: 'Finden', check: 'Prüfen', saved: 'Gespeichert' },
     whatChanges: 'Was sich ändert',
     noChanges: 'Hier ändert sich nichts.',
     inSongs: 'in einem Song | in {n} Songs',
@@ -675,8 +690,6 @@ export default {
     },
     match: {
       title: 'Mit MusicBrainz abgleichen',
-      offer:
-        'MusicBrainz kann das meiste davon ausfüllen, auch das Cover. Du siehst jede Änderung, bevor sie gespeichert wird.',
       link: 'Link zu einer Veröffentlichung auf MusicBrainz',
       linkWrong: 'Das ist kein Link zu einer Veröffentlichung.',
       search: 'Suchen',
@@ -688,7 +701,10 @@ export default {
       heard: '{n} von {total} Songs am Klang erkannt',
       songCount: 'Ein Song | {n} Songs',
       own: 'Steht in den Dateien',
-      score: 'Wie gut es passt',
+      which: 'Welche Ausgabe?',
+      best: 'Beste Übereinstimmung',
+      otherTerms: 'Anders suchen',
+      moreEditions: 'Eine weitere Ausgabe | {n} weitere Ausgaben',
     },
     acoustid: {
       intro:

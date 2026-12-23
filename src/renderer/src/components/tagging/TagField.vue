@@ -19,8 +19,8 @@
     :persistent-placeholder="!!placeholder"
     :disabled="disabled"
     :error-messages="problem ? $t(`tagging.problem.${problem}`) : ''"
-    variant="outlined"
-    density="compact"
+    variant="solo-filled"
+    density="comfortable"
     hide-details="auto"
     @update:model-value="onInput"
   >

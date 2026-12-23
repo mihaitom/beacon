@@ -7,8 +7,10 @@ redirects are followed by hand, and each source's pictures are fetched from
 its own hosts only.
 """
 
+import asyncio
 import base64
 import logging
+from collections import OrderedDict
 from urllib.parse import urlsplit
 
 import httpx
@@ -119,6 +121,34 @@ async def front(release: str, release_group: str = "") -> tuple[bytes, str]:
         url = f"{_BASE_URL}/release-group/{release_group}"
         cover = await _image(f"{url}/front-1200", _MAX_COVER)
     return cover, await _thumbnail(f"{url}/front-250")
+
+
+# A list of editions asks for all of its pictures at once, and archive.org
+# is slow enough to be asked politely.
+_editions_at_once = asyncio.Semaphore(4)
+_EDITIONS_KEPT = 200
+_editions: OrderedDict[str, str] = OrderedDict()
+
+
+async def of_edition(release: str) -> str:
+    """The archive's small cover of just this edition as a data URL, '' when
+    it has none: to tell editions apart, another one's is worse than none.
+    Kept, since the list is opened again and again. The id is the caller's
+    to check."""
+    if release in _editions:
+        _editions.move_to_end(release)
+        return _editions[release]
+    async with _editions_at_once:
+        try:
+            small = await _image(f"{_BASE_URL}/release/{release}/front-250", _MAX_THUMBNAIL)
+        except NoCover:
+            found = ""
+        else:
+            found = f"data:{image_type(small)};base64,{base64.b64encode(small).decode()}"
+    _editions[release] = found
+    if len(_editions) > _EDITIONS_KEPT:
+        _editions.popitem(last=False)
+    return found
 
 
 def _pick(albums: list[tuple[str, str, str]], artist: str, title: str) -> str:
