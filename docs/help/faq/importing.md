@@ -17,6 +17,8 @@ If the tab is there but says that the folder is part of the library, the import 
 
 Beacon waits until nothing in its folder has changed for a minute and no unfinished download (`.part`, `.crdownload` and the like) lies there. A download that broke off keeps the album waiting: finish it, or remove the unfinished file. While the Import page is open Beacon looks every half minute, otherwise every few minutes.
 
+Then Beacon reads the tags, listed as "Being read". With thousands of albums, above all on a network share, this takes a while. The page shows how many songs are read, and albums that are done can be added meanwhile. After a restart Beacon reads the folder again.
+
 ## Can I join two big libraries this way?
 
 Yes. Mount the second one at `/import` and add everything under "New" at once. If its tags are fine, choose "Keep tags": Beacon then does not have to look up every album at MusicBrainz first, which takes hours for thousands of them. After that, "Better than yours" lists the albums where the second library has the better files. You can leave the page while it works, and "Stop" keeps the albums that still wait where they are.

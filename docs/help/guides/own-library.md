@@ -441,7 +441,7 @@ administrators:
 1. **Beacon waits until an album has arrived.** Nothing in its folder may have
    changed for a minute, and no download may be under way there. A folder with
    disc folders in it (`CD1`, `CD2`) is one album. Loose files are sorted by
-   the album their tags name.
+   the album their tags name. Then it reads the tags, and shows how far it is.
 2. **It looks the album up at MusicBrainz** and sorts it into a group: "New",
    "Better than yours", "Needs a look" or "Already there".
 3. **You pick the library and add them**, all of a group at once or only those

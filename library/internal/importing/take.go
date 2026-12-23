@@ -81,7 +81,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	switch {
 	case a.State == Queued || a.State == Taking:
 		return ErrBusy
-	case a.State == Arriving, t.Matched && (a.Match == nil || t.Revision != a.Revision),
+	case a.State == Arriving, a.State == Reading, t.Matched && (a.Match == nil || t.Revision != a.Revision),
 		// One gone through by hand has its own tags, whatever was found
 		// in the background since.
 		!t.Matched && filesIn(t.Revision) != a.files:

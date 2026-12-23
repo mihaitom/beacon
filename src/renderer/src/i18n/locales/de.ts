@@ -910,6 +910,7 @@ export default {
       there: 'Schon da',
       failed: 'Nicht hinzugefügt',
       check: 'Braucht einen Blick',
+      reading: 'Wird gelesen',
       arriving: 'Kommt noch an',
       taken: 'Zuletzt hinzugefügt',
     },
@@ -920,8 +921,18 @@ export default {
       failed: 'Der Grund steht beim Album.',
       there:
         'Hier ist nichts zu tun. Die Dateien bleiben im Import-Ordner, dort kannst du sie löschen.',
-      arriving: 'Beacon wartet, bis sich in ihren Ordnern nichts mehr ändert.',
+      reading: 'Beacon liest ihre Tags. Was fertig ist, steht schon bei den anderen.',
+      arriving: 'Beacon wartet, bis sich in ihren Ordnern eine Minute lang nichts mehr ändert.',
       taken: 'Die letzten seit dem Start von Beacon.',
+    },
+    progress: {
+      looking: 'Beacon sieht den Import-Ordner durch',
+      lookingHint: 'Gleich steht hier, was darin liegt.',
+      reading: 'Ein Song wird gelesen | {done} von {n} Songs gelesen',
+      readingHint:
+        'Fertige Alben kannst du schon hinzufügen. Du kannst die Seite verlassen, es läuft weiter.',
+      searching:
+        'Ein Album wird auf MusicBrainz gesucht | {done} von {n} Alben auf MusicBrainz gesucht',
     },
     actions: {
       new: 'Ein Album hinzufügen | {n} Alben hinzufügen',

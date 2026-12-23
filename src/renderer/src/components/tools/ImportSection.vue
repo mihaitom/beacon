@@ -35,14 +35,29 @@
         </v-btn>
       </section>
 
+      <section v-if="progress" class="beacon-panel import-section__progress">
+        <div>
+          <h2 class="text-title-medium" role="status">{{ progress.title }}</h2>
+          <p class="text-body-small text-medium-emphasis">{{ progress.hint }}</p>
+        </div>
+        <v-progress-linear
+          :model-value="progress.percent ?? 0"
+          :indeterminate="progress.percent === null"
+          color="primary"
+          rounded
+          height="4"
+          aria-hidden="true"
+        />
+      </section>
+
       <empty-state
-        v-if="!group"
+        v-if="!group && !folder.looking"
         icon="mdi-folder-open-outline"
         :title="$t(underway.length ? 'importing.nothingElse' : 'importing.empty.title')"
         :text="underway.length ? '' : $t('importing.empty.text')"
       />
       <album-worklist
-        v-else
+        v-else-if="group"
         ref="list"
         :label="$t('importing.title')"
         :tabs="tabs"
@@ -140,7 +155,16 @@ import {
 import { useImportingStore } from '@/stores/importing'
 
 /** In this order, and the first one with albums is open. */
-const GROUPS = ['new', 'better', 'check', 'failed', 'there', 'arriving', 'taken'] as const
+const GROUPS = [
+  'new',
+  'better',
+  'check',
+  'failed',
+  'there',
+  'reading',
+  'arriving',
+  'taken',
+] as const
 type Tab = (typeof GROUPS)[number]
 
 /** Those something can be done about for many at once. */
@@ -192,6 +216,42 @@ export default {
     },
     current(): ImportAlbum | undefined {
       return this.underway.find(({ state }) => state === 'taking')
+    },
+    /** What Beacon does with the folder by itself, and how far it is. Files
+     * still arriving have no end that could be told. */
+    progress(): { title: string; hint: string; percent: number | null } | null {
+      const { looking, read = 0, toRead = 0, albums = [] } = this.folder ?? {}
+      if (looking) {
+        return {
+          title: this.$t('importing.progress.looking'),
+          hint: this.$t('importing.progress.lookingHint'),
+          percent: null,
+        }
+      }
+      if (toRead) {
+        return {
+          title: this.$t(
+            'importing.progress.reading',
+            { done: this.$n(read), n: this.$n(toRead) },
+            toRead,
+          ),
+          hint: this.$t('importing.progress.readingHint'),
+          percent: (read / toRead) * 100,
+        }
+      }
+      const ready = albums.filter(({ state }) => state === 'ready')
+      const left = ready.filter(({ matching }) => matching === 'waiting').length
+      if (!left) return null
+      const done = ready.length - left
+      return {
+        title: this.$t(
+          'importing.progress.searching',
+          { done: this.$n(done), n: this.$n(ready.length) },
+          ready.length,
+        ),
+        hint: this.$t('tagging.bulk.searchHint'),
+        percent: (done / ready.length) * 100,
+      }
     },
     byGroup(): Map<ImportGroup, ImportAlbum[]> {
       const groups = new Map<ImportGroup, ImportAlbum[]>()
@@ -389,6 +449,12 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
+}
+
+.import-section__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .import-section__text {

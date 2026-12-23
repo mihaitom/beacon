@@ -881,6 +881,7 @@ export default {
       there: 'Already there',
       failed: 'Not added',
       check: 'Needs a look',
+      reading: 'Being read',
       arriving: 'Still arriving',
       taken: 'Recently added',
     },
@@ -890,8 +891,17 @@ export default {
       check: 'Open an album to put it right, or add it with the tags it has.',
       failed: 'The reason is beside each album.',
       there: 'Nothing to do. The files stay in the import folder, and you can delete them there.',
-      arriving: 'Beacon waits until nothing changes in their folders any more.',
+      reading: 'Beacon reads their tags. Those that are done are with the others already.',
+      arriving: 'Beacon waits until nothing in their folders has changed for a minute.',
       taken: 'The latest ones since Beacon started.',
+    },
+    progress: {
+      looking: 'Beacon looks through the import folder',
+      lookingHint: 'What is in it will be here in a moment.',
+      reading: 'Reading one song | {done} of {n} songs read',
+      readingHint: 'You can add albums that are done already. You can leave the page, it goes on.',
+      searching:
+        'Looking for one album on MusicBrainz | {done} of {n} albums looked up on MusicBrainz',
     },
     actions: {
       new: 'Add one album | Add {n} albums',

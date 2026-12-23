@@ -7,12 +7,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -100,7 +102,15 @@ func (j *Job) look(ctx context.Context) {
 	}
 	j.mu.Lock()
 	changes := j.changes
+	if j.looked.IsZero() {
+		j.state, j.removes, j.looking = OK, removes, true
+	}
 	j.mu.Unlock()
+	defer func() {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		j.looking, j.have, j.toRead = false, 0, 0
+	}()
 	hidden, kept, err := j.hidden(ctx)
 	if err != nil {
 		j.log.Error("what stayed in the import folder is not known", "err", err)
@@ -117,15 +127,21 @@ func (j *Job) look(ctx context.Context) {
 		return
 	}
 	j.seen = w.files
-	albums := j.group(ctx, w)
-	if ctx.Err() != nil {
-		return
+	folders := j.group(w)
+	show := func(read, toRead int) bool { return j.show(folders, removes, kept, changes, read, toRead) }
+	if j.readAll(ctx, folders, show) {
+		show(0, 0)
 	}
+}
+
+// show has the page see the folders as far as they are read; false when an
+// album left meanwhile and the folder is to be looked at anew.
+func (j *Job) show(folders []*folder, removes bool, kept, changes, read, toRead int) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.changes != changes {
-		wake(j.lookNow) // an album left meanwhile
-		return
+		wake(j.lookNow)
+		return false
 	}
 	busy := map[string]bool{}
 	next := map[string]*Album{}
@@ -137,21 +153,25 @@ func (j *Job) look(ctx context.Context) {
 			}
 		}
 	}
-	for _, a := range albums {
-		if next[a.ID] != nil || slices.ContainsFunc(a.songs, func(s *song) bool { return busy[s.ID] }) {
-			continue
-		}
-		if old := j.albums[a.ID]; old != nil && old.files == a.files && a.State == Ready {
-			a.State, a.Error, a.Detail = old.State, old.Error, old.Detail
-			if a.State == Arriving {
-				a.State = Ready
+	for _, f := range folders {
+		for _, a := range f.albums {
+			if next[a.ID] != nil || slices.ContainsFunc(a.songs, func(s *song) bool { return busy[s.ID] }) {
+				continue
 			}
-			a.Matching, a.Match, a.awayAt, a.Revision = old.Matching, old.Match, old.awayAt, old.Revision
+			if old := j.albums[a.ID]; old != nil && old.files == a.files && a.State == Ready {
+				a.State, a.Error, a.Detail = old.State, old.Error, old.Detail
+				if a.State == Arriving || a.State == Reading {
+					a.State = Ready
+				}
+				a.Matching, a.Match, a.awayAt, a.Revision = old.Matching, old.Match, old.awayAt, old.Revision
+			}
+			next[a.ID] = a
 		}
-		next[a.ID] = a
 	}
 	j.state, j.removes, j.kept, j.albums, j.looked = OK, removes, kept, next, j.now()
+	j.looking, j.have, j.toRead = false, read, toRead
 	wake(j.askNow)
+	return true
 }
 
 // reach is what is up with the folder, and whether files can be removed.
@@ -295,47 +315,120 @@ func owner(dir string, folders map[string][]*file) (string, bool) {
 	}
 }
 
-// group makes albums of the files: a folder with its discs, and where its
-// songs name several albums, each of those.
-func (j *Job) group(ctx context.Context, w *walker) []*Album {
-	folders, beside := map[string][]*file{}, map[string][]*file{}
+// folder is one with songs: an album with its discs, or several albums where
+// its songs name them.
+type folder struct {
+	path          string
+	songs, beside []*file
+	unread        int
+	albums        []*Album
+}
+
+// group sorts the files into folders, whose albums are Arriving or, until
+// readAll is through with them, Reading.
+func (j *Job) group(w *walker) []*folder {
+	songs, beside := map[string][]*file{}, map[string][]*file{}
 	var rest []*file
 	for _, f := range w.files {
 		if tagging.IsMusic(f.rel) {
 			at := albumFolder(f.dir())
-			folders[at] = append(folders[at], f)
+			songs[at] = append(songs[at], f)
 		} else {
 			rest = append(rest, f)
 		}
 	}
 	arriving := map[string]bool{}
 	for _, f := range rest {
-		if at, found := owner(f.dir(), folders); found {
+		if at, found := owner(f.dir(), songs); found {
 			beside[at] = append(beside[at], f)
 		}
 	}
 	for dir := range w.unfinished {
-		if at, found := owner(dir, folders); found {
+		if at, found := owner(dir, songs); found {
 			arriving[at] = true
 		}
 	}
-	var out []*Album
-	for folder, files := range folders {
-		if ctx.Err() != nil {
-			return nil
-		}
+	var out []*folder
+	for _, at := range slices.Sorted(maps.Keys(songs)) {
+		f := &folder{path: at, songs: songs[at], beside: beside[at]}
 		byPath := func(a, b *file) int { return cmp.Compare(a.rel, b.rel) }
-		slices.SortFunc(files, byPath)
-		slices.SortFunc(beside[folder], byPath)
+		slices.SortFunc(f.songs, byPath)
+		slices.SortFunc(f.beside, byPath)
 		// Loose files at the top do not wait for each other.
 		wait := func(f *file) bool { return j.now().Sub(f.since) < j.settle }
-		if arriving[folder] || slices.ContainsFunc(files, wait) || slices.ContainsFunc(beside[folder], wait) {
-			out = append(out, j.arriving(folder, files, beside[folder]))
-			continue
+		state := Reading
+		if arriving[at] || slices.ContainsFunc(f.songs, wait) || slices.ContainsFunc(f.beside, wait) {
+			state = Arriving
 		}
-		out = append(out, j.settled(folder, files, beside[folder])...)
+		f.albums = []*Album{j.unread(f, state)}
+		out = append(out, f)
 	}
 	return out
+}
+
+// readAll reads the songs of the folders that have arrived, several at once,
+// and makes their albums. show is told every so often how far it is and says
+// whether to go on; what was read is kept for the next look either way.
+func (j *Job) readAll(ctx context.Context, folders []*folder, show func(read, toRead int) bool) bool {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type one struct {
+		in   *folder
+		file *file
+		song *song
+	}
+	var waiting []one
+	for _, f := range folders {
+		if f.albums[0].State == Arriving {
+			continue
+		}
+		for _, s := range f.songs {
+			if s.song == nil {
+				waiting = append(waiting, one{in: f, file: s})
+				f.unread++
+			}
+		}
+		if f.unread == 0 {
+			f.albums = j.settled(f)
+		}
+	}
+	todo, done := make(chan one), make(chan one)
+	var readers sync.WaitGroup
+	for range min(readAtOnce, len(waiting)) {
+		readers.Go(func() {
+			for o := range todo {
+				o.song = j.read(o.file)
+				done <- o
+			}
+		})
+	}
+	go func() {
+		defer close(done)
+		defer readers.Wait()
+		defer close(todo)
+		for _, o := range waiting {
+			select {
+			case todo <- o:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	read, last, more := 0, time.Now(), true
+	for o := range done { // to its end: the readers must not be left hanging
+		o.file.song = o.song
+		read++
+		if o.in.unread--; o.in.unread == 0 {
+			o.in.albums = j.settled(o.in)
+		}
+		if more && read < len(waiting) && time.Since(last) >= j.shown {
+			last = time.Now()
+			if more = show(read, len(waiting)); !more {
+				cancel()
+			}
+		}
+	}
+	return more && ctx.Err() == nil
 }
 
 // songNamedLike is the song a file belongs to by its name, "01 Song.en.lrc"
@@ -371,25 +464,25 @@ func shownFolder(folder string) string {
 	return tags.NFC(folder)
 }
 
-func (j *Job) arriving(folder string, files, beside []*file) *Album {
-	a := &Album{ID: idOf("album", folder, ""), Folder: shownFolder(folder), State: Arriving, Matching: MatchWaiting, beside: beside}
-	a.Artist, a.Name = NamedByFolder(folder)
-	for _, f := range files {
-		// Its tags may not be there yet.
-		a.songs = append(a.songs, &song{Song: Song{ID: songID(f.rel), Path: f.shown, Size: f.size, Format: format(f.rel)}, file: f})
+// unread is a folder as one album, by its files alone: their tags may not
+// be there yet.
+func (j *Job) unread(f *folder, state string) *Album {
+	a := &Album{ID: idOf("album", f.path, ""), Folder: shownFolder(f.path), State: state, Matching: MatchWaiting, beside: f.beside}
+	a.Artist, a.Name = NamedByFolder(f.path)
+	for _, s := range f.songs {
+		a.songs = append(a.songs, &song{Song: Song{ID: songID(s.rel), Path: s.shown, Size: s.size, Format: format(s.rel)}, file: s})
 	}
 	a.files = filesOf(a.songs)
 	a.Revision = a.files
 	return a
 }
 
-func (j *Job) settled(folder string, files, beside []*file) []*Album {
+// settled are the albums of a folder whose songs are all read.
+func (j *Job) settled(in *folder) []*Album {
+	folder, files, beside := in.path, in.songs, in.beside
 	byName := map[string][]*song{}
 	var order []string
 	for _, f := range files {
-		if f.song == nil {
-			f.song = j.read(f)
-		}
 		key := tags.Fold(withoutDisc(f.song.track.Album))
 		if byName[key] == nil {
 			order = append(order, key)

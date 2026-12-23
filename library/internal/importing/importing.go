@@ -41,6 +41,7 @@ const (
 // The states of an album.
 const (
 	Arriving = "arriving"
+	Reading  = "reading" // it has arrived, its tags are being read
 	Ready    = "ready"
 	Queued   = "queued"
 	Taking   = "taking"
@@ -74,6 +75,14 @@ const (
 	lookForScan = 3 * time.Second
 	// watchedFor is how long after the page last asked it counts as open.
 	watchedFor = 2 * time.Minute
+)
+
+// readAtOnce is how many files are read at once: on a network share the time
+// goes into waiting for it. readShown is how often what was read is shown
+// while the rest is, a matter of hours for a whole library.
+const (
+	readAtOnce = 8
+	readShown  = 2 * time.Second
 )
 
 // keptTaken is how many albums taken in are still answered for.
@@ -147,9 +156,15 @@ type Status struct {
 	// Removes: originals can be removed; else they are only copied.
 	Removes bool
 	// Kept is how many files stayed although they are in a library.
-	Kept   int
-	Albums []Album
-	Taken  []Taken
+	Kept int
+	// Looking: the folder is walked for the first time, so what is there is
+	// not known yet.
+	Looking bool
+	// Read is how many of the ToRead songs have been read by this look; both
+	// are 0 with none to read.
+	Read, ToRead int
+	Albums       []Album
+	Taken        []Taken
 }
 
 // Job is the import folder.
@@ -170,6 +185,7 @@ type Job struct {
 	free      func(root string) (uint64, error)
 	settle    time.Duration
 	pause     time.Duration
+	shown     time.Duration
 	mountInfo string
 
 	// working is held while files are put in place or a stop is made up for.
@@ -183,6 +199,9 @@ type Job struct {
 	state   string
 	removes bool
 	kept    int
+	looking bool
+	have    int // songs read, of toRead
+	toRead  int
 	albums  map[string]*Album
 	changes int // albums taken in: what was seen before one is out of date
 	taken   []Taken
@@ -212,7 +231,7 @@ type Job struct {
 // are then offered without a match.
 func New(root string, s *store.Store, t *tagging.Job, m Matcher, written func(), scannedAt func() time.Time, log *slog.Logger) *Job {
 	return &Job{root: root, store: s, tagging: t, matcher: m, log: log, written: written, scannedAt: scannedAt,
-		now: time.Now, free: takein.FreeSpace, settle: settleAfter, pause: 1500 * time.Millisecond,
+		now: time.Now, free: takein.FreeSpace, settle: settleAfter, pause: 1500 * time.Millisecond, shown: readShown,
 		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{}, answers: map[string]bool{}, asked: map[string]bool{}, unheard: map[string]failure{},
 		lookNow: make(chan struct{}, 1), askNow: make(chan struct{}, 1), takeNow: make(chan struct{}, 1),
 		listenNow: make(chan struct{}, 1), whileIdle: func(f func() error) error { return f() }}
@@ -277,7 +296,7 @@ func (j *Job) Status() Status {
 		j.looked = j.now() // not once more for every ask until it is done
 		wake(j.lookNow)
 	}
-	st := Status{State: j.state, Removes: j.removes, Kept: j.kept, Taken: slices.Clone(j.taken)}
+	st := Status{State: j.state, Removes: j.removes, Kept: j.kept, Looking: j.looking, Read: j.have, ToRead: j.toRead, Taken: slices.Clone(j.taken)}
 	for _, a := range j.albums {
 		st.Albums = append(st.Albums, *a)
 	}

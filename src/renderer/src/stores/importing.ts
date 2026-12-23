@@ -22,6 +22,9 @@ const LIBRARY_KEY = 'beacon.import-library'
 
 /** While albums are being taken in, and while files only arrive. */
 export const BUSY_POLL_MS = 2_000
+/** While a folder is read: often enough to see it move, for an answer that
+ * names thousands of albums. */
+export const READING_POLL_MS = 5_000
 export const IDLE_POLL_MS = 10_000
 /** How long albums just taken in are waited for until the library has read
  * them, when no page is watching. */
@@ -148,7 +151,14 @@ export const useImportingStore = defineStore('importing', {
       }
       const soon = this.unfinished()
       if (watchers || soon) {
-        timer = setTimeout(() => void this.load(), soon ? BUSY_POLL_MS : IDLE_POLL_MS)
+        timer = setTimeout(
+          () => void this.load(),
+          soon
+            ? BUSY_POLL_MS
+            : this.folder?.looking || this.folder?.toRead
+              ? READING_POLL_MS
+              : IDLE_POLL_MS,
+        )
       }
     },
 

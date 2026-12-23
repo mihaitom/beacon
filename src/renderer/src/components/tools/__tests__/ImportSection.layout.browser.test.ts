@@ -28,6 +28,8 @@ it('keeps only the albums on screen, wherever the page is scrolled to', async ()
     artist: '',
     folder: '',
     songs: 10,
+    size: 1000,
+    formats: ['FLAC'],
     state: 'ready',
     there: {},
     better: {},

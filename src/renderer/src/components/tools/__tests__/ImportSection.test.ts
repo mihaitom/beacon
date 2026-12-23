@@ -259,3 +259,32 @@ describe('what is shown', () => {
     expect(wrapper.text()).toContain(t('importing.empty.title'))
   })
 })
+
+describe('how far Beacon is', () => {
+  it('says it looks, rather than that the folder is empty', async () => {
+    await show({ looking: true })
+    expect(wrapper.text()).toContain(t('importing.progress.looking'))
+    expect(wrapper.text()).not.toContain(t('importing.empty.title'))
+  })
+
+  it('counts the songs read, with the albums that are done to be added', async () => {
+    await show({ read: 30, toRead: 1200, albums: [album('a'), album('b', { state: 'reading' })] })
+    expect(wrapper.text()).toContain(
+      t('importing.progress.reading', { done: '30', n: '1,200' }, 1200),
+    )
+    expect(act('new', 1)).toBeTruthy()
+    expect(tab('reading')).toBeTruthy()
+  })
+
+  it('counts the albums looked up, until all are', async () => {
+    await show({ albums: [album('a'), album('b', { matching: 'waiting' })] })
+    const line = t('importing.progress.searching', { done: '1', n: '2' }, 2)
+    expect(wrapper.text()).toContain(line)
+    useImportingStore().folder = {
+      ...useImportingStore().folder!,
+      albums: [album('a'), album('b', { matching: 'unavailable' })],
+    }
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(line)
+  })
+})

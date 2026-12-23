@@ -71,9 +71,13 @@ type ImportTaken struct {
 
 // ImportStatus is GET /import.
 type ImportStatus struct {
-	State   string        `json:"state"`
-	Removes bool          `json:"removes"`
-	Kept    int           `json:"kept"`
+	State   string `json:"state"`
+	Removes bool   `json:"removes"`
+	Kept    int    `json:"kept"`
+	// Looking and Read of ToRead are importing.Status's.
+	Looking bool          `json:"looking"`
+	Read    int           `json:"read"`
+	ToRead  int           `json:"toRead"`
 	Albums  []ImportAlbum `json:"albums"`
 	Taken   []ImportTaken `json:"taken"`
 }
@@ -85,6 +89,7 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 	}
 	st := s.imports.Status()
 	out.State, out.Removes, out.Kept = st.State, st.Removes, st.Kept
+	out.Looking, out.Read, out.ToRead = st.Looking, st.Read, st.ToRead
 	present, err := s.imports.Present(r.Context(), st.Albums, false)
 	if err != nil {
 		return nil, err

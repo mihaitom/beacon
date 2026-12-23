@@ -56,7 +56,13 @@
           />
         </div>
         <div class="beacon-panel beacon-panel--flush">
-          <v-virtual-scroll :key="group" renderless :items="shown" :item-height="ROW_ESTIMATE">
+          <v-virtual-scroll
+            :key="group"
+            renderless
+            :items="shown"
+            :item-height="ROW_ESTIMATE"
+            :overscan="SPARE_ROWS"
+          >
             <template #default="{ item: album, itemRef }">
               <div :ref="itemRef">
                 <slot
@@ -92,6 +98,9 @@ export interface WorkGroup {
 type Album = any
 
 const ROW_ESTIMATE = 65
+// Beyond the screen on both sides. What stands above the list comes and goes
+// (progress, hints), which v-virtual-scroll only notices when scrolled.
+const SPARE_ROWS = 5
 const SEARCH_FROM = 12
 
 /**
@@ -122,7 +131,7 @@ export default {
     row: { album: Album; ticked: boolean; tick: (on: boolean) => void }
   }>,
   data() {
-    return { ROW_ESTIMATE, words: '' as string | null, ticked: new Set<string>() }
+    return { ROW_ESTIMATE, SPARE_ROWS, words: '' as string | null, ticked: new Set<string>() }
   },
   computed: {
     searchable(): boolean {
@@ -214,8 +223,11 @@ export default {
 
 .album-worklist__tools {
   gap: 8px 24px;
-  /* The rows' ticks stand below this one. */
-  padding-inline-start: 13px;
+}
+
+/* The rows' ticks stand below this one. */
+.album-worklist__all {
+  margin-inline-start: 13px;
 }
 
 .album-worklist__all {

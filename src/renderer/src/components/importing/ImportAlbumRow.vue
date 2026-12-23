@@ -25,6 +25,7 @@ import {
   songsToTake,
   type ImportAlbum,
 } from '@/services/connect/importing'
+import { formatSize } from '@/services/library/songFormat'
 import { editionCover } from '@/services/library/editionCovers'
 
 /** One album in the import folder: which one it is, and in a few words what
@@ -50,8 +51,14 @@ export default {
       return this.album.name || this.album.folder || this.$t('tagging.unnamed')
     },
     line(): string {
-      const { artist, year, songs } = this.album
-      return [artist, year || '', this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs)]
+      const { artist, year, songs, formats, size } = this.album
+      return [
+        artist,
+        year || '',
+        this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs),
+        formats.join(', '),
+        formatSize(size),
+      ]
         .filter(Boolean)
         .join(' · ')
     },
@@ -72,6 +79,10 @@ export default {
           return this.$t('importing.state.better', { n: this.$n(better) }, better)
         case 'check':
           return this.doubts
+        // Nothing but its folder is known for certain yet.
+        case 'reading':
+        case 'arriving':
+          return album.folder === this.name ? '' : album.folder
         default:
           return ''
       }

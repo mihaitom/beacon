@@ -896,6 +896,7 @@ export default {
       there: 'Déjà là',
       failed: 'Non ajoutés',
       check: 'À vérifier',
+      reading: 'En lecture',
       arriving: "En cours d'arrivée",
       taken: 'Ajoutés récemment',
     },
@@ -906,8 +907,17 @@ export default {
       failed: 'La raison est indiquée à côté de chaque album.',
       there:
         "Rien à faire. Les fichiers restent dans le dossier d'importation, où vous pouvez les supprimer.",
-      arriving: 'Beacon attend que plus rien ne change dans leurs dossiers.',
+      reading: 'Beacon lit leurs tags. Ceux qui sont prêts sont déjà avec les autres.',
+      arriving: 'Beacon attend que rien ne change dans leurs dossiers pendant une minute.',
       taken: 'Les derniers depuis le démarrage de Beacon.',
+    },
+    progress: {
+      looking: 'Beacon parcourt le dossier d’import',
+      lookingHint: 'Son contenu s’affichera ici dans un instant.',
+      reading: 'Lecture d’un morceau | {done} morceaux lus sur {n}',
+      readingHint: 'Tu peux déjà ajouter les albums prêts. Tu peux quitter la page, cela continue.',
+      searching:
+        'Recherche d’un album sur MusicBrainz | {done} albums recherchés sur {n} sur MusicBrainz',
     },
     actions: {
       new: 'Ajouter un album | Ajouter {n} albums',

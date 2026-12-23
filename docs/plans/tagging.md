@@ -269,6 +269,9 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   beside it is named like a download under way (`.part`, `.!qB`, ...). Looked at
   every half minute while the page is open or something is arriving, else every
   five minutes: network shares report no changes.
+- **Read** are eight files at once, and what is read is shown every two seconds
+  while the rest still is. Measured on a network share: 17 songs a second one
+  after the other, 32 with eight at once, no more with sixteen.
 - **An album** is a folder with its disc folders. Where a folder's files name
   several albums, each is one of its own, so a pile of loose files works too.
 - **Matches** are asked for by the library, through connect, with the

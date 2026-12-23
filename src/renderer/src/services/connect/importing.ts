@@ -13,7 +13,8 @@ import { ownLibraryErrorKey } from './ownLibrary'
 /** `overlap`: the folder is part of a library, or holds one. */
 export type ImportFolderState = 'off' | 'ok' | 'overlap' | 'unreachable'
 
-export type ImportAlbumState = 'arriving' | 'ready' | 'queued' | 'taking' | 'failed'
+/** `reading`: arrived, and its tags are being read. */
+export type ImportAlbumState = 'arriving' | 'reading' | 'ready' | 'queued' | 'taking' | 'failed'
 
 /** Why a match is worth a look: `have` songs of an edition with `of`, for
  * `score` points of 100. */
@@ -88,6 +89,11 @@ export interface ImportFolder {
   removes: boolean
   /** Files that were taken in and stayed there, listed no more. */
   kept: number
+  /** Seen through for the first time: what is there is not known yet. */
+  looking?: boolean
+  /** So many of the `toRead` songs are read; both 0 with none to read. */
+  read?: number
+  toRead?: number
   albums: ImportAlbum[]
   /** Newest first. */
   taken: ImportTaken[]
@@ -224,7 +230,7 @@ export function songsToTake(album: ImportAlbum, library: number): number {
   return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
 }
 
-export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'arriving'
+export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'reading' | 'arriving'
 
 /** What there is to do about an album, null while it is being added. A
  * doubtful match is no reason to look at it when its files name themselves:

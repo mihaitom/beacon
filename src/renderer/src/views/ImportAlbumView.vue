@@ -219,7 +219,8 @@ export default {
     async read(): Promise<ImportFile[]> {
       const { opening } = this
       const { album, release, files, beside } = await getImportAlbum(this.albumId)
-      if (album.state === 'arriving') throw new ImportRefused('arriving')
+      if (album.state === 'arriving' || album.state === 'reading')
+        throw new ImportRefused('arriving')
       if (album.state === 'queued' || album.state === 'taking') throw new ImportRefused('busy')
       if (opening === this.opening) {
         this.release = release

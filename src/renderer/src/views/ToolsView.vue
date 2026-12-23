@@ -227,6 +227,8 @@ export default {
 .tools-view__pane,
 .tools-view__menus,
 .tools-view__output {
+  /* v-virtual-scroll measures how far down its list begins from here. */
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 24px 24px 32px;
@@ -282,6 +284,7 @@ export default {
   .tools-view__pane,
   .tools-view__menus,
   .tools-view__output {
+    position: static;
     overflow: visible;
     padding: 0;
     border: 0;

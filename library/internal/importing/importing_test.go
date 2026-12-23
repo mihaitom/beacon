@@ -755,3 +755,81 @@ func TestAnAlbumOfSeveralArtistsIsFiledUnderTheFirst(t *testing.T) {
 	e.take(Take{ID: a.ID, Revision: a.Revision})
 	e.holds(e.root, "Dave/Duets/01 S1.flac", "Dave/Duets/02 S2.flac")
 }
+
+// A whole library takes long to be read: what is read is there meanwhile.
+func TestAlbumsAreShownWhileOthersAreRead(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"a", "b", "c"} {
+		testmusic.Write(t, e.in, name+"/1.flac", tagged("One", "A", "Album "+name, 1, ""))
+	}
+	e.job.look(e.ctx)
+	e.now = e.now.Add(2 * time.Minute)
+	walk := func() []*folder {
+		w := &walker{job: e.job, files: map[string]*file{}, unfinished: map[string]bool{}}
+		if err := w.walk(e.ctx, "."); err != nil {
+			t.Fatal(err)
+		}
+		return e.job.group(w)
+	}
+	e.job.shown = 0
+	folders, shown := walk(), 0
+	more := e.job.readAll(e.ctx, folders, func(read, toRead int) bool {
+		shown++
+		if read != 1 || toRead != 3 {
+			t.Errorf("read %d of %d, want 1 of 3", read, toRead)
+		}
+		e.job.show(folders, true, 0, 0, read, toRead)
+		st := e.job.Status()
+		states := map[string]int{}
+		for _, a := range st.Albums {
+			states[a.State]++
+			if a.State == Reading {
+				if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); !errors.Is(err, tagwrite.ErrChanged) {
+					t.Errorf("an album being read is taken in: %v", err)
+				}
+			}
+		}
+		if states[Ready] != 1 || states[Reading] != 2 || st.Read != 1 || st.ToRead != 3 {
+			t.Errorf("shown are %v, %d of %d", states, st.Read, st.ToRead)
+		}
+		return false
+	})
+	if more || shown != 1 {
+		t.Errorf("read on after being told to stop: %v, shown %d times", more, shown)
+	}
+	// What was read then is not read again.
+	left := 0
+	e.job.shown = time.Hour
+	for _, f := range walk() {
+		if f.songs[0].song == nil {
+			left++
+		}
+	}
+	if left == 3 {
+		t.Error("nothing that was read was kept")
+	}
+	e.job.look(e.ctx)
+	st := e.job.Status()
+	for _, a := range st.Albums {
+		if a.State != Ready {
+			t.Errorf("%s is %s", a.Name, a.State)
+		}
+	}
+	if len(st.Albums) != 3 || st.ToRead != 0 || st.Looking {
+		t.Errorf("not through: %+v", st)
+	}
+}
+
+func TestTheFirstLookSaysThatItLooks(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	seen := false
+	e.job.now = func() time.Time {
+		seen = seen || (e.job.looking && e.job.state == OK)
+		return e.now
+	}
+	e.job.look(e.ctx)
+	if !seen || e.job.Status().Looking {
+		t.Error("the first look does not say when it looks")
+	}
+}
