@@ -653,13 +653,14 @@ func TestDownloadsRunOneAfterTheOther(t *testing.T) {
 		e.job.Run(ctx)
 		close(ran)
 	}()
-	first := e.ask(e.offer("a", tagsOf("A", "X", "Y", 1)))
+	// Held while asking: it can be through before its id is known here.
 	mu.Lock()
+	first := e.ask(e.offer("a", tagsOf("A", "X", "Y", 1)))
 	ids = []string{first.Download}
 	mu.Unlock()
 	waitFor(t, func() bool { d, _ := e.job.Download(first.Download); return d.State == Finished })
-	second := e.ask(e.offer("b", tagsOf("B", "X", "Y", 2)))
 	mu.Lock()
+	second := e.ask(e.offer("b", tagsOf("B", "X", "Y", 2)))
 	ids = []string{second.Download}
 	mu.Unlock()
 	waitFor(t, func() bool { d, _ := e.job.Download(second.Download); return d.State == Finished })

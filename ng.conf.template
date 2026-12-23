@@ -82,6 +82,9 @@ server {
     # reliably disabling it in practice — this is the actual fix.
     proxy_http_version 1.1;
     proxy_buffering off;
+    # Reading or writing an album's tags over a network share takes its time;
+    # connect waits as long (own_library.py, _seconds_for).
+    proxy_read_timeout 300s;
   }
 
   # A ListenBrainz export upload (connect/routes/play_history.py), larger

@@ -49,11 +49,11 @@ describe('reading', () => {
 
   it('takes a change with an empty error for an answer, not a refusal', async () => {
     fetchMock.mockResolvedValue(answer(change('done')))
-    expect(await getTagChange('c')).toMatchObject({ state: 'done', files: [] })
+    expect(await getTagChange('c')).toMatchObject({ state: 'done' })
   })
 
   it('hands on why a change failed', async () => {
-    fetchMock.mockResolvedValue(answer(change('failed', { error: 'field', files: [] })))
+    fetchMock.mockResolvedValue(answer(change('failed', { error: 'field' })))
     expect(await getTagChange('c')).toMatchObject({ state: 'failed', error: 'field' })
   })
 

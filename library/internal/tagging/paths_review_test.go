@@ -1,10 +1,13 @@
 package tagging
 
 import (
+	"context"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -345,5 +348,53 @@ func TestAResolvedDuplicateFreesItsName(t *testing.T) {
 	e.scan()
 	if at := e.ids(); at["X/Al/01 One.mp3"] != other || at["X/Al/01 One (1).mp3"] != kept {
 		t.Errorf("%v, was %v", at, before)
+	}
+}
+
+func TestNewPlacesUseTheFoldersThereAsTheyAreSpelled(t *testing.T) {
+	root := t.TempDir()
+	decomposed := "Beyonce\u0301"
+	if err := os.Mkdir(root+"/"+decomposed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := newFolders(root)
+	if got := n.dir("Beyonc\u00e9/New"); got != root+"/"+decomposed+"/New" {
+		t.Errorf("%q", got)
+	}
+	if got := n.dir("Else/New"); got != root+"/Else/New" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Folders read ahead, several at once, hold what reading them one by one
+// gives, and one that is not there counts for its parent's disk.
+func TestReadingAheadChangesNothing(t *testing.T) {
+	root := t.TempDir()
+	dirs := map[string]bool{"New/Album": true, "Beyonc\u00e9/One": true}
+	for i := range 60 {
+		d := "A" + strconv.Itoa(i%7) + "/" + strconv.Itoa(i)
+		dirs[d] = true
+		if err := os.MkdirAll(root+"/"+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+"/"+d+"/"+strconv.Itoa(i)+".mp3", nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(root+"/Beyonce\u0301/One/Two", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ahead, plain := newTree(root), newTree(root)
+	ahead.read(context.Background(), dirs)
+	if len(ahead.dirs) < 60 {
+		t.Errorf("read %d ahead", len(ahead.dirs))
+	}
+	for d := range dirs {
+		if got, want := ahead.list(d), plain.list(d); !maps.Equal(got, want) || (got == nil) != (want == nil) {
+			t.Errorf("%s: %v, not %v", d, got, want)
+		}
+		if got := ahead.device(d); got == 0 || got != plain.device(".") {
+			t.Errorf("%s on disk %d", d, got)
+		}
 	}
 }

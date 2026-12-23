@@ -597,7 +597,8 @@ async def move_in_state(session: SessionState = Depends(require_authenticated_se
 
 def _seconds_for(method: str, path: str) -> float:
     """Reading or planning tags opens every file of an album, which takes
-    its time over a network share. As long as nginx waits."""
+    its time over a network share. As long as nginx waits (ng.conf.template);
+    what can take longer still is answered in parts (library's patient.go)."""
     return 300 if method == "POST" and path.startswith("tagging/") else 15
 
 

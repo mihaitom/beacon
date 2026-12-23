@@ -570,13 +570,30 @@ export default {
       title: 'Dateien umbenennen: {name}',
       checking: 'Es wird geprüft, welche Dateien woanders hingehören...',
       to: 'wird zu',
-      songs: 'Ein Song bekommt einen neuen Pfad. | {n} Songs bekommen einen neuen Pfad.',
-      beside:
-        'Eine Datei daneben zieht mit um. | {n} Dateien daneben, etwa Cover und Songtexte, ziehen mit um.',
-      left: 'Eine Datei, die beim letzten Umbenennen liegen blieb, folgt ihrer Musik. | {n} Dateien, die beim letzten Umbenennen liegen blieben, folgen ihrer Musik.',
-      right: 'Einer liegt schon richtig. | {n} liegen schon richtig.',
       none: 'Es gibt nichts umzubenennen.',
-      more: 'und eine weitere | und {n} weitere',
+      moving:
+        'Song zieht in einen anderen Ordner um ({folders}) | Songs ziehen in andere Ordner um ({folders})',
+      renaming:
+        'Song bekommt in seinem Ordner einen neuen Namen | Songs bekommen in ihrem Ordner einen neuen Namen',
+      beside:
+        'Datei daneben zieht mit um | Dateien daneben, etwa Cover und Songtexte, ziehen mit um',
+      left: 'Datei, die beim letzten Umbenennen liegen blieb, folgt ihrer Musik | Dateien, die beim letzten Umbenennen liegen blieben, folgen ihrer Musik',
+      staying: 'Datei bleibt, wo sie ist, siehe unten | Dateien bleiben, wo sie sind, siehe unten',
+      right: 'Song liegt schon richtig | Songs liegen schon richtig',
+      examples: 'Beispiele',
+      showAll: 'Alle {n} Änderungen ansehen',
+      show: 'Ansehen',
+      overview: 'Übersicht',
+      safe: 'Es wird nichts überschrieben, und du kannst alles 30 Tage lang unter Werkzeuge > Tags rückgängig machen.',
+      folders: '{n} Ordner | {n} Ordner',
+      reason: {
+        missing: 'Ein Wert fehlt, den der Pfad braucht',
+        taken: 'Dort liegt schon eine andere Datei, oder der Platz gehört einem fehlenden Song',
+        album: 'Den Ordner hat schon ein anderes Album',
+        gone: 'Die Datei ist nicht mehr da',
+        link: 'Symbolischer Link',
+        disk: 'Der neue Ordner liegt auf einem anderen Datenträger',
+      },
       stays: 'Diese bleiben, wo sie sind',
       duplicateHint: 'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf.',
       why: {

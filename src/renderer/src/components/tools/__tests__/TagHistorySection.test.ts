@@ -11,7 +11,9 @@ import { ConnectApiError } from '@/services/connect/http'
 import {
   followTagChange,
   getTagChange,
+  getTagChangeFiles,
   listTagChanges,
+  type TagChangedFile,
   type TagChangeSummary,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
@@ -21,6 +23,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   listTagChanges: vi.fn(),
   getTagChange: vi.fn(),
+  getTagChangeFiles: vi.fn(),
   followTagChange: vi.fn(),
 }))
 
@@ -49,6 +52,16 @@ const list = (changes: TagChangeSummary[], total = changes.length) => ({
 })
 
 let wrapper: VueWrapper
+
+function opens(files: TagChangedFile[], more: Partial<TagChangeSummary> = {}): void {
+  vi.mocked(getTagChange).mockResolvedValue({
+    ...change('a', { total: files.length, ...more }),
+    skipped: 0,
+  })
+  vi.mocked(getTagChangeFiles).mockImplementation(async (_id, offset, limit) =>
+    files.slice(offset, offset + limit),
+  )
+}
 let undo: ReturnType<typeof vi.fn>
 
 async function mountIt() {
@@ -89,13 +102,10 @@ afterEach(() => {
 describe('TagHistorySection', () => {
   it('shows what an opened change did to each file, and what it skipped', async () => {
     const fields = [{ name: 'MOOD', before: ['Sad'], after: ['Glad'] }]
-    vi.mocked(getTagChange).mockResolvedValue({
-      ...change('a'),
-      files: [
-        { path: 'A/1.flac', title: 'One', fields, cover: false, skipped: ['title'] },
-        { path: 'A/2.flac', title: 'Two', fields: [], cover: false, skipped: ['song'] },
-      ],
-    })
+    opens([
+      { path: 'A/1.flac', title: 'One', fields, cover: false, skipped: ['title'] },
+      { path: 'A/2.flac', title: 'Two', fields: [], cover: false, skipped: ['song'] },
+    ])
     await mountIt()
     await click('Album a')
     const text = document.body.textContent!
@@ -169,15 +179,28 @@ describe('TagHistorySection', () => {
     expect(signal!.aborted).toBe(true)
   })
 
+  it('fetches the files of a long change as they are asked for', async () => {
+    const file = { fields: [], cover: false, skipped: [] }
+    opens(
+      Array.from({ length: 30 }, (_, n) => ({ ...file, path: `${n}.mp3`, title: `Song ${n}.` })),
+    )
+    await mountIt()
+    await click('Album a')
+    expect(document.body.textContent).toContain('Song 24.')
+    expect(document.body.textContent).not.toContain('Song 25.')
+    await click(t('tools.missing.more'))
+    expect(document.body.textContent).toContain('Song 29.')
+  })
+
   it('shows where a renamed file went, and why one stayed', async () => {
     const file = { path: 'in/a.mp3', title: 'A', fields: [], cover: false, skipped: [] as string[] }
-    vi.mocked(getTagChange).mockResolvedValue({
-      ...change('a', { what: 'paths' }),
-      files: [
+    opens(
+      [
         { ...file, toPath: 'X/A.mp3' },
         { ...file, path: 'in/b.mp3', toPath: '', skipped: ['song'] },
       ],
-    })
+      { what: 'paths' },
+    )
     await mountIt()
     await click('Album a')
     expect(document.body.textContent).toContain('X/A.mp3')
@@ -186,13 +209,13 @@ describe('TagHistorySection', () => {
 
   it('says why a renaming left a file out', async () => {
     const file = { path: 'a.mp3', toPath: 'X/A.mp3', title: 'A', fields: [], cover: false }
-    vi.mocked(getTagChange).mockResolvedValue({
-      ...change('a', { what: 'paths' }),
-      files: [
+    opens(
+      [
         { ...file, skipped: ['denied'] },
         { ...file, path: 'cover.jpg', skipped: ['beside'] },
       ],
-    })
+      { what: 'paths' },
+    )
     await mountIt()
     await click('Album a')
     expect(document.body.textContent).toContain(t('tagging.refused.denied'))

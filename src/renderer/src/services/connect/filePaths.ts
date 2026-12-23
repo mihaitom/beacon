@@ -1,6 +1,6 @@
 import { ConnectApiError, fetchConnect } from './http'
 import { ownLibraryErrorKey } from './ownLibrary'
-import type { TagChangeStarted } from './tagging'
+import { postPatiently, type TagChangeStarted } from './tagging'
 
 /** Where Beacon's own library puts its files: a pattern per library, and
  * renaming what does not follow it (docs/plans/tagging.md, B). */
@@ -41,19 +41,65 @@ export interface RenameTarget {
 
 export type StaysReason = 'missing' | 'taken' | 'gone' | 'link' | 'disk' | 'album'
 
+export interface PathMove {
+  from: string
+  to: string
+  song: boolean
+}
+
+export interface PathStays {
+  path: string
+  reason: StaysReason
+  detail: string
+}
+
 export interface RenamePlan {
   /** Names this plan: another one by the time it is confirmed is refused. */
   token: string
   /** Songs that are where they belong already. */
   right: number
-  /** Songs that move. */
+  /** Songs that move, */
   songs: number
-  /** The first of them, files beside the songs included. */
-  moves: { from: string; to: string; song: boolean }[]
+  /** of those, the ones that stay in their folder under a new name, */
+  renamed: number
+  /** and how many folders the others go to. */
+  folders: number
+  /** Every one of a short plan, a few songs' as examples of a long one. */
+  moves: PathMove[]
+  /** Of all files, those beside the songs included. */
   moveCount: number
-  /** The first of those that stay though they belong elsewhere. */
-  stays: { path: string; reason: StaysReason; detail: string }[]
+  /** Those that stay though they belong elsewhere: all, or none when there
+   * are many. */
+  stays: PathStays[]
   stayCount: number
+  /** Why they stay, the most frequent reason first. */
+  reasons: { reason: StaysReason; count: number }[]
+}
+
+/** A page of the moves of a plan shown before. Rejects with `changed` when
+ * the library does not keep it any more. */
+export async function plannedMoves(
+  token: string,
+  offset: number,
+  limit: number,
+): Promise<PathMove[]> {
+  const { moves } = await fetchConnect<{ moves: PathMove[] }>(
+    `/own-library/tagging/paths/plans/${token}?offset=${offset}&limit=${limit}`,
+  )
+  return moves
+}
+
+/** The same of the files that stay for a reason. */
+export async function plannedStays(
+  token: string,
+  reason: StaysReason,
+  offset: number,
+  limit: number,
+): Promise<PathStays[]> {
+  const { stays } = await fetchConnect<{ stays: PathStays[] }>(
+    `/own-library/tagging/paths/plans/${token}?reason=${reason}&offset=${offset}&limit=${limit}`,
+  )
+  return stays
 }
 
 /** What a pattern makes of a few of the library's songs. Rejects with
@@ -66,14 +112,15 @@ export async function pathExamples(library: number, pattern: string): Promise<st
   return examples
 }
 
-export function previewRename(target: RenameTarget): Promise<RenamePlan> {
-  return fetchConnect('/own-library/tagging/paths/preview', { method: 'POST', body: target })
+/** Rejects with an AbortError once `signal` is given up. */
+export function previewRename(target: RenameTarget, signal?: AbortSignal): Promise<RenamePlan> {
+  return postPatiently('/own-library/tagging/paths/preview', target, signal)
 }
 
 export function startRename(
   target: RenameTarget & { name: string; token: string },
 ): Promise<TagChangeStarted> {
-  return fetchConnect('/own-library/tagging/paths/rename', { method: 'POST', body: target })
+  return postPatiently('/own-library/tagging/paths/rename', target)
 }
 
 const PROBLEMS = ['empty', 'too_long', 'unknown', 'brackets', 'optional', 'no_title']

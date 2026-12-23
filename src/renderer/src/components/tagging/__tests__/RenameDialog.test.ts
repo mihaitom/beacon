@@ -8,7 +8,12 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
-import { previewRename, type RenamePlan } from '@/services/connect/filePaths'
+import {
+  plannedMoves,
+  plannedStays,
+  previewRename,
+  type RenamePlan,
+} from '@/services/connect/filePaths'
 import { ConnectApiError } from '@/services/connect/http'
 import { useTaggingStore } from '@/stores/tagging'
 import RenameDialog from '../RenameDialog.vue'
@@ -16,6 +21,8 @@ import RenameDialog from '../RenameDialog.vue'
 vi.mock('@/services/connect/filePaths', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/filePaths')>()),
   previewRename: vi.fn(),
+  plannedMoves: vi.fn(),
+  plannedStays: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -26,6 +33,9 @@ function plan(more: Partial<RenamePlan> = {}): RenamePlan {
     token: 'p1',
     right: 0,
     songs: 1,
+    renamed: 0,
+    folders: 1,
+    reasons: [],
     moves: [{ from: 'in/a.mp3', to: 'X/A.mp3', song: true }],
     moveCount: 1,
     stays: [],
@@ -89,6 +99,10 @@ describe('RenameDialog', () => {
           { path: 'c.mp3', reason: 'taken', detail: 'X/C.mp3' },
         ],
         stayCount: 2,
+        reasons: [
+          { reason: 'missing', count: 1 },
+          { reason: 'taken', count: 1 },
+        ],
       }),
     )
     await open()
@@ -139,7 +153,32 @@ describe('RenameDialog', () => {
       plan({ songs: 0, moves: [{ from: 'in/cover.jpg', to: 'X/cover.jpg', song: false }] }),
     )
     await open()
-    expect(text()).toContain(t('tagging.rename.left', { n: 1 }, 1))
-    expect(text()).not.toContain(t('tagging.rename.songs', { n: 0 }, 0))
+    expect(text()).toContain(t('tagging.rename.left', {}, 1))
+  })
+
+  it('sums a large plan up, and lists it when asked', async () => {
+    vi.mocked(plannedMoves).mockResolvedValue([])
+    vi.mocked(plannedStays).mockResolvedValue([])
+    vi.mocked(previewRename).mockResolvedValue(
+      plan({
+        songs: 18000,
+        renamed: 6000,
+        folders: 1200,
+        moveCount: 19000,
+        stayCount: 300,
+        reasons: [{ reason: 'missing', count: 300 }],
+      }),
+    )
+    await open()
+    for (const count of ['12,000', '6,000', '1,000', '300']) expect(text()).toContain(count)
+    expect(text()).toContain('X/A.mp3')
+
+    await click(t('tagging.rename.showAll', { n: '19,000' }))
+    expect(plannedMoves).toHaveBeenCalledWith('p1', 0, expect.any(Number))
+    expect(button(confirmText(19000).replace('19000', '19,000'))).toBeDefined()
+
+    await click(t('tagging.rename.overview'))
+    await click(t('tagging.rename.show'))
+    expect(plannedStays).toHaveBeenCalledWith('p1', 'missing', 0, expect.any(Number))
   })
 })

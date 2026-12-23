@@ -238,9 +238,22 @@ func (s *Store) TagChangeByID(ctx context.Context, id string) (TagChange, error)
 
 // TagChangeFiles are a change's files, in the order it wrote them.
 func (s *Store) TagChangeFiles(ctx context.Context, id string) ([]TagChangeFile, error) {
+	return s.TagChangeFilePage(ctx, id, 0, -1)
+}
+
+// TagChangeSkipped is how many files a change left alone, all or in part.
+func (s *Store) TagChangeSkipped(ctx context.Context, id string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tag_change_file WHERE change_id = ? AND skipped != '[]'`, id).Scan(&n)
+	return n, err
+}
+
+// TagChangeFilePage are limit of a change's files from offset, all from
+// there with -1.
+func (s *Store) TagChangeFilePage(ctx context.Context, id string, offset, limit int) ([]TagChangeFile, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT position, coalesce(song_id, ''), library_id, path, title, before, after,
 			cover, cover_before, cover_after, skipped, written, to_path
-		FROM tag_change_file WHERE change_id = ? ORDER BY position`, id)
+		FROM tag_change_file WHERE change_id = ? ORDER BY position LIMIT ? OFFSET ?`, id, limit, offset)
 	if err != nil {
 		return nil, err
 	}

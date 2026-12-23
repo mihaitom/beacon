@@ -567,13 +567,30 @@ export default {
       title: 'Renombrar archivos: {name}',
       checking: 'Comprobando qué archivos van en otro sitio...',
       to: 'pasa a ser',
-      songs: 'Una canción recibe una ruta nueva. | {n} canciones reciben una ruta nueva.',
-      beside:
-        'Un archivo que está al lado se mueve con ellas. | {n} archivos que están al lado, como portadas y letras, se mueven con ellas.',
-      left: 'Un archivo que quedó atrás al renombrar sigue a su música. | {n} archivos que quedaron atrás al renombrar siguen a su música.',
-      right: 'Una ya está en su sitio. | {n} ya están en su sitio.',
       none: 'No hay nada que renombrar.',
-      more: 'y uno más | y {n} más',
+      moving:
+        'canción pasa a otra carpeta ({folders}) | canciones pasan a otras carpetas ({folders})',
+      renaming:
+        'canción recibe un nombre nuevo en su carpeta | canciones reciben un nombre nuevo en su carpeta',
+      beside:
+        'archivo que está al lado se mueve con ellas | archivos que están al lado, como portadas y letras, se mueven con ellas',
+      left: 'archivo que quedó atrás al renombrar sigue a su música | archivos que quedaron atrás al renombrar siguen a su música',
+      staying: 'archivo se queda donde está, ver abajo | archivos se quedan donde están, ver abajo',
+      right: 'canción ya está en su sitio | canciones ya están en su sitio',
+      examples: 'Ejemplos',
+      showAll: 'Ver los {n} cambios',
+      show: 'Ver',
+      overview: 'Resumen',
+      safe: 'No se sobrescribe nada, y todo se puede deshacer durante 30 días en Herramientas > Etiquetas.',
+      folders: '{n} carpeta | {n} carpetas',
+      reason: {
+        missing: 'Falta un valor que la ruta necesita',
+        taken: 'Allí ya hay otro archivo, o es el sitio de una canción que falta',
+        album: 'La carpeta ya es de otro álbum',
+        gone: 'El archivo ya no está',
+        link: 'Enlace simbólico',
+        disk: 'La carpeta nueva está en otro disco',
+      },
       stays: 'Estos se quedan donde están',
       duplicateHint: '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados.',
       why: {

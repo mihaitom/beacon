@@ -325,6 +325,13 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""
 		}},
+		"GET /tagging/changes/{id}/files": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/changes/" + e.savedTags("listed "+store.NewID()) + "/files", ""
+		}},
+		"GET /tagging/paths/plans/{token}": {adminOnly, func(e *env) (string, string) {
+			e.own.plans.keep(tagging.PathPlan{Token: "seen"})
+			return "/tagging/paths/plans/seen", ""
+		}},
 		"POST /tagging/changes/{id}/undo": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("undone "+store.NewID()) + "/undo", `{}`
 		}},

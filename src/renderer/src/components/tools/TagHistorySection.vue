@@ -63,13 +63,16 @@
                 <p v-if="detail.error" class="text-body-small text-error">
                   {{ failureOf(detail) }}
                 </p>
-                <div v-for="file in shownFiles" :key="file.path" class="tag-history__file">
+                <path-list
+                  v-if="detail.what === 'paths' && detail.total"
+                  :total="detail.total"
+                  :load="pathsOf(detail.id)"
+                  :label="detail.name"
+                />
+                <div v-for="file in files" :key="file.path" class="tag-history__file">
                   <span class="text-body-medium">{{ file.title || fileName(file.path) }}</span>
                   <span class="text-body-small text-medium-emphasis tag-history__path">
                     {{ file.path }}
-                    <template v-if="file.toPath">
-                      <v-icon icon="mdi-arrow-right" size="14" /> {{ file.toPath }}
-                    </template>
                   </span>
                   <tag-change-rows
                     v-if="file.fields.length || file.cover"
@@ -81,11 +84,12 @@
                   </p>
                 </div>
                 <v-btn
-                  v-if="shownFiles.length < detail.files.length"
+                  v-if="detail.what !== 'paths' && files.length < detail.total"
                   variant="text"
                   size="small"
                   class="tag-history__more"
-                  @click="filesShown += FILES_PAGE"
+                  :loading="loadingFiles"
+                  @click="moreFiles"
                 >
                   {{ $t('tools.missing.more') }}
                 </v-btn>
@@ -111,6 +115,7 @@
 
 <script lang="ts">
 import AskDialog from '@/components/AskDialog.vue'
+import PathList, { type PathRow } from '@/components/tagging/PathList.vue'
 import TagChangeRows from '@/components/tagging/TagChangeRows.vue'
 import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
@@ -119,6 +124,7 @@ import {
   describeTagRefusal,
   followTagChange,
   getTagChange,
+  getTagChangeFiles,
   listTagChanges,
   tagFieldLabel,
   type TagChange,
@@ -144,7 +150,7 @@ const FILES_PAGE = 25
  */
 export default {
   name: 'TagHistorySection',
-  components: { AskDialog, TagChangeRows },
+  components: { AskDialog, PathList, TagChangeRows },
   props: {
     /** Where the changes go; left out, they stay here. */
     outputTo: { type: String, default: null },
@@ -152,7 +158,6 @@ export default {
   data() {
     return {
       KEPT_DAYS,
-      FILES_PAGE,
       list: null as TagChangeList | null,
       changes: [] as TagChangeSummary[],
       loadError: '',
@@ -161,7 +166,9 @@ export default {
       opened: '',
       detail: null as TagChange | null,
       detailError: '',
-      filesShown: FILES_PAGE,
+      /** Files of the change open, as far as asked for. */
+      files: [] as TagChangedFile[],
+      loadingFiles: false,
       busy: '',
       failure: '',
       // Follows a change found running that nobody here started.
@@ -174,9 +181,6 @@ export default {
     },
     running(): boolean {
       return !!useTaggingStore().running || this.changes.some(({ state }) => state === 'running')
-    },
-    shownFiles(): TagChangedFile[] {
-      return this.detail?.files.slice(0, this.filesShown) ?? []
     },
   },
   mounted() {
@@ -257,15 +261,38 @@ export default {
     async toggle(change: TagChangeSummary): Promise<void> {
       this.detail = null
       this.detailError = ''
-      this.filesShown = FILES_PAGE
+      this.files = []
       this.opened = this.opened === change.id ? '' : change.id
       if (!this.opened) return
       try {
         const detail = await getTagChange(change.id)
-        if (this.opened === change.id) this.detail = detail
+        if (this.opened !== change.id) return
+        this.detail = detail
+        // Moved files have a list of their own, which fetches them.
+        if (detail.what !== 'paths' && detail.total) await this.moreFiles()
       } catch (error) {
         if (this.opened === change.id) this.detailError = describeTagError(error, this.$t)
       }
+    },
+    async moreFiles(): Promise<void> {
+      const id = this.opened
+      this.loadingFiles = true
+      try {
+        const files = await getTagChangeFiles(id, this.files.length, FILES_PAGE)
+        if (this.opened === id) this.files.push(...files)
+      } catch (error) {
+        if (this.opened === id) this.detailError = describeTagError(error, this.$t)
+      } finally {
+        this.loadingFiles = false
+      }
+    },
+    pathsOf(id: string) {
+      return async (offset: number, limit: number): Promise<PathRow[]> =>
+        (await getTagChangeFiles(id, offset, limit)).map((file) => ({
+          from: file.path,
+          to: file.toPath,
+          note: file.skipped.length ? this.skippedOf(file) : '',
+        }))
     },
     async undo(change: TagChangeSummary, confirmed = false): Promise<void> {
       this.busy = change.id

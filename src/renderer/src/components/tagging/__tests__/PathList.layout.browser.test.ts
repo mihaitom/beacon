@@ -1,0 +1,62 @@
+// Real-browser test for the long list of paths - run via `pnpm test:layout`.
+// Which rows are drawn, and so which are fetched, follows from their height
+// and the scroll position; jsdom has neither.
+import { afterEach, expect, it, vi } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import '@/assets/main.css'
+import 'vuetify/styles'
+import { i18n } from '@/i18n'
+import PathList from '../PathList.vue'
+
+const TOTAL = 20_000
+let wrapper: VueWrapper | null = null
+afterEach(() => wrapper?.unmount())
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 400))
+const folder = 'A folder with a name that is far too long to fit in one line/'.repeat(3)
+
+it('draws and fetches only what is looked at, anywhere in the list', async () => {
+  const load = vi.fn(async (offset: number, limit: number) =>
+    Array.from({ length: Math.min(limit, TOTAL - offset) }, (_, i) => ({
+      from: `${folder}old ${offset + i}.mp3`,
+      to: `${folder}new ${offset + i}.mp3`,
+      note: offset + i === TOTAL - 1 ? 'the last' : '',
+    })),
+  )
+  wrapper = mount(PathList, {
+    props: { total: TOTAL, load, label: 'All' },
+    attachTo: document.body,
+    global: {
+      plugins: [createVuetify({ components, directives }), i18n, createPinia()],
+    },
+  })
+  await settled()
+  const scroller = wrapper.find<HTMLElement>('.path-list__rows').element
+  const drawn = () => wrapper!.findAll('.path-list__row')
+  expect(drawn().length).toBeLessThan(100)
+  expect(load).toHaveBeenCalledTimes(1)
+
+  // As dragging the bar does: past everything on the way.
+  for (const part of [0.2, 0.4, 0.6, 0.8, 1]) {
+    scroller.scrollTop = scroller.scrollHeight * part
+    await new Promise(requestAnimationFrame)
+  }
+  await settled()
+  const last = drawn().at(-1)!
+  expect(last.text()).toContain('the last')
+  expect(drawn().length).toBeLessThan(100)
+  expect(load.mock.calls.length).toBeLessThanOrEqual(3)
+
+  // The row is as high as the list takes it to be, and the name in view.
+  const box = scroller.getBoundingClientRect()
+  expect(last.element.getBoundingClientRect().height).toBe(72)
+  expect(last.element.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom + 1)
+  for (const file of last.findAll('.path-list__file')) {
+    expect(file.element.scrollWidth).toBeLessThanOrEqual(file.element.clientWidth + 1)
+    expect(file.element.getBoundingClientRect().right).toBeLessThanOrEqual(box.right)
+  }
+})

@@ -363,7 +363,8 @@ A few examples:
 
 A new path only counts for downloads from linked servers at first. Files already
 there move when you say so: "Rename files" in an album's menu or its tag dialog,
-or for the whole library in the settings. You see every old and new path before.
+or for the whole library in the settings. You see every old and new path before;
+for a large library that is a summary first, with the full list one click away.
 Good to know:
 
 - Nothing is overwritten. If another file is in the way, the song stays where it

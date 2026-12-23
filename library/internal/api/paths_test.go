@@ -1,15 +1,18 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/naming"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
@@ -93,7 +96,8 @@ func TestRenamingShownThenDone(t *testing.T) {
 	if change["what"] != "paths" || change["state"] != "done" || change["undoable"] != true {
 		t.Errorf("%v", change)
 	}
-	file := change["files"].([]any)[0].(map[string]any)
+	_, listed := e.do("GET", "/tagging/changes/"+out["id"].(string)+"/files", credentials(admin, adminPw), "")
+	file := listed["files"].([]any)[0].(map[string]any)
 	to, _ := file["toPath"].(string)
 	if !strings.HasPrefix(to, "P/") {
 		t.Errorf("%v", file)
@@ -109,5 +113,46 @@ func TestRenamingShownThenDone(t *testing.T) {
 		if code, _ := e.do("POST", "/tagging/paths/preview", credentials(admin, adminPw), both); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", both, code)
 		}
+	}
+}
+
+func TestALargePlanIsSummedUpAndListedInPages(t *testing.T) {
+	e := newEnv(t)
+	plan := tagging.PathPlan{Token: "large", Right: 4}
+	for i := range 60 {
+		d := fmt.Sprintf("in/%02d", i/2)
+		to := fmt.Sprintf("X/%02d", i/2)
+		if i < 10 {
+			to = d
+		}
+		plan.Moves = append(plan.Moves, tagging.FileMove{SongID: "s", From: fmt.Sprintf("%s/%d", d, i), To: fmt.Sprintf("%s/n%d", to, i)})
+	}
+	plan.Moves = append(plan.Moves, tagging.FileMove{From: "in/00/cover.jpg", To: "X/00/cover.jpg"})
+	for i := range 55 {
+		plan.Stays = append(plan.Stays, tagging.Stays{Path: fmt.Sprint(i), Reason: []string{"missing", "taken"}[min(i/50, 1)]})
+	}
+	got := pathsShownOf(plan)
+	if got["songs"] != 60 || got["renamed"] != 10 || got["folders"] != 25 || got["moveCount"] != 61 {
+		t.Errorf("%v", got)
+	}
+	if !slices.Equal(got["reasons"].([]PathsReason), []PathsReason{{"missing", 50}, {"taken", 5}}) || len(got["stays"].([]PathStays)) != 0 {
+		t.Errorf("%v %v", got["reasons"], got["stays"])
+	}
+	if moves := got["moves"].([]PathMove); len(moves) != pathsExamples || moves[0].From != "in/00/0" || moves[2].From != "in/20/40" {
+		t.Errorf("%v", moves)
+	}
+
+	e.own.plans.keep(plan)
+	ask := func(query string) (int, map[string]any) {
+		return e.do("GET", "/tagging/paths/plans/"+query, credentials(admin, adminPw), "")
+	}
+	if _, out := ask("large?offset=59&limit=10"); len(out["moves"].([]any)) != 2 {
+		t.Errorf("%v", out)
+	}
+	if _, out := ask("large?reason=taken&offset=1&limit=2"); len(out["stays"].([]any)) != 2 || out["stays"].([]any)[0].(map[string]any)["path"] != "51" {
+		t.Errorf("%v", out)
+	}
+	if code, out := ask("other"); code != http.StatusConflict || out["error"] != "changed" {
+		t.Errorf("%d %v", code, out)
 	}
 }

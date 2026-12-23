@@ -49,6 +49,10 @@ type Server struct {
 	trash *trash.Job
 	// tagging is nil until WithTagging.
 	tagging *tagging.Job
+	// patient are the calls that take longer than one answer may.
+	patient patient
+	// plans are the last renamings shown, for their full lists.
+	plans plans
 	// writing guards who writes tags: measuring or tagging, never both.
 	writing     sync.Mutex
 	tagsWriting bool
@@ -216,17 +220,19 @@ func (s *Server) routes() map[string]route {
 		"GET /duplicates/resolutions":         {adminOnly, s.duplicateResolutions},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, s.duplicateResolutionDone},
 
-		"POST /tagging/read":              {adminOnly, s.tagsRead},
-		"POST /tagging/preview":           {adminOnly, s.tagsPreview},
-		"POST /tagging/save":              {adminOnly, s.tagsSave},
-		"POST /tagging/covers":            {adminOnly, s.tagsCover},
-		"POST /tagging/fingerprints":      {adminOnly, s.tagsFingerprints},
-		"POST /tagging/paths/example":     {adminOnly, s.pathsExample},
-		"POST /tagging/paths/preview":     {adminOnly, s.pathsPreview},
-		"POST /tagging/paths/rename":      {adminOnly, s.pathsRename},
-		"GET /tagging/changes":            {adminOnly, s.tagChanges},
-		"GET /tagging/changes/{id}":       {adminOnly, s.tagChange},
-		"POST /tagging/changes/{id}/undo": {adminOnly, s.tagUndo},
+		"POST /tagging/read":               {adminOnly, s.tagsRead},
+		"POST /tagging/preview":            {adminOnly, s.tagsPreview},
+		"POST /tagging/save":               {adminOnly, s.tagsSave},
+		"POST /tagging/covers":             {adminOnly, s.tagsCover},
+		"POST /tagging/fingerprints":       {adminOnly, s.tagsFingerprints},
+		"POST /tagging/paths/example":      {adminOnly, s.pathsExample},
+		"POST /tagging/paths/preview":      {adminOnly, s.pathsPreview},
+		"POST /tagging/paths/rename":       {adminOnly, s.pathsRename},
+		"GET /tagging/changes":             {adminOnly, s.tagChanges},
+		"GET /tagging/changes/{id}":        {adminOnly, s.tagChange},
+		"GET /tagging/changes/{id}/files":  {adminOnly, s.tagChangeFiles},
+		"GET /tagging/paths/plans/{token}": {adminOnly, s.pathsPlanned},
+		"POST /tagging/changes/{id}/undo":  {adminOnly, s.tagUndo},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

@@ -44,7 +44,7 @@ function ended(change: Partial<TagChange> = {}): TagChange {
     total: 2,
     undoable: true,
     undone: false,
-    files: [],
+    skipped: 0,
     ...change,
   }
 }
@@ -166,11 +166,7 @@ describe('undoing', () => {
   })
 
   it('counts the files whose newer values were left alone', async () => {
-    const files = [
-      { path: 'a', title: 'A', fields: [], cover: false, skipped: ['title'] },
-      { path: 'b', title: 'B', fields: [], cover: false, skipped: [] },
-    ]
-    vi.mocked(followTagChange).mockResolvedValue(ended({ kind: 'undo', files }))
+    vi.mocked(followTagChange).mockResolvedValue(ended({ kind: 'undo', skipped: 1 }))
     await useTaggingStore().undo({ id: 'c', name: 'Album' })
     expect(toasts[0]!.message).toContain('In one file')
   })

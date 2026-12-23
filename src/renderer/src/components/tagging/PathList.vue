@@ -1,0 +1,214 @@
+<template>
+  <div class="path-list">
+    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
+    <v-virtual-scroll
+      ref="scroller"
+      :items="indexes"
+      :height="Math.min(total * ROW, HEIGHT)"
+      :item-height="ROW"
+      class="beacon-panel beacon-panel--flush path-list__rows"
+      tabindex="0"
+      role="list"
+      :aria-label="label"
+      @scroll.passive="onScroll"
+    >
+      <template #default="{ item: index }">
+        <div
+          class="path-list__row"
+          role="listitem"
+          :aria-setsize="total"
+          :aria-posinset="index + 1"
+        >
+          <template v-if="rows[index]">
+            <span class="path-list__line text-body-small" :title="rows[index].from">
+              <span class="path-list__folder">{{ folderOf(rows[index].from) }}</span>
+              <span class="path-list__file">{{ fileName(rows[index].from) }}</span>
+            </span>
+            <span
+              v-if="rows[index].to"
+              class="path-list__line text-body-medium"
+              :title="rows[index].to"
+            >
+              <v-icon icon="mdi-arrow-right" size="16" :aria-label="$t('tagging.rename.to')" />
+              <span class="path-list__folder">{{ folderOf(rows[index].to) }}</span>
+              <span class="path-list__file">{{ fileName(rows[index].to) }}</span>
+            </span>
+            <span
+              v-if="rows[index].note"
+              class="path-list__note text-body-small text-warning"
+              :title="rows[index].note"
+            >
+              {{ rows[index].note }}
+            </span>
+          </template>
+          <span v-else class="path-list__blank" />
+        </div>
+      </template>
+    </v-virtual-scroll>
+  </div>
+</template>
+
+<script lang="ts">
+import type { PropType } from 'vue'
+import { describeTagError } from '@/services/connect/tagging'
+import { fileName } from '@/services/library/tagEditing'
+
+export interface PathRow {
+  from: string
+  to?: string
+  /** Why it stayed. */
+  note?: string
+}
+
+/** Every row is this high: only then does a list whose rows are not there
+ * yet know where each one is. */
+const ROW = 72
+const HEIGHT = 480
+const PAGE = 200
+/** How long scrolling rests before rows are asked for: dragging through
+ * thousands must not fetch everything on the way. */
+const REST_MS = 80
+
+/**
+ * Any number of files with where each goes. Only the rows in view are
+ * drawn, and only the pages looked at are fetched.
+ */
+export default {
+  name: 'PathList',
+  props: {
+    total: { type: Number, required: true },
+    load: {
+      type: Function as PropType<(offset: number, limit: number) => Promise<PathRow[]>>,
+      required: true,
+    },
+    label: { type: String, required: true },
+  },
+  data() {
+    return {
+      ROW,
+      HEIGHT,
+      rows: {} as Record<number, PathRow>,
+      failure: '',
+      timer: null as ReturnType<typeof setTimeout> | null,
+      top: 0,
+    }
+  },
+  computed: {
+    indexes(): number[] {
+      return Array.from({ length: this.total }, (_, index) => index)
+    },
+  },
+  created() {
+    void this.fetchAround(0)
+  },
+  beforeUnmount() {
+    if (this.timer !== null) clearTimeout(this.timer)
+  },
+  methods: {
+    fileName,
+    folderOf(path: string): string {
+      return path.slice(0, path.lastIndexOf('/') + 1)
+    },
+    onScroll(event: Event): void {
+      this.top = (event.target as HTMLElement).scrollTop
+      if (this.timer !== null) clearTimeout(this.timer)
+      this.timer = setTimeout(() => void this.fetchAround(this.top), REST_MS)
+    },
+    async fetchAround(top: number): Promise<void> {
+      // Half a view ahead both ways.
+      const first = Math.max(0, Math.floor((top - HEIGHT / 2) / ROW))
+      const last = Math.min(this.total - 1, Math.ceil((top + HEIGHT * 1.5) / ROW))
+      const asks: Promise<void>[] = []
+      for (let page = Math.floor(first / PAGE); page <= Math.floor(last / PAGE); page++) {
+        if (!this.rows[page * PAGE]) asks.push(this.fetchPage(page * PAGE))
+      }
+      await Promise.all(asks)
+    },
+    async fetchPage(offset: number): Promise<void> {
+      try {
+        const rows = await this.load(offset, PAGE)
+        rows.forEach((row, index) => {
+          this.rows[offset + index] = row
+        })
+        this.failure = ''
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+      }
+    },
+  },
+}
+</script>
+
+<style scoped>
+.path-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Low enough for the dialog around it not to scroll as well. */
+.path-list__rows {
+  max-height: 45vh;
+}
+
+.path-list__line .v-icon {
+  flex: none;
+  margin-right: 6px;
+}
+
+.path-list__rows:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.path-list__row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 72px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.path-list__line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: pre;
+}
+
+/* The file's name says more than its folders, so those give way first. */
+.path-list__folder {
+  flex: 0 1000 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  text-overflow: ellipsis;
+}
+
+.path-list__folder:empty {
+  min-width: 0;
+}
+
+.path-list__file,
+.path-list__note {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-list__file {
+  white-space: pre;
+}
+
+.path-list__blank {
+  width: 60%;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+</style>

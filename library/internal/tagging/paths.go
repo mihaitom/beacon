@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
@@ -332,6 +334,13 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 	}
 	var right []string
 	out := shutOut(pattern, songs, all)
+	folders := map[string]bool{}
+	for _, s := range songs {
+		if to, missing := pattern.Path(ValuesOf(s)); len(missing) == 0 && to+path.Ext(s.Path) != s.Path {
+			folders[path.Dir(s.Path)], folders[path.Dir(to)] = true, true
+		}
+	}
+	p.tree.read(ctx, folders)
 	var waiting []wish
 	for _, s := range songs {
 		if err := ctx.Err(); err != nil {
@@ -342,7 +351,10 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			p.stay(s.Path, StaysMissing, missing[0])
 			continue
 		}
-		to = p.tree.spelled(to + path.Ext(s.Path))
+		to += path.Ext(s.Path)
+		if to != s.Path {
+			to = p.tree.spelled(to)
+		}
 		if to == s.Path {
 			right = append(right, s.Path)
 			continue
@@ -637,6 +649,15 @@ func (j *Job) planUndoPaths(ctx context.Context, id string) ([]FileMove, error) 
 		return nil, err
 	}
 	planners := map[int64]*planner{}
+	folders := map[int64]map[string]bool{}
+	for _, f := range files {
+		if f.Written && f.ToPath != "" {
+			if folders[f.LibraryID] == nil {
+				folders[f.LibraryID] = map[string]bool{}
+			}
+			folders[f.LibraryID][path.Dir(f.Path)], folders[f.LibraryID][path.Dir(f.ToPath)] = true, true
+		}
+	}
 	var out []FileMove
 	for _, f := range slices.Backward(files) {
 		if !f.Written || f.ToPath == "" {
@@ -655,6 +676,7 @@ func (j *Job) planUndoPaths(ctx context.Context, id string) ([]FileMove, error) 
 				return nil, err
 			}
 			planners[f.LibraryID] = p
+			p.tree.read(ctx, folders[f.LibraryID])
 		}
 		m := FileMove{SongID: f.SongID, LibraryID: f.LibraryID, Title: f.Title, From: f.ToPath, To: f.Path}
 		e, there := p.tree.entry(f.ToPath)
@@ -722,6 +744,7 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 		path    string
 	}
 	moved := map[place]bool{}
+	places := map[int64]*newPlaces{}
 	arrived, left := folders{}, folders{}
 	for i, f := range files {
 		if f.ToPath == "" {
@@ -739,7 +762,10 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 			continue
 		}
 		lib := byID[f.LibraryID]
-		if err := moveFile(lib.Path, f.Path, f.ToPath); err != nil {
+		if places[lib.ID] == nil {
+			places[lib.ID] = newFolders(lib.Path)
+		}
+		if err := places[lib.ID].move(f.Path, f.ToPath); err != nil {
 			// Not this file but all of them: no use going on.
 			if whole := writable(lib); whole != nil {
 				failure = &FileError{f.Path, whole}
@@ -813,8 +839,48 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 // moveFile moves a file within a library. Folders on the way are made like
 // the one it comes from, so that whoever could write there still can.
 func moveFile(root, from, to string) error {
-	src := ondisk.Path(root, from)
-	dst := ondisk.Path(root, to)
+	return newFolders(root).move(from, to)
+}
+
+// newPlaces finds where files go below a library, reading each folder on
+// the way once: ondisk.Path reads the one above a new folder every time,
+// which on a share with thousands of artists takes longer than the move.
+type newPlaces struct {
+	root  string
+	dirs  map[string]string            // on disk in full
+	names map[string]map[string]string // by folder: as on disk, by composed name
+}
+
+func newFolders(root string) *newPlaces {
+	return &newPlaces{root: root, dirs: map[string]string{".": root}, names: map[string]map[string]string{}}
+}
+
+func (n *newPlaces) dir(rel string) string {
+	if abs, known := n.dirs[rel]; known {
+		return abs
+	}
+	up, name := path.Dir(rel), path.Base(rel)
+	above := n.dir(up)
+	if n.names[up] == nil {
+		n.names[up] = map[string]string{}
+		entries, _ := os.ReadDir(above)
+		for _, e := range entries {
+			composed := tags.NFC(e.Name())
+			if _, there := n.names[up][composed]; !there || e.Name() == composed {
+				n.names[up][composed] = e.Name()
+			}
+		}
+	}
+	if there, known := n.names[up][name]; known {
+		name = there
+	}
+	n.dirs[rel] = filepath.Join(above, name)
+	return n.dirs[rel]
+}
+
+func (n *newPlaces) move(from, to string) error {
+	src := ondisk.Path(n.root, from)
+	dst := filepath.Join(n.dir(path.Dir(to)), path.Base(to))
 	mode := os.FileMode(0o755)
 	if fi, err := os.Stat(filepath.Dir(src)); err == nil {
 		mode = fi.Mode().Perm() | 0o700
@@ -879,12 +945,14 @@ type tree struct {
 	root string
 	dirs map[string]map[string]entry
 	dev  map[string]uint64
+	// one: whether two names in different case are one (is).
+	one map[[2]string]bool
 }
 
 type entry struct{ dir, regular bool }
 
 func newTree(root string) *tree {
-	return &tree{root: root, dirs: map[string]map[string]entry{}, dev: map[string]uint64{}}
+	return &tree{root: root, dirs: map[string]map[string]entry{}, dev: map[string]uint64{}, one: map[[2]string]bool{}}
 }
 
 // list is a folder's names, composed; nil where there is none.
@@ -898,12 +966,17 @@ func (t *tree) list(dir string) map[string]entry {
 			return nil
 		}
 	}
+	names := namesIn(ondisk.Path(t.root, dir))
+	t.dirs[dir] = names
+	return names
+}
+
+func namesIn(abs string) map[string]entry {
 	names := map[string]entry{}
-	entries, _ := os.ReadDir(ondisk.Path(t.root, dir))
+	entries, _ := os.ReadDir(abs)
 	for _, e := range entries {
 		names[tags.NFC(e.Name())] = entry{dir: e.IsDir(), regular: e.Type().IsRegular()}
 	}
-	t.dirs[dir] = names
 	return names
 }
 
@@ -951,6 +1024,16 @@ func (t *tree) is(rel, there string) bool {
 	if rel == there {
 		return true
 	}
+	key := [2]string{rel, there}
+	if one, known := t.one[key]; known {
+		return one
+	}
+	one := t.compare(rel, there)
+	t.one[key] = one
+	return one
+}
+
+func (t *tree) compare(rel, there string) bool {
 	a, errA := os.Lstat(filepath.Join(ondisk.Path(t.root, path.Dir(there)), path.Base(rel)))
 	b, errB := os.Lstat(ondisk.Path(t.root, there))
 	return errB != nil || (errA == nil && os.SameFile(a, b))
@@ -1068,13 +1151,77 @@ func (t *tree) device(dir string) uint64 {
 		return d
 	}
 	var d uint64
-	if fi, err := os.Stat(ondisk.Path(t.root, dir)); err == nil {
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			d = uint64(st.Dev)
-		}
-	} else if dir != "." {
+	// Not looked for on disk where the tree has none: that reads the whole
+	// folder above it, for every new one.
+	if t.list(dir) != nil {
+		d = deviceAt(ondisk.Path(t.root, dir))
+	}
+	if d == 0 && dir != "." {
 		d = t.device(path.Dir(dir))
 	}
 	t.dev[dir] = d
 	return d
+}
+
+func deviceAt(abs string) uint64 {
+	if fi, err := os.Stat(abs); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			return uint64(st.Dev)
+		}
+	}
+	return 0
+}
+
+// readers is how many folders are read at once: over a network share most
+// of the time is waiting.
+const readers = 16
+
+// read lists folders and those above them ahead of time, several at once.
+func (t *tree) read(ctx context.Context, dirs map[string]bool) {
+	levels := map[int]map[string]bool{}
+	for dir := range dirs {
+		for d := dir; d != "."; d = path.Dir(d) {
+			depth := strings.Count(d, "/")
+			if levels[depth] == nil {
+				levels[depth] = map[string]bool{}
+			}
+			levels[depth][d] = true
+		}
+	}
+	for _, depth := range slices.Sorted(maps.Keys(levels)) {
+		var wanted []string
+		for d := range levels[depth] {
+			if _, listed := t.dirs[d]; listed {
+				continue
+			}
+			if e, there := t.entry(d); there && e.dir {
+				wanted = append(wanted, d)
+			}
+		}
+		names, devs := make([]map[string]entry, len(wanted)), make([]uint64, len(wanted))
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for range min(readers, len(wanted)) {
+			wg.Go(func() {
+				for ctx.Err() == nil {
+					i := int(next.Add(1)) - 1
+					if i >= len(wanted) {
+						return
+					}
+					abs := ondisk.Path(t.root, wanted[i])
+					names[i], devs[i] = namesIn(abs), deviceAt(abs)
+				}
+			})
+		}
+		wg.Wait()
+		if ctx.Err() != nil {
+			return
+		}
+		for i, d := range wanted {
+			t.dirs[d] = names[i]
+			if devs[i] != 0 {
+				t.dev[d] = devs[i]
+			}
+		}
+	}
 }

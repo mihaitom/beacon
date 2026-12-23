@@ -564,13 +564,30 @@ export default {
       title: 'Rinomina i file: {name}',
       checking: 'Controllo quali file vanno altrove...',
       to: 'diventa',
-      songs: 'Un brano riceve un nuovo percorso. | {n} brani ricevono un nuovo percorso.',
-      beside:
-        'Un file accanto si sposta con loro. | {n} file accanto, come copertine e testi, si spostano con loro.',
-      left: 'Un file rimasto indietro durante una rinomina precedente segue la sua musica. | {n} file rimasti indietro durante una rinomina precedente seguono la loro musica.',
-      right: 'Uno è già al posto giusto. | {n} sono già al posto giusto.',
       none: 'Non c’è nulla da rinominare.',
-      more: 'e un altro | e altri {n}',
+      moving:
+        'brano passa in un’altra cartella ({folders}) | brani passano in altre cartelle ({folders})',
+      renaming:
+        'brano riceve un nuovo nome nella sua cartella | brani ricevono un nuovo nome nella loro cartella',
+      beside:
+        'file accanto si sposta con loro | file accanto, come copertine e testi, si spostano con loro',
+      left: 'file rimasto indietro durante una rinomina precedente segue la sua musica | file rimasti indietro durante una rinomina precedente seguono la loro musica',
+      staying: 'file resta dov’è, vedi sotto | file restano dove sono, vedi sotto',
+      right: 'brano è già al posto giusto | brani sono già al posto giusto',
+      examples: 'Esempi',
+      showAll: 'Mostra tutte le {n} modifiche',
+      show: 'Mostra',
+      overview: 'Panoramica',
+      safe: 'Non viene sovrascritto nulla, e tutto si può annullare per 30 giorni in Strumenti > Tag.',
+      folders: '{n} cartella | {n} cartelle',
+      reason: {
+        missing: 'Manca un valore di cui il percorso ha bisogno',
+        taken: 'Lì c’è già un altro file, o è il posto di un brano mancante',
+        album: 'La cartella è già di un altro album',
+        gone: 'Il file non c’è più',
+        link: 'Collegamento simbolico',
+        disk: 'La nuova cartella è su un altro disco',
+      },
       stays: 'Questi restano dove sono',
       duplicateHint: 'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati.',
       why: {

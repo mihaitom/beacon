@@ -155,7 +155,7 @@ export const useTaggingStore = defineStore('tagging', {
         return
       }
       const undo = change.kind === 'undo'
-      const skipped = change.files.filter((file) => file.skipped.length).length
+      const { skipped } = change
       const messages = [counted(`${words}.filesWritten`, change.done)]
       if (skipped) messages.push(counted(`${words}.filesSkipped`, skipped))
       if (why) messages.push(t(`${words}.partial`, { why }))

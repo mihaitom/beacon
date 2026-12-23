@@ -136,13 +136,11 @@ export interface TagChangeSummary {
 }
 
 export interface TagChange extends TagChangeSummary {
-  files: TagChangedFile[]
+  /** How many files it left alone, all or in part. */
+  skipped: number
 }
 
-/** As it is sent: without files while none are recorded yet. */
-type SentTagChange = TagChangeSummary & { files?: TagChangedFile[] | null }
-
-function isTagChange(value: unknown): value is SentTagChange {
+function isTagChange(value: unknown): value is TagChange {
   return typeof value === 'object' && value !== null && 'state' in value && 'kind' in value
 }
 
@@ -150,11 +148,22 @@ export async function getTagChange(id: string): Promise<TagChange> {
   const path = `/own-library/tagging/changes/${encodeURIComponent(id)}`
   // fetchConnect takes any answer with an `error` in it for a refusal;
   // here it is a field of the change, empty when nothing went wrong.
-  const sent = await fetchConnect<SentTagChange>(path).catch((error: unknown) => {
+  return fetchConnect<TagChange>(path).catch((error: unknown) => {
     if (error instanceof ConnectApiError && isTagChange(error.body)) return error.body
     throw error
   })
-  return { ...sent, files: sent.files ?? [] }
+}
+
+/** What a change does to its files, a page of them. */
+export async function getTagChangeFiles(
+  id: string,
+  offset: number,
+  limit: number,
+): Promise<TagChangedFile[]> {
+  const { files } = await fetchConnect<{ files: TagChangedFile[] }>(
+    `/own-library/tagging/changes/${encodeURIComponent(id)}/files?offset=${offset}&limit=${limit}`,
+  )
+  return files
 }
 
 export interface TagChangeList {
@@ -175,14 +184,30 @@ export function listTagChanges(
 
 /** Puts the old values back, or for an undo the new ones again. Refused
  * with `confirm`, `undone` or `nothing_left`. */
+/** A call the library may need longer for than a proxy waits: it says that
+ * it is still at it, and is asked again until it answers. */
+export async function postPatiently<T extends object>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  let query = ''
+  for (;;) {
+    const answer = await fetchConnect<T | { pending: string }>(path + query, {
+      method: 'POST',
+      body,
+    })
+    signal?.throwIfAborted()
+    if (!('pending' in answer)) return answer
+    query = `?pending=${encodeURIComponent(answer.pending)}`
+  }
+}
+
 export function undoTagChange(
   id: string,
   confirm: TagWarningKind[] = [],
 ): Promise<TagChangeStarted> {
-  return fetchConnect(`/own-library/tagging/changes/${encodeURIComponent(id)}/undo`, {
-    method: 'POST',
-    body: { confirm },
-  })
+  return postPatiently(`/own-library/tagging/changes/${encodeURIComponent(id)}/undo`, { confirm })
 }
 
 /** How often a running change is asked how far it got. */

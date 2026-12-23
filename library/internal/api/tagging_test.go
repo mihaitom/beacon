@@ -58,7 +58,8 @@ func TestASavedTagIsListedAndTakenBack(t *testing.T) {
 	if change["state"] != "done" || change["undoable"] != true {
 		t.Fatalf("the change: %v", change)
 	}
-	field := change["files"].([]any)[0].(map[string]any)["fields"].([]any)[0].(map[string]any)
+	_, listed := e.do("GET", "/tagging/changes/"+id+"/files", login, "")
+	field := listed["files"].([]any)[0].(map[string]any)["fields"].([]any)[0].(map[string]any)
 	if field["name"] != "title" || field["before"].([]any)[0] != "A/1.mp3" || field["after"].([]any)[0] != "New title" {
 		t.Errorf("the field: %v", field)
 	}

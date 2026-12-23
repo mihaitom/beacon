@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -196,11 +197,14 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	id, err := s.tagging.Undo(s.ctx, s.tagGuard, r.PathValue("id"), req.Confirm)
-	if err != nil {
-		return nil, tagRefusal(err)
-	}
-	return TagStarted{ID: id, State: store.TagRunning}, nil
+	target := r.PathValue("id")
+	return s.patiently(r, func(context.Context) (any, error) {
+		id, err := s.tagging.Undo(s.ctx, s.tagGuard, target, req.Confirm)
+		if err != nil {
+			return nil, tagRefusal(err)
+		}
+		return TagStarted{ID: id, State: store.TagRunning}, nil
+	})
 }
 
 func tagRefusal(err error) error {
@@ -252,8 +256,8 @@ type TagChange struct {
 	Undone    bool   `json:"undone"`
 	Error     string `json:"error"`
 	Detail    string `json:"detail"`
-	// Only of a single change.
-	Files []TagChangeFile `json:"files,omitempty"`
+	// How many files it left alone, all or in part; only of a single change.
+	Skipped int `json:"skipped"`
 }
 
 // TagChangeFile is what a change did to one file.
@@ -289,17 +293,43 @@ func (s *Server) tagChange(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, tagRefusal(err)
 	}
-	files, err := s.store.TagChangeFiles(r.Context(), c.ID)
+	out := s.tagChangeOf(c)
+	out.Skipped, err = s.store.TagChangeSkipped(r.Context(), c.ID)
+	return out, err
+}
+
+// tagChangeFiles is GET /tagging/changes/{id}/files: a page of what a
+// change does to its files. Apart from the change, which is asked for every
+// second while it runs and can have tens of thousands.
+func (s *Server) tagChangeFiles(r *http.Request, _ *caller) (any, error) {
+	c, err := s.store.TagChangeByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, tagRefusal(err)
+	}
+	offset, limit := pageOf(r)
+	files, err := s.store.TagChangeFilePage(r.Context(), c.ID, offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := s.tagChangeOf(c)
-	out.Files = make([]TagChangeFile, len(files))
+	out := make([]TagChangeFile, len(files))
 	for i, f := range files {
-		out.Files[i] = TagChangeFile{Path: f.Path, ToPath: f.ToPath, Title: f.Title, Cover: f.Cover,
+		out[i] = TagChangeFile{Path: f.Path, ToPath: f.ToPath, Title: f.Title, Cover: f.Cover,
 			Fields: fieldChanges(f), Skipped: skippedNames(f)}
 	}
-	return out, nil
+	return map[string]any{"files": out, "total": c.Files}, nil
+}
+
+// rowsPage is how many rows of a list one answer has at most.
+const rowsPage = 500
+
+func pageOf(r *http.Request) (offset, limit int) {
+	q := r.URL.Query()
+	offset, _ = strconv.Atoi(q.Get("offset"))
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil || limit <= 0 || limit > rowsPage {
+		limit = rowsPage
+	}
+	return max(offset, 0), limit
 }
 
 // fieldChanges names a file's changed keys as the editor does. A key the

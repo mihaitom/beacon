@@ -1,20 +1,29 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"path"
+	"slices"
+	"sync"
 
 	"github.com/mihaitom/beacon/library/internal/naming"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // KeyPattern: a path pattern that cannot be used; the reason is one of
 // naming's keys, with what it is about after a space.
 const KeyPattern = "pattern"
 
-// pathsShown is how many files a preview lists; the rest are counted.
-const pathsShown = 500
+// A preview lists up to pathsShown files; of more it shows some examples,
+// and the full list is asked for in pages (pathsPlanned).
+const (
+	pathsShown    = 50
+	pathsExamples = 3
+)
 
 func patternOf(l store.Library) string {
 	if l.Pattern == "" {
@@ -109,24 +118,132 @@ func (s *Server) pathsPreview(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.tagging.PreviewPaths(r.Context(), req)
-	if err != nil {
-		return nil, tagRefusal(err)
-	}
-	moves, stays, songs := []PathMove{}, []PathStays{}, 0
+	return s.patiently(r, func(ctx context.Context) (any, error) {
+		plan, err := s.tagging.PreviewPaths(ctx, req)
+		if err != nil {
+			return nil, tagRefusal(err)
+		}
+		s.plans.keep(plan)
+		return pathsShownOf(plan), nil
+	})
+}
+
+func pathMoveOf(m tagging.FileMove) PathMove {
+	return PathMove{From: m.From, To: m.To, Song: m.SongID != ""}
+}
+
+// PathsReason is how many files stay for one reason.
+type PathsReason struct {
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
+func pathsShownOf(plan tagging.PathPlan) map[string]any {
+	songs, renamed, folders := 0, 0, map[string]bool{}
+	var examples []PathMove
+	seen := map[string]bool{}
 	for _, m := range plan.Moves {
-		if m.SongID != "" {
-			songs++
+		if m.SongID == "" {
+			continue
 		}
-		if len(moves) < pathsShown {
-			moves = append(moves, PathMove{From: m.From, To: m.To, Song: m.SongID != ""})
+		songs++
+		if path.Dir(m.From) == path.Dir(m.To) {
+			renamed++
+		} else {
+			folders[path.Dir(m.To)] = true
+		}
+		// One of an album, for them to show different cases.
+		if d := path.Dir(m.From); !seen[d] {
+			seen[d] = true
+			examples = append(examples, pathMoveOf(m))
 		}
 	}
-	for _, st := range plan.Stays[:min(len(plan.Stays), pathsShown)] {
+	moves := []PathMove{}
+	if len(plan.Moves) <= pathsShown {
+		for _, m := range plan.Moves {
+			moves = append(moves, pathMoveOf(m))
+		}
+	} else {
+		n := min(len(examples), pathsExamples)
+		for i := range n {
+			moves = append(moves, examples[i*len(examples)/n])
+		}
+	}
+	reasons, stays := []PathsReason{}, []PathStays{}
+	for _, st := range plan.Stays {
+		i := slices.IndexFunc(reasons, func(r PathsReason) bool { return r.Reason == st.Reason })
+		if i < 0 {
+			i = len(reasons)
+			reasons = append(reasons, PathsReason{Reason: st.Reason})
+		}
+		reasons[i].Count++
+		if len(plan.Stays) <= pathsShown {
+			stays = append(stays, PathStays(st))
+		}
+	}
+	slices.SortStableFunc(reasons, func(a, b PathsReason) int { return b.Count - a.Count })
+	return map[string]any{"token": plan.Token, "right": plan.Right,
+		"songs": songs, "renamed": renamed, "folders": len(folders),
+		"moves": moves, "moveCount": len(plan.Moves),
+		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons}
+}
+
+// plans keeps the last few plans shown, by their token.
+type plans struct {
+	mu   sync.Mutex
+	last []tagging.PathPlan
+}
+
+const plansKept = 3
+
+func (p *plans) keep(plan tagging.PathPlan) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.last = slices.DeleteFunc(p.last, func(o tagging.PathPlan) bool { return o.Token == plan.Token })
+	p.last = append(p.last, plan)
+	if len(p.last) > plansKept {
+		p.last = slices.Delete(p.last, 0, len(p.last)-plansKept)
+	}
+}
+
+func (p *plans) get(token string) (tagging.PathPlan, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i := slices.IndexFunc(p.last, func(o tagging.PathPlan) bool { return o.Token == token })
+	if i < 0 {
+		return tagging.PathPlan{}, false
+	}
+	return p.last[i], true
+}
+
+// pathsPlanned is GET /tagging/paths/plans/{token}: a page of a plan shown
+// before, its moves or with ?reason= the files that stay for it. One no
+// longer kept is refused as changed: it has to be made again.
+func (s *Server) pathsPlanned(r *http.Request, _ *caller) (any, error) {
+	plan, kept := s.plans.get(r.PathValue("token"))
+	if !kept {
+		return nil, tagRefusal(tagwrite.ErrChanged)
+	}
+	offset, limit := pageOf(r)
+	reason := r.URL.Query().Get("reason")
+	if reason == "" {
+		moves := []PathMove{}
+		for _, m := range page(plan.Moves, offset, limit) {
+			moves = append(moves, pathMoveOf(m))
+		}
+		return map[string]any{"moves": moves}, nil
+	}
+	of := slices.DeleteFunc(slices.Clone(plan.Stays), func(st tagging.Stays) bool { return st.Reason != reason })
+	stays := []PathStays{}
+	for _, st := range page(of, offset, limit) {
 		stays = append(stays, PathStays(st))
 	}
-	return map[string]any{"token": plan.Token, "right": plan.Right, "songs": songs,
-		"moves": moves, "moveCount": len(plan.Moves), "stays": stays, "stayCount": len(plan.Stays)}, nil
+	return map[string]any{"stays": stays}, nil
+}
+
+func page[T any](all []T, offset, limit int) []T {
+	offset = min(offset, len(all))
+	return all[offset:min(offset+limit, len(all))]
 }
 
 func (s *Server) pathsRename(r *http.Request, _ *caller) (any, error) {
@@ -134,9 +251,12 @@ func (s *Server) pathsRename(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := s.tagging.MovePaths(s.ctx, s.tagGuard, req)
-	if err != nil {
-		return nil, tagRefusal(err)
-	}
-	return TagStarted{ID: id, State: store.TagRunning}, nil
+	return s.patiently(r, func(context.Context) (any, error) {
+		// Not the call's own: the moving goes on after the answer.
+		id, err := s.tagging.MovePaths(s.ctx, s.tagGuard, req)
+		if err != nil {
+			return nil, tagRefusal(err)
+		}
+		return TagStarted{ID: id, State: store.TagRunning}, nil
+	})
 }

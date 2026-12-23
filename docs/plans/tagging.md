@@ -186,6 +186,11 @@ where one is missing, replace, or leave them.
   without the scan having to recognise it.
 - Undone like tags, for 30 days, in the same history.
 - Cue sheets and playlists that name the files are moved, not rewritten.
+- Planning a whole library over a network share can take longer than a proxy
+  waits. Folders are read once and several at a time, and preview, renaming and
+  undo answer "still at it" after 20 seconds and are asked again.
+- More than 50 files are summed up, with a few examples; the full list and the
+  history fetch and draw only what is looked at.
 
 ## C: Importing
 
