@@ -1143,3 +1143,27 @@ func TestATranscodeFfmpegCannotReadIsAnError(t *testing.T) {
 		t.Errorf("%v", r)
 	}
 }
+
+func TestLyricsLinkedFromOutsideTheLibraryAreNotRead(t *testing.T) {
+	e := newEnv(t)
+	lrc := filepath.Join(e.root, "Alpha/First/01.lrc")
+	outside := filepath.Join(t.TempDir(), "secret")
+	inside := filepath.Join(e.root, "words.lrc")
+	for _, file := range []string{outside, inside} {
+		if err := os.WriteFile(file, []byte("[00:01.00]Linked\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for target, want := range map[string]int{outside: 0, inside: 1} {
+		if err := os.Remove(lrc); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, lrc); err != nil {
+			t.Fatal(err)
+		}
+		lyrics := e.ok("getLyricsBySongId", "id", e.ids["Opening"])["lyricsList"].(map[string]any)
+		if got, _ := lyrics["structuredLyrics"].([]any); len(got) != want {
+			t.Errorf("linked to %s: %d lyrics, want %d", target, len(got), want)
+		}
+	}
+}

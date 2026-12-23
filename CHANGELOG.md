@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Security, own library: a lyrics file that is a link to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server through such a link
 - Own library: a song file with a back cover before the front cover shows the front one
 - Own library: when two albums become one, or an artist's tags are corrected, their favourites, ratings and plays stay
 - Own library: an album in disc folders (`Album/CD1`, `Album/CD2`) with its cover image in the folder above shows that cover when nothing else has one

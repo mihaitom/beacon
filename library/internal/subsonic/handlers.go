@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -366,7 +367,7 @@ func (s *Server) songLyrics(ctx context.Context, id string, libs store.Libraries
 	}
 	base := strings.TrimSuffix(rel, path.Ext(rel))
 	for _, ext := range []string{".lrc", ".txt"} {
-		if data, err := os.ReadFile(ondisk.Path(libPath, base+ext)); err == nil {
+		if data, err := readInside(libPath, base+ext); err == nil {
 			if l, ok := tags.ParseLyrics(string(data)); ok {
 				return []tags.Lyrics{l}, nil
 			}
@@ -376,6 +377,23 @@ func (s *Server) songLyrics(ctx context.Context, id string, libs store.Libraries
 		return []tags.Lyrics{l}, nil
 	}
 	return nil, nil
+}
+
+// readInside reads a file of the library, but not one a link leads out of
+// it: such a link would hand any file on the server to whoever may listen.
+func readInside(libPath, rel string) ([]byte, error) {
+	file, err := filepath.EvalSymlinks(ondisk.Path(libPath, rel))
+	if err != nil {
+		return nil, err
+	}
+	root, err := filepath.EvalSymlinks(libPath)
+	if err != nil {
+		return nil, err
+	}
+	if in, err := filepath.Rel(root, file); err != nil || !filepath.IsLocal(in) {
+		return nil, os.ErrPermission
+	}
+	return os.ReadFile(file)
 }
 
 // getLyrics is the older call, by artist and title: it answers from the

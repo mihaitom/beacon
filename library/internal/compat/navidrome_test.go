@@ -43,7 +43,7 @@ import (
 
 // navidromeImage is the version compared against. Raising it is a change
 // of its own: what then differs is what Navidrome changed.
-const navidromeImage = "deluan/navidrome:0.65.0"
+const navidromeImage = "deluan/navidrome:0.66.0"
 
 // ignored are fields that differ between any two servers, with why.
 var ignored = map[string]string{
@@ -590,7 +590,9 @@ func startNavidrome(t *testing.T, music string) *server {
 	if err != nil {
 		t.Fatalf("docker run: %v\n%s", err, out)
 	}
-	id := strings.TrimSpace(string(out))
+	// The last line: before it, docker reports pulling the image.
+	lines := strings.Fields(string(out))
+	id := lines[len(lines)-1]
 	t.Cleanup(func() {
 		if t.Failed() {
 			logs, _ := exec.Command("docker", "logs", "--tail", "30", id).CombinedOutput()

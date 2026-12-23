@@ -2224,7 +2224,8 @@ and licence.
 
 #### Layer 4 so far (2026-12-14)
 
-`internal/compat`: Navidrome 0.65.0 in Docker and the library scan
+`internal/compat`: Navidrome in Docker (0.66.0 since 2026-12-23, with no
+new difference) and the library scan
 `testmusic.NavidromeLibrary` (layer 3's library) and `SplitCredits` (an
 album artist who sings on none of the songs, a guest) and get about a
 hundred requests: browsing, lists, search, lyrics, the empty states,
