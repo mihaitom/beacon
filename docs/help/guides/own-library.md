@@ -301,7 +301,8 @@ stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
 
 Administrators can change what is in the files, in the browser:
 
-- **One song:** open its info dialog and press the pencil.
+- **One song:** open its info dialog and press the pencil. The rows can then be
+  edited where they are, and a changed one shows its old value below.
 - **An album:** choose "Edit tags" in the album's menu or on its page. Beacon
   asks MusicBrainz right away and lists the editions that fit, with their
   covers; one that surely fits is opened at once. Pick another, change the

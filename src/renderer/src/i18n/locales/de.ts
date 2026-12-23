@@ -527,6 +527,8 @@ export default {
     menu: 'Tags bearbeiten',
     forAlbum: 'Für das ganze Album',
     songs: 'Songs',
+    before: 'Vorher: {value}',
+    wholeAlbum: 'Ganzes Album bearbeiten',
     moreFields: 'Weitere Felder',
     lessFields: 'Weniger Felder',
     review: 'Änderungen ansehen',

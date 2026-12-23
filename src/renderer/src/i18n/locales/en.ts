@@ -520,6 +520,8 @@ export default {
     menu: 'Edit tags',
     forAlbum: 'For the whole album',
     songs: 'Songs',
+    before: 'Before: {value}',
+    wholeAlbum: 'Edit the whole album',
     moreFields: 'More fields',
     lessFields: 'Fewer fields',
     review: 'Review changes',

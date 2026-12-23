@@ -526,6 +526,8 @@ export default {
     menu: 'Editar etiquetas',
     forAlbum: 'Para todo el álbum',
     songs: 'Canciones',
+    before: 'Antes: {value}',
+    wholeAlbum: 'Editar todo el álbum',
     moreFields: 'Más campos',
     lessFields: 'Menos campos',
     review: 'Revisar los cambios',

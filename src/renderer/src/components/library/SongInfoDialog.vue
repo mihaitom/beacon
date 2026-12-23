@@ -47,11 +47,13 @@
             class="song-info__art cover-shadow"
           />
           <div class="song-info__heading">
-            <div v-if="song.album" class="eyebrow-label song-info__eyebrow">{{ song.album }}</div>
-            <h2 class="display-title song-info__title">{{ song.title }}</h2>
+            <div v-if="heading.album" class="eyebrow-label song-info__eyebrow">
+              {{ heading.album }}
+            </div>
+            <h2 class="display-title song-info__title">{{ heading.title }}</h2>
             <!-- Unlinked: a page opening behind the dialog would go unseen. -->
-            <p v-if="song.artist" class="song-info__subtitle">
-              <artist-credit :credit="song.artist" :artist-id="song.artistId" :linked="false" />
+            <p v-if="heading.artist" class="song-info__subtitle">
+              <artist-credit :credit="heading.artist" :artist-id="song.artistId" :linked="false" />
             </p>
           </div>
         </div>
@@ -62,11 +64,14 @@
         ref="editor"
         :key="song.id"
         :song="song"
+        :sections="sections"
         @close="editing = false"
         @saved="editing = false"
+        @draft="draft = $event"
+        @album="editAlbum"
       />
       <v-card-text v-else class="song-info__body">
-        <div v-if="loading" class="song-info__state">
+        <div v-if="loading && !sections.length" class="song-info__state">
           <v-progress-circular indeterminate size="28" width="2" color="primary" />
         </div>
         <p v-else-if="error" class="song-info__state song-info__state--text">
@@ -76,40 +81,12 @@
           {{ $t('songInfo.empty') }}
         </p>
         <template v-else>
-          <section v-for="group in sections" :key="group.titleKey" class="song-info__group">
-            <h3 class="eyebrow-label panel-title">{{ $t(group.titleKey) }}</h3>
-            <dl class="beacon-panel beacon-panel--flush song-info__rows">
-              <template v-for="row in group.rows" :key="row.labelKey">
-                <dt class="song-info__label">{{ $t(row.labelKey) }}</dt>
-                <!-- Selectable, unlike the rest of the app's rows: a file
-                   - path or a MusicBrainz id is here to be copied out, and
-                   - those same rows are set in a monospaced face so the
-                   - reader can tell an l from a 1 while doing it. -->
-                <!-- Genres and moods arrive as a list rather than one
-                   - string (see songDetails.ts) and read as one: three
-                   - chips, not "Indie Rock, Shoegaze, Dream Pop" run
-                   - together in a sentence. -->
-                <dd v-if="row.values" class="song-info__value song-info__chips">
-                  <v-chip
-                    v-for="tag in row.values"
-                    :key="tag"
-                    size="small"
-                    variant="tonal"
-                    color="primary"
-                  >
-                    {{ tag }}
-                  </v-chip>
-                </dd>
-                <dd
-                  v-else
-                  class="song-info__value"
-                  :class="{ 'song-info__value--code': isCode(row.labelKey) }"
-                >
-                  {{ row.value }}
-                </dd>
-              </template>
-            </dl>
-          </section>
+          <info-rows
+            v-for="group in sections"
+            :key="group.titleKey"
+            :title="$t(group.titleKey)"
+            :rows="group.rows.map((row) => infoRow(row, $t))"
+          />
         </template>
       </v-card-text>
     </v-card>
@@ -127,22 +104,23 @@
 // wants the rest.
 import ArtistCredit from './ArtistCredit.vue'
 import CoverArt from './CoverArt.vue'
+import InfoRows from './InfoRows.vue'
 import TagSongEditor from '@/components/tagging/TagSongEditor.vue'
 import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
-import { songDetailSections, type SongDetailSection } from '@/services/library/songDetails'
+import { infoRow, songDetailSections, type SongDetailSection } from '@/services/library/songDetails'
 import { canEditTags } from '@/services/library/tagEditing'
 import type { Song } from '@/types/library'
 
-// The rows whose value is an identifier rather than prose. Named by their
-// label key rather than by their section, because that is what they
-// actually have in common: the ISRC list and the path are the same kind of
-// value even though they sit in two different sections.
-const CODE_ROWS = new Set(['songInfo.path', 'songInfo.musicBrainzId', 'songInfo.isrc'])
+interface Heading {
+  title: string
+  artist: string
+  album: string
+}
 
 export default {
   name: 'SongInfoDialog',
-  components: { ArtistCredit, CoverArt, TagSongEditor },
+  components: { ArtistCredit, CoverArt, InfoRows, TagSongEditor },
   data() {
     return {
       visible: false,
@@ -157,10 +135,16 @@ export default {
       editable: false,
       /** The pencil turned the rows into a form. */
       editing: false,
+      /** What the form would call the song, while it is open. */
+      draft: null as Heading | null,
       listener: null as ((song: Song) => void) | null,
     }
   },
   computed: {
+    heading(): Heading {
+      const { title = '', artist = '', album = '' } = this.song ?? {}
+      return (this.editing && this.draft) || { title, artist, album }
+    },
     /** The artwork behind the header. 300px like every other backdrop in
      * the app (see DetailHeader.vue): it is blurred past recognition, so a
      * larger fetch would only cost bytes - and asking for a size the rest
@@ -171,11 +155,17 @@ export default {
       return useLibraryStore().client().coverArtUrl(this.song.coverArtId, 300)
     },
   },
+  watch: {
+    editing() {
+      this.draft = null
+    },
+  },
   mounted() {
     this.listener = (song: Song) => {
       this.song = song
       this.editable = canEditTags([song.id])
       this.editing = false
+      this.sections = []
       this.visible = true
       void this.load(song)
     }
@@ -187,22 +177,23 @@ export default {
     emitter.off('tagsChanged', this.reload)
   },
   methods: {
+    infoRow,
     /** Asks first when the form holds something not saved. */
-    async close(): Promise<void> {
+    async close(): Promise<boolean> {
       const editor = this.$refs.editor as InstanceType<typeof TagSongEditor> | undefined
-      if (editor && !(await editor.mayClose())) return
+      if (editor && !(await editor.mayClose())) return false
       this.visible = false
+      return true
+    },
+    async editAlbum(id: string): Promise<void> {
+      if (await this.close()) void this.$router.push({ name: 'tag-album', params: { id } })
     },
     reload(): void {
       if (this.visible && this.song) void this.load(this.song)
     },
-    isCode(labelKey: string): boolean {
-      return CODE_ROWS.has(labelKey)
-    },
     async load(song: Song): Promise<void> {
       this.loading = true
       this.error = false
-      this.sections = []
       try {
         const detail = await useLibraryStore().client().getSongDetails(song.id)
         // A second open while the first request was still running would
@@ -343,6 +334,9 @@ export default {
 /* ── Fields ─────────────────────────────────────────────────────────── */
 
 .song-info__body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
   /* Same 20px as the header's margin above, so the column of panels has
    * one edge from top to bottom. */
   padding: 20px;
@@ -362,66 +356,6 @@ export default {
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
-.song-info__group + .song-info__group {
-  margin-top: 22px;
-}
-
-/* Labels sized to the longest of them, values taking the rest - a table
- * would line the columns up across all four sections, which is wrong: each
- * section's labels are their own set. The surface itself is .beacon-panel,
- * the same one Settings' sections sit on. */
-.song-info__rows {
-  display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  margin: 0;
-}
-
-.song-info__label,
-.song-info__value {
-  padding: 10px 18px;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  /* The same hairline Settings draws between two settings in a panel -
-   * one rule for "these belong together but are separate entries",
-   * wherever a panel holds more than one thing. */
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-/* dt and dd of the first row, which have the panel's own border above them
- * already. */
-.song-info__rows > :nth-child(-n + 2) {
-  border-top: none;
-}
-
-.song-info__label {
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
-.song-info__value {
-  margin: 0;
-  min-width: 0;
-  /* A file path has no spaces to break at and would otherwise push the
-   * dialog wider than the window. */
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-/* Tighter than the text rows above: a chip brings its own height, and the
- * row would otherwise measure a good deal taller than its neighbours. */
-.song-info__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-.song-info__value--code {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.78rem;
-  color: rgba(var(--v-theme-on-surface), 0.82);
-}
-
 /* On a phone-width window the dialog is nearly the full screen, and 88px
  * of artwork next to two columns of fields leaves neither enough room. */
 @media (max-width: 480px) {
@@ -438,27 +372,6 @@ export default {
 
   .song-info__body {
     padding: 16px;
-  }
-
-  .song-info__rows {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .song-info__label {
-    padding-bottom: 0;
-    border-top: 1px solid var(--beacon-hairline);
-  }
-
-  /* One column means every cell is its own row, so the separator has to be
-   * drawn between *pairs* rather than between cells - the label keeps its
-   * line, the value under it gives its own up. */
-  .song-info__value {
-    padding-top: 2px;
-    border-top: none;
-  }
-
-  .song-info__rows > :nth-child(-n + 2) {
-    border-top: none;
   }
 }
 </style>

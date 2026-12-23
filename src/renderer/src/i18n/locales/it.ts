@@ -524,6 +524,8 @@ export default {
     menu: 'Modifica tag',
     forAlbum: 'Per tutto l’album',
     songs: 'Brani',
+    before: 'Prima: {value}',
+    wholeAlbum: 'Modifica tutto l’album',
     moreFields: 'Altri campi',
     lessFields: 'Meno campi',
     review: 'Rivedi le modifiche',

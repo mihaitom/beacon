@@ -147,8 +147,16 @@ tagged only in part does fall apart, as the release id decides the grouping.
 
 ### A5. One song, in the info dialog
 
-A pencil turns the rows into fields. Saving shows only what changed, and
-goes through the same writing and history.
+A pencil makes the dialog's own rows editable: same sections, same order, the
+values where they stood (`InfoRows.vue` draws both). A form of its own was
+built first and dropped, because reading and editing looked like two different
+dialogs. What is no tag stays to be read; tags the view has no row for are
+behind "More fields".
+
+A changed field shows the old value below it, also one that only changes
+along with another (`artists` and the ids with `artist`), so there is no extra
+page to review before saving. Enter does not save: it would write into the
+file at once. Writing and history are the same as for an album.
 
 ### A6. AcoustID
 

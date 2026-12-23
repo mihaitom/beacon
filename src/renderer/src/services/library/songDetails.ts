@@ -65,6 +65,20 @@ function section(titleKey: string, rows: [string, RowValue][]): SongDetailSectio
   }
 }
 
+// The rows whose value is an identifier rather than prose. Named by their
+// label key rather than by their section, because that is what they
+// actually have in common: the ISRC list and the path are the same kind of
+// value even though they sit in two different sections.
+const CODE_ROWS = new Set(['songInfo.path', 'songInfo.musicBrainzId', 'songInfo.isrc'])
+
+/** A row as InfoRows.vue draws it. */
+export function infoRow(
+  { labelKey, value, values }: SongDetailSection['rows'][number],
+  t: (key: string) => string,
+) {
+  return { key: labelKey, label: t(labelKey), value, values, code: CODE_ROWS.has(labelKey) }
+}
+
 export function songDetailSections(
   detail: RawSongDetail,
   locale: string = 'en',
@@ -94,7 +108,8 @@ export function songDetailSections(
       ['songInfo.disc', detail.discNumber ?? null],
       ['songInfo.year', detail.year ?? null],
       ['songInfo.genre', genres],
-      ['songInfo.bpm', detail.bpm ?? null],
+      // 0 is how a server says it has none.
+      ['songInfo.bpm', detail.bpm || null],
       ['songInfo.mood', detail.moods ?? []],
       ['songInfo.comment', detail.comment ?? null],
       ['songInfo.explicit', detail.explicitStatus ?? null],

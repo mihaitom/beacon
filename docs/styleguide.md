@@ -374,7 +374,7 @@ separating anything.
 
 In a two-column grid there is no `+` to use, since each row is two cells:
 draw the border on both cells and clear it on the first row
-(`> :nth-child(-n + 2)`). See `SongInfoDialog.vue`.
+(`> :nth-child(-n + 2)`). See `InfoRows.vue`.
 
 Resist a second, quieter divider colour for "there are a lot of these" - it
 was tried in the track-info dialog and only made that dialog the one place
@@ -806,6 +806,11 @@ Every field that is typed or picked in is `variant="solo-filled"`: text
 fields, selects, comboboxes, text areas. `outlined` is for `v-btn-toggle`,
 not for fields. A bare `<input>`, where a list has too many rows for a
 Vuetify field in each (`TagSongRow.vue`), takes the same filled look.
+
+Where a view can be edited, its own rows turn into fields: same place, same
+order, same text size, and what cannot be edited stays. A song's info dialog
+does this (`InfoRows.vue`, `TagField.vue` with `in-row`). A changed field has
+a `primary` edge on its left and the old value below it.
 
 What a multiple `v-select` has picked is chips (`chips`, `closable-chips`
 or a `#chip` slot with the same look), whatever the values are - the lyrics

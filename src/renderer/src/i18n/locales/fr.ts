@@ -527,6 +527,8 @@ export default {
     menu: 'Modifier les tags',
     forAlbum: 'Pour tout l’album',
     songs: 'Morceaux',
+    before: 'Avant : {value}',
+    wholeAlbum: 'Modifier tout l’album',
     moreFields: 'Plus de champs',
     lessFields: 'Moins de champs',
     review: 'Vérifier les modifications',

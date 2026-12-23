@@ -39,6 +39,7 @@ const FILE = {
   locked: '',
 } as unknown as TagFile
 
+const push = vi.fn()
 let wrapper: VueWrapper
 let save: ReturnType<typeof vi.fn>
 let getSongDetails: ReturnType<typeof vi.fn>
@@ -78,6 +79,7 @@ const editor = () => wrapper.findComponent(TagSongEditor)
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  push.mockReset()
   useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
   getSongDetails = vi.fn().mockResolvedValue({ id: 's1', title: 'One', suffix: 'flac' })
   vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
@@ -90,7 +92,11 @@ beforeEach(() => {
   useTaggingStore().save = save as never
   wrapper = mount(SongInfoDialog, {
     attachTo: document.body,
-    global: { plugins: [vuetify, i18n], stubs: { CoverArt: true, RouterLink: true } },
+    global: {
+      plugins: [vuetify, i18n],
+      stubs: { CoverArt: true, RouterLink: true },
+      mocks: { $router: { push } },
+    },
   })
 })
 
@@ -114,9 +120,15 @@ describe('editing in the song sheet', () => {
   it('shows what a new artist takes along before it writes it', async () => {
     await edit()
     await type('artist', 'New feat. Guest')
-    await click(t('tagging.review'))
-    expect(save).not.toHaveBeenCalled()
-    expect(editor().text()).toContain('New feat. Guest')
+    // The ids are folded away, and shown because they go.
+    const was = (field: string) =>
+      wrapper
+        .findAllComponents(TagField)
+        .find((f) => f.props('field') === field)
+        ?.props('before')
+    expect([was('artist'), was('artists'), was('mb_artist')]).toEqual(['Old', 'Old', ID])
+    expect(was('title')).toBeNull()
+    expect(was('mb_release')).toBeUndefined()
     await click(t('common.save'))
     expect(save.mock.calls[0]![0].changes).toEqual([
       {
@@ -148,7 +160,6 @@ describe('editing in the song sheet', () => {
     save.mockRejectedValueOnce(new ConnectApiError('x', { detail: 'changed' }))
     await edit()
     await type('title', 'Two')
-    await click(t('tagging.review'))
     await click(t('common.save'))
     vi.mocked(readTags).mockResolvedValue([{ ...FILE, revision: 'rev-2' }])
     await click(t('tagging.readAgain'))
@@ -156,6 +167,64 @@ describe('editing in the song sheet', () => {
     expect(save.mock.calls[1]![0].changes).toEqual([
       { id: 's1', revision: 'rev-2', fields: { title: ['Two'] }, loose: [] },
     ])
+  })
+
+  // Reading and editing are one list: nothing of it goes when it is edited.
+  it('keeps every row in its order, those that are no tag to be read', async () => {
+    getSongDetails.mockResolvedValue({
+      id: 's1',
+      title: 'One',
+      artist: 'Old',
+      album: 'Record',
+      track: 3,
+      bpm: 90,
+      comment: 'Hello',
+      suffix: 'flac',
+      playCount: 4,
+      musicBrainzId: ID,
+    })
+    const rows = () => [...document.querySelectorAll('.info-rows dt')].map((e) => e.textContent)
+    await open()
+    const before = rows()
+    pencil()!.click()
+    await flushPromises()
+    expect(rows().filter((label) => before.includes(label))).toEqual(before)
+    const shown = wrapper.findAllComponents(TagField).map((f) => f.props('field'))
+    expect(shown).toEqual(expect.arrayContaining(['comment', 'mb_recording']))
+    expect(shown).not.toContain('mb_release')
+    expect(editor().text()).toContain('FLAC')
+    await click(t('tagging.moreFields'))
+    expect(wrapper.findAllComponents(TagField).map((f) => f.props('field'))).toContain('mb_release')
+  })
+
+  it('does not write on Enter', async () => {
+    await edit()
+    await type('title', 'Two')
+    await editor().find('form').trigger('submit')
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('names the song as typed, and as it is once that is dropped', async () => {
+    const title = () => document.querySelector('.song-info__title')!.textContent
+    await edit()
+    await type('title', 'Two')
+    expect(title()).toBe('Two')
+    await click(t('common.cancel'))
+    await click(t('tagging.discard.confirm'))
+    expect(title()).toBe('One')
+  })
+
+  it('leads to the whole album, asking first about what was typed', async () => {
+    await edit()
+    await type('title', 'Two')
+    await click(t('tagging.wholeAlbum'))
+    await click(t('tagging.discard.cancel'))
+    expect(push).not.toHaveBeenCalled()
+    await click(t('tagging.wholeAlbum'))
+    await click(t('tagging.discard.confirm'))
+    expect(push).toHaveBeenCalledWith({ name: 'tag-album', params: { id: 'al' } })
+    expect(isOpen()).toBe(false)
   })
 
   it('says why a file cannot be written', async () => {

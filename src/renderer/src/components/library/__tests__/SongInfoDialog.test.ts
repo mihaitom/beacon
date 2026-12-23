@@ -55,8 +55,8 @@ function sheetText(): string {
 }
 
 function labelledRows(): Record<string, string> {
-  const labels = [...document.querySelectorAll('.song-info__label')]
-  const values = [...document.querySelectorAll('.song-info__value')]
+  const labels = [...document.querySelectorAll('.info-rows__label')]
+  const values = [...document.querySelectorAll('.info-rows__value')]
   const pairs: Record<string, string> = {}
   labels.forEach((label, index) => {
     pairs[label.textContent?.trim() ?? ''] = values[index]?.textContent?.trim() ?? ''
@@ -171,7 +171,7 @@ describe('SongInfoDialog', () => {
     emitter.emit('showSongInfo', makeSong('s1'))
     await flushPromises()
 
-    const chips = [...document.querySelectorAll('.song-info__chips .v-chip')].map((chip) =>
+    const chips = [...document.querySelectorAll('.info-rows__chips .v-chip')].map((chip) =>
       chip.textContent?.trim(),
     )
     expect(chips).toEqual(['Indie Rock', 'Shoegaze'])
