@@ -17,6 +17,8 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 
 const vuetify = createVuetify({ components, directives })
 
+let reload: () => void
+
 async function mountWith(...patterns: string[]) {
   vi.mocked(listLibraries).mockResolvedValue(
     patterns.map((pattern, i) => ({ id: i + 1, name: `L${i + 1}`, pattern })) as OwnLibrary[],
@@ -25,7 +27,7 @@ async function mountWith(...patterns: string[]) {
     global: {
       plugins: [vuetify, i18n],
       stubs: { LibraryPathSetting: true },
-      mocks: { $emitter: { on: vi.fn(), off: vi.fn() } },
+      mocks: { $emitter: { on: (_: string, f: () => void) => (reload = f), off: vi.fn() } },
     },
   })
   await flushPromises()
@@ -63,6 +65,20 @@ it('keeps those that differ apart, until one path is saved for them', async () =
   settings()[0]!.vm.$emit('cancel')
   await flushPromises()
   expect(groups()).toEqual([[1, 2]])
+})
+
+it('stays on one path until that is saved, whatever changes on the Library tab', async () => {
+  const { groups, apart, settings } = await mountWith('{a}', '{b}')
+  await apart().setValue(false)
+  reload()
+  await flushPromises()
+  expect(groups()).toEqual([[1, 2]])
+
+  // Once saved, libraries that differ are apart again.
+  settings()[0]!.vm.$emit('saved', { id: 2, name: 'L2', pattern: '{a}' } as OwnLibrary)
+  reload()
+  await flushPromises()
+  expect(groups()).toEqual([[1], [2]])
 })
 
 it('asks nothing about one library alone', async () => {

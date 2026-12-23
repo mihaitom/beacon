@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/testmusic"
@@ -46,7 +47,17 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 	delete(other, "TITLE")
 	write("Partly/1.flac", one)
 	write("Partly/2.flac", other)
-	for _, dir := range []string{"Tidy", "Twice", "Partly"} {
+	for i, number := range []string{"A1", "A2", "B1"} { // as a record has them
+		song := full(number, number)
+		song["ALBUM"] = []string{"Vinyl"}
+		write("Vinyl/"+strconv.Itoa(i)+".flac", song)
+	}
+	for i, number := range []string{"A1", "A1"} {
+		song := full(strconv.Itoa(i), number)
+		song["ALBUM"] = []string{"Vinyl twice"}
+		write("Vinyl twice/"+strconv.Itoa(i)+".flac", song)
+	}
+	for _, dir := range []string{"Tidy", "Twice", "Partly", "Vinyl", "Vinyl twice"} {
 		if err := os.WriteFile(filepath.Join(e.root, dir, "cover.png"), []byte(onePixel), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -63,13 +74,14 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 	as := credentials(admin, adminPw)
 
 	code, out := e.do("GET", "/tagging/albums", as, "")
-	if code != http.StatusOK || out["albums"] != 4.0 || out["tidy"] != 1.0 || out["total"] != 3.0 {
+	if code != http.StatusOK || out["albums"] != 6.0 || out["tidy"] != 2.0 || out["total"] != 4.0 {
 		t.Fatalf("%d %v", code, out)
 	}
 	want := map[string][]string{
-		"A":      {"artist", "year", "number", "genre", "cover"},
-		"Partly": {"title", "year", "genre"},
-		"Twice":  {"number"},
+		"A":           {"artist", "year", "number", "genre", "cover"},
+		"Partly":      {"title", "year", "genre"},
+		"Twice":       {"number"},
+		"Vinyl twice": {"number"},
 	}
 	got := gapsOf(out)
 	for name, lacks := range want {
@@ -90,14 +102,14 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 		_, out := e.do("GET", "/tagging/albums", q, "")
 		return out
 	}
-	if out := ask("lacks", "title"); len(gapsOf(out)) != 1 || gapsOf(out)["Partly"] == nil || out["tidy"] != 1.0 {
+	if out := ask("lacks", "title"); len(gapsOf(out)) != 1 || gapsOf(out)["Partly"] == nil || out["tidy"] != 2.0 {
 		t.Errorf("lacking a title: %v", out)
 	}
 	// Words find any album, a tidy one too.
 	if got := gapsOf(ask("q", "bjork tid")); len(got) != 1 || got["Tidy"] == nil || len(got["Tidy"]) != 0 {
 		t.Errorf("by words: %v", got)
 	}
-	if out := ask("offset", "2"); len(out["found"].([]any)) != 1 || out["total"] != 3.0 {
+	if out := ask("offset", "3"); len(out["found"].([]any)) != 1 || out["total"] != 4.0 {
 		t.Errorf("the second page: %v", out)
 	}
 }

@@ -13,9 +13,10 @@ import (
 // ReadVersion goes up whenever Parse reads a file differently, or what is
 // stored from it is worked out differently (2: Fold keeps Japanese and
 // other non-Latin marks, so song order titles change; 3: whether a file has
-// a title of its own). A library read with an older one has every file read again on its next scan, since an
-// unchanged file is otherwise never looked at twice.
-const ReadVersion = 3
+// a title of its own; 4: numbers of a vinyl's side). A library read with an
+// older one has every file read again on its next scan, since an unchanged
+// file is otherwise never looked at twice.
+const ReadVersion = 4
 
 // VariousArtistsMBID is MusicBrainz' "Various Artists", the album artist
 // of a compilation that names none.
@@ -66,6 +67,7 @@ type Track struct {
 	AlbumVersion string
 
 	Track, Disc  int
+	TrackSide    string // "A1", for a number that is none; Track is 0 then
 	DiscSubtitle string
 
 	Date, OriginalDate, ReleaseDate    string
@@ -115,6 +117,7 @@ func Parse(raw map[string][]string) Track {
 	t.DisplayArtist = displayName(raw["ARTIST"], t.Artists)
 
 	t.Track, _ = numberAndTotal(get("TRACKNUMBER"))
+	t.TrackSide = vinylSide(get("TRACKNUMBER"))
 	t.Disc, _ = numberAndTotal(get("DISCNUMBER"))
 	t.DiscSubtitle = get("DISCSUBTITLE")
 
@@ -214,6 +217,17 @@ func numberAndTotal(s string) (int, int) {
 	n, _ := strconv.Atoi(strings.TrimSpace(num))
 	t, _ := strconv.Atoi(strings.TrimSpace(total))
 	return max(n, 0), max(t, 0)
+}
+
+var side = regexp.MustCompile(`^([A-Z]{1,2}[0-9]{1,2}|[A-Z]|AA|BB)\s*(?:/\s*[0-9]*)?$`)
+
+// vinylSide is a track number that names the side of a record: "A1", "B",
+// "AA". "" for any other.
+func vinylSide(s string) string {
+	if m := side.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(s))); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // yearOf takes the year from "1983", "1983-05-02" or "1983-05".

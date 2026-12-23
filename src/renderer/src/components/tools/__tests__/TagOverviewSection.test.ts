@@ -44,7 +44,7 @@ const page = (found: AlbumGap[], more: Partial<AlbumGapPage> = {}): AlbumGapPage
 let wrapper: VueWrapper
 let router: Router
 
-async function mountAt(address = '/tools/tags') {
+async function mountAt(address = '/tools/tags', active = true) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -55,6 +55,7 @@ async function mountAt(address = '/tools/tags') {
   })
   await router.push(address)
   wrapper = mount(TagOverviewSection, {
+    props: { active },
     attachTo: document.body,
     global: {
       plugins: [vuetify, i18n, router],
@@ -82,6 +83,7 @@ beforeEach(() => {
   ] as OwnLibrary[])
 })
 afterEach(() => {
+  window.history.replaceState(null, '')
   vi.useRealTimers()
   wrapper.unmount()
   document.body.innerHTML = ''
@@ -118,6 +120,60 @@ it('finds any album by words, whatever was filtered before', async () => {
   await vi.runAllTimersAsync()
   expect(asked()).toMatchObject({ q: 'tidy', lacks: '' })
   expect(wrapper.find('a[href="/tools/albums/tidy"]').exists()).toBe(true)
+})
+
+it('does not call off the way to an album because of a search just typed', async () => {
+  await mountAt()
+  let arrive: () => void = () => {}
+  router.beforeResolve(() => new Promise<void>((resolve) => (arrive = resolve)))
+  vi.useFakeTimers()
+  await wrapper.find('input').setValue('tidy')
+  const going = router.push('/tools/albums/1')
+  await vi.runAllTimersAsync()
+  arrive()
+  await going
+  expect(router.currentRoute.value.path).toBe('/tools/albums/1')
+})
+
+it("keeps its filter out of another tool's address, and puts it back in its own", async () => {
+  await mountAt('/tools/tags?lacks=year')
+  await wrapper.setProps({ active: false })
+  await router.replace('/tools/measure')
+  vi.useFakeTimers()
+  await wrapper.find('input').setValue('tidy')
+  await vi.runAllTimersAsync()
+  expect(asked()).toMatchObject({ q: 'tidy' })
+  expect(router.currentRoute.value.fullPath).toBe('/tools/measure')
+
+  await router.replace('/tools/tags')
+  await wrapper.setProps({ active: true })
+  await vi.runAllTimersAsync()
+  expect(router.currentRoute.value.fullPath).toBe('/tools/tags?q=tidy')
+})
+
+it('comes back with as many albums as were shown, at the one opened', async () => {
+  const many = Array.from({ length: 90 }, (_, i) => album(String(i)))
+  vi.mocked(listAlbumGaps).mockResolvedValue(page(many))
+  await mountAt()
+  await wrapper.find('a[href="/tools/albums/80"]').trigger('click')
+  await flushPromises()
+  wrapper.unmount()
+
+  const scrolled = vi.fn(function (this: HTMLElement) {
+    return this.textContent
+  })
+  const before = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = scrolled as never
+  await mountAt()
+  HTMLElement.prototype.scrollIntoView = before
+  expect(asked()).toMatchObject({ offset: 0, limit: 90 })
+  expect(scrolled.mock.results[0]!.value).toContain('Album 80')
+})
+
+it('says so when the libraries to rename cannot be read', async () => {
+  vi.mocked(listLibraries).mockRejectedValue(new Error('x'))
+  await mountAt()
+  expect(wrapper.find('[role="alert"]').text()).toContain(t('tools.rename.title'))
 })
 
 it('does not let a slow answer replace a newer one', async () => {

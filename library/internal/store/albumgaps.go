@@ -38,7 +38,8 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 				max(album = '') AS album, max(untitled) AS title,
 				max(artist = '') AS artist,
 				max(year = 0 AND original_year = 0 AND release_year = 0) AS year,
-				min(track) = 0 OR count(DISTINCT max(disc, 1) * 100000 + track) < count(*) AS number,
+				min(track > 0 OR track_side != '') = 0
+					OR count(DISTINCT max(disc, 1) || '-' || track || track_side) < count(*) AS number,
 				max(genres = '[]') AS genre
 			FROM song WHERE missing = 0 GROUP BY album_id) g
 		JOIN album al ON al.id = g.album_id

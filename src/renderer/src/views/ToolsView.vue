@@ -14,7 +14,7 @@
       </header>
       <!-- An overview rather than controls beside their output. -->
       <div v-show="tool === 'tags'" class="tools-view__pane">
-        <tag-overview-section @count="counts.tags = $event" />
+        <tag-overview-section :active="tool === 'tags'" @count="counts.tags = $event" />
       </div>
       <div v-show="tool !== 'tags'" class="tools-view__columns">
         <div class="tools-view__menus">

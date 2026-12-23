@@ -91,7 +91,8 @@ Tools > Tags & files is the way in: how many albums are complete, what the
 others lack, and each of them a click from its page. Only what is certain
 counts as lacking: a hole in the numbers is a song that is not there, and a
 missing album artist is not kept in the database, as the first artist stands
-in for it. Coming back from an album finds the same filter.
+in for it. A record's numbers ("A1") count as numbers. Coming back from an
+album finds the same filter and the same place.
 
 Next, in the same look: renaming shown as folders before and after.
 

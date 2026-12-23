@@ -177,7 +177,6 @@ export interface TagChangeList {
   changes: TagChangeSummary[]
 }
 
-/** The changes, newest first. */
 /** What an album's tags can lack, in the order it is said in. */
 export const ALBUM_LACKS = ['album', 'title', 'artist', 'year', 'number', 'genre', 'cover'] as const
 export type AlbumLack = (typeof ALBUM_LACKS)[number]
@@ -211,6 +210,7 @@ export function listAlbumGaps(
   return fetchConnect<AlbumGapPage>(`/own-library/tagging/albums?${query}`)
 }
 
+/** The changes, newest first. */
 export function listTagChanges(
   filter: { offset?: number; limit?: number; album?: string; song?: string } = {},
 ): Promise<TagChangeList> {

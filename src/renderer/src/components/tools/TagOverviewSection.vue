@@ -28,6 +28,9 @@
           </v-chip>
         </div>
       </div>
+      <p v-if="librariesFailure" class="text-body-small text-error" role="alert">
+        {{ $t('tools.rename.title') }}: {{ librariesFailure }}
+      </p>
       <v-menu v-if="libraries.length" location="bottom end">
         <template #activator="{ props: menu }">
           <v-btn
@@ -80,14 +83,19 @@
         </div>
 
         <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
-        <ul v-if="albums.length" class="tag-overview__wall">
-          <li v-for="album in albums" :key="album.id">
+        <ul v-if="albums.length" ref="wall" class="tag-overview__wall">
+          <li v-for="(album, index) in albums" :key="album.id">
             <router-link
               :to="{ name: 'tag-album', params: { id: album.id } }"
               class="tag-overview__album"
+              @click="remember(index)"
             >
               <span class="tag-overview__cover">
-                <cover-art :cover-art-id="album.coverArt" size="100%" />
+                <cover-art
+                  :cover-art-id="album.coverArt"
+                  size="100%"
+                  :fetch-as="COVER_FETCH_SIZE"
+                />
               </span>
               <span class="text-body-medium tag-overview__name">{{ album.name }}</span>
               <span class="text-body-small text-medium-emphasis">{{ album.artist }}</span>
@@ -144,6 +152,15 @@ import TagHistorySection from './TagHistorySection.vue'
 
 const PAGE = 60
 const TYPING_MS = 250
+// A tile is 150 to 300 pixels wide.
+const COVER_FETCH_SIZE = 320
+
+/** Kept with the entry in the browser's history: how many albums were shown,
+ * and which one was opened. */
+interface Place {
+  shown: number
+  opened?: number
+}
 
 /**
  * Tags & files at a glance (docs/plans/tagging.md): how much of the library
@@ -151,26 +168,34 @@ const TYPING_MS = 250
  * is put right on, and what was changed. The search finds the others too.
  *
  * What is filtered by is in the address, so coming back from an album shows
- * the same ones.
+ * the same ones; how far down it was is kept beside it (Place).
  */
 export default {
   name: 'TagOverviewSection',
   components: { CoverArt, EmptyState, TagHistorySection },
+  props: {
+    /** Whether it is the tool shown: the address is another's otherwise. */
+    active: { type: Boolean, default: true },
+  },
   emits: { count: (albums: number) => albums >= 0 },
   data() {
     const { lacks, q } = this.$route.query
     return {
+      COVER_FETCH_SIZE,
       page: null as AlbumGapPage | null,
       albums: [] as AlbumGap[],
       lacks: ALBUM_LACKS.find((kind) => kind === lacks) ?? ('' as AlbumLack | ''),
       typed: (typeof q === 'string' ? q : '') as string | null,
       words: typeof q === 'string' ? q.trim() : '',
       libraries: [] as OwnLibrary[],
+      librariesFailure: '',
       loading: false,
       failure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
       // Only the last question's answer is shown.
       asked: 0,
+      navigating: false,
+      unguard: [] as (() => void)[],
     }
   },
   computed: {
@@ -205,6 +230,13 @@ export default {
     },
   },
   watch: {
+    // Another tool's tab or a link to this page leaves the filter out.
+    $route() {
+      this.writeAddress()
+    },
+    active() {
+      this.writeAddress()
+    },
     typed(text: string | null) {
       clearTimeout(this.timer)
       this.timer = setTimeout(() => {
@@ -217,10 +249,14 @@ export default {
     },
   },
   created() {
-    void this.load()
+    this.unguard = [
+      this.$router.beforeEach(() => void (this.navigating = true)),
+      this.$router.afterEach(() => void (this.navigating = false)),
+    ]
+    void this.restore()
     listLibraries()
       .then((libraries) => (this.libraries = libraries))
-      .catch((error) => console.warn('[tagging] libraries not loaded:', error))
+      .catch((error) => (this.librariesFailure = describeTagError(error, this.$t)))
   },
   mounted() {
     this.$emitter.on('tagsChanged', this.reload)
@@ -228,25 +264,50 @@ export default {
   beforeUnmount() {
     this.$emitter.off('tagsChanged', this.reload)
     clearTimeout(this.timer)
+    for (const stop of this.unguard) stop()
     this.asked += 1
   },
   methods: {
     filter(kind: AlbumLack): void {
+      clearTimeout(this.timer)
+      this.words = (this.typed ?? '').trim()
       this.lacks = this.lacks === kind ? '' : kind
       this.show()
     },
     show(): void {
+      this.writeAddress()
+      void this.load()
+    },
+    /** Not while on the way to another page: that would call it off. */
+    writeAddress(): void {
+      const { name, query: now } = this.$route
+      if (!this.active || this.navigating || name !== 'tools') return
       const query = {
         ...(this.lacks ? { lacks: this.lacks } : {}),
         ...(this.words ? { q: this.words } : {}),
       }
+      if ((now.lacks ?? '') === this.lacks && (now.q ?? '') === this.words) return
       void this.$router.replace({ query })
-      void this.load()
+    },
+    remember(opened?: number): void {
+      if (!this.active || this.navigating || this.$route.name !== 'tools') return
+      const place: Place = { shown: this.albums.length, opened }
+      window.history.replaceState({ ...window.history.state, tagOverview: place }, '')
+    },
+    /** As it was left: as many albums, at the one that was opened. That one
+     * may be tidy by now, and the next is in its place. */
+    async restore(): Promise<void> {
+      const place = window.history.state?.tagOverview as Place | undefined
+      await this.load(0, Math.max(PAGE, place?.shown ?? 0))
+      if (place?.opened === undefined) return
+      await this.$nextTick()
+      const tiles = (this.$refs.wall as HTMLElement | undefined)?.children
+      tiles?.[Math.min(place.opened, tiles.length - 1)]?.scrollIntoView({ block: 'nearest' })
     },
     reload(): void {
-      void this.load()
+      void this.load(0, Math.max(PAGE, this.albums.length))
     },
-    async load(offset = 0): Promise<void> {
+    async load(offset = 0, limit = PAGE): Promise<void> {
       const asked = ++this.asked
       this.loading = true
       try {
@@ -254,7 +315,7 @@ export default {
           lacks: this.lacks,
           q: this.words,
           offset,
-          limit: PAGE,
+          limit,
         })
         if (asked !== this.asked) return
         const known = new Set(offset ? this.albums.map(({ id }) => id) : [])
@@ -262,6 +323,7 @@ export default {
         this.albums = offset ? [...this.albums, ...more] : more
         this.page = page
         this.failure = ''
+        this.remember()
         this.$emit('count', page.albums - page.tidy)
       } catch (error) {
         if (asked === this.asked) this.failure = describeTagError(error, this.$t)

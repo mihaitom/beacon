@@ -11,11 +11,12 @@
       </div>
       <div v-if="libraries.length > 1" class="setting">
         <v-switch
-          v-model="apart"
+          :model-value="apart"
           color="primary"
           density="compact"
           hide-details
           :label="$t('settings.paths.apart')"
+          @update:model-value="setApart(!!$event)"
         />
         <p class="setting__hint">{{ $t('settings.paths.apartHint') }}</p>
       </div>
@@ -25,7 +26,7 @@
         :libraries="group"
         :named="apart && libraries.length > 1"
         @saved="onSaved"
-        @cancel="apart = apart || differ"
+        @cancel="setApart(apart || differ)"
       />
     </div>
   </section>
@@ -44,7 +45,7 @@ export default {
   name: 'FilePathsSection',
   components: { LibraryPathSetting, SettingScopes },
   data() {
-    return { libraries: [] as OwnLibrary[], apart: false, failure: '' }
+    return { libraries: [] as OwnLibrary[], apart: false, joining: false, failure: '' }
   },
   computed: {
     differ(): boolean {
@@ -64,10 +65,15 @@ export default {
     this.$emitter.off('ownLibraryAccessChanged', this.load)
   },
   methods: {
+    /** Turned off while they differ, it stays so until one path is saved. */
+    setApart(apart: boolean): void {
+      this.apart = apart
+      this.joining = !apart && this.differ
+    },
     async load(): Promise<void> {
       try {
         this.libraries = await listLibraries()
-        this.apart = this.apart || this.differ
+        this.apart = this.apart || (this.differ && !this.joining)
         this.failure = ''
       } catch (error) {
         this.failure = describeTagError(error, this.$t)
@@ -75,6 +81,7 @@ export default {
     },
     onSaved(saved: OwnLibrary): void {
       this.libraries = this.libraries.map((l) => (l.id === saved.id ? saved : l))
+      this.joining = this.joining && this.differ
     },
   },
 }
