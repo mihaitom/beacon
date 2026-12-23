@@ -2,6 +2,7 @@
 // Which rows are drawn, and so which are fetched, follows from their height
 // and the scroll position; jsdom has neither.
 import { afterEach, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -39,6 +40,12 @@ it('draws and fetches only what is looked at, anywhere in the list', async () =>
   const drawn = () => wrapper!.findAll('.path-list__row')
   expect(drawn().length).toBeLessThan(100)
   expect(load).toHaveBeenCalledTimes(1)
+
+  // By a key, as a user does: a script can also scroll what they cannot.
+  scroller.focus()
+  await userEvent.keyboard('{PageDown}')
+  await settled()
+  expect(scroller.scrollTop).toBeGreaterThan(0)
 
   // As dragging the bar does: past everything on the way.
   for (const part of [0.2, 0.4, 0.6, 0.8, 1]) {

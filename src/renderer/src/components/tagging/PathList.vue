@@ -163,6 +163,8 @@ export default {
 /* Low enough for the dialog around it not to scroll as well. */
 .path-list__rows {
   max-height: 45vh;
+  /* The flush panel cuts off what is outside it, and with that scrolling. */
+  overflow-y: auto;
 }
 
 .path-list__line .v-icon {
