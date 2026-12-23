@@ -21,11 +21,13 @@ import (
 // naming's keys, with what it is about after a space.
 const KeyPattern = "pattern"
 
-// A preview lists up to pathsShown files; of more it shows some examples,
-// and the full list is asked for in pages (pathsPlanned).
+// A preview lists up to pathsShown files; of more it shows a few folders as
+// examples, with up to pathsOfFolder files each, and the full list is asked
+// for in pages (pathsPlanned).
 const (
 	pathsShown    = 50
 	pathsExamples = 3
+	pathsOfFolder = 16
 )
 
 func patternOf(l store.Library) string {
@@ -144,11 +146,8 @@ type PathsReason struct {
 
 func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	songs, renamed, folders := 0, 0, map[string]bool{}
-	var examples, others []PathMove
-	seen := map[string]bool{}
 	for _, m := range plan.Moves {
 		if m.SongID == "" {
-			others = append(others, pathMoveOf(m))
 			continue
 		}
 		songs++
@@ -157,11 +156,6 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 		} else {
 			folders[path.Dir(m.To)] = true
 		}
-		// One of an album, for them to show different cases.
-		if d := path.Dir(m.From); !seen[d] {
-			seen[d] = true
-			examples = append(examples, pathMoveOf(m))
-		}
 	}
 	moves := []PathMove{}
 	if len(plan.Moves) <= pathsShown {
@@ -169,13 +163,7 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 			moves = append(moves, pathMoveOf(m))
 		}
 	} else {
-		if len(examples) == 0 {
-			examples = others // left behind by an earlier renaming
-		}
-		n := min(len(examples), pathsExamples)
-		for i := range n {
-			moves = append(moves, examples[i*len(examples)/n])
-		}
+		moves = exampleMoves(plan.Moves)
 	}
 	reasons, stays := []PathsReason{}, []PathStays{}
 	for _, st := range plan.Stays {
@@ -194,6 +182,35 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 		"songs": songs, "renamed": renamed, "folders": len(folders),
 		"moves": moves, "moveCount": len(plan.Moves),
 		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons}
+}
+
+// exampleMoves are those of a few folders from all over a plan, for them to
+// show different cases: ones shown in full where there are any.
+func exampleMoves(all []tagging.FileMove) []PathMove {
+	songs := slices.ContainsFunc(all, func(m tagging.FileMove) bool { return m.SongID != "" })
+	of := map[string][]PathMove{}
+	var folders []string
+	for _, m := range all {
+		d := path.Dir(m.From)
+		// Files left behind by an earlier renaming only when there is nothing else.
+		if of[d] == nil && (m.SongID != "" || !songs) {
+			folders = append(folders, d)
+			of[d] = []PathMove{}
+		}
+		if of[d] != nil {
+			of[d] = append(of[d], pathMoveOf(m))
+		}
+	}
+	whole := slices.DeleteFunc(slices.Clone(folders), func(d string) bool { return len(of[d]) > pathsOfFolder })
+	if len(whole) > 0 {
+		folders = whole
+	}
+	moves := []PathMove{}
+	n := min(len(folders), pathsExamples)
+	for i := range n {
+		moves = append(moves, page(of[folders[i*len(folders)/n]], 0, pathsOfFolder)...)
+	}
+	return moves
 }
 
 // plans keeps the last few plans shown, by a name for their lists. Not by

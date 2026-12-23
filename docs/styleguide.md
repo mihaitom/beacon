@@ -332,7 +332,8 @@ on its own, and one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on
 the theme's colours. Old against new looks the same everywhere (`TagChange.vue`):
 only the words that differ are marked, new ones in `success`, old ones struck
-through and muted.
+through and muted. Files that move are two folder trees by the same rule
+(`PathTrees.vue`), old beside new, below each other where it is narrow.
 
 ## Surfaces
 

@@ -48,6 +48,8 @@ function plan(more: Partial<RenamePlan> = {}): RenamePlan {
 let wrapper: VueWrapper
 let rename: ReturnType<typeof vi.fn>
 const text = (): string => document.body.textContent ?? ''
+/** The trees have the whole path as the row's title. */
+const shows = (path: string) => !!document.querySelector(`li[title="${path}"]`)
 const confirmText = (n = 1) => t('tagging.rename.confirm', { n }, n)
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
@@ -80,13 +82,25 @@ afterEach(() => {
 describe('RenameDialog', () => {
   it('shows old and new paths, then carries out that plan', async () => {
     await open()
-    expect(text()).toContain('in/a.mp3')
-    expect(text()).toContain('X/A.mp3')
+    for (const path of ['in/a.mp3', 'X/A.mp3']) expect(shows(path)).toBe(true)
     expect(rename).not.toHaveBeenCalled()
 
     await click(confirmText())
     expect(rename.mock.calls[0]![0]).toEqual({ albums: ['al'], name: 'Album', token: 'p1' })
     expect((wrapper.vm as unknown as { open: boolean }).open).toBe(false)
+  })
+
+  it('leaves out most of a folder until asked, in both trees at once', async () => {
+    const moves = Array.from({ length: 12 }, (_, i) => ({
+      from: `in/${i}.mp3`,
+      to: `X/new ${i}.mp3`,
+      song: true,
+    }))
+    vi.mocked(previewRename).mockResolvedValue(plan({ songs: 12, moves, moveCount: 12 }))
+    await open()
+    expect([shows('in/11.mp3'), shows('X/new 11.mp3')]).toEqual([false, false])
+    await click(t('tagging.rename.moreFiles', { n: 9 }))
+    expect([shows('in/11.mp3'), shows('X/new 11.mp3')]).toEqual([true, true])
   })
 
   it('says why a file stays, and offers nothing when none moves', async () => {
@@ -146,7 +160,7 @@ describe('RenameDialog', () => {
     await open()
     late(plan({ moves: [{ from: 'old', to: 'stale/one.mp3', song: true }] }))
     await flushPromises()
-    expect(text()).not.toContain('stale/one.mp3')
+    expect(shows('stale/one.mp3')).toBe(false)
   })
 
   it('names what an earlier renaming left behind', async () => {
@@ -172,7 +186,7 @@ describe('RenameDialog', () => {
     )
     await open()
     for (const count of ['12,000', '6,000', '1,000', '300']) expect(text()).toContain(count)
-    expect(text()).toContain('X/A.mp3')
+    expect(shows('X/A.mp3')).toBe(true)
 
     await click(t('tagging.rename.showAll', { n: '19,000' }))
     expect(plannedMoves).toHaveBeenCalledWith('l1', 0, expect.any(Number))

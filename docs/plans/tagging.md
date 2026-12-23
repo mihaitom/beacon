@@ -94,8 +94,6 @@ missing album artist is not kept in the database, as the first artist stands
 in for it. A record's numbers ("A1") count as numbers. Coming back from an
 album finds the same filter and the same place.
 
-Next, in the same look: renaming shown as folders before and after.
-
 ### A2. Writing, the risky part
 
 `tagwrite` writes one value per field and knows only ReplayGain and BPM: any
@@ -232,8 +230,11 @@ where one is missing, replace, or leave them.
   undo answer "still at it" after 20 seconds and are asked again. The app names
   each call, so asking again after a broken connection starts nothing twice, and
   "Cancel" stops a renaming that is still being checked.
-- More than 50 files are summed up, with a few examples; the full list and the
-  history fetch and draw only what is looked at.
+- Old and new paths are shown as two folder trees side by side, with only what
+  differs coloured. Of files going the same way the first three stand for all
+  until asked for.
+- More than 50 files are summed up, with three folders as examples; the full
+  list and the history fetch and draw only what is looked at.
 
 ## C: Importing
 

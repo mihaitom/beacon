@@ -586,6 +586,9 @@ export default {
       title: 'Renombrar archivos: {name}',
       checking: 'Comprobando qué archivos van en otro sitio...',
       to: 'pasa a ser',
+      now: 'Ahora',
+      after: 'Después',
+      moreFiles: '+ {n} más',
       none: 'No hay nada que renombrar.',
       moving:
         'canción pasa a otra carpeta ({folders}) | canciones pasan a otras carpetas ({folders})',

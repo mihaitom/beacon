@@ -138,8 +138,13 @@ func TestALargePlanIsSummedUpAndListedInPages(t *testing.T) {
 	if !slices.Equal(got["reasons"].([]PathsReason), []PathsReason{{"missing", 50}, {"taken", 5}}) || len(got["stays"].([]PathStays)) != 0 {
 		t.Errorf("%v %v", got["reasons"], got["stays"])
 	}
-	if moves := got["moves"].([]PathMove); len(moves) != pathsExamples || moves[0].From != "in/00/0" || moves[2].From != "in/20/40" {
-		t.Errorf("%v", moves)
+	// Three folders from all over it, each in full.
+	from := []string{}
+	for _, m := range got["moves"].([]PathMove) {
+		from = append(from, m.From)
+	}
+	if want := []string{"in/00/0", "in/00/1", "in/00/cover.jpg", "in/10/20", "in/10/21", "in/20/40", "in/20/41"}; !slices.Equal(from, want) {
+		t.Errorf("examples %v, want %v", from, want)
 	}
 
 	name := e.own.plans.keep(plan)
@@ -162,8 +167,23 @@ func TestFilesLeftBehindAreShownWhenOnlyTheyMove(t *testing.T) {
 	for i := range 60 {
 		plan.Moves = append(plan.Moves, tagging.FileMove{From: fmt.Sprintf("a/%d.jpg", i), To: fmt.Sprintf("b/%d.jpg", i)})
 	}
-	if got := pathsShownOf(plan); len(got["moves"].([]PathMove)) != pathsExamples || got["moveCount"] != 60 {
+	if got := pathsShownOf(plan); len(got["moves"].([]PathMove)) != pathsOfFolder || got["moveCount"] != 60 {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestFoldersThatFitAreTheExamples(t *testing.T) {
+	plan := tagging.PathPlan{}
+	for i := range 60 {
+		d := "large"
+		if i >= 55 {
+			d = "small"
+		}
+		plan.Moves = append(plan.Moves, tagging.FileMove{SongID: "s", From: fmt.Sprintf("%s/%d", d, i), To: fmt.Sprintf("X/%d", i)})
+	}
+	moves := pathsShownOf(plan)["moves"].([]PathMove)
+	if len(moves) != 5 || moves[0].From != "small/55" {
+		t.Errorf("%v", moves)
 	}
 }
 

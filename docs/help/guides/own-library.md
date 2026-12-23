@@ -372,8 +372,10 @@ A few examples:
 
 A new path only counts for downloads from linked servers at first. Files already
 there move when you say so: "Rename files" in an album's menu or where its tags are edited,
-or for a whole library under Tools > Tags & files. You see every old and new path before;
-for a large library that is a summary first, with the full list one click away.
+or for a whole library under Tools > Tags & files. Before anything moves you see
+the folders as they are now beside how they will be, with what differs in colour.
+For a large library those are a few folders as examples, with the full list one
+click away.
 Good to know:
 
 - Nothing is overwritten. If another file is in the way, the song stays where it

@@ -1,5 +1,5 @@
 <template>
-  <v-dialog :model-value="open" max-width="920" scrollable @update:model-value="close">
+  <v-dialog :model-value="open" max-width="1100" scrollable @update:model-value="close">
     <v-card v-if="request" class="beacon-dialog">
       <v-card-title class="rename-dialog__title">
         {{ $t('tagging.rename.title', { name: request.name }) }}
@@ -43,10 +43,15 @@
               <p v-if="!plan.moveCount" class="text-body-medium">
                 {{ $t('tagging.rename.none') }}
               </p>
-              <ul v-if="facts.length" class="beacon-panel beacon-panel--flush rename-dialog__list">
-                <li v-for="fact in facts" :key="fact.words" class="rename-dialog__fact">
-                  <span class="rename-dialog__count text-body-large">{{ $n(fact.count) }}</span>
-                  <span class="text-body-medium">{{ fact.words }}</span>
+              <ul v-if="facts.length" class="beacon-panel rename-dialog__facts">
+                <li
+                  v-for="fact in facts"
+                  :key="fact.key"
+                  class="rename-dialog__figure"
+                  :class="{ 'rename-dialog__figure--staying': fact.key === 'staying' }"
+                >
+                  <span class="rename-dialog__number">{{ $n(fact.count) }}</span>
+                  <span class="text-body-medium text-medium-emphasis">{{ fact.words }}</span>
                 </li>
               </ul>
 
@@ -54,19 +59,7 @@
                 <h3 v-if="long" class="eyebrow-label panel-title">
                   {{ $t('tagging.rename.examples') }}
                 </h3>
-                <ul class="beacon-panel beacon-panel--flush rename-dialog__list">
-                  <li v-for="move in plan.moves" :key="move.from" class="rename-dialog__move">
-                    <span class="text-body-small text-medium-emphasis">{{ move.from }}</span>
-                    <span class="text-body-medium">
-                      <v-icon
-                        icon="mdi-arrow-right"
-                        size="16"
-                        :aria-label="$t('tagging.rename.to')"
-                      />
-                      {{ move.to }}
-                    </span>
-                  </li>
-                </ul>
+                <path-trees :moves="plan.moves" />
                 <v-btn
                   v-if="long"
                   variant="tonal"
@@ -153,6 +146,7 @@ import { describeTagError, isLostAnswer } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
 import type { AppEvents } from '@/types/events'
 import PathList, { type PathRow } from './PathList.vue'
+import PathTrees from './PathTrees.vue'
 import TagSaveProgress from './TagSaveProgress.vue'
 
 interface Listed {
@@ -185,7 +179,7 @@ function fresh() {
  */
 export default {
   name: 'RenameDialog',
-  components: { PathList, TagSaveProgress },
+  components: { PathList, PathTrees, TagSaveProgress },
   data() {
     return {
       open: false,
@@ -205,9 +199,10 @@ export default {
       return this.plan?.reasons.some(({ reason }) => reason === 'taken') ?? false
     },
     /** What will happen, in numbers. */
-    facts(): { count: number; words: string }[] {
+    facts(): { key: string; count: number; words: string }[] {
       const { songs, renamed, folders, right, moveCount, stayCount } = this.plan!
       const fact = (key: string, count: number, named = {}) => ({
+        key,
         count,
         words: this.$t(`tagging.rename.${key}`, named, count),
       })
@@ -370,6 +365,7 @@ export default {
 }
 
 .rename-dialog {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -397,6 +393,32 @@ export default {
 
 .rename-dialog__back {
   align-self: flex-start;
+}
+
+.rename-dialog__facts {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 16px 36px;
+  margin: 0;
+  list-style: none;
+}
+
+.rename-dialog__figure {
+  display: flex;
+  flex-direction: column;
+  max-width: 220px;
+}
+
+.rename-dialog__number {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rename-dialog__figure--staying .rename-dialog__number {
+  color: rgb(var(--v-theme-primary));
 }
 
 .rename-dialog__fact {

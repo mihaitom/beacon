@@ -589,6 +589,9 @@ export default {
       title: 'Dateien umbenennen: {name}',
       checking: 'Es wird geprüft, welche Dateien woanders hingehören...',
       to: 'wird zu',
+      now: 'Jetzt',
+      after: 'Danach',
+      moreFiles: '+ {n} weitere',
       none: 'Es gibt nichts umzubenennen.',
       moving:
         'Song zieht in einen anderen Ordner um ({folders}) | Songs ziehen in andere Ordner um ({folders})',

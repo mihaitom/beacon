@@ -53,10 +53,11 @@ it('draws and fetches only what is looked at, anywhere in the list', async () =>
     { timeout: 5000, interval: 200 },
   )
 
-  // As dragging the bar does: past everything on the way.
+  // As dragging the bar does: past everything on the way. Without waiting for
+  // frames: on a busy machine one can take as long as a rest.
   for (const part of [0.2, 0.4, 0.6, 0.8, 1]) {
     scroller.scrollTop = scroller.scrollHeight * part
-    await new Promise(requestAnimationFrame)
+    scroller.dispatchEvent(new Event('scroll'))
   }
   await settled()
   const last = drawn().at(-1)!

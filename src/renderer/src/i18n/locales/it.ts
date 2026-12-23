@@ -583,6 +583,9 @@ export default {
       title: 'Rinomina i file: {name}',
       checking: 'Controllo quali file vanno altrove...',
       to: 'diventa',
+      now: 'Adesso',
+      after: 'Dopo',
+      moreFiles: '+ {n} in più',
       none: 'Non c’è nulla da rinominare.',
       moving:
         'brano passa in un’altra cartella ({folders}) | brani passano in altre cartelle ({folders})',

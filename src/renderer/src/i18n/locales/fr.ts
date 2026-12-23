@@ -587,6 +587,9 @@ export default {
       title: 'Renommer les fichiers : {name}',
       checking: 'Recherche des fichiers à déplacer...',
       to: 'devient',
+      now: 'Maintenant',
+      after: 'Après',
+      moreFiles: '+ {n} de plus',
       none: 'Il n’y a rien à renommer.',
       moving: 'morceau change de dossier ({folders}) | morceaux changent de dossier ({folders})',
       renaming:
