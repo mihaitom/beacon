@@ -22,11 +22,15 @@ export const PATTERN_NAMES = [
   'format',
 ] as const
 
-/** Patterns to start from, the first being the library's default. */
+/** Patterns to choose from, named below `settings.paths.template`. The
+ * first is the library's default. */
 export const PATTERN_TEMPLATES = [
-  '{albumartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}',
-  '{albumartist|artist}/{album}/[[{disc}-]{track} - ]{title}',
-  '{albumartist|artist}/[{year} - ]{album}/[Disc {disc}/][{track} - ]{title}',
+  { key: 'year', pattern: '{albumartist|artist}/{album}[ ({year})]/[[{disc}-]{track} ]{title}' },
+  { key: 'plain', pattern: '{albumartist|artist}/{album}/[[{disc}-]{track} - ]{title}' },
+  {
+    key: 'discs',
+    pattern: '{albumartist|artist}/[{year} - ]{album}/[Disc {disc}/][{track} - ]{title}',
+  },
 ] as const
 
 /** All of a library, or albums. */

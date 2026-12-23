@@ -1288,6 +1288,12 @@ export default {
         'A part in square brackets is left out when a value in it is missing, for example {optional}. With a bar the first one that has a value counts: {first}.',
       pattern: 'Path',
       templates: 'Templates',
+      template: {
+        year: 'Album with year',
+        plain: 'Album without year',
+        discs: 'Year before the album, a folder per disc',
+        custom: 'A path of your own',
+      },
       insert: 'Insert a value',
       example: 'Example',
       rename: 'Rename files...',

@@ -1317,6 +1317,12 @@ export default {
         'Ein Teil in eckigen Klammern entfällt, wenn darin ein Wert fehlt, zum Beispiel {optional}. Mit einem senkrechten Strich zählt der erste, der einen Wert hat: {first}.',
       pattern: 'Pfad',
       templates: 'Vorlagen',
+      template: {
+        year: 'Album mit Jahr',
+        plain: 'Album ohne Jahr',
+        discs: 'Jahr vor dem Album, ein Ordner pro CD',
+        custom: 'Eigener Pfad',
+      },
       insert: 'Wert einfügen',
       example: 'Beispiel',
       rename: 'Dateien umbenennen...',

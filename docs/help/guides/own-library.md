@@ -346,8 +346,9 @@ change would split an album or join it with another one. Good to know:
 ## Renaming files
 
 Beacon can name the files after their tags, below the library's folder. How is
-up to you: under Settings > Tags & files each library has a path, with a preview
-made from your own songs. A few examples:
+up to you: under Settings > Tags & files each library has three ways to choose
+from, shown with your own songs. "A path of your own" lets you write it yourself.
+A few examples:
 
 | Path                                                  | Result                                    |
 | ----------------------------------------------------- | ----------------------------------------- |

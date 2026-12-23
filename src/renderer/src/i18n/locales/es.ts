@@ -1311,6 +1311,12 @@ export default {
         'Una parte entre corchetes se omite si falta un valor en ella, por ejemplo {optional}. Con una barra vertical cuenta el primero que tenga valor: {first}.',
       pattern: 'Ruta',
       templates: 'Plantillas',
+      template: {
+        year: 'Álbum con año',
+        plain: 'Álbum sin año',
+        discs: 'Año antes del álbum, una carpeta por disco',
+        custom: 'Ruta propia',
+      },
       insert: 'Insertar un valor',
       example: 'Ejemplo',
       rename: 'Renombrar archivos...',

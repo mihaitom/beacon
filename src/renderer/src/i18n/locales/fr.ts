@@ -1314,6 +1314,12 @@ export default {
         'Une partie entre crochets est omise quand une valeur y manque, par exemple {optional}. Avec une barre verticale, la première qui a une valeur compte : {first}.',
       pattern: 'Chemin',
       templates: 'Modèles',
+      template: {
+        year: 'Album avec année',
+        plain: 'Album sans année',
+        discs: 'Année avant l’album, un dossier par disque',
+        custom: 'Chemin personnalisé',
+      },
       insert: 'Insérer une valeur',
       example: 'Exemple',
       rename: 'Renommer les fichiers...',

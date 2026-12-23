@@ -6,7 +6,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import { pathExamples } from '@/services/connect/filePaths'
+import { PATTERN_TEMPLATES, pathExamples } from '@/services/connect/filePaths'
 import { ConnectApiError } from '@/services/connect/http'
 import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
 import LibraryPathSetting from '../LibraryPathSetting.vue'
@@ -29,15 +29,15 @@ function wrong(reason: string): ConnectApiError {
   return Object.assign(new ConnectApiError('x', 400), { body: { detail: 'pattern', reason } })
 }
 
-async function mountIt() {
+async function mountIt(shown = library) {
   const wrapper = mount(LibraryPathSetting, {
-    props: { library },
+    props: { library: shown },
     global: { plugins: [vuetify, i18n], mocks: { $emitter: { emit } } },
   })
   await flushPromises()
   const button = (key: string) => wrapper.findAll('button').find((b) => b.text() === t(key))
   const type = async (text: string) => {
-    await wrapper.find('input').setValue(text)
+    await wrapper.find<HTMLInputElement>('input[type="text"]').setValue(text)
     await vi.runAllTimersAsync()
     await flushPromises()
   }
@@ -49,7 +49,7 @@ beforeEach(() => {
   emit.mockReset()
   vi.mocked(pathExamples)
     .mockReset()
-    .mockImplementation(async (_id, pattern) => [`made of ${pattern}`])
+    .mockImplementation(async (_id, pattern) => [`made of ${pattern.replaceAll('/', '+')}`])
   vi.mocked(updateLibrary)
     .mockReset()
     .mockImplementation(async (_id, change) => ({ ...library, ...change }))
@@ -59,7 +59,7 @@ afterEach(() => vi.useRealTimers())
 describe('LibraryPathSetting', () => {
   it('shows what the pattern makes of songs, at once and while typing', async () => {
     const { wrapper, type } = await mountIt()
-    expect(wrapper.text()).toContain('made of {artist}/{title}')
+    expect(wrapper.text()).toContain('made of {artist}+{title}')
     await type('{title}')
     expect(wrapper.text()).toContain('made of {title}')
   })
@@ -82,7 +82,7 @@ describe('LibraryPathSetting', () => {
     vi.mocked(pathExamples).mockRejectedValue(wrong('unknown titel'))
     await type('{titel}')
     expect(wrapper.text()).toContain(t('settings.paths.problem.unknown', { about: 'titel' }))
-    expect(wrapper.text()).toContain('made of {artist}/{title}')
+    expect(wrapper.text()).toContain('made of {artist}+{title}')
     expect(button('common.save')!.attributes('disabled')).toBeDefined()
 
     await type(' ')
@@ -102,10 +102,30 @@ describe('LibraryPathSetting', () => {
 
   it('puts a value where the cursor is', async () => {
     const { wrapper } = await mountIt()
-    const input = wrapper.find('input').element
+    const input = wrapper.find<HTMLInputElement>('input[type="text"]').element
     input.setSelectionRange(9, 9)
     const chip = wrapper.findAll('.v-chip').find((c) => c.attributes('title') === '{album}')!
     await chip.trigger('click')
     expect(input.value).toBe('{artist}/{album}{title}')
+  })
+
+  it('offers templates by what they make of the songs, without the code', async () => {
+    const [first, second] = PATTERN_TEMPLATES
+    const { wrapper, button } = await mountIt({ ...library, pattern: first.pattern })
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(t('settings.paths.template.plain'))
+
+    await wrapper.find(`input[value="${second.key}"]`).setValue(true)
+    await button('common.save')!.trigger('click')
+    await flushPromises()
+    expect(updateLibrary).toHaveBeenCalledWith(7, { pattern: second.pattern })
+  })
+
+  it('starts a path of its own from the template chosen', async () => {
+    const [first] = PATTERN_TEMPLATES
+    const { wrapper, button } = await mountIt({ ...library, pattern: first.pattern })
+    await wrapper.find('input[value="custom"]').setValue(true)
+    expect(wrapper.find<HTMLInputElement>('input[type="text"]').element.value).toBe(first.pattern)
+    expect(button('common.save')).toBeUndefined()
   })
 })

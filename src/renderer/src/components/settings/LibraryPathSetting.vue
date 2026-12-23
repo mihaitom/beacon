@@ -1,66 +1,78 @@
 <template>
   <div class="setting library-path">
     <h3 v-if="named" class="text-body-large">{{ library.name }}</h3>
-    <v-text-field
-      ref="field"
-      v-model="pattern"
-      :label="$t('settings.paths.pattern')"
-      :error-messages="problem"
-      variant="solo-filled"
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      maxlength="500"
-      hide-details="auto"
-      class="library-path__field"
-      @keyup.enter="save"
+    <v-radio-group
+      v-model="choice"
+      hide-details
+      class="library-path__choices"
+      :aria-label="$t('settings.paths.templates')"
     >
-      <template #append-inner>
-        <v-menu location="bottom end">
-          <template #activator="{ props: menu }">
-            <v-btn
-              v-bind="menu"
-              icon="mdi-chevron-down"
-              variant="text"
-              size="small"
-              :aria-label="$t('settings.paths.templates')"
-              :title="$t('settings.paths.templates')"
-            />
-          </template>
-          <v-list density="compact">
-            <v-list-subheader>{{ $t('settings.paths.templates') }}</v-list-subheader>
-            <v-list-item
-              v-for="template in PATTERN_TEMPLATES"
-              :key="template"
-              :active="template === pattern"
-              @click="pattern = template"
-            >
-              <span class="library-path__code">{{ template }}</span>
-            </v-list-item>
-          </v-list>
-        </v-menu>
-      </template>
-    </v-text-field>
-
-    <div class="library-path__names" role="group" :aria-label="$t('settings.paths.insert')">
-      <v-chip
-        v-for="name in PATTERN_NAMES"
-        :key="name"
-        size="small"
-        variant="tonal"
-        :title="`{${name}}`"
-        @click="insert(name)"
+      <v-radio
+        v-for="template in PATTERN_TEMPLATES"
+        :key="template.key"
+        :value="template.key"
+        class="library-path__choice"
       >
-        {{ $t(`settings.paths.names.${name}`) }}
-      </v-chip>
-    </div>
+        <template #label>
+          <span class="library-path__label">
+            <span class="text-body-medium">{{
+              $t(`settings.paths.template.${template.key}`)
+            }}</span>
+            <path-trail
+              v-for="example in examplesOf(template)"
+              :key="example"
+              :path="example"
+              class="text-body-small"
+            />
+          </span>
+        </template>
+      </v-radio>
+      <v-radio value="custom" class="library-path__choice">
+        <template #label>
+          <span class="text-body-medium">{{ $t('settings.paths.template.custom') }}</span>
+        </template>
+      </v-radio>
+    </v-radio-group>
 
-    <div v-if="examples.length" class="library-path__examples" aria-live="polite">
-      <span class="eyebrow-label">{{ $t('settings.paths.example') }}</span>
-      <span v-for="example in examples" :key="example" class="text-body-medium library-path__code">
-        {{ example }}
-      </span>
+    <div v-if="custom" class="library-path__custom">
+      <v-text-field
+        ref="field"
+        v-model="pattern"
+        :label="$t('settings.paths.pattern')"
+        :error-messages="problem"
+        variant="solo-filled"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        maxlength="500"
+        hide-details="auto"
+        class="library-path__field"
+        @keyup.enter="save"
+      />
+      <div class="library-path__names" role="group" :aria-label="$t('settings.paths.insert')">
+        <v-chip
+          v-for="name in PATTERN_NAMES"
+          :key="name"
+          size="small"
+          variant="tonal"
+          :title="`{${name}}`"
+          @click="insert(name)"
+        >
+          {{ $t(`settings.paths.names.${name}`) }}
+        </v-chip>
+      </div>
+      <p class="setting__hint">{{ $t('settings.paths.syntax', SYNTAX) }}</p>
+      <div v-if="examples.length" class="library-path__examples" aria-live="polite">
+        <span class="eyebrow-label">{{ $t('settings.paths.example') }}</span>
+        <path-trail
+          v-for="example in examples"
+          :key="example"
+          :path="example"
+          class="text-body-medium"
+        />
+      </div>
     </div>
+    <p v-else-if="problem" class="text-body-small text-error" role="alert">{{ problem }}</p>
 
     <div class="library-path__actions">
       <v-btn
@@ -100,6 +112,16 @@ import {
 } from '@/services/connect/filePaths'
 import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { describeTagError } from '@/services/connect/tagging'
+import PathTrail from './PathTrail.vue'
+
+/** Handed to the text rather than written in it: vue-i18n reads braces and
+ * bars in a message as its own. */
+const SYNTAX = { optional: '[ ({year})]', first: '{albumartist|artist}' }
+
+type Template = (typeof PATTERN_TEMPLATES)[number]
+
+const templateOf = (pattern: string): Template | undefined =>
+  PATTERN_TEMPLATES.find((template) => template.pattern === pattern)
 
 /** How long typing rests before the examples are asked for. */
 const EXAMPLE_DELAY_MS = 250
@@ -108,6 +130,7 @@ const EXAMPLE_DELAY_MS = 250
  * songs, and renaming what is named otherwise (RenameDialog.vue). */
 export default {
   name: 'LibraryPathSetting',
+  components: { PathTrail },
   props: {
     library: { type: Object as PropType<OwnLibrary>, required: true },
     /** Say which library it is: there are several. */
@@ -117,10 +140,16 @@ export default {
     saved: (library: OwnLibrary) => !!library,
   },
   data() {
+    const pattern = this.library.pattern ?? ''
     return {
+      SYNTAX,
       PATTERN_NAMES,
       PATTERN_TEMPLATES,
-      pattern: this.library.pattern ?? '',
+      pattern,
+      /** The pattern is typed rather than one of the templates. */
+      custom: !templateOf(pattern),
+      /** What each template makes of the library's songs, by its key. */
+      templateExamples: {} as Record<string, string[]>,
       examples: [] as string[],
       problem: '',
       saving: false,
@@ -130,6 +159,17 @@ export default {
     }
   },
   computed: {
+    choice: {
+      get(): string {
+        return (this.custom ? undefined : templateOf(this.pattern)?.key) ?? 'custom'
+      },
+      set(key: string) {
+        const template = PATTERN_TEMPLATES.find((one) => one.key === key)
+        this.custom = !template
+        // A path of one's own starts from what was chosen before.
+        if (template) this.pattern = template.pattern
+      },
+    },
     changed(): boolean {
       return this.pattern.trim() !== this.library.pattern
     },
@@ -145,11 +185,28 @@ export default {
   },
   created() {
     void this.show()
+    void this.showTemplates()
   },
   beforeUnmount() {
     if (this.timer !== null) clearTimeout(this.timer)
   },
   methods: {
+    async showTemplates(): Promise<void> {
+      await Promise.all(
+        PATTERN_TEMPLATES.map(async ({ key, pattern }) => {
+          try {
+            this.templateExamples[key] = await pathExamples(this.library.id, pattern)
+          } catch {
+            // Its name says enough, and show() tells what is wrong.
+          }
+        }),
+      )
+    },
+    /** One each to compare, all of them for the one chosen. */
+    examplesOf({ key }: Template): string[] {
+      const examples = this.templateExamples[key] ?? []
+      return this.choice === key ? examples : examples.slice(0, 1)
+    },
     async show(): Promise<void> {
       const asked = ++this.asked
       if (!this.pattern.trim()) {
@@ -187,6 +244,7 @@ export default {
     },
     reset(): void {
       this.pattern = this.library.pattern ?? ''
+      this.custom = !templateOf(this.pattern)
     },
     async save(): Promise<void> {
       if (!this.changed || this.saving || !this.pattern.trim()) return
@@ -213,10 +271,33 @@ export default {
   gap: 12px;
 }
 
-.library-path__field :deep(input),
-.library-path__code {
+.library-path__field :deep(input) {
   font-family: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, monospace;
   font-size: 0.8125rem;
+}
+
+.library-path__choice {
+  align-items: flex-start;
+}
+
+.library-path__choice :deep(.v-label) {
+  /* In line with the button, which is taller than one line of text. */
+  padding-block: 10px;
+  opacity: 1;
+}
+
+.library-path__label,
+.library-path__custom {
+  display: flex;
+  flex-direction: column;
+}
+
+.library-path__label {
+  gap: 2px;
+}
+
+.library-path__custom {
+  gap: 12px;
 }
 
 .library-path__names,
@@ -230,6 +311,5 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  overflow-wrap: anywhere;
 }
 </style>

@@ -1304,6 +1304,12 @@ export default {
         'Una parte tra parentesi quadre viene omessa se vi manca un valore, per esempio {optional}. Con una barra verticale conta il primo che ha un valore: {first}.',
       pattern: 'Percorso',
       templates: 'Modelli',
+      template: {
+        year: 'Album con anno',
+        plain: 'Album senza anno',
+        discs: 'Anno prima dell’album, una cartella per disco',
+        custom: 'Percorso personalizzato',
+      },
       insert: 'Inserisci un valore',
       example: 'Esempio',
       rename: 'Rinomina i file...',

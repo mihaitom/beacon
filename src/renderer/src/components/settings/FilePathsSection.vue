@@ -7,10 +7,7 @@
     <div class="beacon-panel">
       <div class="setting">
         <p v-if="failure" class="setting__hint">{{ failure }}</p>
-        <template v-else>
-          <p class="setting__description">{{ $t('settings.paths.hint') }}</p>
-          <p class="setting__hint">{{ $t('settings.paths.syntax', SYNTAX) }}</p>
-        </template>
+        <p v-else class="setting__description">{{ $t('settings.paths.hint') }}</p>
       </div>
       <library-path-setting
         v-for="library in libraries"
@@ -29,16 +26,12 @@ import { describeTagError } from '@/services/connect/tagging'
 import LibraryPathSetting from './LibraryPathSetting.vue'
 import SettingScopes from './SettingScopes.vue'
 
-/** Handed to the text rather than written in it: vue-i18n reads braces and
- * bars in a message as its own. */
-const SYNTAX = { optional: '[ ({year})]', first: '{albumartist|artist}' }
-
 /** How the own library's files are named, library by library. */
 export default {
   name: 'FilePathsSection',
   components: { LibraryPathSetting, SettingScopes },
   data() {
-    return { SYNTAX, libraries: [] as OwnLibrary[], failure: '' }
+    return { libraries: [] as OwnLibrary[], failure: '' }
   },
   created() {
     void this.load()
