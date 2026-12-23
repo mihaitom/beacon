@@ -216,6 +216,16 @@ describe('matching', () => {
     ])
   })
 
+  it('names the number of tracks as such, not as the number of one', async () => {
+    const tracktotal = ['2']
+    vi.mocked(loadRelease).mockResolvedValue(
+      match({ fields: { a: { tracktotal }, b: { tracktotal } } }),
+    )
+    await open()
+    await pick()
+    expect(review().find('label').text()).toContain(t('tagging.fields.tracktotal'))
+  })
+
   it('leaves an unticked field alone, whose line stays to be ticked again', async () => {
     await open()
     await pick()

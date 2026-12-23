@@ -69,13 +69,13 @@ beforeEach(() => {
 
 describe('TagMatchSearch', () => {
   it('names the types and countries an order can go by', async () => {
-    const countries = ['DE', 'AT', 'CH', 'XE', 'FR']
+    const countries = ['DE', 'XE', 'CH', 'AT', 'FR']
     vi.mocked(matchReleases).mockResolvedValue([
       { ...candidate('r1'), types: ['Album', 'Audio drama', 'Unheard of'], countries },
     ])
     const text = (await mountIt()).find('li').text()
     expect(text).toContain(`Album + ${t('library.releaseTypes.audiodrama')} + Unheard of`)
-    expect(text).toContain('DE, AT, CH +2')
+    expect(text).toContain(`Germany, ${t('tagging.regions.XE')}, Switzerland +2`)
   })
 
   it('starts by itself with what the files say, and hands on the pick', async () => {

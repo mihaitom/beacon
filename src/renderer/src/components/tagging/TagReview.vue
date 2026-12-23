@@ -21,8 +21,10 @@
               class="tag-review__tick"
               @update:model-value="tick(group.key, !!$event)"
             />
+            <!-- By the field whose values stand beside it: a group's first change
+               - can be its second field, the number of tracks for one. -->
             <span class="text-body-medium tag-review__group-name">
-              {{ $t(`tagging.fields.${group.key}`) }}
+              {{ $t(`tagging.fields.${group.change?.name ?? group.key}`) }}
             </span>
             <span class="text-body-small tag-review__group-change">
               <tag-change v-if="group.change" :change="group.change" />
@@ -150,6 +152,7 @@ import {
   type FileChange,
   type GroupSummary,
 } from '@/services/library/tagEditing'
+import { countryName } from '@/services/library/releaseCountries'
 import TagChange from './TagChange.vue'
 import TagReviewRow from './TagReviewRow.vue'
 
@@ -219,7 +222,8 @@ export default {
     releaseLine(): string {
       if (!this.match) return ''
       const { artist, date, country, formats, label, catalogNumber } = this.match.release
-      return [artist, date, country, formats, label, catalogNumber].filter(Boolean).join(' · ')
+      const from = country && countryName(country, this.$i18n.locale, this.$t)
+      return [artist, date, from, formats, label, catalogNumber].filter(Boolean).join(' · ')
     },
     coverOptions() {
       return (['missing', 'replace', 'leave'] as const).map((value) => ({

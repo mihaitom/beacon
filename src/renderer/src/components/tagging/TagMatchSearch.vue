@@ -131,6 +131,7 @@ import {
   type ReleaseCandidate,
 } from '@/services/connect/tagging'
 import { releaseIdIn } from '@/services/library/tagEditing'
+import { countryName } from '@/services/library/releaseCountries'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatPercent } from '@/services/library/statsFormat'
 import TagAcoustId from './TagAcoustId.vue'
@@ -194,7 +195,10 @@ export default {
       const types = c.types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
       const more = c.countries.length - COUNTRIES_SHOWN
       const countries =
-        c.countries.slice(0, COUNTRIES_SHOWN).join(', ') + (more > 0 ? ` +${this.$n(more)}` : '')
+        c.countries
+          .slice(0, COUNTRIES_SHOWN)
+          .map((code) => countryName(code, this.$i18n.locale, this.$t))
+          .join(', ') + (more > 0 ? ` +${this.$n(more)}` : '')
       return [c.artist, types, c.date.slice(0, 4), countries, c.formats, label]
         .filter(Boolean)
         .join(' · ')
