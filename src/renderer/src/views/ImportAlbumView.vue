@@ -10,6 +10,14 @@
     optional
   >
     <template #notes>
+      <import-parts
+        v-if="album"
+        :album="album"
+        :busy="regrouping"
+        :failure="partsFailure"
+        @join="join"
+        @split="split"
+      />
       <p v-for="note in notes" :key="note" class="text-body-medium text-medium-emphasis">
         {{ note }}
       </p>
@@ -54,6 +62,7 @@
 <script lang="ts">
 import type { RouteLocationNormalized } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
+import ImportParts from '@/components/importing/ImportParts.vue'
 import ImportThere from '@/components/importing/ImportThere.vue'
 import ImportLibrarySelect from '@/components/importing/ImportLibrarySelect.vue'
 import TagBench from '@/components/tagging/TagBench.vue'
@@ -79,7 +88,7 @@ const LISTENING_MS = 3_000
 
 export default {
   name: 'ImportAlbumView',
-  components: { EmptyState, ImportLibrarySelect, ImportThere, TagBench },
+  components: { EmptyState, ImportLibrarySelect, ImportParts, ImportThere, TagBench },
   beforeRouteLeave(to) {
     return (
       this as unknown as { mayLeave(to: RouteLocationNormalized): Promise<boolean> }
@@ -102,6 +111,11 @@ export default {
       leftOut: [] as string[],
       /** Songs that take the place of the library's own. */
       replacing: [] as string[],
+      /** It is being joined with another, or taken apart. */
+      regrouping: false,
+      /** That is done: the album of this page is gone. */
+      gone: false,
+      partsFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   },
@@ -160,6 +174,7 @@ export default {
         title: this.$t('importing.title'),
         saveLabel: this.$t('importing.add'),
         unchangedToo: true,
+        waiting: true,
         willDo: (songs) => {
           const old = this.replacing.length
           const added = this.$t('importing.bench.willAdd', { n: this.$n(songs) }, songs)
@@ -184,6 +199,7 @@ export default {
     albumId() {
       if (this.$route.name !== 'import-album') return
       this.opening += 1
+      Object.assign(this, { regrouping: false, gone: false, partsFailure: '' })
       this.show(null, [], [])
     },
     /** Another library has other songs already. */
@@ -213,6 +229,8 @@ export default {
       void store.loadLibraries()
     },
     mayLeave(to: RouteLocationNormalized): Promise<boolean> {
+      // Asked before, and there is nothing left to stay for.
+      if (this.gone) return Promise.resolve(true)
       const bench = this.$refs.bench as InstanceType<typeof TagBench> | undefined
       return bench?.mayLeave(to) ?? Promise.resolve(true)
     },
@@ -229,6 +247,42 @@ export default {
         this.listenAgain()
       }
       return files
+    },
+    join(other: string): Promise<void> {
+      return this.regroup(async (store) => {
+        const id = await store.join([this.albumId, other])
+        return () => this.$router.replace({ name: 'import-album', params: { id } })
+      })
+    },
+    split(): Promise<void> {
+      return this.regroup(async (store) => {
+        await store.split(this.albumId)
+        return this.toList
+      })
+    },
+    /** Both leave another album or none under this address, so the page goes
+     * on to `next` once it is done. */
+    async regroup(
+      change: (store: ReturnType<typeof useImportingStore>) => Promise<() => unknown>,
+    ): Promise<void> {
+      if (this.regrouping || !(await this.mayLeave(this.$route))) return
+      const { opening } = this
+      this.regrouping = true
+      this.partsFailure = ''
+      try {
+        const next = await change(useImportingStore())
+        if (opening !== this.opening) return
+        clearTimeout(this.timer)
+        this.gone = true
+        await next()
+      } catch (error) {
+        if (opening !== this.opening) return
+        this.regrouping = false
+        this.partsFailure =
+          importErrorKey(error) === 'nothing'
+            ? this.$t('importing.parts.changed')
+            : describeImportError(error, this.$t)
+      }
     },
     /** Beacon listens to the library's songs only once somebody opens the
      * album. What was ticked meanwhile stays. */

@@ -9,6 +9,7 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import {
   getImportFolder,
+  joinImports,
   takeIn,
   type ImportAlbum,
   type ImportFolder,
@@ -23,6 +24,7 @@ import { BUSY_POLL_MS, IDLE_POLL_MS, READING_MS, useImportingStore } from '../im
 vi.mock('@/services/connect/importing', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/importing')>()),
   getImportFolder: vi.fn(),
+  joinImports: vi.fn(),
   takeIn: vi.fn(),
 }))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
@@ -251,6 +253,18 @@ describe('what ended', () => {
     await pass(READING_MS)
     expect(asked()).toBe(before)
   })
+})
+
+it('knows the joined album in place of its parts when it is opened', async () => {
+  answer([album('a'), album('b')])
+  const store = useImportingStore()
+  await store.load()
+  vi.mocked(joinImports).mockImplementation(async () => {
+    answer([album('ab')])
+    return 'ab'
+  })
+  expect(await store.join(['a', 'b'])).toBe('ab')
+  expect(store.folder!.albums.map(({ id }) => id)).toEqual(['ab'])
 })
 
 describe('the library albums go to', () => {

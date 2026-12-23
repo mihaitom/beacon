@@ -16,7 +16,7 @@ import numpy as np
 
 from media.base import Track
 
-from . import previews, waveform
+from . import import_songs, previews, waveform
 from .local_mixes import SongEntry
 from .mix_engine import MixItem
 from .transition_planner import Settings
@@ -98,7 +98,11 @@ class PreviewSongs:
         entry = self.entries[index]
         if previews.is_preview_id(entry.id):
             return external_item(entry)
-        whole = await self.item_fn(entry) if self.item_fn else entry.item()
+        if import_songs.is_import_id(entry.id):
+            # An excerpt like any other song's, but no server has a Track.
+            whole = replace(entry.item(), payload=_track_of(entry))
+        else:
+            whole = await self.item_fn(entry) if self.item_fn else entry.item()
         url = await self.url_fn(whole)
         waveform_fn = self.waveform_fn or waveform.get_waveform
         peaks = await waveform_fn(whole.song_id, url) if url else []
@@ -115,11 +119,15 @@ def external_item(entry: SongEntry) -> MixItem:
     cutting off where Deezer's clip does (measured 29.99 s for a nominal
     30). Its own Track stands in for the media server's - a cast's dispatch
     reads the title and artist off it."""
-    title, artist = entry.title or "", entry.artist or ""
-    return replace(
-        entry.item(),
-        end=entry.duration or None,
-        payload=Track(id=entry.id, title=title, artist=artist, duration=round(entry.duration)),
+    return replace(entry.item(), end=entry.duration or None, payload=_track_of(entry))
+
+
+def _track_of(entry: SongEntry) -> Track:
+    return Track(
+        id=entry.id,
+        title=entry.title or "",
+        artist=entry.artist or "",
+        duration=round(entry.duration),
     )
 
 

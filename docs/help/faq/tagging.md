@@ -48,9 +48,21 @@ If MusicBrainz does not know the album, use "Edit by hand".
 
 ## Can I tag my whole library at once?
 
-Yes. Under Tools > Tags & files, look up the albums at MusicBrainz, all that lack something or only those you tick, and then take over all clear matches together. Only missing values are filled in unless you choose "Match everything". For thousands of albums the search takes hours, but it runs on the server and goes on after a restart.
+Yes. Under Tools > Tags & files, look up the albums at MusicBrainz, all that lack something or only those you tick, and then take over all clear matches together. Only missing values are filled in unless you choose "Match everything". To go over albums again that lack nothing, pick "All albums" first: the results then start with "Match everything", and nothing is written before you confirm. For thousands of albums the search takes hours, but it runs on the server and goes on after a restart.
 
 Every file that changes is written anew, so a backup or snapshot stores all of them again in full. Try it with a few albums first. Everything written that way can be undone in one go from the results, until you start another search.
+
+## Why is one album listed two or three times?
+
+Its songs name different editions, for example the original one and a reissue, or only some of them name one. When you look up many albums at once, Beacon checks whether the ones you picked complement each other. If MusicBrainz has one edition with all of their songs, they are listed under "Join". Once you confirm, all of their songs get that edition, also over other values, and the library shows one album. Undoing it brings back the separate ones, and "Separate" keeps them apart from the start.
+
+Albums that share a song are left alone: they are two copies or two editions. Look for those under Tools > Duplicates.
+
+If a part is not among the albums you picked, Beacon says so but does not add it by itself.
+
+## How can I tell whether a song is what MusicBrainz says?
+
+Listen to it: the headphones beside a song or an album play a short excerpt, without counting as a play.
 
 ## Why was an album not written with the others?
 

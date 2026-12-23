@@ -1,5 +1,11 @@
 <template>
   <div class="import-there text-body-small">
+    <listen-button
+      v-if="there.id"
+      :song-id="there.id"
+      :name="$t('importing.bench.there')"
+      :load="loadThere"
+    />
     <p class="text-medium-emphasis" :title="there.path">
       {{ $t('importing.bench.there') }} ·
       <span class="import-there__sound">{{ sounds }}</span>
@@ -47,6 +53,9 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import ListenButton from '@/components/tagging/ListenButton.vue'
+import { useLibraryStore } from '@/stores/library'
+import type { Song } from '@/types/library'
 import { isUpgrade, type ImportFile, type ImportThere } from '@/services/connect/importing'
 import { formatDuration } from '@/services/library/songFormat'
 
@@ -54,6 +63,7 @@ import { formatDuration } from '@/services/library/songFormat'
  * them sounds better, and whether the new one takes the old one's place. */
 export default {
   name: 'ImportThere',
+  components: { ListenButton },
   props: {
     there: { type: Object as PropType<ImportThere>, required: true },
     file: { type: Object as PropType<ImportFile>, required: true },
@@ -72,7 +82,12 @@ export default {
         .join(' → ')
     },
   },
-  methods: { formatDuration },
+  methods: {
+    formatDuration,
+    async loadThere(): Promise<Song[]> {
+      return [await useLibraryStore().client().getSong(this.there.id)]
+    },
+  },
 }
 </script>
 

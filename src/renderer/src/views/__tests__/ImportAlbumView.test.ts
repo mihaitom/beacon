@@ -10,6 +10,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import {
   getImportAlbum,
+  ImportRefused,
   type ImportAlbum,
   type ImportFile,
   type ImportThere,
@@ -361,4 +362,75 @@ it.each([
   await open()
   expect(document.body.textContent).toContain(t(`importing.refused.${key}`))
   expect(button(t('tagging.byHand'))).toBeUndefined()
+})
+
+describe('parts of one album', () => {
+  const akin = [{ id: 'other', name: 'Other', folder: 'New/CD2' }]
+  const store = () => useImportingStore()
+
+  it('are joined, and the page goes on as that of the new album', async () => {
+    answer([file('a')], { akin })
+    await open()
+    store().join = vi.fn().mockImplementation(async () => {
+      answer([file('a'), file('b')], {
+        id: 'both',
+        revision: 'rev2',
+        folders: ['New/CD1', 'New/CD2'],
+      })
+      return 'both'
+    })
+    await click(t('importing.parts.join'))
+    expect(store().join).toHaveBeenCalledWith(['im', 'other'])
+    expect(path()).toBe('/tools/import/both')
+    expect(getImportAlbum).toHaveBeenLastCalledWith('both')
+    expect(document.body.textContent).toContain('New/CD2')
+    expect(button(t('importing.parts.join'))).toBeUndefined()
+    // It can be taken apart again from there.
+    store().split = vi.fn().mockResolvedValue(undefined)
+    await click(t('importing.parts.split'))
+    await click(t('importing.parts.split'))
+    expect(store().split).toHaveBeenCalledWith('both')
+    await vi.waitFor(() => expect(path()).toBe('/tools/import'))
+  })
+
+  it('stay apart, with the reason, when that is refused', async () => {
+    answer([file('a')], { akin })
+    await open()
+    store().join = vi.fn().mockRejectedValue(new ImportRefused('overlap'))
+    await click(t('importing.parts.join'))
+    expect(path()).toBe('/tools/import/im')
+    expect(document.body.textContent).toContain(t('importing.refused.overlap'))
+    expect(button(t('importing.parts.join'))!.disabled).toBe(false)
+  })
+
+  it('are not joined over what was typed, unless that may go', async () => {
+    answer([file('a')], { akin })
+    await open()
+    store().join = vi.fn().mockResolvedValue('both')
+    await click(t('tagging.byHand'))
+    const input = document.querySelector<HTMLInputElement>(
+      `input[aria-label^="${t('tagging.fields.title')}"]`,
+    )!
+    input.value = 'Typed'
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click(t('importing.parts.join'))
+    await click(t('tagging.discard.cancel'))
+    expect(store().join).not.toHaveBeenCalled()
+    await click(t('importing.parts.join'))
+    await click(t('tagging.discard.confirm'))
+    expect(path()).toBe('/tools/import/both')
+  })
+
+  it('leads nowhere once the page was left', async () => {
+    answer([file('a')], { akin })
+    await open()
+    let done!: (id: string) => void
+    store().join = vi.fn().mockReturnValue(new Promise((resolve) => (done = resolve)))
+    await click(t('importing.parts.join'))
+    await router.push('/tools/import')
+    done('both')
+    await flushPromises()
+    expect(path()).toBe('/tools/import')
+  })
 })

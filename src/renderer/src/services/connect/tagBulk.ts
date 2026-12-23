@@ -1,6 +1,6 @@
 import { fetchConnect, ConnectApiError } from './http'
 import type { ImportDoubt } from './importing'
-import { describeTagRefusal, type AlbumLack, type ReleaseCandidate } from './tagging'
+import { describeTagRefusal, type AlbumFilter, type ReleaseCandidate } from './tagging'
 
 /** Many albums of the library matched and tagged in one go
  * (docs/plans/tagging.md). There is one run at a time, kept by the library
@@ -34,6 +34,15 @@ export interface BulkEffect {
   regroups: boolean
 }
 
+/** One of the library's albums that a joined one is made of. */
+export interface BulkPart {
+  id: string
+  name: string
+  artist: string
+  coverArt: string
+  songs: number
+}
+
 export interface BulkAlbum {
   id: string
   name: string
@@ -55,6 +64,15 @@ export interface BulkAlbum {
   /** What trying a failed one again does: `search` when its files are other
    * ones by now. '' for nothing. */
   retry: '' | 'write' | 'search' | 'undo'
+  /** Albums searched for as one, whose id is that of the largest. This and
+   * what follows is absent from an older library. */
+  parts?: BulkPart[]
+  /** One release has a place for every song of the parts. */
+  joins?: boolean
+  /** Of the run, looked for together without a proof that they are one. */
+  akin?: { id: string; name: string }[]
+  /** Not in the run, but by all appearances a part of the same album. */
+  beside?: { id: string; name: string }[]
 }
 
 export interface BulkRun {
@@ -94,7 +112,7 @@ export async function getBulkRun(since = ''): Promise<BulkRun | null | undefined
 }
 
 /** The albums named, or all a filter of the overview finds. */
-export type BulkTarget = { albums: string[] } | { lacks: AlbumLack | ''; q: string }
+export type BulkTarget = { albums: string[] } | { lacks: AlbumFilter; q: string }
 
 function post(what: string, body?: object): Promise<BulkRun | null> {
   return answered(fetchConnect(`${PATH}/${what}`, { method: 'POST', ...(body ? { body } : {}) }))
@@ -106,6 +124,8 @@ export const stopBulk = () => post('stop')
 export const resumeBulk = () => post('resume')
 export const writeBulk = (albums: string[], mode: BulkMode) => post('write', { albums, mode })
 export const undoBulk = () => post('undo')
+/** The parts are albums of their own again, for as long as the run is. */
+export const splitBulk = (album: string) => post('split', { album })
 export const settleBulk = (albums: string[]) => post('done', { albums })
 
 export async function discardBulk(): Promise<void> {
@@ -121,13 +141,14 @@ export async function getBulkRelease(album: string): Promise<ReleaseCandidate | 
 }
 
 export type BulkGroup =
-  'clear' | 'check' | 'failed' | 'searching' | 'unchanged' | 'none' | 'written'
+  'clear' | 'join' | 'check' | 'failed' | 'searching' | 'unchanged' | 'none' | 'written'
 
 export function hasEffect({ fields, cover }: BulkEffect): boolean {
   return fields.length > 0 || cover
 }
 
-/** What there is to do about an album, null while it is being written. */
+/** What there is to do about an album, null while it is being written. One
+ * that joins others replaces values too, so it is never among the clear. */
 export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
   switch (album.state) {
     case 'queued':
@@ -140,9 +161,14 @@ export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
     case 'undone':
     case 'done':
       return 'written'
+    case 'none':
+      return album.akin?.length ? 'check' : 'none'
     case 'found':
+      if (album.akin?.length) return 'check'
       if (!hasEffect(album[mode])) return 'unchanged'
-      return album.clear && !album[mode].regroups ? 'clear' : 'check'
+      if (album[mode].regroups) return 'check'
+      if (album.joins) return 'join'
+      return album.clear ? 'clear' : 'check'
     default:
       return album.state
   }

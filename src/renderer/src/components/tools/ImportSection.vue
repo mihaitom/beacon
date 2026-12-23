@@ -99,6 +99,7 @@
             :tickable="!!action"
             :ticked="ticked"
             @tick="tick"
+            @contextmenu.prevent="openMenu($event, album)"
           />
         </template>
         <template #instead>
@@ -107,6 +108,7 @@
               v-for="entry in folder.taken"
               :key="`${entry.id}@${entry.at}`"
               class="import-section__taken"
+              @contextmenu.prevent="openTaken($event, entry.albumId)"
             >
               <div class="import-section__text">
                 <component
@@ -132,6 +134,8 @@
       </album-worklist>
     </template>
     <ask-dialog ref="ask" />
+    <import-item-menu ref="menu" />
+    <library-item-menu ref="libraryMenu" />
   </div>
 </template>
 
@@ -141,6 +145,9 @@ import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from './AlbumWorklist.vue'
 import ImportAlbumRow from '@/components/importing/ImportAlbumRow.vue'
+import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
+import { waitingAlbumSongs } from '@/services/library/listening'
 import ImportLibrarySelect from '@/components/importing/ImportLibrarySelect.vue'
 import {
   describeImportError,
@@ -173,7 +180,9 @@ export default {
     AskDialog,
     EmptyState,
     ImportAlbumRow,
+    ImportItemMenu,
     ImportLibrarySelect,
+    LibraryItemMenu,
     SegmentedControl,
   },
   data() {
@@ -270,9 +279,10 @@ export default {
         .filter(Boolean)
         .join(' ')
     },
-    /** Where the match is clear; the choice shows only beside new albums. */
+    /** Where the match is clear; the choice shows only beside new albums.
+     * Those to check are added as they are, which is what the button says. */
     fromMusicBrainz(): boolean {
-      return this.group !== 'new' || this.tags === 'musicbrainz'
+      return this.group === 'new' ? this.tags === 'musicbrainz' : this.group !== 'check'
     },
     tagChoices() {
       return ['musicbrainz', 'own'].map((value) => ({
@@ -290,6 +300,21 @@ export default {
     void useImportingStore().loadLibraries()
   },
   methods: {
+    openMenu(event: MouseEvent, album: ImportAlbum): void {
+      const { id, state, songs, unreadable } = album
+      const read = state === 'ready' || state === 'failed'
+      ;(this.$refs.menu as InstanceType<typeof ImportItemMenu>).open(event, {
+        name: album.name || album.folder || this.$t('tagging.unnamed'),
+        path: [...new Set(album.folders ?? [album.folder])].join('\n'),
+        load: read && songs > unreadable ? () => waitingAlbumSongs(id) : undefined,
+        to: read ? { name: 'import-album', params: { id } } : undefined,
+      })
+    },
+    /** Without an id until a scan has read it. */
+    openTaken(event: MouseEvent, album: string): void {
+      if (!album) return
+      void (this.$refs.libraryMenu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
+    },
     step(n: 1 | 2, line: string, percent: number | null) {
       return { title: this.$t(`importing.progress.step${n}`), line, percent }
     },
@@ -304,8 +329,8 @@ export default {
     isSearched({ matching }: ImportAlbum): boolean {
       return this.tags === 'musicbrainz' && (matching === 'waiting' || matching === 'unavailable')
     },
-    textOf({ artist, name, folder }: ImportAlbum): string {
-      return `${artist} ${name} ${folder}`
+    textOf({ artist, name, folder, folders = [folder] }: ImportAlbum): string {
+      return [artist, name, ...folders].join(' ')
     },
     /** What the button is for: those ticked, else all shown. */
     acting(picked: ImportAlbum[], shown: ImportAlbum[]): ImportAlbum[] {

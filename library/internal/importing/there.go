@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/albumparts"
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -71,7 +72,7 @@ func albumKey(name string) string {
 	if name == "[Unknown Album]" { // as the library shows songs without one
 		return ""
 	}
-	return tags.Fold(withoutDisc(name))
+	return tags.Fold(albumparts.WithoutDisc(name))
 }
 
 func (j *Job) shelf(ctx context.Context, lib store.Library) (*shelf, error) {

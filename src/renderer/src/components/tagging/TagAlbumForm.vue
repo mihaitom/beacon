@@ -33,7 +33,9 @@
           :file="file"
           :edits="songs[file.id]"
           :disabled="!writable(file)"
+          :waiting="waiting"
           @edit="editSong"
+          @menu="(event: MouseEvent, of: TagFile) => $emit('menu', event, of)"
         />
       </ul>
     </section>
@@ -73,12 +75,14 @@ export default {
   components: { TagField, TagSongRow },
   props: {
     files: { type: Array as PropType<TagFile[]>, required: true },
+    /** They wait in the import folder. */
+    waiting: { type: Boolean, default: false },
     album: { type: Object as PropType<TagFields>, required: true },
     songs: { type: Object as PropType<Record<string, TagFields>>, required: true },
     hardlinks: { type: Boolean, default: false },
     knownArtists: { type: Object as PropType<ReadonlyMap<string, string>>, required: true },
   },
-  emits: ['update:album', 'update:songs'],
+  emits: ['update:album', 'update:songs', 'menu'],
   data() {
     return { SHOWN, FOLDED, more: false }
   },

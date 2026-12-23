@@ -117,6 +117,12 @@ export default {
     albumId(): string {
       return String(this.$route.params.id ?? '')
     },
+    /** Parts that become one album are opened together: the album of the
+     * address and those after it. */
+    albumIds(): string[] {
+      const others = [this.$route.query.with ?? []].flat()
+      return [this.albumId, ...others.filter((id): id is string => !!id)]
+    },
     progress(): number {
       const running = useTaggingStore().running
       return running?.total ? (running.done / running.total) * 100 : 0
@@ -130,6 +136,7 @@ export default {
         read: this.read,
         found: () => this.release,
         onlyMissing: this.from === 'results' && this.$route.query.mode !== 'all',
+        joins: this.albumIds.length > 1,
         save: this.save,
         saved: this.findAlbum,
         home: this.openAlbum,
@@ -159,7 +166,7 @@ export default {
     async read(): Promise<TagFile[]> {
       const { opening, albumId } = this
       const [files, release] = await Promise.all([
-        readTags({ albums: [albumId] }),
+        readTags({ albums: this.albumIds }),
         this.from === 'results' ? this.findRelease(albumId) : null,
       ])
       if (opening === this.opening) this.release = release
@@ -185,7 +192,7 @@ export default {
     async save(request: TagSaveRequest, saving: BenchSaving): Promise<BenchOutcome> {
       const target = {
         songs: request.changes.map(({ id }) => id),
-        albums: [this.albumId],
+        albums: this.albumIds,
       }
       const { ask, wanted, started } = saving
       const { from, openedAs } = this
@@ -234,7 +241,8 @@ export default {
       const { opening, savedSong } = this
       try {
         const [file] = savedSong ? await readTags({ songs: [savedSong] }) : []
-        if (!file || opening !== this.opening || file.albumId === this.albumId) return
+        if (!file || opening !== this.opening) return
+        if (file.albumId === this.albumId && this.albumIds.length === 1) return
         this.albumNow = file.albumId
         // The old address would show nothing when it is come back to.
         await this.$router.replace({ name: 'tag-album', params: { id: file.albumId } })

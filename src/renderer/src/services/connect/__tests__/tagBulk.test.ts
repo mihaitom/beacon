@@ -25,6 +25,23 @@ describe('bulkGroup', () => {
   })
 })
 
+describe('parts of one album', () => {
+  it('are a group of their own, clear or not', () => {
+    expect(bulkGroup(bulkAlbum('a', { joins: true }), 'missing')).toBe('join')
+    expect(bulkGroup(bulkAlbum('a', { joins: true }), 'all')).toBe('join')
+    const more = bulkAlbum('a', { joins: true, missing: effect({ regroups: true }) })
+    expect(bulkGroup(more, 'missing')).toBe('check')
+  })
+
+  it('are looked at when nothing proved it, also when nothing was found', () => {
+    const akin = [{ id: 'b', name: 'B' }]
+    expect(bulkGroup(bulkAlbum('a', { akin }), 'missing')).toBe('check')
+    expect(bulkGroup(bulkAlbum('a', { akin, state: 'none' }), 'missing')).toBe('check')
+    expect(bulkGroup(bulkAlbum('a', { akin, state: 'waiting' }), 'missing')).toBe('searching')
+    expect(bulkGroup(bulkAlbum('a', { akin: [] }), 'missing')).toBe('clear')
+  })
+})
+
 describe('canWrite', () => {
   it('leaves what regroups albums to their page', () => {
     expect(canWrite(bulkAlbum('a', { clear: false }), 'missing')).toBe(true)

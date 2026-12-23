@@ -27,6 +27,9 @@ type Match struct {
 	Fields  map[string]map[string][]string `json:"fields"` // by the song's id
 	Clear   bool                           `json:"clear"`
 	Doubts  []Doubt                        `json:"doubts"`
+	// Joins: asked Together, one release has a track of its own for every
+	// file.
+	Joins bool `json:"joins"`
 
 	// as are the songs as their tags would then describe them.
 	as map[string]store.AlbumSong
@@ -78,6 +81,8 @@ type MatchRequest struct {
 	Artist         string          `json:"artist"`
 	Album          string          `json:"album"`
 	TagPreferences json.RawMessage `json:"tagPreferences"`
+	// Together: the files are parts that may be one album (Match.Joins).
+	Together bool `json:"together,omitempty"`
 }
 
 // Matcher asks MusicBrainz and the cover archives.
@@ -110,16 +115,32 @@ func (j *Job) runMatches(ctx context.Context) {
 
 // matchNext asks for one album; false when none waits.
 func (j *Job) matchNext(ctx context.Context) bool {
-	a := j.nextToMatch()
-	if a == nil {
+	q, waits := j.nextToMatch()
+	if !waits {
 		return false
 	}
-	match, err := j.ask(ctx, a)
+	a := q.albums[0]
+	if len(q.albums) > 1 {
+		var parts []*Album
+		for _, one := range q.albums {
+			parts = append(parts, one.each()...)
+		}
+		a = joinedAlbum(joinedID(parts), parts)
+	}
+	match, err := j.ask(ctx, a, q.key != "")
 	if ctx.Err() != nil {
 		return false
 	}
+	if err != nil {
+		j.log.Info("no answer about an album in the import folder yet", "album", a.Name, "err", err)
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if q.key != "" {
+		j.answeredTogether(q, a.parts, match, err)
+		j.arrange(j.albums)
+		return true
+	}
 	// Shown as it is now, unless its files changed meanwhile.
 	now := j.albums[a.ID]
 	if now == nil || now.files != a.files || now.State == Queued || now.State == Taking {
@@ -128,15 +149,19 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	next := *now
 	switch {
 	case err != nil:
-		j.log.Info("no answer about an album in the import folder yet", "album", a.Name, "err", err)
 		next.Matching, next.awayAt = MatchUnavailable, j.now()
 	case match == nil:
 		next.Matching = MatchNone
 	default:
+		r := match.release()
+		next = *now.withFound(r)
 		next.Matching, next.Match = MatchFound, match
-		next.Revision = revisionOf(next.files, match.release().ID)
+		next.Revision = revisionOf(next.files, r.ID)
 	}
 	j.albums[a.ID] = &next
+	if match != nil {
+		j.arrange(j.albums) // two may turn out to be of one album
+	}
 	return true
 }
 
@@ -149,20 +174,42 @@ func filesIn(revision string) string {
 	return files
 }
 
-func (j *Job) nextToMatch() *Album {
+// nextToMatch is what to ask for next: first those that may be parts of one
+// album, which saves asking for each.
+func (j *Job) nextToMatch() (inquiry, bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	var first *Album
-	for _, a := range j.albums {
-		if a.State != Ready && a.State != Failed {
-			continue
-		}
-		waits := a.Matching == MatchWaiting || (a.Matching == MatchUnavailable && j.now().Sub(a.awayAt) > askAgain)
-		if waits && (first == nil || a.Folder+a.Name < first.Folder+first.Name) {
-			first = a
+	due := func(at time.Time) bool { return j.now().Sub(at) > askAgain }
+	name := func(a *Album) string { return a.Folder + a.Name }
+	var first *inquiry
+	for i, q := range j.maybes {
+		v := j.verdicts[q.key]
+		if (v == nil || due(v.at)) && (first == nil || name(q.albums[0]) < name(first.albums[0])) {
+			first = &j.maybes[i]
 		}
 	}
-	return first
+	if first != nil {
+		return *first, true
+	}
+	var next *Album
+	for _, a := range j.albums {
+		if (a.State != Ready && a.State != Failed) || j.held[a.ID] {
+			continue
+		}
+		waits := a.Matching == MatchWaiting || (a.Matching == MatchUnavailable && due(a.awayAt))
+		if waits && (next == nil || name(a) < name(next)) {
+			next = a
+		}
+	}
+	if next == nil {
+		return inquiry{}, false
+	}
+	q := inquiry{albums: []*Album{next}}
+	// Joined by hand: a release with all of its songs is wanted first.
+	if v := j.verdicts[next.key]; next.said && !v.answered() && (v == nil || v.tries < triesTogether) {
+		q.key = next.key
+	}
+	return q, true
 }
 
 func one(fields map[string][]string, name string) string {
@@ -182,8 +229,8 @@ func TagPreferences(ctx context.Context, s *store.Store) (json.RawMessage, error
 	return json.RawMessage(kept), err
 }
 
-func (j *Job) ask(ctx context.Context, a *Album) (*Match, error) {
-	req := MatchRequest{}
+func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) {
+	req := MatchRequest{Together: together}
 	named := false
 	for _, s := range a.songs {
 		if s.Locked == tagging.LockedUnreadable {

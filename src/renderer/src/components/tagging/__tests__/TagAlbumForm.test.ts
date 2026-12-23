@@ -1,7 +1,8 @@
 // The album's fields once for all songs: a value that differs is only
 // written when somebody touches it.
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -38,7 +39,18 @@ function field(wrapper: ReturnType<typeof mountIt>, name: string) {
   return wrapper.findAllComponents(TagField).find((f) => f.props('field') === name)!
 }
 
+beforeEach(() => setActivePinia(createPinia()))
+
 describe('TagAlbumForm', () => {
+  it('opens the menu of a song, but leaves a field the one to paste with', async () => {
+    const wrapper = mountIt()
+    const song = wrapper.find('.tag-song-row')
+    await song.find('input').trigger('contextmenu')
+    expect(wrapper.emitted('menu')).toBeUndefined()
+    await song.trigger('contextmenu')
+    expect(wrapper.emitted('menu')![0]![1]).toMatchObject({ id: 'a' })
+  })
+
   it('sets a differing value for all songs, and takes it back when emptied', async () => {
     const wrapper = mountIt()
     const input = field(wrapper, 'date').find('input')

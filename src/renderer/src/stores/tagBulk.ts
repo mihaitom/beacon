@@ -9,6 +9,7 @@ import {
   resumeBulk,
   searchBulk,
   settleBulk,
+  splitBulk,
   stopBulk,
   undoBulk,
   writeBulk,
@@ -37,12 +38,14 @@ let asked = 0
 let underway = new Set<string>()
 let undoing = false
 
-/** What changed laid over what is known. Without a change the list stays the
- * same one, so nothing is sorted anew. */
+/** What changed laid over what is known, new albums at the end. Without a
+ * change the list stays the same one, so nothing is sorted anew. */
 function merged(before: readonly BulkAlbum[], changed: BulkAlbum[]): BulkAlbum[] {
   if (!changed.length) return before as BulkAlbum[]
   const news = new Map(changed.map((album) => [album.id, album]))
-  return before.map((album) => news.get(album.id) ?? album)
+  const albums = before.map((album) => news.get(album.id) ?? album)
+  for (const { id } of before) news.delete(id)
+  return [...albums, ...news.values()]
 }
 
 /**
@@ -162,6 +165,9 @@ export const useTagBulkStore = defineStore('tagBulk', {
     },
     settle(albums: string[]): Promise<void> {
       return this.change(() => settleBulk(albums))
+    },
+    split(album: string): Promise<void> {
+      return this.change(() => splitBulk(album))
     },
     discard(): Promise<void> {
       return this.change(async () => {

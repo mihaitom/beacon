@@ -14,7 +14,17 @@
       </v-progress-circular>
       <div class="tag-overview__text">
         <h2 class="text-title-medium" role="status">{{ headline }}</h2>
-        <div v-if="kinds.length" class="tag-overview__kinds">
+        <div v-if="page?.albums" class="tag-overview__kinds">
+          <v-chip
+            v-if="bulk"
+            :variant="lacks === 'all' ? 'flat' : 'tonal'"
+            :color="lacks === 'all' ? 'primary' : undefined"
+            :aria-pressed="lacks === 'all'"
+            @click="filter('all')"
+          >
+            {{ $t('tools.overview.all') }}
+            <strong class="tag-overview__count">{{ $n(page.albums) }}</strong>
+          </v-chip>
           <v-chip
             v-for="kind in kinds"
             :key="kind.key"
@@ -63,12 +73,7 @@
     </section>
 
     <tag-bulk-progress v-if="run" :run="run">
-      <v-btn
-        variant="tonal"
-        rounded="pill"
-        append-icon="mdi-arrow-right"
-        :to="{ name: 'tag-bulk' }"
-      >
+      <v-btn variant="tonal" rounded="pill" append-icon="mdi-arrow-right" :to="results">
         {{ $t('tagging.bulk.show') }}
       </v-btn>
     </tag-bulk-progress>
@@ -77,7 +82,7 @@
       <section class="tag-overview__albums">
         <div class="tag-overview__head">
           <h2 class="section-title">
-            {{ $t(words ? 'tools.overview.found' : 'tools.overview.title') }}
+            {{ $t(`tools.overview.${words ? 'found' : lacks === 'all' ? 'all' : 'title'}`) }}
           </h2>
           <v-text-field
             v-model="typed"
@@ -119,6 +124,7 @@
             :key="album.id"
             class="tag-overview__tile"
             :class="{ 'tag-overview__tile--picking': picked.length > 0 }"
+            @contextmenu.prevent="openMenu($event, album.id)"
           >
             <v-checkbox-btn
               v-if="bulk"
@@ -177,19 +183,23 @@
       <tag-history-section class="tag-overview__history" />
     </div>
     <ask-dialog ref="ask" />
+    <library-item-menu ref="menu" />
   </div>
 </template>
 
 <script lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
 import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
   listAlbumGaps,
+  type AlbumFilter,
   type AlbumGap,
   type AlbumGapPage,
   type AlbumLack,
@@ -201,6 +211,9 @@ import TagHistorySection from './TagHistorySection.vue'
 
 const PAGE = 60
 const TYPING_MS = 250
+// Whether the last search was for every album. It takes hours, so the results
+// are mostly opened later, and are to show then what it was started for.
+const EVERY_KEY = 'beacon-tag-bulk-every'
 // A tile is 150 to 300 pixels wide.
 const COVER_FETCH_SIZE = 320
 
@@ -221,7 +234,14 @@ interface Place {
  */
 export default {
   name: 'TagOverviewSection',
-  components: { AskDialog, CoverArt, EmptyState, TagBulkProgress, TagHistorySection },
+  components: {
+    AskDialog,
+    CoverArt,
+    EmptyState,
+    LibraryItemMenu,
+    TagBulkProgress,
+    TagHistorySection,
+  },
   props: {
     /** Whether it is the tool shown: the address is another's otherwise. */
     active: { type: Boolean, default: true },
@@ -233,7 +253,8 @@ export default {
       COVER_FETCH_SIZE,
       page: null as AlbumGapPage | null,
       albums: [] as AlbumGap[],
-      lacks: ALBUM_LACKS.find((kind) => kind === lacks) ?? ('' as AlbumLack | ''),
+      lacks:
+        ([...ALBUM_LACKS, 'all'] as const).find((kind) => kind === lacks) ?? ('' as AlbumFilter),
       typed: (typeof q === 'string' ? q : '') as string | null,
       words: typeof q === 'string' ? q.trim() : '',
       libraries: [] as OwnLibrary[],
@@ -242,6 +263,7 @@ export default {
       failure: '',
       ticked: new Set<string>(),
       searching: false,
+      every: localStorage.getItem(EVERY_KEY) !== null,
       searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
       // Only the last question's answer is shown.
@@ -286,6 +308,10 @@ export default {
     },
     writing(): boolean {
       return useTagBulkStore().writing
+    },
+    /** Tidy albums only have something to change where all is matched. */
+    results(): RouteLocationRaw {
+      return { name: 'tag-bulk', query: this.every ? { mode: 'all' } : {} }
     },
     picked(): AlbumGap[] {
       return this.albums.filter(({ id }) => this.ticked.has(id))
@@ -339,8 +365,12 @@ export default {
     this.asked += 1
   },
   methods: {
-    filter(kind: AlbumLack): void {
+    openMenu(event: MouseEvent, album: string): void {
+      void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
+    },
+    filter(kind: AlbumLack | 'all'): void {
       clearTimeout(this.timer)
+      if (kind === 'all') this.typed = ''
       this.words = (this.typed ?? '').trim()
       this.lacks = this.lacks === kind ? '' : kind
       this.show()
@@ -369,6 +399,7 @@ export default {
     async search(): Promise<void> {
       // What was on the button, whatever is typed or ticked meanwhile.
       const albums = this.picked.map(({ id }) => id)
+      const every = this.lacks === 'all'
       const target = albums.length ? { albums } : { lacks: this.lacks, q: this.words }
       if (this.searching || !(await this.mayReplace())) return
       this.searching = true
@@ -376,7 +407,10 @@ export default {
       try {
         await useTagBulkStore().search(target)
         this.ticked = new Set()
-        await this.$router.push({ name: 'tag-bulk' })
+        this.every = every
+        if (every) localStorage.setItem(EVERY_KEY, '1')
+        else localStorage.removeItem(EVERY_KEY)
+        await this.$router.push(this.results)
       } catch (error) {
         this.searchFailure = describeTagError(error, this.$t)
       } finally {

@@ -112,6 +112,17 @@ func (s *Server) bulkDone(r *http.Request, _ *caller) (any, error) {
 	return s.bulkAnswer(r, "", s.bulk.Done(r.Context(), req.Albums))
 }
 
+// bulkSplit takes a joined album apart, before it is written.
+func (s *Server) bulkSplit(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Album string `json:"album"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	return s.bulkAnswer(r, "", s.bulk.Split(r.Context(), req.Album))
+}
+
 func (s *Server) bulkDiscard(r *http.Request, _ *caller) (any, error) {
 	return s.bulkAnswer(r, "", s.bulk.Discard(r.Context()))
 }

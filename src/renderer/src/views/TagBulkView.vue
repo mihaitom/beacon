@@ -93,12 +93,16 @@
             :mode="mode"
             :tickable="acts"
             :ticked="ticked"
+            :busy="writing || sending"
             @tick="tick"
+            @split="split(album)"
+            @contextmenu.prevent="openMenu($event, album.id)"
           />
         </template>
       </album-worklist>
     </template>
     <ask-dialog ref="ask" />
+    <library-item-menu ref="menu" />
   </div>
   <v-container v-else fluid>
     <empty-state
@@ -112,6 +116,7 @@
 <script lang="ts">
 import AskDialog, { type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from '@/components/tools/AlbumWorklist.vue'
 import TagBulkProgress from '@/components/tools/TagBulkProgress.vue'
@@ -129,12 +134,22 @@ import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
 
 /** In this order, and the first one with albums is open. */
-const GROUPS = ['clear', 'check', 'failed', 'searching', 'unchanged', 'none', 'written'] as const
+const GROUPS = [
+  'clear',
+  'join',
+  'check',
+  'failed',
+  'searching',
+  'unchanged',
+  'none',
+  'written',
+] as const
 
 /**
  * What the search for many albums found (docs/plans/tagging.md): one group at
- * a time, and one button that takes over all clear matches. A doubtful one is
- * only written when it was ticked, or on the album's own page.
+ * a time, and one button that takes over all clear matches. Parts that become
+ * one album are a group of their own, as that replaces values too. A doubtful
+ * one is only written when it was ticked, or on the album's own page.
  *
  * The group and the mode are in the address, so coming back from an album
  * shows the same list.
@@ -207,11 +222,13 @@ export default {
     },
     /** Whether something can be done about many of them at once. */
     acts(): boolean {
-      return this.group === 'clear' || this.group === 'check' || this.group === 'failed'
+      return ['clear', 'join', 'check', 'failed'].includes(this.group)
     },
     /** Without any, the choice of what to take from them says nothing. */
     hasMatches(): boolean {
-      return ['clear', 'check', 'unchanged'].some((key) => this.byGroup.has(key as BulkGroup))
+      return ['clear', 'join', 'check', 'unchanged'].some((key) =>
+        this.byGroup.has(key as BulkGroup),
+      )
     },
   },
   watch: {
@@ -230,6 +247,9 @@ export default {
     if (this.allowed) useTagBulkStore().unwatch()
   },
   methods: {
+    openMenu(event: MouseEvent, album: string): void {
+      void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
+    },
     address(change: Record<string, string>): void {
       void this.$router.replace({ query: { ...this.$route.query, ...change } })
     },
@@ -243,7 +263,7 @@ export default {
     },
     actionLabel(n: number): string {
       if (!n && this.group === 'check') return this.$t('tagging.bulk.writePicked')
-      const what = this.group === 'failed' ? 'retry' : 'write'
+      const what = this.group === 'failed' ? 'retry' : this.group === 'join' ? 'join' : 'write'
       return this.$t(`tagging.bulk.${what}`, { n: this.$n(n) }, n)
     },
     ask(question: Question): Promise<boolean> {
@@ -283,6 +303,9 @@ export default {
           songs ? this.$t('tagging.bulk.willWrite', { n: this.$n(songs) }, songs) : '',
           back ? this.$t('tagging.bulk.takesBack', { n: this.$n(back) }, back) : '',
           written.length ? this.$t(`tagging.bulk.will.${mode}`) : '',
+          mode === 'missing' && written.some(({ joins }) => joins)
+            ? this.$t('tagging.bulk.will.join')
+            : '',
           written.length ? this.$t('tagging.bulk.canUndo') : '',
         ].filter(Boolean),
         confirm: this.$t('importing.go'),
@@ -293,6 +316,9 @@ export default {
     async settle(albums: BulkAlbum[]): Promise<void> {
       const ids = albums.map(({ id }) => id)
       if (await this.attempt(() => useTagBulkStore().settle(ids))) this.clearTicks()
+    },
+    async split({ id }: BulkAlbum): Promise<void> {
+      await this.attempt(() => useTagBulkStore().split(id))
     },
     async undo(): Promise<void> {
       const n = this.run?.undoable ?? 0

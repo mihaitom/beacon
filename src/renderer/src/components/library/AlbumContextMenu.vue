@@ -18,6 +18,10 @@
       <template #prepend><v-icon icon="mdi-playlist-plus" size="small" /></template>
       <v-list-item-title>{{ $t('common.addToQueue') }}</v-list-item-title>
     </v-list-item>
+    <v-list-item :disabled="heardByGuests" @click="preview">
+      <template #prepend><v-icon icon="mdi-headphones" size="small" /></template>
+      <v-list-item-title>{{ $t('library.preview') }}</v-list-item-title>
+    </v-list-item>
     <!-- Each heading below names a kind of action rather than breaking
        - up a long list - see docs/styleguide.md's context-menu section
        - for the four the app uses and what belongs in each. -->
@@ -84,6 +88,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import { serverOf } from '@/services/serverIds'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { canEditTags } from '@/services/library/tagEditing'
@@ -109,6 +114,9 @@ export default {
     goToAlbum: { type: Boolean, default: false },
   },
   computed: {
+    heardByGuests(): boolean {
+      return previewHeardByGuests()
+    },
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.album.id])
     },
@@ -152,6 +160,10 @@ export default {
       const songs = await this.withSongs()
       // pinFirst: false, peek - the same call AlbumCard's cover click makes.
       if (songs) await usePlaybackStore().playSongList(songs, 0, false, songs.length > 1)
+    },
+    async preview(): Promise<void> {
+      const songs = await this.withSongs()
+      if (songs) await usePlaybackStore().startPreview(songs)
     },
     async playNext(): Promise<void> {
       const songs = await this.withSongs()

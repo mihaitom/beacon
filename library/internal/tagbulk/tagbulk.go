@@ -5,10 +5,14 @@
 // and what became of it. It is kept in the database, so a restart goes on
 // where it was. Every album is written as a change of its own through
 // internal/tagging, with that one's checks, history and undo.
+//
+// Albums that may be parts of one are asked about together, and are one album
+// of the run where a release holds all of them (join.go).
 package tagbulk
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -87,6 +91,31 @@ type Album struct {
 	ChangeID string `json:"changeId"`
 	// Retry is what trying a failed one again does, "" for nothing.
 	Retry string `json:"retry"`
+	// Parts are the albums a joined one is made of, the largest first, whose
+	// id it has. Empty for any other.
+	Parts []Part `json:"parts"`
+	// Joins: one release has a track of its own for every song of them.
+	Joins bool `json:"joins"`
+	// Akin are albums of the run it was asked for with, and no release
+	// showed that they are one.
+	Akin []Ref `json:"akin"`
+	// Beside are albums not in the run that may be parts of it.
+	Beside []Ref `json:"beside"`
+}
+
+// Part is an album of the library that is searched for with others as one.
+type Part struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Artist   string `json:"artist"`
+	CoverArt string `json:"coverArt"`
+	Songs    int    `json:"songs"`
+}
+
+// Ref names another album.
+type Ref struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // What Retry says.
@@ -134,6 +163,19 @@ type album struct {
 	// Earlier are changes from before ChangeID, the last one last: what got
 	// written of an album before it was tried again.
 	Earlier []string `json:"earlier,omitempty"`
+	// Pieces are what is kept of each of Parts beside it.
+	Pieces []piece `json:"pieces,omitempty"`
+	// Group is the release group of what was found.
+	Group string `json:"group,omitempty"`
+	// Apart are albums it was taken apart from by hand, Asked the unions with
+	// it that no release has shown to be one (unionKey).
+	Apart []string `json:"apart,omitempty"`
+	Asked []string `json:"asked,omitempty"`
+
+	// was is its id until it is put, where that is another.
+	was string
+	// question: it is none of the run, but some of it to be asked about.
+	question *question
 
 	rev    uint64
 	awayAt time.Time
@@ -178,6 +220,8 @@ type found struct {
 	// The changes of the two ways, with the values they really write.
 	Missing []tagging.Change `json:"missing"`
 	All     []tagging.Change `json:"all"`
+	// Together are all songs of a joined album.
+	Together []string `json:"together,omitempty"`
 }
 
 // Rules are the API's: when files may be written, and how a refusal is
@@ -204,6 +248,7 @@ type Job struct {
 	run      *store.BulkRun
 	albums   []*album
 	at       map[string]int
+	late     []*question
 	rev      uint64
 	nonce    string
 	progress Progress
@@ -248,8 +293,16 @@ func (j *Job) begin(run *store.BulkRun, albums []*album) {
 	if j.cancelAsk != nil {
 		j.cancelAsk()
 	}
-	j.run, j.albums, j.at = run, albums, map[string]int{}
-	j.nonce, j.rev, j.progress = store.NewID(), 0, Progress{}
+	j.run, j.late = run, nil
+	j.rev, j.progress = 0, Progress{}
+	j.list(albums)
+}
+
+// list makes albums those of the run. The page is told of changed albums
+// only, not of any that are gone, so it gets all of them the next time. mu
+// is held.
+func (j *Job) list(albums []*album) {
+	j.albums, j.at, j.nonce = albums, make(map[string]int, len(albums)), store.NewID()
 	for i, a := range albums {
 		j.at[a.ID] = i
 	}
@@ -264,7 +317,7 @@ func (j *Job) poke() {
 
 func row(a *album, f *found) (store.BulkAlbum, error) {
 	shown, err := json.Marshal(a)
-	out := store.BulkAlbum{AlbumID: a.ID, Shown: shown}
+	out := store.BulkAlbum{AlbumID: a.ID, Was: a.was, Shown: shown}
 	if err != nil || f == nil {
 		return out, err
 	}
@@ -316,12 +369,17 @@ func (j *Job) put(ctx context.Context, f *found, albums ...*album) error {
 	err := j.store.SaveBulkAlbums(context.WithoutCancel(ctx), rows)
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	renamed := false
 	for _, a := range albums {
-		if i, ok := j.at[a.ID]; ok {
+		if i, ok := j.at[cmp.Or(a.was, a.ID)]; ok {
 			j.rev++
-			a.rev = j.rev
+			renamed = renamed || a.was != ""
+			a.rev, a.was = j.rev, ""
 			j.albums[i] = a
 		}
+	}
+	if renamed {
+		j.list(j.albums)
 	}
 	return err
 }
@@ -402,6 +460,8 @@ func (a *album) shown() Album {
 	}
 	out.Retry = a.retry()
 	out.Doubts = append([]importing.Doubt{}, a.Doubts...)
+	out.Parts = append([]Part{}, a.Parts...)
+	out.Akin, out.Beside = append([]Ref{}, a.Akin...), append([]Ref{}, a.Beside...)
 	for _, e := range []*Effect{&out.Missing, &out.All} {
 		e.Fields = append([]string{}, e.Fields...)
 	}
@@ -421,7 +481,7 @@ func (j *Job) state() string {
 		left = left || a.unsearched()
 	}
 	switch {
-	case !left:
+	case !left && !slices.ContainsFunc(j.late, func(q *question) bool { _, still := j.asking(q); return still }):
 		return RunReady
 	case j.run.Searching:
 		return RunSearching
@@ -481,11 +541,13 @@ func (j *Job) Search(ctx context.Context, chosen []store.AlbumGap) error {
 		return ErrNothing
 	}
 	run := &store.BulkRun{ID: store.NewID(), CreatedAt: j.now().Unix(), Searching: true}
-	albums, rows := make([]*album, len(chosen)), make([]store.BulkAlbum, len(chosen))
-	for i, c := range chosen {
-		albums[i] = &album{Album: Album{ID: c.ID, Name: c.Name, Artist: c.Artist, CoverArt: c.CoverArt, Songs: c.Songs, State: Waiting}}
-		var err error
-		if rows[i], err = row(albums[i], nil); err != nil {
+	albums, err := j.gather(ctx, chosen)
+	if err != nil {
+		return err
+	}
+	rows := make([]store.BulkAlbum, len(albums))
+	for i, a := range albums {
+		if rows[i], err = row(a, nil); err != nil {
 			return err
 		}
 	}
@@ -583,7 +645,8 @@ func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 			return nil
 		}
 		return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting,
-			ChangeID: a.ChangeID}, Earlier: a.Earlier}
+			ChangeID: a.ChangeID, Parts: a.Parts, Akin: a.Akin, Beside: a.Beside},
+			Earlier: a.Earlier, Pieces: a.Pieces, Apart: a.Apart, Asked: a.Asked}
 	})
 	if n == 0 || err != nil {
 		return err
@@ -603,7 +666,9 @@ func (a *album) retry() string {
 		return ""
 	case a.UndoFailed && a.ChangeID != "":
 		return RetryUndo
-	case a.UndoFailed, a.ChangeID != "", slices.Contains(again, a.Error):
+	case a.UndoFailed, a.ChangeID != "", slices.Contains(again, a.Error),
+		// Songs came to its parts, or left them.
+		a.joined() && a.Error == keyRegroups:
 		return RetrySearch
 	}
 	return RetryWrite

@@ -189,3 +189,62 @@ func (s *Store) SongMoved(ctx context.Context, id, to string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE song SET path = ? WHERE id = ?`, to, id)
 	return err
 }
+
+// ImportJoin is what somebody said about two albums of the import folder:
+// Joined, or else taken apart.
+type ImportJoin struct {
+	A, B             string // ids, A the lesser
+	FolderA, FolderB string // below the import folder, as the disk writes them
+	Joined           bool
+}
+
+// ImportJoins are all of them.
+func (s *Store) ImportJoins(ctx context.Context) ([]ImportJoin, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT a, b, folder_a, folder_b, joined FROM import_join ORDER BY a, b`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ImportJoin
+	for rows.Next() {
+		var i ImportJoin
+		if err := rows.Scan(&i.A, &i.B, &i.FolderA, &i.FolderB, &i.Joined); err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// SaveImportJoins notes them all, in place of what was said of the same two.
+func (s *Store) SaveImportJoins(ctx context.Context, joins ...ImportJoin) error {
+	return s.eachImportJoin(ctx, joins, func(i ImportJoin) (string, []any) {
+		return `INSERT OR REPLACE INTO import_join (a, b, folder_a, folder_b, joined) VALUES (?, ?, ?, ?, ?)`,
+			[]any{i.A, i.B, i.FolderA, i.FolderB, i.Joined}
+	})
+}
+
+// ForgetImportJoins drops them.
+func (s *Store) ForgetImportJoins(ctx context.Context, joins ...ImportJoin) error {
+	return s.eachImportJoin(ctx, joins, func(i ImportJoin) (string, []any) {
+		return `DELETE FROM import_join WHERE a = ? AND b = ?`, []any{i.A, i.B}
+	})
+}
+
+func (s *Store) eachImportJoin(ctx context.Context, joins []ImportJoin, query func(ImportJoin) (string, []any)) error {
+	if len(joins) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, i := range joins {
+		q, args := query(i)
+		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

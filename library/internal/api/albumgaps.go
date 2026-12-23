@@ -21,7 +21,7 @@ type AlbumGap struct {
 // albumGaps is GET /tagging/albums: how many albums there are, how many of
 // them lack what, and a page of those lacking something, or with ?lacks=
 // just that. With ?q= it is a page of all albums with those words, tidy
-// ones too: to find one to edit.
+// ones too: to find one to edit. ?lacks=all is every album there is.
 func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 	all, err := s.store.AlbumGaps(r.Context())
 	if err != nil {
@@ -47,16 +47,20 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		"total": len(found), "found": albums}, nil
 }
 
+// everyAlbum in place of what is lacking: to match the tidy ones again too.
+const everyAlbum = "all"
+
 // gapsListed are the albums GET /tagging/albums lists for a filter.
 func gapsListed(all []store.AlbumGap, lacks, q string) []store.AlbumGap {
 	words := strings.Fields(tags.Fold(q))
+	every := lacks == everyAlbum
 	found := []store.AlbumGap{}
 	for _, a := range all {
-		wanted := len(a.Lacks) > 0
+		wanted := every || len(a.Lacks) > 0
 		if len(words) > 0 {
 			wanted = a.Says(words)
 		}
-		if wanted && (lacks == "" || slices.Contains(a.Lacks, lacks)) {
+		if wanted && (every || lacks == "" || slices.Contains(a.Lacks, lacks)) {
 			found = append(found, a)
 		}
 	}

@@ -30,7 +30,7 @@ import os
 import time
 from typing import TYPE_CHECKING
 
-from . import previews
+from . import import_songs, previews
 from .audio_analysis import AudioAnalyzer, should_analyze
 from .state import TEST_TONE_TRACK_ID, list_target_pairs, test_tone_url
 
@@ -677,6 +677,8 @@ class VisualizerFeed:
                 source_url = test_tone_url()
             elif previews.is_preview_id(track.id):
                 source_url = await previews.stream_url(track.id)
+            elif import_songs.is_import_id(track.id):
+                source_url = import_songs.stream_url(self._session.media, track.id)
             else:
                 source_url = await asyncio.to_thread(self._session.media.get_stream_url, track.id)
         except Exception as e:

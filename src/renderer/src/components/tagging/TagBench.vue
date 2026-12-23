@@ -28,6 +28,11 @@
           <h1 ref="heading" tabindex="-1" class="detail-title tag-bench__title">{{ name }}</h1>
           <p class="text-body-medium text-medium-emphasis">{{ subtitle }}</p>
         </div>
+        <preview-button
+          v-if="files.length && !closed"
+          :load="() => songsToHear(files, !!source.waiting)"
+          :song-count="files.length"
+        />
         <v-btn
           v-if="step === 'match' && match && !closed"
           variant="text"
@@ -86,6 +91,8 @@
               :files="files"
               :hardlinks="hardlinks"
               :known-artists="knownArtists"
+              :waiting="source.waiting"
+              @menu="openMenu"
             />
             <tag-review
               v-else-if="step === 'review' || match"
@@ -103,6 +110,8 @@
               :left-out="leftOut"
               :optional="optional"
               :notable="notable"
+              :waiting="source.waiting"
+              @menu="openMenu"
               :class="{ 'tag-bench__review--old': !!picking }"
               @update:cover-mode="coverMode = $event as CoverMode"
               @pair="choose"
@@ -204,6 +213,8 @@
       </footer>
     </div>
     <ask-dialog ref="ask" />
+    <library-item-menu ref="libraryMenu" />
+    <import-item-menu ref="importMenu" />
   </div>
 </template>
 
@@ -212,6 +223,9 @@ import type { PropType } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import AskDialog, { type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
 import TagAlbumForm from './TagAlbumForm.vue'
 import TagHardlinks from './TagHardlinks.vue'
 import TagMatchSearch from './TagMatchSearch.vue'
@@ -227,12 +241,15 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
+import { songsToHear } from '@/services/library/listening'
 import { countryName } from '@/services/library/releaseCountries'
 import {
   albumChanges,
   choosePair,
+  fileName,
   hasProblem,
   isWritable,
+  JOINING_GROUPS,
   matchFile,
   replacingGroups,
   saveRequest,
@@ -261,7 +278,17 @@ type Step = 'match' | 'edit' | 'review'
  */
 export default {
   name: 'TagBench',
-  components: { AskDialog, EmptyState, TagAlbumForm, TagHardlinks, TagMatchSearch, TagReview },
+  components: {
+    AskDialog,
+    EmptyState,
+    ImportItemMenu,
+    LibraryItemMenu,
+    PreviewButton,
+    TagAlbumForm,
+    TagHardlinks,
+    TagMatchSearch,
+    TagReview,
+  },
   props: {
     source: { type: Object as PropType<BenchSource>, required: true },
     /** For songs without an album tag. */
@@ -452,6 +479,21 @@ export default {
     this.left = true
   },
   methods: {
+    songsToHear,
+    openMenu(event: MouseEvent, file: TagFile): void {
+      if (!this.source.waiting) {
+        void (this.$refs.libraryMenu as InstanceType<typeof LibraryItemMenu>).openSong(
+          event,
+          file.id,
+        )
+        return
+      }
+      ;(this.$refs.importMenu as InstanceType<typeof ImportItemMenu>).open(event, {
+        name: valueText(file.fields.title) || fileName(file.path),
+        path: file.path,
+        load: file.locked === 'unreadable' ? undefined : () => songsToHear([file], true),
+      })
+    },
     async read(): Promise<void> {
       this.loading = !this.files.length
       this.loadError = ''
@@ -524,7 +566,11 @@ export default {
         }
         this.dropMatch()
         this.match = match
-        if (this.source.onlyMissing) this.unticked = replacingGroups(this.changes)
+        if (this.source.onlyMissing) {
+          this.unticked = replacingGroups(this.changes).filter(
+            (group) => !this.source.joins || !JOINING_GROUPS.includes(group),
+          )
+        }
         void this.loadCover(match)
       } catch (error) {
         if (!this.left && this.picking === candidate.id) {

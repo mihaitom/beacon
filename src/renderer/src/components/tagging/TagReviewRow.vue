@@ -1,5 +1,5 @@
 <template>
-  <div class="tag-review-row">
+  <div class="tag-review-row" @contextmenu.prevent="$emit('menu', $event, file)">
     <div class="tag-review-row__main" :class="{ 'tag-review-row__main--out': leftOut }">
       <span class="text-body-small text-medium-emphasis tag-review-row__file" :title="file.path">
         <v-checkbox-btn
@@ -11,6 +11,12 @@
           density="compact"
           class="tag-review-row__tick"
           @update:model-value="$emit('take', !!$event)"
+        />
+        <listen-button
+          :song-id="listeningId(file, waiting)"
+          :name="title"
+          :load="() => songsToHear([file], waiting)"
+          :disabled="file.locked === 'unreadable'"
         />
         <span class="tag-review-row__name">{{ name }}</span>
       </span>
@@ -98,6 +104,8 @@ import type { PropType } from 'vue'
 import type { ReleaseTrack, TagFile, TagValueChange, TrackPair } from '@/services/connect/tagging'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, sameValues, valueText } from '@/services/library/tagEditing'
+import { listeningId, songsToHear } from '@/services/library/listening'
+import ListenButton from './ListenButton.vue'
 import TagChange from './TagChange.vue'
 import TagChangeRows from './TagChangeRows.vue'
 
@@ -106,7 +114,7 @@ const NO_CHANGES: TagValueChange[] = []
 /** One file under review: which track it is, and what that changes. */
 export default {
   name: 'TagReviewRow',
-  components: { TagChange, TagChangeRows },
+  components: { ListenButton, TagChange, TagChangeRows },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     changes: { type: Array as PropType<TagValueChange[]>, default: () => NO_CHANGES },
@@ -124,8 +132,10 @@ export default {
     /** Nothing is done to it; `optional` offers the choice. */
     leftOut: { type: Boolean, default: false },
     optional: { type: Boolean, default: false },
+    /** It waits in the import folder. */
+    waiting: { type: Boolean, default: false },
   },
-  emits: ['choose', 'take'],
+  emits: ['choose', 'take', 'menu'],
   data() {
     return { open: this.startOpen }
   },
@@ -162,6 +172,7 @@ export default {
       return notes.join(' · ') || this.$t('tagging.pair.check')
     },
   },
+  methods: { listeningId, songsToHear },
 }
 </script>
 

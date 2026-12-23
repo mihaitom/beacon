@@ -248,12 +248,16 @@ func (s *Server) routes() map[string]route {
 		"POST /tagging/bulk/write":      {adminOnly, s.bulkWrite},
 		"POST /tagging/bulk/undo":       {adminOnly, s.bulkUndo},
 		"POST /tagging/bulk/done":       {adminOnly, s.bulkDone},
+		"POST /tagging/bulk/split":      {adminOnly, s.bulkSplit},
 		"GET /tagging/bulk/albums/{id}": {adminOnly, s.bulkAlbum},
 
-		"GET /import":             {adminOnly, s.importStatus},
-		"GET /import/albums/{id}": {adminOnly, s.importAlbum},
-		"POST /import/take":       {adminOnly, s.importTake},
-		"POST /import/stop":       {adminOnly, s.importStop},
+		"GET /import":                  {adminOnly, s.importStatus},
+		"GET /import/albums/{id}":      {adminOnly, s.importAlbum},
+		"GET /import/songs/{id}/audio": {adminOnly, s.importAudio},
+		"POST /import/take":            {adminOnly, s.importTake},
+		"POST /import/stop":            {adminOnly, s.importStop},
+		"POST /import/join":            {adminOnly, s.importJoin},
+		"POST /import/split":           {adminOnly, s.importSplit},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},
@@ -347,6 +351,11 @@ func (s *Server) serve(rt route, outside, forApps bool) http.Handler {
 			c = &caller{user: user, login: login}
 		}
 		body, err := rt.h(r, c)
+		if file, is := body.(audioFile); is && err == nil {
+			if err = file.serve(w, r); err == nil {
+				return
+			}
+		}
 		s.write(w, body, err)
 	})
 }

@@ -5,7 +5,7 @@
     v-if="compact"
     icon="mdi-headphones"
     variant="text"
-    size="large"
+    :size="size ?? 'large'"
     :disabled="!available"
     :loading="loading"
     :title="$t('library.preview')"

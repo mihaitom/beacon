@@ -642,26 +642,37 @@ func TestThePreviewNamesAlbumsThatFallApartOrMeet(t *testing.T) {
 		songs []string
 		tags  tags.Track
 	}
+	both := append(slices.Clone(a), b...)
 	for _, x := range []struct {
 		name         string
 		changes      []change
 		split, merge []string
+		together     []string
 	}{
-		{"nothing", nil, nil, nil},
-		{"the same tags", []change{{a, track("A", "Ada")}}, nil, nil},
-		{"tags the grouping does not read", []change{{a[:1], track("A", "Ada", "Bea")}}, nil, nil},
-		{"renamed as a whole", []change{{a, track("New", "Ada")}}, nil, nil},
-		{"tagged as a whole", []change{{a, release(track("A", "Ada"), "R9")}}, nil, nil},
-		{"tagged in part", []change{{a[:1], release(track("A", "Ada"), "r9")}}, []string{"A"}, nil},
-		{"into another", []change{{a, track("B", "Ada")}}, nil, []string{"B"}},
-		{"one song into another", []change{{c[:1], track("B", "Ada")}}, []string{"C"}, []string{"B"}},
-		{"two into a new one", []change{{a, track("New", "Ada")}, {b, track("New", "Ada")}}, nil, []string{"New"}},
-		{"another artist's album of that name", []change{{a, track("B", "Bea")}}, nil, nil},
-		{"a name only missing songs have", []change{{a, track("Away", "Ada")}}, nil, nil},
-		{"still without an artist", []change{{nobody[:1], tags.Track{Album: "F"}}}, nil, nil},
+		{"nothing", nil, nil, nil, nil},
+		{"the same tags", []change{{a, track("A", "Ada")}}, nil, nil, nil},
+		{"tags the grouping does not read", []change{{a[:1], track("A", "Ada", "Bea")}}, nil, nil, nil},
+		{"renamed as a whole", []change{{a, track("New", "Ada")}}, nil, nil, nil},
+		{"tagged as a whole", []change{{a, release(track("A", "Ada"), "R9")}}, nil, nil, nil},
+		{"tagged in part", []change{{a[:1], release(track("A", "Ada"), "r9")}}, []string{"A"}, nil, nil},
+		{"into another", []change{{a, track("B", "Ada")}}, nil, []string{"B"}, nil},
+		{"one song into another", []change{{c[:1], track("B", "Ada")}}, []string{"C"}, []string{"B"}, nil},
+		{"two into a new one", []change{{a, track("New", "Ada")}, {b, track("New", "Ada")}}, nil, []string{"New"}, nil},
+		{"another artist's album of that name", []change{{a, track("B", "Bea")}}, nil, nil, nil},
+		{"a name only missing songs have", []change{{a, track("Away", "Ada")}}, nil, nil, nil},
+		{"still without an artist", []change{{nobody[:1], tags.Track{Album: "F"}}}, nil, nil, nil},
 		{"without a name", []change{{a[:1], track("", "Ada")}, {b[:1], track("", "Ada")}},
-			[]string{"A", "B"}, []string{"[Unknown Album]"}},
-		{"songs of another library", []change{{other, track("B", "Ada")}}, nil, nil},
+			[]string{"A", "B"}, []string{"[Unknown Album]"}, nil},
+		{"songs of another library", []change{{other, track("B", "Ada")}}, nil, nil, nil},
+		{"meant to be one", []change{{a, track("New", "Ada")}, {b, track("New", "Ada")}}, nil, nil, both},
+		{"meant to be one of those there", []change{{a, track("B", "Ada")}}, nil, nil, both},
+		{"one, and a song of a third", []change{{a, track("New", "Ada")}, {b, track("New", "Ada")}, {c[:1], track("New", "Ada")}},
+			[]string{"C"}, []string{"New"}, both},
+		{"one, and in a third", []change{{a, track("C", "Ada")}, {b, track("C", "Ada")}}, nil, []string{"C"}, both},
+		{"meant to be one, less a song", []change{{a, track("New", "Ada")}, {b[:1], track("New", "Ada")}},
+			[]string{"B"}, []string{"New"}, both},
+		{"meant to be one, and not", []change{{a, track("New", "Ada")}, {b, track("Newer", "Ada")}}, []string{"New"}, nil, both},
+		{"one of them gone", []change{{a, track("B", "Ada")}}, nil, []string{"B"}, append([]string{"gone"}, both...)},
 	} {
 		changed := map[string]tags.Track{}
 		for _, ch := range x.changes {
@@ -669,7 +680,7 @@ func TestThePreviewNamesAlbumsThatFallApartOrMeet(t *testing.T) {
 				changed[id] = ch.tags
 			}
 		}
-		got, err := e.st.GroupingAfter(e.ctx, e.lib, changed)
+		got, err := e.st.GroupingAfter(e.ctx, e.lib, changed, x.together)
 		if err != nil {
 			t.Fatal(err)
 		}

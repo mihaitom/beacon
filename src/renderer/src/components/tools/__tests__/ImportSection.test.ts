@@ -159,6 +159,28 @@ describe('adding', () => {
     expect(sent().map(({ id }) => id)).toEqual(['0', '1', '2'])
   })
 
+  it('adds one that may be only a part as it is, with the tags it has', async () => {
+    const akin = [
+      { id: 'x', name: 'Other', folder: 'x' },
+      { id: 'y', name: 'Third', folder: 'y' },
+    ]
+    await show({ albums: [album('a', { akin })] })
+    expect(act('new', 1)).toBeUndefined()
+    expect(wrapper.text()).toContain(t('importing.akinMore', { name: 'Other', n: 1 }, 1))
+    await act('check', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent()).toMatchObject([{ id: 'a', matched: false }])
+  })
+
+  it('adds a joined album as one, and says how many folders it is from', async () => {
+    await show({ albums: [album('a', { folders: ['CD1', 'CD2'] })] })
+    const songs = t('tagging.match.songCount', { n: '10' }, 10)
+    expect(wrapper.text()).toContain(t('importing.fromFolders', { songs, n: '2' }))
+    await act('new', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent()).toMatchObject([{ id: 'a', matched: true }])
+  })
+
   it('replaces worse songs only in their own group', async () => {
     await show({
       albums: [
@@ -307,5 +329,26 @@ describe('how far Beacon is', () => {
     }
     await flushPromises()
     expect(step().exists()).toBe(false)
+  })
+})
+
+describe('listening', () => {
+  it('opens the menu of an album that waits, which only plays once it is read', async () => {
+    const menu = { open: vi.fn() }
+    await show({
+      albums: [album('a', { folders: ['one', 'two'] }), album('b', { state: 'reading' })],
+    })
+    const row = (name: string) =>
+      wrapper.findAll('.album-row').find((found) => found.text().includes(name))!
+    ;(wrapper.vm.$refs.menu as typeof menu).open = menu.open
+    await row('Album a').trigger('contextmenu')
+    expect(menu.open.mock.calls[0]![1]).toMatchObject({
+      path: 'one\ntwo',
+      load: expect.any(Function),
+      to: { name: 'import-album', params: { id: 'a' } },
+    })
+    await tab('preparing')!.trigger('click')
+    await row('Album b').trigger('contextmenu')
+    expect(menu.open.mock.calls[1]![1]).toMatchObject({ load: undefined, to: undefined })
   })
 })

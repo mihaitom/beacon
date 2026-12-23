@@ -15,7 +15,12 @@
       <template v-for="day in days" :key="day.key">
         <h3 class="eyebrow-label tag-history__day">{{ day.label }}</h3>
         <ul class="beacon-panel beacon-panel--flush tag-history__list">
-          <li v-for="change in day.changes" :key="change.id" class="tag-history__change">
+          <li
+            v-for="change in day.changes"
+            :key="change.id"
+            class="tag-history__change"
+            @contextmenu="openMenu($event, change)"
+          >
             <div class="tag-history__row">
               <button
                 type="button"
@@ -110,12 +115,14 @@
       </v-btn>
     </div>
     <ask-dialog ref="ask" />
+    <library-item-menu ref="menu" />
   </section>
 </template>
 
 <script lang="ts">
 import AskDialog from '@/components/AskDialog.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import PathList, { type PathRow } from '@/components/tagging/PathList.vue'
 import TagChangeRows from '@/components/tagging/TagChangeRows.vue'
 import { emitter } from '@/emitter'
@@ -151,7 +158,7 @@ const FILES_PAGE = 25
  */
 export default {
   name: 'TagHistorySection',
-  components: { AskDialog, CoverArt, PathList, TagChangeRows },
+  components: { AskDialog, CoverArt, LibraryItemMenu, PathList, TagChangeRows },
   data() {
     return {
       KEPT_DAYS,
@@ -206,6 +213,13 @@ export default {
     this.following?.abort()
   },
   methods: {
+    /** The cover names the album as it is now: al-<id>, or al-<id>_<version>. */
+    openMenu(event: MouseEvent, { coverArt }: TagChangeSummary): void {
+      const album = coverArt?.match(/^al-([^_]+)/)?.[1]
+      if (!album) return
+      event.preventDefault()
+      void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
+    },
     fileName,
     lineOf(change: TagChangeSummary): string {
       const when = new Date(change.createdAt * 1000).toLocaleTimeString(this.$i18n.locale, {

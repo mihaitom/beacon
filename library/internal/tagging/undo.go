@@ -39,7 +39,7 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 				return j.moving(ctx, c, moves, err)
 			})
 	}
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, true,
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, nil, true,
 		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
 }
 

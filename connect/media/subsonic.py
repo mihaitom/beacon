@@ -277,6 +277,11 @@ class SubsonicClient:
             timeout=timeout,
         )
 
+    def own_library_url(self, path: str) -> str:
+        """The address of one GET there with the credential in it, for a
+        player that fetches it itself."""
+        return f"{self.internal_url}/library/v1/{path}?{urlencode(self._auth_params())}"
+
     def own_library_app_password(self, name: str) -> tuple[str, str]:
         """A password of its own on Beacon's own library, for a device key,
         which outlives this sign-in. Marked as a paired Beacon's, so the

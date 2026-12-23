@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
 // musicbrainz knows the year of every album.
@@ -38,6 +40,46 @@ func (e *env) bulk(state string) map[string]any {
 	}
 	e.t.Fatalf("not %s: %v", state, run)
 	return nil
+}
+
+// partsChosen starts a run over two parts of an album, and answers its id.
+func (e *env) partsChosen() string {
+	e.t.Helper()
+	for i, credit := range []string{"X", "X feat. Y"} {
+		song := testmusic.Song("t"+strconv.Itoa(i), "X", "Tide", i+1)
+		song["ALBUMARTIST"], song["ARTISTS"] = []string{credit}, []string{"X", "Y"}
+		testmusic.Write(e.t, e.root, "Tide "+strconv.Itoa(i)+"/1.mp3", song)
+	}
+	if err := e.scan(); err != nil {
+		e.t.Fatal(err)
+	}
+	_, out := e.do("POST", "/tagging/bulk/search", credentials(admin, adminPw), `{"q": "Tide"}`)
+	run, _ := out["run"].(map[string]any)
+	albums, _ := run["albums"].([]any)
+	if len(albums) != 1 || len(albums[0].(map[string]any)["parts"].([]any)) != 2 {
+		e.t.Fatalf("%v", out)
+	}
+	return albums[0].(map[string]any)["id"].(string)
+}
+
+func TestAJoinedAlbumIsSplit(t *testing.T) {
+	e := newEnv(t)
+	as := credentials(admin, adminPw)
+	body := `{"album": "` + e.partsChosen() + `"}`
+	code, out := e.do("POST", "/tagging/bulk/split", as, body)
+	run, _ := out["run"].(map[string]any)
+	if code != http.StatusOK || len(run["albums"].([]any)) != 2 || run["full"] != true {
+		t.Fatalf("%d %v", code, out)
+	}
+	a := run["albums"].([]any)[0].(map[string]any)
+	for _, list := range []string{"parts", "akin", "beside"} {
+		if got, ok := a[list].([]any); !ok || len(got) != 0 {
+			t.Errorf("%s: %v", list, a[list])
+		}
+	}
+	if code, out := e.do("POST", "/tagging/bulk/split", as, body); code != http.StatusConflict || out["error"] != KeyNothing {
+		t.Errorf("%d %v", code, out)
+	}
 }
 
 func TestManyAlbums(t *testing.T) {

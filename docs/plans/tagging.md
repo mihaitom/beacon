@@ -346,6 +346,41 @@ all: with two libraries joined, album by album takes too long.
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
 
+## Scattered albums
+
+Built 2026-12-23. Songs of one album in several folders, or tagged as several
+editions, for the import folder and for many albums at once
+(`library/internal/albumparts`, one set of rules for both):
+
+- **Suspected** are albums with one name and main artist, one release, or one
+  release group, also where only the search found it. Never two that name
+  different release groups: a single and the album named after it.
+- **Not** when a song or a track number is in both. Those are copies or
+  editions, and stay two.
+- **Certain** is what the library groups as one album by its tags anyway.
+- **Everything else needs proof** (`tag_match.best_together`): one edition with
+  a track of its own for every song. An edition the files name comes first,
+  then the preferences, then the one with the fewest other songs. Missing songs
+  do not matter. Numbers may differ, as editions count differently, and so may
+  the length where the file names that very recording.
+- AcoustID is not asked: it names a recording, which is on many releases, and
+  cannot say which one somebody had.
+- Tried with real albums tagged as two editions: 9 of 12 were joined, the
+  others hold a song twice or have no edition with all of them.
+- First planned and dropped: holding back albums with gaps in their track
+  numbers until everything is read. Many collections are single songs, and gaps
+  say nothing. Only a folder of the same name still to be read is waited for.
+- Open: an import whose album is in the library already as another edition
+  becomes a second album there. Tagging many albums finds and joins it
+  afterwards.
+
+## Listening
+
+Built 2026-12-23. Excerpts of the preview player beside songs and albums while
+importing and tagging. A song in the import folder has the id `import:<id>`
+and is fetched from `/library/v1/import/songs/{id}/audio`, for administrators;
+connect casts it from there too, without a loudness measurement.
+
 ## Left out
 
 - Writing without a confirmation, tagging during a scan, uploading through the

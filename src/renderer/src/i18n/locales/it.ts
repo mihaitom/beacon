@@ -334,6 +334,7 @@ export default {
     lastPlayed: 'Ultimo',
     play: 'Riproduci',
     preview: 'Anteprima',
+    previewStop: 'Interrompi',
     showMissingTracks: 'Brani mancanti',
     hideMissingTracks: 'Nascondi i mancanti',
     notInLibrary: 'Non è nella tua libreria',
@@ -617,6 +618,7 @@ export default {
       },
       groups: {
         clear: 'Chiari',
+        join: 'Unire',
         check: 'Da controllare',
         failed: 'Non completati',
         searching: 'In ricerca',
@@ -626,6 +628,7 @@ export default {
       },
       hints: {
         clear: 'Qui corrisponde tutto. Non viene scritto nulla prima della tua conferma.',
+        join: 'Parti di un album che MusicBrainz ha trovato insieme. Ricevono gli stessi dati dell’album, anche dove ora ce ne sono altri. Annullando si separano di nuovo.',
         check: 'Apri un album per controllarlo, o seleziona quelli che vanno bene comunque.',
         failed: 'Il motivo è accanto all’album.',
         searching: 'Beacon li cerca uno dopo l’altro.',
@@ -633,7 +636,11 @@ export default {
         none: 'MusicBrainz non li conosce. Apri un album per cercare in altro modo o modificarlo a mano.',
         written: 'Puoi annullarli singolarmente nella cronologia.',
       },
+      parts: '{songs} da {n} album',
+      split: 'Separa',
+      beside: 'Un’altra parte non è selezionata | Altre {n} parti non sono selezionate',
       state: { written: 'Scritto', undone: 'Annullato', done: 'Fatto' },
+      join: 'Unisci in un album | Unisci in {n} album',
       write: 'Applica a un album | Applica a {n} album',
       writePicked: 'Applica ai selezionati',
       retry: 'Riprova un album | Riprova {n} album',
@@ -642,6 +649,7 @@ export default {
       will: {
         missing: 'Vengono riempiti solo i campi vuoti, i valori presenti restano.',
         all: 'Anche i valori presenti vengono sostituiti da quelli di MusicBrainz.',
+        join: 'L’eccezione è ciò che rende le parti un solo album: diventa uguale in tutti i loro brani.',
       },
       takesBack: 'Un album viene annullato. | {n} album vengono annullati.',
       unreachable:
@@ -867,6 +875,7 @@ export default {
     },
   },
   importing: {
+    copyPath: 'Copia il percorso',
     title: 'Importa',
     add: 'Aggiungi alla libreria',
     into: 'Libreria',
@@ -954,6 +963,19 @@ export default {
       pairs: '{have} brani su {of} potrebbero essere un altro',
       score: 'I nomi corrispondono solo al {have} per cento',
     },
+    fromFolders: '{songs} da {n} cartelle',
+    akin: 'Forse va con {name}',
+    akinMore: 'Forse va con {name} e un altro | Forse va con {name} e altri {n}',
+    parts: {
+      folders: 'Da {n} cartelle',
+      top: 'Direttamente nella cartella di importazione',
+      split: 'Separa',
+      splitTitle: 'Separare le parti?',
+      splitText: 'Tornano a essere album a sé, e Beacon non li unisce più da solo.',
+      akin: 'Vanno insieme?',
+      join: 'Unisci',
+      changed: 'Nel frattempo qualcosa è cambiato. Riapri l’album dall’elenco.',
+    },
     matching: {
       waiting: 'Beacon lo sta ancora cercando su MusicBrainz...',
       none: 'Non trovato su MusicBrainz',
@@ -994,6 +1016,8 @@ export default {
       queued: "L'album viene aggiunto.",
     },
     refused: {
+      overlap:
+        'Alcuni brani sono presenti due volte, quindi sono probabilmente due edizioni o copie. Non si possono unire.',
       unheard:
         'Beacon non è riuscito ad ascoltare uno dei file e quindi non sa se la libreria ha già quel brano. Riprova più tardi, oppure apri l’album e scegli tu i brani.',
       damaged:
@@ -3191,6 +3215,7 @@ export default {
     },
     overview: {
       tidy: '{tidy} di un album è completo | {tidy} di {albums} album sono completi',
+      all: 'Tutti gli album',
       title: 'Qui manca qualcosa',
       found: 'Album trovati',
       search: 'Cerca un album da modificare',

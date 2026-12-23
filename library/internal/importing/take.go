@@ -282,6 +282,7 @@ func (j *Job) Stop() {
 		j.change(p.album.ID, func(a *Album) { a.State, a.Done, a.Total = Ready, 0, 0 })
 	}
 	j.queue = nil
+	j.arrange(j.albums)
 	taking := j.takingLocked()
 	j.mu.Unlock()
 	if !taking {
@@ -301,6 +302,8 @@ type item struct {
 	same bool
 	// old is the song it takes the place of.
 	old *store.AlbumSong
+	// twin has the same bytes for the same place: one is enough.
+	twin *item
 }
 
 // readied is a song copied and tagged.
@@ -425,7 +428,9 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	}
 	withLyrics(root, p, songs)
 	beside, err := j.besides(ctx, root, p, songs)
-	items = append(items, beside...) // cleared away also after an error
+	for _, it := range beside {
+		items = append(items, *it) // cleared away also after an error
+	}
 	if err != nil {
 		return Taken{}, err
 	}
@@ -433,9 +438,7 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	for i := range songs {
 		all = append(all, &songs[i].item)
 	}
-	for i := range beside {
-		all = append(all, &beside[i])
-	}
+	all = append(all, beside...)
 	if err := j.place(ctx, p.lib, all); err != nil {
 		return Taken{}, err
 	}
@@ -771,29 +774,17 @@ func first(values []string) string {
 }
 
 // besides are the files that go along: lyrics with their song, everything
-// else in the folder once all of its music goes.
-func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied) ([]item, error) {
+// else in a folder once all of its music goes.
+func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied) ([]*item, error) {
 	var files []*file
 	targets := map[*file]string{}
-	goes := map[string]map[string]bool{} // the folders each folder's songs go to
 	for _, s := range songs {
 		files = append(files, s.of.file)
 		targets[s.of.file] = s.target
-		if goes[s.of.dir()] == nil {
-			goes[s.of.dir()] = map[string]bool{}
-		}
-		goes[s.of.dir()][path.Dir(s.target)] = true
 	}
-	whole := p.album.sole && len(songs) == len(p.album.songs)
-	folder := albumFolder(songs[0].of.dir())
-	into := above(songs)
-	cover, err := scanner.CoverFile(j.root, foldersOf(songs))
-	if err != nil {
-		return nil, err
-	}
-	var out []item
+	var out []*item
 	add := func(f *file, target string, data []byte) error {
-		it := item{target: tagging.Spelled(root, target), from: f}
+		it := &item{target: tagging.Spelled(root, target), from: f}
 		if at := ondisk.Path(root, it.target); data == nil && sameFile(f, at) {
 			it.same, it.dst = true, at
 			var err error
@@ -811,46 +802,98 @@ func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied)
 		if err == nil {
 			it.sum, it.size, err = sumOf(it.tmp)
 		}
+		if err == nil {
+			// Two folders of one album often hold the same picture.
+			if i := slices.IndexFunc(out, func(o *item) bool {
+				return o.twin == nil && !o.same && o.target == it.target && o.size == it.size && o.sum == it.sum
+			}); i >= 0 {
+				it.twin = out[i]
+			}
+		}
 		out = append(out, it)
 		if err != nil {
 			return &tagging.FileError{Path: f.shown, Err: err}
 		}
 		return nil
 	}
-	for _, f := range p.album.beside {
-		if s := songNamedLike(f, files); s != nil {
-			if err := add(f, stem(targets[s])+strings.TrimPrefix(tags.NFC(f.rel), tags.NFC(stem(s.rel))), nil); err != nil {
-				return out, err
+	pictured := map[string]bool{} // folders that get a cover
+	// Each folder by itself, the one with the most songs first: where two
+	// files want one name, its keeps it.
+	type leaving struct {
+		*Album
+		songs []readied
+		whole bool
+	}
+	var from []leaving
+	for _, a := range p.album.each() {
+		l := leaving{Album: a}
+		for _, s := range songs {
+			if slices.Contains(a.songs, s.of) {
+				l.songs = append(l.songs, s)
 			}
-			continue
 		}
-		if !whole {
-			// The album is not all there yet, its picture is wanted already.
-			if p.album.sole && f.shown == cover && !takein.HasImage(ondisk.Path(root, into)) {
-				if err := add(f, path.Join(into, path.Base(f.shown)), nil); err != nil {
+		if l.whole = a.sole && len(l.songs) == len(a.songs); len(l.songs) > 0 {
+			from = append(from, l)
+		}
+	}
+	slices.SortStableFunc(from, func(a, b leaving) int {
+		if a.whole != b.whole {
+			return map[bool]int{true: -1, false: 1}[a.whole]
+		}
+		return len(b.songs) - len(a.songs)
+	})
+	for _, l := range from {
+		goes := map[string]map[string]bool{} // the folders each folder's songs go to
+		for _, s := range l.songs {
+			if goes[s.of.dir()] == nil {
+				goes[s.of.dir()] = map[string]bool{}
+			}
+			goes[s.of.dir()][path.Dir(s.target)] = true
+		}
+		into := above(l.songs)
+		cover, err := scanner.CoverFile(j.root, foldersOf(l.songs))
+		if err != nil {
+			return out, err
+		}
+		for _, f := range l.beside {
+			if s := songNamedLike(f, files); s != nil {
+				if err := add(f, stem(targets[s])+strings.TrimPrefix(tags.NFC(f.rel), tags.NFC(stem(s.rel))), nil); err != nil {
 					return out, err
 				}
-				out[len(out)-1].from = nil
+				continue
 			}
-			continue
-		}
-		to := path.Join(into, strings.TrimPrefix(f.shown, tags.NFC(folder)+"/"))
-		if one := goes[f.dir()]; len(one) == 1 {
-			for dir := range one {
-				to = path.Join(dir, path.Base(f.shown))
+			if !l.whole {
+				// The album is not all there yet, its picture is wanted already.
+				if l.sole && f.shown == cover && !pictured[into] && !takein.HasImage(ondisk.Path(root, into)) {
+					if err := add(f, path.Join(into, path.Base(f.shown)), nil); err != nil {
+						return out, err
+					}
+					out[len(out)-1].from = nil
+					pictured[into] = true
+				}
+				continue
 			}
-		}
-		var data []byte
-		if f.shown == cover && p.cover != nil && !p.missing {
-			// It would win over the new one in the songs.
-			data = p.cover
-			to = stem(to) + map[string]string{"image/png": ".png"}[http.DetectContentType(data)]
-			if path.Ext(to) != ".png" {
-				to += ".jpg"
+			to := path.Join(into, strings.TrimPrefix(f.shown, tags.NFC(l.dir)+"/"))
+			if one := goes[f.dir()]; len(one) == 1 {
+				for dir := range one {
+					to = path.Join(dir, path.Base(f.shown))
+				}
 			}
-		}
-		if err := add(f, to, data); err != nil {
-			return out, err
+			var data []byte
+			if f.shown == cover && p.cover != nil && !p.missing {
+				// It would win over the new one in the songs.
+				data = p.cover
+				to = stem(to) + map[string]string{"image/png": ".png"}[http.DetectContentType(data)]
+				if path.Ext(to) != ".png" {
+					to += ".jpg"
+				}
+			}
+			if err := add(f, to, data); err != nil {
+				return out, err
+			}
+			if f.shown == cover {
+				pictured[path.Dir(to)] = true
+			}
 		}
 	}
 	return out, nil
@@ -929,7 +972,7 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	}()
 	var rows []string
 	for _, it := range items {
-		if it.same {
+		if it.same || it.twin != nil {
 			continue
 		}
 		if err := j.placeOne(whole, lib, it); err != nil {
@@ -948,6 +991,9 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	}
 	var settled []store.ImportFile
 	for _, it := range items {
+		if it.twin != nil {
+			it.dst = it.twin.dst
+		}
 		if it.from != nil {
 			settled = append(settled, rowOf(lib, it, store.ImportPlaced))
 		}

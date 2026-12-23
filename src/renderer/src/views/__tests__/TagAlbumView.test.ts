@@ -783,6 +783,20 @@ describe('opened from the results for many albums', () => {
     expect(review().props('unticked')).toEqual([])
   })
 
+  it('opens parts together, and takes what makes them one album', async () => {
+    vi.mocked(loadRelease).mockResolvedValue(
+      match({ fields: { a: { album: ['Whole'], genre: ['Rock'] }, b: { album: ['Whole'] } } }),
+    )
+    await openResult('?with=al2&with=al3')
+    expect(readTags).toHaveBeenCalledWith({ albums: ['al', 'al2', 'al3'] })
+    expect(review().props('unticked')).toEqual(['genre'])
+    await click(t('common.save'))
+    expect(save.mock.calls[0]![1].albums).toEqual(['al', 'al2', 'al3'])
+    expect(settle).toHaveBeenCalledWith(['al'])
+    // The others are gone.
+    expect(router.currentRoute.value.query.with).toBeUndefined()
+  })
+
   it('is off that list once it is saved, and leads back to it', async () => {
     await openResult('?mode=all')
     expect(settle).not.toHaveBeenCalled()

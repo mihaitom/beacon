@@ -22,6 +22,7 @@ let router: Router
 const calls = {
   write: vi.fn(),
   settle: vi.fn(),
+  split: vi.fn(),
   undo: vi.fn(),
   discard: vi.fn(),
   stop: vi.fn(),
@@ -185,6 +186,56 @@ describe('writing', () => {
     await click(t('importing.go'))
     expect(wrapper.text()).toContain('gone')
     expect(find(many('write', 1))).toBeDefined()
+  })
+})
+
+describe('parts of one album', () => {
+  const part = (id: string) => ({ id, name: id, artist: '', coverArt: '', songs: 5 })
+  const joined = bulkAlbum('j', { joins: true, parts: [part('j'), part('k')] })
+
+  it.each(['missing', 'all'] as const)('are joined only when asked for (%s)', async (mode) => {
+    await show([bulkAlbum('a'), joined], {}, `?mode=${mode}`)
+    await click(many('write', 1))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenLastCalledWith(['a'], mode)
+    await open('join')
+    await click(many('join', 1))
+    expect(calls.write).toHaveBeenCalledTimes(1)
+    // Values there are stay, but not all of them.
+    expect(document.body.textContent!.includes(t('tagging.bulk.will.join'))).toBe(
+      mode === 'missing',
+    )
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenLastCalledWith(['j'], mode)
+  })
+
+  it('can be separated, but not while something is written', async () => {
+    await show([joined])
+    const split = () => wrapper.find(`button[title="${t('tagging.bulk.split')}"]`)
+    await split().trigger('click')
+    await flushPromises()
+    expect(calls.split).toHaveBeenCalledWith('j')
+    useTagBulkStore().run = bulkRun([joined], { state: 'writing' })
+    await flushPromises()
+    expect(split().attributes('disabled')).toBeDefined()
+    useTagBulkStore().run = bulkRun([{ ...joined, state: 'written' }])
+    await flushPromises()
+    expect(split().exists()).toBe(false)
+  })
+
+  it('are opened together', async () => {
+    await show([joined])
+    await wrapper.find('.album-row__album').trigger('click')
+    await flushPromises()
+    const { params, query } = router.currentRoute.value
+    expect([params.id, query.with]).toEqual(['j', ['k']])
+  })
+
+  it('are named where nothing proved it, or where one was not selected', async () => {
+    const other = [{ id: 'x', name: 'Other' }]
+    await show([bulkAlbum('a', { akin: other, beside: other })])
+    expect(wrapper.text()).toContain(t('importing.akin', { name: 'Other' }))
+    expect(wrapper.text()).toContain(many('beside', 1))
   })
 })
 

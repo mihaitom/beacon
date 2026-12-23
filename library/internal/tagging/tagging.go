@@ -207,6 +207,9 @@ type Request struct {
 	Hardlinks    bool
 	// Confirm are the kinds of Warning agreed to.
 	Confirm []string
+	// Together are songs that become one album, with no other song in it:
+	// that much is agreed to, and refused if it is not what would happen.
+	Together []string
 }
 
 // step is one file of a change, ready to be written.
@@ -307,7 +310,7 @@ func sameTags(a, b map[string][]string) bool {
 	return true
 }
 
-func (j *Job) warnings(ctx context.Context, steps []step) ([]Warning, error) {
+func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]Warning, error) {
 	perLibrary := map[int64]map[string]tags.Track{}
 	for _, s := range steps {
 		if perLibrary[s.song.LibraryID] == nil {
@@ -317,7 +320,7 @@ func (j *Job) warnings(ctx context.Context, steps []step) ([]Warning, error) {
 	}
 	out := []Warning{}
 	for id, changed := range perLibrary {
-		after, err := j.store.GroupingAfter(ctx, id, changed)
+		after, err := j.store.GroupingAfter(ctx, id, changed, together)
 		if err != nil {
 			return nil, err
 		}
@@ -355,7 +358,7 @@ func (j *Job) Preview(ctx context.Context, req Request) (Preview, error) {
 			p.Fitted[s.song.ID] = s.fitted
 		}
 	}
-	p.Warnings, err = j.warnings(ctx, steps)
+	p.Warnings, err = j.warnings(ctx, steps, req.Together)
 	return p, err
 }
 
@@ -384,7 +387,7 @@ type Guard func(func() error) error
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
 func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Hardlinks,
+	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Together, req.Hardlinks,
 		func() ([]step, []picture, error) {
 			steps, images, err := j.planSave(ctx, req)
 			// Only an undo lists the files it leaves alone.
@@ -394,7 +397,7 @@ func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error
 
 // start plans under the guard, answers once the change is recorded, and
 // goes on writing with the guard held.
-func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm []string, hardlinks bool,
+func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm, together []string, hardlinks bool,
 	plan func() ([]step, []picture, error)) (string, error) {
 	return j.begin(ctx, asked, guard, c, func(c store.TagChange) (int, func(), error) {
 		steps, images, err := plan()
@@ -410,7 +413,7 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 		if total == 0 {
 			return 0, nil, nil
 		}
-		warnings, err := j.warnings(ctx, steps)
+		warnings, err := j.warnings(ctx, steps, together)
 		if err != nil {
 			return 0, nil, err
 		}

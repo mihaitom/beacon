@@ -23,6 +23,8 @@ export interface BenchSource {
   saveLabel: string
   /** Songs nothing changes in are worth saving too. */
   unchangedToo: boolean
+  /** They wait in the import folder: no server knows them yet. */
+  waiting?: boolean
   /** What saving does to so many songs. */
   willDo: (songs: number) => string
   read: () => Promise<TagFile[]>
@@ -30,6 +32,9 @@ export interface BenchSource {
   found?: () => ReleaseCandidate | null
   /** Values there are stay, until their tick is set. */
   onlyMissing?: boolean
+  /** The songs are to become one album: what makes them one replaces values
+   * all the same. */
+  joins?: boolean
   save: (request: TagSaveRequest, saving: BenchSaving) => Promise<BenchOutcome>
   /** After the page shows that it is saved. */
   saved?: () => Promise<void>

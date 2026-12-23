@@ -180,6 +180,8 @@ export interface TagChangeList {
 /** What an album's tags can lack, in the order it is said in. */
 export const ALBUM_LACKS = ['album', 'title', 'artist', 'year', 'number', 'genre', 'cover'] as const
 export type AlbumLack = (typeof ALBUM_LACKS)[number]
+/** 'all' is every album, also those that lack nothing. */
+export type AlbumFilter = AlbumLack | 'all' | ''
 
 export interface AlbumGap {
   id: string
@@ -203,7 +205,7 @@ export interface AlbumGapPage {
 
 /** The albums that lack something, or with words all that have them. */
 export function listAlbumGaps(
-  filter: { lacks?: AlbumLack | ''; q?: string; offset?: number; limit?: number } = {},
+  filter: { lacks?: AlbumFilter; q?: string; offset?: number; limit?: number } = {},
 ): Promise<AlbumGapPage> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(filter)) if (value) query.set(key, String(value))

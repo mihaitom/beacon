@@ -16,7 +16,7 @@ import asyncio
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
 
@@ -1039,3 +1039,96 @@ async def best(
         }
 
     return await asyncio.to_thread(compared)
+
+
+# ── parts that may be one album ─────────────────────────────────────────────
+
+# Asked for in full, to learn which album they are editions of.
+_MAX_OWN_RELEASES = 3
+_MAX_GROUPS = 2
+_EDITIONS_INC = "recordings+media+release-groups"
+
+
+async def _groups_of(files: list[File], want: Wanted) -> list[str]:
+    """The albums (release groups) the files could be of, the likeliest first."""
+    own = Counter(id for f in files if (id := mbid(f.mb_release)))
+    groups = []
+    for id, _ in own.most_common(_MAX_OWN_RELEASES):
+        try:
+            release = await fetch_release(id)
+        except ReleaseNotFound:
+            continue
+        groups.append((release.get("release-group") or {}).get("id") or "")
+    if not any(groups):
+        named = await _by_name(want)
+        named.sort(key=lambda entry: -score(entry, files, want))
+        groups = [(entry.get("release-group") or {}).get("id") or "" for entry in named]
+    return _once([group for group in groups if group])[:_MAX_GROUPS]
+
+
+def _all_on(release: dict, files: list[File]) -> list[File] | None:
+    """The files if each surely is a track of its own on the release, with
+    their numbers or without: another edition counts differently."""
+
+    def sure(file: File, paired: Pair) -> bool:
+        if paired.track is None:
+            return False
+        if paired.confidence == "high":
+            return True
+        # Another cut of it, as long as the file names the very recording.
+        named = file.mb_recording and file.mb_recording.lower() == paired.track.recording
+        against = set(paired.notes) - ({"number", "length"} if named else {"number"})
+        return not against and _title_match(file, paired.track) is not None
+
+    for listed in (files, [replace(f, track="", disc="") for f in files]):
+        pairs = pair(release, listed)
+        if all(sure(f, pairs[f.id]) for f in listed):
+            return listed
+    return None
+
+
+async def best_together(
+    files: list[File],
+    artist: str = "",
+    album: str = "",
+    preferences: Preferences = Preferences(),
+) -> dict | None:
+    """As best(), for the files of several albums that may be parts of one:
+    the edition that holds all of them, however many songs are missing. None
+    where there is no such edition, which leaves the parts what they are."""
+    own = _own_releases(files)
+
+    def holding(releases: list[dict]) -> list[str]:
+        """The editions with all of the files: one they name themselves, then
+        a preferred one, then the one with the fewest songs besides."""
+        fit = [release for release in releases if release.get("id") and _all_on(release, files)]
+
+        def rank(release: dict) -> tuple:
+            return (
+                release["id"] not in own,
+                -preferences.bonus(release),
+                release.get("status") not in (None, "Official"),
+                _track_count(release),
+                release.get("date") or "9999",
+                release["id"],
+            )
+
+        return [release["id"] for release in sorted(fit, key=rank)]
+
+    for group in await _groups_of(files, wanted(files, artist, album)):
+        query = {"release-group": group, "inc": _EDITIONS_INC, "limit": str(_SEARCH_LIMIT)}
+        editions = (await _ask("release", query) or {}).get("releases") or []
+        for id in (await asyncio.to_thread(holding, editions))[:1]:
+            release = await fetch_release(id)
+            listed = await asyncio.to_thread(_all_on, release, files)
+            if listed is None:
+                continue
+            shown = await asyncio.to_thread(matched, release, listed)
+            return {
+                "release": shown["release"],
+                "fields": shown["fields"],
+                "clear": True,
+                "doubts": [],
+                "joins": True,
+            }
+    return None

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -29,6 +30,44 @@ func (e *env) arriving() string {
 		time.Sleep(10 * time.Millisecond)
 	}
 	e.t.Fatal("the album is not seen")
+	return ""
+}
+
+// twoParts has two albums in the import folder and gives the body to join
+// them with or, joined, to take them apart.
+func (e *env) twoParts(joined bool) string {
+	e.t.Helper()
+	testmusic.Write(e.t, e.inbox, "Parts/a/one.flac", testmusic.Song("One", "B", "This", 1))
+	testmusic.Write(e.t, e.inbox, "Parts/b/two.flac", testmusic.Song("Two", "B", "That", 2))
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.imports.SettleAfter(0).Run(ctx); close(done) }()
+	defer func() { stop(); <-done }()
+	for range 500 {
+		var ids []string
+		for _, a := range e.imports.Status().Albums {
+			if a.State != importing.Ready || a.Artist != "B" {
+				continue
+			}
+			if len(a.Folders) == 1 {
+				ids = append(ids, a.ID)
+			} else if joined {
+				return `{"album": "` + a.ID + `"}`
+			} else if err := e.imports.Split(ctx, a.ID); err != nil {
+				e.t.Fatal(err)
+			}
+		}
+		if len(ids) == 2 && !joined {
+			return `{"albums": ["` + ids[0] + `", "` + ids[1] + `"]}`
+		}
+		if len(ids) == 2 {
+			if _, err := e.imports.Join(ctx, ids); err != nil {
+				e.t.Fatal(err)
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	e.t.Fatal("the albums are not read")
 	return ""
 }
 
@@ -84,5 +123,40 @@ func TestWhatIsNotTakenInIsNamed(t *testing.T) {
 	if refused, _ := out["refused"].([]any); code != http.StatusOK || len(refused) != 1 ||
 		refused[0].(map[string]any)["error"] != keyNoLibrary {
 		t.Errorf("no such library: %d %v", code, out)
+	}
+}
+
+func TestAlbumsAreJoinedAndTakenApart(t *testing.T) {
+	e := newEnv(t)
+	as := credentials(admin, adminPw)
+	id := e.arriving()
+	_, out := e.do("GET", "/import", as, "")
+	a := out["albums"].([]any)[0].(map[string]any)
+	if folders, _ := a["folders"].([]any); len(folders) != 1 || folders[0] != "Tide" {
+		t.Errorf("%v", a["folders"])
+	}
+	if akin, is := a["akin"].([]any); !is || len(akin) != 0 {
+		t.Errorf("%v", a["akin"])
+	}
+	for _, c := range []struct {
+		route, body string
+		status      int
+		key         string
+	}{
+		{"join", `{"albums": []}`, http.StatusBadRequest, KeyBadBody},
+		{"join", `{"albums": ["` + id + `", "gone"]}`, http.StatusConflict, "busy"}, // still arriving
+		{"join", `{"albums": ["gone", "` + id + `"]}`, http.StatusNotFound, KeyNotFound},
+		{"split", `{"album": "gone"}`, http.StatusNotFound, KeyNotFound},
+		{"split", `{"album": "` + id + `"}`, http.StatusConflict, "busy"},
+	} {
+		if code, out := e.do("POST", "/import/"+c.route, as, c.body); code != c.status || out["error"] != c.key {
+			t.Errorf("%s %s: %d %v", c.route, c.body, code, out)
+		}
+	}
+	for err, key := range map[error]string{importing.ErrOverlap: "overlap", importing.ErrNothing: "nothing"} {
+		var refused *Error
+		if !errors.As(importRefusal(err), &refused) || refused.Status != http.StatusConflict || refused.Key != key {
+			t.Errorf("%v: %+v", err, refused)
+		}
 	}
 }

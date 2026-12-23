@@ -32,12 +32,24 @@ export interface ImportMatch {
   doubts: ImportDoubt[]
 }
 
+/** An album in the folder this one may belong with. */
+export interface ImportAkin {
+  id: string
+  name: string
+  folder: string
+}
+
 export interface ImportAlbum {
   id: string
   /** Another one once a file in it changed. */
   revision: string
   /** '' for files lying loose at the top. */
   folder: string
+  /** More than one for an album joined from several; absent from an older
+   * library, as `akin` is. */
+  folders?: string[]
+  /** Looked for together, but nothing proved that they are one album. */
+  akin?: ImportAkin[]
   name: string
   artist: string
   year: number
@@ -210,6 +222,21 @@ export async function stopImport(): Promise<void> {
   await fetchConnect('/own-library/import/stop', { method: 'POST' })
 }
 
+/** Makes one album of several, which has an id of its own. Refused with
+ * `overlap` when songs are there twice. */
+export async function joinImports(albums: string[]): Promise<string> {
+  const { id } = await fetchConnect<{ id: string }>('/own-library/import/join', {
+    method: 'POST',
+    body: { albums },
+  })
+  return id
+}
+
+/** Its parts are albums of their own again, and stay that. */
+export async function splitImport(album: string): Promise<void> {
+  await fetchConnect('/own-library/import/split', { method: 'POST', body: { album } })
+}
+
 /** One album refused, where only that one was asked for. */
 export class ImportRefused extends Error {
   constructor(
@@ -232,15 +259,23 @@ export function songsToTake(album: ImportAlbum, library: number): number {
 
 export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'preparing'
 
+export function isJoined({ folders }: ImportAlbum): boolean {
+  return (folders?.length ?? 0) > 1
+}
+
 /** What there is to do about an album, null while it is being added. A
  * doubtful match is no reason to look at it when its files name themselves:
- * then it keeps its own tags. */
+ * then it keeps its own tags. One that may be only a part is looked at before
+ * it is filed; with nothing to file, that makes no difference. */
 export function importGroup(album: ImportAlbum, library: number): ImportGroup | null {
   const { state, match, untagged, better, there } = album
   if (state === 'queued' || state === 'taking') return null
   if (state === 'arriving' || state === 'reading') return 'preparing'
   if (state === 'failed') return state
-  if (songsToTake(album, library)) return match?.clear || !untagged ? 'new' : 'check'
+  if (songsToTake(album, library)) {
+    if (album.akin?.length && !isJoined(album)) return 'check'
+    return match?.clear || !untagged ? 'new' : 'check'
+  }
   if (better[library]) return 'better'
   return there[library] ? 'there' : 'check'
 }
@@ -250,7 +285,16 @@ export function isUpgrade({ id, damaged, quality, otherCut, checking }: ImportTh
   return !!id && !checking && (damaged || (quality === 'better' && !otherCut))
 }
 
-type Translate = (key: string, named: Record<string, unknown>) => string
+type Translate = (key: string, named: Record<string, unknown>, n?: number) => string
+
+/** "May belong to X and 2 more", '' for an album on its own. */
+export function describeAkin(akin: readonly { name: string }[] = [], t: Translate): string {
+  const [first] = akin
+  if (!first) return ''
+  const name = first.name || t('tagging.unnamed', {})
+  const more = akin.length - 1
+  return more ? t('importing.akinMore', { name, n: more }, more) : t('importing.akin', { name })
+}
 
 /** Refusals that read differently here than when editing tags. */
 const REFUSALS = [
@@ -261,6 +305,7 @@ const REFUSALS = [
   'arriving',
   'changed',
   'nothing',
+  'overlap',
   'cover_gone',
   'damaged',
   'unheard',

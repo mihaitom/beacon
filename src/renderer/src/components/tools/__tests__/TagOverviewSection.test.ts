@@ -94,6 +94,7 @@ beforeEach(() => {
   ] as OwnLibrary[])
 })
 afterEach(() => {
+  localStorage.clear()
   window.history.replaceState(null, '')
   vi.useRealTimers()
   wrapper.unmount()
@@ -272,6 +273,27 @@ describe('searching for many albums', () => {
     await click(label(300))
     expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' })
     expect(router.currentRoute.value.name).toBe('tag-bulk')
+  })
+
+  it('goes over the whole library again, and shows then all that would change', async () => {
+    known(null)
+    await mountAt('/tools/tags?q=tidy')
+    const all = wrapper.findAll('.v-chip').find((c) => c.text().includes(t('tools.overview.all')))!
+    vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1', [])], { total: 300 }))
+    await all.trigger('click')
+    await flushPromises()
+    expect(asked()).toMatchObject({ lacks: 'all', q: '' })
+    await click(label(300))
+    expect(search).toHaveBeenCalledWith({ lacks: 'all', q: '' })
+    expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results?mode=all')
+
+    // Also when the results are opened later, until another search.
+    wrapper.unmount()
+    known(bulkRun([bulkAlbum('x', { state: 'done' })]))
+    await mountAt()
+    expect(wrapper.find('a[href="/tools/tags/results?mode=all"]').exists()).toBe(true)
+    await click(label(300))
+    expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results')
   })
 
   it('is only for the albums ticked, until the filter changes', async () => {

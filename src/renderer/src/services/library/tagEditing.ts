@@ -374,6 +374,17 @@ export function replacingGroups(changes: readonly FileChange[]): string[] {
   return groupsOf(fields.filter(({ before }) => before.length > 0).map(({ name }) => name))
 }
 
+/** What makes one album of songs that name different ones. */
+export const JOINING_GROUPS: readonly string[] = [
+  'album',
+  'albumartist',
+  'albumversion',
+  'compilation',
+  'track',
+  'disc',
+  'mbids',
+]
+
 export interface CoverChoice {
   id: string
   mode: 'missing' | 'replace'

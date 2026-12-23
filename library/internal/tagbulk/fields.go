@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -64,6 +65,49 @@ func wanted(has, match map[string][]string, mode string) map[string][]string {
 		for _, field := range edition {
 			delete(out, field)
 		}
+	}
+	return out
+}
+
+// ofTheAlbum are the fields that make songs one album, and it one kind of
+// album. Its edition's do too, and where its songs stand on it.
+var ofTheAlbum = []string{"album", "albumartist", "albumartists", "albumartistsort", "mb_albumartist", "compilation", "albumversion"}
+
+var asOne = slices.Concat(ofTheAlbum, edition, []string{"mb_releasegroup", "track", "disc"})
+
+// wantedAsOne are the values for a song of an album that is joined from
+// several: what makes it one is written over other values too, and what only
+// the songs of another edition have to say is taken away. mixed are the
+// fields the songs differ in.
+func wantedAsOne(has, match map[string][]string, mixed map[string]bool, mode string) map[string][]string {
+	one := map[string][]string{}
+	other := otherEdition(has, match)
+	for _, field := range asOne {
+		switch {
+		case len(clean(field, match[field])) > 0:
+			if !sameValues(field, has[field], match[field]) {
+				one[field] = match[field]
+			}
+		case len(clean(field, has[field])) == 0:
+		case (other && slices.Contains(edition, field)) || (mixed[field] && slices.Contains(ofTheAlbum, field)):
+			one[field] = []string{}
+		}
+	}
+	// The rest goes by what the song has then.
+	then := maps.Clone(has)
+	maps.Copy(then, one)
+	out := wanted(then, match, mode)
+	maps.Copy(out, one)
+	return out
+}
+
+// mixedIn are the fields that songs do not all have the same values in.
+func mixedIn(files []tagging.File) map[string]bool {
+	out := map[string]bool{}
+	for _, field := range ofTheAlbum {
+		out[field] = slices.ContainsFunc(files, func(f tagging.File) bool {
+			return !sameValues(field, f.Fields[field], files[0].Fields[field])
+		})
 	}
 	return out
 }

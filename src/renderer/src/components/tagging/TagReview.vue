@@ -145,7 +145,9 @@
               :optional="optional"
               :left-out="leftOut.includes(file.id)"
               @take="take(file.id, $event)"
+              :waiting="waiting"
               @choose="openTracks"
+              @menu="(event: MouseEvent, of: TagFile) => $emit('menu', event, of)"
             >
               <template v-if="$slots.about" #about>
                 <slot name="about" :file="file" />
@@ -229,6 +231,8 @@ export default {
   components: { SegmentedControl, TagChange, TagReviewRow },
   props: {
     files: { type: Array as PropType<TagFile[]>, required: true },
+    /** They wait in the import folder. */
+    waiting: { type: Boolean, default: false },
     changes: { type: Array as PropType<FileChange[]>, required: true },
     groups: { type: Array as PropType<GroupSummary[]>, required: true },
     unticked: { type: Array as PropType<string[]>, required: true },
@@ -248,7 +252,7 @@ export default {
     /** Which ones those are is the administrator's choice. */
     optional: { type: Boolean, default: false },
   },
-  emits: ['update:unticked', 'update:coverMode', 'update:leftOut', 'pair'],
+  emits: ['update:unticked', 'update:coverMode', 'update:leftOut', 'pair', 'menu'],
   data() {
     return {
       COVER_SOURCES,

@@ -121,7 +121,10 @@ _WIKI_LANG_RE = re.compile(r"^[a-z]{2,3}$")
 _WIKI_FALLBACK_LANG = "en"
 _TIMEOUT = 15.0
 
-_client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT})
+# MusicBrainz redirects from an entity to the one it was merged into.
+_client = httpx.AsyncClient(
+    timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}, follow_redirects=True
+)
 
 _MB_MIN_INTERVAL = 1.1
 _mb_lock = asyncio.Lock()

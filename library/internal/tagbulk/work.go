@@ -34,6 +34,8 @@ const (
 	// The tags are written, the picture could not be had.
 	keyCoverLeft  = "cover_left"
 	keyUnreadable = "unreadable"
+	// How the API names a tagging.ConfirmError.
+	keyRegroups = "confirm"
 )
 
 // Load takes up the run a stop left behind. After tagging's Recover, which
@@ -63,14 +65,16 @@ func (j *Job) Load(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	groups := map[string]bool{}
 	j.mu.Lock()
-	defer j.mu.Unlock()
 	for _, a := range j.albums {
 		if a.busy() {
 			j.progress.Total++
 		}
+		groups[a.Group] = true
 	}
-	return nil
+	j.mu.Unlock()
+	return j.suspect(ctx, groups)
 }
 
 // cutOff is an album whose writing or undoing a stop interrupted. Where
@@ -78,7 +82,7 @@ func (j *Job) Load(ctx context.Context) error {
 func (j *Job) cutOff(ctx context.Context, a *album) *album {
 	again := *a
 	again.State, again.StartedAt = Queued, 0
-	changes, _, err := j.store.TagChanges(ctx, store.TagChangeFilter{Album: a.ID, Limit: 10})
+	changes, err := j.changesTo(ctx, a)
 	if err != nil {
 		j.log.Error("what became of an album is not known", "album", a.Name, "err", err)
 		return &again
@@ -120,8 +124,9 @@ func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 	default:
 		next.State = Written
 	}
+	j.follow(ctx, &next)
 	// Its picture may be another one now.
-	if art, _, err := j.store.AlbumPicture(ctx, a.ID); err == nil {
+	if art, _, err := j.store.AlbumPicture(ctx, next.ID); err == nil {
 		next.CoverArt = art
 	}
 	return &next
@@ -171,8 +176,11 @@ func (j *Job) next(ctx context.Context) (*album, context.Context, time.Duration)
 	if d := j.pausedTo.Sub(now); d > 0 {
 		return nil, nil, d
 	}
-	var first *album
+	first, wait := j.nextLate(now, wait)
 	for _, a := range j.albums {
+		if first != nil && first.question != nil {
+			break // what is found already can be written any moment
+		}
 		if !a.unsearched() {
 			continue
 		}
@@ -202,6 +210,10 @@ func (j *Job) search(ctx context.Context, a *album) {
 		j.cancelAsk()
 		j.cancelAsk = nil
 	}()
+	if a.question != nil {
+		j.searchLate(ctx, a.question)
+		return
+	}
 	next, f, err := j.look(ctx, a)
 	if ctx.Err() != nil {
 		return // it still waits
@@ -210,22 +222,33 @@ func (j *Job) search(ctx context.Context, a *album) {
 	case errors.Is(err, ondisk.ErrOutOfReach):
 		j.awaitFolder(a)
 		return // it still waits
+	case errors.Is(err, errNotOne):
+		j.takeApart(ctx, a)
+		return
 	case errors.Is(err, errNoAnswer):
-		j.log.Info("no answer about an album yet", "album", a.Name, "err", err)
-		j.mu.Lock()
-		if !a.awayAt.IsZero() && j.answered.After(a.awayAt) {
-			next.tries++
-		}
-		next.awayAt = j.now()
-		j.pausedTo = next.awayAt.Add(outage)
-		j.mu.Unlock()
+		j.unanswered(a.Name, err, &next.awayAt, &next.tries)
 		if next.State = Unavailable; next.tries >= maxTries {
 			next.State, next.Error = Failed, keyNoAnswer
 		}
 	case err != nil:
 		j.fail(next, err)
 	}
-	j.replace(ctx, a, next, f)
+	if j.replace(ctx, a, next, f) && next.State == Found {
+		j.compare(ctx, next)
+	}
+}
+
+// unanswered notes when nobody answered about an album, and whether others
+// got an answer since the last time.
+func (j *Job) unanswered(name string, err error, awayAt *time.Time, tries *int) {
+	j.log.Info("no answer about an album yet", "album", name, "err", err)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if !awayAt.IsZero() && j.answered.After(*awayAt) {
+		*tries++
+	}
+	*awayAt = j.now()
+	j.pausedTo = awayAt.Add(outage)
 }
 
 func (j *Job) fail(a *album, err error) {
@@ -253,8 +276,8 @@ func (j *Job) awaitFolder(a *album) {
 }
 
 // reached: every library with songs of an album can be looked into.
-func (j *Job) reached(ctx context.Context, album string) error {
-	songs, err := j.store.TagSongs(ctx, nil, []string{album})
+func (j *Job) reached(ctx context.Context, a *album) error {
+	songs, err := j.store.TagSongs(ctx, a.songs(), a.ids())
 	if err != nil {
 		return err
 	}
@@ -278,7 +301,7 @@ func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
 		return next, f, err
 	}
 	// What did not go well may be the folder's fault.
-	if away := j.reached(ctx, a.ID); away != nil {
+	if away := j.reached(ctx, a); away != nil {
 		return next, nil, away
 	}
 	return next, f, err
@@ -287,7 +310,7 @@ func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
 func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	next := *a
 	next.Error, next.Detail = "", ""
-	files, err := j.tagging.Read(ctx, nil, []string{a.ID})
+	files, err := j.tagging.Read(ctx, a.songs(), a.ids())
 	if err != nil {
 		return &next, nil, err
 	}
@@ -303,36 +326,43 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	if !slices.ContainsFunc(files, func(f tagging.File) bool { return f.Locked != tagging.LockedUnreadable }) {
 		return &next, nil, refusal(keyUnreadable)
 	}
-	if err := j.reached(ctx, a.ID); err != nil {
+	if err := j.reached(ctx, a); err != nil {
 		return &next, nil, err
 	}
-	match, err := j.ask(ctx, files)
+	match, err := j.ask(ctx, files, a.joined())
 	if err != nil {
 		return &next, nil, errors.Join(errNoAnswer, err)
 	}
 	j.mu.Lock()
 	j.answered = j.now()
 	j.mu.Unlock()
+	if a.joined() && (match == nil || !match.Joins) {
+		if a.ChangeID == "" {
+			return &next, nil, errNotOne
+		}
+		match = nil // written as one, it stays one to be taken back as such
+	}
 	if match == nil {
 		next.State = None
 		return &next, nil, nil
 	}
 	next.State, next.Release, next.Clear, next.Doubts = Found, match.ReleaseID(), match.Clear, match.Doubts
+	next.Joins, next.Group = a.joined(), groupOf(match)
 	f := &found{Release: match.Release}
 	for try := range 3 {
 		if err = j.weigh(ctx, &next, f, files, match); !errors.Is(err, tagwrite.ErrChanged) || try == 2 {
 			break
 		}
 		// Written by somebody while MusicBrainz was asked.
-		if files, err = j.tagging.Read(ctx, nil, []string{a.ID}); err != nil {
+		if files, err = j.tagging.Read(ctx, a.songs(), a.ids()); err != nil {
 			break
 		}
 	}
 	return &next, f, err
 }
 
-func (j *Job) ask(ctx context.Context, files []tagging.File) (*importing.Match, error) {
-	req := importing.MatchRequest{}
+func (j *Job) ask(ctx context.Context, files []tagging.File, together bool) (*importing.Match, error) {
+	req := importing.MatchRequest{Together: together}
 	named := false
 	for _, f := range files {
 		if f.Locked == tagging.LockedUnreadable {
@@ -372,32 +402,52 @@ func (j *Job) weigh(ctx context.Context, a *album, f *found, files []tagging.Fil
 	}
 	cover := release.HasCover && !slices.ContainsFunc(files, func(f tagging.File) bool { return f.HasCover })
 	if cover {
-		_, has, err := j.store.AlbumPicture(ctx, a.ID)
-		if err != nil {
-			return err
+		for _, id := range albumsOf(files) {
+			_, has, err := j.store.AlbumPicture(ctx, id)
+			if err != nil {
+				return err
+			}
+			cover = cover && !has
 		}
-		cover = !has
+	}
+	want := func(f tagging.File, mode string) map[string][]string {
+		return wanted(f.Fields, match.Fields[f.ID], mode)
+	}
+	if f.Together = nil; a.joined() {
+		mixed := mixedIn(files)
+		want = func(f tagging.File, mode string) map[string][]string {
+			return wantedAsOne(f.Fields, match.Fields[f.ID], mixed, mode)
+		}
+		for _, file := range files {
+			f.Together = append(f.Together, file.ID)
+		}
 	}
 	var err error
-	if a.Missing, f.Missing, err = j.effect(ctx, files, match.Fields, Missing, cover); err != nil {
+	if a.Missing, f.Missing, err = j.effect(ctx, files, want, f.Together, Missing, cover); err != nil {
 		return err
 	}
-	if sameChanges(files, match.Fields) {
+	// Nothing the songs have is another value than the match's.
+	if !slices.ContainsFunc(files, func(f tagging.File) bool { return f.Locked == "" && len(want(f, Missing)) != len(want(f, All)) }) {
 		a.All, f.All = a.Missing, f.Missing
 		return nil
 	}
-	a.All, f.All, err = j.effect(ctx, files, match.Fields, All, cover)
+	a.All, f.All, err = j.effect(ctx, files, want, f.Together, All, cover)
 	return err
 }
 
-// sameChanges: nothing the songs have is another value than the match's.
-func sameChanges(files []tagging.File, match map[string]map[string][]string) bool {
-	return !slices.ContainsFunc(files, func(f tagging.File) bool {
-		return f.Locked == "" && len(wanted(f.Fields, match[f.ID], Missing)) != len(wanted(f.Fields, match[f.ID], All))
-	})
+// albumsOf are the albums songs are in.
+func albumsOf(files []tagging.File) []string {
+	var out []string
+	for _, f := range files {
+		if !slices.Contains(out, f.AlbumID) {
+			out = append(out, f.AlbumID)
+		}
+	}
+	return out
 }
 
-func (j *Job) effect(ctx context.Context, files []tagging.File, match map[string]map[string][]string, mode string, cover bool) (Effect, []tagging.Change, error) {
+func (j *Job) effect(ctx context.Context, files []tagging.File, want func(tagging.File, string) map[string][]string,
+	together []string, mode string, cover bool) (Effect, []tagging.Change, error) {
 	var changes []tagging.Change
 	fields := map[string]map[string][]string{}
 	for _, f := range files {
@@ -405,7 +455,7 @@ func (j *Job) effect(ctx context.Context, files []tagging.File, match map[string
 			continue
 		}
 		fields[f.ID] = f.Fields
-		if w := wanted(f.Fields, match[f.ID], mode); len(w) > 0 || cover {
+		if w := want(f, mode); len(w) > 0 || cover {
 			changes = append(changes, tagging.Change{ID: f.ID, Revision: f.Revision, Fields: w, Loose: slices.Collect(maps.Keys(w))})
 		}
 	}
@@ -413,7 +463,7 @@ func (j *Job) effect(ctx context.Context, files []tagging.File, match map[string
 	if len(changes) == 0 {
 		return e, nil, nil
 	}
-	p, err := j.tagging.Preview(ctx, tagging.Request{Changes: changes})
+	p, err := j.tagging.Preview(ctx, tagging.Request{Changes: changes, Together: together})
 	if err != nil {
 		return e, nil, err
 	}
@@ -446,7 +496,7 @@ func (j *Job) effect(ctx context.Context, files []tagging.File, match map[string
 
 // work does an album's task, and records how it ended.
 func (j *Job) work(ctx context.Context, a *album) {
-	if err := j.reached(ctx, a.ID); errors.Is(err, ondisk.ErrOutOfReach) {
+	if err := j.reached(ctx, a); errors.Is(err, ondisk.ErrOutOfReach) {
 		j.awaitFolder(a)
 		return // still in line
 	}
@@ -472,8 +522,9 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 	var id string
 	var err, noCover error
 	if a.Task == taskUndo {
+		agreed := j.regrouped(ctx, a)
 		id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) {
-			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, nil)
+			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, agreed)
 		})
 	} else {
 		var req tagging.Request
@@ -530,7 +581,7 @@ func (j *Job) request(ctx context.Context, a *album) (tagging.Request, error, er
 	if err != nil {
 		return tagging.Request{}, nil, err
 	}
-	req := tagging.Request{Name: a.Name, CoverMissing: true, Changes: f.Missing}
+	req := tagging.Request{Name: a.Name, CoverMissing: true, Changes: f.Missing, Together: f.Together}
 	if a.Task == All {
 		req.Changes = f.All
 	}

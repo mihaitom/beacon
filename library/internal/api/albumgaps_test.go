@@ -109,6 +109,9 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 	if got := gapsOf(ask("q", "bjork tid")); len(got) != 1 || got["Tidy"] == nil || len(got["Tidy"]) != 0 {
 		t.Errorf("by words: %v", got)
 	}
+	if got := gapsOf(ask("lacks", "all")); len(got) != 6 || got["Tidy"] == nil {
+		t.Errorf("all of them: %v", got)
+	}
 	if out := ask("offset", "3"); len(out["found"].([]any)) != 1 || out["total"] != 4.0 {
 		t.Errorf("the second page: %v", out)
 	}

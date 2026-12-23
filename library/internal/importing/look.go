@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/mihaitom/beacon/library/internal/albumparts"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
@@ -91,13 +92,16 @@ func (j *Job) look(ctx context.Context) {
 		return
 	}
 	state, removes := j.reach(ctx)
+	if ctx.Err() != nil {
+		return // says nothing about the folder
+	}
 	if state != OK {
 		j.mu.Lock()
 		defer j.mu.Unlock()
 		if j.state != state && state != Off {
 			j.log.Warn("the import folder is not used", "path", j.root, "why", state)
 		}
-		j.state, j.looked, j.albums = state, j.now(), map[string]*Album{}
+		j.state, j.looked, j.albums, j.maybes = state, j.now(), map[string]*Album{}, nil
 		return
 	}
 	j.mu.Lock()
@@ -114,6 +118,10 @@ func (j *Job) look(ctx context.Context) {
 	hidden, kept, err := j.hidden(ctx)
 	if err != nil {
 		j.log.Error("what stayed in the import folder is not known", "err", err)
+		return
+	}
+	if err := j.readDecisions(ctx); err != nil {
+		j.log.Error("which albums in the import folder were joined is not known", "err", err)
 		return
 	}
 	w := &walker{job: j, hidden: hidden, files: map[string]*file{}, unfinished: map[string]bool{}}
@@ -145,7 +153,12 @@ func (j *Job) show(folders []*folder, removes bool, kept, changes, read, toRead 
 	}
 	busy := map[string]bool{}
 	next := map[string]*Album{}
+	was := map[string]*Album{}
 	for id, a := range j.albums {
+		was[id] = a
+		for _, p := range a.parts {
+			was[p.ID] = p
+		}
 		if a.State == Queued || a.State == Taking {
 			next[id] = a
 			for _, s := range a.songs {
@@ -158,20 +171,51 @@ func (j *Job) show(folders []*folder, removes bool, kept, changes, read, toRead 
 			if next[a.ID] != nil || slices.ContainsFunc(a.songs, func(s *song) bool { return busy[s.ID] }) {
 				continue
 			}
-			if old := j.albums[a.ID]; old != nil && old.files == a.files && a.State == Ready {
-				a.State, a.Error, a.Detail = old.State, old.Error, old.Detail
-				if a.State == Arriving || a.State == Reading {
-					a.State = Ready
+			if old := was[a.ID]; old != nil && old.files == a.files && a.State == Ready {
+				fresh := *a // it may be shown already
+				a = &fresh
+				if old.State == Failed {
+					a.State, a.Error, a.Detail = old.State, old.Error, old.Detail
 				}
-				a.Matching, a.Match, a.awayAt, a.Revision = old.Matching, old.Match, old.awayAt, old.Revision
+				a.carry(old)
 			}
 			next[a.ID] = a
 		}
 	}
+	for id, a := range j.albums {
+		if a.State == Failed && a.parts != nil {
+			j.failedStill(id, a, next)
+		}
+	}
 	j.state, j.removes, j.kept, j.albums, j.looked = OK, removes, kept, next, j.now()
+	j.arrange(was)
+	if toRead == 0 {
+		j.forgetAnswers()
+	}
 	j.looking, j.have, j.toRead = false, read, toRead
 	wake(j.askNow)
 	return true
+}
+
+// failedStill keeps a joined album that was not taken in, and why, as long as
+// its parts are what they were.
+func (j *Job) failedStill(id string, a *Album, next map[string]*Album) {
+	var parts []*Album
+	for _, p := range a.parts {
+		if now := next[p.ID]; now != nil && now.State == Ready && now.files == p.files {
+			parts = append(parts, now)
+		}
+	}
+	if len(parts) != len(a.parts) {
+		return
+	}
+	still := joinedAlbum(id, parts)
+	still.State, still.Error, still.Detail, still.key, still.said = a.State, a.Error, a.Detail, a.key, a.said
+	still.carry(a)
+	for _, p := range parts {
+		delete(next, p.ID)
+	}
+	next[id] = still
 }
 
 // reach is what is up with the folder, and whether files can be removed.
@@ -467,8 +511,15 @@ func shownFolder(folder string) string {
 // unread is a folder as one album, by its files alone: their tags may not
 // be there yet.
 func (j *Job) unread(f *folder, state string) *Album {
-	a := &Album{ID: idOf("album", f.path, ""), Folder: shownFolder(f.path), State: state, Matching: MatchWaiting, beside: f.beside}
+	a := &Album{ID: idOf("album", f.path, ""), dir: f.path, Folder: shownFolder(f.path), State: state, Matching: MatchWaiting, beside: f.beside}
+	a.Folders = []string{a.Folder}
 	a.Artist, a.Name = NamedByFolder(f.path)
+	a.bare = bareName(a.Name)
+	for _, s := range slices.Concat(f.songs, f.beside) {
+		if s.since.After(a.grown) {
+			a.grown = s.since
+		}
+	}
 	for _, s := range f.songs {
 		a.songs = append(a.songs, &song{Song: Song{ID: songID(s.rel), Path: s.shown, Size: s.size, Format: format(s.rel)}, file: s})
 	}
@@ -483,7 +534,7 @@ func (j *Job) settled(in *folder) []*Album {
 	byName := map[string][]*song{}
 	var order []string
 	for _, f := range files {
-		key := tags.Fold(withoutDisc(f.song.track.Album))
+		key := tags.Fold(albumparts.WithoutDisc(f.song.track.Album))
 		if byName[key] == nil {
 			order = append(order, key)
 		}
@@ -500,7 +551,8 @@ func (j *Job) settled(in *folder) []*Album {
 		if len(order) == 1 {
 			id = "" // as while it was arriving
 		}
-		a := &Album{ID: idOf("album", folder, id), Folder: shownFolder(folder), State: Ready, Matching: MatchWaiting, songs: byName[key]}
+		a := &Album{ID: idOf("album", folder, id), dir: folder, Folder: shownFolder(folder), State: Ready, Matching: MatchWaiting, songs: byName[key]}
+		a.Folders = []string{a.Folder}
 		if a.sole = len(order) == 1 && folder != "."; a.sole {
 			a.beside = beside
 		} else {
@@ -511,6 +563,7 @@ func (j *Job) settled(in *folder) []*Album {
 			}
 		}
 		describe(a, folder)
+		a.compared()
 		a.files = filesOf(a.songs)
 		a.Revision = a.files
 		out = append(out, a)
@@ -530,7 +583,7 @@ func allSongs(files []*file) []*song {
 func describe(a *Album, folder string) {
 	var names, artists []string
 	for _, s := range a.songs {
-		names = append(names, withoutDisc(s.track.Album))
+		names = append(names, albumparts.WithoutDisc(s.track.Album))
 		artists = append(artists, albumArtistOf(s.track))
 		if a.Year == 0 {
 			a.Year = s.track.Year
@@ -572,16 +625,6 @@ func mostCommon(values []string) string {
 		}
 	}
 	return best
-}
-
-var discSuffix = regexp.MustCompile(`(?i)[\s,:-]*[(\[]?\b(?:cd|dis[ck])\s*\d+\b[)\]]?\s*$`)
-
-// withoutDisc is an album's name without the disc some rippers put behind it.
-func withoutDisc(album string) string {
-	if s := strings.TrimSpace(discSuffix.ReplaceAllString(album, "")); s != "" {
-		return s
-	}
-	return strings.TrimSpace(album)
 }
 
 var inBrackets = regexp.MustCompile(`\s*(\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\})\s*`)

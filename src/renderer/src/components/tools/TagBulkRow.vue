@@ -4,28 +4,48 @@
     :line="line"
     :state="state"
     :refusal="refusal"
-    :to="{
-      name: 'tag-album',
-      params: { id: album.id },
-      ...(mode === 'all' ? { query: { mode } } : {}),
-    }"
+    :to="page"
     :tickable="tickable"
     :ticked="ticked"
     @tick="$emit('tick', $event)"
   >
     <template #cover><cover-art :cover-art-id="album.coverArt" :size="44" /></template>
+    <template #action>
+      <preview-button
+        compact
+        class="text-medium-emphasis"
+        size="small"
+        :load="hear"
+        :song-count="album.songs"
+      />
+      <v-btn
+        v-if="splittable"
+        icon="mdi-call-split"
+        variant="text"
+        size="small"
+        :aria-label="`${$t('tagging.bulk.split')}: ${album.name || $t('tagging.unnamed')}`"
+        :title="$t('tagging.bulk.split')"
+        :disabled="busy"
+        @click="$emit('split')"
+      />
+    </template>
   </album-row>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import CoverArt from '@/components/library/CoverArt.vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
+import { albumSongs } from '@/services/library/listening'
+import type { Song } from '@/types/library'
 import {
   bulkGroup,
   describeBulkRefusal,
   type BulkAlbum,
   type BulkMode,
 } from '@/services/connect/tagBulk'
+import { describeAkin } from '@/services/connect/importing'
 import { tagFieldLabel } from '@/services/connect/tagging'
 import { groupsOf } from '@/services/library/tagEditing'
 import AlbumRow from './AlbumRow.vue'
@@ -36,18 +56,46 @@ const FIELDS_NAMED = 3
 /** One album of the run: what would change, or what speaks against it. */
 export default {
   name: 'TagBulkRow',
-  components: { AlbumRow, CoverArt },
+  components: { AlbumRow, CoverArt, PreviewButton },
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },
     tickable: { type: Boolean, default: false },
     ticked: { type: Boolean, default: false },
+    /** Something is being written or sent. */
+    busy: { type: Boolean, default: false },
   },
-  emits: { tick: (on: boolean) => typeof on === 'boolean' },
+  emits: { tick: (on: boolean) => typeof on === 'boolean', split: () => true },
   computed: {
+    page(): RouteLocationRaw {
+      const { album, mode } = this
+      // Once written they are one album, and the others are gone.
+      const others =
+        album.state === 'written'
+          ? []
+          : (album.parts ?? []).map(({ id }) => id).filter((id) => id !== album.id)
+      const query = {
+        ...(mode === 'all' ? { mode } : {}),
+        ...(others.length ? { with: others } : {}),
+      }
+      return { name: 'tag-album', params: { id: album.id }, query }
+    },
+    splittable(): boolean {
+      const { parts, state } = this.album
+      return (parts?.length ?? 0) > 1 && (state === 'found' || state === 'failed')
+    },
     line(): string {
-      const { artist, songs } = this.album
-      return [artist, this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs)]
+      const { artist, songs, parts = [], beside = [] } = this.album
+      const count = this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs)
+      return [
+        artist,
+        parts.length > 1
+          ? this.$t('tagging.bulk.parts', { songs: count, n: this.$n(parts.length) })
+          : count,
+        beside.length
+          ? this.$t('tagging.bulk.beside', { n: this.$n(beside.length) }, beside.length)
+          : '',
+      ]
         .filter(Boolean)
         .join(' · ')
     },
@@ -55,6 +103,7 @@ export default {
       const { album, mode } = this
       switch (bulkGroup(album, mode)) {
         case 'clear':
+        case 'join':
           return this.changes
         case 'check':
           return this.doubts
@@ -83,8 +132,9 @@ export default {
         .join(' · ')
     },
     doubts(): string {
-      const { doubts } = this.album
+      const { doubts, akin } = this.album
       return [
+        describeAkin(akin, this.$t),
         ...doubts.map(({ kind, have, of }) =>
           this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
         ),
@@ -97,6 +147,10 @@ export default {
     locked(): string {
       const { locked } = this.album
       return locked ? this.$t('tagging.bulk.locked', { n: this.$n(locked) }, locked) : ''
+    },
+    hear(): () => Promise<Song[]> {
+      const { id, parts } = this.album
+      return () => albumSongs(parts?.length ? parts.map((part) => part.id) : [id])
     },
     refusal(): string {
       const { state, error, detail } = this.album

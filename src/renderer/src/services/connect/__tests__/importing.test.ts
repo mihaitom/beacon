@@ -8,7 +8,9 @@ import {
   getImportAlbum,
   getImportFolder,
   importErrorKey,
+  importGroup,
   ImportRefused,
+  joinImports,
   songsToTake,
   takeIn,
   type ImportAlbum,
@@ -78,6 +80,35 @@ describe('songsToTake', () => {
     expect(songsToTake(album, 2)).toBe(5)
     expect(songsToTake(album, 3)).toBe(0)
   })
+})
+
+describe('importGroup', () => {
+  const part = {
+    songs: 10,
+    unreadable: 0,
+    untagged: 0,
+    there: {},
+    better: {},
+    state: 'ready',
+    match: { clear: true },
+    akin: [{ id: 'b', name: 'B', folder: 'B' }],
+  } as unknown as ImportAlbum
+
+  it('has a look at one that may be only a part', () => {
+    expect(importGroup(part, 1)).toBe('check')
+    expect(importGroup({ ...part, folders: ['A', 'B'] }, 1)).toBe('new')
+    expect(importGroup({ ...part, akin: undefined }, 1)).toBe('new')
+  })
+
+  it('has no look at one with nothing to add', () => {
+    expect(importGroup({ ...part, there: { 1: 10 } }, 1)).toBe('there')
+  })
+})
+
+it('joins albums and answers the new one', async () => {
+  answer({ id: 'new' })
+  expect(await joinImports(['a', 'b'])).toBe('new')
+  expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ albums: ['a', 'b'] })
 })
 
 describe('refusals', () => {

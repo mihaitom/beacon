@@ -333,6 +333,7 @@ export default {
     lastPlayed: 'Zuletzt',
     play: 'Abspielen',
     preview: 'Reinhören',
+    previewStop: 'Anhalten',
     showMissingTracks: 'Fehlende Titel',
     hideMissingTracks: 'Fehlende ausblenden',
     notInLibrary: 'Nicht in deiner Bibliothek',
@@ -626,6 +627,7 @@ export default {
       },
       groups: {
         clear: 'Eindeutig',
+        join: 'Zusammenlegen',
         check: 'Braucht einen Blick',
         failed: 'Nicht fertig',
         searching: 'Wird noch gesucht',
@@ -635,6 +637,7 @@ export default {
       },
       hints: {
         clear: 'Hier passt alles. Geschrieben wird erst, wenn du es bestätigst.',
+        join: 'Teile eines Albums, die MusicBrainz zusammen gefunden hat. Sie bekommen dieselben Albumangaben, auch wo jetzt andere stehen. Rückgängig machen trennt sie wieder.',
         check: 'Öffne ein Album, um es zu prüfen, oder wähle aus, was trotzdem passt.',
         failed: 'Der Grund steht beim Album.',
         searching: 'Beacon sucht sie der Reihe nach.',
@@ -642,7 +645,11 @@ export default {
         none: 'MusicBrainz kennt sie nicht. Öffne ein Album, um anders zu suchen oder es von Hand zu bearbeiten.',
         written: 'Einzeln rückgängig machen kannst du sie im Verlauf.',
       },
+      parts: '{songs} aus {n} Alben',
+      split: 'Trennen',
+      beside: 'Ein weiterer Teil ist nicht ausgewählt | {n} weitere Teile sind nicht ausgewählt',
       state: { written: 'Geschrieben', undone: 'Rückgängig gemacht', done: 'Erledigt' },
+      join: 'Zu einem Album zusammenlegen | Zu {n} Alben zusammenlegen',
       write: 'Ein Album übernehmen | {n} Alben übernehmen',
       writePicked: 'Ausgewählte übernehmen',
       retry: 'Ein Album noch einmal versuchen | {n} Alben noch einmal versuchen',
@@ -651,6 +658,7 @@ export default {
       will: {
         missing: 'Nur leere Felder werden gefüllt, vorhandene Werte bleiben.',
         all: 'Auch vorhandene Werte werden durch die von MusicBrainz ersetzt.',
+        join: 'Ausnahme ist, was Teile zu einem Album macht: Das wird bei allen ihren Songs gleich.',
       },
       takesBack: 'Ein Album wird zurückgenommen. | {n} Alben werden zurückgenommen.',
       unreachable:
@@ -882,6 +890,7 @@ export default {
     },
   },
   importing: {
+    copyPath: 'Pfad kopieren',
     title: 'Import',
     add: 'Zur Bibliothek hinzufügen',
     into: 'Bibliothek',
@@ -970,6 +979,21 @@ export default {
       pairs: '{have} von {of} Songs könnten ein anderer sein',
       score: 'Die Namen stimmen nur zu {have} Prozent überein',
     },
+    fromFolders: '{songs} aus {n} Ordnern',
+    akin: 'Gehört vielleicht zu {name}',
+    akinMore:
+      'Gehört vielleicht zu {name} und einem weiteren | Gehört vielleicht zu {name} und {n} weiteren',
+    parts: {
+      folders: 'Aus {n} Ordnern',
+      top: 'Direkt im Import-Ordner',
+      split: 'Trennen',
+      splitTitle: 'Teile trennen?',
+      splitText:
+        'Sie sind dann wieder eigene Alben, und Beacon legt sie nicht mehr von selbst zusammen.',
+      akin: 'Gehört das zusammen?',
+      join: 'Zusammenlegen',
+      changed: 'Das hat sich inzwischen geändert. Bitte öffne das Album noch einmal aus der Liste.',
+    },
     matching: {
       waiting: 'Beacon sucht es noch auf MusicBrainz...',
       none: 'Auf MusicBrainz nicht gefunden',
@@ -1010,6 +1034,8 @@ export default {
       queued: 'Das Album wird hinzugefügt.',
     },
     refused: {
+      overlap:
+        'Songs kommen doppelt vor, es sind also wohl zwei Ausgaben oder Kopien. Sie lassen sich nicht zusammenlegen.',
       unheard:
         'Beacon konnte sich eine der Dateien nicht anhören und weiß deshalb nicht, ob die Bibliothek den Song schon hat. Versuche es später noch einmal oder öffne das Album und wähle die Songs selbst aus.',
       damaged:
@@ -3205,6 +3231,7 @@ export default {
     },
     overview: {
       tidy: '{tidy} von einem Album ist vollständig | {tidy} von {albums} Alben sind vollständig',
+      all: 'Alle Alben',
       title: 'Hier fehlt etwas',
       found: 'Gefundene Alben',
       search: 'Album zum Bearbeiten suchen',

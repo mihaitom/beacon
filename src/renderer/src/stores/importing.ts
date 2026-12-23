@@ -6,6 +6,8 @@ import { accountScopedKey } from '@/services/accountKey'
 import {
   describeImportRefusal,
   getImportFolder,
+  joinImports,
+  splitImport,
   stopImport,
   takeIn,
   type ImportAlbum,
@@ -248,6 +250,18 @@ export const useImportingStore = defineStore('importing', {
     /** What waits in line stays in the folder. */
     async stop(): Promise<void> {
       await stopImport()
+      await this.load()
+    },
+
+    /** Makes one album of several and answers its id; theirs are gone. */
+    async join(albums: string[]): Promise<string> {
+      const id = await joinImports(albums)
+      await this.load()
+      return id
+    },
+
+    async split(album: string): Promise<void> {
+      await splitImport(album)
       await this.load()
     },
 

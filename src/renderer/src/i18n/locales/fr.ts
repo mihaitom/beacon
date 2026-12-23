@@ -335,6 +335,7 @@ export default {
     lastPlayed: 'Dernière',
     play: 'Lire',
     preview: 'Aperçu',
+    previewStop: 'Arrêter',
     showMissingTracks: 'Titres manquants',
     hideMissingTracks: 'Masquer les manquants',
     notInLibrary: 'Pas dans votre bibliothèque',
@@ -618,6 +619,7 @@ export default {
       mode: { label: 'Ce qui est repris', missing: 'Compléter ce qui manque', all: 'Tout aligner' },
       groups: {
         clear: 'Sans ambiguïté',
+        join: 'Réunir',
         check: 'À vérifier',
         failed: 'Inachevés',
         searching: 'En recherche',
@@ -627,6 +629,7 @@ export default {
       },
       hints: {
         clear: 'Tout correspond ici. Rien n’est écrit avant ta confirmation.',
+        join: 'Des parties d’un album que MusicBrainz a trouvées ensemble. Elles reçoivent les mêmes informations d’album, même là où il y en a d’autres. Annuler les sépare à nouveau.',
         check: 'Ouvre un album pour le vérifier, ou sélectionne ceux qui conviennent quand même.',
         failed: 'La raison est indiquée à côté de l’album.',
         searching: 'Beacon les recherche l’un après l’autre.',
@@ -634,7 +637,12 @@ export default {
         none: 'MusicBrainz ne les connaît pas. Ouvre un album pour chercher autrement ou le modifier à la main.',
         written: 'Tu peux les annuler séparément dans l’historique.',
       },
+      parts: '{songs} de {n} albums',
+      split: 'Séparer',
+      beside:
+        'Une autre partie n’est pas sélectionnée | {n} autres parties ne sont pas sélectionnées',
       state: { written: 'Écrit', undone: 'Annulé', done: 'Terminé' },
+      join: 'Réunir en un album | Réunir en {n} albums',
       write: 'Appliquer à un album | Appliquer à {n} albums',
       writePicked: 'Appliquer à la sélection',
       retry: 'Réessayer un album | Réessayer {n} albums',
@@ -643,6 +651,7 @@ export default {
       will: {
         missing: 'Seuls les champs vides sont remplis, les valeurs présentes restent.',
         all: 'Les valeurs présentes sont aussi remplacées par celles de MusicBrainz.',
+        join: 'L’exception est ce qui fait des parties un seul album : cela devient identique dans tous leurs titres.',
       },
       takesBack: 'Un album sera annulé. | {n} albums seront annulés.',
       unreachable: 'Le dossier de musique est inaccessible. Beacon continuera dès son retour.',
@@ -869,6 +878,7 @@ export default {
     },
   },
   importing: {
+    copyPath: 'Copier le chemin',
     title: 'Importer',
     add: 'Ajouter à la bibliothèque',
     into: 'Bibliothèque',
@@ -956,6 +966,20 @@ export default {
       pairs: '{have} morceaux sur {of} pourraient en être un autre',
       score: 'Les noms ne correspondent qu’à {have} pour cent',
     },
+    fromFolders: '{songs} de {n} dossiers',
+    akin: 'Va peut-être avec {name}',
+    akinMore: 'Va peut-être avec {name} et un autre | Va peut-être avec {name} et {n} autres',
+    parts: {
+      folders: 'De {n} dossiers',
+      top: 'Directement dans le dossier d’importation',
+      split: 'Séparer',
+      splitTitle: 'Séparer les parties ?',
+      splitText:
+        'Elles redeviennent des albums distincts, et Beacon ne les réunit plus de lui-même.',
+      akin: 'Est-ce que cela va ensemble ?',
+      join: 'Réunir',
+      changed: 'Cela a changé entre-temps. Rouvrez l’album depuis la liste.',
+    },
     matching: {
       waiting: 'Beacon le cherche encore sur MusicBrainz...',
       none: 'Introuvable sur MusicBrainz',
@@ -997,6 +1021,8 @@ export default {
       queued: "L'album est en cours d'ajout.",
     },
     refused: {
+      overlap:
+        'Des morceaux sont présents deux fois, il s’agit donc sans doute de deux éditions ou de copies. Impossible de les réunir.',
       unheard:
         'Beacon n’a pas pu écouter un des fichiers et ne sait donc pas si la bibliothèque a déjà ce titre. Réessayez plus tard, ou ouvrez l’album et choisissez vous-même les titres.',
       damaged:
@@ -3207,6 +3233,7 @@ export default {
     },
     overview: {
       tidy: '{tidy} album sur un est complet | {tidy} albums sur {albums} sont complets',
+      all: 'Tous les albums',
       title: 'Il manque quelque chose ici',
       found: 'Albums trouvés',
       search: 'Chercher un album à modifier',

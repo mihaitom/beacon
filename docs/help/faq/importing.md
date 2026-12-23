@@ -25,6 +25,18 @@ Yes. Mount the second one at `/import` and add everything under "New" at once. I
 
 Adding cannot be undone, so try it with a few selected albums first.
 
+## The songs of an album lie in several folders. Does Beacon put them together?
+
+Yes, if it is sure. Folders whose songs a library would show as one album anyway become one at once. If they name different editions of an album, or only some of them name one, Beacon asks MusicBrainz for one edition that has all of the songs. If there is one, they are listed as one album, and with the tags from MusicBrainz all of them get that edition. That songs are missing does not matter.
+
+They stay apart if a song is there twice, since then it is two copies or two editions, and if they are different albums, such as a single and the album named after it. If Beacon is not sure, the album says which one it may belong with, and you can join the two yourself.
+
+"Separate" on the album's page undoes it, and Beacon remembers that. With "Keep tags" every song keeps its tags, so songs that name different editions stay different albums in the library too. Songs without an album name are never put together by guessing.
+
+## Can I listen to a song before I add it?
+
+Yes. The headphones beside a song or an album play a short excerpt, and so does "Preview" in the right-click menu. Open the album and, where the library has a song already, you can listen to its copy too and compare. It counts as no play.
+
 ## Why does an album need a look?
 
 Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: songs are missing, there are more than the edition has, or a song could be another one. Open the album to choose another edition or to edit the tags by hand, or add it as it is.

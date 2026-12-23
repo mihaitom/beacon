@@ -422,12 +422,12 @@ inside a panel wears, so it brings its own hairline and there is no
 `<v-divider />` beside it: titling a section costs the menu no height it was
 not already spending on a separator.
 
-| Section    | What belongs in it                              | Entries today                                                       |
-| ---------- | ----------------------------------------------- | ------------------------------------------------------------------- |
-| Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Add to queue, Song Radio / Artist Radio |
-| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download           |
-| Navigation | Somewhere else in the app                       | Go to album, Go to artist                                           |
-| Dialogs    | Opens something over the page instead of acting | Show image, Info                                                    |
+| Section    | What belongs in it                              | Entries today                                                                |
+| ---------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Add to queue, Preview, Song Radio / Artist Radio |
+| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download, Copy path         |
+| Navigation | Somewhere else in the app                       | Go to album, Go to artist                                                    |
+| Dialogs    | Opens something over the page instead of acting | Show image, Info                                                             |
 
 Within Playback the order is when it plays: now, next, at the end - and then
 the Radio entry, which is the one that conjures a queue rather than adding to
@@ -441,6 +441,10 @@ entry.
 The split that keeps getting redrawn by hand is Add to queue vs. Add to
 playlist. They sound alike and belong in different sections: the queue is
 undone by playing something else, a playlist is not.
+
+The tools' rows have these menus too. A song still in the import folder is in
+no library, so its menu is short: Preview, Copy path, Go to album. A right-click
+into a text field keeps the browser's own menu, for pasting.
 
 Two actions fetch files and must not look alike. "Add to library"
 (`mdi-import`) brings an added server's music into Beacon's own library;

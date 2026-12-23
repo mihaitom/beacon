@@ -28,6 +28,8 @@ class ImportedAlbum(BaseModel):
     # From the folder's name, where the files name no album.
     artist: Text = ""
     album: Text = ""
+    # Parts that may be one album: only an edition with all of them counts.
+    together: bool = False
     # The library's setting of that name.
     tagPreferences: dict = Field(default_factory=dict)
 
@@ -37,7 +39,8 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
     check_library_token(x_library_token)
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
     try:
-        found = await tag_match.best(_files(req.files), req.artist, req.album, preferences)
+        look = tag_match.best_together if req.together else tag_match.best
+        found = await look(_files(req.files), req.artist, req.album, preferences)
     except tag_match.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except tag_match.Unavailable as e:

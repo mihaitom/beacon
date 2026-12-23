@@ -320,8 +320,8 @@ Administrators can change what is in the files, in the browser:
   in the file, genres included; click a field to keep what is there. What
   MusicBrainz does not know stays.
 - **Many albums at once:** under Tools > Tags & files, pick what is missing or
-  tick albums, then have them looked up at MusicBrainz. That goes on when you
-  leave the page; for thousands of albums it takes hours. In the results, all
+  "All albums", or tick some, then have them looked up at MusicBrainz. That
+  goes on when you leave the page; for thousands of albums it takes hours. In the results, all
   clear matches are taken over with one button. By default only missing values
   and covers are filled in; "Match everything" replaces existing ones too.
   Albums that need a look are only written if you tick them, and a click opens
@@ -442,6 +442,8 @@ administrators:
    changed for a minute, and no download may be under way there. A folder with
    disc folders in it (`CD1`, `CD2`) is one album. Loose files are sorted by
    the album their tags name. Then it reads the tags, and shows how far it is.
+   Folders that hold parts of one album become one, if that is certain or one
+   edition at MusicBrainz has all of the songs. "Separate" undoes it.
 2. **It looks the album up at MusicBrainz** and sorts it into a group: "New",
    "Better than yours", "Needs a look" or "Already there".
 3. **You pick the library and add them**, all of a group at once or only those
@@ -453,7 +455,7 @@ keep their own. "Keep tags" leaves them all as they are, and then nothing has
 to wait for MusicBrainz, which takes hours for thousands of albums. Only an
 album whose files lack a title, artist or album name and that has no clear
 match needs a look. Open it to choose another edition or to edit its tags by
-hand.
+hand. The headphones beside a song or an album play a short excerpt.
 
 **Joining two libraries:** mount the second one at `/import`, choose "Keep
 tags" if its tags are fine, and add everything under "New". Then replace what is

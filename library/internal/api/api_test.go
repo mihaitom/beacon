@@ -353,12 +353,16 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/bulk/write":      {adminOnly, fixed("/tagging/bulk/write", `{"albums": [], "mode": "missing"}`)},
 		"POST /tagging/bulk/undo":       {adminOnly, fixed("/tagging/bulk/undo", "")},
 		"POST /tagging/bulk/done":       {adminOnly, fixed("/tagging/bulk/done", `{"albums": []}`)},
+		"POST /tagging/bulk/split":      {adminOnly, func(e *env) (string, string) { return "/tagging/bulk/split", `{"album": "` + e.partsChosen() + `"}` }},
 		"GET /tagging/bulk/albums/{id}": {adminOnly, fixed("/tagging/bulk/albums/x", "")},
 
-		"GET /import":             {adminOnly, fixed("/import", "")},
-		"GET /import/albums/{id}": {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
-		"POST /import/take":       {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},
-		"POST /import/stop":       {adminOnly, fixed("/import/stop", "")},
+		"GET /import":                  {adminOnly, fixed("/import", "")},
+		"GET /import/albums/{id}":      {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
+		"GET /import/songs/{id}/audio": {adminOnly, func(e *env) (string, string) { return "/import/songs/" + e.arrivingSong() + "/audio", "" }},
+		"POST /import/take":            {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},
+		"POST /import/stop":            {adminOnly, fixed("/import/stop", "")},
+		"POST /import/join":            {adminOnly, func(e *env) (string, string) { return "/import/join", e.twoParts(false) }},
+		"POST /import/split":           {adminOnly, func(e *env) (string, string) { return "/import/split", e.twoParts(true) }},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")
 		}},

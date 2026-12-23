@@ -24,6 +24,7 @@
       </span>
       <v-icon v-if="to" icon="mdi-chevron-right" size="20" class="album-row__open" />
     </component>
+    <slot name="action" />
   </div>
 </template>
 

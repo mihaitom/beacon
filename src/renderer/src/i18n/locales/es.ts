@@ -337,6 +337,7 @@ export default {
     lastPlayed: 'Última vez',
     play: 'Reproducir',
     preview: 'Escuchar un avance',
+    previewStop: 'Detener',
     showMissingTracks: 'Canciones que faltan',
     hideMissingTracks: 'Ocultar las que faltan',
     notInLibrary: 'No está en tu biblioteca',
@@ -616,6 +617,7 @@ export default {
       mode: { label: 'Qué se aplica', missing: 'Solo completar lo que falta', all: 'Igualar todo' },
       groups: {
         clear: 'Claros',
+        join: 'Unir',
         check: 'Necesita un vistazo',
         failed: 'Sin terminar',
         searching: 'Buscando',
@@ -625,6 +627,7 @@ export default {
       },
       hints: {
         clear: 'Aquí encaja todo. No se escribe nada hasta que lo confirmes.',
+        join: 'Partes de un álbum que MusicBrainz encontró juntas. Reciben los mismos datos del álbum, también donde ahora hay otros. Al deshacerlo se vuelven a separar.',
         check: 'Abre un álbum para revisarlo o selecciona los que son correctos de todos modos.',
         failed: 'El motivo aparece junto al álbum.',
         searching: 'Beacon los busca uno tras otro.',
@@ -632,7 +635,11 @@ export default {
         none: 'MusicBrainz no los conoce. Abre un álbum para buscar de otra forma o editarlo a mano.',
         written: 'Puedes deshacerlos uno a uno en el historial.',
       },
+      parts: '{songs} de {n} álbumes',
+      split: 'Separar',
+      beside: 'Hay otra parte sin seleccionar | Hay {n} partes más sin seleccionar',
       state: { written: 'Escrito', undone: 'Deshecho', done: 'Listo' },
+      join: 'Unir en un álbum | Unir en {n} álbumes',
       write: 'Aplicar a un álbum | Aplicar a {n} álbumes',
       writePicked: 'Aplicar a los seleccionados',
       retry: 'Reintentar un álbum | Reintentar {n} álbumes',
@@ -641,6 +648,7 @@ export default {
       will: {
         missing: 'Solo se rellenan los campos vacíos, los valores que tienes se quedan.',
         all: 'Los valores que tienes también se sustituyen por los de MusicBrainz.',
+        join: 'La excepción es lo que hace de las partes un solo álbum: eso queda igual en todas sus canciones.',
       },
       takesBack: 'Se deshará un álbum. | Se desharán {n} álbumes.',
       unreachable:
@@ -869,6 +877,7 @@ export default {
     },
   },
   importing: {
+    copyPath: 'Copiar la ruta',
     title: 'Importar',
     add: 'Añadir a la biblioteca',
     into: 'Biblioteca',
@@ -956,6 +965,19 @@ export default {
       pairs: '{have} de {of} canciones podrían ser otra',
       score: 'Los nombres solo coinciden en un {have} por ciento',
     },
+    fromFolders: '{songs} de {n} carpetas',
+    akin: 'Quizá pertenece a {name}',
+    akinMore: 'Quizá pertenece a {name} y a otro más | Quizá pertenece a {name} y a {n} más',
+    parts: {
+      folders: 'De {n} carpetas',
+      top: 'Directamente en la carpeta de importación',
+      split: 'Separar',
+      splitTitle: '¿Separar las partes?',
+      splitText: 'Vuelven a ser álbumes propios, y Beacon ya no los une por sí solo.',
+      akin: '¿Van juntos?',
+      join: 'Unir',
+      changed: 'Esto ha cambiado mientras tanto. Vuelve a abrir el álbum desde la lista.',
+    },
     matching: {
       waiting: 'Beacon aún lo está buscando en MusicBrainz...',
       none: 'No encontrado en MusicBrainz',
@@ -996,6 +1018,8 @@ export default {
       queued: 'El álbum se está añadiendo.',
     },
     refused: {
+      overlap:
+        'Hay canciones repetidas, así que probablemente son dos ediciones o copias. No se pueden unir.',
       unheard:
         'Beacon no ha podido escuchar uno de los archivos y no sabe si la biblioteca ya tiene esa canción. Inténtalo más tarde, o abre el álbum y elige tú las canciones.',
       damaged:
@@ -3197,6 +3221,7 @@ export default {
     },
     overview: {
       tidy: '{tidy} de un álbum está completo | {tidy} de {albums} álbumes están completos',
+      all: 'Todos los álbumes',
       title: 'Aquí falta algo',
       found: 'Álbumes encontrados',
       search: 'Buscar un álbum para editar',

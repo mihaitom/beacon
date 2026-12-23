@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/mihaitom/beacon/library/internal/albumparts"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
@@ -93,6 +94,10 @@ type Album struct {
 	ID       string
 	Revision string
 	Folder   string // "" for loose files at the top
+	// Folders are its parts', more than one for an album joined of several.
+	Folders []string
+	// Akin are albums it may belong with, though nothing shows it.
+	Akin     []Akin
 	Name     string
 	Artist   string
 	Year     int
@@ -113,6 +118,19 @@ type Album struct {
 	files string
 	// awayAt is when Matching became MatchUnavailable.
 	awayAt time.Time
+
+	dir string // Folder, as the disk writes it
+	// parts are the albums it was joined of, nil for one of a single folder;
+	// said: by hand. key stands for them (verdict).
+	parts []*Album
+	said  bool
+	key   string
+	// What it is compared with others by (compared, unread), and the release
+	// found for it.
+	part       *albumparts.Part
+	near, bare string
+	found      release
+	grown      time.Time // when an unread one last got a file
 }
 
 // Songs are its music files, in the order of their paths.
@@ -222,6 +240,19 @@ type Job struct {
 	asked     map[string]bool
 	unheard   map[string]failure
 	questions []question
+	// What somebody said about two albums, by their ids: joined, or taken
+	// apart. decisions counts up with every change.
+	decided   map[pair]bool
+	decisions int
+	// Answers about parts asked for together (keyOf), and the last one that
+	// showed a part to belong with others.
+	verdicts map[string]*verdict
+	proven   map[string]string
+	// Of the last arrange: what was worked out, what to ask together, and
+	// which albums wait with being asked for.
+	groupings map[string]*grouping
+	maybes    []inquiry
+	held      map[string]bool
 
 	// The looker's own: every file as it was last seen.
 	seen map[string]*file
@@ -233,6 +264,7 @@ func New(root string, s *store.Store, t *tagging.Job, m Matcher, written func(),
 	return &Job{root: root, store: s, tagging: t, matcher: m, log: log, written: written, scannedAt: scannedAt,
 		now: time.Now, free: takein.FreeSpace, settle: settleAfter, pause: 1500 * time.Millisecond, shown: readShown,
 		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{}, answers: map[string]bool{}, asked: map[string]bool{}, unheard: map[string]failure{},
+		verdicts: map[string]*verdict{}, proven: map[string]string{},
 		lookNow: make(chan struct{}, 1), askNow: make(chan struct{}, 1), takeNow: make(chan struct{}, 1),
 		listenNow: make(chan struct{}, 1), whileIdle: func(f func() error) error { return f() }}
 }
@@ -241,6 +273,13 @@ func New(root string, s *store.Store, t *tagging.Job, m Matcher, written func(),
 // replaces them the same way; whileIdle runs that with no scan going.
 func (j *Job) WithCopies(c Copies, whileIdle func(func() error) error) *Job {
 	j.copies, j.whileIdle = c, whileIdle
+	return j
+}
+
+// SettleAfter is how long a file has to stay the same, before Run: for tests
+// that cannot wait a minute.
+func (j *Job) SettleAfter(d time.Duration) *Job {
+	j.settle = d
 	return j
 }
 
@@ -347,6 +386,8 @@ func ErrorKey(err error) string {
 		return "busy"
 	case errors.Is(err, ErrNothing):
 		return "nothing"
+	case errors.Is(err, ErrOverlap):
+		return "overlap"
 	case errors.Is(err, ErrUnheard):
 		return "unheard"
 	case errors.Is(err, ErrDamaged):

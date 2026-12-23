@@ -459,7 +459,10 @@ func replacedBy(id string, c credited, old map[string]*artistRow, names map[stri
 	return to
 }
 
-const unknownArtist = "[Unknown Artist]"
+const (
+	unknownArtist = "[Unknown Artist]"
+	unknownAlbum  = "[Unknown Album]"
+)
 
 // standIn says a folded name is no artist's: whoever is credited in its
 // place, or gives way to it, is somebody else.
@@ -531,8 +534,10 @@ type GroupingPreview struct {
 }
 
 // GroupingAfter tells what the next regroup would do to the albums of a
-// library with these songs' tags changed. It writes nothing.
-func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track) (GroupingPreview, error) {
+// library with these songs' tags changed. It writes nothing. The songs
+// together, if any, are meant to be one album: only those of them becoming
+// that is not told, them not being one afterwards is.
+func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together []string) (GroupingPreview, error) {
 	songs, err := s.groupSongs(ctx, libraryID)
 	if err != nil {
 		return GroupingPreview{}, err
@@ -540,6 +545,12 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 	before, after := map[string][]*groupSong{}, map[string][]*groupSong{}
 	goesTo, comesFrom := map[string][]string{}, map[string][]string{}
 	touched := map[string]bool{}
+	meant := make(map[string]bool, len(together))
+	for _, id := range together {
+		meant[id] = true
+	}
+	var meantIn []string // the albums they end up in
+	found := 0
 	for _, sg := range songs {
 		from, to, now := albumKey(sg), "", sg
 		if t, ok := changed[sg.id]; ok {
@@ -553,6 +564,14 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 		after[to] = append(after[to], now)
 		goesTo[from] = appendNew(goesTo[from], to)
 		comesFrom[to] = appendNew(comesFrom[to], from)
+		if meant[sg.id] {
+			meantIn = appendNew(meantIn, to)
+			found++
+		}
+	}
+	joined := ""
+	if len(meantIn) == 1 && found == len(meant) && len(after[meantIn[0]]) == found {
+		joined = meantIn[0]
 	}
 	var p GroupingPreview
 	for key := range touched {
@@ -561,11 +580,21 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 		}
 		// An album that is there now is joined under the name it has; two
 		// that meet under a new one are named after it.
-		if joined, there := before[key]; there && slices.ContainsFunc(comesFrom[key], func(k string) bool { return k != key }) {
-			p.Merge = append(p.Merge, groupName(joined))
+		if key == joined {
+			continue
+		}
+		if into, there := before[key]; there && slices.ContainsFunc(comesFrom[key], func(k string) bool { return k != key }) {
+			p.Merge = append(p.Merge, groupName(into))
 		} else if !there && len(comesFrom[key]) > 1 {
 			p.Merge = append(p.Merge, groupName(after[key]))
 		}
+	}
+	if len(meantIn) > 1 && len(p.Split)+len(p.Merge) == 0 {
+		var names []string
+		for _, key := range meantIn {
+			names = append(names, groupName(after[key]))
+		}
+		p.Split = append(p.Split, slices.Min(names))
 	}
 	slices.Sort(p.Split)
 	slices.Sort(p.Merge)
@@ -716,7 +745,7 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 func albumName(songs []*groupSong) string {
 	name := mostCommon(songs, func(sg *groupSong) string { return sg.album })
 	if name == "" {
-		return "[Unknown Album]"
+		return unknownAlbum
 	}
 	return name
 }

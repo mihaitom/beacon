@@ -1,5 +1,5 @@
 <template>
-  <li class="tag-song-row" :class="{ 'tag-song-row--locked': disabled }">
+  <li class="tag-song-row" :class="{ 'tag-song-row--locked': disabled }" @contextmenu="onMenu">
     <input
       v-for="field in FIELDS"
       :key="field"
@@ -19,6 +19,12 @@
       autocomplete="off"
       @input="onInput(field, $event)"
     />
+    <listen-button
+      :song-id="listeningId(file, waiting)"
+      :name="name"
+      :load="() => songsToHear([file], waiting)"
+      :disabled="file.locked === 'unreadable'"
+    />
     <span class="text-body-small text-medium-emphasis tag-song-row__file">
       {{ name }}
       <template v-if="file.locked"> · {{ $t(`tagging.locked.${file.locked}`) }}</template>
@@ -29,6 +35,8 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { TagFields, TagFile } from '@/services/connect/tagging'
+import { listeningId, songsToHear } from '@/services/library/listening'
+import ListenButton from './ListenButton.vue'
 import { fieldProblem, fileName, valueText } from '@/services/library/tagEditing'
 
 const FIELDS = ['disc', 'track', 'title'] as const
@@ -42,8 +50,12 @@ export default {
     file: { type: Object as PropType<TagFile>, required: true },
     edits: { type: Object as PropType<TagFields>, default: undefined },
     disabled: { type: Boolean, default: false },
+    /** It waits in the import folder. */
+    waiting: { type: Boolean, default: false },
   },
+  components: { ListenButton },
   emits: {
+    menu: (event: MouseEvent, file: TagFile) => !!event && !!file,
     edit: (id: string, field: string, values: string[]) =>
       typeof id === 'string' && typeof field === 'string' && Array.isArray(values),
   },
@@ -56,6 +68,14 @@ export default {
     },
   },
   methods: {
+    listeningId,
+    songsToHear,
+    /** A field keeps the menu to paste and copy with. */
+    onMenu(event: MouseEvent): void {
+      if ((event.target as HTMLElement).closest('input')) return
+      event.preventDefault()
+      this.$emit('menu', event, this.file)
+    },
     text(field: string): string {
       return valueText(this.edits?.[field] ?? this.file.fields[field])
     },
@@ -73,7 +93,8 @@ export default {
 <style scoped>
 .tag-song-row {
   display: grid;
-  grid-template-columns: 3.25rem 3.25rem minmax(0, 1fr);
+  grid-template-columns: 3.25rem 3.25rem minmax(0, 1fr) auto;
+  align-items: center;
   gap: 4px 8px;
   padding: 10px 14px;
 }

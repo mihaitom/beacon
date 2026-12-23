@@ -8,6 +8,7 @@ import { i18n } from '@/i18n'
 import {
   getBulkRun,
   searchBulk,
+  splitBulk,
   undoBulk,
   writeBulk,
   type BulkRun,
@@ -21,6 +22,7 @@ vi.mock('@/services/connect/tagBulk', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
   getBulkRun: vi.fn(),
   searchBulk: vi.fn(),
+  splitBulk: vi.fn(),
   writeBulk: vi.fn(),
   undoBulk: vi.fn(),
 }))
@@ -40,7 +42,8 @@ beforeEach(() => {
   toasts = []
   refresh = vi.fn()
   useTaggingStore().refresh = refresh as never
-  for (const call of [getBulkRun, searchBulk, writeBulk, undoBulk]) vi.mocked(call).mockReset()
+  for (const call of [getBulkRun, searchBulk, splitBulk, writeBulk, undoBulk])
+    vi.mocked(call).mockReset()
   answer(null)
   emitter.on('toast', (toast) => void toasts.push(toast as ToastTuple))
 })
@@ -122,6 +125,31 @@ describe('what changed', () => {
     answer(bulkRun([bulkAlbum('z')]))
     await store.load()
     expect(store.run!.albums.map(({ id }) => id)).toEqual(['z'])
+  })
+
+  it('forgets a joined album once it is taken apart, and searches on', async () => {
+    answer(bulkRun([bulkAlbum('ab', { joins: true }), bulkAlbum('c')]))
+    const store = useTagBulkStore()
+    store.watch()
+    await pass(0)
+    const parts = ['a', 'b'].map((id) => bulkAlbum(id, { state: 'waiting' }))
+    vi.mocked(splitBulk).mockResolvedValue(
+      bulkRun([...parts, bulkAlbum('c')], { state: 'searching' }),
+    )
+    await store.split('ab')
+    expect(store.run!.albums.map(({ id }) => id)).toEqual(['a', 'b', 'c'])
+    const before = asked()
+    await pass(POLL_MS)
+    expect(asked()).toBe(before + 1)
+  })
+
+  it('takes in an album that only a change names', async () => {
+    answer(bulkRun([bulkAlbum('a')]))
+    const store = useTagBulkStore()
+    await store.load()
+    answer(bulkRun([bulkAlbum('b')], { rev: '2', full: false }))
+    await store.load()
+    expect(store.run!.albums.map(({ id }) => id)).toEqual(['a', 'b'])
   })
 
   it('does not go back to an answer from before a new search', async () => {

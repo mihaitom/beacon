@@ -29,21 +29,25 @@ type ImportMatch struct {
 
 // ImportAlbum is an album in the import folder.
 type ImportAlbum struct {
-	ID       string   `json:"id"`
-	Revision string   `json:"revision"`
-	Folder   string   `json:"folder"`
-	Name     string   `json:"name"`
-	Artist   string   `json:"artist"`
-	Year     int      `json:"year"`
-	Songs    int      `json:"songs"`
-	Size     int64    `json:"size"`
-	Duration float64  `json:"duration"`
-	Formats  []string `json:"formats"`
-	State    string   `json:"state"`
-	Done     int      `json:"done"`
-	Total    int      `json:"total"`
-	Error    string   `json:"error"`
-	Detail   string   `json:"detail"`
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+	Folder   string `json:"folder"`
+	// Folders are its parts', more than one where it was joined of several.
+	Folders []string `json:"folders"`
+	// Akin are albums it may belong with.
+	Akin     []ImportAkin `json:"akin"`
+	Name     string       `json:"name"`
+	Artist   string       `json:"artist"`
+	Year     int          `json:"year"`
+	Songs    int          `json:"songs"`
+	Size     int64        `json:"size"`
+	Duration float64      `json:"duration"`
+	Formats  []string     `json:"formats"`
+	State    string       `json:"state"`
+	Done     int          `json:"done"`
+	Total    int          `json:"total"`
+	Error    string       `json:"error"`
+	Detail   string       `json:"detail"`
 	// There is how many of its songs each library has, by the library's id.
 	There map[int64]int `json:"there"`
 	// Better is how many of those are of better quality here.
@@ -53,6 +57,13 @@ type ImportAlbum struct {
 	Untagged int          `json:"untagged"`
 	Matching string       `json:"matching"`
 	Match    *ImportMatch `json:"match"`
+}
+
+// ImportAkin is an album another may belong with.
+type ImportAkin struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Folder string `json:"folder"`
 }
 
 // ImportTaken is an album taken in.
@@ -112,7 +123,11 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 	songs := a.Songs()
 	out := ImportAlbum{ID: a.ID, Revision: a.Revision, Folder: a.Folder, Name: a.Name, Artist: a.Artist, Year: a.Year,
 		Songs: len(songs), Formats: []string{}, State: a.State, Done: a.Done, Total: a.Total, Error: a.Error, Detail: a.Detail,
+		Folders: append([]string{}, a.Folders...), Akin: []ImportAkin{},
 		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching, Untagged: a.Untagged()}
+	for _, o := range a.Akin {
+		out.Akin = append(out.Akin, ImportAkin(o))
+	}
 	for _, song := range songs {
 		out.Size += song.Size
 		out.Duration += song.Duration
@@ -286,9 +301,53 @@ func (s *Server) importStop(*http.Request, *caller) (any, error) {
 	return map[string]any{}, nil
 }
 
+// importJoin is POST /import/join: albums made one by hand.
+func (s *Server) importJoin(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Albums []string `json:"albums"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if len(req.Albums) == 0 || len(req.Albums) > maxJoined {
+		return nil, badBody("no albums, or too many")
+	}
+	if s.imports == nil {
+		return nil, importRefusal(importing.ErrGone)
+	}
+	id, err := s.imports.Join(r.Context(), req.Albums)
+	if err != nil {
+		return nil, importRefusal(err)
+	}
+	return map[string]string{"id": id}, nil
+}
+
+// maxJoined is how many albums can be made one.
+const maxJoined = 100
+
+// importSplit is POST /import/split: a joined album taken apart.
+func (s *Server) importSplit(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Album string `json:"album"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if s.imports == nil {
+		return nil, importRefusal(importing.ErrGone)
+	}
+	if err := s.imports.Split(r.Context(), req.Album); err != nil {
+		return nil, importRefusal(err)
+	}
+	return map[string]any{}, nil
+}
+
 func importRefusal(err error) error {
-	if errors.Is(err, importing.ErrGone) {
+	switch {
+	case errors.Is(err, importing.ErrGone):
 		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	case errors.Is(err, importing.ErrBusy), errors.Is(err, importing.ErrNothing), errors.Is(err, importing.ErrOverlap):
+		return &Error{Status: http.StatusConflict, Key: importing.ErrorKey(err)}
 	}
 	return err
 }

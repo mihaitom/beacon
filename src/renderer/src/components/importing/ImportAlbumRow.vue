@@ -13,15 +13,28 @@
       <img v-if="cover" :src="cover" alt="" class="import-row__image" />
       <v-icon v-else icon="mdi-album" size="22" />
     </template>
+    <template v-if="canOpen" #action>
+      <preview-button
+        compact
+        class="text-medium-emphasis"
+        size="small"
+        :load="() => waitingAlbumSongs(album.id)"
+        :song-count="album.songs - album.unreadable"
+      />
+    </template>
   </album-row>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import PreviewButton from '@/components/library/PreviewButton.vue'
 import AlbumRow from '@/components/tools/AlbumRow.vue'
+import { waitingAlbumSongs } from '@/services/library/listening'
 import {
+  describeAkin,
   describeImportRefusal,
   importGroup,
+  isJoined,
   songsToTake,
   type ImportAlbum,
 } from '@/services/connect/importing'
@@ -32,7 +45,7 @@ import { editionCover } from '@/services/library/editionCovers'
  * is special about it. Everything else is on its page. */
 export default {
   name: 'ImportAlbumRow',
-  components: { AlbumRow },
+  components: { AlbumRow, PreviewButton },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     /** The library it would go to, 0 while that is not known. */
@@ -51,11 +64,14 @@ export default {
       return this.album.name || this.album.folder || this.$t('tagging.unnamed')
     },
     line(): string {
-      const { artist, year, songs, formats, size } = this.album
+      const { artist, year, songs, folders, formats, size } = this.album
+      const count = this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs)
       return [
         artist,
         year || '',
-        this.$t('tagging.match.songCount', { n: this.$n(songs) }, songs),
+        isJoined(this.album)
+          ? this.$t('importing.fromFolders', { songs: count, n: this.$n(folders!.length) })
+          : count,
         formats.join(', '),
         formatSize(size),
       ]
@@ -86,9 +102,12 @@ export default {
       }
     },
     doubts(): string {
-      const { matching, match, unreadable } = this.album
-      const lines =
-        matching === 'found'
+      const { matching, match, unreadable, akin } = this.album
+      const belongs = isJoined(this.album) ? '' : describeAkin(akin, this.$t)
+      // As a part of another, songs that are missing say nothing.
+      const lines = belongs
+        ? [belongs]
+        : matching === 'found'
           ? (match?.doubts ?? []).map(({ kind, have, of }) =>
               this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
             )
@@ -121,6 +140,7 @@ export default {
     this.left.abort()
   },
   methods: {
+    waitingAlbumSongs,
     async loadCover(): Promise<void> {
       const { release } = this
       this.left.abort()

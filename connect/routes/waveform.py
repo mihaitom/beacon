@@ -9,7 +9,7 @@ import logging
 
 from fastapi import APIRouter, Depends
 
-from core import previews, waveform
+from core import import_songs, previews, waveform
 from core.auth import require_token
 from core.session import SessionState, get_session
 
@@ -27,6 +27,10 @@ async def get_waveform(
     # the whole event loop, not just this one request.
     if previews.is_preview_id(track_id):
         url = await previews.stream_url(track_id)
+        if url is None:
+            return {"peaks": []}
+    elif import_songs.is_import_id(track_id):
+        url = import_songs.stream_url(session.media, track_id)
         if url is None:
             return {"peaks": []}
     else:

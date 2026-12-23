@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -16,7 +17,9 @@ type BulkRun struct {
 // BulkAlbum is an album of it, both parts as internal/tagbulk writes them.
 type BulkAlbum struct {
 	AlbumID string
-	Shown   []byte
+	// Was is the id it is kept under where that is another.
+	Was   string
+	Shown []byte
 	// Found is only written, see BulkFound; nil leaves it as it is.
 	Found []byte
 }
@@ -73,8 +76,41 @@ func (s *Store) SetBulkSearching(ctx context.Context, searching bool) error {
 func (s *Store) SaveBulkAlbums(ctx context.Context, albums []BulkAlbum) error {
 	return s.inBulk(ctx, func(tx *sql.Tx) error {
 		for _, a := range albums {
-			if _, err := tx.ExecContext(ctx, `UPDATE tag_bulk_album SET shown = ?, found = coalesce(?, found) WHERE album_id = ?`,
-				string(a.Shown), a.Found, a.AlbumID); err != nil {
+			if err := saveBulkAlbum(ctx, tx, a); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func saveBulkAlbum(ctx context.Context, tx *sql.Tx, a BulkAlbum) error {
+	_, err := tx.ExecContext(ctx, `UPDATE tag_bulk_album SET album_id = ?, shown = ?, found = coalesce(?, found) WHERE album_id = ?`,
+		a.AlbumID, string(a.Shown), a.Found, cmp.Or(a.Was, a.AlbumID))
+	return err
+}
+
+// SwapBulkAlbums puts albums in the place of others of the run, and writes
+// more of it that names them.
+func (s *Store) SwapBulkAlbums(ctx context.Context, gone []string, added, others []BulkAlbum) error {
+	return s.inBulk(ctx, func(tx *sql.Tx) error {
+		var position int
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(min(position), 0) FROM tag_bulk_album
+			WHERE album_id IN (SELECT value FROM json_each(?))`, jsonList(gone)).Scan(&position); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tag_bulk_album WHERE album_id IN (SELECT value FROM json_each(?))`,
+			jsonList(gone)); err != nil {
+			return err
+		}
+		for _, a := range added {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO tag_bulk_album (album_id, position, shown, found) VALUES (?, ?, ?, ?)`,
+				a.AlbumID, position, string(a.Shown), a.Found); err != nil {
+				return err
+			}
+		}
+		for _, a := range others {
+			if err := saveBulkAlbum(ctx, tx, a); err != nil {
 				return err
 			}
 		}
@@ -92,7 +128,7 @@ func (s *Store) LoadBulkRun(ctx context.Context) (*BulkRun, []BulkAlbum, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT album_id, shown FROM tag_bulk_album ORDER BY position`)
+	rows, err := s.db.QueryContext(ctx, `SELECT album_id, shown FROM tag_bulk_album ORDER BY position, rowid`)
 	if err != nil {
 		return nil, nil, err
 	}

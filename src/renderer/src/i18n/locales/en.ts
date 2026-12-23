@@ -332,6 +332,7 @@ export default {
     lastPlayed: 'Last played',
     play: 'Play',
     preview: 'Preview',
+    previewStop: 'Stop',
     showMissingTracks: 'Missing songs',
     hideMissingTracks: 'Hide missing',
     notInLibrary: 'Not in your library',
@@ -610,6 +611,7 @@ export default {
       },
       groups: {
         clear: 'Clear',
+        join: 'Join',
         check: 'Needs a look',
         failed: 'Not finished',
         searching: 'Still looking',
@@ -619,6 +621,7 @@ export default {
       },
       hints: {
         clear: 'Everything fits here. Nothing is written before you confirm.',
+        join: 'Parts of one album that MusicBrainz found together. They get the same album details, also where they have others now. Undoing it separates them again.',
         check: 'Open an album to check it, or select those that are right anyway.',
         failed: 'The reason is beside each album.',
         searching: 'Beacon looks them up one after the other.',
@@ -626,7 +629,11 @@ export default {
         none: 'MusicBrainz does not know them. Open an album to search in another way or to edit it by hand.',
         written: 'You can undo them one by one in the history.',
       },
+      parts: '{songs} from {n} albums',
+      split: 'Separate',
+      beside: 'One more part is not selected | {n} more parts are not selected',
       state: { written: 'Written', undone: 'Undone', done: 'Done' },
+      join: 'Join into one album | Join into {n} albums',
       write: 'Apply to one album | Apply to {n} albums',
       writePicked: 'Apply to selected',
       retry: 'Try one album again | Try {n} albums again',
@@ -635,6 +642,7 @@ export default {
       will: {
         missing: 'Only empty fields are filled in, values you have stay.',
         all: 'Values you have are replaced by those from MusicBrainz too.',
+        join: 'The exception is what makes parts one album: that becomes the same in all their songs.',
       },
       takesBack: 'One album is undone. | {n} albums are undone.',
       unreachable: 'The music folder cannot be reached. Beacon goes on as soon as it is back.',
@@ -855,6 +863,7 @@ export default {
     },
   },
   importing: {
+    copyPath: 'Copy path',
     title: 'Import',
     add: 'Add to library',
     into: 'Library',
@@ -940,6 +949,20 @@ export default {
       pairs: '{have} of {of} songs could be another one',
       score: 'The names match only {have} percent',
     },
+    fromFolders: '{songs} from {n} folders',
+    akin: 'May belong to {name}',
+    akinMore: 'May belong to {name} and one more | May belong to {name} and {n} more',
+    parts: {
+      folders: 'From {n} folders',
+      top: 'At the top of the import folder',
+      split: 'Separate',
+      splitTitle: 'Separate the parts?',
+      splitText:
+        'They become albums of their own again, and Beacon no longer joins them by itself.',
+      akin: 'Do these belong together?',
+      join: 'Join',
+      changed: 'This has changed in the meantime. Please open the album again from the list.',
+    },
     matching: {
       waiting: 'Beacon is still looking for it on MusicBrainz...',
       none: 'Not found on MusicBrainz',
@@ -980,6 +1003,8 @@ export default {
       queued: 'The album is being added.',
     },
     refused: {
+      overlap:
+        'Some songs are there twice, so these are probably two editions or copies. They cannot be joined.',
       unheard:
         'Beacon could not listen to one of the files, so it cannot tell whether the library has that song. Try again later, or open the album and pick the songs yourself.',
       damaged:
@@ -3148,6 +3173,7 @@ export default {
     },
     overview: {
       tidy: '{tidy} of one album is complete | {tidy} of {albums} albums are complete',
+      all: 'All albums',
       title: 'Something is missing here',
       found: 'Albums found',
       search: 'Find an album to edit',
