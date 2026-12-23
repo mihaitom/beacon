@@ -230,7 +230,7 @@ export function songsToTake(album: ImportAlbum, library: number): number {
   return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
 }
 
-export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'reading' | 'arriving'
+export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'preparing'
 
 /** What there is to do about an album, null while it is being added. A
  * doubtful match is no reason to look at it when its files name themselves:
@@ -238,7 +238,8 @@ export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'rea
 export function importGroup(album: ImportAlbum, library: number): ImportGroup | null {
   const { state, match, untagged, better, there } = album
   if (state === 'queued' || state === 'taking') return null
-  if (state !== 'ready') return state
+  if (state === 'arriving' || state === 'reading') return 'preparing'
+  if (state === 'failed') return state
   if (songsToTake(album, library)) return match?.clear || !untagged ? 'new' : 'check'
   if (better[library]) return 'better'
   return there[library] ? 'there' : 'check'

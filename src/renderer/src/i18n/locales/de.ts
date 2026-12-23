@@ -910,8 +910,7 @@ export default {
       there: 'Schon da',
       failed: 'Nicht hinzugefügt',
       check: 'Braucht einen Blick',
-      reading: 'Wird gelesen',
-      arriving: 'Kommt noch an',
+      preparing: 'In Vorbereitung',
       taken: 'Zuletzt hinzugefügt',
     },
     hints: {
@@ -921,18 +920,16 @@ export default {
       failed: 'Der Grund steht beim Album.',
       there:
         'Hier ist nichts zu tun. Die Dateien bleiben im Import-Ordner, dort kannst du sie löschen.',
-      reading: 'Beacon liest ihre Tags. Was fertig ist, steht schon bei den anderen.',
-      arriving: 'Beacon wartet, bis sich in ihren Ordnern eine Minute lang nichts mehr ändert.',
+      preparing:
+        'Beacon wartet, bis ein Album vollständig ist, und liest dann seine Tags. Danach steht es bei den anderen.',
       taken: 'Die letzten seit dem Start von Beacon.',
     },
     progress: {
-      looking: 'Beacon sieht den Import-Ordner durch',
-      lookingHint: 'Gleich steht hier, was darin liegt.',
-      reading: 'Ein Song wird gelesen | {done} von {n} Songs gelesen',
-      readingHint:
-        'Fertige Alben kannst du schon hinzufügen. Du kannst die Seite verlassen, es läuft weiter.',
-      searching:
-        'Ein Album wird auf MusicBrainz gesucht | {done} von {n} Alben auf MusicBrainz gesucht',
+      step1: 'Schritt 1 von 2: Alben einlesen',
+      step2: 'Schritt 2 von 2: Alben auf MusicBrainz suchen',
+      looking: 'Der Import-Ordner wird durchgesehen.',
+      arriving: 'Beacon wartet, bis eine Minute lang nichts mehr dazukommt.',
+      albums: '{done} von einem Album | {done} von {n} Alben',
     },
     actions: {
       new: 'Ein Album hinzufügen | {n} Alben hinzufügen',
@@ -948,6 +945,8 @@ export default {
     tagged:
       'Eines davon bekommt die Tags von MusicBrainz, die anderen behalten ihre. | {n} davon bekommen die Tags von MusicBrainz, die anderen behalten ihre.',
     state: {
+      reading: 'Wird gelesen',
+      arriving: 'Kommt noch an',
       some: 'Einer neu, {there} schon da | {n} neu, {there} schon da',
       better: 'Ein besserer Song | {n} bessere Songs',
     },

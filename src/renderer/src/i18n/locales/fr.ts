@@ -896,8 +896,7 @@ export default {
       there: 'Déjà là',
       failed: 'Non ajoutés',
       check: 'À vérifier',
-      reading: 'En lecture',
-      arriving: "En cours d'arrivée",
+      preparing: 'En préparation',
       taken: 'Ajoutés récemment',
     },
     hints: {
@@ -907,17 +906,16 @@ export default {
       failed: 'La raison est indiquée à côté de chaque album.',
       there:
         "Rien à faire. Les fichiers restent dans le dossier d'importation, où vous pouvez les supprimer.",
-      reading: 'Beacon lit leurs tags. Ceux qui sont prêts sont déjà avec les autres.',
-      arriving: 'Beacon attend que rien ne change dans leurs dossiers pendant une minute.',
+      preparing:
+        'Beacon attend qu’un album soit complet, puis lit ses tags. Ensuite, il rejoint les autres.',
       taken: 'Les derniers depuis le démarrage de Beacon.',
     },
     progress: {
-      looking: 'Beacon parcourt le dossier d’import',
-      lookingHint: 'Son contenu s’affichera ici dans un instant.',
-      reading: 'Lecture d’un morceau | {done} morceaux lus sur {n}',
-      readingHint: 'Tu peux déjà ajouter les albums prêts. Tu peux quitter la page, cela continue.',
-      searching:
-        'Recherche d’un album sur MusicBrainz | {done} albums recherchés sur {n} sur MusicBrainz',
+      step1: 'Étape 1 sur 2 : lecture des albums',
+      step2: 'Étape 2 sur 2 : recherche des albums sur MusicBrainz',
+      looking: 'Beacon parcourt le dossier d’import.',
+      arriving: 'Beacon attend que rien ne s’ajoute pendant une minute.',
+      albums: '{done} album sur un | {done} albums sur {n}',
     },
     actions: {
       new: 'Ajouter un album | Ajouter {n} albums',
@@ -933,6 +931,8 @@ export default {
     tagged:
       'L’un d’eux reçoit ses tags de MusicBrainz, les autres gardent les leurs. | {n} d’entre eux reçoivent leurs tags de MusicBrainz, les autres gardent les leurs.',
     state: {
+      reading: 'En lecture',
+      arriving: 'En cours d’arrivée',
       some: 'Un nouveau, {there} déjà là | {n} nouveaux, {there} déjà là',
       better: 'Un meilleur morceau | {n} meilleurs morceaux',
     },

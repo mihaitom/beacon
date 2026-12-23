@@ -261,30 +261,51 @@ describe('what is shown', () => {
 })
 
 describe('how far Beacon is', () => {
+  const albums = (done: number, n: number) =>
+    t('importing.progress.albums', { done: String(done), n: String(n) }, n)
+  const step = () => wrapper.find('.import-section__progress')
+
   it('says it looks, rather than that the folder is empty', async () => {
     await show({ looking: true })
-    expect(wrapper.text()).toContain(t('importing.progress.looking'))
+    expect(step().text()).toContain(t('importing.progress.looking'))
     expect(wrapper.text()).not.toContain(t('importing.empty.title'))
   })
 
-  it('counts the songs read, with the albums that are done to be added', async () => {
-    await show({ read: 30, toRead: 1200, albums: [album('a'), album('b', { state: 'reading' })] })
-    expect(wrapper.text()).toContain(
-      t('importing.progress.reading', { done: '30', n: '1,200' }, 1200),
-    )
-    expect(act('new', 1)).toBeTruthy()
-    expect(tab('reading')).toBeTruthy()
+  it('waits for the first albums, but shows no work for one that broke off', async () => {
+    await show({ albums: [album('a', { state: 'arriving' })] })
+    expect(step().text()).toContain(t('importing.progress.arriving'))
+    wrapper.unmount()
+    await show({ albums: [album('a', { state: 'arriving' }), album('b')] })
+    expect(step().exists()).toBe(false)
+    expect(tab('preparing')).toBeTruthy()
+  })
+
+  it('counts the albums read, with those that are done to be added', async () => {
+    await show({
+      read: 30,
+      toRead: 1200,
+      albums: [
+        album('a', { matching: 'waiting' }),
+        album('b', { state: 'reading' }),
+        album('c', { state: 'reading' }),
+        album('d', { state: 'arriving' }),
+      ],
+    })
+    expect(step().text()).toContain(t('importing.progress.step1'))
+    expect(step().text()).toContain(albums(1, 3))
+    expect(tab('preparing')!.text()).toContain('3')
+    expect(tab('new')).toBeTruthy()
   })
 
   it('counts the albums looked up, until all are', async () => {
     await show({ albums: [album('a'), album('b', { matching: 'waiting' })] })
-    const line = t('importing.progress.searching', { done: '1', n: '2' }, 2)
-    expect(wrapper.text()).toContain(line)
+    expect(step().text()).toContain(t('importing.progress.step2'))
+    expect(step().text()).toContain(albums(1, 2))
     useImportingStore().folder = {
       ...useImportingStore().folder!,
       albums: [album('a'), album('b', { matching: 'unavailable' })],
     }
     await flushPromises()
-    expect(wrapper.text()).not.toContain(line)
+    expect(step().exists()).toBe(false)
   })
 })

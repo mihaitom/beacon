@@ -42,6 +42,8 @@ const album = (i: number) =>
     match: null,
   }) as unknown as ImportAlbum
 
+const pane = () => wrapper.find('.tools-view__pane:not([style*="none"])').element
+
 /** Whether rows cover the list, from its top on screen to the end of the page. */
 function covered(): boolean {
   const rows = wrapper.findAll('.album-row').map(({ element }) => element.getBoundingClientRect())
@@ -49,7 +51,8 @@ function covered(): boolean {
   const list = wrapper.find('.beacon-panel--flush').element.getBoundingClientRect()
   const border = 2
   return (
-    rows[0]!.top <= Math.max(list.top, 0) + border && rows.at(-1)!.bottom >= innerHeight - border
+    rows[0]!.top <= Math.max(list.top, pane().getBoundingClientRect().top, 0) + border &&
+    rows.at(-1)!.bottom >= innerHeight - border
   )
 }
 
@@ -71,7 +74,9 @@ it.each([
   store.unwatch = vi.fn()
   store.loadLibraries = async () => {}
   const albums = Array.from({ length: 2000 }, (_, i) => album(i))
-  store.folder = { state: 'ok', removes: true, kept: 0, read: 640, toRead: 9000, albums, taken: [] }
+  const adding = { ...album(9999), state: 'taking', done: 0, total: 1 } as ImportAlbum
+  const folder = { state: 'ok' as const, removes: true, kept: 0, taken: [] }
+  store.folder = { ...folder, albums: [...albums, adding] }
   // What the window has above the page.
   const above = document.createElement('div')
   above.style.height = `${ABOVE}px`
@@ -98,17 +103,18 @@ it.each([
   })
   await flushPromises()
   await expect.poll(covered).toBe(true)
+  // And not only until the rows were measured.
   await new Promise((done) => setTimeout(done, 400))
-  expect(covered()).toBe(true)
+  await expect.poll(covered).toBe(true)
 
-  // The progress above it ends: the list moves up and still reaches down.
-  store.folder = { ...store.folder, read: 0, toRead: 0 }
-  await new Promise((done) => setTimeout(done, 400))
-  expect(covered()).toBe(true)
+  // What stands above it goes: the list moves up and still reaches down.
+  store.folder = { ...folder, albums }
+  await flushPromises()
+  expect(wrapper.find('.import-section__underway').exists()).toBe(false)
+  await expect.poll(covered).toBe(true)
 
-  const pane = wrapper.find('.tools-view__pane:not([style*="none"])').element
-  const scroller = pane.scrollHeight > pane.clientHeight + 5 ? pane : document.documentElement
+  const scrolls = pane().scrollHeight > pane().clientHeight + 5
+  const scroller = scrolls ? pane() : document.documentElement
   scroller.scrollTop = 20_000
-  await new Promise((done) => setTimeout(done, 700))
-  expect(covered()).toBe(true)
+  await expect.poll(covered).toBe(true)
 })

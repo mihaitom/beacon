@@ -79,10 +79,8 @@ export default {
           return this.$t('importing.state.better', { n: this.$n(better) }, better)
         case 'check':
           return this.doubts
-        // Nothing but its folder is known for certain yet.
-        case 'reading':
-        case 'arriving':
-          return album.folder === this.name ? '' : album.folder
+        case 'preparing':
+          return this.$t(`importing.state.${album.state === 'reading' ? 'reading' : 'arriving'}`)
         default:
           return ''
       }

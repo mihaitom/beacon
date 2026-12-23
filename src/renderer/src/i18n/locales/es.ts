@@ -896,8 +896,7 @@ export default {
       there: 'Ya están',
       failed: 'No añadidos',
       check: 'Por revisar',
-      reading: 'Leyendo',
-      arriving: 'Aún llegando',
+      preparing: 'En preparación',
       taken: 'Añadidos hace poco',
     },
     hints: {
@@ -907,17 +906,16 @@ export default {
       failed: 'El motivo aparece junto a cada álbum.',
       there:
         'No hay nada que hacer. Los archivos se quedan en la carpeta de importación y puedes borrarlos allí.',
-      reading: 'Beacon está leyendo sus etiquetas. Los que están listos ya aparecen con los demás.',
-      arriving: 'Beacon espera a que nada cambie en sus carpetas durante un minuto.',
+      preparing:
+        'Beacon espera a que un álbum esté completo y luego lee sus etiquetas. Después aparece con los demás.',
       taken: 'Los últimos desde que se inició Beacon.',
     },
     progress: {
-      looking: 'Beacon está revisando la carpeta de importación',
-      lookingHint: 'En un momento verás aquí lo que contiene.',
-      reading: 'Leyendo una canción | {done} de {n} canciones leídas',
-      readingHint:
-        'Ya puedes añadir los álbumes que están listos. Puedes salir de la página, continúa igualmente.',
-      searching: 'Buscando un álbum en MusicBrainz | {done} de {n} álbumes buscados en MusicBrainz',
+      step1: 'Paso 1 de 2: leer los álbumes',
+      step2: 'Paso 2 de 2: buscar los álbumes en MusicBrainz',
+      looking: 'Revisando la carpeta de importación.',
+      arriving: 'Beacon espera a que no llegue nada nuevo durante un minuto.',
+      albums: '{done} de un álbum | {done} de {n} álbumes',
     },
     actions: {
       new: 'Añadir un álbum | Añadir {n} álbumes',
@@ -933,6 +931,8 @@ export default {
     tagged:
       'Uno de ellos recibe las etiquetas de MusicBrainz, los demás conservan las suyas. | {n} de ellos reciben las etiquetas de MusicBrainz, los demás conservan las suyas.',
     state: {
+      reading: 'Leyendo',
+      arriving: 'Aún llegando',
       some: 'Una nueva, {there} ya están | {n} nuevas, {there} ya están',
       better: 'Una canción mejor | {n} canciones mejores',
     },

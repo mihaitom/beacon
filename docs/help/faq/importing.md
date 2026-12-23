@@ -13,11 +13,11 @@ It only shows up when a folder is mounted at `/import` in the Docker image, for 
 
 If the tab is there but says that the folder is part of the library, the import folder lies inside your music folder or the other way round. It needs a place outside.
 
-## Why does my album not show up, or stay under "Still arriving"?
+## Why does my album not show up, or stay under "Getting ready"?
 
 Beacon waits until nothing in its folder has changed for a minute and no unfinished download (`.part`, `.crdownload` and the like) lies there. A download that broke off keeps the album waiting: finish it, or remove the unfinished file. While the Import page is open Beacon looks every half minute, otherwise every few minutes.
 
-Then Beacon reads the tags, listed as "Being read". With thousands of albums, above all on a network share, this takes a while. The page shows how many songs are read, and albums that are done can be added meanwhile. After a restart Beacon reads the folder again.
+Then Beacon reads the tags, with "Being read" beside the album. With thousands of albums, above all on a network share, this takes a while. The page shows how many albums are read, and those that are done can be added meanwhile. After a restart Beacon reads the folder again.
 
 ## Can I join two big libraries this way?
 

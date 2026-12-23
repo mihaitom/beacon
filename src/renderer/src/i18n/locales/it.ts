@@ -894,8 +894,7 @@ export default {
       there: 'Già presenti',
       failed: 'Non aggiunti',
       check: 'Da controllare',
-      reading: 'In lettura',
-      arriving: 'Ancora in arrivo',
+      preparing: 'In preparazione',
       taken: 'Aggiunti di recente',
     },
     hints: {
@@ -905,17 +904,16 @@ export default {
       failed: 'Il motivo è accanto a ogni album.',
       there:
         'Non c’è niente da fare. I file restano nella cartella di importazione, dove puoi eliminarli.',
-      reading: 'Beacon sta leggendo i loro tag. Quelli pronti sono già con gli altri.',
-      arriving: 'Beacon aspetta che nelle loro cartelle non cambi nulla per un minuto.',
+      preparing:
+        'Beacon aspetta che un album sia completo, poi legge i suoi tag. Dopo si trova con gli altri.',
       taken: 'Gli ultimi dall’avvio di Beacon.',
     },
     progress: {
-      looking: 'Beacon sta esaminando la cartella di importazione',
-      lookingHint: 'Tra un attimo vedrai qui cosa contiene.',
-      reading: 'Lettura di un brano | {done} di {n} brani letti',
-      readingHint:
-        'Puoi già aggiungere gli album pronti. Puoi lasciare la pagina, continua da solo.',
-      searching: 'Ricerca di un album su MusicBrainz | {done} di {n} album cercati su MusicBrainz',
+      step1: 'Passo 1 di 2: lettura degli album',
+      step2: 'Passo 2 di 2: ricerca degli album su MusicBrainz',
+      looking: 'Esame della cartella di importazione.',
+      arriving: 'Beacon aspetta che per un minuto non si aggiunga nulla.',
+      albums: '{done} di un album | {done} di {n} album',
     },
     actions: {
       new: 'Aggiungi un album | Aggiungi {n} album',
@@ -931,6 +929,8 @@ export default {
     tagged:
       'Uno di questi prende i tag da MusicBrainz, gli altri mantengono i propri. | {n} di questi prendono i tag da MusicBrainz, gli altri mantengono i propri.',
     state: {
+      reading: 'In lettura',
+      arriving: 'Ancora in arrivo',
       some: 'Uno nuovo, {there} già presenti | {n} nuovi, {there} già presenti',
       better: 'Un brano migliore | {n} brani migliori',
     },

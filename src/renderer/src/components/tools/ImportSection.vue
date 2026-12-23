@@ -38,7 +38,7 @@
       <section v-if="progress" class="beacon-panel import-section__progress">
         <div>
           <h2 class="text-title-medium" role="status">{{ progress.title }}</h2>
-          <p class="text-body-small text-medium-emphasis">{{ progress.hint }}</p>
+          <p class="text-body-small text-medium-emphasis">{{ progress.line }}</p>
         </div>
         <v-progress-linear
           :model-value="progress.percent ?? 0"
@@ -155,16 +155,7 @@ import {
 import { useImportingStore } from '@/stores/importing'
 
 /** In this order, and the first one with albums is open. */
-const GROUPS = [
-  'new',
-  'better',
-  'check',
-  'failed',
-  'there',
-  'reading',
-  'arriving',
-  'taken',
-] as const
+const GROUPS = ['new', 'better', 'check', 'failed', 'there', 'preparing', 'taken'] as const
 type Tab = (typeof GROUPS)[number]
 
 /** Those something can be done about for many at once. */
@@ -217,41 +208,23 @@ export default {
     current(): ImportAlbum | undefined {
       return this.underway.find(({ state }) => state === 'taking')
     },
-    /** What Beacon does with the folder by itself, and how far it is. Files
-     * still arriving have no end that could be told. */
-    progress(): { title: string; hint: string; percent: number | null } | null {
-      const { looking, read = 0, toRead = 0, albums = [] } = this.folder ?? {}
-      if (looking) {
-        return {
-          title: this.$t('importing.progress.looking'),
-          hint: this.$t('importing.progress.lookingHint'),
-          percent: null,
-        }
+    /** What Beacon does with the folder by itself: always one of the same two
+     * steps, and always counted in albums. */
+    progress(): { title: string; line: string; percent: number | null } | null {
+      const { looking, albums = [] } = this.folder ?? {}
+      const count = (is: (album: ImportAlbum) => boolean) => albums.filter(is).length
+      const ready = count(({ state }) => state === 'ready')
+      const reading = count(({ state }) => state === 'reading')
+      if (looking) return this.step(1, this.$t('importing.progress.looking'), null)
+      if (reading) return this.step(1, ...this.counted(ready, ready + reading))
+      // One download that broke off must not look like work without an end:
+      // beside others it only stands in its group.
+      if (!ready) {
+        const arriving = count(({ state }) => state === 'arriving')
+        return arriving ? this.step(1, this.$t('importing.progress.arriving'), null) : null
       }
-      if (toRead) {
-        return {
-          title: this.$t(
-            'importing.progress.reading',
-            { done: this.$n(read), n: this.$n(toRead) },
-            toRead,
-          ),
-          hint: this.$t('importing.progress.readingHint'),
-          percent: (read / toRead) * 100,
-        }
-      }
-      const ready = albums.filter(({ state }) => state === 'ready')
-      const left = ready.filter(({ matching }) => matching === 'waiting').length
-      if (!left) return null
-      const done = ready.length - left
-      return {
-        title: this.$t(
-          'importing.progress.searching',
-          { done: this.$n(done), n: this.$n(ready.length) },
-          ready.length,
-        ),
-        hint: this.$t('tagging.bulk.searchHint'),
-        percent: (done / ready.length) * 100,
-      }
+      const left = count(({ state, matching }) => state === 'ready' && matching === 'waiting')
+      return left ? this.step(2, ...this.counted(ready - left, ready)) : null
     },
     byGroup(): Map<ImportGroup, ImportAlbum[]> {
       const groups = new Map<ImportGroup, ImportAlbum[]>()
@@ -317,6 +290,14 @@ export default {
     void useImportingStore().loadLibraries()
   },
   methods: {
+    step(n: 1 | 2, line: string, percent: number | null) {
+      return { title: this.$t(`importing.progress.step${n}`), line, percent }
+    },
+    counted(done: number, of: number): [string, number | null] {
+      const line = this.$t('importing.progress.albums', { done: this.$n(done), n: this.$n(of) }, of)
+      // Nothing done yet shows that something moves, not an empty bar.
+      return [line, done ? (done / of) * 100 : null]
+    },
     open(tab: string): void {
       this.chosen = tab as Tab
     },
