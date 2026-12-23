@@ -63,6 +63,8 @@ const (
 	ProblemHardlinked = "hardlinked"
 	// A tag this library does not write (tagwrite.ErrUnsupported).
 	ProblemUnsupported = "unsupported"
+	// Its chunks run into each other (tagwrite.ErrBroken).
+	ProblemBroken = "broken"
 	// Some songs of the album have an album gain, others not.
 	ProblemMixedAlbumGain = "mixed_album_gain"
 	// Could not be decoded.
@@ -512,7 +514,11 @@ func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req 
 		switch {
 		case errors.Is(err, tagwrite.ErrUnsupported):
 			// Measured, and the next run would find the same tag.
-			j.problem(s.MeasureSong, ProblemUnsupported, err.Error())
+			kind := ProblemUnsupported
+			if errors.Is(err, tagwrite.ErrBroken) {
+				kind = ProblemBroken
+			}
+			j.problem(s.MeasureSong, kind, err.Error())
 		case err != nil:
 			j.problem(s.MeasureSong, problemKind(err), errDetail(err))
 			return nil

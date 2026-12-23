@@ -49,6 +49,7 @@ type candidate struct {
 	version  string
 	remaster bool
 	copy     bool
+	broken   *bool // read when it matters, see isBroken
 }
 
 func newCandidate(c store.DuplicateCandidate) *candidate {

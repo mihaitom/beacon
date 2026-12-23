@@ -51,6 +51,9 @@
               {{ $t('tools.duplicates.suggested') }}
             </span>
           </span>
+          <span v-if="copy.damaged" class="text-body-small text-warning">
+            {{ $t('tools.duplicates.damaged') }}
+          </span>
           <span class="text-body-small text-medium-emphasis dupes__copy-path">
             {{ whereOf(copy) }}
           </span>

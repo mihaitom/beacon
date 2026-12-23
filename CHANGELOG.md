@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it: favourites, playlists and plays stay, and the old file is kept in a folder of its own for 30 days
   - Live versions, remixes and other takes count as songs of their own
   - Covers, booklets and lyrics move along
+- The own library recognises WAV and AIFF files another program damaged while tagging, so that the song ends in noise: Tools > Duplicates marks them and suggests another copy
 
 ### Fixed
 

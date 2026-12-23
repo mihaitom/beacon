@@ -239,7 +239,7 @@ func Write(ctx context.Context, j Journal, path string, expect Expect, fields []
 
 	p, err := plan(io.NewSectionReader(f, 0, fi.Size()), fields, opts.Overwrite)
 	if err != nil {
-		return Result{}, err
+		return Result{}, AsBroken(path, err)
 	}
 	if err := p.check(fi.Size()); err != nil {
 		return Result{}, err

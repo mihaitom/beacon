@@ -3,6 +3,7 @@ package tagging
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -705,5 +706,33 @@ func TestABackCoverAloneIsNoCover(t *testing.T) {
 	id, _ := e.job.KeepCover(jpegOf(t, 200))
 	if c := e.save(Request{Cover: id, CoverMissing: true, Changes: []Change{change(f, nil)}}); c.Written != 1 {
 		t.Errorf("not filled in: %+v", c)
+	}
+}
+
+// A WAV another tagger damaged is told before anything is saved, and by that
+// name.
+func TestADamagedFileIsLocked(t *testing.T) {
+	e := newEnv(t)
+	p := testmusic.Write(t, e.root, "One/w.wav", testmusic.Song("w", "X", "One", 4))
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, bytes.Repeat([]byte{0xC4, 0x93, 0xCD, 0x75}, 60)...)
+	binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	w := e.files()["w"]
+	if w.Locked != LockedBroken {
+		t.Fatalf("locked: %q", w.Locked)
+	}
+	c := e.save(Request{Name: "One", Changes: []Change{change(w, both)}, Confirm: []string{WarnSplit, WarnMerge}})
+	if c.State != store.TagFailed || c.Error != KeyBroken {
+		t.Errorf("%+v", c)
+	}
+	if now, _ := os.ReadFile(p); !bytes.Equal(now, b) {
+		t.Error("it was written to")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,7 +49,8 @@ func makeTemplates() {
 	if templateErr != nil {
 		return
 	}
-	for _, f := range Formats {
+	// WAV only for the tests that ask for it: its tags are a case of their own.
+	for _, f := range append(slices.Clone(Formats), "wav") {
 		args := []string{"-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1"}
 		if f == "m4a" {
 			args = append(args, "-c:a", "aac")

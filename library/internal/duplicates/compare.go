@@ -39,6 +39,12 @@ func (j *Job) SameAudio(ctx context.Context, a, b store.DuplicateCandidate) bool
 // Quality is 1 where a is of better quality than b, -1 where it is of worse,
 // 0 where they are about the same.
 func Quality(a, b store.DuplicateCandidate) int {
+	if x, y := isBroken(newCandidate(a)), isBroken(newCandidate(b)); x != y {
+		if y {
+			return 1
+		}
+		return -1
+	}
 	if x, y := formatRank(a.Suffix), formatRank(b.Suffix); x != y {
 		if x > y {
 			return 1

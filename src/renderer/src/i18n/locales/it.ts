@@ -652,12 +652,16 @@ export default {
       mbid: 'Non è un ID MusicBrainz',
     },
     locked: {
+      broken:
+        'Danneggiato da un altro programma: la fine del brano è probabilmente rumore. Beacon non lo tocca.',
       read_only: 'La libreria è montata in sola lettura.',
       hardlinked: 'Ha un secondo nome (hard link)',
       unsupported: 'Beacon non può scrivere i tag di questo file.',
       unreadable: 'Non è stato possibile leggere il file.',
     },
     refused: {
+      broken:
+        'Un file è danneggiato: un altro programma ci ha scritto dentro e la fine del brano è probabilmente rumore. Beacon non lo tocca. Lascialo fuori o procurati di nuovo il brano.',
       taken: 'In quel posto c’è già un altro file.',
       denied: 'Beacon non può scrivere lì.',
       unreachable: 'La cartella della libreria non è raggiungibile.',
@@ -2963,6 +2967,7 @@ export default {
       moreProblems: 'E altri {n}, nel log.',
       failed: 'La libreria non ha risposto.',
       problem: {
+        broken: 'Danneggiato da un altro programma, procurati di nuovo il brano',
         changed: 'Modificato dall’ultima scansione; misurato dopo la prossima',
         hardlinked: 'Ha più nomi (hard link)',
         unsupported: 'Beacon non può scrivere i tag di questo file',
@@ -3150,6 +3155,7 @@ export default {
       acceptAllDone:
         "{done} gruppi risolti. | {done} gruppi risolti, {skipped} saltati (modificati dall'ultima scansione o non spostabili).",
       keepWhich: 'Quale copia di {title} tenere',
+      damaged: 'Danneggiato: la fine è probabilmente rumore',
       suggested: 'Suggerita',
       keep: "Tieni la selezionata, sposta l'altra | Tieni la selezionata, sposta le altre {n}",
       listen: 'Ascolta: {what}',

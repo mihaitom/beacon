@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/trash"
 )
 
@@ -160,6 +162,9 @@ type DuplicateCopy struct {
 	// kept, it takes what they had on the others out of their reach. In
 	// a group listing only.
 	LosingIfKept []string `json:"losingIfKept"`
+	// Damaged (tagwrite.ErrBroken), so not the one to keep. In a group
+	// listing only.
+	Damaged bool `json:"damaged"`
 }
 
 func copyOf(d store.DuplicateSong) DuplicateCopy {
@@ -223,7 +228,9 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	for _, g := range listing.Groups {
 		group := DuplicateGroup{ID: g.ID, Kind: g.Kind, Suggested: g.Suggested, Songs: []DuplicateCopy{}}
 		for _, d := range g.Songs {
-			group.Songs = append(group.Songs, copyOf(d))
+			c := copyOf(d)
+			c.Damaged = tagwrite.Broken(ondisk.Path(d.LibraryPath, d.Path))
+			group.Songs = append(group.Songs, c)
 		}
 		for i, kept := range group.Songs {
 			for _, other := range group.Songs {

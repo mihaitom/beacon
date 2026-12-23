@@ -8,7 +8,9 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // Lengths closer than this are the same outright; further apart, the
@@ -166,10 +168,22 @@ func formatRank(suffix string) int {
 // Better is better for songs outside a search.
 func Better(a, b store.DuplicateCandidate) bool { return better(newCandidate(a), newCandidate(b)) }
 
-// better says whether a is the copy to keep over b: format, then bitrate,
+// isBroken: a damaged WAV is lossless by its name only.
+func isBroken(c *candidate) bool {
+	if c.broken == nil {
+		b := tagwrite.Broken(ondisk.Path(c.LibraryPath, c.Path))
+		c.broken = &b
+	}
+	return *c.broken
+}
+
+// better says whether a is the copy to keep over b: whole, format, then bitrate,
 // then a remaster, then not a "(1)" copy, then size; the path last, so the
 // choice does not depend on the order songs were read in.
 func better(a, b *candidate) bool {
+	if x, y := isBroken(a), isBroken(b); x != y {
+		return y
+	}
 	if x, y := formatRank(a.Suffix), formatRank(b.Suffix); x != y {
 		return x > y
 	}

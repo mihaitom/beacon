@@ -1,6 +1,7 @@
 package duplicates
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -975,5 +976,33 @@ func TestAnUnfinishedDecisionWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
 	}
 	if _, err := os.Stat(from); err != nil {
 		t.Errorf("not back: %v", err)
+	}
+}
+
+// A WAV another tagger damaged is lossless by its name only.
+func TestADamagedCopyIsNotSuggested(t *testing.T) {
+	root := t.TempDir()
+	write := func(name string, after []byte) store.DuplicateCandidate {
+		body := append([]byte("WAVEdata\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"), after...)
+		file := append(append([]byte("RIFF"), byte(len(body)), 0, 0, 0), body...)
+		if err := os.WriteFile(filepath.Join(root, name), file, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := song(name, name, "wav", "A", "Song", 200)
+		s.LibraryPath = root
+		return s
+	}
+	mp3 := song("mp3", "a.mp3", "mp3", "A", "Song", 200)
+	mp3.LibraryPath = root
+	broken, whole := write("broken.wav", bytes.Repeat([]byte{0xC4}, 40)), write("whole.wav", nil)
+
+	if got := ids(found(t, []store.DuplicateCandidate{broken, mp3, whole}, nil)[0]); got[0] != "whole.wav" {
+		t.Errorf("%v", got)
+	}
+	if got := ids(found(t, []store.DuplicateCandidate{broken, mp3}, nil)[0]); got[0] != "mp3" {
+		t.Errorf("%v", got)
+	}
+	if Quality(mp3, broken) != 1 || Quality(broken, mp3) != -1 || Quality(whole, mp3) != 1 {
+		t.Error("the quality of a damaged file")
 	}
 }

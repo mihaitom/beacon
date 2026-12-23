@@ -41,6 +41,7 @@ const (
 	LockedHardlinked  = "hardlinked"
 	LockedUnsupported = "unsupported"
 	LockedUnreadable  = "unreadable"
+	LockedBroken      = "broken" // tagwrite.ErrBroken
 )
 
 // What saving would do to the albums, asked about first.
@@ -77,7 +78,7 @@ func Detail(err error) string {
 	var field *tagedit.FieldError
 	name, reason := "", ""
 	switch ErrorKey(err) {
-	case KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted:
+	case KeyBroken, KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted:
 		return strings.ReplaceAll(file.Path, "\n", " ") + "\n\n" // the key says it all
 	}
 	if errors.As(err, &field) {
@@ -175,6 +176,8 @@ func (j *Job) readOne(r store.TagSong, readOnly bool) File {
 		f.Locked = LockedReadOnly
 	case !tagedit.Supported(r.Path):
 		f.Locked = LockedUnsupported
+	case tagwrite.Broken(abs):
+		f.Locked = LockedBroken
 	case tagwrite.Links(fi) > 1:
 		f.Locked = LockedHardlinked
 	}
@@ -664,6 +667,7 @@ const (
 	KeyReadOnly    = "read_only"
 	KeyHardlinked  = "hardlinked"
 	KeyUnsupported = "unsupported"
+	KeyBroken      = "broken"
 	KeyField       = "field"
 	KeyCheck       = "check"
 	KeyFailed      = "failed"
@@ -685,6 +689,7 @@ func errorKey(err error) string {
 		{tagwrite.ErrHardlinked, KeyHardlinked},
 		{tagedit.ErrField, KeyField},
 		{tagedit.ErrCheck, KeyCheck},
+		{tagwrite.ErrBroken, KeyBroken},
 		{tagwrite.ErrUnsupported, KeyUnsupported},
 		{errStopped, KeyInterrupted},
 		{ondisk.ErrOutOfReach, KeyUnreachable},

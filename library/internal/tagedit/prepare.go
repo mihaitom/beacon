@@ -127,7 +127,7 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 	maps.Copy(shown, current)
 	before, err := readContent(path, shown)
 	if err != nil {
-		return nil, err
+		return nil, tagwrite.AsBroken(path, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

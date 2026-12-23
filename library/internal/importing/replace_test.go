@@ -1,6 +1,7 @@
 package importing
 
 import (
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -386,4 +387,25 @@ func TestAnOldFileWrittenBeforeItsTurnStays(t *testing.T) {
 	os.Chtimes(filepath.Join(e.root, "x.mp3"), later, later)
 	e.job.settleOpen(e.ctx)
 	e.holds(e.root, "x.flac", "x.mp3")
+}
+
+// It plays to its end, but the end is a picture's bytes.
+func TestAWAVWithItsEndOverwrittenIsDamaged(t *testing.T) {
+	e := newEnv(t)
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	p := testmusic.Write(t, e.in, "drop/a.wav", tagged("Song", "A", "Tide", 1, ""))
+	b, _ := os.ReadFile(p)
+	b = append(b, strings.Repeat("\xc4\x93\xcd\x75", 60)...)
+	binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.there(false)["drop/a.wav"]; got.Quality != -1 {
+		t.Errorf("%+v", got)
+	}
+	e.replace()
+	if a := e.job.Status().Albums[0]; a.Error != "damaged" {
+		t.Errorf("%+v", a)
+	}
+	e.holds(e.root, "x.mp3")
 }

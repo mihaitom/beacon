@@ -389,7 +389,7 @@ export function listMeasureLibraries(): Promise<MeasureLibrary[]> {
 
 /** Why a run left a song as it was (library/internal/measure, Problem). */
 export type MeasureProblemKind =
-  'changed' | 'hardlinked' | 'unsupported' | 'mixed_album_gain' | 'unreadable' | 'failed'
+  'changed' | 'hardlinked' | 'unsupported' | 'broken' | 'mixed_album_gain' | 'unreadable' | 'failed'
 
 export interface MeasureProblem {
   library: string
@@ -488,6 +488,8 @@ export interface DuplicateCopy {
   /** In a group listing: the accounts that see another copy of the group
    * but not this one, out of whose reach keeping it takes their history. */
   losingIfKept?: string[]
+  /** In a group listing: another program damaged it. */
+  damaged?: boolean
 }
 
 export interface DuplicateGroup {

@@ -644,12 +644,16 @@ export default {
       mbid: 'Not a MusicBrainz ID',
     },
     locked: {
+      broken:
+        'Damaged by another program: the end of the song is probably noise. Beacon leaves it alone.',
       read_only: 'The library is mounted read-only.',
       hardlinked: 'Has a second name (hardlink)',
       unsupported: "Beacon cannot write this file's tags.",
       unreadable: 'The file could not be read.',
     },
     refused: {
+      broken:
+        'A file is damaged: another program wrote into it, and the end of the song is probably noise. Beacon leaves it alone. Leave it out, or get the song anew.',
       taken: 'Another file is already in that place.',
       denied: 'Beacon may not write there.',
       unreachable: 'The library folder cannot be reached.',
@@ -2926,6 +2930,7 @@ export default {
       moreProblems: 'And {n} more, listed in the log.',
       failed: 'The library did not answer.',
       problem: {
+        broken: 'Damaged by another program; get the song anew',
         changed: 'Changed since the last scan; measured after the next one',
         hardlinked: 'Has several names (hardlink)',
         unsupported: "Beacon cannot write this file's tags",
@@ -3108,6 +3113,7 @@ export default {
       acceptAllDone:
         '{done} groups resolved. | {done} groups resolved, {skipped} skipped (changed since the last scan, or could not be moved).',
       keepWhich: 'Which copy of {title} to keep',
+      damaged: 'Damaged: the end is probably noise',
       suggested: 'Suggested',
       keep: 'Keep the selected one, move the other | Keep the selected one, move the {n} others',
       listen: 'Listen: {what}',

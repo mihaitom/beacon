@@ -657,12 +657,16 @@ export default {
       mbid: 'Pas un identifiant MusicBrainz',
     },
     locked: {
+      broken:
+        'Endommagé par un autre programme : la fin du titre est sans doute du bruit. Beacon n’y touche pas.',
       read_only: 'La bibliothèque est montée en lecture seule.',
       hardlinked: 'A un second nom (lien physique)',
       unsupported: 'Beacon ne peut pas écrire les tags de ce fichier.',
       unreadable: 'Le fichier n’a pas pu être lu.',
     },
     refused: {
+      broken:
+        'Un fichier est endommagé : un autre programme a écrit dedans, et la fin du titre est sans doute du bruit. Beacon n’y touche pas. Écartez-le ou procurez-vous le titre à nouveau.',
       taken: 'Un autre fichier se trouve déjà à cet endroit.',
       denied: 'Beacon n’a pas le droit d’y écrire.',
       unreachable: 'Le dossier de la bibliothèque est inaccessible.',
@@ -2983,6 +2987,7 @@ export default {
       moreProblems: 'Et {n} de plus, dans le journal.',
       failed: 'La bibliothèque n’a pas répondu.',
       problem: {
+        broken: 'Endommagé par un autre programme, procurez-vous le titre à nouveau',
         changed: 'Modifié depuis le dernier scan ; mesuré après le prochain',
         hardlinked: 'A plusieurs noms (lien physique)',
         unsupported: 'Beacon ne peut pas écrire les tags de ce fichier',
@@ -3171,6 +3176,7 @@ export default {
       acceptAllDone:
         '{done} groupes résolus. | {done} groupes résolus, {skipped} ignorés (modifiés depuis la dernière analyse ou impossibles à déplacer).',
       keepWhich: 'Quelle copie de {title} garder',
+      damaged: 'Endommagé : la fin est sans doute du bruit',
       suggested: 'Suggérée',
       keep: "Garder la sélection, déplacer l'autre | Garder la sélection, déplacer les {n} autres",
       listen: 'Écouter : {what}',

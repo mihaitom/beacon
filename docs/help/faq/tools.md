@@ -39,7 +39,7 @@ Songs that are on an album and on a best-of are found as well, since they are th
 
 ## Which copy does Beacon suggest keeping?
 
-The one in better quality, lossless before lossy. You can listen to each copy and pick another one. Favourites, ratings, playlists and plays of all accounts go to the copy you keep.
+The one in better quality, lossless before lossy. A WAV or AIFF file that another program damaged comes last and is marked. You can listen to each copy and pick another one. Favourites, ratings, playlists and plays of all accounts go to the copy you keep.
 
 ## I resolved a duplicate by mistake. How do I get the file back?
 

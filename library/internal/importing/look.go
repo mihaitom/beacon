@@ -57,7 +57,7 @@ type Song struct {
 	Fields   map[string][]string
 	HasCover bool
 	// Locked is tagging's: LockedUnreadable stays where it is,
-	// LockedUnsupported goes along with the tags it has.
+	// LockedUnsupported and LockedBroken go along with the tags they have.
 	Locked string
 }
 
@@ -507,8 +507,11 @@ func (j *Job) read(f *file) *song {
 		s.Locked = tagging.LockedUnreadable
 		return s
 	}
-	if !tagedit.Supported(f.rel) {
+	switch {
+	case !tagedit.Supported(f.rel):
 		s.Locked = tagging.LockedUnsupported
+	case tagwrite.Broken(f.abs):
+		s.Locked = tagging.LockedBroken
 	}
 	s.raw, s.track, s.Duration, s.Fields, s.HasCover = edit.Tags, read.Track, read.Props.Duration, edit.Fields, edit.HasFront()
 	s.Bitrate = read.Props.BitRate

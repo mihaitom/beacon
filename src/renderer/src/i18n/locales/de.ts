@@ -660,12 +660,16 @@ export default {
       mbid: 'Keine MusicBrainz-ID',
     },
     locked: {
+      broken:
+        'Von einem anderen Programm beschädigt: Am Ende des Songs ist wahrscheinlich Rauschen. Beacon lässt die Datei in Ruhe.',
       read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
       hardlinked: 'Hat einen zweiten Namen (Hardlink)',
       unsupported: 'Beacon kann die Tags dieser Datei nicht schreiben.',
       unreadable: 'Die Datei ließ sich nicht lesen.',
     },
     refused: {
+      broken:
+        'Eine Datei ist beschädigt: Ein anderes Programm hat hineingeschrieben, und am Ende des Songs ist wahrscheinlich Rauschen. Beacon lässt sie in Ruhe. Lass sie weg oder besorge den Song neu.',
       taken: 'An diesem Platz liegt schon eine andere Datei.',
       denied: 'Beacon darf dort nicht schreiben.',
       unreachable: 'Der Ordner der Bibliothek ist nicht erreichbar.',
@@ -2975,6 +2979,7 @@ export default {
       moreProblems: 'Und {n} weitere, die im Log stehen.',
       failed: 'Die Bibliothek hat nicht geantwortet.',
       problem: {
+        broken: 'Von einem anderen Programm beschädigt, besorge den Song am besten neu',
         changed: 'Seit dem letzten Scan geändert; wird nach dem nächsten gemessen',
         hardlinked: 'Hat mehrere Namen (Hardlink)',
         unsupported: 'Beacon kann die Tags dieser Datei nicht schreiben',
@@ -3166,6 +3171,7 @@ export default {
       acceptAllDone:
         '{done} Gruppen aufgelöst. | {done} Gruppen aufgelöst, {skipped} übersprungen (seit dem letzten Scan geändert oder nicht verschiebbar).',
       keepWhich: 'Welche Kopie von {title} behalten',
+      damaged: 'Beschädigt: am Ende ist wahrscheinlich Rauschen',
       suggested: 'Vorschlag',
       keep: 'Auswahl behalten, die andere verschieben | Auswahl behalten, die {n} anderen verschieben',
       listen: 'Probehören: {what}',

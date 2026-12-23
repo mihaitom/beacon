@@ -15,7 +15,8 @@ If a single file is locked, Beacon says why:
 
 - **It has a second name (hardlink).** Often a torrent client still shares it. You can allow writing it. The client's file then stays as it is, and both take up space.
 - **Its tags cannot be written.** That goes for FLAC inside Ogg (`.oga`), fragmented MP4 and files with rare tags that would get lost.
-- **It could not be read.** The file is probably damaged.
+- **It is damaged.** Some taggers write covers into WAV and AIFF files without getting the lengths right. The picture then lies over the end of the song and plays as loud noise. Nothing can repair that, so get the song anew. Until then Beacon leaves the file alone.
+- **It could not be read.** The file is probably damaged too.
 
 ## Does Beacon change my files by itself?
 

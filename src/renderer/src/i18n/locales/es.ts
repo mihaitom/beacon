@@ -655,12 +655,16 @@ export default {
       mbid: 'No es un ID de MusicBrainz',
     },
     locked: {
+      broken:
+        'Dañado por otro programa: el final de la canción probablemente es ruido. Beacon no lo toca.',
       read_only: 'La biblioteca está montada solo lectura.',
       hardlinked: 'Tiene un segundo nombre (enlace duro)',
       unsupported: 'Beacon no puede escribir las etiquetas de este archivo.',
       unreadable: 'No se pudo leer el archivo.',
     },
     refused: {
+      broken:
+        'Un archivo está dañado: otro programa escribió en él y el final de la canción probablemente es ruido. Beacon no lo toca. Déjalo fuera o consigue la canción de nuevo.',
       taken: 'En ese sitio ya hay otro archivo.',
       denied: 'Beacon no puede escribir allí.',
       unreachable: 'No se puede acceder a la carpeta de la biblioteca.',
@@ -2975,6 +2979,7 @@ export default {
       moreProblems: 'Y {n} más, en el registro.',
       failed: 'La biblioteca no respondió.',
       problem: {
+        broken: 'Dañado por otro programa; consigue la canción de nuevo',
         changed: 'Cambiada desde el último escaneo; se mide después del siguiente',
         hardlinked: 'Tiene varios nombres (enlace duro)',
         unsupported: 'Beacon no puede escribir las etiquetas de este archivo',
@@ -3161,6 +3166,7 @@ export default {
       acceptAllDone:
         '{done} grupos resueltos. | {done} grupos resueltos, {skipped} omitidos (cambiados desde el último escaneo o imposibles de mover).',
       keepWhich: 'Qué copia de {title} conservar',
+      damaged: 'Dañado: el final probablemente es ruido',
       suggested: 'Sugerida',
       keep: 'Conservar la seleccionada y mover la otra | Conservar la seleccionada y mover las otras {n}',
       listen: 'Escuchar: {what}',

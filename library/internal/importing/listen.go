@@ -15,6 +15,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // What only the sound says: whether two songs of other lengths are one, and
@@ -118,6 +119,9 @@ const (
 
 // damagedFile decodes a whole file and compares with the length it names.
 func damagedFile(ctx context.Context, path, suffix string, duration, other float64) (bool, error) {
+	if tagwrite.Broken(path) {
+		return true, nil // it plays to its end, but the end is noise
+	}
 	cmd := exec.CommandContext(ctx, loudness.FFmpeg(), loudness.DecodeArgs(path, listenRate, 1)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

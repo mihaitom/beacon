@@ -13,7 +13,7 @@ import { isBackingOff } from './pollGate'
 export type TagFields = Record<string, string[]>
 
 /** Why a file cannot be written; '' when it can. */
-export type TagLock = '' | 'read_only' | 'hardlinked' | 'unsupported' | 'unreadable'
+export type TagLock = '' | 'read_only' | 'hardlinked' | 'unsupported' | 'unreadable' | 'broken'
 
 export interface TagFile {
   id: string
@@ -507,6 +507,7 @@ const REFUSALS = [
   'read_only',
   'hardlinked',
   'unsupported',
+  'broken',
   'taken',
   'denied',
   'unreachable',

@@ -181,6 +181,19 @@ describe('DuplicatesSection', () => {
     vi.useRealTimers()
   })
 
+  it('says which copy is damaged', async () => {
+    const one = group('g1')
+    one.songs[0]!.damaged = true
+    vi.mocked(listDuplicates).mockResolvedValue(listing([one]))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const damaged = wrapper
+      .findAll('.dupes__copy')
+      .filter((c) => c.text().includes(i18n.global.t('tools.duplicates.damaged')))
+    expect(damaged).toHaveLength(1)
+    expect(damaged[0]!.text()).toContain('B/g1.flac')
+  })
+
   it('follows a search until it ends, then lists what it found', async () => {
     vi.useFakeTimers()
     vi.mocked(listDuplicates).mockResolvedValue(NEVER)
