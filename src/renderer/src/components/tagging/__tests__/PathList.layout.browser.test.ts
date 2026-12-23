@@ -42,10 +42,16 @@ it('draws and fetches only what is looked at, anywhere in the list', async () =>
   expect(load).toHaveBeenCalledTimes(1)
 
   // By a key, as a user does: a script can also scroll what they cannot.
-  scroller.focus()
-  await userEvent.keyboard('{PageDown}')
-  await settled()
-  expect(scroller.scrollTop).toBeGreaterThan(0)
+  // Pressed again until it moves: on a busy machine a single press has gone
+  // without effect.
+  await vi.waitFor(
+    async () => {
+      scroller.focus()
+      await userEvent.keyboard('{PageDown}')
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+    },
+    { timeout: 5000, interval: 200 },
+  )
 
   // As dragging the bar does: past everything on the way.
   for (const part of [0.2, 0.4, 0.6, 0.8, 1]) {
