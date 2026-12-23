@@ -172,6 +172,40 @@ func TestFilesLeftBehindAreShownWhenOnlyTheyMove(t *testing.T) {
 	}
 }
 
+func TestFilesNotShownAreCountedWhereTheyAreAndGo(t *testing.T) {
+	plan := tagging.PathPlan{}
+	for i := range 60 {
+		to := "X"
+		if i >= 40 {
+			to = "Y" // none of these is among the first
+		}
+		plan.Moves = append(plan.Moves, tagging.FileMove{SongID: "s", From: fmt.Sprintf("box/%d", i), To: fmt.Sprintf("%s/%d", to, i)})
+	}
+	got := pathsShownOf(plan)
+	if from := got["moreFrom"].(map[string]int); len(from) != 1 || from["box"] != 60-pathsOfFolder {
+		t.Errorf("from %v", from)
+	}
+	if to := got["moreTo"].(map[string]int); len(to) != 1 || to["X"] != 40-pathsOfFolder {
+		t.Errorf("to %v", to)
+	}
+	plan.Moves = plan.Moves[:10]
+	if got := pathsShownOf(plan); len(got["moreFrom"].(map[string]int)) != 0 {
+		t.Errorf("all are shown: %v", got["moreFrom"])
+	}
+}
+
+func TestAPreviewSaysWhichFoldersAreThere(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.store.DB().Exec(`UPDATE library SET path_pattern = 'Old/New/{title}'`); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(e.root, "Old"), 0o755)
+	code, out := e.do("POST", "/tagging/paths/preview", credentials(admin, adminPw), `{"library": 1}`)
+	if existing, _ := out["existing"].([]any); code != http.StatusOK || len(existing) != 1 || existing[0] != "Old" {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
 func TestFoldersThatFitAreTheExamples(t *testing.T) {
 	plan := tagging.PathPlan{}
 	for i := range 60 {

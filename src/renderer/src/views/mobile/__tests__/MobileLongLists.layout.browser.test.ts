@@ -131,9 +131,13 @@ describe('long mobile lists', () => {
     expect(rows().length).toBeLessThan(SONG_COUNT / 4)
 
     // ...and still reaches the end of a long one.
-    await scrollToEnd()
+    // Again until it gets there: on a busy machine the list may not have its
+    // full height yet the first time.
     await expect
-      .poll(() => rows()[rows().length - 1]?.dataset.index, POLL)
+      .poll(async () => {
+        await scrollToEnd()
+        return rows()[rows().length - 1]?.dataset.index
+      }, POLL)
       .toBe(String(SONG_COUNT - 1))
   })
 

@@ -6,12 +6,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"os"
 	"path"
 	"slices"
 	"sync"
 
 	"github.com/mihaitom/beacon/library/internal/naming"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
@@ -129,6 +132,9 @@ func (s *Server) pathsPreview(r *http.Request, _ *caller) (any, error) {
 			return nil, tagRefusal(err)
 		}
 		shown := pathsShownOf(plan)
+		if shown["existing"], err = s.existingFolders(ctx, plan, shown["moves"].([]PathMove)); err != nil {
+			return nil, err
+		}
 		shown["list"] = s.plans.keep(plan)
 		return shown, nil
 	})
@@ -165,6 +171,7 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	} else {
 		moves = exampleMoves(plan.Moves)
 	}
+	moreFrom, moreTo := notShown(plan.Moves, moves)
 	reasons, stays := []PathsReason{}, []PathStays{}
 	for _, st := range plan.Stays {
 		i := slices.IndexFunc(reasons, func(r PathsReason) bool { return r.Reason == st.Reason })
@@ -180,7 +187,7 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	slices.SortStableFunc(reasons, func(a, b PathsReason) int { return b.Count - a.Count })
 	return map[string]any{"token": plan.Token, "right": plan.Right,
 		"songs": songs, "renamed": renamed, "folders": len(folders),
-		"moves": moves, "moveCount": len(plan.Moves),
+		"moves": moves, "moveCount": len(plan.Moves), "moreFrom": moreFrom, "moreTo": moreTo,
 		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons}
 }
 
@@ -211,6 +218,55 @@ func exampleMoves(all []tagging.FileMove) []PathMove {
 		moves = append(moves, page(of[folders[i*len(folders)/n]], 0, pathsOfFolder)...)
 	}
 	return moves
+}
+
+// notShown counts, for each folder the shown files are in or go to, how many
+// more there are.
+func notShown(all []tagging.FileMove, shown []PathMove) (from, to map[string]int) {
+	from, to = map[string]int{}, map[string]int{}
+	for _, m := range shown {
+		from[path.Dir(m.From)]--
+		to[path.Dir(m.To)]--
+	}
+	for _, m := range all {
+		if _, is := from[path.Dir(m.From)]; is {
+			from[path.Dir(m.From)]++
+		}
+		if _, is := to[path.Dir(m.To)]; is {
+			to[path.Dir(m.To)]++
+		}
+	}
+	none := func(_ string, n int) bool { return n == 0 }
+	maps.DeleteFunc(from, none)
+	maps.DeleteFunc(to, none)
+	return from, to
+}
+
+// existingFolders are those of the folders shown files go to, and of the
+// ones above them, that are there already.
+func (s *Server) existingFolders(ctx context.Context, plan tagging.PathPlan, shown []PathMove) ([]string, error) {
+	libs, err := s.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	goal := map[string]bool{}
+	for _, m := range shown {
+		goal[path.Dir(m.To)] = true
+	}
+	asked, existing := map[string]bool{}, []string{}
+	for _, m := range plan.Moves {
+		if !goal[path.Dir(m.To)] {
+			continue
+		}
+		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == m.LibraryID })
+		for d := path.Dir(m.To); i >= 0 && d != "." && !asked[d]; d = path.Dir(d) {
+			asked[d] = true
+			if fi, err := os.Stat(ondisk.Path(libs[i].Path, d)); err == nil && fi.IsDir() {
+				existing = append(existing, d)
+			}
+		}
+	}
+	return existing, nil
 }
 
 // plans keeps the last few plans shown, by a name for their lists. Not by

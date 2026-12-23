@@ -59,7 +59,7 @@
                 <h3 v-if="long" class="eyebrow-label panel-title">
                   {{ $t('tagging.rename.examples') }}
                 </h3>
-                <path-trees :moves="plan.moves" />
+                <path-trees :plan="plan" />
                 <v-btn
                   v-if="long"
                   variant="tonal"

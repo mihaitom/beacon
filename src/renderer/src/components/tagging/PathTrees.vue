@@ -12,16 +12,23 @@
         <h3 class="eyebrow-label panel-title">{{ $t(`tagging.rename.${side.name}`) }}</h3>
         <ul class="path-trees__rows">
           <li
-            v-for="row in side.rows"
+            v-for="(row, line) in side.rows"
             :key="row.key"
             class="path-trees__row text-body-medium"
             :class="`path-trees__row--${row.kind}`"
             :style="{ '--depth': row.depth }"
             :title="row.path || undefined"
+            tabindex="-1"
           >
-            <v-btn v-if="row.kind === 'more'" variant="text" size="small" @click="all = true">
-              {{ $t('tagging.rename.moreFiles', { n: $n(row.count) }) }}
-            </v-btn>
+            <template v-if="row.kind === 'more'">
+              <v-btn v-if="row.here" variant="text" size="small" @click="showAll($event, line)">
+                {{ $t('tagging.rename.moreFiles', { n: $n(row.count) }) }}
+              </v-btn>
+              <!-- Only in the full list. -->
+              <span v-else class="text-medium-emphasis path-trees__rest">
+                {{ $t('tagging.rename.moreFiles', { n: $n(row.count) }) }}
+              </span>
+            </template>
             <template v-else>
               <v-icon
                 :icon="iconOf(row)"
@@ -33,7 +40,7 @@
                 <template v-for="(part, index) in row.parts" :key="index">
                   <template v-if="spaced(row, index)">{{ ' ' }}</template>
                   <component
-                    :is="part.marked ? side.mark : 'span'"
+                    :is="part.marked ? markOf(row, side.mark) : 'span'"
                     :class="{ [`path-trees__mark--${side.name}`]: part.marked }"
                     >{{ part.text }}</component
                   >
@@ -49,8 +56,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import type { PathMove } from '@/services/connect/filePaths'
-import { pathTrees, type TreeRow } from '@/services/library/pathTree'
+import { pathTrees, type TreePlan, type TreeRow } from '@/services/library/pathTree'
 
 /** Files before and after a renaming, as folders side by side. Only what
  * differs is coloured, as in TagChange.vue. For as many files as fit a look;
@@ -58,7 +64,7 @@ import { pathTrees, type TreeRow } from '@/services/library/pathTree'
 export default {
   name: 'PathTrees',
   props: {
-    moves: { type: Array as PropType<PathMove[]>, required: true },
+    plan: { type: Object as PropType<TreePlan>, required: true },
   },
   data() {
     // For both at once: what is compared has to be in both.
@@ -66,7 +72,7 @@ export default {
   },
   computed: {
     sides() {
-      const { before, after } = pathTrees(this.moves, this.all)
+      const { before, after } = pathTrees(this.plan, this.all)
       return [
         { name: 'now', mark: 'del', rows: before },
         { name: 'after', mark: 'ins', rows: after },
@@ -74,11 +80,22 @@ export default {
     },
   },
   watch: {
-    moves() {
+    plan() {
       this.all = false
     },
   },
   methods: {
+    /** The button is gone then: the focus goes to the file in its place. */
+    async showAll(event: MouseEvent, line: number): Promise<void> {
+      const rows = (event.currentTarget as HTMLElement).closest('ul')
+      this.all = true
+      await this.$nextTick()
+      ;(rows?.children[line] as HTMLElement | undefined)?.focus()
+    },
+    /** A folder these files leave may keep others: not struck through. */
+    markOf(row: TreeRow, mark: 'del' | 'ins'): string {
+      return row.kind === 'folder' && mark === 'del' ? 'span' : mark
+    },
     isNew(row: TreeRow): boolean {
       return row.kind === 'folder' && row.parts.some(({ marked }) => marked)
     },
@@ -140,7 +157,19 @@ export default {
   opacity: 1;
 }
 
+.path-trees__row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.path-trees__rest {
+  /* Where the button's text is. */
+  padding-left: 12px;
+}
+
 .path-trees__name {
+  /* Two spaces instead of one are a change as well. */
+  white-space: pre-wrap;
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -39,6 +39,9 @@ function plan(more: Partial<RenamePlan> = {}): RenamePlan {
     reasons: [],
     moves: [{ from: 'in/a.mp3', to: 'X/A.mp3', song: true }],
     moveCount: 1,
+    moreFrom: {},
+    moreTo: {},
+    existing: [],
     stays: [],
     stayCount: 0,
     ...more,
@@ -99,8 +102,13 @@ describe('RenameDialog', () => {
     vi.mocked(previewRename).mockResolvedValue(plan({ songs: 12, moves, moveCount: 12 }))
     await open()
     expect([shows('in/11.mp3'), shows('X/new 11.mp3')]).toEqual([false, false])
-    await click(t('tagging.rename.moreFiles', { n: 9 }))
+    const more = document.querySelector<HTMLElement>('.path-trees__row--more button')!
+    expect(more.textContent).toContain(t('tagging.rename.moreFiles', { n: 9 }))
+    more.click()
+    await flushPromises()
     expect([shows('in/11.mp3'), shows('X/new 11.mp3')]).toEqual([true, true])
+    // The button is gone: on with the file in its place.
+    expect(document.activeElement?.getAttribute('title')).toBe('in/3.mp3')
   })
 
   it('says why a file stays, and offers nothing when none moves', async () => {

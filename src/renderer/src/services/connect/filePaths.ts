@@ -68,6 +68,12 @@ export interface RenamePlan {
   folders: number
   /** Every one of a short plan, a few songs' as examples of a long one. */
   moves: PathMove[]
+  /** How many more there are than `moves` shows, by the folder they are in
+   * and the one they go to; only folders of `moves`. */
+  moreFrom: Record<string, number>
+  moreTo: Record<string, number>
+  /** Folders `moves` go to that are there already. */
+  existing: string[]
   /** Of all files, those beside the songs included. */
   moveCount: number
   /** Those that stay though they belong elsewhere: all, or none when there

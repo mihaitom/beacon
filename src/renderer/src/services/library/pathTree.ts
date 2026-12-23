@@ -1,4 +1,4 @@
-import type { PathMove } from '@/services/connect/filePaths'
+import type { PathMove, RenamePlan } from '@/services/connect/filePaths'
 import { wordDiff } from './wordDiff'
 
 /** A piece of a name; marked where the other side has something else. */
@@ -17,14 +17,20 @@ export interface TreeRow {
   parts: NamePart[]
   /** Not a song's file but one beside it, a cover for example. */
   beside: boolean
-  /** Files left out, of 'more'. */
+  /** Files left out, of 'more', */
   count: number
+  /** and whether they can be shown. */
+  here: boolean
 }
 
 export interface PathTrees {
   before: TreeRow[]
   after: TreeRow[]
 }
+
+/** What the trees need of a plan. */
+export type TreePlan = Pick<RenamePlan, 'moves'> &
+  Partial<Pick<RenamePlan, 'moreFrom' | 'moreTo' | 'existing'>>
 
 /** Files shown of those that go from one folder to another together. */
 const SHOWN = 3
@@ -34,31 +40,39 @@ function split(path: string): [folder: string, name: string] {
   return [path.slice(0, Math.max(at, 0)), path.slice(at + 1)]
 }
 
-/** A file's name, marked by word where the other one differs, whole where
- * words do not show it. The ending is apart, or the last word would always go
- * with it. */
-function nameParts(name: string, other: string): NamePart[] {
-  if (name === other) return [{ text: name, marked: false }]
-  const dot = name.lastIndexOf('.')
-  const ending = dot > 0 ? name.slice(dot) : ''
+/** A file's old and new name, marked by word where they differ, whole where
+ * words do not show it. The ending is apart, or the last word would always
+ * go with it. */
+function nameParts(from: string, to: string): { from: NamePart[]; to: NamePart[] } {
+  const whole = (marked: boolean) => ({
+    from: [{ text: from, marked }],
+    to: [{ text: to, marked }],
+  })
+  if (from === to) return whole(false)
+  const dot = from.lastIndexOf('.')
+  const ending = dot > 0 ? from.slice(dot) : ''
   const spaceless = (text: string): string => text.replace(/\s+/g, '')
-  if (!ending || !other.endsWith(ending) || spaceless(name) === spaceless(other))
-    return [{ text: name, marked: true }]
-  // Seen from the other one: what is new is what only this one has. What it
-  // lacks is marked on the other side.
-  const parts = wordDiff(other.slice(0, -ending.length), name.slice(0, -ending.length))
-    .filter(({ kind }) => kind !== 'gone')
-    .map(({ text, kind }) => ({ text, marked: kind === 'new' }))
-  return [...parts, { text: ending, marked: false }]
+  if (!ending || !to.endsWith(ending) || spaceless(from) === spaceless(to)) return whole(true)
+  // One comparison for both: words that changed places could stay in either.
+  const diff = wordDiff(from.slice(0, -ending.length), to.slice(0, -ending.length), true)
+  const side = (without: string): NamePart[] => [
+    ...diff
+      .filter(({ kind }) => kind !== without)
+      .map(({ text, kind }) => ({ text, marked: kind !== 'same' })),
+    { text: ending, marked: false },
+  ]
+  return { from: side('new'), to: side('gone') }
 }
 
 interface Folder {
   folders: Map<string, Folder>
   files: TreeRow[]
   hidden: number
+  /** Files not even sent. */
+  elsewhere: number
 }
 
-const empty = (): Folder => ({ folders: new Map(), files: [], hidden: 0 })
+const empty = (): Folder => ({ folders: new Map(), files: [], hidden: 0, elsewhere: 0 })
 
 function folderAt(root: Folder, path: string): Folder {
   let at = root
@@ -81,14 +95,15 @@ function rowsOf(root: Folder, others: Set<string>): TreeRow[] {
     for (const [name, child] of folder.folders) {
       const at = path ? `${path}/${name}` : name
       const parts = [{ text: name, marked: !others.has(at) }]
-      const row = { key: `d:${at}`, path: at, parts, depth, beside: false, count: 0 }
+      const row = { key: `d:${at}`, path: at, parts, depth, beside: false, count: 0, here: true }
       rows.push({ ...row, kind: 'folder' })
       walk(child, at, depth + 1)
     }
     for (const file of folder.files) rows.push({ ...file, depth })
-    if (folder.hidden) {
+    const count = folder.hidden + folder.elsewhere
+    if (count) {
       const row = { key: `m:${path}`, path: '', parts: [], depth, beside: false }
-      rows.push({ ...row, kind: 'more', count: folder.hidden })
+      rows.push({ ...row, kind: 'more', count, here: folder.hidden > 0 })
     }
   }
   walk(root, '', 0)
@@ -96,17 +111,18 @@ function rowsOf(root: Folder, others: Set<string>): TreeRow[] {
 }
 
 /**
- * Where files are and where they go, as two folder trees. Marked is what the
- * other tree has not. Of many files going the same way the first few stand
+ * Where files are and where they go, as two folder trees. Marked are folders
+ * these files leave, and on the other side new ones. Of many files going the same way the first few stand
  * for all, the same ones in both trees, unless all are asked for.
  */
-export function pathTrees(moves: PathMove[], all = false): PathTrees {
+export function pathTrees(plan: TreePlan, all = false): PathTrees {
+  const { moves } = plan
   const ways = new Map<string, number>()
   const wayOf = ({ from, to }: PathMove): string => `${split(from)[0]}\0${split(to)[0]}`
   for (const move of moves) ways.set(wayOf(move), (ways.get(wayOf(move)) ?? 0) + 1)
 
   const [before, after] = [empty(), empty()]
-  const [befores, afters] = [new Set<string>(), new Set<string>()]
+  const [befores, afters] = [new Set(plan.existing), new Set<string>()]
   const drawn = new Map<string, number>()
   for (const move of moves) {
     const [fromFolder, fromName] = split(move.from)
@@ -124,19 +140,24 @@ export function pathTrees(moves: PathMove[], all = false): PathTrees {
       target.hidden += 1
       continue
     }
-    const row = { kind: 'file' as const, depth: 0, beside: !move.song, count: 0 }
+    const names = nameParts(fromName, toName)
+    const row = { kind: 'file' as const, depth: 0, beside: !move.song, count: 0, here: true }
     source.files.push({
       ...row,
       key: `f:${move.from}`,
       path: move.from,
-      parts: nameParts(fromName, toName),
+      parts: names.from,
     })
     target.files.push({
       ...row,
       key: `f:${move.to}`,
       path: move.to,
-      parts: nameParts(toName, fromName),
+      parts: names.to,
     })
   }
+  for (const [folder, count] of Object.entries(plan.moreFrom ?? {}))
+    folderAt(before, folder).elsewhere = count
+  for (const [folder, count] of Object.entries(plan.moreTo ?? {}))
+    folderAt(after, folder).elsewhere = count
   return { before: rowsOf(before, afters), after: rowsOf(after, befores) }
 }

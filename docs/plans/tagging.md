@@ -231,8 +231,9 @@ where one is missing, replace, or leave them.
   each call, so asking again after a broken connection starts nothing twice, and
   "Cancel" stops a renaming that is still being checked.
 - Old and new paths are shown as two folder trees side by side, with only what
-  differs coloured. Of files going the same way the first three stand for all
-  until asked for.
+  differs coloured. A folder that is there already is not shown as new, and one
+  the files leave is only faded: it may keep others. Of files going the same
+  way the first three stand for all until asked for.
 - More than 50 files are summed up, with three folders as examples; the full
   list and the history fetch and draw only what is looked at.
 

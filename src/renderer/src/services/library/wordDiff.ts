@@ -9,8 +9,9 @@ const WORDS_MAX = 60
 
 /** What changed from one text to the other, word by word. A word that only
  * changed its case is just the new one: struck out beside itself it says
- * nothing. */
-export function wordDiff(before: string, after: string): DiffPart[] {
+ * nothing. With `every` the old one is there too, for showing the texts
+ * apart. */
+export function wordDiff(before: string, after: string, every = false): DiffPart[] {
   const a = before.split(/\s+/).filter(Boolean)
   const b = after.split(/\s+/).filter(Boolean)
   if (a.length > WORDS_MAX || b.length > WORDS_MAX) {
@@ -43,7 +44,7 @@ export function wordDiff(before: string, after: string): DiffPart[] {
   }
   const flush = (): void => {
     const lower = (words: string[]): string => words.join(' ').toLowerCase()
-    if (lower(gone) !== lower(added)) add(gone, 'gone')
+    if (every || lower(gone) !== lower(added)) add(gone, 'gone')
     add(added, 'new')
     gone = []
     added = []
