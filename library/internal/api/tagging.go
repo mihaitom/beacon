@@ -259,6 +259,8 @@ type TagChange struct {
 	Undone    bool   `json:"undone"`
 	Error     string `json:"error"`
 	Detail    string `json:"detail"`
+	// The cover of the album it is about, "" for a renaming.
+	CoverArt string `json:"coverArt"`
 	// How many files it left alone, all or in part; only of a single change.
 	Skipped int `json:"skipped"`
 	// How many files are listed (tagChangeFiles). Total leaves out those an
@@ -286,7 +288,7 @@ type TagFieldChange struct {
 
 func (s *Server) tagChangeOf(c store.TagChange) TagChange {
 	out := TagChange{ID: c.ID, Name: c.Name, Kind: c.Kind, What: c.What, CreatedAt: c.CreatedAt, State: c.State,
-		Done: c.Written, Total: c.Files, Undone: c.Undone, Error: c.Error, Detail: c.Detail,
+		Done: c.Written, Total: c.Files, Undone: c.Undone, Error: c.Error, Detail: c.Detail, CoverArt: c.CoverArt,
 		Undoable: c.State != store.TagRunning && !c.Undone && c.Written > 0}
 	if p, running := s.tagging.Progress(c.ID); running {
 		out.Done, out.Total = p.Done, p.Total

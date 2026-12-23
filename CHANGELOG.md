@@ -10,9 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **Edit tags in Beacon's own library.** Administrators can edit a song's tags in its info dialog, and a whole album at once with "Edit tags" in the album's menu, written straight into the files
   - An album gets a page of its own: the editions MusicBrainz knows on the left, with their covers, and what the chosen one would change on the right, song by song. Nothing is written before you have seen it. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
+  - Tools > Tags & files shows how much of your music is tagged completely and which albums lack a year, a cover, a genre or something else. A click opens an album to put it right, and the search finds any other
   - Preferred countries and types of release come first in that list, unwanted types last (Settings > Tags & files)
-  - Files can be renamed to match their tags, for one album or a whole library: the path is up to you, for example `artist/album/number - title`, and old and new names are shown first. Covers and lyrics move along, and downloads from linked servers follow the same path
-  - Every change, renamed files included, is listed on the Tools page and can be undone for 30 days. Values another program changed since stay as they are
+  - Files can be renamed to match their tags, for one album or a whole library: the path is up to you, for example `artist/album/number - title`, and old and new names are shown first. Covers and lyrics move along, and downloads from linked servers follow the same path. One path counts for all libraries, or each has its own
+  - Every change, renamed files included, is listed there too and can be undone for 30 days. Values another program changed since stay as they are
   - Beacon asks first when a change would split an album or join it with another one
 
 ### Fixed

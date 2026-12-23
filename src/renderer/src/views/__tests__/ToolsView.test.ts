@@ -16,8 +16,7 @@ const SECTIONS = [
   'DuplicatesSection',
   'MissingSection',
   'DeletedSection',
-  'RenameFilesSection',
-  'TagHistorySection',
+  'TagOverviewSection',
 ]
 
 function mountAs(software: string, admin: boolean, tool?: string, beside = true) {
@@ -51,10 +50,10 @@ describe('ToolsView', () => {
     setActivePinia(createPinia())
   })
 
-  it("offers every tool to the own library's administrators, measuring first", () => {
+  it("offers every tool to the own library's administrators, tags first", () => {
     const { wrapper } = mountAs('beacon', true)
     for (const name of SECTIONS) expect(wrapper.findComponent({ name }).exists()).toBe(true)
-    expect(shown(wrapper)).toEqual(['MeasureSection'])
+    expect(shown(wrapper)).toEqual(['TagOverviewSection'])
     wrapper.unmount()
   })
 
@@ -63,14 +62,14 @@ describe('ToolsView', () => {
     expect(shown(wrapper)).toEqual(['MissingSection'])
 
     const tabs = wrapper.findAll('.v-tab')
-    await tabs[1]!.trigger('click')
+    await tabs[2]!.trigger('click')
     expect(replace).toHaveBeenCalledWith({ name: 'tools', params: { tool: 'duplicates' } })
     wrapper.unmount()
   })
 
-  it('falls back to measuring for an address it does not know', () => {
+  it('falls back to the tags for an address it does not know', () => {
     const { wrapper } = mountAs('beacon', true, 'nothing')
-    expect(shown(wrapper)).toEqual(['MeasureSection'])
+    expect(shown(wrapper)).toEqual(['TagOverviewSection'])
     wrapper.unmount()
   })
 

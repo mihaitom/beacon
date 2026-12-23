@@ -23,7 +23,7 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
-const library = { id: 7, name: 'Music', pattern: '{artist}/{title}' } as OwnLibrary
+const library = { id: 7, name: 'Music', songs: 5, pattern: '{artist}/{title}' } as OwnLibrary
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [{ path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } }],
@@ -33,9 +33,10 @@ function wrong(reason: string): ConnectApiError {
   return Object.assign(new ConnectApiError('x', 400), { body: { detail: 'pattern', reason } })
 }
 
-async function mountIt(shown = library) {
+async function mountIt(...shown: OwnLibrary[]) {
+  const libraries = shown.length ? shown : [library]
   const wrapper = mount(LibraryPathSetting, {
-    props: { library: shown },
+    props: { libraries },
     global: { plugins: [vuetify, i18n, router] },
   })
   await flushPromises()
@@ -122,6 +123,26 @@ describe('LibraryPathSetting', () => {
     await button('common.save')!.trigger('click')
     await flushPromises()
     expect(updateLibrary).toHaveBeenCalledWith(7, { pattern: second.pattern })
+  })
+
+  it('saves one path for several libraries, to those that have another', async () => {
+    const other = { ...library, id: 8, pattern: '{title}' }
+    const { wrapper, button, type } = await mountIt(library, other, { ...library, id: 9, songs: 0 })
+    // They differ, so there is something to save before anything is typed.
+    expect(button('common.save')).toBeDefined()
+    expect(pathExamples).toHaveBeenCalledWith(8, '{artist}/{title}')
+    // An empty library's example would be a made-up one.
+    expect(pathExamples).not.toHaveBeenCalledWith(9, expect.anything())
+    await button('common.save')!.trigger('click')
+    await flushPromises()
+    expect(vi.mocked(updateLibrary).mock.calls).toEqual([[8, { pattern: '{artist}/{title}' }]])
+
+    vi.mocked(updateLibrary).mockClear()
+    await type('{album}')
+    await button('common.save')!.trigger('click')
+    await flushPromises()
+    expect(vi.mocked(updateLibrary).mock.calls.map(([id]) => id)).toEqual([7, 8, 9])
+    expect(wrapper.emitted('saved')).toHaveLength(4)
   })
 
   it('starts a path of its own from the template chosen', async () => {

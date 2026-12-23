@@ -131,6 +131,8 @@ export interface TagChangeSummary {
   total: number
   undoable: boolean
   undone: boolean
+  /** The album's cover, '' for renamed files. */
+  coverArt?: string
   /** Why it failed, '' when it did not. */
   error?: string
   detail?: string
@@ -176,6 +178,39 @@ export interface TagChangeList {
 }
 
 /** The changes, newest first. */
+/** What an album's tags can lack, in the order it is said in. */
+export const ALBUM_LACKS = ['album', 'title', 'artist', 'year', 'number', 'genre', 'cover'] as const
+export type AlbumLack = (typeof ALBUM_LACKS)[number]
+
+export interface AlbumGap {
+  id: string
+  name: string
+  artist: string
+  coverArt: string
+  /** Nothing for a tidy one. */
+  lacks: AlbumLack[]
+}
+
+export interface AlbumGapPage {
+  /** All there are, and how many of them lack nothing. */
+  albums: number
+  tidy: number
+  /** How many albums lack what. */
+  lacks: Partial<Record<AlbumLack, number>>
+  /** Of `found`, which is a page. */
+  total: number
+  found: AlbumGap[]
+}
+
+/** The albums that lack something, or with words all that have them. */
+export function listAlbumGaps(
+  filter: { lacks?: AlbumLack | ''; q?: string; offset?: number; limit?: number } = {},
+): Promise<AlbumGapPage> {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filter)) if (value) query.set(key, String(value))
+  return fetchConnect<AlbumGapPage>(`/own-library/tagging/albums?${query}`)
+}
+
 export function listTagChanges(
   filter: { offset?: number; limit?: number; album?: string; song?: string } = {},
 ): Promise<TagChangeList> {

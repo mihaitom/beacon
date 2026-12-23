@@ -537,6 +537,7 @@ export default {
     moreDetails: 'Un altro dettaglio | Altri {n} dettagli',
     byHand: 'Modifica a mano',
     openAlbum: 'Vai all’album',
+    toOverview: 'Torna alla panoramica',
     pickTitle: 'Quale edizione è?',
     pickText:
       'Scegline una e vedrai cosa cambierebbe. Non viene salvato nulla finché non lo dici tu.',
@@ -1342,6 +1343,8 @@ export default {
       syntax:
         'Una parte tra parentesi quadre viene omessa se vi manca un valore, per esempio {optional}. Con una barra verticale conta il primo che ha un valore: {first}.',
       pattern: 'Percorso',
+      apart: 'Un percorso per ogni libreria',
+      apartHint: 'Se disattivato, un percorso vale per tutte.',
       templates: 'Modelli',
       template: {
         year: 'Album con anno',
@@ -2947,18 +2950,31 @@ export default {
           'Non è stato possibile rimettere a posto un file; non è cambiato nulla. Il log dice perché.',
       },
     },
+    overview: {
+      tidy: '{tidy} di un album è completo | {tidy} di {albums} album sono completi',
+      title: 'Qui manca qualcosa',
+      found: 'Album trovati',
+      search: 'Cerca un album da modificare',
+      searchHint: 'La ricerca trova tutti gli album, anche quelli a cui non manca nulla.',
+      noHits: 'Nessun album con queste parole',
+      allTidy: 'Qui non manca nulla',
+      lacks: {
+        album: 'Senza nome dell’album',
+        title: 'Senza titolo',
+        artist: 'Senza artista',
+        year: 'Senza anno',
+        number: 'Numero mancante o doppio',
+        genre: 'Senza genere',
+        cover: 'Senza copertina',
+      },
+    },
     rename: {
       title: 'Rinomina i file',
-      intro:
-        'Sposta i file dove li mette il percorso della loro libreria. Prima vedi che cosa cambia.',
-      start: 'Rinomina...',
       change: 'Cambia il percorso',
     },
     tags: {
-      title: 'Modifiche ai file',
-      intro:
-        'Tag modificati e file rinominati. Ogni modifica viene conservata {days} giorni e fino ad allora si può annullare; ciò che è stato annullato si può ripristinare.',
-      count: 'Una modifica | {n} modifiche',
+      title: 'Cronologia',
+      intro: 'Tutto si può annullare per {days} giorni.',
       none: 'Nessuna modifica.',
       files: 'un file | {n} file',
       renamed: 'un file rinominato | {n} file rinominati',

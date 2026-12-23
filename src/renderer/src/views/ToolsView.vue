@@ -1,9 +1,9 @@
 <template>
   <div v-if="allowed" class="tools-page">
     <div class="tools-view">
-      <div class="tools-view__menus">
+      <header class="tools-view__head">
         <h1 class="page-title tools-view__title">{{ $t('tools.title') }}</h1>
-        <v-tabs v-model="tool" color="primary" grow show-arrows class="tools-tabs">
+        <v-tabs v-model="tool" color="primary" show-arrows class="tools-tabs">
           <v-tab v-for="entry in tools" :key="entry.value" :value="entry.value">
             <v-icon :icon="entry.icon" size="20" class="tools-tabs__icon" />
             <span>{{ $t(entry.label) }}</span>
@@ -11,52 +11,55 @@
             <span v-if="entry.count" class="tools-tabs__count">{{ number(entry.count) }}</span>
           </v-tab>
         </v-tabs>
-        <!-- Every tool stays mounted, as Settings' tabs do: each loads its
+      </header>
+      <!-- An overview rather than controls beside their output. -->
+      <div v-show="tool === 'tags'" class="tools-view__pane">
+        <tag-overview-section @count="counts.tags = $event" />
+      </div>
+      <div v-show="tool !== 'tags'" class="tools-view__columns">
+        <div class="tools-view__menus">
+          <!-- Every tool stays mounted, as Settings' tabs do: each loads its
            - own state when created, and a running search or measurement
            - keeps reporting while another tool is open. -->
-        <measure-section v-show="tool === 'measure'" output-to="#tools-output-measure" />
-        <duplicates-section
-          v-show="tool === 'duplicates'"
-          output-to="#tools-output-duplicates"
-          @count="counts.duplicates = $event"
-        />
-        <missing-section
-          v-show="tool === 'missing'"
-          output-to="#tools-output-missing"
-          @count="counts.missing = $event"
-        />
-        <deleted-section
-          v-show="tool === 'deleted'"
-          output-to="#tools-output-deleted"
-          @count="counts.deleted = $event"
-        />
-        <div v-show="tool === 'tags'">
-          <rename-files-section />
-          <tag-history-section output-to="#tools-output-tags" />
+          <measure-section v-show="tool === 'measure'" output-to="#tools-output-measure" />
+          <duplicates-section
+            v-show="tool === 'duplicates'"
+            output-to="#tools-output-duplicates"
+            @count="counts.duplicates = $event"
+          />
+          <missing-section
+            v-show="tool === 'missing'"
+            output-to="#tools-output-missing"
+            @count="counts.missing = $event"
+          />
+          <deleted-section
+            v-show="tool === 'deleted'"
+            output-to="#tools-output-deleted"
+            @count="counts.deleted = $event"
+          />
         </div>
-      </div>
-      <div class="tools-view__output">
-        <div
-          v-show="tool === 'measure'"
-          id="tools-output-measure"
-          class="tools-view__tool-output"
-        />
-        <div
-          v-show="tool === 'duplicates'"
-          id="tools-output-duplicates"
-          class="tools-view__tool-output"
-        />
-        <div
-          v-show="tool === 'missing'"
-          id="tools-output-missing"
-          class="tools-view__tool-output"
-        />
-        <div
-          v-show="tool === 'deleted'"
-          id="tools-output-deleted"
-          class="tools-view__tool-output"
-        />
-        <div v-show="tool === 'tags'" id="tools-output-tags" class="tools-view__tool-output" />
+        <div class="tools-view__output">
+          <div
+            v-show="tool === 'measure'"
+            id="tools-output-measure"
+            class="tools-view__tool-output"
+          />
+          <div
+            v-show="tool === 'duplicates'"
+            id="tools-output-duplicates"
+            class="tools-view__tool-output"
+          />
+          <div
+            v-show="tool === 'missing'"
+            id="tools-output-missing"
+            class="tools-view__tool-output"
+          />
+          <div
+            v-show="tool === 'deleted'"
+            id="tools-output-deleted"
+            class="tools-view__tool-output"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -76,28 +79,28 @@ import DeletedSection from '@/components/tools/DeletedSection.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import MissingSection from '@/components/tools/MissingSection.vue'
-import RenameFilesSection from '@/components/tools/RenameFilesSection.vue'
-import TagHistorySection from '@/components/tools/TagHistorySection.vue'
+import TagOverviewSection from '@/components/tools/TagOverviewSection.vue'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
 
 const TOOLS = [
+  { value: 'tags', label: 'tools.tabs.tags', icon: 'mdi-tag-multiple-outline' },
   { value: 'measure', label: 'tools.tabs.measure', icon: 'mdi-sine-wave' },
   { value: 'duplicates', label: 'tools.tabs.duplicates', icon: 'mdi-content-duplicate' },
   { value: 'missing', label: 'tools.tabs.missing', icon: 'mdi-file-question-outline' },
   { value: 'deleted', label: 'tools.tabs.deleted', icon: 'mdi-delete-clock-outline' },
-  { value: 'tags', label: 'tools.tabs.tags', icon: 'mdi-tag-multiple-outline' },
 ] as const
 
 type Tool = (typeof TOOLS)[number]['value']
 
 /** What an administrator of Beacon's own library does to the music itself:
  * measuring, finding duplicates, forgetting songs whose files are gone,
- * putting back deleted ones, renaming files and taking back tag changes
- * (docs/plans/own-library.md). One tool at a time, picked in the tabs:
- * its controls on the left, what it shows on the right, so a long list
- * scrolls without taking the controls along. The tool is part of the
- * address (`/tools/missing`), as Settings' tab is. */
+ * putting back deleted ones, tidying up tags and renaming files
+ * (docs/plans/own-library.md). One tool at a time, picked in the tabs over
+ * the whole page. Tags & files is an overview; the others have their controls
+ * on the left and what they show on the right, so a long list scrolls
+ * without taking the controls along. The tool is part of the address
+ * (`/tools/missing`), as Settings' tab is. */
 export default {
   name: 'ToolsView',
   components: {
@@ -106,12 +109,11 @@ export default {
     EmptyState,
     MeasureSection,
     MissingSection,
-    RenameFilesSection,
-    TagHistorySection,
+    TagOverviewSection,
   },
   data() {
     return {
-      counts: { duplicates: 0, missing: 0, deleted: 0 } as Record<string, number>,
+      counts: { tags: 0, duplicates: 0, missing: 0, deleted: 0 } as Record<string, number>,
     }
   },
   computed: {
@@ -124,7 +126,7 @@ export default {
     tool: {
       get(): Tool {
         const asked = this.$route.params.tool
-        return TOOLS.some((entry) => entry.value === asked) ? (asked as Tool) : 'measure'
+        return TOOLS.some((entry) => entry.value === asked) ? (asked as Tool) : 'tags'
       },
       set(value: Tool) {
         void this.$router.replace({ name: 'tools', params: { tool: value } })
@@ -148,17 +150,29 @@ export default {
 
 .tools-view {
   display: grid;
-  /* Wider with the page, so a wide screen gives the tools room too
-   * rather than all of it to the list beside them. */
-  grid-template-columns: minmax(360px, clamp(520px, 28cqi, 680px)) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
 }
 
+.tools-view__head {
+  padding: 16px 24px 0;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.tools-view__columns {
+  display: grid;
+  /* Wider with the page, so a wide screen gives the tools room too
+   * rather than all of it to the list beside them. */
+  grid-template-columns: minmax(360px, clamp(520px, 28cqi, 680px)) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.tools-view__pane,
 .tools-view__menus,
 .tools-view__output {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 24px 32px;
+  padding: 24px 24px 32px;
 }
 
 .tools-view__menus {
@@ -171,10 +185,6 @@ export default {
 
 /* Settings' tab bar, so the two pages read as one family: the app's body
  * weight and case rather than Material's tracked capitals. */
-.tools-tabs {
-  margin-bottom: 24px;
-}
-
 .tools-tabs :deep(.v-tab) {
   text-transform: none;
   letter-spacing: 0;
@@ -197,12 +207,22 @@ export default {
 
 /* Too narrow for two columns: one, the tool's output under its controls. */
 @container (max-width: 879px) {
-  .tools-view {
+  .tools-view,
+  .tools-view__columns {
     display: block;
     height: auto;
+  }
+
+  .tools-view {
     padding: 16px 16px 32px;
   }
 
+  .tools-view__head {
+    margin-bottom: 16px;
+    padding: 0;
+  }
+
+  .tools-view__pane,
   .tools-view__menus,
   .tools-view__output {
     overflow: visible;

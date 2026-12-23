@@ -9,12 +9,23 @@
         <p v-if="failure" class="setting__hint">{{ failure }}</p>
         <p v-else class="setting__description">{{ $t('settings.paths.hint') }}</p>
       </div>
+      <div v-if="libraries.length > 1" class="setting">
+        <v-switch
+          v-model="apart"
+          color="primary"
+          density="compact"
+          hide-details
+          :label="$t('settings.paths.apart')"
+        />
+        <p class="setting__hint">{{ $t('settings.paths.apartHint') }}</p>
+      </div>
       <library-path-setting
-        v-for="library in libraries"
-        :key="library.id"
-        :library="library"
-        :named="libraries.length > 1"
+        v-for="group in groups"
+        :key="group.map(({ id }) => id).join()"
+        :libraries="group"
+        :named="apart && libraries.length > 1"
         @saved="onSaved"
+        @cancel="apart = apart || differ"
       />
     </div>
   </section>
@@ -26,12 +37,23 @@ import { describeTagError } from '@/services/connect/tagging'
 import LibraryPathSetting from './LibraryPathSetting.vue'
 import SettingScopes from './SettingScopes.vue'
 
-/** How the own library's files are named, library by library. */
+/** How the own library's files are named: alike in all its libraries, or
+ * each its own way. There is no setting for which of the two: they are
+ * apart when their paths differ. */
 export default {
   name: 'FilePathsSection',
   components: { LibraryPathSetting, SettingScopes },
   data() {
-    return { libraries: [] as OwnLibrary[], failure: '' }
+    return { libraries: [] as OwnLibrary[], apart: false, failure: '' }
+  },
+  computed: {
+    differ(): boolean {
+      return new Set(this.libraries.map(({ pattern }) => pattern)).size > 1
+    },
+    groups(): OwnLibrary[][] {
+      if (!this.libraries.length) return []
+      return this.apart ? this.libraries.map((library) => [library]) : [this.libraries]
+    },
   },
   created() {
     void this.load()
@@ -45,6 +67,7 @@ export default {
     async load(): Promise<void> {
       try {
         this.libraries = await listLibraries()
+        this.apart = this.apart || this.differ
         this.failure = ''
       } catch (error) {
         this.failure = describeTagError(error, this.$t)

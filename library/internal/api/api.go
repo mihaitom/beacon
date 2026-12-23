@@ -228,6 +228,7 @@ func (s *Server) routes() map[string]route {
 		"POST /tagging/paths/example":     {adminOnly, s.pathsExample},
 		"POST /tagging/paths/preview":     {adminOnly, s.pathsPreview},
 		"POST /tagging/paths/rename":      {adminOnly, s.pathsRename},
+		"GET /tagging/albums":             {adminOnly, s.albumGaps},
 		"GET /tagging/changes":            {adminOnly, s.tagChanges},
 		"GET /tagging/changes/{id}":       {adminOnly, s.tagChange},
 		"DELETE /tagging/calls/{id}":      {adminOnly, s.callCancel},

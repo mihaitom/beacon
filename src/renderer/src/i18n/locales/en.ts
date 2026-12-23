@@ -533,6 +533,7 @@ export default {
     moreDetails: 'One more detail | {n} more details',
     byHand: 'Edit by hand',
     openAlbum: 'Open album',
+    toOverview: 'Back to the overview',
     pickTitle: 'Which edition is it?',
     pickText: 'Pick one, and you see what it would change. Nothing is saved until you say so.',
     willWrite:
@@ -1322,6 +1323,8 @@ export default {
       syntax:
         'A part in square brackets is left out when a value in it is missing, for example {optional}. With a bar the first one that has a value counts: {first}.',
       pattern: 'Path',
+      apart: 'A path for each library',
+      apartHint: 'Off, one path counts for all of them.',
       templates: 'Templates',
       template: {
         year: 'Album with year',
@@ -2908,18 +2911,31 @@ export default {
         move_failed: 'A file could not be moved back; nothing changed. The log says why.',
       },
     },
+    overview: {
+      tidy: '{tidy} of one album is complete | {tidy} of {albums} albums are complete',
+      title: 'Something is missing here',
+      found: 'Albums found',
+      search: 'Find an album to edit',
+      searchHint: 'The search finds every album, also those that lack nothing.',
+      noHits: 'No album has these words',
+      allTidy: 'Nothing is missing here',
+      lacks: {
+        album: 'No album name',
+        title: 'No title',
+        artist: 'No artist',
+        year: 'No year',
+        number: 'Number missing or twice',
+        genre: 'No genre',
+        cover: 'No cover',
+      },
+    },
     rename: {
       title: 'Rename files',
-      intro:
-        'Moves files to where their library’s path puts them. You see what changes before anything happens.',
-      start: 'Rename...',
       change: 'Change the path',
     },
     tags: {
-      title: 'Changes to files',
-      intro:
-        'Tags that were changed and files that were renamed. Each change is kept for {days} days and can be undone until then, and an undo can be redone.',
-      count: 'One change | {n} changes',
+      title: 'History',
+      intro: 'Everything can be undone for {days} days.',
       none: 'No changes.',
       files: 'one file | {n} files',
       renamed: 'one file renamed | {n} files renamed',

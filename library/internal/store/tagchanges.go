@@ -132,6 +132,8 @@ type TagChange struct {
 	Undone                   bool
 	// How many files it is about, and how many were written.
 	Files, Written int
+	// The cover of the album its first song is in now, "" for a renaming.
+	CoverArt string
 }
 
 // TagChangeFile is what a change did to one file.
@@ -217,12 +219,15 @@ func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string)
 
 const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.created_at, c.state, c.error, c.detail,
 	c.what, c.undone, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
-	(SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id AND f.written = 1)`
+	(SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id AND f.written = 1),
+	coalesce((SELECT 'al-' || al.id || iif(al.cover_version = '', '', '_' || al.cover_version)
+		FROM tag_change_file f JOIN song s ON s.id = f.song_id JOIN album al ON al.id = s.album_id
+		WHERE f.change_id = c.id AND c.what = 'tags' ORDER BY f.position LIMIT 1), '')`
 
 func scanTagChange(scan func(...any) error) (TagChange, error) {
 	var c TagChange
 	err := scan(&c.ID, &c.Kind, &c.TargetID, &c.Name, &c.CreatedAt, &c.State, &c.Error, &c.Detail,
-		&c.What, &c.Undone, &c.Files, &c.Written)
+		&c.What, &c.Undone, &c.Files, &c.Written, &c.CoverArt)
 	return c, err
 }
 

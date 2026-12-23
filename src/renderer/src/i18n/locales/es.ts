@@ -539,6 +539,7 @@ export default {
     moreDetails: 'Un dato más | {n} datos más',
     byHand: 'Editar a mano',
     openAlbum: 'Ir al álbum',
+    toOverview: 'Volver al resumen',
     pickTitle: '¿Qué edición es?',
     pickText: 'Elige una y verás qué cambiaría. No se guarda nada hasta que tú lo digas.',
     willWrite:
@@ -1349,6 +1350,8 @@ export default {
       syntax:
         'Una parte entre corchetes se omite si falta un valor en ella, por ejemplo {optional}. Con una barra vertical cuenta el primero que tenga valor: {first}.',
       pattern: 'Ruta',
+      apart: 'Una ruta para cada biblioteca',
+      apartHint: 'Si está desactivado, una ruta vale para todas.',
       templates: 'Plantillas',
       template: {
         year: 'Álbum con año',
@@ -2957,17 +2960,31 @@ export default {
         move_failed: 'No se pudo devolver un archivo; no cambió nada. El registro dice por qué.',
       },
     },
+    overview: {
+      tidy: '{tidy} de un álbum está completo | {tidy} de {albums} álbumes están completos',
+      title: 'Aquí falta algo',
+      found: 'Álbumes encontrados',
+      search: 'Buscar un álbum para editar',
+      searchHint: 'La búsqueda encuentra todos los álbumes, también los que están completos.',
+      noHits: 'Ningún álbum con estas palabras',
+      allTidy: 'Aquí no falta nada',
+      lacks: {
+        album: 'Sin nombre de álbum',
+        title: 'Sin título',
+        artist: 'Sin artista',
+        year: 'Sin año',
+        number: 'Número ausente o repetido',
+        genre: 'Sin género',
+        cover: 'Sin portada',
+      },
+    },
     rename: {
       title: 'Renombrar archivos',
-      intro: 'Mueve los archivos a donde los pone la ruta de su biblioteca. Antes ves qué cambia.',
-      start: 'Renombrar...',
       change: 'Cambiar la ruta',
     },
     tags: {
-      title: 'Cambios en los archivos',
-      intro:
-        'Etiquetas cambiadas y archivos renombrados. Cada cambio se guarda {days} días y hasta entonces se puede deshacer, y lo deshecho se puede rehacer.',
-      count: 'Un cambio | {n} cambios',
+      title: 'Historial',
+      intro: 'Todo se puede deshacer durante {days} días.',
       none: 'No hay cambios.',
       files: 'un archivo | {n} archivos',
       renamed: 'un archivo renombrado | {n} archivos renombrados',

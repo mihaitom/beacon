@@ -540,6 +540,7 @@ export default {
     moreDetails: 'Eine weitere Angabe | {n} weitere Angaben',
     byHand: 'Von Hand bearbeiten',
     openAlbum: 'Zum Album',
+    toOverview: 'Zurück zur Übersicht',
     pickTitle: 'Welche Ausgabe ist es?',
     pickText:
       'Wähle eine aus, dann siehst du, was sie ändern würde. Gespeichert wird erst, wenn du es sagst.',
@@ -1355,6 +1356,8 @@ export default {
       syntax:
         'Ein Teil in eckigen Klammern entfällt, wenn darin ein Wert fehlt, zum Beispiel {optional}. Mit einem senkrechten Strich zählt der erste, der einen Wert hat: {first}.',
       pattern: 'Pfad',
+      apart: 'Eigener Pfad für jede Bibliothek',
+      apartHint: 'Ausgeschaltet gilt ein Pfad für alle.',
       templates: 'Vorlagen',
       template: {
         year: 'Album mit Jahr',
@@ -2957,18 +2960,31 @@ export default {
           'Eine Datei ließ sich nicht zurückverschieben; nichts hat sich geändert. Das Log sagt, warum.',
       },
     },
+    overview: {
+      tidy: '{tidy} von einem Album ist vollständig | {tidy} von {albums} Alben sind vollständig',
+      title: 'Hier fehlt etwas',
+      found: 'Gefundene Alben',
+      search: 'Album zum Bearbeiten suchen',
+      searchHint: 'Die Suche findet jedes Album, auch wenn ihm nichts fehlt.',
+      noHits: 'Kein Album mit diesen Wörtern',
+      allTidy: 'Hier fehlt nichts',
+      lacks: {
+        album: 'Kein Albumname',
+        title: 'Kein Titel',
+        artist: 'Kein Künstler',
+        year: 'Kein Jahr',
+        number: 'Nummer fehlt oder doppelt',
+        genre: 'Kein Genre',
+        cover: 'Kein Cover',
+      },
+    },
     rename: {
       title: 'Dateien umbenennen',
-      intro:
-        'Verschiebt Dateien dorthin, wo sie nach dem Pfad ihrer Bibliothek liegen sollen. Du siehst vorher, was sich ändert.',
-      start: 'Umbenennen...',
       change: 'Pfad ändern',
     },
     tags: {
-      title: 'Änderungen an Dateien',
-      intro:
-        'Geänderte Tags und umbenannte Dateien. Jede Änderung wird {days} Tage aufbewahrt und lässt sich bis dahin rückgängig machen, und auch das lässt sich wiederholen.',
-      count: 'Eine Änderung | {n} Änderungen',
+      title: 'Verlauf',
+      intro: 'Alles lässt sich {days} Tage lang rückgängig machen.',
       none: 'Keine Änderungen.',
       files: 'eine Datei | {n} Dateien',
       renamed: 'eine Datei umbenannt | {n} Dateien umbenannt',

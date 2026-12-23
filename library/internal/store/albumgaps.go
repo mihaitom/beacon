@@ -1,0 +1,80 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/mihaitom/beacon/library/internal/tags"
+)
+
+// What an album's tags can lack (AlbumGaps), in the order they are named.
+const (
+	GapAlbum  = "album"  // songs with no album name
+	GapTitle  = "title"  // songs with no title
+	GapArtist = "artist" // songs with none; a missing album artist is not kept, as the first artist stands in
+	GapYear   = "year"
+	GapNumber = "number" // songs without a number, or two with the same
+	GapGenre  = "genre"
+	GapCover  = "cover"
+)
+
+// AlbumGap is an album and what its tags lack, nothing for a tidy one.
+type AlbumGap struct {
+	ID, Name, Artist, CoverArt string
+	Lacks                      []string
+}
+
+// AlbumGaps are the albums with songs there, those lacking most first.
+//
+// A hole in the numbers is no gap: those are songs that are not there, which
+// no tag brings back.
+func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT al.id, al.name, al.album_artist, al.cover_version,
+			g.album, g.title, g.artist, g.year, g.number, g.genre,
+			al.cover_path = '' AND al.cover_song_id = ''
+		FROM (SELECT album_id,
+				max(album = '') AS album, max(untitled) AS title,
+				max(artist = '') AS artist,
+				max(year = 0 AND original_year = 0 AND release_year = 0) AS year,
+				min(track) = 0 OR count(DISTINCT max(disc, 1) * 100000 + track) < count(*) AS number,
+				max(genres = '[]') AS genre
+			FROM song WHERE missing = 0 GROUP BY album_id) g
+		JOIN album al ON al.id = g.album_id
+		ORDER BY al.order_album_artist, al.order_name, al.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kinds := []string{GapAlbum, GapTitle, GapArtist, GapYear, GapNumber, GapGenre, GapCover}
+	out := []AlbumGap{}
+	for rows.Next() {
+		var a AlbumGap
+		var version string
+		lacks := make([]bool, len(kinds))
+		into := []any{&a.ID, &a.Name, &a.Artist, &version}
+		for i := range lacks {
+			into = append(into, &lacks[i])
+		}
+		if err := rows.Scan(into...); err != nil {
+			return nil, err
+		}
+		a.CoverArt = albumCoverID(a.ID, version)
+		a.Lacks = []string{}
+		for i, kind := range kinds {
+			if lacks[i] {
+				a.Lacks = append(a.Lacks, kind)
+			}
+		}
+		out = append(out, a)
+	}
+	slices.SortStableFunc(out, func(a, b AlbumGap) int { return cmp.Compare(len(b.Lacks), len(a.Lacks)) })
+	return out, rows.Err()
+}
+
+// Says whether the album's name and artist have all the words.
+func (a AlbumGap) Says(words []string) bool {
+	text := tags.Fold(a.Artist + " " + a.Name)
+	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) })
+}

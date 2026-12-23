@@ -540,6 +540,7 @@ export default {
     moreDetails: 'Un détail de plus | {n} détails de plus',
     byHand: 'Modifier à la main',
     openAlbum: 'Aller à l’album',
+    toOverview: 'Retour à la vue d’ensemble',
     pickTitle: 'De quelle édition s’agit-il ?',
     pickText:
       'Choisissez-en une pour voir ce qu’elle changerait. Rien n’est enregistré sans votre accord.',
@@ -1350,6 +1351,8 @@ export default {
       syntax:
         'Une partie entre crochets est omise quand une valeur y manque, par exemple {optional}. Avec une barre verticale, la première qui a une valeur compte : {first}.',
       pattern: 'Chemin',
+      apart: 'Un chemin par bibliothèque',
+      apartHint: 'Désactivé, un seul chemin vaut pour toutes.',
       templates: 'Modèles',
       template: {
         year: 'Album avec année',
@@ -2965,18 +2968,31 @@ export default {
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
     },
+    overview: {
+      tidy: '{tidy} album sur un est complet | {tidy} albums sur {albums} sont complets',
+      title: 'Il manque quelque chose ici',
+      found: 'Albums trouvés',
+      search: 'Chercher un album à modifier',
+      searchHint: 'La recherche trouve tous les albums, même ceux à qui rien ne manque.',
+      noHits: 'Aucun album avec ces mots',
+      allTidy: 'Il ne manque rien ici',
+      lacks: {
+        album: 'Sans nom d’album',
+        title: 'Sans titre',
+        artist: 'Sans artiste',
+        year: 'Sans année',
+        number: 'Numéro absent ou en double',
+        genre: 'Sans genre',
+        cover: 'Sans pochette',
+      },
+    },
     rename: {
       title: 'Renommer les fichiers',
-      intro:
-        'Déplace les fichiers là où le chemin de leur bibliothèque les place. Vous voyez d’abord ce qui change.',
-      start: 'Renommer...',
       change: 'Modifier le chemin',
     },
     tags: {
-      title: 'Modifications des fichiers',
-      intro:
-        'Les tags modifiés et les fichiers renommés. Chaque modification est conservée {days} jours et peut être annulée jusque-là ; une annulation peut être rétablie.',
-      count: 'Une modification | {n} modifications',
+      title: 'Historique',
+      intro: 'Tout peut être annulé pendant {days} jours.',
       none: 'Aucune modification.',
       files: 'un fichier | {n} fichiers',
       renamed: 'un fichier renommé | {n} fichiers renommés',

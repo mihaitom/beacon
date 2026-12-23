@@ -61,8 +61,15 @@ func (s *Store) CreateLibrary(ctx context.Context, name, path string, users []st
 	if err := rows.Err(); err != nil {
 		return Library{}, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO library (name, path, created_at) VALUES (?, ?, ?)`,
-		name, path, time.Now().Unix())
+	// Libraries that all name their files alike are set as one: a new one
+	// joins them rather than starting from the default.
+	var pattern string
+	if err := tx.QueryRowContext(ctx, `SELECT iif(count(DISTINCT path_pattern) = 1, max(path_pattern), '') FROM library`).
+		Scan(&pattern); err != nil {
+		return Library{}, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO library (name, path, created_at, path_pattern) VALUES (?, ?, ?, ?)`,
+		name, path, time.Now().Unix(), pattern)
 	if err != nil {
 		return Library{}, err
 	}
@@ -76,7 +83,7 @@ func (s *Store) CreateLibrary(ctx context.Context, name, path string, users []st
 	if err := tx.Commit(); err != nil {
 		return Library{}, err
 	}
-	return Library{ID: id, Name: name, Path: path}, nil
+	return Library{ID: id, Name: name, Path: path, Pattern: pattern}, nil
 }
 
 // setLibraryUsers makes users exactly the accounts that see the library.

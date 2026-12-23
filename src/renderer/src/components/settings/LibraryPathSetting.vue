@@ -1,6 +1,6 @@
 <template>
   <div class="setting library-path">
-    <h3 v-if="named" class="text-body-large">{{ library.name }}</h3>
+    <h3 v-if="named" class="text-body-large">{{ libraries[0]!.name }}</h3>
     <v-radio-group
       v-model="choice"
       hide-details
@@ -86,7 +86,7 @@
       >
         {{ $t('common.save') }}
       </v-btn>
-      <v-btn v-if="changed" variant="text" rounded="pill" :disabled="saving" @click="reset">
+      <v-btn v-if="changed" variant="text" rounded="pill" :disabled="saving" @click="cancel">
         {{ $t('common.cancel') }}
       </v-btn>
       <v-btn
@@ -127,21 +127,26 @@ const templateOf = (pattern: string): Template | undefined =>
 /** How long typing rests before the examples are asked for. */
 const EXAMPLE_DELAY_MS = 250
 
-/** How one library's files are named, with what that makes of a few of its
- * songs. Files named otherwise are renamed on the Tools page. */
+/** Songs shown as examples, and libraries asked for them. */
+const EXAMPLES = 3
+
+/** How the files of a library, or of several alike, are named, with what
+ * that makes of a few of their songs. Files named otherwise are renamed on the Tools page. */
 export default {
   name: 'LibraryPathSetting',
   components: { PathTrail },
   props: {
-    library: { type: Object as PropType<OwnLibrary>, required: true },
+    libraries: { type: Array as PropType<OwnLibrary[]>, required: true },
     /** Say which library it is: there are several. */
     named: { type: Boolean, default: false },
   },
   emits: {
+    /** One of them; several come one by one. */
     saved: (library: OwnLibrary) => !!library,
+    cancel: () => true,
   },
   data() {
-    const pattern = this.library.pattern ?? ''
+    const pattern = this.libraries[0]?.pattern ?? ''
     return {
       SYNTAX,
       PATTERN_NAMES,
@@ -171,8 +176,12 @@ export default {
         if (template) this.pattern = template.pattern
       },
     },
+    /** Those that name their files otherwise until now. */
+    outdated(): OwnLibrary[] {
+      return this.libraries.filter(({ pattern }) => pattern !== this.pattern.trim())
+    },
     changed(): boolean {
-      return this.pattern.trim() !== this.library.pattern
+      return this.outdated.length > 0
     },
   },
   watch: {
@@ -180,8 +189,9 @@ export default {
       if (this.timer !== null) clearTimeout(this.timer)
       this.timer = setTimeout(() => void this.show(), EXAMPLE_DELAY_MS)
     },
-    'library.pattern'() {
-      this.reset()
+    // Not while saving: the first of several is there before the others.
+    'libraries.0.pattern'() {
+      if (!this.saving) this.reset()
     },
   },
   created() {
@@ -192,11 +202,18 @@ export default {
     if (this.timer !== null) clearTimeout(this.timer)
   },
   methods: {
+    async examplesFor(pattern: string): Promise<string[]> {
+      // One without songs only has a made-up example.
+      const filled = this.libraries.filter(({ songs }) => songs)
+      const some = (filled.length ? filled : this.libraries.slice(0, 1)).slice(0, EXAMPLES)
+      const found = await Promise.all(some.map(({ id }) => pathExamples(id, pattern)))
+      return [...new Set(found.flat())].slice(0, EXAMPLES)
+    },
     async showTemplates(): Promise<void> {
       await Promise.all(
         PATTERN_TEMPLATES.map(async ({ key, pattern }) => {
           try {
-            this.templateExamples[key] = await pathExamples(this.library.id, pattern)
+            this.templateExamples[key] = await this.examplesFor(pattern)
           } catch {
             // Its name says enough, and show() tells what is wrong.
           }
@@ -216,7 +233,7 @@ export default {
         return
       }
       try {
-        const examples = await pathExamples(this.library.id, this.pattern.trim())
+        const examples = await this.examplesFor(this.pattern.trim())
         if (asked !== this.asked) return
         this.examples = examples
         this.problem = ''
@@ -244,14 +261,21 @@ export default {
       input?.setSelectionRange(from + text.length, from + text.length)
     },
     reset(): void {
-      this.pattern = this.library.pattern ?? ''
+      this.pattern = this.libraries[0]?.pattern ?? ''
       this.custom = !templateOf(this.pattern)
+    },
+    cancel(): void {
+      this.reset()
+      this.$emit('cancel')
     },
     async save(): Promise<void> {
       if (!this.changed || this.saving || !this.pattern.trim()) return
       this.saving = true
       try {
-        this.$emit('saved', await updateLibrary(this.library.id, { pattern: this.pattern.trim() }))
+        const pattern = this.pattern.trim()
+        for (const { id } of this.outdated) {
+          this.$emit('saved', await updateLibrary(id, { pattern }))
+        }
       } catch (error) {
         this.problem = this.problemOf(error)
       } finally {

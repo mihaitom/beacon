@@ -166,8 +166,8 @@
         </v-btn>
         <v-btn
           v-if="saved"
-          color="primary"
-          variant="flat"
+          :color="fromOverview ? undefined : 'primary'"
+          :variant="fromOverview ? 'tonal' : 'flat'"
           rounded="pill"
           append-icon="mdi-arrow-right"
           :disabled="saving"
@@ -175,8 +175,20 @@
         >
           {{ $t('tagging.openAlbum') }}
         </v-btn>
+        <!-- One album of many: on to the next. -->
         <v-btn
-          v-else-if="step === 'edit' && files.length"
+          v-if="saved && fromOverview"
+          color="primary"
+          variant="flat"
+          rounded="pill"
+          prepend-icon="mdi-arrow-left"
+          :disabled="saving"
+          @click="$router.back()"
+        >
+          {{ $t('tagging.toOverview') }}
+        </v-btn>
+        <v-btn
+          v-if="!saved && step === 'edit' && files.length"
           color="primary"
           variant="flat"
           rounded="pill"
@@ -186,7 +198,7 @@
           {{ $t('tagging.review') }}
         </v-btn>
         <v-btn
-          v-else-if="step === 'review' || match"
+          v-else-if="!saved && (step === 'review' || match)"
           color="primary"
           variant="flat"
           rounded="pill"
@@ -333,6 +345,8 @@ export default {
       STEPS,
       // Which album an answer is for.
       opening: 0,
+      /** Opened from the tools page, which has more albums to go. */
+      fromOverview: /^\/tools(\/tags)?(\?|$)/.test(window.history.state?.back ?? ''),
       ...fresh(),
     }
   },

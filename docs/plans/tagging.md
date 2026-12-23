@@ -87,9 +87,13 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
 - Songs are ticked off only at the end. The library's progress counts mostly
   the checked copies, of which none is in place before all are.
 
-Next, in the same look: an overview of what is worth fixing on Tools > Tags &
-files (needs a query of its own in the library), and renaming shown as folders
-before and after.
+Tools > Tags & files is the way in: how many albums are complete, what the
+others lack, and each of them a click from its page. Only what is certain
+counts as lacking: a hole in the numbers is a song that is not there, and a
+missing album artist is not kept in the database, as the first artist stands
+in for it. Coming back from an album finds the same filter.
+
+Next, in the same look: renaming shown as folders before and after.
 
 ### A2. Writing, the risky part
 
@@ -188,8 +192,10 @@ where one is missing, replace, or leave them.
 - Placeholders, "the first of these that has a value", and parts left out
   when empty. No scripting language.
 - From the album dialog and the album's menu, and for a whole library from
-  Tools > Tags & files, beside the history. The pattern itself is a setting
-  (Settings > Tags & files), as downloads follow it too. Old and new paths are shown
+  Tools > Tags & files, above the history. The pattern itself is a setting
+  (Settings > Tags & files), as downloads follow it too. It is stored per
+  library but set for all of them at once; a switch gives each its own, and is
+  on by itself when they differ. A new library takes the one the others share. Old and new paths are shown
   first, and only the plan that was shown is carried out.
 - A song without a value the pattern needs stays where it is, and says which.
   Downloads get a placeholder instead, as they have to go somewhere.

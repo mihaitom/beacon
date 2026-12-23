@@ -321,6 +321,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		}},
 		"POST /tagging/covers":       {adminOnly, fixed("/tagging/covers", onePixel)},
 		"POST /tagging/fingerprints": {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
+		"GET /tagging/albums":        {adminOnly, fixed("/tagging/albums", "")},
 		"GET /tagging/changes":       {adminOnly, fixed("/tagging/changes", "")},
 		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""

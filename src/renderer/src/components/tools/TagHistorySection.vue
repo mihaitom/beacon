@@ -5,25 +5,17 @@
       {{ $t('tools.tags.intro', { days: list?.keptDays ?? KEPT_DAYS }) }}
     </p>
 
-    <div class="beacon-panel tag-history__panel">
-      <p v-if="loadError" class="text-body-small text-error">{{ loadError }}</p>
-      <p v-else-if="list" class="text-body-medium">
-        {{
-          list.total
-            ? $t('tools.tags.count', { n: $n(list.total) }, list.total)
-            : $t('tools.tags.none')
-        }}
-      </p>
-      <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
-    </div>
+    <p v-if="loadError" class="text-body-small text-error">{{ loadError }}</p>
+    <p v-else-if="list && !list.total" class="text-body-medium text-medium-emphasis">
+      {{ $t('tools.tags.none') }}
+    </p>
+    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
 
-    <!-- The changes: beside the controls when the page has room
-       - (ToolsView.vue), as in DeletedSection.vue. -->
-    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
-      <div v-if="changes.length" class="tag-history__output">
-        <h3 v-if="outputTo" class="eyebrow-label panel-title">{{ $t('tools.tags.title') }}</h3>
+    <div v-if="changes.length" class="tag-history__output">
+      <template v-for="day in days" :key="day.key">
+        <h3 class="eyebrow-label tag-history__day">{{ day.label }}</h3>
         <ul class="beacon-panel beacon-panel--flush tag-history__list">
-          <li v-for="change in changes" :key="change.id" class="tag-history__change">
+          <li v-for="change in day.changes" :key="change.id" class="tag-history__change">
             <div class="tag-history__row">
               <button
                 type="button"
@@ -31,10 +23,18 @@
                 :aria-expanded="opened === change.id"
                 @click="toggle(change)"
               >
-                <v-icon
-                  :icon="opened === change.id ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                  size="18"
+                <cover-art
+                  v-if="change.coverArt"
+                  :cover-art-id="change.coverArt"
+                  :size="42"
+                  class="tag-history__cover"
                 />
+                <span v-else class="tag-history__icon">
+                  <v-icon
+                    :icon="change.what === 'paths' ? 'mdi-folder-edit-outline' : 'mdi-tag-outline'"
+                    size="20"
+                  />
+                </span>
                 <span class="tag-history__text">
                   <span class="text-body-medium tag-history__name">{{ change.name }}</span>
                   <span class="text-body-small text-medium-emphasis">{{ lineOf(change) }}</span>
@@ -97,24 +97,25 @@
             </div>
           </li>
         </ul>
-        <v-btn
-          v-if="hasMore"
-          variant="text"
-          size="small"
-          :loading="loadingMore"
-          class="tag-history__more"
-          @click="more"
-        >
-          {{ $t('tools.missing.more') }}
-        </v-btn>
-      </div>
-    </Teleport>
+      </template>
+      <v-btn
+        v-if="hasMore"
+        variant="text"
+        size="small"
+        :loading="loadingMore"
+        class="tag-history__more"
+        @click="more"
+      >
+        {{ $t('tools.missing.more') }}
+      </v-btn>
+    </div>
     <ask-dialog ref="ask" />
   </section>
 </template>
 
 <script lang="ts">
 import AskDialog from '@/components/AskDialog.vue'
+import CoverArt from '@/components/library/CoverArt.vue'
 import PathList, { type PathRow } from '@/components/tagging/PathList.vue'
 import TagChangeRows from '@/components/tagging/TagChangeRows.vue'
 import { emitter } from '@/emitter'
@@ -150,11 +151,7 @@ const FILES_PAGE = 25
  */
 export default {
   name: 'TagHistorySection',
-  components: { AskDialog, PathList, TagChangeRows },
-  props: {
-    /** Where the changes go; left out, they stay here. */
-    outputTo: { type: String, default: null },
-  },
+  components: { AskDialog, CoverArt, PathList, TagChangeRows },
   data() {
     return {
       KEPT_DAYS,
@@ -181,6 +178,20 @@ export default {
     hasMore(): boolean {
       return !!this.list && this.changes.length < this.list.total
     },
+    /** The changes under the day they were made on. */
+    days(): { key: string; label: string; changes: TagChangeSummary[] }[] {
+      const days: { key: string; label: string; changes: TagChangeSummary[] }[] = []
+      for (const change of this.changes) {
+        const made = new Date(change.createdAt * 1000)
+        const key = made.toDateString()
+        if (days.at(-1)?.key !== key) {
+          const label = made.toLocaleDateString(this.$i18n.locale, { dateStyle: 'long' })
+          days.push({ key, label, changes: [] })
+        }
+        days.at(-1)!.changes.push(change)
+      }
+      return days
+    },
     running(): boolean {
       return !!useTaggingStore().running || this.changes.some(({ state }) => state === 'running')
     },
@@ -197,8 +208,7 @@ export default {
   methods: {
     fileName,
     lineOf(change: TagChangeSummary): string {
-      const when = new Date(change.createdAt * 1000).toLocaleString(this.$i18n.locale, {
-        dateStyle: 'medium',
+      const when = new Date(change.createdAt * 1000).toLocaleTimeString(this.$i18n.locale, {
         timeStyle: 'short',
       })
       const files = change.what === 'paths' ? 'tools.tags.renamed' : 'tools.tags.files'
@@ -332,17 +342,6 @@ export default {
   margin-bottom: 16px;
 }
 
-.tag-history__panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Under the controls when it was not sent beside them. */
-.tag-history__panel + .tag-history__output {
-  margin-top: 16px;
-}
-
 .tag-history__output {
   display: flex;
   flex-direction: column;
@@ -369,7 +368,7 @@ export default {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   padding: 10px 14px;
   border: 0;
@@ -383,6 +382,29 @@ export default {
 .tag-history__toggle:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: -2px;
+}
+
+.tag-history__cover {
+  flex: none;
+}
+
+.tag-history__day {
+  margin-bottom: 8px;
+}
+
+.tag-history__day:not(:first-child) {
+  margin-top: 20px;
+}
+
+.tag-history__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgb(var(--v-theme-primary));
 }
 
 .tag-history__text {
@@ -401,7 +423,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 4px 18px 16px 42px;
+  padding: 4px 16px 16px;
 }
 
 .tag-history__file {

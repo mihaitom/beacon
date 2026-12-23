@@ -206,6 +206,25 @@ describe('typing', () => {
     expect(router.currentRoute.value.path).toBe('/albums/merged')
   })
 
+  it('leads back to the overview it was opened from, and only to that', async () => {
+    const saveOne = async () => {
+      await byHand()
+      await typeTitle('New')
+      await click(t('tagging.review'))
+      await click(t('common.save'))
+    }
+    window.history.replaceState({ back: '/albums/al' }, '')
+    await saveOne()
+    expect(button(t('tagging.toOverview'))).toBeUndefined()
+
+    await router.push('/')
+    window.history.replaceState({ back: '/tools?lacks=year' }, '')
+    await saveOne()
+    await click(t('tagging.toOverview'))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
+    window.history.replaceState(null, '')
+  })
+
   it('does not go on with a number that is none', async () => {
     await byHand()
     await type(`${t('tagging.fields.track')}: a.flac`, 'x')

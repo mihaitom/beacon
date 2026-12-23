@@ -303,6 +303,10 @@ Administrators can change what is in the files, in the browser:
 
 - **One song:** open its info dialog and press the pencil. The rows can then be
   edited where they are, and a changed one shows its old value below.
+- **What needs it:** Tools > Tags & files shows how many albums are complete and
+  which ones lack something: a year, a cover, a genre, a track number, a title.
+  Pick what to look for above the covers and click an album to edit it. The
+  search there finds every album, complete ones too.
 - **An album:** choose "Edit tags" in the album's menu or on its page. Beacon
   asks MusicBrainz right away and lists the editions that fit, with their
   covers; one that surely fits is opened at once. Pick another, change the
@@ -350,8 +354,9 @@ change would split an album or join it with another one. Good to know:
 ## Renaming files
 
 Beacon can name the files after their tags, below the library's folder. How is
-up to you: under Settings > Tags & files each library has three ways to choose
-from, shown with your own songs. "A path of your own" lets you write it yourself.
+up to you: under Settings > Tags & files there are three ways to choose from,
+shown with your own songs. They count for all libraries, unless you switch on
+"A path for each library". "A path of your own" lets you write it yourself.
 A few examples:
 
 | Path                                                  | Result                                    |
