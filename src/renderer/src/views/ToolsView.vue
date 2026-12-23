@@ -3,14 +3,23 @@
     <div class="tools-view">
       <header class="tools-view__head">
         <h1 class="page-title tools-view__title">{{ $t('tools.title') }}</h1>
-        <v-tabs v-model="tool" color="primary" show-arrows class="tools-tabs">
-          <v-tab v-for="entry in tools" :key="entry.value" :value="entry.value">
-            <v-icon :icon="entry.icon" size="20" class="tools-tabs__icon" />
-            <span>{{ $t(entry.label) }}</span>
-            <!-- What waits on the tool: worth a visit without opening it. -->
-            <span v-if="entry.count" class="tools-tabs__count">{{ number(entry.count) }}</span>
-          </v-tab>
-        </v-tabs>
+        <div class="tools-view__bar">
+          <v-tabs v-model="tool" color="primary" show-arrows class="tools-tabs">
+            <v-tab v-for="entry in tools" :key="entry.value" :value="entry.value">
+              <v-icon :icon="entry.icon" size="20" class="tools-tabs__icon" />
+              <span>{{ $t(entry.label) }}</span>
+              <!-- What waits on the tool: worth a visit without opening it. -->
+              <span v-if="entry.count" class="tools-tabs__count">{{ number(entry.count) }}</span>
+            </v-tab>
+          </v-tabs>
+          <v-btn
+            icon="mdi-help-circle-outline"
+            variant="text"
+            density="comfortable"
+            :title="$t('help.title')"
+            @click="$emitter.emit('openHelp', helpPage)"
+          />
+        </div>
       </header>
       <!-- An overview rather than controls beside their output. -->
       <div v-show="tool === 'tags'" class="tools-view__pane">
@@ -99,6 +108,9 @@ const TOOLS = [
 
 type Tool = (typeof TOOLS)[number]['value']
 
+/** Help pages of their own; the others share one. */
+const HELP: Partial<Record<Tool, string>> = { tags: 'faq/tagging', import: 'faq/importing' }
+
 /** What an administrator of Beacon's own library does to the music itself:
  * measuring, finding duplicates, forgetting songs whose files are gone,
  * putting back deleted ones, tidying up tags and renaming files
@@ -141,6 +153,9 @@ export default {
     importing(): boolean {
       const { folder } = useImportingStore()
       return folder ? folder.state !== 'off' : this.$route.params.tool === 'import'
+    },
+    helpPage(): string {
+      return HELP[this.tool] ?? 'faq/tools'
     },
     tool: {
       get(): Tool {
@@ -188,6 +203,17 @@ export default {
 .tools-view__head {
   padding: 16px 24px 0;
   border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.tools-view__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tools-tabs {
+  flex: 1;
+  min-width: 0;
 }
 
 .tools-view__columns {

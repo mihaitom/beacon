@@ -11,6 +11,7 @@ import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getImportFolder, type ImportFolder } from '@/services/connect/importing'
 import { useImportingStore } from '@/stores/importing'
+import { HELP_PAGES } from '@/services/help/docs'
 import ToolsView from '../ToolsView.vue'
 
 vi.mock('@/services/connect/importing', async (importActual) => ({
@@ -35,15 +36,16 @@ function mountAs(software: string, admin: boolean, tool?: string, beside = true)
     session_library_beside: software === 'beacon' && beside,
   } as typeof auth.health
   const replace = vi.fn()
+  const emit = vi.fn()
   const wrapper = mount(ToolsView, {
     attachTo: document.body,
     global: {
       plugins: [vuetify, i18n],
       stubs: Object.fromEntries([...SECTIONS, 'ImportSection'].map((name) => [name, true])),
-      mocks: { $route: { params: tool ? { tool } : {} }, $router: { replace } },
+      mocks: { $route: { params: tool ? { tool } : {} }, $router: { replace }, $emitter: { emit } },
     },
   })
-  return { wrapper, replace }
+  return { wrapper, replace, emit }
 }
 
 function shown(wrapper: ReturnType<typeof mountAs>['wrapper']): string[] {
@@ -83,6 +85,18 @@ describe('ToolsView', () => {
   it('falls back to the tags for an address it does not know', () => {
     const { wrapper } = mountAs('beacon', true, 'nothing')
     expect(shown(wrapper)).toEqual(['TagOverviewSection'])
+    wrapper.unmount()
+  })
+
+  it.each([
+    [undefined, 'faq/tagging'],
+    ['import', 'faq/importing'],
+    ['duplicates', 'faq/tools'],
+  ])('opens the help on the tool %s', async (tool, page) => {
+    const { wrapper, emit } = mountAs('beacon', true, tool)
+    await wrapper.find(`button[title="${i18n.global.t('help.title')}"]`).trigger('click')
+    expect(emit).toHaveBeenCalledWith('openHelp', page)
+    expect(HELP_PAGES.map(({ id }) => id)).toContain(page)
     wrapper.unmount()
   })
 

@@ -1,0 +1,82 @@
+---
+group: listening
+order: 10
+---
+
+# Editing tags and renaming files
+
+All of this is about [Beacon's own library](../guides/own-library.md#editing-tags). The guide describes each step.
+
+## Why can I not edit tags?
+
+Editing needs Beacon's own library, an administrator and the desktop layout in the browser. Music on Navidrome, Jellyfin or Plex belongs to that server, and Beacon cannot change its files. The library must not be mounted read-only (`:ro`) either.
+
+If a single file is locked, Beacon says why:
+
+- **It has a second name (hardlink).** Often a torrent client still shares it. You can allow writing it. The client's file then stays as it is, and both take up space.
+- **Its tags cannot be written.** That goes for FLAC inside Ogg (`.oga`), fragmented MP4 and files with rare tags that would get lost.
+- **It could not be read.** The file is probably damaged.
+
+## Does Beacon change my files by itself?
+
+No. Scans only read. Tags are written when an administrator saves them, measures loudness and tempo or adds an album from the import folder, and files are renamed only when somebody confirms it.
+
+## Can editing tags damage my music?
+
+Beacon writes a copy, checks that all other tags and the sound in it are the same as before, and only then puts it in the original's place. For an album, every copy has to pass before the first file is replaced. A backup is still a good idea, as for everything that writes to your files.
+
+Because every file is written anew, a backup or snapshot stores edited files again in full.
+
+## How do I undo a change?
+
+Under Tools > Tags & files, in the history, for 30 days. This goes for tags, covers and renamed files. Beacon puts back only what is still as it wrote it, and says what it left alone. You can undo an undo as well.
+
+If two albums became one, their favourites and ratings went to that one, and an undo does not divide them up again.
+
+## Why does an album count as incomplete?
+
+Because it lacks an album name, a title, an artist, a year, a genre or a cover, or because a track number is missing or there twice. A gap in the numbers counts too: Beacon cannot know whether you left that song out on purpose.
+
+## Beacon opens the wrong edition, or finds none. What can I do?
+
+Pick another one from the list, change the search words, or paste the link to the release on musicbrainz.org. If the names in the files are no help, "Recognize by sound" asks AcoustID, which needs a free key once per Beacon.
+
+If you often get editions from the wrong country, name the ones you prefer under Settings > Tags & files. Add Europe and Worldwide there too, since many releases are filed under those. A preference only decides between editions that fit equally well.
+
+If MusicBrainz does not know the album, use "Edit by hand".
+
+## Will MusicBrainz overwrite tags I care about?
+
+It replaces the fields it has a value for, genres included. You see old and new values first, and a click on a field keeps what is there. Fields MusicBrainz knows nothing about stay as they are.
+
+## Why is the cover from another edition?
+
+If the Cover Art Archive has none for the edition, Beacon asks Deezer and then the iTunes Store, which are searched by artist and title only. Beacon says so beside the picture. You can keep the old cover, or fill it in only where one is missing.
+
+## Why did my album split in two after an edit?
+
+Albums are put together from the tags. If only some of the songs get another album name, album artist or release, they become an album of their own. Beacon asks before saving when that would happen. Edit the whole album rather than single songs, or undo the change.
+
+## Why are some values missing after saving?
+
+Some formats hold less than others. WMA, for example, has room for only one genre. Beacon says what does not fit before it saves.
+
+## I changed the path in Settings. Why are my files still in the old place?
+
+A new path only counts for music that comes in from then on: imports and downloads from linked servers. Files already there move when you choose "Rename files", in an album's menu or for a whole library under Tools > Tags & files. You see the folders before and after first.
+
+## Why were some files not renamed?
+
+The list says why for each of them. The usual reasons:
+
+- **A value the path needs is missing.** Fill in the tag, or put that part of the path in `[ ]`, so that it is left out where it is empty.
+- **Another file is there already.** Beacon never overwrites one. If it is the same song twice, tidy up under Tools > Duplicates first.
+- **Another album already has the folder**, often another edition. `{version}` or `{year}` in the path can tell them apart.
+
+## Do favourites and playlists survive?
+
+Yes. Favourites, ratings, plays and playlists in Beacon stay with their songs, whether you edit tags or rename files. Other programs that know a file by its path no longer find it after renaming: a torrent client, a cue sheet or an `.m3u` file, for example.
+
+## What does Beacon send out for this?
+
+The search words to MusicBrainz, and to Deezer or the iTunes Store if the Cover Art Archive has no cover. AcoustID gets a fingerprint of the songs, not the songs themselves, and only when you choose "Recognize by sound". Albums in the import folder are looked up at MusicBrainz on their own. Settings > About Beacon > **Privacy** has the full list.

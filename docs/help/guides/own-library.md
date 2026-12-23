@@ -247,7 +247,8 @@ address stop it answering there for a few minutes, as for other apps.
 ## Tools
 
 Administrators get a **Tools** page in the browser. It is not in the phone app
-or the desktop app.
+or the desktop app. Common questions are answered in
+[Measuring, duplicates and deleted songs](../faq/tools.md).
 
 ### Measuring
 
@@ -402,6 +403,8 @@ Good to know:
   for example, no longer find them.
 - It can be undone for 30 days under Tools > Tags & files. A file that has moved on since
   stays where it is.
+
+More answers are in [the FAQ on tags and renaming](../faq/tagging.md).
 
 ## Importing new albums
 
