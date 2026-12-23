@@ -1,0 +1,270 @@
+package tagging
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"sort"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
+)
+
+// Undo starts putting back what a change replaced, wherever the files
+// still hold what it wrote. It is a change of its own, so it can be taken
+// back too. A hardlinked file was allowed to be written once already.
+func (j *Job) Undo(ctx context.Context, guard Guard, id string, confirm []string) (string, error) {
+	target, err := j.store.TagChangeByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case target.State == store.TagRunning:
+		return "", ErrRunning
+	case target.Undone:
+		return "", ErrUndone
+	case target.Written == 0:
+		return "", ErrNothingLeft
+	}
+	return j.start(ctx, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, true,
+		func() ([]step, []picture, error) { return j.planUndo(ctx, id) })
+}
+
+// SkippedSong stands for a whole file that is gone.
+const SkippedSong = "song"
+
+func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error) {
+	files, err := j.store.TagChangeFiles(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids []string
+	for _, f := range files {
+		if f.Written && f.SongID != "" {
+			ids = append(ids, f.SongID)
+		}
+	}
+	songs, err := j.store.TagSongs(ctx, ids, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	byID := map[string]store.TagSong{}
+	for _, s := range songs {
+		byID[s.ID] = s
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var steps []step
+	var images []picture
+	releaseChanged := false
+	for _, f := range files {
+		if !f.Written {
+			continue
+		}
+		if f.SongID == "" && f.Cover && len(f.Before) == 0 {
+			i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
+			img, same, err := imageAt(libs[i], f.Path, f.CoverAfter)
+			if err != nil || !same {
+				continue // gone or replaced since: theirs now
+			}
+			if img.data, err = j.covers.load(f.CoverBefore); err != nil {
+				return nil, nil, err
+			}
+			images = append(images, img)
+			continue
+		}
+		song, there := byID[f.SongID]
+		if !there {
+			steps = append(steps, step{song: store.TagSong{LibraryID: f.LibraryID, Path: f.Path, Title: f.Title},
+				skipped: []string{SkippedSong}, idle: true})
+			continue
+		}
+		s := step{song: song, abs: ondisk.Path(song.LibraryPath, song.Path)}
+		fi, err := os.Lstat(s.abs)
+		if err != nil {
+			return nil, nil, &FileError{song.Path, err}
+		}
+		s.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
+		read, err := tagedit.Read(s.abs)
+		if err != nil {
+			return nil, nil, &FileError{song.Path, err}
+		}
+		s.after = read.Tags
+		s.edit.Raw = map[string][]string{}
+		for key := range union(f.Before, f.After) {
+			now := read.Tags[key]
+			switch {
+			case same(now, f.Before[key]):
+			case same(now, f.After[key]):
+				s.edit.Raw[key] = f.Before[key]
+			default:
+				s.skipped = append(s.skipped, key)
+				releaseChanged = releaseChanged || isRelease(key)
+			}
+		}
+		if f.Cover {
+			now, err := tagedit.FrontCover(s.abs)
+			if err != nil {
+				return nil, nil, &FileError{song.Path, err}
+			}
+			switch idOf(now) {
+			case f.CoverBefore:
+			case f.CoverAfter:
+				old, err := j.covers.load(f.CoverBefore)
+				if err != nil {
+					return nil, nil, err
+				}
+				s.edit.Cover = &tagedit.Cover{Data: old, Undo: true}
+			default:
+				s.skipped = append(s.skipped, "cover")
+			}
+		}
+		steps = append(steps, s)
+	}
+	for i := range steps {
+		s := &steps[i]
+		if s.idle {
+			continue
+		}
+		if releaseChanged {
+			for key := range s.edit.Raw {
+				if isRelease(key) {
+					delete(s.edit.Raw, key)
+					s.skipped = append(s.skipped, key)
+				}
+			}
+		}
+		sort.Strings(s.skipped)
+		s.idle = len(s.edit.Raw) == 0 && s.edit.Cover == nil
+		if !s.idle {
+			if s.after, err = tagedit.Result(s.abs, s.after, s.edit); err != nil {
+				return nil, nil, &FileError{s.song.Path, err}
+			}
+		}
+	}
+	return steps, images, nil
+}
+
+func same(a, b []string) bool { return len(a)+len(b) == 0 || slices.Equal(a, b) }
+
+func union(a, b map[string][]string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range []map[string][]string{a, b} {
+		for k := range m {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// Recover settles the changes a stop cut off, after tagwrite.Recover has
+// left every file whole: what a file holds says whether it was written.
+func (j *Job) Recover(ctx context.Context) error {
+	ids, err := j.store.UnfinishedTagChanges(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range ids {
+		if err := j.settle(ctx, id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (j *Job) settle(ctx context.Context, id string) error {
+	files, err := j.store.TagChangeFiles(ctx, id)
+	if err != nil {
+		return err
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	written, planned := 0, 0
+	for _, f := range files {
+		if len(union(f.Before, f.After)) == 0 && !f.Cover {
+			continue // an undo's file with nothing to put back
+		}
+		planned++
+		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
+		if i < 0 {
+			continue
+		}
+		if !ondisk.Reachable(libs[i].Path) {
+			return nil // not mounted yet: settled at a later start
+		}
+		if !f.Written && holds(ondisk.Path(libs[i].Path, f.Path), f) {
+			if err := j.store.TagFileWritten(ctx, id, f.Position); err != nil {
+				return err
+			}
+			f.Written = true
+		}
+		if f.Written {
+			written++
+		}
+	}
+	state := store.TagPartial
+	switch {
+	case written == 0:
+		state = store.TagFailed
+	case written == planned:
+		return j.store.EndTagChange(ctx, id, store.TagDone, "", "")
+	}
+	return j.store.EndTagChange(ctx, id, state, KeyInterrupted, "")
+}
+
+// KeyInterrupted: the service stopped halfway through a change.
+const KeyInterrupted = "interrupted"
+
+func holds(abs string, f store.TagChangeFile) bool {
+	if f.SongID == "" && f.Cover {
+		now, err := os.ReadFile(abs)
+		return err == nil && idOf(now) == f.CoverAfter
+	}
+	read, err := tagedit.Read(abs)
+	if err != nil {
+		return false
+	}
+	for key := range union(f.Before, f.After) {
+		if !same(read.Tags[key], f.After[key]) {
+			return false
+		}
+	}
+	if f.Cover {
+		now, err := tagedit.FrontCover(abs)
+		return err == nil && idOf(now) == f.CoverAfter
+	}
+	return true
+}
+
+// ForgetDaily drops changes and pictures past their time, now and once a
+// day.
+func (j *Job) ForgetDaily(ctx context.Context) {
+	for {
+		if err := j.forget(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			j.log.Warn("old tag changes not cleared", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
+}
+
+func (j *Job) forget(ctx context.Context, now time.Time) error {
+	needed, err := j.store.ForgetTagChanges(ctx, now.Add(-Kept))
+	if err != nil {
+		return err
+	}
+	return j.covers.clear(needed, now)
+}

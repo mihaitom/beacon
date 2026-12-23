@@ -25,6 +25,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 	"github.com/mihaitom/beacon/library/internal/trash"
@@ -101,7 +102,7 @@ func newEnv(t *testing.T) *env {
 	// Room for anything, however full the disk the tests run on is.
 	taking := takein.New(st, refusingServer{}, func() {}, log).
 		WithFree(func(string) (uint64, error) { return 1 << 40, nil })
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagging.New(st, sc, t.TempDir(), log)).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -302,6 +303,24 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		}},
 		"DELETE /duplicates/apart":    {adminOnly, fixed("/duplicates/apart", "")},
 		"GET /duplicates/resolutions": {adminOnly, fixed("/duplicates/resolutions", "")},
+		"POST /tagging/read": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/read", `{"songs": ["` + e.presentSong() + `"]}`
+		}},
+		"POST /tagging/preview": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/preview", e.tagBody("TITLE")
+		}},
+		"POST /tagging/save": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/save", e.tagBody("saved " + store.NewID())
+		}},
+		"POST /tagging/covers":       {adminOnly, fixed("/tagging/covers", onePixel)},
+		"POST /tagging/fingerprints": {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
+		"GET /tagging/changes":       {adminOnly, fixed("/tagging/changes", "")},
+		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""
+		}},
+		"POST /tagging/changes/{id}/undo": {adminOnly, func(e *env) (string, string) {
+			return "/tagging/changes/" + e.savedTags("undone "+store.NewID()) + "/undo", `{}`
+		}},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")
 		}},

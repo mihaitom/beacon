@@ -9,6 +9,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
 import type { Album } from '@/types/library'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
@@ -479,5 +480,39 @@ describe('downloading the album from a linked server', () => {
   it("is not offered for the library's own", async () => {
     const { vm } = await mountAlbum(makeAlbum({ id: 'al1' }))
     expect(vm.takeInFrom).toBe('')
+  })
+})
+
+describe('AlbumDetailView after a change to tags', () => {
+  const changed = async () => {
+    emitter.emit('tagsChanged', { songs: [], albums: [] })
+    await flushPromises()
+  }
+
+  it('shows the new values in place', async () => {
+    const { vm, store } = await mountAlbum(makeAlbum())
+    store.fetchAlbum = vi.fn().mockResolvedValue(makeAlbum({ name: 'Renamed' }))
+    await changed()
+    expect(vm.album!.name).toBe('Renamed')
+  })
+
+  // Two albums that became one, or one regrouped, have another id.
+  it('follows its songs to the album they are in now', async () => {
+    const { store, router } = await mountAlbum(makeAlbum({ songs: [makeSong('s1')] }))
+    store.fetchAlbum = vi.fn().mockRejectedValue(new Error('gone'))
+    vi.spyOn(store, 'client').mockReturnValue({
+      coverArtUrl: () => '',
+      getSongDetails: vi.fn().mockResolvedValue({ id: 's1', albumId: 'al2' }),
+    } as unknown as ReturnType<typeof store.client>)
+    await changed()
+    expect(router.currentRoute.value.path).toBe('/albums/al2')
+  })
+
+  it('stops listening once left', async () => {
+    const { wrapper, store } = await mountAlbum(makeAlbum())
+    wrapper.unmount()
+    store.fetchAlbum = vi.fn()
+    await changed()
+    expect(store.fetchAlbum).not.toHaveBeenCalled()
   })
 })

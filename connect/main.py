@@ -123,6 +123,7 @@ from routes.recommendations import router as recommendations_router
 from routes.remote import router as remote_router
 from routes.server_link import router as server_link_router
 from routes.stream import router as stream_router
+from routes.tagging import router as tagging_router
 from routes.take_in import router as take_in_router
 from routes.upnp import router as upnp_router
 from routes.volume import router as volume_router
@@ -616,6 +617,7 @@ app.include_router(recommendations_router)
 app.include_router(fanart_router)
 app.include_router(navidrome_router)
 # Before own_library_router: its last route passes every other path on.
+app.include_router(tagging_router)
 app.include_router(take_in_router)
 app.include_router(downloads_router)
 app.include_router(own_library_router)

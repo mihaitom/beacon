@@ -562,3 +562,34 @@ describe('ArtworkLightbox', () => {
     expect(() => emitter.emit('showArtwork', { title: 'Whatever' })).not.toThrow()
   })
 })
+
+describe("editing an album's tags from its menu", () => {
+  beforeEach(freshPinia)
+
+  it('is offered for the own library only, and names the album', () => {
+    const album = { id: 'al1', name: 'Album One', songs: [] } as unknown as Album
+    const asked = vi.fn()
+    emitter.on('editTags', asked)
+    const mountMenu = (id: string) =>
+      mount(AlbumContextMenu, {
+        props: { album: { ...album, id } },
+        global: {
+          ...globalOptions,
+          stubs: { ...globalOptions.stubs, TileContextMenu: { template: '<div><slot /></div>' } },
+        },
+      })
+    const entry = (id: string) =>
+      mountMenu(id)
+        .findAll('.v-list-item')
+        .find((item) => item.text() === i18n.global.t('tagging.menu'))
+    expect(entry('al1')).toBeUndefined()
+
+    const auth = useAuthStore()
+    auth.isAdmin = true
+    auth.health = { session_library_beside: true } as typeof auth.health
+    expect(entry('srv:home:al1')).toBeUndefined()
+    void entry('al1')!.trigger('click')
+    expect(asked).toHaveBeenCalledWith({ albums: ['al1'], name: 'Album One' })
+    emitter.off('editTags', asked)
+  })
+})

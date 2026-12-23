@@ -85,11 +85,14 @@ stay as they are.
 
 ### What Beacon writes into your music
 
-Scanning only reads. Beacon changes the music folder in exactly four cases,
+Scanning only reads. Beacon changes the music folder in exactly five cases,
 each started by hand, never by itself:
 
 - **Measuring** writes ReplayGain and BPM into a file's tags. The sound is
   not touched.
+- **Editing tags** writes what you confirmed into a file's tags, and the cover
+  if you chose one, also over the album folder's cover image. The sound is not
+  touched here either.
 - **Resolving duplicates** moves the copies you did not keep into a
   `.beacon-duplicates` folder.
 - **Deleting songs** moves them into a `.beacon-deleted` folder.
@@ -98,7 +101,7 @@ each started by hand, never by itself:
 
 Moved files stay there for 30 days and can be restored until then. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
-same; measuring, deleting, resolving duplicates and adding to it are then
+same; measuring, editing tags, deleting, resolving duplicates and adding to it are then
 refused for it.
 
 ## The first account
@@ -259,6 +262,11 @@ Writing is careful:
 
 Measuring can be paused, resumed and stopped; it works album by album.
 
+### Tags
+
+Lists every change made to tags in Beacon, with old and new values, and takes
+it back for 30 days. See "Editing tags" below.
+
 ### Duplicates
 
 Finds the same song more than once: the same file, the same recording, or the
@@ -287,6 +295,39 @@ Songs and albums can be deleted from the song and album menus. They move into
 deleted for good. Lyrics, covers, cue sheets and rip logs beside a song go
 with it, and its folder goes too once nothing else is left. Anything else
 stays where it is, music Beacon does not play (DSD's `.dff`, say) included.
+
+## Editing tags
+
+Administrators can change what is in the files, in the browser:
+
+- **One song:** open its info dialog and press the pencil.
+- **An album:** choose "Edit tags" in the album's menu. Album fields are filled
+  in once for all songs; one that differs between songs is only written if you
+  change it.
+- **From MusicBrainz:** "Match with MusicBrainz" in the album's dialog lists the
+  editions that fit. You can change the search words or paste the link of a
+  release. Then check which file is which song: a doubtful one is marked, with
+  the reason. MusicBrainz' values replace the ones in the file, genres
+  included; untick what you want to keep. What MusicBrainz does not know stays.
+- **The cover** comes from the Cover Art Archive, or from Deezer or the iTunes
+  Store if it has none. Those two are searched by artist and title, so look at
+  the picture: it may be another edition's.
+
+Before anything is written you see old and new values, and Beacon asks if the
+change would split an album or join it with another one. Good to know:
+
+- All files of a change are prepared and checked first. If one cannot be
+  written, none is.
+- Every file is written anew, so a backup or a snapshot stores it again in full.
+- A file changed by another program in the meantime is not written; open the
+  dialog again. A hardlinked file is only written if you allow it.
+- A few files are refused rather than damaged: FLAC inside Ogg (`.oga`),
+  fragmented MP4, and files with rare tags that would get lost. The message
+  says which and why.
+- MP3 tags are written as ID3v2.4, whatever version they had.
+- Favourites, ratings, plays and playlists stay with their songs.
+- **Undo** is on the Tools page, for 30 days. It puts back only what still is
+  as Beacon wrote it, and says what it left alone. An undo can be undone too.
 
 ## Moving over from Navidrome, Jellyfin or Plex
 

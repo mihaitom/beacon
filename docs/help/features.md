@@ -73,6 +73,7 @@ Beacon's own library answers like a Navidrome, so its column holds no surprises;
 | Limit casting to listed accounts (web/Docker)                               |     ✅ (admins)      |      ✅ (admins)       |           ✅ (owner)           |     ✅ (admins)      |
 | Delete songs and albums, restorable for 30 days                             |          ❌          |           ❌           |               ❌               |     ✅ (admins)      |
 | Measure ReplayGain and BPM into the tags (browser)                          |          ❌          |           ❌           |               ❌               |     ✅ (admins)      |
+| Edit tags, by hand or from MusicBrainz, with undo (browser)                 |          ❌          |           ❌           |               ❌               |     ✅ (admins)      |
 | Resolve duplicates, keeping favourites and plays (browser)                  |          ❌          |           ❌           |               ❌               |     ✅ (admins)      |
 | Add songs from other servers to your library                                |          ❌          |           ❌           |               ❌               |     ✅ (admins)      |
 | Move favourites, ratings, plays and playlists over from your another server |          ❌          |           ❌           |               ❌               |          ✅          |

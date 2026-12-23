@@ -1,0 +1,714 @@
+"""Tests for core/tag_match.py: the MusicBrainz releases an album's files could
+be, which file is which track, and the tags that follow. MusicBrainz' answers
+are made up in the shape it gives them."""
+
+import pytest
+
+from core import recommendations, tag_match
+from core.tag_match import VARIOUS_ARTISTS, File
+
+
+def uid(n: int) -> str:
+    return f"{n:08x}-0000-4000-8000-000000000000"
+
+
+RELEASE, OTHER, GROUP, BAND = uid(0xA1), uid(0xA2), uid(0xA3), uid(0xA4)
+
+
+def credit(*parts):
+    """(name, joinphrase) or (name, joinphrase, artist id, sort name)."""
+    made = []
+    for i, part in enumerate(parts):
+        name, join, id, sort = (*part, *(None,) * (4 - len(part)))
+        artist = {"id": id or uid(0xB0 + i), "name": name, "sort-name": sort or name}
+        made.append({"name": name, "joinphrase": join, "artist": artist})
+    return made
+
+
+def track(n, title, seconds, position=None, **more):
+    """Track `n` has the id uid(n) and the recording uid(1000 + n)."""
+    recording = {"id": uid(1000 + n), "title": title, "video": False, **more.pop("recording", {})}
+    position = n if position is None else position
+    length = seconds and seconds * 1000
+    return {
+        "id": uid(n),
+        "position": position,
+        "number": str(position),
+        "title": title,
+        "length": length,
+        "recording": recording,
+        **more,
+    }
+
+
+def medium(position, tracks, **more):
+    return {
+        "position": position,
+        "format": "CD",
+        "title": "",
+        "track-count": len(tracks),
+        "tracks": tracks,
+        **more,
+    }
+
+
+SONGS = [("Harbour", 200), ("Lanterns", 251), ("Old Glass", 180), ("Winter Coat", 305)]
+
+
+def release(media=None, **more):
+    return {
+        "id": RELEASE,
+        "title": "Low Tide",
+        "status": "Official",
+        "date": "2011-03-04",
+        "country": "GB",
+        "barcode": "0123456789012",
+        "disambiguation": "",
+        "artist-credit": credit(("The Piers", "", BAND, "Piers, The")),
+        "label-info": [{"catalog-number": "PIER 1", "label": {"name": "Quay"}}],
+        "release-group": {
+            "id": GROUP,
+            "primary-type": "Album",
+            "secondary-types": [],
+            "first-release-date": "2009",
+            "genres": [],
+        },
+        "cover-art-archive": {"front": True},
+        "genres": [],
+        "media": media or [medium(1, [track(i, *s) for i, s in enumerate(SONGS, 1)])],
+        **more,
+    }
+
+
+def two_discs(per_disc=3):
+    """Titles nobody could mix up, and lengths far apart."""
+    names = ["Amber", "Birch", "Copper", "Dune", "Ember", "Fjord"]
+    tracks = [track(i, names[i - 1], 100 * i, (i - 1) % per_disc + 1) for i in range(1, 7)]
+    return release([medium(1, tracks[:per_disc]), medium(2, tracks[per_disc:], title="Night")])
+
+
+def file(id, title="", number="", seconds=0, **more):
+    return File(id=str(id), title=title, track=str(number), duration=seconds, **more)
+
+
+def album_files(**more):
+    common = {"album": "Low Tide", "albumartist": "The Piers", "artist": "The Piers", **more}
+    return [file(i, t, i, s, **common) for i, (t, s) in enumerate(SONGS, 1)]
+
+
+def tracks_paired(pairs):
+    return {id: p.track.id if p.track else None for id, p in pairs.items()}
+
+
+# ── pairing ─────────────────────────────────────────────────────────────────
+
+
+def test_files_that_agree_in_everything_are_certain():
+    pairs = tag_match.pair(release(), album_files())
+    assert tracks_paired(pairs) == {str(i): uid(i) for i in range(1, 5)}
+    assert {p.confidence for p in pairs.values()} == {"high"}
+    assert all(p.notes == [] for p in pairs.values())
+
+
+def test_a_number_is_not_trusted_when_title_and_length_both_speak_against_it():
+    files = [file("a", "Lanterns", 1, 251), file("b", "Harbour", 2, 200)]
+    pairs = tag_match.pair(release(), files)
+    assert tracks_paired(pairs) == {"a": uid(2), "b": uid(1)}
+    # Right by its title, but its number says otherwise.
+    assert (pairs["a"].confidence, pairs["a"].notes) == ("check", ["number"])
+
+
+@pytest.mark.parametrize(
+    ("title", "seconds", "note"),
+    [("Something Else", 200, "title"), ("Harbour", 260, "length")],
+)
+def test_one_contradiction_keeps_the_number_but_marks_it(title, seconds, note):
+    pairs = tag_match.pair(release(), [file("a", title, 1, seconds)])
+    assert pairs["a"].track.id == uid(1)
+    assert (pairs["a"].confidence, pairs["a"].notes) == ("check", [note])
+
+
+def test_what_was_heard_goes_before_the_number_and_a_choice_before_both():
+    files = [file("a", "Harbour", 1, 200)]
+    heard = {"a": [uid(9999), uid(1003)]}
+    pairs = tag_match.pair(release(), files, heard=heard)
+    assert pairs["a"].track.id == uid(3)
+    assert pairs["a"].confidence == "check"
+
+    pairs = tag_match.pair(release(), files, chosen={"a": uid(4)}, heard=heard)
+    assert pairs["a"].track.id == uid(4)
+
+
+def test_the_files_own_ids_count_where_nothing_was_heard():
+    by_track = file("a", mb_releasetrack=uid(3))
+    by_recording = file("b", mb_recording=uid(1002).upper())
+    pairs = tag_match.pair(release(), [by_track, by_recording])
+    assert tracks_paired(pairs) == {"a": uid(3), "b": uid(2)}
+    assert {p.confidence for p in pairs.values()} == {"high"}
+
+    pairs = tag_match.pair(release(), [by_track], heard={"a": [uid(1001)]})
+    assert pairs["a"].track.id == uid(1)
+
+
+def test_of_several_recordings_heard_the_files_own_counts():
+    heard = {"a": [uid(1001), uid(1003)]}
+    pairs = tag_match.pair(release(), [file("a", mb_recording=uid(1003))], heard=heard)
+    assert pairs["a"].track.id == uid(3)
+
+
+def test_a_recording_that_is_there_twice_goes_by_the_number():
+    twice = [
+        track(1, "Harbour", 200),
+        track(2, "Lanterns", 251),
+        track(3, "Harbour", 200, recording={"id": uid(1001)}),
+    ]
+    files = [file("a", "Harbour", 3, 200), file("b", "Harbour", 1, 200)]
+    heard = {"a": [uid(1001)], "b": [uid(1001)]}
+    pairs = tag_match.pair(release([medium(1, twice)]), files, heard=heard)
+    assert tracks_paired(pairs) == {"a": uid(3), "b": uid(1)}
+    assert {p.confidence for p in pairs.values()} == {"high"}
+
+
+def test_a_file_left_out_stays_out_and_frees_its_track():
+    files = album_files()
+    pairs = tag_match.pair(release(), files, chosen={"1": None, "2": uid(1)})
+    assert pairs["1"].track is None and pairs["1"].confidence == "none"
+    assert pairs["2"].track.id == uid(1)
+    assert pairs["2"].notes == ["title", "length", "number"]
+
+
+def test_a_choice_from_another_edition_is_ignored():
+    pairs = tag_match.pair(release(), album_files(), chosen={"1": uid(777)})
+    assert pairs["1"].track.id == uid(1)
+
+
+def test_no_track_is_given_away_twice():
+    files = [file("a", "Harbour", 1, 200), file("b", "Harbour", 1, 201)]
+    pairs = tag_match.pair(release(), files)
+    given = [p.track.id for p in pairs.values() if p.track]
+    assert given == [uid(1)]
+    assert pairs["b"].confidence == "none"
+
+
+def test_a_song_that_is_not_on_the_release_gets_no_track():
+    pairs = tag_match.pair(release(), [file("a", "Somewhere Else", 9, 400)])
+    assert pairs["a"].track is None
+
+
+def test_files_without_a_number_go_by_title_then_by_length():
+    files = [
+        file("a", "Winter Coat (feat. Nobody)", "", 306),
+        file("b", "Track 02", "", 180),
+        file("c", "Unheard Of", "", 251),
+    ]
+    pairs = tag_match.pair(release(), files)
+    assert tracks_paired(pairs) == {"a": uid(4), "b": uid(3), "c": None}
+    assert pairs["a"].confidence == "high"
+
+
+def test_a_number_alone_is_not_certain():
+    pairs = tag_match.pair(release(), [file("a", "Track 02", 2)])
+    assert pairs["a"].track.id == uid(2)
+    assert pairs["a"].confidence == "check"
+
+
+@pytest.mark.parametrize("disc", ["", "1"])
+def test_discs_numbered_straight_through(disc):
+    names = ["Amber", "Birch", "Copper", "Dune", "Ember", "Fjord"]
+    files = [file(i, n, i, 100 * i, disc=disc) for i, n in enumerate(names, 1)]
+    pairs = tag_match.pair(two_discs(), files)
+    assert tracks_paired(pairs) == {str(i): uid(i) for i in range(1, 7)}
+    assert {p.confidence for p in pairs.values()} == {"high"}
+
+
+def test_numbers_running_on_with_the_right_disc():
+    # Disc 2 has a track 4 of its own, which the number does not mean.
+    tracks = [track(1, "Amber", 100, 1), track(2, "Birch", 200, 2)]
+    tracks += [track(i, f"{w} Hill", 100 * i, i - 2) for i, w in enumerate("CDEF", 3)]
+    two = release([medium(1, tracks[:2]), medium(2, tracks[2:])])
+    files = [file(i, "", i, 100 * i, disc="1" if i < 3 else "2") for i in range(1, 7)]
+    assert tracks_paired(tag_match.pair(two, files)) == {str(i): uid(i) for i in range(1, 7)}
+
+
+def test_a_hidden_track_does_not_count_in_running_numbers():
+    made = two_discs()
+    made["media"][0]["pregap"] = track(8, "Before", 90, 0)
+    files = [file(i, "", i, disc="1") for i in range(1, 7)]
+    assert tracks_paired(tag_match.pair(made, files)) == {str(i): uid(i) for i in range(1, 7)}
+
+
+def test_each_disc_numbered_from_one():
+    numbers = [(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)]
+    files = [file(i, "", f"0{n}/03", 0, disc=f"{d}/2") for i, (d, n) in enumerate(numbers, 1)]
+    pairs = tag_match.pair(two_discs(), files)
+    assert tracks_paired(pairs) == {str(i): uid(i) for i in range(1, 7)}
+
+
+def test_discs_without_a_disc_number_go_by_their_titles():
+    names = ["Amber", "Birch", "Copper", "Dune", "Ember", "Fjord"]
+    files = [file(i, n, (i - 1) % 3 + 1, 100 * i) for i, n in enumerate(names, 1)]
+    pairs = tag_match.pair(two_discs(), files)
+    assert tracks_paired(pairs) == {str(i): uid(i) for i in range(1, 7)}
+    # Its place on its own disc is what the number says.
+    assert {p.confidence for p in pairs.values()} == {"high"}
+
+
+def test_a_records_side_and_number():
+    sides = [{**track(i, *s), "number": n} for i, (s, n) in enumerate(zip(SONGS, "ABCD"), 1)]
+    sides = [{**t, "number": f"{t['number']}1"} for t in sides]
+    pairs = tag_match.pair(release([medium(1, sides)]), [file("a", "", "b1")])
+    assert pairs["a"].track.id == uid(2)
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        ("Song", "Song (2009 Remaster)", True),
+        ("Song (feat. Someone)", "Song", True),
+        ("Café del Mar", "cafe del mar", True),
+        ("Movement II", "Movement 2", True),
+        ("A Rather Long Song Title (Live)", "A Rather Long Song Title", False),
+        ("A Suite in Parts, Part 2", "A Suite in Parts, Part 3", False),
+        ("( )", "( )", True),
+        ("Song ()", "Song", True),
+        ("!!!", "???", False),
+    ],
+)
+def test_same_title(a, b, same):
+    assert (tag_match.similar(a, b) >= 0.75) is same
+
+
+# ── tracks ──────────────────────────────────────────────────────────────────
+
+
+def test_data_tracks_and_a_dvds_videos_are_no_tracks_but_a_hidden_one_is():
+    cd = medium(
+        1,
+        [track(1, "Harbour", 200), track(2, "[data track]", 0)],
+        pregap=track(8, "Before", 90, 0),
+        **{"data-tracks": [track(9, "Film", 300)]},
+    )
+    dvd = medium(2, [track(3, "Harbour", 200, 1, recording={"video": True})], format="DVD-Video")
+    mixed = release([cd, dvd])
+    assert [(t.id, t.position) for t in tag_match.tracks_of(mixed)] == [(uid(8), 0), (uid(1), 1)]
+    assert tag_match.candidate(mixed, 0, False)["trackCount"] == 1
+    assert tag_match.candidate(mixed, 0, False)["formats"] == "CD + DVD-Video"
+    # The hidden track does not move the others along.
+    pairs = tag_match.pair(mixed, [file("a", "", 1, 200)])
+    assert pairs["a"].track.id == uid(1)
+    # With nothing else on it, the videos are what the files are.
+    assert [t.id for t in tag_match.tracks_of(release([dvd]))] == [uid(3)]
+
+
+# ── fields ──────────────────────────────────────────────────────────────────
+
+
+def fields_of(made, index=0):
+    return tag_match.fields(made, tag_match.tracks_of(made)[index])
+
+
+def test_the_fields_of_a_track():
+    song = track(
+        4,
+        "Dune",
+        240,
+        1,
+        recording={"isrcs": ["GBAAA1100001", "GBAAA1100002"]},
+        **{"artist-credit": credit(("Ann", " feat. ", uid(1), "Ann, A"), ("Bo", "", uid(2)))},
+    )
+    made = release(
+        [
+            medium(1, [track(1, "Amber", 100)]),
+            medium(2, [song, track(5, "E", 1, 2)], title="Night"),
+        ],
+        disambiguation="deluxe",
+    )
+    made["release-group"].update({"secondary-types": ["Live"], "primary-type": "Album"})
+    assert fields_of(made, 1) == {
+        "title": ["Dune"],
+        "artist": ["Ann feat. Bo"],
+        "artists": ["Ann", "Bo"],
+        "artistsort": ["Ann, A feat. Bo"],
+        "mb_artist": [uid(1), uid(2)],
+        "album": ["Low Tide"],
+        "albumartist": ["The Piers"],
+        "albumartists": ["The Piers"],
+        "albumartistsort": ["Piers, The"],
+        "mb_albumartist": [BAND],
+        "track": ["1"],
+        "tracktotal": ["2"],
+        "disc": ["2"],
+        "disctotal": ["2"],
+        "discsubtitle": ["Night"],
+        "date": ["2011-03-04"],
+        "originaldate": ["2009"],
+        "label": ["Quay"],
+        "isrc": ["GBAAA1100001", "GBAAA1100002"],
+        "albumversion": ["deluxe"],
+        "releasetype": ["album", "live"],
+        "media": ["CD"],
+        "catalognumber": ["PIER 1"],
+        "barcode": ["0123456789012"],
+        "releasecountry": ["GB"],
+        "releasestatus": ["official"],
+        "mb_recording": [uid(1004)],
+        "mb_releasetrack": [uid(4)],
+        "mb_release": [RELEASE],
+        "mb_releasegroup": [GROUP],
+    }
+
+
+def test_what_musicbrainz_does_not_have_is_no_field():
+    bare = {
+        "id": RELEASE,
+        "title": "Low Tide",
+        "barcode": None,
+        "date": "",
+        "media": [medium(1, [track(1, "Harbour", None)], format=None)],
+    }
+    assert set(fields_of(bare)) == {
+        "title",
+        "album",
+        "track",
+        "tracktotal",
+        "disc",
+        "disctotal",
+        "mb_recording",
+        "mb_releasetrack",
+        "mb_release",
+    }
+
+
+def test_placeholders_never_become_values():
+    made = release(
+        [medium(1, [track(1, "[unknown]", 100)])],
+        **{
+            "artist-credit": credit(("Ann", " & "), ("[unknown]", "")),
+            "label-info": [{"catalog-number": "[none]", "label": {"name": "[no label]"}}],
+        },
+    )
+    fields = fields_of(made)
+    assert not any(value.startswith("[") for values in fields.values() for value in values)
+    assert not {"title", "label", "catalognumber"} & set(fields)
+    # Names and ids stay the same number: none rather than one of two.
+    assert not {"artist", "artists", "artistsort", "mb_artist"} & set(fields)
+
+
+def test_a_compilation_by_various_artists():
+    made = release(**{"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))})
+    assert fields_of(made)["compilation"] == ["1"]
+    assert "compilation" not in fields_of(release())
+
+
+def test_genres_are_the_albums_most_voted_first():
+    made = release(genres=[{"name": "noise", "count": 50}])
+    votes = {"rock": 3, "contemporary r&b": 9, "uk garage": 5, "drum and bass": 4, "k-pop": 1}
+    votes |= {"dream pop": 2, "folk": 0}
+    made["release-group"]["genres"] = [{"name": n, "count": c} for n, c in votes.items()]
+    assert fields_of(made)["genre"] == [
+        "Contemporary R&B",
+        "UK Garage",
+        "Drum and Bass",
+        "Rock",
+        "Dream Pop",
+    ]
+    made["release-group"]["genres"] = [{"name": "folk", "count": 0}]
+    assert fields_of(made)["genre"] == ["Noise"]
+
+
+# ── the candidates ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def musicbrainz(monkeypatch):
+    """Answers by path, or by path and a part of the query; notes each
+    request. An exception is raised, and what is not there is not found."""
+    tag_match._releases.clear()
+    monkeypatch.setattr(tag_match, "_BUSY_PAUSES", (0, 0, 0))
+    asked: list[tuple[str, dict]] = []
+    answers: dict = {}
+
+    async def mb_get(path, params, **_):
+        asked.append((path, params))
+        answer = answers.get(path, recommendations.MbNotFound(path))
+        if callable(answer):
+            answer = answer(params["query"])
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(recommendations, "mb_get", mb_get)
+    yield asked, answers
+    tag_match._releases.clear()
+
+
+def hit(id, title="Low Tide", tracks=4, **more):
+    """A release as the search gives it: no tracks, only their number."""
+    found = release(**more)
+    return {
+        **{k: found[k] for k in ("status", "date", "country", "artist-credit", "label-info")},
+        "id": id,
+        "title": title,
+        "disambiguation": more.get("disambiguation", ""),
+        "track-count": tracks,
+        "media": [{"format": "CD", "track-count": tracks}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        (RELEASE, True),
+        (f" {RELEASE.upper()} ", True),
+        (f"https://musicbrainz.org/release/{RELEASE}", True),
+        (f"musicbrainz.org/release/{RELEASE}/disc/1#x", True),
+        (f"https://beta.musicbrainz.org/release/{RELEASE}?tport=1", True),
+        (f"https://musicbrainz.org/release-group/{RELEASE}", False),
+        (f"https://evil.example/musicbrainz.org/release/{RELEASE}", False),
+        (f"{RELEASE}/../artist", False),
+        ("", False),
+    ],
+)
+def test_the_release_a_link_names(text, found):
+    assert tag_match.release_id(text) == (RELEASE if found else "")
+
+
+async def test_a_named_release_is_the_only_candidate(musicbrainz):
+    asked, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release()
+    link = f"https://musicbrainz.org/release/{RELEASE}"
+    [found] = await tag_match.candidates(album_files(mb_release=OTHER), release=link)
+    assert found == {
+        "id": RELEASE,
+        "title": "Low Tide",
+        "artist": "The Piers",
+        "date": "2011-03-04",
+        "country": "GB",
+        "formats": "CD",
+        "label": "Quay",
+        "catalogNumber": "PIER 1",
+        "trackCount": 4,
+        "disambiguation": "",
+        "score": 100,
+        "own": False,
+    }
+    assert [path for path, _ in asked] == [f"release/{RELEASE}"]
+
+
+@pytest.mark.parametrize("name", ["nonsense", OTHER])
+async def test_a_release_that_is_none(musicbrainz, name):
+    with pytest.raises(tag_match.ReleaseNotFound):
+        await tag_match.candidates(album_files(), release=name)
+
+
+async def test_the_files_own_release_needs_no_search(musicbrainz):
+    asked, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release()
+    [found] = await tag_match.candidates(album_files(mb_release=RELEASE))
+    assert found["own"] is True
+    assert len(asked) == 1
+
+
+async def test_a_typed_name_is_searched_for_beside_the_files_own_release(musicbrainz):
+    asked, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release(title="Wrong Album")
+    answers["release"] = {"releases": [hit(OTHER, "High Tide")]}
+    found = await tag_match.candidates(album_files(mb_release=RELEASE), album="High Tide")
+    assert [(c["id"], c["own"]) for c in found] == [(RELEASE, True), (OTHER, False)]
+    assert 'release:"High Tide"' in asked[-1][1]["query"]
+
+
+async def test_what_was_heard_is_listed_beside_the_files_own_release(musicbrainz):
+    asked, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release(title="Wrong Album")
+    on = {"id": OTHER, "title": "Low Tide", "track-count": 4}
+    answers["recording"] = {"recordings": [{"id": uid(1001), "releases": [on]}]}
+    files = album_files(mb_release=RELEASE)
+    found = await tag_match.candidates(files, heard={"1": [uid(1001)]})
+    assert [(c["id"], c["own"]) for c in found] == [(RELEASE, True), (OTHER, False)]
+    assert len(asked) == 2
+
+
+async def test_a_release_musicbrainz_no_longer_has_leads_to_the_search(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = {"releases": [hit(OTHER)]}
+    found = await tag_match.candidates(album_files(mb_release=RELEASE))
+    assert [c["id"] for c in found] == [OTHER]
+
+
+async def test_the_search_drops_editions_and_discs_and_orders_by_score(musicbrainz):
+    asked, answers = musicbrainz
+    answers["release"] = {
+        "releases": [
+            hit(uid(1), tracks=40),
+            hit(uid(2), "Something Low", 4),
+            hit(uid(3)),
+            hit(uid(4), **{"artist-credit": credit(("Tribute Band", ""))}),
+        ]
+    }
+    files = album_files(album='Low "Tide" (Deluxe Edition) CD 1')
+    found = await tag_match.candidates(files)
+    [(_, params)] = asked
+    assert params["query"] == 'release:"Low \\"Tide\\"" AND artist:"The Piers"'
+    assert found[0]["id"] == uid(3)
+    scores = [c["score"] for c in found]
+    assert scores == sorted(scores, reverse=True) and scores[0] > scores[1]
+    assert all(0 <= s <= 100 for s in scores)
+
+
+async def test_the_edition_named_by_the_files_wins(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = {
+        "releases": [hit(uid(1)), hit(uid(2), disambiguation="deluxe edition")],
+    }
+    found = await tag_match.candidates(album_files(album="Low Tide (Deluxe Edition)"))
+    assert [c["id"] for c in found] == [uid(2), uid(1)]
+
+
+async def test_a_name_written_differently_is_searched_by_its_words(musicbrainz):
+    asked, answers = musicbrainz
+    answers["release"] = lambda query: {"releases": [hit(OTHER)] if "AND" in query[:20] else []}
+    found = await tag_match.candidates(album_files(album="Tide: Low"))
+    assert [c["id"] for c in found] == [OTHER]
+    query = 'release:(tide~1 AND "low") AND artist:("the" AND piers~1)'
+    assert asked[-1][1]["query"] == query
+    assert len(asked) == 2
+
+
+async def test_a_compilation_is_searched_as_one(musicbrainz):
+    asked, answers = musicbrainz
+    various = hit(uid(1), **{"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))})
+    answers["release"] = {"releases": [hit(uid(2)), various]}
+    files = [
+        file(i, t, i, s, artist=f"Artist {i}", album="Low Tide")
+        for i, (t, s) in enumerate(SONGS, 1)
+    ]
+    found = await tag_match.candidates(files)
+    assert asked[0][1]["query"].endswith(f"AND arid:{VARIOUS_ARTISTS}")
+    assert found[0]["id"] == uid(1)
+
+
+async def test_releases_with_what_was_heard(musicbrainz):
+    """One request for all recordings; a release's discs are put together,
+    and the one with more of the songs comes first."""
+    asked, answers = musicbrainz
+
+    def on(id, disc, **more):
+        media = [{"position": disc, "format": "CD", "track-count": 2, "track": [{}]}]
+        return {"id": id, "title": "Low Tide", "track-count": 4, "media": media, **more}
+
+    by = {"artist-credit": credit(("The Piers", "", BAND))}
+    answers["recording"] = {
+        "recordings": [
+            {"id": uid(1001), **by, "releases": [on(uid(1), 1), on(uid(2), 1)]},
+            {"id": uid(1002), **by, "releases": [on(uid(2), 2)]},
+        ]
+    }
+    heard = {"1": [uid(1001), uid(1009)], "2": [uid(1002)]}
+    found = await tag_match.candidates(album_files(album="")[:2], heard=heard)
+    [(path, params)] = asked
+    assert path == "recording"
+    assert params["query"] == f"rid:({uid(1001)} OR {uid(1002)} OR {uid(1009)})"
+    assert [(c["id"], c["formats"]) for c in found] == [(uid(2), "2×CD"), (uid(1), "CD")]
+    assert found[0]["artist"] == "The Piers"
+
+
+async def test_nothing_heard_that_musicbrainz_knows_leads_to_the_search(musicbrainz):
+    _, answers = musicbrainz
+    answers["recording"] = {"recordings": []}
+    answers["release"] = {"releases": [hit(OTHER)]}
+    found = await tag_match.candidates(album_files(), heard={"1": [uid(1001)]})
+    assert [c["id"] for c in found] == [OTHER]
+
+
+async def test_no_answer_is_not_no_match(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = None
+    with pytest.raises(tag_match.Unavailable):
+        await tag_match.candidates(album_files())
+
+
+async def test_files_that_say_nothing_are_not_searched_for(musicbrainz):
+    asked, _ = musicbrainz
+    assert await tag_match.candidates([file("a", "Harbour")]) == []
+    assert asked == []
+
+
+async def test_a_release_is_asked_for_once_in_a_while(musicbrainz, monkeypatch):
+    asked, answers = musicbrainz
+    now = [1000.0]
+    monkeypatch.setattr(tag_match.time, "monotonic", lambda: now[0])
+    for n in range(12):
+        answers[f"release/{uid(n)}"] = {**release(), "id": uid(n)}
+    await tag_match.fetch_release(uid(0))
+    await tag_match.fetch_release(uid(0))
+    assert len(asked) == 1
+    assert "genres" in asked[0][1]["inc"] and "isrcs" in asked[0][1]["inc"]
+    assert tag_match.kept_release_group(uid(0)) == GROUP
+
+    now[0] += 3600
+    assert tag_match.kept_release_group(uid(0)) == ""
+    await tag_match.fetch_release(uid(0))
+    assert len(asked) == 2
+
+    for n in range(1, 12):
+        await tag_match.fetch_release(uid(n))
+    assert len(tag_match._releases) == tag_match._KEPT_RELEASES
+    assert uid(11) in tag_match._releases and uid(0) not in tag_match._releases
+
+
+async def test_a_release_that_did_not_come_is_not_kept(musicbrainz):
+    _, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = None
+    with pytest.raises(tag_match.Unavailable):
+        await tag_match.fetch_release(RELEASE)
+    answers[f"release/{RELEASE}"] = release()
+    assert (await tag_match.fetch_release(RELEASE))["id"] == RELEASE
+
+
+def test_a_release_beside_the_files():
+    files = [*album_files(mb_release=RELEASE), file("x", "Nothing Of It", 30, 999)]
+    answer = tag_match.matched(release(), files)
+    assert answer["release"]["releaseGroup"] == GROUP
+    assert answer["release"]["hasCover"] is True and answer["release"]["own"] is True
+    assert answer["tracks"][1] == {
+        "id": uid(2),
+        "disc": 1,
+        "position": 2,
+        "number": "2",
+        "title": "Lanterns",
+        "artist": "The Piers",
+        "length": 251.0,
+    }
+    assert answer["pairs"]["2"] == {"track": uid(2), "confidence": "high", "notes": []}
+    assert answer["fields"]["2"]["title"] == ["Lanterns"]
+    assert answer["pairs"]["x"] == {"track": None, "confidence": "none", "notes": []}
+    assert answer["fields"]["x"] == {}
+
+
+async def test_a_busy_musicbrainz_is_asked_again(monkeypatch):
+    answers = [None, None, {"id": RELEASE}, None]
+    waited: list[float] = []
+
+    async def mb_get(path, params):
+        return answers.pop(0)
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(recommendations, "mb_get", mb_get)
+    monkeypatch.setattr(tag_match.asyncio, "sleep", sleep)
+    assert await tag_match._ask("release/x", {}) == {"id": RELEASE}
+    assert len(answers) == 1
+    assert waited == sorted(waited) and waited[0] >= 1
+
+
+async def test_of_two_editions_alike_the_cd_comes_before_the_vinyl(musicbrainz):
+    def edition(id, format, date):
+        tracks = [track(n, *song) for n, song in enumerate(SONGS, 1)]
+        return release([medium(1, tracks, format=format)], id=id, date=date)
+
+    vinyl, cd = edition(OTHER, '12" Vinyl', "1975"), edition(RELEASE, "CD", "1994")
+    musicbrainz[1]["release"] = {"releases": [vinyl, cd]}
+    files = [File(str(n), *song[:1], "The Piers", "Low Tide") for n, song in enumerate(SONGS, 1)]
+    assert [c["id"] for c in await tag_match.candidates(files)] == [RELEASE, OTHER]

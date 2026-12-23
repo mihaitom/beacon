@@ -1,6 +1,9 @@
 # Plan: tagging, renaming and importing music
 
-Status: planned, nothing built. This is phase 9 of `own-library.md`, worked
+Status: package A (tagging) is built on `feature/tagging` (2026-12-23) and
+tried from end to end with made-up files in five formats. Open for it: real
+albums as copies on an SMB share, and AcoustID with a real account. B and C
+are planned. This is phase 9 of `own-library.md`, worked
 out in more detail and widened by renaming and an import folder.
 
 For Beacon's own library only, for administrators, in the desktop shell only,
@@ -26,6 +29,12 @@ like everything else that manages the music. Built on `feature/tagging`.
   library before an administrator confirms it.
 - **File names from a pattern of the user's own**, set per library.
 - **Renaming only when asked for**, never as a side effect of tagging.
+
+2026-12-23:
+
+- **Building starts with A**, without a trial of other taggers first.
+- **Every tagged file is written anew**, not patched in place as measured
+  values are.
 
 ## Three packages
 
@@ -118,8 +127,9 @@ goes through the same writing and history.
 
 ### A6. AcoustID
 
-- The fingerprint comes from the duplicate search's chromaprint, but has to
-  be brought into the form AcoustID takes.
+- The fingerprint comes from the bundled ffmpeg's chromaprint muxer, of the
+  first two minutes in its base64 form: the same, byte for byte, as fpcalc's
+  (compared 2026-12-23).
 - From 2027-01-01 a lookup needs two keys: the application's, which ships
   with Beacon, and one of the user's own
   (<https://acoustid.org/webservice>). The administrator approves Beacon
@@ -167,7 +177,9 @@ where one is missing, replace, or leave them.
 
 - Writing without a confirmation, tagging during a scan, matching a whole
   library in one go, uploading through the browser.
-- Discogs, Deezer or iTunes as a source of tags.
+- Discogs, Deezer or iTunes as a source of tags. Covers do come from Deezer
+  and then the iTunes Store where the Cover Art Archive has none or is away
+  (decided 2026-12-23): found by artist and title, so the source is named.
 
 Maybe later: a list on the tools page of what is worth fixing, such as albums
 that fell apart or songs without a number.
@@ -178,11 +190,7 @@ that fell apart or songs without a number.
   and pictures.
 - The first live test runs on copies on an SMB share: a measuring run lost
   files on one on 2026-12-13.
-- Before A1, an existing tagger on copies of about 20 albums, well and badly
-  tagged, shows how much of this is needed at all.
 
 ## Open
 
-- Whether to do that trial first, or start with A1. Recommended: first.
-- Whether writing every tagged file anew is acceptable. Recommended: yes.
 - A folder used as an inbox below `/music` today has to move out of it for C.

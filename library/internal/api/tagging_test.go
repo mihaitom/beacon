@@ -1,0 +1,147 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/scanner"
+)
+
+// onePixel is a PNG by its first bytes, which is what is looked at.
+const onePixel = "\x89PNG\r\n\x1a\n0000"
+
+// tagBody sets the env's first song's title, waiting for a change still
+// being written.
+func (e *env) tagBody(title string) string {
+	e.t.Helper()
+	e.tagsSettled()
+	_, out := e.do("POST", "/tagging/read", credentials(admin, adminPw), `{"songs": ["`+e.presentSong()+`"]}`)
+	file := out["files"].([]any)[0].(map[string]any)
+	body, _ := json.Marshal(map[string]any{"name": "A", "changes": []any{map[string]any{
+		"id": file["id"], "revision": file["revision"], "fields": map[string]any{"title": []string{title}}}}})
+	return string(body)
+}
+
+func (e *env) savedTags(title string) string {
+	e.t.Helper()
+	code, out := e.do("POST", "/tagging/save", credentials(admin, adminPw), e.tagBody(title))
+	if code != http.StatusOK {
+		e.t.Fatalf("saving tags: %d %v", code, out)
+	}
+	e.tagsSettled()
+	return out["id"].(string)
+}
+
+func (e *env) tagsSettled() {
+	e.t.Helper()
+	for range 500 {
+		running, err := e.store.UnfinishedTagChanges(e.t.Context())
+		// The guard is let go a moment after the change has ended.
+		if err == nil && len(running) == 0 && e.own.decide(func() error { return nil }) == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	e.t.Fatal("a tag change did not end")
+}
+
+func TestASavedTagIsListedAndTakenBack(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	id := e.savedTags("New title")
+	_, change := e.do("GET", "/tagging/changes/"+id, login, "")
+	if change["state"] != "done" || change["undoable"] != true {
+		t.Fatalf("the change: %v", change)
+	}
+	field := change["files"].([]any)[0].(map[string]any)["fields"].([]any)[0].(map[string]any)
+	if field["name"] != "title" || field["before"].([]any)[0] != "A/1.mp3" || field["after"].([]any)[0] != "New title" {
+		t.Errorf("the field: %v", field)
+	}
+
+	code, out := e.do("POST", "/tagging/changes/"+id+"/undo", login, `{}`)
+	if code != http.StatusOK {
+		t.Fatalf("undo: %d %v", code, out)
+	}
+	e.tagsSettled()
+	_, read := e.do("POST", "/tagging/read", login, `{"songs": ["`+e.presentSong()+`"]}`)
+	fields := read["files"].([]any)[0].(map[string]any)["fields"].(map[string]any)
+	if fields["title"].([]any)[0] != "A/1.mp3" {
+		t.Errorf("after the undo: %v", fields)
+	}
+	if code, out := e.do("POST", "/tagging/changes/"+id+"/undo", login, `{}`); code != http.StatusConflict || out["error"] != KeyUndone {
+		t.Errorf("a second undo: %d %v", code, out)
+	}
+	if _, list := e.do("GET", "/tagging/changes", login, ""); list["total"] != float64(2) || list["keptDays"] != float64(30) {
+		t.Errorf("the list: %v", list)
+	}
+}
+
+func TestSavingTagsIsRefusedWithAKey(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	refused := func(what, body, key string, status int) {
+		t.Helper()
+		if code, out := e.do("POST", "/tagging/save", login, body); code != status || out["error"] != key {
+			t.Errorf("%s: %d %v", what, code, out)
+		}
+	}
+	refused("the same title", e.tagBody("A/1.mp3"), KeyNothing, http.StatusConflict)
+	refused("no songs", `{"changes": []}`, KeyBadBody, http.StatusBadRequest)
+
+	stale := e.tagBody("x")
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(e.root+"/A/1.mp3", later, later); err != nil {
+		t.Fatal(err)
+	}
+	refused("a file written since", stale, "changed", http.StatusConflict)
+
+	body := e.tagBody("y")
+	e.busy.Store(true)
+	refused("while a scan runs", body, KeyBusy, http.StatusConflict)
+	e.busy.Store(false)
+	refused("a cover nobody sent", strings.Replace(body, `{"changes"`, `{"cover":"`+strings.Repeat("a", 64)+`","changes"`, 1),
+		KeyNoCover, http.StatusConflict)
+	refused("no list of values as a control character", strings.Replace(body, `"y"`, `"a\u0000b"`, 1), "field", http.StatusConflict)
+}
+
+func TestOnlyPicturesAreTakenAsCovers(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	if code, out := e.do("POST", "/tagging/covers", login, onePixel); code != http.StatusOK || len(out["id"].(string)) != 64 {
+		t.Errorf("a picture: %d %v", code, out)
+	}
+	if code, out := e.do("POST", "/tagging/covers", login, "<svg/>"); code != http.StatusBadRequest || out["error"] != KeyCover {
+		t.Errorf("something else: %d %v", code, out)
+	}
+}
+
+// Both write into the files, and measuring clears unfinished copies away.
+func TestMeasuringAndTaggingKeepOutOfEachOthersWay(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	const measure = `{"loudness": true, "overwrite": true}`
+	if err := e.own.tagGuard(func() error {
+		if code, out := e.do("POST", "/measure", login, measure); code != http.StatusConflict || out["error"] != KeyBusy {
+			t.Errorf("measuring while tags are written: %d %v", code, out)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.do("POST", "/measure", login, measure); code != http.StatusOK {
+		t.Fatalf("measuring afterwards: %d %v", code, out)
+	}
+	if e.own.measure.Status().Running {
+		if err := e.own.tagGuard(func() error { return nil }); !errors.Is(err, scanner.ErrBusy) {
+			t.Errorf("tagging while measuring: %v", err)
+		}
+	}
+	for e.own.measure.Status().Running {
+		time.Sleep(10 * time.Millisecond)
+	}
+}

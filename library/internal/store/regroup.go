@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -86,7 +88,8 @@ type artistRow struct {
 
 // Regroup recomputes a library's albums and artists from its songs' tags,
 // and writes only what changed. Ids are kept wherever the thing is still
-// recognisable, see carryID.
+// recognisable, and favourites and ratings follow where they cannot be, see
+// passOn.
 func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFinder) error {
 	songs, err := s.groupSongs(ctx, libraryID)
 	if err != nil {
@@ -104,17 +107,6 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	if err != nil {
 		return err
 	}
-	// Artists other libraries, or this one's missing songs, still credit:
-	// their ids are not free to pass on.
-	usedElsewhere, err := s.idSet(ctx, `
-		SELECT sa.artist_id FROM song_artist sa JOIN song s ON s.id = sa.song_id
-		WHERE s.library_id != ?1 OR s.missing = 1
-		UNION SELECT aa.artist_id FROM album_artist aa JOIN album a ON a.id = aa.album_id
-		WHERE a.library_id != ?1`, libraryID)
-	if err != nil {
-		return err
-	}
-
 	// Albums.
 	byKey := map[string][]*groupSong{}
 	var keys []string
@@ -135,32 +127,21 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		oldAlbumByKey[a.key] = a
 		oldAlbumByID[a.id] = a
 	}
-	albumIDFor := carryID(keys, func(k string) (string, bool) {
+	goneAlbums, err := s.goneAlbums(ctx, keys, byKey, oldAlbumByID)
+	if err != nil {
+		return err
+	}
+	albumIDFor, albumMarks := passOn(keys, func(k string) string {
 		if a, ok := oldAlbumByKey[k]; ok {
-			return a.id, true
+			return a.id
 		}
-		return "", false
-	}, func(k string) []string {
-		var prev []string
-		for _, sg := range byKey[k] {
-			prev = append(prev, sg.albumID)
-		}
-		return prev
-	}, func(id string) bool {
-		a, ok := oldAlbumByID[id]
-		if !ok {
-			return false
-		}
-		_, stillUsed := byKey[a.key]
-		return !stillUsed
-	})
+		return ""
+	}, goneAlbums)
 
 	// Artists, across the songs' own credits and their album artists.
 	type artistUse struct {
-		row      artistRow
-		songIDs  []string
-		albumKey []string
-		names    map[string]int
+		row   artistRow
+		names map[string]int
 	}
 	// A credit without an MBID joins the one artist of its name that has
 	// one: a library tagged in part (one album through MusicBrainz, the next
@@ -216,7 +197,6 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 			k := use(c)
 			if !slices.Contains(songArtistKeys[sg.id], k) {
 				songArtistKeys[sg.id] = append(songArtistKeys[sg.id], k)
-				artistUses[k].songIDs = append(artistUses[k].songIDs, sg.id)
 			}
 		}
 	}
@@ -226,7 +206,6 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 			ak := use(c)
 			if !slices.Contains(albumArtistKeys[k], ak) {
 				albumArtistKeys[k] = append(albumArtistKeys[k], ak)
-				artistUses[ak].albumKey = append(artistUses[ak].albumKey, k)
 			}
 		}
 	}
@@ -236,25 +215,32 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		oldArtistByKey[a.key] = a
 		oldArtistByID[a.id] = a
 	}
-	artistIDFor := carryID(artistKeys, func(k string) (string, bool) {
+	artistNames := make(map[string]string, len(artistUses))
+	for k, u := range artistUses {
+		artistNames[k] = u.row.name
+	}
+	artistMoves := departures{}
+	for _, k := range keys {
+		for _, sg := range byKey[k] {
+			var albumArtists []string
+			if a, ok := oldAlbumByID[sg.albumID]; ok {
+				albumArtists = a.artistIDs
+			}
+			countGoneArtists(artistMoves, oldArtistByID, artistNames,
+				credited{oldSongArtists[sg.id], songArtistKeys[sg.id]},
+				credited{albumArtists, albumArtistKeys[k]})
+		}
+	}
+	goneArtists, err := s.goneArtists(ctx, libraryID, artistMoves, oldArtistByID, artistNames)
+	if err != nil {
+		return err
+	}
+	artistIDFor, artistMarks := passOn(artistKeys, func(k string) string {
 		if a, ok := oldArtistByKey[k]; ok {
-			return a.id, true
+			return a.id
 		}
-		return "", false
-	}, func(k string) []string {
-		var prev []string
-		for _, songID := range artistUses[k].songIDs {
-			prev = append(prev, oldSongArtists[songID]...)
-		}
-		return prev
-	}, func(id string) bool {
-		a, ok := oldArtistByID[id]
-		if !ok || usedElsewhere[id] {
-			return false
-		}
-		_, stillUsed := artistUses[a.key]
-		return !stillUsed
-	})
+		return ""
+	}, goneArtists)
 
 	// The new state.
 	newAlbums := map[string]*albumRow{}
@@ -296,43 +282,317 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		songAlbum:      songAlbum,
 		songArtists:    songArtists,
 		oldSongArtists: oldSongArtists,
+		albumMarks:     albumMarks,
+		artistMarks:    artistMarks,
 	})
 }
 
-// carryID gives every key an id: the one it already had; otherwise the one
-// its members all had before, if that one's own key is gone (an album whose
-// name was corrected, an artist whose spelling was); otherwise a new one.
-// One previous id is never handed to two keys.
-func carryID(keys []string, existing func(string) (string, bool), previous func(string) []string, orphaned func(string) bool) map[string]string {
-	out := map[string]string{}
-	taken := map[string]bool{}
-	var rest []string
-	for _, k := range keys {
-		if id, ok := existing(k); ok {
-			out[k] = id
-			taken[id] = true
-		} else {
-			rest = append(rest, k)
+// departures counts, for each album or artist no present song of the library
+// has any more, where its songs went: by new key, "" for nowhere to tell.
+type departures map[string]map[string]int
+
+func (d departures) add(id, key string) {
+	if d[id] == nil {
+		d[id] = map[string]int{}
+	}
+	d[id][key]++
+}
+
+// departed is an album or artist whose songs all have another key now, and
+// the one key that takes its place.
+type departed struct {
+	id, to string
+	// The songs that went to that key, and all it had.
+	songs, of int
+	// Its id is needed where it is: something out of sight still has it.
+	held bool
+	// Its marks do not go where its id cannot.
+	idOnly bool
+}
+
+// departed picks the key most songs went to; equals by key, so that every
+// run decides alike.
+func (d departures) departed(id string) departed {
+	g := departed{id: id}
+	for key, n := range d[id] {
+		g.of += n
+		if key != "" && (n > g.songs || (n == g.songs && key < g.to)) {
+			g.to, g.songs = key, n
 		}
 	}
-	for _, k := range rest {
-		prev := previous(k)
-		var only string
-		for _, id := range prev {
-			if id == "" || (only != "" && id != only) {
-				only = ""
-				break
-			}
-			only = id
+	return g
+}
+
+func (g departed) mostWent() bool { return 2*g.songs >= g.of }
+
+// markMove says whose marks go to which id.
+type markMove struct{ from, to string }
+
+// passOn gives every key an id: the one it already had; otherwise that of
+// the album or artist it takes the place of, the one most songs come from
+// when several became one; otherwise a new one. The marks of those whose id
+// is not kept go to the one that took their place. One previous id is never
+// handed to two keys.
+func passOn(keys []string, existing func(string) string, gone []departed) (map[string]string, []markMove) {
+	out := make(map[string]string, len(keys))
+	for _, k := range keys {
+		if id := existing(k); id != "" {
+			out[k] = id
 		}
-		if only != "" && !taken[only] && orphaned(only) {
-			out[k] = only
-			taken[only] = true
+	}
+	slices.SortFunc(gone, func(a, b departed) int {
+		return cmp.Or(b.songs-a.songs, strings.Compare(a.id, b.id))
+	})
+	var leave []departed
+	for _, g := range gone {
+		if out[g.to] == "" && !g.held {
+			out[g.to] = g.id
+		} else if !g.idOnly {
+			leave = append(leave, g)
+		}
+	}
+	for _, k := range keys {
+		if out[k] == "" {
+			out[k] = NewID()
+		}
+	}
+	var marks []markMove
+	for _, g := range leave {
+		marks = append(marks, markMove{g.id, out[g.to]})
+	}
+	return out, marks
+}
+
+// goneAlbums are the albums whose present songs all moved on. One with as
+// many songs missing as moved is still that album, waiting for its drive to
+// come back; fewer are leftovers that must not hold it back.
+func (s *Store) goneAlbums(ctx context.Context, keys []string, byKey map[string][]*groupSong, old map[string]*albumRow) ([]departed, error) {
+	moves := departures{}
+	for _, k := range keys {
+		for _, sg := range byKey[k] {
+			if a, ok := old[sg.albumID]; ok {
+				if _, there := byKey[a.key]; !there {
+					moves.add(a.id, k)
+				}
+			}
+		}
+	}
+	missing, err := s.countFor(ctx, moves, `SELECT album_id, count(*) FROM song
+		WHERE album_id IN (SELECT value FROM json_each(?1)) AND missing = 1 GROUP BY album_id`)
+	if err != nil {
+		return nil, err
+	}
+	var out []departed
+	for id := range moves {
+		g := moves.departed(id)
+		if missing[id] >= g.of {
 			continue
 		}
-		out[k] = NewID()
+		// An album taken apart lives on in its largest part, but says
+		// nothing about another album a few of its songs joined.
+		if g.idOnly = !g.mostWent(); g.idOnly && 2*g.songs < len(byKey[g.to]) {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// credited are the artists of one credit: ids before, keys now.
+type credited struct{ before, now []string }
+
+// countGoneArtists notes for one song what became of its artists that no
+// song of the library credits any more. Its own credits say it best; its
+// album's count for an artist found only there.
+func countGoneArtists(moves departures, old map[string]*artistRow, names map[string]string, credits ...credited) {
+	var ids []string
+	for _, c := range credits {
+		for _, id := range c.before {
+			a, ok := old[id]
+			if !ok {
+				continue
+			}
+			if _, there := names[a.key]; !there && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	for _, id := range ids {
+		i := slices.IndexFunc(credits, func(c credited) bool { return slices.Contains(c.before, id) })
+		moves.add(id, replacedBy(id, credits[i], old, names))
+	}
+}
+
+// replacedBy is the key that stands in a credit where an artist stood: the
+// one of its name, otherwise the one in its place when as many names came as
+// went. "" where that cannot be told: a duo now credited as two people is
+// neither of them.
+func replacedBy(id string, c credited, old map[string]*artistRow, names map[string]string) string {
+	came := slices.Clone(c.now)
+	var went []string
+	for _, other := range c.before {
+		a, ok := old[other]
+		if !ok {
+			continue
+		}
+		i := slices.Index(came, a.key)
+		if i < 0 {
+			name := tags.Fold(a.name)
+			i = slices.IndexFunc(came, func(k string) bool { return tags.Fold(names[k]) == name })
+		}
+		if i < 0 {
+			went = append(went, other)
+			continue
+		}
+		if other == id {
+			return came[i]
+		}
+		came = slices.Delete(came, i, i+1)
+	}
+	if len(went) != len(came) {
+		return ""
+	}
+	to := came[slices.Index(went, id)]
+	if standIn(tags.Fold(old[id].name)) || standIn(tags.Fold(names[to])) {
+		return ""
+	}
+	return to
+}
+
+const unknownArtist = "[Unknown Artist]"
+
+// standIn says a folded name is no artist's: whoever is credited in its
+// place, or gives way to it, is somebody else.
+func standIn(name string) bool {
+	return name == tags.Fold(tags.VariousArtists) || name == tags.Fold(unknownArtist)
+}
+
+// goneArtists are the artists this library no longer credits. Other
+// libraries and missing songs may still do: then the id stays there, and
+// the marks are shared only with the same name (it got a MusicBrainz id
+// here), or when more songs moved on than stayed.
+func (s *Store) goneArtists(ctx context.Context, libraryID int64, moves departures, old map[string]*artistRow, names map[string]string) ([]departed, error) {
+	// Each side starts from the artist, through its index.
+	elsewhere, err := s.countFor(ctx, moves, `SELECT artist_id, count(*) FROM (
+			SELECT sa.artist_id, s.id FROM song_artist sa JOIN song s ON s.id = sa.song_id
+			WHERE sa.artist_id IN (SELECT value FROM json_each(?1)) AND (s.library_id != ?2 OR s.missing = 1)
+			UNION SELECT aa.artist_id, s.id FROM album_artist aa JOIN song s ON s.album_id = aa.album_id
+			WHERE aa.artist_id IN (SELECT value FROM json_each(?1)) AND (s.library_id != ?2 OR s.missing = 1))
+		GROUP BY artist_id`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	var out []departed
+	for id := range moves {
+		g := moves.departed(id)
+		if g.to == "" {
+			continue
+		}
+		sameName := tags.Fold(old[id].name) == tags.Fold(names[g.to])
+		if !sameName && (!g.mostWent() || elsewhere[id] >= g.of) {
+			continue
+		}
+		g.held = elsewhere[id] > 0
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// countFor counts something per departed id; without any it asks nothing,
+// which is every scan that changed no album or artist.
+func (s *Store) countFor(ctx context.Context, moves departures, query string, args ...any) (map[string]int, error) {
+	out := map[string]int{}
+	if len(moves) == 0 {
+		return out, nil
+	}
+	ids := mustJSON(slices.Collect(maps.Keys(moves)))
+	rows, err := s.db.QueryContext(ctx, query, append([]any{ids}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// GroupingPreview is what changed tags would do to the albums, by name.
+type GroupingPreview struct {
+	// Albums whose songs, all in one now, would end up in several.
+	Split []string
+	// Albums that songs of another album would join.
+	Merge []string
+}
+
+// GroupingAfter tells what the next regroup would do to the albums of a
+// library with these songs' tags changed. It writes nothing.
+func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track) (GroupingPreview, error) {
+	songs, err := s.groupSongs(ctx, libraryID)
+	if err != nil {
+		return GroupingPreview{}, err
+	}
+	before, after := map[string][]*groupSong{}, map[string][]*groupSong{}
+	goesTo, comesFrom := map[string][]string{}, map[string][]string{}
+	touched := map[string]bool{}
+	for _, sg := range songs {
+		from, to, now := albumKey(sg), "", sg
+		if t, ok := changed[sg.id]; ok {
+			now = sg.withTags(t)
+			to = albumKey(now)
+			touched[from], touched[to] = true, true
+		} else {
+			to = from
+		}
+		before[from] = append(before[from], sg)
+		after[to] = append(after[to], now)
+		goesTo[from] = appendNew(goesTo[from], to)
+		comesFrom[to] = appendNew(comesFrom[to], from)
+	}
+	var p GroupingPreview
+	for key := range touched {
+		if len(goesTo[key]) > 1 {
+			p.Split = append(p.Split, groupName(before[key]))
+		}
+		// An album that is there now is joined under the name it has; two
+		// that meet under a new one are named after it.
+		if joined, there := before[key]; there && slices.ContainsFunc(comesFrom[key], func(k string) bool { return k != key }) {
+			p.Merge = append(p.Merge, groupName(joined))
+		} else if !there && len(comesFrom[key]) > 1 {
+			p.Merge = append(p.Merge, groupName(after[key]))
+		}
+	}
+	slices.Sort(p.Split)
+	slices.Sort(p.Merge)
+	return p, nil
+}
+
+// withTags is the song as the grouping will see it with these tags.
+func (sg *groupSong) withTags(t tags.Track) *groupSong {
+	out := *sg
+	out.album, out.version, out.mbzAlbumID = t.Album, t.AlbumVersion, t.MBAlbumID
+	out.compilation, out.albumArtist = t.Compilation, t.DisplayAlbumArtist
+	out.artists, out.albumArtists = storedCredits(t.Artists), storedCredits(t.AlbumArtists)
+	out.fillCredits()
+	return &out
+}
+
+func storedCredits(cs []tags.Credit) []storedCredit {
+	out := make([]storedCredit, len(cs))
+	for i, c := range cs {
+		out[i] = storedCredit(c)
 	}
 	return out
+}
+
+func groupName(songs []*groupSong) string {
+	inTrackOrder(songs)
+	return albumName(songs)
 }
 
 // albumKey groups songs into albums: the MusicBrainz release, otherwise
@@ -384,7 +644,7 @@ func albumArtistSong(songs []*groupSong) *groupSong {
 func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	first := songs[0]
 	a := &albumRow{
-		name:              mostCommon(songs, func(sg *groupSong) string { return sg.album }),
+		name:              albumName(songs),
 		sortName:          first.sortAlbum,
 		albumArtist:       albumArtistSong(songs).albumArtist,
 		version:           mostCommon(songs, func(sg *groupSong) string { return sg.version }),
@@ -392,9 +652,6 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 		mbzReleaseGroupID: first.mbzReleaseGrp,
 		originalDate:      first.originalDate,
 		releaseDate:       first.releaseDate,
-	}
-	if a.name == "" {
-		a.name = "[Unknown Album]"
 	}
 	genreCount := map[string]int{}
 	var genreOrder, labels, types, moods []string
@@ -455,6 +712,15 @@ func aggregateAlbum(songs []*groupSong, findCover CoverFinder) *albumRow {
 	return a
 }
 
+// albumName takes an album's songs in track order.
+func albumName(songs []*groupSong) string {
+	name := mostCommon(songs, func(sg *groupSong) string { return sg.album })
+	if name == "" {
+		return "[Unknown Album]"
+	}
+	return name
+}
+
 // mostCommon is the value most of an album's songs agree on, the first in
 // track order among equals: one stray "With Luv'" does not rename the album.
 func mostCommon(songs []*groupSong, value func(*groupSong) string) string {
@@ -506,18 +772,23 @@ func (s *Store) groupSongs(ctx context.Context, libraryID int64) ([]*groupSong, 
 		json.Unmarshal([]byte(labels), &sg.labels)
 		json.Unmarshal([]byte(types), &sg.releaseTypes)
 		json.Unmarshal([]byte(moods), &sg.moods)
-		if len(sg.artists) == 0 {
-			sg.artists = []storedCredit{{Name: "[Unknown Artist]"}}
-		}
-		if len(sg.albumArtists) == 0 {
-			sg.albumArtists = sg.artists
-		}
-		if sg.albumArtist == "" {
-			sg.albumArtist = sg.albumArtists[0].Name
-		}
+		sg.fillCredits()
 		out = append(out, &sg)
 	}
 	return out, rows.Err()
+}
+
+// fillCredits puts something in place of the credits a file lacks.
+func (sg *groupSong) fillCredits() {
+	if len(sg.artists) == 0 {
+		sg.artists = []storedCredit{{Name: unknownArtist}}
+	}
+	if len(sg.albumArtists) == 0 {
+		sg.albumArtists = sg.artists
+	}
+	if sg.albumArtist == "" {
+		sg.albumArtist = sg.albumArtists[0].Name
+	}
 }
 
 func (s *Store) loadAlbums(ctx context.Context, libraryID int64) ([]*albumRow, error) {

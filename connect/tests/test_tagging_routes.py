@@ -1,0 +1,470 @@
+"""Tests for routes/tagging.py and core/cover_art.py: who may ask, what is
+passed on to MusicBrainz, AcoustID and the library, and how each refuses."""
+
+# ruff: noqa: F811 - the shared fixtures imported below are named as parameters
+
+import base64
+import json
+
+import httpx
+import pytest
+
+from core import acoustid, cover_art, recommendations, tag_match
+from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
+
+# A session signed in to the library, and the library itself stood in for.
+from tests.test_own_library import library_api, own_library  # noqa: F401
+from tests.test_tag_match import GROUP, RELEASE, musicbrainz, release, uid  # noqa: F401
+
+URL = "/own-library/tagging"
+FILES = [{"id": "s1", "title": "Harbour", "album": "Low Tide", "track": "1", "duration": 200}]
+JPEG = b"\xff\xd8\xff\xe0 a picture"
+PNG = b"\x89PNG\r\n\x1a\n a picture"
+
+ROUTES = [
+    ("POST", "/match", {"files": FILES}),
+    ("POST", "/release", {"files": FILES, "release": RELEASE}),
+    ("POST", "/listen", {"songs": ["s1"]}),
+    ("POST", "/cover", {"release": RELEASE}),
+    ("GET", "/acoustid", None),
+    ("POST", "/acoustid", {}),
+    ("DELETE", "/acoustid", None),
+]
+
+
+@pytest.fixture
+def outside(monkeypatch):
+    """Fails the test when anything outside is asked."""
+
+    async def asked(*args, **kwargs):
+        raise AssertionError("asked outside")
+
+    monkeypatch.setattr(recommendations, "mb_get", asked)
+    monkeypatch.setattr(acoustid, "_ask", asked)
+    monkeypatch.setattr(cover_art, "_get", asked)
+
+
+# ── who may ─────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("method", "path", "body"), ROUTES)
+def test_only_for_administrators_of_the_library(
+    client, own_library, library_api, outside, method, path, body
+):
+    calls, answers = library_api
+    acoustid._save("", {"key": "user-key", "state": "linked"})
+    answers.append(httpx.Response(403, json={"error": "not_admin"}))
+    r = client.request(method, URL + path, json=body)
+    assert (r.status_code, r.json()["detail"]) == (403, "not_admin")
+    assert [c["url"].rsplit("/v1/")[1] for c in calls] == ["settings"]
+    assert acoustid._load("")["key"] == "user-key"
+
+
+@pytest.mark.parametrize(("method", "path", "body"), ROUTES)
+def test_only_for_beacons_own_library(client, own_library, library_api, method, path, body):
+    own_library.media.server_software = "navidrome"
+    r = client.request(method, URL + path, json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, NOT_OWN_LIBRARY)
+    assert library_api[0] == []
+
+
+def test_a_library_that_does_not_answer(client, own_library, library_api, outside):
+    library_api[1].append(httpx.ConnectError("down"))
+    r = client.post(f"{URL}/match", json={"files": FILES})
+    assert (r.status_code, r.json()["detail"]) == (502, UNREACHABLE)
+
+
+# ── MusicBrainz ─────────────────────────────────────────────────────────────
+
+
+def test_match_and_release(client, own_library, library_api, musicbrainz):
+    asked, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release()
+    link = f"https://musicbrainz.org/release/{RELEASE}"
+
+    r = client.post(f"{URL}/match", json={"files": FILES, "release": link})
+    assert [c["id"] for c in r.json()["candidates"]] == [RELEASE]
+
+    body = {"files": FILES, "release": link, "recordings": {"s1": ["junk", uid(1002)]}}
+    r = client.post(f"{URL}/release", json=body).json()
+    assert set(r) == {"release", "tracks", "pairs", "fields"}
+    assert r["pairs"]["s1"]["track"] == uid(2)
+    assert r["fields"]["s1"]["title"] == ["Lanterns"]
+
+    r = client.post(f"{URL}/release", json={**body, "chosen": {"s1": None}}).json()
+    assert (r["pairs"]["s1"]["track"], r["fields"]["s1"]) == (None, {})
+    # Asked for once, for all three.
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("path", ["/match", "/release"])
+def test_how_musicbrainz_refuses(client, own_library, library_api, musicbrainz, path):
+    asked, answers = musicbrainz
+    body = {"files": FILES, "release": "../artist/x"}
+    r = client.post(URL + path, json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, "release_not_found")
+    assert asked == []
+
+    body["release"] = RELEASE
+    r = client.post(URL + path, json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, "release_not_found")
+
+    answers[f"release/{RELEASE}"] = None
+    r = client.post(URL + path, json=body)
+    assert (r.status_code, r.json()["detail"]) == (502, "musicbrainz_unreachable")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"files": []},
+        {"files": FILES * 501},
+        {"files": [{"id": "x" * 201}]},
+        {"files": [{"id": "s1", "duration": -1}]},
+        {"files": FILES, "recordings": {"s1": [RELEASE] * 101}},
+    ],
+)
+def test_too_much_is_refused(client, own_library, library_api, outside, body):
+    assert client.post(f"{URL}/match", json=body).status_code == 422
+
+
+def test_an_endless_title_is_cut_not_refused(client, own_library, library_api, musicbrainz):
+    asked, answers = musicbrainz
+    answers["release"] = {"releases": []}
+    files = [{"id": "s1", "title": "x" * 9000, "album": "y" * 9000, "track": None}]
+    assert client.post(f"{URL}/match", json={"files": files}).json() == {"candidates": []}
+    assert all(len(params["query"]) < 1200 for _, params in asked)
+
+
+# ── AcoustID ────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def heard(monkeypatch):
+    """AcoustID by its calls' paths."""
+    monkeypatch.setenv("ACOUSTID_CLIENT_KEY", "app-key")
+    asked, answers = [], {}
+
+    async def ask(path, user_key="", *, params=None, form=None):
+        asked.append((path, user_key, form))
+        answer = answers[path]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(acoustid, "_ask", ask)
+    return asked, answers
+
+
+def test_listening(client, own_library, library_api, heard):
+    calls, answers = library_api
+    acoustid._save(own_library.account_server_url, {"key": "user-key", "state": "linked"})
+    songs = [
+        {"id": "s1", "fingerprint": "AQAB", "duration": 200},
+        {"id": "s2", "fingerprint": "", "duration": 100},
+    ]
+    answers += [httpx.Response(200, json={}), httpx.Response(200, json={"songs": songs})]
+    recording = {"id": uid(1001), "releases": [{"id": RELEASE}]}
+    heard[1]["lookup"] = {"results": [{"score": 1.0, "recordings": [recording]}]}
+
+    r = client.post(f"{URL}/listen", json={"songs": ["s1", "s2"]})
+
+    assert r.json() == {"recordings": {"s1": [uid(1001)], "s2": []}, "releases": [RELEASE]}
+    assert calls[1]["url"].endswith("/library/v1/tagging/fingerprints")
+    assert json.loads(calls[1]["content"]) == {"songs": ["s1", "s2"]}
+
+
+def test_listening_needs_a_key_before_the_library_works(client, own_library, library_api, heard):
+    r = client.post(f"{URL}/listen", json={"songs": ["s1"]})
+    assert (r.status_code, r.json()["detail"]) == (409, "acoustid_key_needed")
+    assert len(library_api[0]) == 1
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "detail"),
+    [
+        (acoustid.Refused(21), 409, "acoustid_key_needed"),
+        (acoustid.Unavailable("down"), 502, "acoustid_unreachable"),
+    ],
+)
+def test_how_acoustid_refuses(client, own_library, library_api, heard, failure, status, detail):
+    acoustid._save(own_library.account_server_url, {"key": "user-key", "state": "linked"})
+    songs = [{"id": "s1", "fingerprint": "AQAB", "duration": 200}]
+    library_api[1].extend(
+        [httpx.Response(200, json={}), httpx.Response(200, json={"songs": songs})]
+    )
+    heard[1]["lookup"] = failure
+    r = client.post(f"{URL}/listen", json={"songs": ["s1"]})
+    assert (r.status_code, r.json()["detail"]) == (status, detail)
+
+
+def test_the_key_is_entered_and_forgotten_but_never_told(client, own_library, library_api, heard):
+    _, answers = heard
+    assert client.get(f"{URL}/acoustid").json()["state"] == "unlinked"
+
+    answers["user/link_status"] = {"key": {"state": "unknown"}}
+    r = client.post(f"{URL}/acoustid", json={"key": "user-key"})
+    assert (r.status_code, r.json()["detail"]) == (400, "acoustid_key_rejected")
+
+    answers["user/link_status"] = {"key": {"state": "approved"}}
+    r = client.post(f"{URL}/acoustid", json={"key": "user-key"})
+    assert r.json() == {"state": "linked", "url": "", "code": ""}
+    assert client.get(f"{URL}/acoustid").json() == r.json()
+    assert client.delete(f"{URL}/acoustid").json()["state"] == "unlinked"
+
+    answers["user/request_link"] = acoustid.Unavailable("down")
+    r = client.post(f"{URL}/acoustid", json={})
+    assert (r.status_code, r.json()["detail"]) == (502, "acoustid_unreachable")
+
+
+# ── covers ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def archive(monkeypatch):
+    """The Cover Art Archive by URL; what is not there is a 404."""
+    asked: list[str] = []
+    answers: dict[str, httpx.Response | Exception] = {}
+
+    def handle(request):
+        url = str(request.url)
+        asked.append(url)
+        answer = answers.get(url, httpx.Response(404))
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer.status_code, headers=answer.headers, content=answer.content)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle), follow_redirects=False)
+    monkeypatch.setattr(cover_art, "_client", client)
+    return asked, answers
+
+
+def art(kind, id, size):
+    return f"https://coverartarchive.org/{kind}/{id}/front-{size}"
+
+
+def to(url):
+    return httpx.Response(307, headers={"location": url})
+
+
+def test_a_cover_is_handed_to_the_library(client, own_library, library_api, archive):
+    calls, library_answers = library_api
+    library_answers += [httpx.Response(200, json={}), httpx.Response(200, json={"id": "c1"})]
+    _, answers = archive
+    stored = "https://ia800.us.archive.org/1/front.jpg"
+    answers[art("release", RELEASE, 1200)] = to(stored)
+    answers[stored] = httpx.Response(200, content=JPEG)
+    answers[art("release", RELEASE, 250)] = httpx.Response(200, content=PNG)
+
+    r = client.post(f"{URL}/cover", json={"release": RELEASE})
+
+    small = base64.b64encode(PNG).decode()
+    assert r.json() == {
+        "id": "c1",
+        "thumbnail": f"data:image/png;base64,{small}",
+        "source": "archive",
+    }
+    assert calls[1]["url"].endswith("/library/v1/tagging/covers")
+    assert calls[1]["content"] == JPEG
+
+
+async def test_the_albums_cover_where_the_edition_has_none(archive):
+    asked, answers = archive
+    answers[art("release-group", GROUP, 1200)] = httpx.Response(200, content=JPEG)
+    assert await cover_art.front(RELEASE, GROUP) == (JPEG, "")
+    assert asked[-1] == art("release-group", GROUP, 250)
+    with pytest.raises(cover_art.NoCover):
+        await cover_art.front(RELEASE)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://archive.org/x.jpg",
+        "https://archive.org.evil.example/x.jpg",
+        "https://notarchive.org/x.jpg",
+        "https://127.0.0.1/x.jpg",
+        "https://archive.org@evil.example/x.jpg",
+        "https://archive.org:8443/x.jpg",
+    ],
+)
+async def test_a_redirect_elsewhere_is_not_followed(archive, location):
+    asked, answers = archive
+    answers[art("release", RELEASE, 1200)] = to(location)
+    with pytest.raises(cover_art.Unavailable):
+        await cover_art.front(RELEASE, GROUP)
+    assert len(asked) == 1
+
+
+async def test_redirects_come_to_an_end(archive):
+    asked, answers = archive
+    url = art("release", RELEASE, 1200)
+    answers[url] = to(url)
+    with pytest.raises(cover_art.Unavailable):
+        await cover_art.front(RELEASE)
+    assert len(asked) < 10
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, content=b"<html>", headers={"content-type": "image/jpeg"}),
+        httpx.Response(200, content=JPEG + b"x" * (20 << 20)),
+        httpx.Response(503),
+        httpx.ConnectError("down"),
+    ],
+)
+async def test_what_is_no_cover_is_not_taken(archive, answer):
+    archive[1][art("release", RELEASE, 1200)] = answer
+    with pytest.raises(cover_art.Unavailable):
+        await cover_art.front(RELEASE, GROUP)
+
+
+def test_how_a_cover_is_refused(client, own_library, library_api, archive):
+    asked, answers = archive
+
+    def refused(release):
+        r = client.post(f"{URL}/cover", json={"release": release})
+        return r.status_code, r.json()["detail"]
+
+    assert refused(RELEASE) == (404, "no_cover")
+    answers[art("release", RELEASE, 1200)] = httpx.ConnectError("down")
+    assert refused(RELEASE) == (502, "cover_unreachable")
+    asked.clear()
+    assert refused(f"{RELEASE}/../x") == (404, "release_not_found")
+    assert asked == []
+
+
+# ── covers from the shops ───────────────────────────────────────────────────
+
+DEEZER_ART = "https://cdn-images.dzcdn.net/images/cover/abc"
+ITUNES_ART = "https://is1-ssl.mzstatic.com/image/thumb/Music/x.png"
+
+
+@pytest.fixture
+def shops(monkeypatch):
+    """What each shop's search finds, as (artist, title, picture); an
+    exception instead for one that is away. The searches made are recorded."""
+    found: dict = {"deezer": [], "itunes": []}
+    asked: list[tuple] = []
+
+    def answer(name, *args):
+        asked.append((name, *args))
+        if isinstance(found[name], Exception):
+            raise found[name]
+        return found[name]
+
+    async def on_deezer(artist, title):
+        return [
+            {"artist": {"name": a}, "title": t, "cover_xl": p}
+            for a, t, p in answer("deezer", artist, title)
+        ]
+
+    async def on_itunes(artist, title, country):
+        return [
+            {"artistName": a, "collectionName": t, "artworkUrl100": p}
+            for a, t, p in answer("itunes", artist, title, country)
+        ]
+
+    monkeypatch.setattr(cover_art.deezer, "search_albums", on_deezer)
+    monkeypatch.setattr(cover_art.itunes, "search_albums", on_itunes)
+    return found, asked
+
+
+def deezer_art(size, picture=DEEZER_ART):
+    return f"{picture}/{size}x{size}-000000-80-0-0.jpg"
+
+
+def itunes_art(size):
+    return f"{ITUNES_ART}/{size}x{size}bb.jpg"
+
+
+async def look():
+    return await cover_art.find(RELEASE, GROUP, "Alpha", "One", "de")
+
+
+@pytest.mark.parametrize("archive_answer", [None, httpx.ConnectError("down")])
+async def test_deezer_steps_in_for_the_archive(archive, shops, archive_answer):
+    if archive_answer:
+        archive[1][art("release", RELEASE, 1200)] = archive_answer
+    shops[0]["deezer"] = [("Alpha", "One", deezer_art(1000))]
+    archive[1][deezer_art(1000)] = httpx.Response(200, content=JPEG)
+    archive[1][deezer_art(250)] = httpx.Response(200, content=PNG)
+    cover, thumbnail, source = await look()
+    assert (cover, source) == (JPEG, "deezer")
+    assert thumbnail.startswith("data:image/png")
+    assert [name for name, *_ in shops[1]] == ["deezer"]
+
+
+@pytest.mark.parametrize("deezer_answer", [[], cover_art.deezer.DeezerError("closed")])
+async def test_itunes_steps_in_for_deezer(archive, shops, deezer_answer):
+    shops[0]["deezer"] = deezer_answer
+    shops[0]["itunes"] = [("Alpha", "One", itunes_art(100))]
+    archive[1][itunes_art(1200)] = httpx.Response(200, content=PNG)
+    assert await look() == (PNG, "", "itunes")
+    assert shops[1][-1] == ("itunes", "Alpha", "One", "de")
+
+
+async def test_the_shops_are_not_asked_while_the_archive_has_it(archive, shops):
+    archive[1][art("release", RELEASE, 1200)] = httpx.Response(200, content=JPEG)
+    assert (await look())[2] == "archive"
+    assert shops[1] == []
+
+
+async def test_only_this_albums_picture_is_taken(archive, shops):
+    other, deluxe, exact = (deezer_art(1000, f"{DEEZER_ART}{n}") for n in range(3))
+    for url, content in ((other, b"\xff\xd8\xffother"), (deluxe, JPEG), (exact, PNG)):
+        archive[1][url] = httpx.Response(200, content=content)
+    wrong = [("Alpha", "Two", other), ("Beta", "One", other)]
+    shops[0]["deezer"] = wrong
+    with pytest.raises(cover_art.NoCover):
+        await look()
+    shops[0]["deezer"] = [*wrong, ("Alpha", "One (Deluxe Edition)", deluxe)]
+    assert (await look())[0] == JPEG
+    shops[0]["deezer"].append(("Alpha", "One", exact))
+    assert (await look())[0] == PNG
+
+
+async def test_deezers_empty_picture_is_none(archive, shops):
+    blank = "https://cdn-images.dzcdn.net/images/cover//1000x1000-000000-80-0-0.jpg"
+    archive[1][blank] = httpx.Response(200, content=JPEG)
+    shops[0]["deezer"] = [("Alpha", "One", blank)]
+    with pytest.raises(cover_art.NoCover):
+        await look()
+
+
+async def test_a_shops_picture_comes_from_its_own_host(archive, shops):
+    elsewhere = "https://evil.example/1000x1000-1.jpg"
+    archive[1][elsewhere] = httpx.Response(200, content=JPEG)
+    shops[0]["deezer"] = [("Alpha", "One", elsewhere)]
+    with pytest.raises(cover_art.Unavailable):
+        await look()
+    assert elsewhere not in archive[0]
+
+
+async def test_no_cover_only_when_everybody_answered(archive, shops):
+    with pytest.raises(cover_art.NoCover):
+        await look()
+    shops[0]["itunes"] = cover_art.itunes.ItunesError("down")
+    with pytest.raises(cover_art.Unavailable):
+        await look()
+
+
+def test_a_cover_says_where_it_is_from(client, own_library, library_api, archive, shops):
+    library_api[1].extend([httpx.Response(200, json={}), httpx.Response(200, json={"id": "c1"})])
+    shops[0]["itunes"] = [("Alpha", "One", itunes_art(100))]
+    archive[1][itunes_art(1200)] = httpx.Response(200, content=PNG)
+    body = {"release": RELEASE, "artist": "Alpha", "album": "One", "country": "at"}
+    r = client.post(f"{URL}/cover", json=body)
+    assert r.json() == {"id": "c1", "thumbnail": "", "source": "itunes"}
+    assert shops[1][-1] == ("itunes", "Alpha", "One", "at")
+
+
+def test_the_release_group_is_known_from_the_release(
+    client, own_library, library_api, archive, musicbrainz
+):
+    musicbrainz[1][f"release/{RELEASE}"] = release()
+    client.post(f"{URL}/release", json={"files": FILES, "release": RELEASE})
+    client.post(f"{URL}/cover", json={"release": RELEASE})
+    assert archive[0][-1] == art("release-group", GROUP, 1200)
+    assert tag_match.kept_release_group(RELEASE) == GROUP

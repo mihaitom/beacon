@@ -36,6 +36,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/trash"
@@ -296,7 +297,13 @@ func run() error {
 	if taking.Available() {
 		go taking.Run(ctx)
 	}
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	// Tags edited by the admin; a change can be taken back for 30 days.
+	tagJob := tagging.New(st, sc, data.TagCovers(), logfmt.Named(log, "lib.tags"))
+	if err := tagJob.Recover(ctx); err != nil {
+		log.Error("interrupted tag changes not settled", "err", err)
+	}
+	go tagJob.ForgetDaily(ctx)
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

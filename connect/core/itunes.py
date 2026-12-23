@@ -188,6 +188,14 @@ async def get_artist_top(artist: str, limit: int, country: str) -> list[dict]:
     ]
 
 
+async def search_albums(artist: str, title: str, country: str) -> list[dict]:
+    """Apple's own entries, best hit first."""
+    results, _ = await _ask(
+        "/search", country, term=f"{artist} {title}", entity="album", limit=_SEARCH_LIMIT
+    )
+    return results
+
+
 async def get_album(artist: str, title: str, country: str) -> dict | None:
     """The largest edition of an album and its tracklist, in the shape of
     core/deezer.py's get_album()."""

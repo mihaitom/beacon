@@ -5,6 +5,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { isMobileWebNow } from '@/composables/useIsMobileWeb'
 import { useRecommendationsStore } from '@/stores/recommendations'
 import { useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useFanartStore } from '@/stores/fanart'
@@ -27,6 +28,12 @@ vi.mock('@/services/connect/apiKeys', () => ({
   }),
   setApiKey: vi.fn(),
 }))
+
+vi.mock('@/services/connect/tagging', () => ({
+  getAcoustId: vi.fn().mockResolvedValue({ state: 'unlinked' }),
+}))
+
+vi.mock('@/composables/useIsMobileWeb', () => ({ isMobileWebNow: vi.fn(() => false) }))
 
 const vuetify = createVuetify({ components, directives })
 
@@ -160,5 +167,30 @@ describe('ServicesSection library lookups', () => {
 
     auth.isAdmin = false
     expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
+  })
+})
+
+describe('ServicesSection AcoustID key', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  // Only matching tags needs it, so it is where tags can be edited.
+  it('is for whoever edits tags in the own library', () => {
+    const offered = () => mountSection().findComponent({ name: 'AcoustIdSetting' }).exists()
+    const auth = useAuthStore()
+    auth.isAdmin = true
+    expect(offered()).toBe(false)
+
+    auth.health = { session_library_beside: true } as typeof auth.health
+    expect(offered()).toBe(true)
+
+    vi.mocked(isMobileWebNow).mockReturnValue(true)
+    expect(offered()).toBe(false)
+    vi.mocked(isMobileWebNow).mockReturnValue(false)
+
+    auth.isAdmin = false
+    expect(offered()).toBe(false)
   })
 })

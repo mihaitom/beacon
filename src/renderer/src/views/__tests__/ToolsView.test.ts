@@ -11,7 +11,13 @@ import { useAuthStore } from '@/stores/auth'
 import ToolsView from '../ToolsView.vue'
 
 const vuetify = createVuetify({ components, directives })
-const SECTIONS = ['MeasureSection', 'DuplicatesSection', 'MissingSection', 'DeletedSection']
+const SECTIONS = [
+  'MeasureSection',
+  'DuplicatesSection',
+  'MissingSection',
+  'DeletedSection',
+  'TagHistorySection',
+]
 
 function mountAs(software: string, admin: boolean, tool?: string, beside = true) {
   const auth = useAuthStore()

@@ -221,10 +221,10 @@ func Write(ctx context.Context, j Journal, path string, expect Expect, fields []
 	if !fi.Mode().IsRegular() {
 		return Result{}, fmt.Errorf("%w: not a regular file", ErrUnsupported)
 	}
-	if err := checkSame(fi, expect); err != nil {
+	if err := CheckSame(fi, expect); err != nil {
 		return Result{}, err
 	}
-	if links(fi) > 1 && !opts.Hardlinks {
+	if Links(fi) > 1 && !opts.Hardlinks {
 		return Result{}, ErrHardlinked
 	}
 
@@ -279,7 +279,8 @@ func Write(ctx context.Context, j Journal, path string, expect Expect, fields []
 	return res, nil
 }
 
-func checkSame(fi os.FileInfo, expect Expect) error {
+// CheckSame is ErrChanged for a file that is not as expected.
+func CheckSame(fi os.FileInfo, expect Expect) error {
 	if !fi.ModTime().Equal(expect.ModTime) || fi.Size() != expect.Size {
 		return ErrChanged
 	}
@@ -300,7 +301,7 @@ func writeInPlace(ctx context.Context, j Journal, f *os.File, path string, expec
 	// is the planning, which reads the head only.
 	if fi, err := f.Stat(); err != nil {
 		return err
-	} else if err := checkSame(fi, expect); err != nil {
+	} else if err := CheckSame(fi, expect); err != nil {
 		return err
 	}
 	id, err := j.Begin(ctx, e)
@@ -337,64 +338,16 @@ func putBack(ctx context.Context, j Journal, f *os.File, id int64, runs []Run, e
 	return errors.Join(err, j.Done(ctx, id))
 }
 
-// rename moves a file to a free name and refuses a taken one. A test puts
-// a stand-in for a file system that behaves differently here.
-var rename = fsmove.Rename
-
-// closeCopy closes the finished copy. A test puts a stand-in for a file
-// system that loses part of it.
-var closeCopy = (*os.File).Close
-
-func checkLength(path string, want int64) error {
-	fi, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if fi.Size() != want {
-		return fmt.Errorf("%w: %d bytes, %d planned", ErrShortCopy, fi.Size(), want)
-	}
-	return nil
-}
-
-// backupOf is where the original waits while its copy takes its name:
-// beside the copy, so the journal's entry names both.
-func backupOf(temp string) string {
-	return strings.TrimSuffix(temp, ".tmp") + ".old"
-}
-
-// writeByRename writes the new file as a copy and swaps it in. Never by
-// renaming onto the original: over SMB a name in use cannot be replaced,
-// and the Linux client then deletes the target before trying again, so a
-// failed second try lost both files. The original steps aside to a backup
-// name first, the copy takes the free name, and the backup goes last; the
-// journal puts the original back if anything stops in between.
+// writeByRename writes the new file as a copy and swaps it in (see Copy).
 func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi os.FileInfo, expect Expect, p plan) (err error) {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".beacon-write-*.tmp")
+	c, tmp, err := NewCopy(ctx, j, path, "")
 	if err != nil {
-		if errors.Is(err, syscall.EROFS) {
-			return ErrReadOnly
-		}
 		return err
 	}
-	backup := backupOf(tmp.Name())
-	id, err := j.Begin(ctx, JournalEntry{Path: path, Temp: tmp.Name()})
-	if err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	// Until the original has stepped aside, a failure only leaves the copy
-	// to clear away.
-	asideYet := false
 	defer func() {
-		if err == nil || asideYet {
-			return
-		}
-		tmp.Close()
-		os.Remove(tmp.Name())
-		if doneErr := j.Done(ctx, id); doneErr != nil {
-			err = errors.Join(err, doneErr)
+		if err != nil && !c.settled {
+			tmp.Close()
+			err = errors.Join(err, c.drop(ctx))
 		}
 	}()
 
@@ -411,127 +364,16 @@ func writeByRename(ctx context.Context, j Journal, f *os.File, path string, fi o
 	if _, err = io.Copy(tmp, io.NewSectionReader(f, pos, fi.Size()-pos)); err != nil {
 		return err
 	}
-	if err = keepAttributes(tmp, path, fi); err != nil {
-		return err
-	}
-	if err = tmp.Sync(); err != nil {
-		return err
-	}
-	if err = closeCopy(tmp); err != nil {
-		return err
-	}
-	// Asked of the file system rather than counted here: on a share the
-	// server's answer is what the next reader gets, and the original is
-	// still whole to fall back on.
-	if err = checkLength(tmp.Name(), p.length(fi.Size())); err != nil {
+	if err = c.Finish(tmp, fi, p.length(fi.Size())); err != nil {
 		return err
 	}
 	// Ours closed too: a file open here is one a server may refuse to move.
 	f.Close()
-	now, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if err = checkSame(now, expect); err != nil {
-		return err
-	}
-	if err = rename(path, backup); err != nil {
-		_, pathErr := os.Lstat(path)
-		_, backupErr := os.Lstat(backup)
-		switch {
-		case backupErr == nil && errors.Is(pathErr, os.ErrNotExist):
-			// Reported as failed, yet moved (a timeout over SMB): the
-			// original waits as the backup, and the swap goes on.
-			err = nil
-		case errors.Is(backupErr, os.ErrNotExist):
-			return err // refused, nothing moved: in use elsewhere, say
-		default:
-			asideYet = true // cannot tell: the entry stays for the next start
-			return err
-		}
-	}
-	asideYet = true
-	syncDir(dir)
-	if err = rename(tmp.Name(), path); err != nil {
-		if backErr := rename(backup, path); backErr != nil {
-			// Both stay, and the entry: the next start sorts them out.
-			return errors.Join(err, fmt.Errorf("left for the next start to put back (%s): %w", backup, backErr))
-		}
-		os.Remove(tmp.Name())
-		return errors.Join(err, j.Done(ctx, id))
-	}
-	syncDir(dir)
-	if rmErr := os.Remove(backup); rmErr != nil {
-		// Written; the entry stays so the next start clears the backup.
-		return nil
-	}
-	return j.Done(ctx, id)
+	return c.Swap(ctx, expect)
 }
 
-// keepAttributes gives the copy the original's owner, permissions and
-// extended attributes. One it cannot give ends the write: the file would
-// otherwise change hands, or lose a label something else relies on.
-func keepAttributes(tmp *os.File, path string, fi os.FileInfo) error {
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		if err := tmp.Chown(int(st.Uid), int(st.Gid)); err != nil {
-			mine, statErr := tmp.Stat()
-			if statErr != nil {
-				return err
-			}
-			if m, ok := mine.Sys().(*syscall.Stat_t); !ok || m.Uid != st.Uid || m.Gid != st.Gid {
-				return fmt.Errorf("keeping the owner: %w", err)
-			}
-		}
-	}
-	if err := tmp.Chmod(fi.Mode().Perm()); err != nil {
-		return err
-	}
-	return copyXattrs(path, tmp.Name())
-}
-
-func copyXattrs(from, to string) error {
-	size, err := unix.Llistxattr(from, nil)
-	if err != nil {
-		if errors.Is(err, unix.ENOTSUP) {
-			return nil
-		}
-		return fmt.Errorf("listing extended attributes: %w", err)
-	}
-	if size == 0 {
-		return nil
-	}
-	buf := make([]byte, size)
-	size, err = unix.Llistxattr(from, buf)
-	if err != nil {
-		return fmt.Errorf("listing extended attributes: %w", err)
-	}
-	for _, name := range strings.Split(strings.TrimRight(string(buf[:size]), "\x00"), "\x00") {
-		if name == "" {
-			continue
-		}
-		n, err := unix.Lgetxattr(from, name, nil)
-		if err != nil {
-			return fmt.Errorf("reading %s: %w", name, err)
-		}
-		val := make([]byte, n)
-		if n, err = unix.Lgetxattr(from, name, val); err != nil {
-			return fmt.Errorf("reading %s: %w", name, err)
-		}
-		if err := unix.Lsetxattr(to, name, val[:n], 0); err != nil {
-			return fmt.Errorf("keeping %s: %w", name, err)
-		}
-	}
-	return nil
-}
-
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		d.Sync()
-		d.Close()
-	}
-}
-
-func links(fi os.FileInfo) uint64 {
+// Links is how many names the file has.
+func Links(fi os.FileInfo) uint64 {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		return uint64(st.Nlink)
 	}

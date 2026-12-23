@@ -125,6 +125,36 @@ func TestAHugeEmbeddedPictureIsRefused(t *testing.T) {
 	}
 }
 
+// A back cover that comes first is not the album's cover, unless it is all
+// there is.
+func TestTheFrontCoverIsShownWhereverItStands(t *testing.T) {
+	testmusic.Require(t)
+	dir := t.TempDir()
+	testmusic.Write(t, dir, "song.mp3", testmusic.Song("Opening", "A", "B", 1))
+	path := filepath.Join(dir, "song.mp3")
+	back, front := withOrientation(t, 1), withOrientation(t, 6)
+	read := func() []byte {
+		t.Helper()
+		data, err := readSource(store.CoverSource{LibraryPath: dir, SongPath: "song.mp3"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if err := taglib.WriteImageOptions(path, back, 0, "Back Cover", "", "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(read(), back) {
+		t.Error("the only picture is not shown")
+	}
+	if err := taglib.WriteImageOptions(path, front, 1, "Front Cover", "", "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(read(), front) {
+		t.Error("the back cover is shown")
+	}
+}
+
 // A fetched picture kept before pictures were checked is fetched again
 // rather than leaving the artist without one for good.
 func TestAFetchedPictureThatIsNoneIsFetchedAgain(t *testing.T) {

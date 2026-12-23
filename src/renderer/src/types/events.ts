@@ -60,6 +60,15 @@ export type AppEvents = {
   // Songs went into the trash, these and all of these albums': song
   // tables take them out at once, the tools page's list reloads.
   songsDeleted: { songs: string[]; albums: string[] }
+  // Asks to edit the tags of albums of Beacon's own library
+  // (TagAlbumDialog.vue, mounted once in App.vue), from an album's menu or
+  // its page. name is what the dialog and the history call them.
+  editTags: { albums: string[]; name: string }
+  // Tags were written or taken back, and the library's answers changed:
+  // whatever shows songs reads them again. Both lists empty means it is not
+  // known which ones (an undo from the tools page). Album and artist ids
+  // may have changed with it.
+  tagsChanged: { songs: string[]; albums: string[] }
   // Puts the cursor in the top bar's search field (TopBarSearch.vue) from
   // the Ctrl+K shortcut, which is handled far away in keyboardShortcuts.ts.
   focusSearch: void

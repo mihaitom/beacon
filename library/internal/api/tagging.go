@@ -1,0 +1,395 @@
+package api
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/loudness"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+)
+
+// The keys of a refused tag change, besides tagging's own.
+const (
+	KeyConfirm     = "confirm"
+	KeyUndone      = "undone"
+	KeyNothingLeft = "nothing_left"
+	KeyCover       = "cover"
+	KeyNoCover     = "cover_gone"
+
+	tagSongsMax    = 2000
+	tagChangesPage = 100
+)
+
+// WithTagging gives the API editing tags.
+func (s *Server) WithTagging(j *tagging.Job) *Server {
+	s.tagging = j
+	return s
+}
+
+// TagFile is a file in the answer of POST /tagging/read.
+type TagFile struct {
+	ID        string              `json:"id"`
+	AlbumID   string              `json:"albumId"`
+	Path      string              `json:"path"`
+	Library   string              `json:"library"`
+	LibraryID int64               `json:"libraryId"`
+	Revision  string              `json:"revision"`
+	Duration  float64             `json:"duration"`
+	Fields    map[string][]string `json:"fields"`
+	HasCover  bool                `json:"hasCover"`
+	Locked    string              `json:"locked"`
+}
+
+func (s *Server) tagsRead(r *http.Request, _ *caller) (any, error) {
+	var req DeleteRequest // songs and albums, as for deleting
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	songs, err := s.store.TagSongs(r.Context(), req.Songs, req.Albums)
+	if err != nil {
+		return nil, err
+	}
+	if len(songs) == 0 {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	if len(songs) > tagSongsMax {
+		return nil, badBody("too many songs")
+	}
+	files, err := s.tagging.Read(r.Context(), req.Songs, req.Albums)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TagFile, len(files))
+	for i, f := range files {
+		out[i] = TagFile{ID: f.ID, AlbumID: f.AlbumID, Path: f.Path, Library: f.LibraryName, LibraryID: f.LibraryID,
+			Revision: f.Revision, Duration: f.Duration, Fields: f.Fields, HasCover: f.HasCover, Locked: f.Locked}
+	}
+	return map[string]any{"files": out}, nil
+}
+
+// TagRequest is the body of POST /tagging/preview and /tagging/save.
+type TagRequest struct {
+	Name    string `json:"name"`
+	Changes []struct {
+		ID       string              `json:"id"`
+		Revision string              `json:"revision"`
+		Fields   map[string][]string `json:"fields"`
+	} `json:"changes"`
+	Cover     string   `json:"cover"`
+	CoverMode string   `json:"coverMode"`
+	Hardlinks bool     `json:"hardlinks"`
+	Confirm   []string `json:"confirm"`
+}
+
+func tagRequest(r *http.Request) (tagging.Request, error) {
+	var req TagRequest
+	if err := decode(r, &req); err != nil {
+		return tagging.Request{}, err
+	}
+	if len(req.Changes) == 0 || len(req.Changes) > tagSongsMax {
+		return tagging.Request{}, badBody("no songs, or too many")
+	}
+	out := tagging.Request{Name: req.Name, Cover: req.Cover, CoverMissing: req.CoverMode == "missing",
+		Hardlinks: req.Hardlinks, Confirm: req.Confirm}
+	seen := map[string]bool{}
+	for _, c := range req.Changes {
+		if seen[c.ID] {
+			return tagging.Request{}, badBody("a song twice")
+		}
+		seen[c.ID] = true
+		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields})
+	}
+	return out, nil
+}
+
+// TagWarning is what saving would do to an album (tagging.Warning).
+type TagWarning struct {
+	Kind  string `json:"kind"`
+	Album string `json:"album"`
+}
+
+func (s *Server) tagsPreview(r *http.Request, _ *caller) (any, error) {
+	req, err := tagRequest(r)
+	if err != nil {
+		return nil, err
+	}
+	files, warnings, err := s.tagging.Preview(r.Context(), req)
+	if err != nil {
+		return nil, tagRefusal(err)
+	}
+	out := make([]TagWarning, len(warnings))
+	for i, w := range warnings {
+		out[i] = TagWarning(w)
+	}
+	return map[string]any{"files": files, "warnings": out}, nil
+}
+
+// TagStarted answers a save or an undo: written in the background, asked
+// after at GET /tagging/changes/{id}.
+type TagStarted struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+func (s *Server) tagsSave(r *http.Request, _ *caller) (any, error) {
+	req, err := tagRequest(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := s.tagging.Save(s.ctx, s.tagGuard, req)
+	if err != nil {
+		return nil, tagRefusal(err)
+	}
+	return TagStarted{ID: id, State: store.TagRunning}, nil
+}
+
+// tagGuard is decide with no measuring beside it, and none starting: that
+// writes into the same files, and clears away unfinished copies first.
+func (s *Server) tagGuard(f func() error) error {
+	return s.decide(func() error {
+		s.writing.Lock()
+		if s.measure.Status().Running {
+			s.writing.Unlock()
+			return scanner.ErrBusy
+		}
+		s.tagsWriting = true
+		s.writing.Unlock()
+		defer func() {
+			s.writing.Lock()
+			s.tagsWriting = false
+			s.writing.Unlock()
+		}()
+		return f()
+	})
+}
+
+func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Confirm []string `json:"confirm"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	id, err := s.tagging.Undo(s.ctx, s.tagGuard, r.PathValue("id"), req.Confirm)
+	if err != nil {
+		return nil, tagRefusal(err)
+	}
+	return TagStarted{ID: id, State: store.TagRunning}, nil
+}
+
+func tagRefusal(err error) error {
+	conflict := func(key, detail string) error {
+		return &Error{Status: http.StatusConflict, Key: key, Detail: detail}
+	}
+	var confirm *tagging.ConfirmError
+	switch {
+	case errors.As(err, &confirm):
+		names := make([]string, len(confirm.Warnings))
+		for i, w := range confirm.Warnings {
+			names[i] = w.Kind + ": " + w.Album
+		}
+		return conflict(KeyConfirm, strings.Join(names, "\n"))
+	case isBusy(err), errors.Is(err, tagging.ErrRunning):
+		return conflict(KeyBusy, "")
+	case errors.Is(err, store.ErrNotFound):
+		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	case errors.Is(err, tagging.ErrNothing):
+		return conflict(KeyNothing, "")
+	case errors.Is(err, tagging.ErrNothingLeft):
+		return conflict(KeyNothingLeft, "")
+	case errors.Is(err, tagging.ErrUndone):
+		return conflict(KeyUndone, "")
+	case errors.Is(err, tagging.ErrNoCover):
+		return conflict(KeyNoCover, "")
+	}
+	if key := tagging.ErrorKey(err); key != tagging.KeyFailed {
+		return conflict(key, err.Error())
+	}
+	return err
+}
+
+// TagChange is one change of GET /tagging/changes.
+type TagChange struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	CreatedAt int64  `json:"createdAt"`
+	State     string `json:"state"`
+	Done      int    `json:"done"`
+	Total     int    `json:"total"`
+	Undoable  bool   `json:"undoable"`
+	Undone    bool   `json:"undone"`
+	Error     string `json:"error"`
+	Detail    string `json:"detail"`
+	// Only of a single change.
+	Files []TagChangeFile `json:"files,omitempty"`
+}
+
+// TagChangeFile is what a change did to one file.
+type TagChangeFile struct {
+	Path    string           `json:"path"`
+	Title   string           `json:"title"`
+	Fields  []TagFieldChange `json:"fields"`
+	Cover   bool             `json:"cover"`
+	Skipped []string         `json:"skipped"`
+}
+
+// TagFieldChange is one field's old and new values.
+type TagFieldChange struct {
+	Name   string   `json:"name"`
+	Before []string `json:"before"`
+	After  []string `json:"after"`
+}
+
+func (s *Server) tagChangeOf(c store.TagChange) TagChange {
+	out := TagChange{ID: c.ID, Name: c.Name, Kind: c.Kind, CreatedAt: c.CreatedAt, State: c.State,
+		Done: c.Written, Total: c.Files, Undone: c.Undone, Error: c.Error, Detail: c.Detail,
+		Undoable: c.State != store.TagRunning && !c.Undone && c.Written > 0}
+	if p, running := s.tagging.Progress(c.ID); running {
+		out.Done, out.Total = p.Done, p.Total
+	}
+	return out
+}
+
+func (s *Server) tagChange(r *http.Request, _ *caller) (any, error) {
+	c, err := s.store.TagChangeByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, tagRefusal(err)
+	}
+	files, err := s.store.TagChangeFiles(r.Context(), c.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := s.tagChangeOf(c)
+	out.Files = make([]TagChangeFile, len(files))
+	for i, f := range files {
+		out.Files[i] = TagChangeFile{Path: f.Path, Title: f.Title, Cover: f.Cover,
+			Fields: fieldChanges(f), Skipped: skippedNames(f)}
+	}
+	return out, nil
+}
+
+// fieldChanges names a file's changed keys as the editor does. A key the
+// editor has no name for keeps its own.
+func fieldChanges(f store.TagChangeFile) []TagFieldChange {
+	before, after := tagedit.FieldsOf(f.Path, f.Before), tagedit.FieldsOf(f.Path, f.After)
+	out := []TagFieldChange{}
+	seen := map[string]bool{}
+	for _, m := range []map[string][]string{before, after} {
+		for name := range m {
+			if seen[name] || slices.Equal(before[name], after[name]) {
+				continue
+			}
+			seen[name] = true
+			out = append(out, TagFieldChange{Name: name, Before: list(before[name]), After: list(after[name])})
+		}
+	}
+	slices.SortFunc(out, func(a, b TagFieldChange) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+func list(v []string) []string { return append([]string{}, v...) }
+
+func skippedNames(f store.TagChangeFile) []string {
+	out := []string{}
+	for _, key := range f.Skipped {
+		names := []string{key}
+		if fields := tagedit.FieldsOf(f.Path, map[string][]string{key: {"1"}}); len(fields) > 0 {
+			names = names[:0]
+			for name := range fields {
+				names = append(names, name)
+			}
+			slices.Sort(names)
+		}
+		for _, n := range names {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+func (s *Server) tagChanges(r *http.Request, _ *caller) (any, error) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil || limit <= 0 || limit > tagChangesPage {
+		limit = tagChangesPage
+	}
+	changes, total, err := s.store.TagChanges(r.Context(), store.TagChangeFilter{
+		Album: q.Get("album"), Song: q.Get("song"), Offset: max(offset, 0), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TagChange, len(changes))
+	for i, c := range changes {
+		out[i] = s.tagChangeOf(c)
+	}
+	return map[string]any{"total": total, "keptDays": int(tagging.Kept / (24 * time.Hour)), "changes": out}, nil
+}
+
+func (s *Server) tagsCover(r *http.Request, _ *caller) (any, error) {
+	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, tagging.MaxCover))
+	if err != nil {
+		return nil, &Error{Status: http.StatusRequestEntityTooLarge, Key: KeyCover}
+	}
+	id, err := s.tagging.KeepCover(data)
+	if errors.Is(err, tagging.ErrCover) {
+		return nil, &Error{Status: http.StatusBadRequest, Key: KeyCover, Detail: err.Error()}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"id": id}, nil
+}
+
+// TagFingerprint is a song's fingerprint as AcoustID takes it.
+type TagFingerprint struct {
+	ID          string  `json:"id"`
+	Fingerprint string  `json:"fingerprint"`
+	Duration    float64 `json:"duration"`
+}
+
+// tagsFingerprints leaves out a song that cannot be fingerprinted.
+func (s *Server) tagsFingerprints(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Songs []string `json:"songs"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if len(req.Songs) == 0 || len(req.Songs) > 200 {
+		return nil, badBody("no songs, or too many")
+	}
+	songs, err := s.store.TagSongs(r.Context(), req.Songs, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := []TagFingerprint{}
+	for _, song := range songs {
+		cmd := exec.CommandContext(r.Context(), loudness.FFmpeg(),
+			duplicates.LookupFingerprintArgs(ondisk.Path(song.LibraryPath, song.Path))...)
+		fp, err := cmd.Output()
+		if r.Context().Err() != nil {
+			return nil, r.Context().Err()
+		}
+		if value := strings.TrimSpace(string(fp)); err == nil && value != "" {
+			out = append(out, TagFingerprint{ID: song.ID, Fingerprint: value, Duration: song.Duration})
+		} else {
+			s.log.Warn("no fingerprint for a song", "path", song.Path, "err", err)
+		}
+	}
+	return map[string]any{"songs": out}, nil
+}

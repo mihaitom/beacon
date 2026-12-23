@@ -32,6 +32,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
 )
 
 // ErrNoCover is an album, song or artist without a picture.
@@ -297,7 +298,12 @@ func readSource(src store.CoverSource) ([]byte, error) {
 	}
 	// TagLib reads the picture whole; what it read is held to the same
 	// bound as a folder's before going further.
-	data, err := taglib.ReadImage(ondisk.Path(src.LibraryPath, src.SongPath))
+	path := ondisk.Path(src.LibraryPath, src.SongPath)
+	data, err := tagedit.FrontCover(path)
+	if err == nil && len(data) == 0 {
+		// A back cover, say, is better than none.
+		data, err = taglib.ReadImage(path)
+	}
 	if err != nil {
 		return nil, err
 	}

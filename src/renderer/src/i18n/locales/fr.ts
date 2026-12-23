@@ -513,6 +513,180 @@ export default {
     empty:
       'Votre serveur ne fournit rien de plus sur cette piste que ce que la liste affiche déjà.',
   },
+  tagging: {
+    menu: 'Modifier les tags',
+    title: 'Tags de {name}',
+    forAlbum: 'Pour tout l’album',
+    songs: 'Morceaux',
+    moreFields: 'Plus de champs',
+    lessFields: 'Moins de champs',
+    review: 'Vérifier les modifications',
+    whatChanges: 'Ce qui change',
+    noChanges: 'Rien ne change ici.',
+    inSongs: 'dans un morceau | dans {n} morceaux',
+    removed: 'Supprimé',
+    various: 'Divers',
+    reset: 'Annuler cette modification',
+    removeFromAll: 'Retirer de tous les morceaux',
+    readAgain: 'Relire les fichiers',
+    unwritable:
+      'Un fichier ne peut pas être écrit et reste tel quel. | {n} fichiers ne peuvent pas être écrits et restent tels quels.',
+    hardlinks:
+      'Écrire aussi le fichier à lien physique | Écrire aussi {n} fichiers à liens physiques',
+    hardlinksHint:
+      'Ces fichiers existent aussi sous un second nom, souvent dans le dossier d’un client de téléchargement, et y changent également.',
+    writing: 'Écriture du fichier {done} sur {total}',
+    preparing: 'Préparation...',
+    writingHint: 'Vous pouvez fermer cette fenêtre, l’écriture continue.',
+    nothingWritten: 'Rien n’a été écrit. Relisez les fichiers avant un nouvel essai.',
+    saved: 'Tags enregistrés : {name}',
+    notSaved: 'Tags non enregistrés : {name}',
+    undone: 'Annulé : {name}',
+    filesWritten: 'Un fichier écrit. | {n} fichiers écrits.',
+    filesSkipped:
+      'Dans un fichier, les valeurs modifiées depuis n’ont pas été touchées. | Dans {n} fichiers, les valeurs modifiées depuis n’ont pas été touchées.',
+    partial: 'Tous les fichiers n’ont pas été écrits : {why}',
+    lostTrack:
+      'Beacon a perdu la trace de cette modification. Outils > Tags montre comment elle s’est terminée.',
+    undoRegroupsTitle: 'Annuler et regrouper les albums ?',
+    undoRegroups: 'Avec les anciens tags, des albums se séparent ou fusionnent à nouveau.',
+    undoAnyway: 'Annuler quand même',
+    failed: 'Cela n’a pas fonctionné : {error}',
+    discard: {
+      title: 'Abandonner les modifications ?',
+      text: 'Votre saisie n’est pas enregistrée.',
+      confirm: 'Abandonner',
+      cancel: 'Continuer',
+    },
+    warning: {
+      title: 'Cela regroupe des albums autrement',
+      split: '« {album} » se sépare en plusieurs albums.',
+      merge: '« {album} » fusionne avec un autre album.',
+      confirm: 'Enregistrer quand même',
+    },
+    problem: {
+      number: 'Chiffres uniquement',
+      date: 'AAAA, AAAA-MM ou AAAA-MM-JJ',
+      mbid: 'Pas un identifiant MusicBrainz',
+    },
+    locked: {
+      read_only: 'La bibliothèque est montée en lecture seule.',
+      hardlinked: 'A un second nom (lien physique)',
+      unsupported: 'Beacon ne peut pas écrire les tags de ce fichier.',
+      unreadable: 'Le fichier n’a pas pu être lu.',
+    },
+    refused: {
+      busy: 'Un scan, une mesure, une recherche de doublons ou une autre modification est en cours. Réessayez dans un instant.',
+      changed: 'Un fichier a changé depuis sa lecture.',
+      nothing: 'Les fichiers ont déjà ces valeurs.',
+      field: 'Une valeur ne peut pas être enregistrée dans ce format de fichier.',
+      check:
+        'Une copie de contrôle ne correspondait pas au résultat prévu, l’original n’a donc pas été touché.',
+      cover_gone: 'La pochette n’est plus disponible. Choisissez à nouveau l’édition.',
+      read_only: 'La bibliothèque est montée en lecture seule.',
+      hardlinked: 'Un fichier a un second nom (lien physique).',
+      unsupported: 'Beacon ne peut pas écrire les tags d’un fichier.',
+      undone: 'Cette modification est déjà annulée.',
+      nothing_left: 'Toutes les valeurs ont changé depuis, il n’y a plus rien à annuler.',
+      not_admin: 'Seul un administrateur peut modifier les tags.',
+      not_found: 'Cela n’est plus dans la bibliothèque.',
+      release_not_found: 'MusicBrainz ne connaît pas cette édition.',
+      musicbrainz_unreachable: 'MusicBrainz est injoignable. Réessayez dans un instant.',
+      cover_unreachable: 'Les services de pochettes sont injoignables. Réessayez dans un instant.',
+      acoustid_unreachable: 'AcoustID est injoignable. Réessayez dans un instant.',
+      acoustid_key_needed: 'AcoustID doit d’abord être connecté.',
+      acoustid_key_rejected: 'AcoustID ne connaît pas cette clé.',
+    },
+    match: {
+      title: 'Comparer avec MusicBrainz',
+      offer:
+        'MusicBrainz peut remplir l’essentiel, pochette comprise. Vous voyez chaque modification avant qu’elle soit enregistrée.',
+      link: 'Lien vers une édition sur MusicBrainz',
+      linkWrong: 'Ce n’est pas un lien vers une édition.',
+      search: 'Rechercher',
+      searching: 'Recherche sur MusicBrainz...',
+      none: 'Rien trouvé. Essayez d’autres mots ou collez le lien vers l’édition.',
+      listen: 'Reconnaître au son',
+      listeningHint:
+        'AcoustID reconnaît les morceaux à leur son. Pour un grand album, cela prend un moment.',
+      heard: '{n} morceaux sur {total} reconnus à leur son',
+      songCount: 'Un morceau | {n} morceaux',
+      own: 'Indiquée dans les fichiers',
+      score: 'Degré de correspondance',
+    },
+    acoustid: {
+      intro:
+        'AcoustID reconnaît les morceaux à leur son, et Beacon n’a besoin d’une clé que pour cela. Une seule clé suffit pour toute l’installation de Beacon ; elle est gratuite avec un compte sur acoustid.org.',
+      code: 'Votre code :',
+      open: 'Ouvrir AcoustID',
+      waiting: 'En attente de votre autorisation sur AcoustID...',
+      connect: 'Connecter AcoustID',
+      key: 'Ou collez votre clé AcoustID',
+    },
+    pair: {
+      choose: 'Choisir la piste pour {title}',
+      none: 'Pas sur cette édition',
+      taken: 'Actuellement : {file}',
+      check: 'Correspondance incertaine',
+      toCheck: 'Un morceau à vérifier | {n} morceaux à vérifier',
+      showDoubtful: 'N’afficher que ceux-ci',
+      showAll: 'Afficher tous les morceaux',
+      notes: { title: 'Titre différent', length: 'Durée différente', number: 'Numéro différent' },
+    },
+    cover: {
+      title: 'Pochette',
+      replaced: 'Modifiée',
+      loading: 'Chargement de la pochette...',
+      failed: 'La pochette n’a pas pu être chargée.',
+      none: 'Aucune pochette n’a été trouvée pour cette édition.',
+      source: 'Source : {source}',
+      otherEdition:
+        'Trouvée par artiste et titre, elle peut donc être celle d’une autre édition. Vérifiez-la avant d’enregistrer.',
+      missing: 'Si absente',
+      replace: 'Tout remplacer',
+      leave: 'Laisser tel quel',
+      missingNow:
+        'Chaque morceau a une pochette. | Un morceau n’a pas de pochette. | {n} morceaux n’ont pas de pochette.',
+    },
+    fields: {
+      title: 'Titre',
+      artist: 'Artiste',
+      artists: 'Artistes séparés',
+      album: 'Album',
+      albumartist: 'Artiste de l’album',
+      albumartists: 'Artistes de l’album séparés',
+      track: 'Piste',
+      tracktotal: 'Nombre de pistes',
+      disc: 'Disque',
+      disctotal: 'Nombre de disques',
+      discsubtitle: 'Titre du disque',
+      date: 'Date',
+      originaldate: 'Date d’origine',
+      genre: 'Genres',
+      titlesort: 'Titre pour le tri',
+      artistsort: 'Artiste pour le tri',
+      albumsort: 'Album pour le tri',
+      albumartistsort: 'Artiste de l’album pour le tri',
+      label: 'Label',
+      isrc: 'ISRC',
+      comment: 'Commentaire',
+      albumversion: 'Édition',
+      releasetype: 'Type',
+      compilation: 'Compilation',
+      media: 'Support',
+      catalognumber: 'Numéro de catalogue',
+      barcode: 'Code-barres',
+      releasecountry: 'Pays',
+      releasestatus: 'Statut',
+      mb_recording: 'ID MusicBrainz de l’enregistrement',
+      mb_releasetrack: 'ID MusicBrainz de la piste',
+      mb_release: 'ID MusicBrainz de l’édition',
+      mb_releasegroup: 'ID MusicBrainz du groupe d’éditions',
+      mb_artist: 'ID MusicBrainz des artistes',
+      mb_albumartist: 'ID MusicBrainz des artistes de l’album',
+      mbids: 'ID MusicBrainz',
+    },
+  },
   player: {
     play: 'Lecture',
     pause: 'Pause',
@@ -2171,9 +2345,9 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          "Associe les noms d'artistes à un identifiant stable, sur lequel reposent les recommandations. Sert aussi aux liens et au paragraphe Wikipédia de la page d'un artiste, que les recommandations soient activées ou non, et à la liste des titres d'un album lorsque vous demandez les titres manquants et que Deezer ne l'a pas.",
+          "Associe les noms d'artistes à un identifiant stable, sur lequel reposent les recommandations. Sert aussi aux liens et au paragraphe Wikipédia de la page d'un artiste, que les recommandations soient activées ou non, et à la liste des titres d'un album lorsque vous demandez les titres manquants et que Deezer ne l'a pas. Dans la bibliothèque de Beacon, aussi pour les tags d'un album qu'un administrateur compare avec lui.",
         sends:
-          "Des noms d'artistes de votre bibliothèque et le nom de l'album dont vous demandez les titres manquants.",
+          "Des noms d'artistes de votre bibliothèque et le nom de l'album dont vous demandez les titres manquants. Lors de la comparaison des tags d'un album, l'artiste, l'album et les titres des morceaux, le nombre de morceaux et les identifiants MusicBrainz des fichiers.",
       },
       listenbrainz: {
         name: 'ListenBrainz',
@@ -2182,11 +2356,19 @@ export default {
         sends:
           "Pour les artistes similaires, les identifiants MusicBrainz des artistes de départ. Pour le générateur de playlists, ce que vous avez demandé - un nom d'artiste ou le nom public ListenBrainz que vous avez saisi. Rien de votre bibliothèque n'est envoyé ; la correspondance se fait sur votre appareil. Pour compléter l'année d'écoute de la page Statistiques, tes écoutes publiques de la dernière année sont aussi lues une fois.",
       },
+      acoustid: {
+        name: 'AcoustID',
+        purpose:
+          'Reconnaître au son des morceaux de la bibliothèque de Beacon, quand un administrateur le demande en comparant des tags.',
+        sends:
+          'Une empreinte acoustique et la durée de chacun de ces morceaux, avec la clé de Beacon et la clé AcoustID enregistrée pour cette installation.',
+      },
       coverartarchive: {
         name: 'Cover Art Archive',
-        purpose: "Afficher la pochette d'un enregistrement recommandé sur l'accueil.",
+        purpose:
+          "Afficher la pochette d'un enregistrement recommandé sur l'accueil. Aussi la pochette d'un album dont les tags sont comparés avec MusicBrainz.",
         sends:
-          "Rien sur vous. Il lit l'image de pochette d'un identifiant de sortie renvoyé par ListenBrainz.",
+          "Rien sur vous. Il lit l'image de pochette d'un identifiant de sortie renvoyé par ListenBrainz. Lors de la comparaison des tags, l'identifiant de l'édition choisie.",
       },
       fanart: {
         name: 'Fanart.tv',
@@ -2198,16 +2380,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion.",
+          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand Cover Art Archive n’en a pas.",
         sends:
-          "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album.",
+          "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album. Pour une telle pochette, l’artiste et le titre de l’album.",
       },
       itunes: {
         name: 'Apple iTunes',
         purpose:
-          'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci.',
+          'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand ni Cover Art Archive ni Deezer n’en ont.',
         sends:
-          'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store.',
+          'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store. Pour une telle pochette, l’artiste et le titre de l’album et le même pays.',
       },
       commons: {
         name: 'Wikimedia Commons',
@@ -2504,6 +2686,7 @@ export default {
       duplicates: 'Doublons',
       missing: 'Fichiers manquants',
       deleted: 'Supprimés',
+      tags: 'Tags',
     },
     measure: {
       title: 'ReplayGain et BPM',
@@ -2637,6 +2820,20 @@ export default {
         move_failed:
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
+    },
+    tags: {
+      title: 'Modifications des tags',
+      intro:
+        'Ce qui a été modifié dans les tags. Chaque modification est conservée {days} jours et peut être annulée jusque-là ; une annulation peut être rétablie.',
+      count: 'Une modification | {n} modifications',
+      none: 'Aucune modification.',
+      files: 'un fichier | {n} fichiers',
+      wasUndo: 'Annulation',
+      undone: 'annulée',
+      state: { running: 'en cours d’écriture', partial: 'incomplète', failed: 'échouée' },
+      redo: 'Rétablir',
+      skipped: 'Modifié depuis, donc laissé tel quel : {fields}',
+      skippedSong: 'Le fichier n’est plus dans la bibliothèque.',
     },
     held: {
       favourites: '{n} favori | {n} favoris',

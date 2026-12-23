@@ -13,12 +13,14 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/trash"
@@ -45,6 +47,11 @@ type Server struct {
 	duplicates *duplicates.Job
 	// trash is nil until WithTrash.
 	trash *trash.Job
+	// tagging is nil until WithTagging.
+	tagging *tagging.Job
+	// writing guards who writes tags: measuring or tagging, never both.
+	writing     sync.Mutex
+	tagsWriting bool
 	// takeIn is nil until WithTakeIn.
 	takeIn  *takein.Job
 	version string
@@ -208,6 +215,15 @@ func (s *Server) routes() map[string]route {
 		"DELETE /duplicates/apart":            {adminOnly, s.duplicateApartForget},
 		"GET /duplicates/resolutions":         {adminOnly, s.duplicateResolutions},
 		"DELETE /duplicates/resolutions/{id}": {adminOnly, s.duplicateResolutionDone},
+
+		"POST /tagging/read":              {adminOnly, s.tagsRead},
+		"POST /tagging/preview":           {adminOnly, s.tagsPreview},
+		"POST /tagging/save":              {adminOnly, s.tagsSave},
+		"POST /tagging/covers":            {adminOnly, s.tagsCover},
+		"POST /tagging/fingerprints":      {adminOnly, s.tagsFingerprints},
+		"GET /tagging/changes":            {adminOnly, s.tagChanges},
+		"GET /tagging/changes/{id}":       {adminOnly, s.tagChange},
+		"POST /tagging/changes/{id}/undo": {adminOnly, s.tagUndo},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},
@@ -463,6 +479,11 @@ func (s *Server) measureStart(r *http.Request, c *caller) (any, error) {
 	}
 	if !req.Loudness && !req.Tempo {
 		return nil, badBody("nothing to measure")
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.tagsWriting {
+		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
 	}
 	err := s.measure.Start(s.ctx, measure.Request{
 		AlbumIDs: req.Albums, Loudness: req.Loudness, Tempo: req.Tempo,

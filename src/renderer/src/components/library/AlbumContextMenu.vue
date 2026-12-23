@@ -28,6 +28,12 @@
       @create="createPlaylist"
       @select="addToPlaylist"
     />
+    <!-- Writes into the files (TagAlbumDialog.vue): an administrator of
+       - Beacon's own library only. -->
+    <v-list-item v-if="taggable" @click="editTags">
+      <template #prepend><v-icon icon="mdi-tag-edit-outline" size="small" /></template>
+      <v-list-item-title>{{ $t('tagging.menu') }}</v-list-item-title>
+    </v-list-item>
     <!-- The album's files, into the library's trash (DeleteSongsDialog.vue
        - asks first): an administrator of Beacon's own library only. -->
     <v-list-item v-if="deletable" @click="askToDelete">
@@ -75,6 +81,7 @@ import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
 import { serverOf } from '@/services/serverIds'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
+import { canEditTags } from '@/services/library/tagEditing'
 import { useLibraryStore } from '@/stores/library'
 import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
@@ -99,6 +106,9 @@ export default {
   computed: {
     deletable(): boolean {
       return canDeleteFromOwnLibrary([this.album.id])
+    },
+    taggable(): boolean {
+      return canEditTags([this.album.id])
     },
     savable(): boolean {
       return canSaveToDevice([this.album.id])
@@ -159,6 +169,9 @@ export default {
       if (!songs) return
       const dialog = this.$refs.createDialog as { open: (ids: string[]) => void } | undefined
       dialog?.open(songs.map((song) => song.id))
+    },
+    editTags(): void {
+      emitter.emit('editTags', { albums: [this.album.id], name: this.album.name })
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })

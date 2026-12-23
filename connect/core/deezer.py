@@ -401,7 +401,8 @@ def without_edition(title: str) -> str:
     """The album's name with its edition suffixes taken off."""
     while True:
         match = _EDITION_SUFFIX.search(title)
-        if not match or not _EDITION_WORDS.search(next(g for g in match.groups() if g)):
+        # Empty brackets ("Song ()") hold no words at all.
+        if not match or not _EDITION_WORDS.search(next((g for g in match.groups() if g), "")):
             break
         title = title[: match.start()]
     return title
@@ -466,11 +467,16 @@ def _album_tracks(data: dict) -> list[dict]:
     return tracks
 
 
+async def search_albums(artist: str, title: str) -> list[dict]:
+    """Deezer's own entries, best hit first."""
+    data = await _get("/search/album", q=f"{artist} {title}", limit=_ALBUM_CANDIDATES)
+    return [entry for entry in data.get("data") or [] if isinstance(entry, dict)]
+
+
 async def get_album(artist: str, title: str) -> dict | None:
     """The largest Deezer edition of an album and its tracklist:
     {id, title, link, tracks}, or None when Deezer does not carry it."""
-    data = await _get("/search/album", q=f"{artist} {title}", limit=_ALBUM_CANDIDATES)
-    album = pick_album(data.get("data") or [], artist, title)
+    album = pick_album(await search_albums(artist, title), artist, title)
     if not album:
         return None
     title = (album.get("title") or "").strip()

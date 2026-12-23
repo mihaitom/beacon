@@ -457,6 +457,7 @@ def _album_track(track_id: int, title: str, position: int, disc: int = 1, **extr
         ("1989 (Taylor's Version) (Deluxe)", "1989 taylors version"),
         ("1989 (Big Machine Radio Release Special)", "1989 big machine radio release special"),
         ("Live (at Wembley)", "live at wembley"),
+        ("Song ()", "song"),
     ],
 )
 def test_album_base_drops_edition_suffixes_and_nothing_else(title, base):

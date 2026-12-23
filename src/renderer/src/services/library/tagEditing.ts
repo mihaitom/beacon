@@ -1,0 +1,436 @@
+import { isMobileWebNow } from '@/composables/useIsMobileWeb'
+import { splitCredit } from '@/services/artistCredits'
+import { useAuthStore } from '@/stores/auth'
+import type {
+  MatchFile,
+  TagChangeRequest,
+  TagFields,
+  TagFile,
+  TagSaveRequest,
+  TagValueChange,
+  TagWarningKind,
+} from '@/services/connect/tagging'
+import { canDeleteFromOwnLibrary } from './songDeletion'
+
+/**
+ * What editing tags comes down to, without a component: whose songs may be
+ * edited, what an album's files have in common, and which of the values
+ * typed or taken from MusicBrainz are a change to a file at all
+ * (docs/plans/tagging.md).
+ *
+ * Edits are kept apart from the files and only laid over them here. A file
+ * read again after somebody else changed it then keeps what was typed.
+ */
+
+/** Whether the signed-in account edits tags at all: an administrator of
+ * the own library, in the desktop shell. */
+export function editsTags(): boolean {
+  return useAuthStore().administersOwnLibrary && !isMobileWebNow()
+}
+
+/** Whether it may edit these songs' or albums' tags: only what it could
+ * also delete, so nothing of another server. */
+export function canEditTags(ids: readonly string[]): boolean {
+  return editsTags() && canDeleteFromOwnLibrary(ids)
+}
+
+/** Fields that hold one entry per value. The others are one text. */
+const SEVERAL: ReadonlySet<string> = new Set([
+  'artists',
+  'albumartists',
+  'genre',
+  'label',
+  'isrc',
+  'releasetype',
+  'mb_artist',
+  'mb_albumartist',
+])
+
+export function holdsSeveral(field: string): boolean {
+  return SEVERAL.has(field)
+}
+
+const NUMBERS: ReadonlySet<string> = new Set(['track', 'tracktotal', 'disc', 'disctotal'])
+const DATES: ReadonlySet<string> = new Set(['date', 'originaldate'])
+
+/** Values as they are written: no stray whitespace, none empty, none twice. */
+export function cleanValues(field: string, values: readonly string[]): string[] {
+  const clean = values.map((value) => {
+    const text = value.normalize('NFC').trim()
+    // The one field whose line breaks mean something.
+    if (field === 'comment') return text.replace(/\r\n?/g, '\n')
+    return text.replace(/\s+/g, ' ')
+  })
+  return [...new Set(clean.filter(Boolean))]
+}
+
+function comparable(field: string, value: string): string {
+  // "03" and "3" are one number, and rewriting a file for it is no gain.
+  if (NUMBERS.has(field) && /^\d+$/.test(value)) return String(Number(value))
+  return field.startsWith('mb_') ? value.toLowerCase() : value
+}
+
+export function sameValues(
+  field: string,
+  a: readonly string[] = [],
+  b: readonly string[] = [],
+): boolean {
+  const left = cleanValues(field, a)
+  const right = cleanValues(field, b)
+  return (
+    left.length === right.length &&
+    left.every((value, i) => comparable(field, value) === comparable(field, right[i]!))
+  )
+}
+
+/** Of the wanted values, those the file does not have already. */
+export function changedFields(current: TagFields, wanted: TagFields): TagFields {
+  const changed: TagFields = {}
+  for (const [field, values] of Object.entries(wanted)) {
+    if (!sameValues(field, current[field], values)) changed[field] = cleanValues(field, values)
+  }
+  return changed
+}
+
+/** What the files of an album have in a field: the value they share, or
+ * that they differ. */
+export function sharedValues(
+  files: readonly TagFile[],
+  field: string,
+): { values: string[]; various: boolean } {
+  const [first, ...rest] = files
+  const values = first?.fields[field] ?? []
+  const various = rest.some((file) => !sameValues(field, file.fields[field], values))
+  return { values: various ? [] : values, various }
+}
+
+export type FieldProblem = '' | 'number' | 'date' | 'mbid'
+
+const MBID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i
+const WHOLE_MBID = new RegExp(`^${MBID.source}$`, 'i')
+
+/** What is wrong with a value typed into a field, '' when nothing is. */
+export function fieldProblem(field: string, values: readonly string[]): FieldProblem {
+  const clean = cleanValues(field, values)
+  if (NUMBERS.has(field)) return clean.every((v) => /^\d{1,4}$/.test(v)) ? '' : 'number'
+  if (DATES.has(field)) {
+    const valid = (v: string): boolean =>
+      /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(v)
+    return clean.every(valid) ? '' : 'date'
+  }
+  if (field.startsWith('mb_')) return clean.every((v) => WHOLE_MBID.test(v)) ? '' : 'mbid'
+  return ''
+}
+
+export function hasProblem(edits: TagFields): boolean {
+  return Object.entries(edits).some(([field, values]) => fieldProblem(field, values) !== '')
+}
+
+/** The library's own separators (library/internal/tags, artistSeparators). */
+const CREDIT_SEPARATORS = / \/ | feat\. | feat | ft\. | ft |; /i
+
+/** The artists a printed credit names, one each. "&" and "," only part
+ * artists the library knows, since names hold both. */
+export function creditedArtists(
+  printed: string,
+  knownArtists: ReadonlyMap<string, string>,
+): string[] {
+  return cleanValues(
+    'artists',
+    printed
+      .split(CREDIT_SEPARATORS)
+      .flatMap((part) => splitCredit(part, knownArtists).map((piece) => piece.name)),
+  )
+}
+
+interface CreditFields {
+  printed: string
+  single: string
+  sort: string
+  ids: string
+}
+
+const CREDITS: readonly CreditFields[] = [
+  { printed: 'artist', single: 'artists', sort: 'artistsort', ids: 'mb_artist' },
+  {
+    printed: 'albumartist',
+    single: 'albumartists',
+    sort: 'albumartistsort',
+    ids: 'mb_albumartist',
+  },
+]
+
+/**
+ * What a hand-edited artist takes along. The library reads the list of
+ * artists before the printed one, and names an artist by its MusicBrainz
+ * id: left as they were, both would keep the old artist in effect. So a
+ * new printed artist brings its own list and drops the ids and the sort
+ * name, unless those were edited as well.
+ */
+export function withCredits(
+  current: TagFields,
+  edits: TagFields,
+  knownArtists: ReadonlyMap<string, string>,
+): TagFields {
+  const out = { ...edits }
+  for (const { printed, single, sort, ids } of CREDITS) {
+    const printedChanged =
+      !!edits[printed] && !sameValues(printed, current[printed], edits[printed])
+    const singleChanged = !!edits[single] && !sameValues(single, current[single], edits[single])
+    if (printedChanged) {
+      out[single] ??= creditedArtists(edits[printed]!.join('; '), knownArtists)
+      out[sort] ??= []
+    }
+    if (printedChanged || singleChanged) out[ids] ??= []
+  }
+  return out
+}
+
+/** Fields decided on together: an artist's name, list and ids say one
+ * thing, and ids of two releases in one file say nothing. */
+export const FIELD_GROUPS: readonly { key: string; fields: readonly string[] }[] = [
+  { key: 'title', fields: ['title'] },
+  { key: 'artist', fields: ['artist', 'artists', 'artistsort', 'mb_artist'] },
+  { key: 'album', fields: ['album'] },
+  {
+    key: 'albumartist',
+    fields: ['albumartist', 'albumartists', 'albumartistsort', 'mb_albumartist'],
+  },
+  { key: 'track', fields: ['track', 'tracktotal'] },
+  { key: 'disc', fields: ['disc', 'disctotal'] },
+  { key: 'discsubtitle', fields: ['discsubtitle'] },
+  { key: 'date', fields: ['date'] },
+  { key: 'originaldate', fields: ['originaldate'] },
+  { key: 'genre', fields: ['genre'] },
+  { key: 'titlesort', fields: ['titlesort'] },
+  { key: 'albumsort', fields: ['albumsort'] },
+  { key: 'albumversion', fields: ['albumversion'] },
+  { key: 'label', fields: ['label'] },
+  { key: 'catalognumber', fields: ['catalognumber'] },
+  { key: 'barcode', fields: ['barcode'] },
+  { key: 'isrc', fields: ['isrc'] },
+  { key: 'media', fields: ['media'] },
+  { key: 'releasecountry', fields: ['releasecountry'] },
+  { key: 'releasestatus', fields: ['releasestatus'] },
+  { key: 'releasetype', fields: ['releasetype'] },
+  { key: 'compilation', fields: ['compilation'] },
+  { key: 'comment', fields: ['comment'] },
+  { key: 'mbids', fields: ['mb_recording', 'mb_releasetrack', 'mb_release', 'mb_releasegroup'] },
+]
+
+const GROUP_OF = new Map(FIELD_GROUPS.flatMap(({ key, fields }) => fields.map((f) => [f, key])))
+const FIELD_ORDER = new Map(
+  FIELD_GROUPS.flatMap(({ fields }) => [...fields]).map((field, i) => [field, i]),
+)
+
+/** The group a field is ticked with; a field this app does not know yet
+ * stands for itself. */
+export function groupOf(field: string): string {
+  return GROUP_OF.get(field) ?? field
+}
+
+export function inFieldOrder(fields: readonly string[]): string[] {
+  const at = (field: string): number => FIELD_ORDER.get(field) ?? FIELD_ORDER.size
+  return [...fields].sort((a, b) => at(a) - at(b))
+}
+
+/** A field's values as one text, for the fields that are one. */
+export function valueText(values: readonly string[] = []): string {
+  return values.join('; ')
+}
+
+/** The edits with one more: typing the old value back undoes it. Compared
+ * to the letter, or a space typed between two words would vanish. */
+export function withEdit(
+  edits: TagFields,
+  field: string,
+  values: string[] | null,
+  original: readonly string[] | null = null,
+): TagFields {
+  const { [field]: _, ...others } = edits
+  if (!values || (original && valueText(values) === valueText(original))) return others
+  return { ...others, [field]: values }
+}
+
+/** Everything decided about an album, laid over its files. */
+export interface TagEdits {
+  /** Typed for the whole album. */
+  album: TagFields
+  /** Typed for one song, by id. */
+  songs: Record<string, TagFields>
+  /** What MusicBrainz has, by song id. */
+  matched: Record<string, TagFields>
+  /** Groups of the match that are not taken. */
+  unticked: ReadonlySet<string>
+}
+
+/** A file's new values. What MusicBrainz has goes over what was typed; a
+ * field it lacks, or that was unticked, keeps the typed value or the old. */
+export function fileChanges(
+  file: TagFile,
+  edits: TagEdits,
+  knownArtists: ReadonlyMap<string, string>,
+): TagFields {
+  const typed = withCredits(file.fields, { ...edits.album, ...edits.songs[file.id] }, knownArtists)
+  const taken = Object.fromEntries(
+    Object.entries(edits.matched[file.id] ?? {}).filter(
+      // An empty list is a value MusicBrainz lacks, not one to remove.
+      ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
+    ),
+  )
+  return changedFields(file.fields, { ...typed, ...taken })
+}
+
+/** Whether a file is written: nothing is in the way, or only a second name
+ * and that was allowed. */
+export function isWritable(file: TagFile, hardlinks: boolean): boolean {
+  return file.locked === '' || (file.locked === 'hardlinked' && hardlinks)
+}
+
+export interface FileChange {
+  file: TagFile
+  fields: TagValueChange[]
+}
+
+/** The files that would change, with old and new values. */
+export function albumChanges(
+  files: readonly TagFile[],
+  edits: TagEdits,
+  hardlinks: boolean,
+  knownArtists: ReadonlyMap<string, string>,
+): FileChange[] {
+  const out: FileChange[] = []
+  for (const file of files) {
+    if (!isWritable(file, hardlinks)) continue
+    const changed = fileChanges(file, edits, knownArtists)
+    const names = inFieldOrder(Object.keys(changed))
+    if (!names.length) continue
+    out.push({
+      file,
+      fields: names.map((name) => ({
+        name,
+        before: file.fields[name] ?? [],
+        after: changed[name]!,
+      })),
+    })
+  }
+  return out
+}
+
+export interface GroupSummary {
+  key: string
+  /** How many files it changes. */
+  files: number
+  /** The change, where it is the same in all of them. */
+  change: TagValueChange | null
+}
+
+/** The changes by group rather than by file: what the ticks stand beside. */
+export function summarizeGroups(changes: readonly FileChange[]): GroupSummary[] {
+  const byGroup = new Map<string, { files: number; first: TagValueChange; same: boolean }>()
+  for (const { fields } of changes) {
+    const seen = new Set<string>()
+    for (const change of fields) {
+      const key = groupOf(change.name)
+      // A group is shown by its first field that changes.
+      if (seen.has(key)) continue
+      seen.add(key)
+      const entry = byGroup.get(key)
+      if (!entry) {
+        byGroup.set(key, { files: 1, first: change, same: true })
+        continue
+      }
+      entry.files += 1
+      entry.same &&=
+        entry.first.name === change.name &&
+        sameValues(change.name, entry.first.before, change.before) &&
+        sameValues(change.name, entry.first.after, change.after)
+    }
+  }
+  const order = new Map(FIELD_GROUPS.map(({ key }, i) => [key, i]))
+  return [...byGroup]
+    .map(([key, { files, first, same }]) => ({ key, files, change: same ? first : null }))
+    .sort((a, b) => (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size))
+}
+
+export interface CoverChoice {
+  id: string
+  mode: 'missing' | 'replace'
+}
+
+export function saveRequest(
+  name: string,
+  files: readonly TagFile[],
+  changes: readonly FileChange[],
+  options: { hardlinks: boolean; cover?: CoverChoice | null; confirm?: TagWarningKind[] },
+): TagSaveRequest {
+  const { hardlinks, cover, confirm = [] } = options
+  const fieldsOf = new Map(
+    changes.map(({ file, fields }) => [
+      file.id,
+      Object.fromEntries(fields.map(({ name: field, after }) => [field, after])),
+    ]),
+  )
+  // A cover is for every song, the ones whose tags stay as they are too.
+  const written = files.filter(
+    (file) => fieldsOf.has(file.id) || (!!cover && isWritable(file, hardlinks)),
+  )
+  return {
+    name,
+    changes: written.map((file): TagChangeRequest => ({
+      id: file.id,
+      revision: file.revision,
+      fields: fieldsOf.get(file.id) ?? {},
+    })),
+    cover: cover?.id ?? '',
+    coverMode: cover?.mode ?? 'missing',
+    hardlinks,
+    confirm,
+  }
+}
+
+/** What MusicBrainz is asked with about a file, typed values included. */
+export function matchFile(file: TagFile, edits: Pick<TagEdits, 'album' | 'songs'>): MatchFile {
+  const fields = { ...file.fields, ...edits.album, ...edits.songs[file.id] }
+  const text = (field: string): string => cleanValues(field, fields[field] ?? []).join('; ')
+  return {
+    id: file.id,
+    title: text('title'),
+    artist: text('artist'),
+    album: text('album'),
+    albumartist: text('albumartist'),
+    track: text('track'),
+    disc: text('disc'),
+    duration: file.duration,
+    mb_release: text('mb_release'),
+    mb_recording: text('mb_recording'),
+    mb_releasetrack: text('mb_releasetrack'),
+  }
+}
+
+/** The release a pasted link or id names, or null for anything else: a
+ * release group is several, a recording none. */
+export function releaseIdIn(text: string): string | null {
+  const trimmed = text.trim()
+  if (WHOLE_MBID.test(trimmed)) return trimmed.toLowerCase()
+  const link = new RegExp(`musicbrainz\\.org/release/(${MBID.source})`, 'i').exec(trimmed)
+  return link ? link[1]!.toLowerCase() : null
+}
+
+/** The administrator's own pairs with one more choice. A track belongs to
+ * one file, so whoever was given it before is asked for anew. */
+export function choosePair(
+  chosen: Record<string, string | null>,
+  file: string,
+  track: string | null,
+): Record<string, string | null> {
+  const others = Object.entries(chosen).filter(
+    ([id, taken]) => id !== file && (track === null || taken !== track),
+  )
+  return { ...Object.fromEntries(others), [file]: track }
+}
+
+/** The part of a path worth reading: a file's own name. */
+export function fileName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1)
+}

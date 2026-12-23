@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Edit tags in Beacon's own library.** Administrators can edit a song's tags in its info dialog, and a whole album at once with "Edit tags" in the album's menu, written straight into the files
+  - An album can be matched with MusicBrainz: pick the edition, check which file is which song, and see old and new values before anything is written. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
+  - Every change is listed on the Tools page and can be undone for 30 days. Values another program changed since stay as they are
+  - Beacon asks first when a change would split an album or join it with another one
+
+### Fixed
+
+- Own library: a song file with a back cover before the front cover shows the front one
+- Own library: when two albums become one, or an artist's tags are corrected, their favourites, ratings and plays stay
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

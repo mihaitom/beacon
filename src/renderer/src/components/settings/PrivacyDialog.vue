@@ -154,6 +154,9 @@ const SERVICES = {
       url: 'https://listenbrainz.org/',
       optOut: 'recommendations',
     },
+    // Only when an administrator has songs recognised, which needs an account
+    // there linked first: not linking one is the opt-out.
+    { key: 'acoustid', host: 'api.acoustid.org', url: 'https://acoustid.org/' },
     {
       key: 'coverartarchive',
       host: 'coverartarchive.org',

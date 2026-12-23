@@ -1,0 +1,516 @@
+package tagedit
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"go.senan.xyz/taglib"
+)
+
+// ErrCheck: the copy did not read back as planned. The original was not
+// touched.
+var ErrCheck = errors.New("the written copy is not as planned")
+
+// Edit is what to change. An empty list removes a field or key.
+type Edit struct {
+	Fields map[string][]string // by the names in specs and numbers
+	Raw    map[string][]string // by TagLib key, for undo; not both for one key
+	Cover  *Cover              // nil: untouched
+}
+
+// Cover is a new front cover; empty Data removes the one there.
+type Cover struct {
+	Data []byte
+	// Undo allows any kind of picture, as what is put back may have been
+	// neither JPEG nor PNG.
+	Undo bool
+}
+
+// Options for a write.
+type Options struct {
+	// Hardlinks allows writing a file with other names, which then keep the
+	// old version.
+	Hardlinks bool
+}
+
+// Prepared is a checked copy waiting to take its original's place. Either
+// Commit or Discard has to follow, or it lies there until the next start.
+type Prepared struct {
+	// Changed is false when the file has all of it already; Commit then
+	// does nothing.
+	Changed bool
+	// Before and After are the TagLib keys that change, all of them in
+	// both; one the file lacks has a nil list, so Edit{Raw: Before} undoes
+	// the write.
+	Before, After map[string][]string
+	CoverChanged  bool
+	CoverBefore   []byte // nil without one
+
+	path   string
+	expect tagwrite.Expect
+	opts   Options
+	copy   *tagwrite.Copy
+	result *tagwrite.Result
+}
+
+// Prepare writes the edit into a checked copy beside the file. The original
+// is untouched until Commit.
+func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, e Edit, o Options) (_ *Prepared, err error) {
+	fam, err := familyOf(path)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := look(path, expect)
+	if err != nil {
+		return nil, err
+	}
+	// Whatever went wrong with a file someone else wrote meanwhile, that is
+	// the reason.
+	defer func() {
+		if err != nil && !errors.Is(err, context.Canceled) {
+			if _, lookErr := look(path, expect); errors.Is(lookErr, tagwrite.ErrChanged) {
+				err = lookErr
+			}
+		}
+	}()
+
+	current, err := readTags(path)
+	if err != nil {
+		return nil, err
+	}
+	after, err := Result(path, current, e)
+	if err != nil {
+		return nil, err
+	}
+	p := &Prepared{path: path, expect: expect, opts: o, Before: map[string][]string{}, After: map[string][]string{}}
+	keys := changedKeys(current, after)
+	for _, k := range keys {
+		p.Before[k], p.After[k] = slices.Clone(current[k]), slices.Clone(after[k])
+	}
+	pictures, err := readPictures(path)
+	if err != nil {
+		return nil, err
+	}
+	cover := coverPlan{want: pictures}
+	if e.Cover != nil {
+		if cover, err = planCover(path, fam, pictures, *e.Cover); err != nil {
+			return nil, err
+		}
+	}
+	p.CoverChanged = cover.changed
+	if cover.changed && cover.old {
+		if p.CoverBefore, err = readImage(path, cover.index); err != nil {
+			return nil, err
+		}
+	}
+	p.Changed = len(keys) > 0 || cover.changed
+	if !p.Changed {
+		return p, nil
+	}
+
+	if tagwrite.Links(fi) > 1 && !o.Hardlinks {
+		return nil, tagwrite.ErrHardlinked
+	}
+	shown := maps.Clone(after)
+	maps.Copy(shown, current)
+	before, err := readContent(path, shown)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	copied, err := newCopy(ctx, j, path, fi)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, copied.Discard(context.WithoutCancel(ctx)))
+		}
+	}()
+	if err := writeInto(copied.Name(), fam, current, after, keys, len(pictures), cover); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := check(copied.Name(), after, cover.want, before, shown); err != nil {
+		return nil, err
+	}
+	if err := finish(copied, fi); err != nil {
+		return nil, err
+	}
+	if _, err := look(path, expect); err != nil {
+		return nil, err
+	}
+	p.copy = copied
+	return p, nil
+}
+
+// look is the file as it should be: a regular one, as the caller read it.
+func look(path string, expect tagwrite.Expect) (os.FileInfo, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, unsupported("not a regular file")
+	}
+	return fi, tagwrite.CheckSame(fi, expect)
+}
+
+// newCopy is the file copied as it is. It keeps the extension, by which
+// TagLib tells most formats, as the scan does with the original.
+func newCopy(ctx context.Context, j tagwrite.Journal, path string, fi os.FileInfo) (_ *tagwrite.Copy, err error) {
+	// Opened for writing although only read: a file that may not be written
+	// is not replaced either.
+	from, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		if errors.Is(err, syscall.EROFS) {
+			return nil, tagwrite.ErrReadOnly
+		}
+		return nil, err
+	}
+	defer from.Close()
+	c, to, err := tagwrite.NewCopy(ctx, j, path, filepath.Ext(path))
+	if err != nil {
+		return nil, err
+	}
+	n, err := io.Copy(to, from)
+	err = errors.Join(err, to.Close())
+	if err == nil && n != fi.Size() {
+		err = tagwrite.ErrChanged
+	}
+	if err != nil {
+		return nil, errors.Join(err, c.Discard(context.WithoutCancel(ctx)))
+	}
+	return c, nil
+}
+
+// finish puts the checked copy on the disk, with the original's attributes.
+func finish(c *tagwrite.Copy, fi os.FileInfo) error {
+	f, err := os.OpenFile(c.Name(), os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	written, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	return c.Finish(f, fi, written.Size())
+}
+
+func writeInto(path string, fam family, current, after map[string][]string, keys []string, pictures int, cover coverPlan) error {
+	set := map[string][]string{}
+	for _, k := range keys {
+		set[k] = after[k]
+	}
+	if fam == asf {
+		return writeASF(path, set, after, pictures, cover)
+	}
+	if len(set) > 0 {
+		restore := func() error { return nil }
+		if fam == mp4 {
+			var err error
+			if restore, err = freeformNames(path, current, keys); err != nil {
+				return err
+			}
+		}
+		if err := writeTags(path, set); err != nil {
+			return err
+		}
+		if err := restore(); err != nil {
+			return err
+		}
+	}
+	return cover.write(path)
+}
+
+// writeASF: every time TagLib saves a WMA file, the first of several values
+// goes behind the others, and the first of several pictures too.
+func writeASF(path string, set, after map[string][]string, pictures int, cover coverPlan) error {
+	if err := cover.write(path); err != nil { // one picture at most, see planCover
+		return err
+	}
+	for k, v := range after {
+		if n := len(v); n > 1 {
+			set[k] = append([]string{v[n-1]}, v[:n-1]...)
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	if !cover.changed {
+		// As many saves as pictures bring them back into their order.
+		for range pictures - 1 {
+			if err := writeTags(path, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return writeTags(path, set)
+}
+
+func check(path string, want map[string][]string, pictures []picture, before *content, shown map[string][]string) error {
+	got, err := readTags(path)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCheck, err)
+	}
+	for _, m := range []map[string][]string{got, want} {
+		// An empty value says as much as none, and not every format keeps it.
+		for k, v := range m {
+			if v = slices.DeleteFunc(slices.Clone(v), func(s string) bool { return s == "" }); len(v) == 0 {
+				delete(m, k)
+			} else {
+				m[k] = v
+			}
+		}
+	}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		k := changedKeys(got, want)[0]
+		return fmt.Errorf("%w: %s reads %q instead of %q", ErrCheck, fieldName(k), got[k], want[k])
+	}
+	gotPictures, err := readPictures(path)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCheck, err)
+	}
+	if !slices.Equal(gotPictures, pictures) {
+		return fmt.Errorf("%w: the pictures are not the ones expected", ErrCheck)
+	}
+	after, err := readContent(path, shown)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCheck, err)
+	}
+	return before.compare(after)
+}
+
+// picture is an embedded picture, comparable.
+type picture struct {
+	taglib.ImageDesc
+	sum [sha256.Size]byte
+}
+
+func readPictures(path string) ([]picture, error) {
+	descs, err := readImageDescs(path)
+	if err != nil {
+		return nil, err
+	}
+	var out []picture
+	for i, d := range descs {
+		data, err := readImage(path, i)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, picture{d, sha256.Sum256(data)})
+	}
+	return out, nil
+}
+
+// coverPlan is what becomes of the pictures: the one at index is written,
+// or removed without data.
+type coverPlan struct {
+	changed     bool
+	old         bool // there is one at index already
+	index       int
+	data        []byte
+	kind        string
+	description string
+	want        []picture // after the write
+}
+
+func (p coverPlan) write(path string) error {
+	if !p.changed {
+		return nil
+	}
+	return writeImage(path, p.data, p.index, p.kind, p.description)
+}
+
+// maxFLACPicture is what a FLAC block holds; TagLib would write a longer one
+// with a wrong length, and the audio would not be found any more.
+const maxFLACPicture = 1<<24 - 1
+
+func planCover(path string, fam family, pictures []picture, c Cover) (coverPlan, error) {
+	refuse := func(reason string) (coverPlan, error) { return coverPlan{}, &FieldError{"cover", reason} }
+	descs := make([]taglib.ImageDesc, len(pictures))
+	for i, p := range pictures {
+		descs[i] = p.ImageDesc
+	}
+	at := frontIndex(descs)
+	p := coverPlan{old: at >= 0, index: at, want: pictures}
+	if len(c.Data) == 0 {
+		if at < 0 {
+			return p, nil
+		}
+		// It would be the front cover from then on, and an undo would put
+		// the old one over it.
+		if frontIndex(slices.Delete(descs, at, at+1)) >= 0 {
+			return refuse("another picture would take its place")
+		}
+		p.changed = true
+		p.want = slices.Delete(slices.Clone(pictures), at, at+1)
+		return p, nil
+	}
+
+	mime := imageType(c.Data)
+	if mime != "image/jpeg" && mime != "image/png" && !(c.Undo && mime != "") {
+		return refuse("neither JPEG nor PNG")
+	}
+	p.data, p.kind = c.Data, frontCover
+	if at >= 0 {
+		if pictures[at].sum == sha256.Sum256(c.Data) {
+			return p, nil
+		}
+		p.description = pictures[at].Description
+		if pictures[at].Type != "" {
+			p.kind = pictures[at].Type
+		}
+	} else {
+		p.index = len(pictures)
+	}
+	if fam == asf && (len(pictures) > 1 || len(pictures) == 1 && at < 0) {
+		return refuse("WMA files keep several pictures in no order")
+	}
+	if strings.EqualFold(filepath.Ext(path), ".flac") && 32+len(mime)+len(p.description)+len(c.Data) > maxFLACPicture {
+		return refuse("larger than the 16 MiB a FLAC file holds")
+	}
+	p.changed = true
+	written := picture{taglib.ImageDesc{Type: p.kind, Description: p.description, MIMEType: mime}, sha256.Sum256(c.Data)}
+	switch fam {
+	case mp4: // knows neither
+		written.Type, written.Description = "", ""
+	case ape:
+		written.MIMEType = ""
+	}
+	p.want = slices.Clone(pictures)
+	if p.index < len(pictures) {
+		p.want[p.index] = written
+	} else {
+		p.want = append(p.want, written)
+	}
+	return p, nil
+}
+
+func imageType(data []byte) string {
+	if t := http.DetectContentType(data); strings.HasPrefix(t, "image/") {
+		return t
+	}
+	return ""
+}
+
+// Commit puts the copy in the original's place, unless someone else wrote
+// the original since (ErrChanged). After an error the original is as it was
+// and the copy gone, or both wait for tagwrite.Recover.
+func (p *Prepared) Commit(ctx context.Context) (tagwrite.Result, error) {
+	if p.result != nil {
+		return *p.result, nil
+	}
+	if !p.Changed {
+		return tagwrite.Result{ModTime: p.expect.ModTime, Size: p.expect.Size}, nil
+	}
+	if p.copy == nil {
+		return tagwrite.Result{}, errors.New("this edit was given up")
+	}
+	res, err := swap(ctx, p.copy, p.path, p.expect, p.opts.Hardlinks)
+	if err != nil {
+		p.copy = nil
+		return tagwrite.Result{}, err
+	}
+	p.result = &res
+	return res, nil
+}
+
+func swap(ctx context.Context, c *tagwrite.Copy, path string, expect tagwrite.Expect, hardlinks bool) (tagwrite.Result, error) {
+	// From here on it is done or undone as a whole.
+	whole := context.WithoutCancel(ctx)
+	err := ctx.Err()
+	if err == nil {
+		var fi os.FileInfo
+		if fi, err = look(path, expect); err == nil && tagwrite.Links(fi) > 1 && !hardlinks {
+			err = tagwrite.ErrHardlinked
+		}
+	}
+	copied, statErr := os.Lstat(c.Name())
+	if err = errors.Join(err, statErr); err == nil {
+		err = c.Swap(whole, expect)
+	}
+	fi, statErr := os.Lstat(path)
+	// An error after the copy took the name is only the journal's, whose
+	// entry the next start clears: the file is written all the same.
+	inPlace := err != nil && copied != nil && statErr == nil &&
+		fi.Size() == copied.Size() && fi.ModTime().Equal(copied.ModTime()) && tagwrite.CheckSame(fi, expect) != nil
+	if err != nil && !inPlace {
+		return tagwrite.Result{}, errors.Join(err, c.Discard(whole))
+	}
+	if statErr != nil {
+		return tagwrite.Result{}, statErr
+	}
+	return tagwrite.Result{Written: true, ModTime: fi.ModTime(), Size: fi.Size()}, nil
+}
+
+// Discard gives the copy up. Safe after Commit, and more than once.
+func (p *Prepared) Discard(ctx context.Context) error {
+	if p.copy == nil {
+		return nil
+	}
+	if err := p.copy.Discard(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	p.copy = nil
+	return nil
+}
+
+// ReplaceImage swaps an existing image file's content, as safely as a song.
+func ReplaceImage(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, data []byte) (tagwrite.Result, error) {
+	fi, err := look(path, expect)
+	if err != nil {
+		return tagwrite.Result{}, err
+	}
+	if imageType(data) == "" {
+		return tagwrite.Result{}, &FieldError{"cover", "not a picture"}
+	}
+	if tagwrite.Links(fi) > 1 {
+		return tagwrite.Result{}, tagwrite.ErrHardlinked
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		if errors.Is(err, syscall.EROFS) {
+			return tagwrite.Result{}, tagwrite.ErrReadOnly
+		}
+		return tagwrite.Result{}, err
+	}
+	old, err := io.ReadAll(f)
+	f.Close()
+	if err != nil {
+		return tagwrite.Result{}, err
+	}
+	if bytes.Equal(old, data) {
+		return tagwrite.Result{ModTime: fi.ModTime(), Size: fi.Size()}, nil
+	}
+	c, tmp, err := tagwrite.NewCopy(ctx, j, path, "")
+	if err != nil {
+		return tagwrite.Result{}, err
+	}
+	if _, err = tmp.Write(data); err == nil {
+		err = c.Finish(tmp, fi, int64(len(data)))
+	}
+	if err != nil {
+		tmp.Close()
+		return tagwrite.Result{}, errors.Join(err, c.Discard(context.WithoutCancel(ctx)))
+	}
+	return swap(ctx, c, path, expect, false)
+}

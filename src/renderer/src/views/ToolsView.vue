@@ -30,6 +30,7 @@
           output-to="#tools-output-deleted"
           @count="counts.deleted = $event"
         />
+        <tag-history-section v-show="tool === 'tags'" output-to="#tools-output-tags" />
       </div>
       <div class="tools-view__output">
         <div
@@ -52,6 +53,7 @@
           id="tools-output-deleted"
           class="tools-view__tool-output"
         />
+        <div v-show="tool === 'tags'" id="tools-output-tags" class="tools-view__tool-output" />
       </div>
     </div>
   </div>
@@ -71,6 +73,7 @@ import DeletedSection from '@/components/tools/DeletedSection.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import MissingSection from '@/components/tools/MissingSection.vue'
+import TagHistorySection from '@/components/tools/TagHistorySection.vue'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
 
@@ -79,20 +82,28 @@ const TOOLS = [
   { value: 'duplicates', label: 'tools.tabs.duplicates', icon: 'mdi-content-duplicate' },
   { value: 'missing', label: 'tools.tabs.missing', icon: 'mdi-file-question-outline' },
   { value: 'deleted', label: 'tools.tabs.deleted', icon: 'mdi-delete-clock-outline' },
+  { value: 'tags', label: 'tools.tabs.tags', icon: 'mdi-tag-multiple-outline' },
 ] as const
 
 type Tool = (typeof TOOLS)[number]['value']
 
 /** What an administrator of Beacon's own library does to the music itself:
- * measuring, finding duplicates, forgetting songs whose files are gone
- * and putting back deleted ones
+ * measuring, finding duplicates, forgetting songs whose files are gone,
+ * putting back deleted ones and taking back tag changes
  * (docs/plans/own-library.md). One tool at a time, picked in the tabs:
  * its controls on the left, what it shows on the right, so a long list
  * scrolls without taking the controls along. The tool is part of the
  * address (`/tools/missing`), as Settings' tab is. */
 export default {
   name: 'ToolsView',
-  components: { DeletedSection, DuplicatesSection, EmptyState, MeasureSection, MissingSection },
+  components: {
+    DeletedSection,
+    DuplicatesSection,
+    EmptyState,
+    MeasureSection,
+    MissingSection,
+    TagHistorySection,
+  },
   data() {
     return {
       counts: { duplicates: 0, missing: 0, deleted: 0 } as Record<string, number>,

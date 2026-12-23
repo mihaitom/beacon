@@ -5,6 +5,7 @@
 //	library/library-secret.key  what its passwords are sealed with
 //	library/backups/            copies of both
 //	library/cache/              covers, made again when missing
+//	library/tag-covers/         pictures replaced in files, kept for undoing
 //
 // They lay beside connect's files at first. Prepare moves them, and has to
 // before the database is opened: connect moves its own files itself, and
@@ -36,6 +37,9 @@ func (d Dir) Database() string { return filepath.Join(d.path, database) }
 func (d Dir) Key() string      { return filepath.Join(d.path, key) }
 func (d Dir) Backups() string  { return filepath.Join(d.path, store.BackupDir) }
 func (d Dir) Covers() string   { return filepath.Join(d.path, "cache", "artwork") }
+
+// TagCovers is not in the cache: a replaced picture cannot be made again.
+func (d Dir) TagCovers() string { return filepath.Join(d.path, "tag-covers") }
 
 // Prepare makes the library's folder in data and moves the files in that
 // lay beside it. Interrupted, the next start goes on.

@@ -1,0 +1,170 @@
+import { defineStore } from 'pinia'
+import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
+import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
+import {
+  describeTagError,
+  describeTagRefusal,
+  followTagChange,
+  saveTags,
+  undoTagChange,
+  type TagChange,
+  type TagSaveRequest,
+  type TagTarget,
+  type TagWarningKind,
+} from '@/services/connect/tagging'
+import { useLibraryStore } from './library'
+
+const ALL_WARNINGS: TagWarningKind[] = ['split', 'merge']
+
+/** Undoing is offered for longer than a notice is usually up: the result
+ * is looked at first. */
+const UNDO_OFFER_MS = 20_000
+
+function t(key: string, named: Record<string, unknown> = {}): string {
+  return i18n.global.t(key, named)
+}
+
+function counted(key: string, n: number): string {
+  return i18n.global.t(key, { n: i18n.global.n(n) }, n)
+}
+
+/** A change being written. */
+export interface RunningTagChange {
+  id: string
+  name: string
+  done: number
+  total: number
+}
+
+// Outside the state: what stops the asking is no business of a component.
+const following = new Set<AbortController>()
+
+/**
+ * Saving tags and taking them back (docs/plans/tagging.md).
+ *
+ * A save runs in the library whether or not anybody watches, so it is
+ * followed here and not by the dialog it was started from: closing that
+ * must not cost the lists their update or the user the word on how it went.
+ */
+export const useTaggingStore = defineStore('tagging', {
+  state: () => ({
+    running: null as RunningTagChange | null,
+  }),
+
+  actions: {
+    /** Starts a save and follows it. Rejects when it is refused, before
+     * anything was written; null when it is no longer followed. */
+    async save(request: TagSaveRequest, target: TagTarget): Promise<TagChange | null> {
+      const { id } = await saveTags(request)
+      return this.follow(id, request.name, target)
+    },
+
+    /** Takes a change back, or an undo. Rejects when refused. Which songs
+     * it reaches is not known here, hence the empty target. */
+    async undo(
+      change: { id: string; name: string },
+      options: { confirmed?: boolean; target?: TagTarget } = {},
+    ): Promise<TagChange | null> {
+      const { id } = await undoTagChange(change.id, options.confirmed ? ALL_WARNINGS : [])
+      return this.follow(id, change.name, options.target ?? {})
+    },
+
+    /** Undo from a notice, where a refusal can only be another notice. */
+    async undoFromToast(
+      change: { id: string; name: string },
+      target: TagTarget,
+      confirmed = false,
+    ): Promise<void> {
+      try {
+        await this.undo(change, { confirmed, target })
+      } catch (error) {
+        if (!confirmed && ownLibraryErrorKey(error) === 'confirm') {
+          emitter.emit('toast', {
+            level: 'information',
+            title: t('tagging.undoRegroupsTitle'),
+            message: t('tagging.undoRegroups'),
+            timeoutMs: UNDO_OFFER_MS,
+            action: {
+              label: t('tagging.undoAnyway'),
+              onClick: () => void this.undoFromToast(change, target, true),
+            },
+          })
+          return
+        }
+        emitter.emit('toast', ['error', change.name, describeTagError(error, t)])
+      }
+    },
+
+    async follow(id: string, name: string, target: TagTarget): Promise<TagChange | null> {
+      const mine = new AbortController()
+      following.add(mine)
+      this.running = { id, name, done: 0, total: 0 }
+      let change: TagChange | null = null
+      try {
+        change = await followTagChange(id, {
+          signal: mine.signal,
+          onProgress: ({ done, total }) => {
+            this.running = { id, name, done, total }
+          },
+        })
+      } catch (error) {
+        console.error('[tagging] lost track of a change:', error)
+        emitter.emit('toast', ['error', name, t('tagging.lostTrack')])
+      } finally {
+        following.delete(mine)
+        if (this.running?.id === id) this.running = null
+      }
+      if (mine.signal.aborted) return null
+      // Also when it failed or was lost: files may have been written by then.
+      this.refresh(target)
+      if (change) this.report(change, target)
+      return change
+    },
+
+    /** Everything showing the songs reads them again. */
+    refresh(target: TagTarget): void {
+      const library = useLibraryStore()
+      // reloadAfterScan() empties these only after its first await, by
+      // which time a page answering the event has read the old album.
+      library.albumCache = {}
+      library.artistCache = {}
+      emitter.emit('tagsChanged', { songs: target.songs ?? [], albums: target.albums ?? [] })
+      void library.reloadAfterScan()
+    },
+
+    report(change: TagChange, target: TagTarget): void {
+      const why = change.error ? describeTagRefusal(change.error, change.detail ?? '', t) : ''
+      if (change.state === 'failed') {
+        emitter.emit('toast', ['error', t('tagging.notSaved', { name: change.name }), why])
+        return
+      }
+      const undo = change.kind === 'undo'
+      const skipped = change.files.filter((file) => file.skipped.length).length
+      const messages = [counted('tagging.filesWritten', change.done)]
+      if (skipped) messages.push(counted('tagging.filesSkipped', skipped))
+      if (why) messages.push(t('tagging.partial', { why }))
+      emitter.emit('toast', {
+        level: change.state === 'partial' ? 'information' : 'success',
+        title: t(undo ? 'tagging.undone' : 'tagging.saved', { name: change.name }),
+        message: messages.join(' '),
+        ...(change.undoable && !undo
+          ? {
+              timeoutMs: UNDO_OFFER_MS,
+              action: {
+                label: t('common.undo'),
+                onClick: () => void this.undoFromToast(change, target),
+              },
+            }
+          : {}),
+      })
+    },
+
+    /** The library goes on writing; nobody here is left to be told. */
+    resetForLogout(): void {
+      following.forEach((one) => one.abort())
+      following.clear()
+      this.running = null
+    },
+  },
+})

@@ -23,8 +23,16 @@
       >
         <!-- As on the artist page: only with more than one background to
          - step through. -->
-        <template v-if="canCycleBackground" #controls>
+        <template v-if="canCycleBackground || taggable" #controls>
           <v-btn
+            v-if="taggable"
+            icon="mdi-tag-edit-outline"
+            variant="text"
+            :title="$t('tagging.menu')"
+            @click="editTags"
+          />
+          <v-btn
+            v-if="canCycleBackground"
             icon="mdi-wallpaper"
             variant="text"
             :title="$t('nowPlaying.nextBackground')"
@@ -116,6 +124,7 @@ import { formatTotalDuration } from '@/services/totalDuration'
 import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
+import { emitter } from '@/emitter'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
@@ -142,6 +151,7 @@ import {
 } from '@/services/library/missingTracks'
 import { useFanartStore } from '@/stores/fanart'
 import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
+import { canEditTags } from '@/services/library/tagEditing'
 import { useTakeInStore } from '@/stores/takeIn'
 
 // Beyond this many the meta line stops being one line; the first ones are
@@ -186,6 +196,9 @@ export default {
     /** The linked server this album can be downloaded from, '' for none. */
     takeInFrom(): string {
       return this.album ? useTakeInStore().serverFor([this.album.id]) : ''
+    },
+    taggable(): boolean {
+      return !!this.album && canEditTags([this.album.id])
     },
     savable(): boolean {
       return !!this.album && canSaveToDevice([this.album.id])
@@ -272,6 +285,10 @@ export default {
   },
   created() {
     this.loadAlbum()
+    emitter.on('tagsChanged', this.refreshAlbum)
+  },
+  beforeUnmount() {
+    emitter.off('tagsChanged', this.refreshAlbum)
   },
   watch: {
     '$route.params.id': 'loadAlbum',
@@ -287,6 +304,38 @@ export default {
     },
   },
   methods: {
+    editTags(): void {
+      if (!this.album) return
+      emitter.emit('editTags', { albums: [this.album.id], name: this.album.name })
+    },
+    /** Tags changed: the same page with the new values, without the empty
+     * moment of loadAlbum(). Two albums that became one have a new id, and
+     * the songs know which. */
+    async refreshAlbum(): Promise<void> {
+      const shown = this.album
+      if (!shown) return
+      try {
+        const album = await this.libraryStore.fetchAlbum(shown.id)
+        if (this.album !== shown) return
+        this.album = album
+        this.edition = null
+        this.showMissing = false
+        if (album.artist !== shown.artist) void this.loadArt(album.artist, album.id)
+        if (album.artist !== shown.artist || album.name !== shown.name) {
+          void this.loadBio(album, album.id)
+        }
+      } catch {
+        const song = shown.songs[0]
+        if (!song) return
+        const albumId = await this.libraryStore
+          .client()
+          .getSongDetails(song.id)
+          .then((detail) => detail.albumId)
+          .catch(() => undefined)
+        if (this.album !== shown || !albumId || albumId === shown.id) return
+        void this.$router.replace(`/albums/${albumId}`)
+      }
+    },
     saveFiles(): void {
       if (!this.album) return
       void saveToDevice({

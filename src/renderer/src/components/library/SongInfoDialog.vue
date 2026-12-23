@@ -1,5 +1,11 @@
 <template>
-  <v-dialog v-model="visible" max-width="640" scrollable class="song-info">
+  <v-dialog
+    :model-value="visible"
+    max-width="640"
+    scrollable
+    class="song-info"
+    @update:model-value="close"
+  >
     <v-card v-if="song" class="song-info__card beacon-dialog">
       <!-- The same lit-artwork header every album, artist and playlist page
          - opens with (DetailHeader.vue), at dialog scale: blurred cover
@@ -17,14 +23,23 @@
            - with no artwork the gradient alone is still the header, rather
            - than the hero collapsing into a bare surface. -->
         <div class="song-info__scrim" />
-        <v-btn
-          class="song-info__close"
-          icon="mdi-close"
-          variant="text"
-          density="comfortable"
-          :title="$t('common.close')"
-          @click="visible = false"
-        />
+        <div class="song-info__buttons">
+          <v-btn
+            v-if="editable && !editing"
+            icon="mdi-pencil-outline"
+            variant="text"
+            density="comfortable"
+            :title="$t('tagging.menu')"
+            @click="editing = true"
+          />
+          <v-btn
+            icon="mdi-close"
+            variant="text"
+            density="comfortable"
+            :title="$t('common.close')"
+            @click="close"
+          />
+        </div>
         <div class="song-info__hero-body">
           <cover-art
             :cover-art-id="song.coverArtId"
@@ -42,7 +57,15 @@
         </div>
       </header>
 
-      <v-card-text class="song-info__body">
+      <tag-song-editor
+        v-if="editing"
+        ref="editor"
+        :key="song.id"
+        :song="song"
+        @close="editing = false"
+        @saved="editing = false"
+      />
+      <v-card-text v-else class="song-info__body">
         <div v-if="loading" class="song-info__state">
           <v-progress-circular indeterminate size="28" width="2" color="primary" />
         </div>
@@ -104,9 +127,11 @@
 // wants the rest.
 import ArtistCredit from './ArtistCredit.vue'
 import CoverArt from './CoverArt.vue'
+import TagSongEditor from '@/components/tagging/TagSongEditor.vue'
 import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
 import { songDetailSections, type SongDetailSection } from '@/services/library/songDetails'
+import { canEditTags } from '@/services/library/tagEditing'
 import type { Song } from '@/types/library'
 
 // The rows whose value is an identifier rather than prose. Named by their
@@ -117,7 +142,7 @@ const CODE_ROWS = new Set(['songInfo.path', 'songInfo.musicBrainzId', 'songInfo.
 
 export default {
   name: 'SongInfoDialog',
-  components: { ArtistCredit, CoverArt },
+  components: { ArtistCredit, CoverArt, TagSongEditor },
   data() {
     return {
       visible: false,
@@ -128,6 +153,10 @@ export default {
       sections: [] as SongDetailSection[],
       loading: false,
       error: false,
+      /** Asked when it opens: the shell can change with the window. */
+      editable: false,
+      /** The pencil turned the rows into a form. */
+      editing: false,
       listener: null as ((song: Song) => void) | null,
     }
   },
@@ -145,15 +174,28 @@ export default {
   mounted() {
     this.listener = (song: Song) => {
       this.song = song
+      this.editable = canEditTags([song.id])
+      this.editing = false
       this.visible = true
       void this.load(song)
     }
     emitter.on('showSongInfo', this.listener)
+    emitter.on('tagsChanged', this.reload)
   },
   beforeUnmount() {
     if (this.listener) emitter.off('showSongInfo', this.listener)
+    emitter.off('tagsChanged', this.reload)
   },
   methods: {
+    /** Asks first when the form holds something not saved. */
+    async close(): Promise<void> {
+      const editor = this.$refs.editor as InstanceType<typeof TagSongEditor> | undefined
+      if (editor && !(await editor.mayClose())) return
+      this.visible = false
+    },
+    reload(): void {
+      if (this.visible && this.song) void this.load(this.song)
+    },
     isCode(labelKey: string): boolean {
       return CODE_ROWS.has(labelKey)
     },
@@ -167,6 +209,16 @@ export default {
         // otherwise paint the wrong track's fields into the dialog.
         if (this.song?.id !== song.id) return
         this.sections = songDetailSections(detail, this.$i18n.locale)
+        // Its tags may be newer than the list it was opened from.
+        if (this.editable) {
+          this.song = {
+            ...song,
+            title: detail.title ?? song.title,
+            artist: detail.artist ?? song.artist,
+            album: detail.album ?? song.album,
+            coverArtId: detail.coverArt ?? song.coverArtId,
+          }
+        }
       } catch {
         if (this.song?.id !== song.id) return
         this.error = true
@@ -233,7 +285,8 @@ export default {
     linear-gradient(to bottom, transparent 55%, rgba(var(--v-theme-background), 0.55));
 }
 
-.song-info__close {
+.song-info__buttons {
+  display: flex;
   position: absolute;
   top: 8px;
   right: 8px;
@@ -245,8 +298,8 @@ export default {
   display: flex;
   align-items: center;
   gap: 18px;
-  /* Right side kept clear of the close button above it. */
-  padding: 20px 52px 20px 20px;
+  /* Right side kept clear of the buttons above it. */
+  padding: 20px 88px 20px 20px;
 }
 
 .song-info__art {

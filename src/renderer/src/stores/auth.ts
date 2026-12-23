@@ -22,6 +22,7 @@ import { postPlexPinCheck, postPlexPinInitiate, postPlexResources } from '@/serv
 import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
+import { useTaggingStore } from './tagging'
 import { useTakeInStore } from './takeIn'
 import { capabilitiesFor, type ServerCapabilities } from '@/services/capabilities'
 import type {
@@ -651,6 +652,7 @@ export const useAuthStore = defineStore('auth', {
       usePlaybackStore().resetForLogout()
       useConnectStore().resetForLogout()
       useTakeInStore().resetForLogout()
+      useTaggingStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''

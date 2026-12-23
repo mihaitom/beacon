@@ -32,8 +32,8 @@ conventions are, and which mistakes have already been made once.
 A Subsonic server over a mounted music folder, in the Docker image only,
 started by `start.sh` when music is mounted at `/music` and listening on
 127.0.0.1. connect signs in to it like to a Navidrome on the same machine;
-it reports `type: "beacon"`. It writes into the music only when an
-administrator measures it (ReplayGain and BPM into the tags), never on a
+it reports `type: "beacon"`. It writes into tags only when an
+administrator measures (ReplayGain and BPM) or edits them, never on a
 scan.
 
 | Path                         | What it is                                                                                     |
@@ -46,6 +46,8 @@ scan.
 | `library/internal/artwork`   | Covers, scaled and cached on disk                                                              |
 | `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                            |
 | `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
+| `library/internal/tagedit`   | Editing any tag and the cover: a checked copy through TagLib, swapped in by `tagwrite`         |
+| `library/internal/tagging`   | Saving edited tags as one change, its history and undo for 30 days                            |
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
 | `library/internal/api`       | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*` |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |

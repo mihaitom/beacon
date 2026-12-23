@@ -163,6 +163,14 @@ func FingerprintArgs(path string) []string {
 		"-vn", "-map", "0:a:0", "-ac", "2", "-f", "chromaprint", "-fp_format", "raw", "-"}
 }
 
+// LookupFingerprintArgs are the arguments for the fingerprint AcoustID
+// looks a song up by: of its first two minutes, as fpcalc makes it, in the
+// compressed form.
+func LookupFingerprintArgs(path string) []string {
+	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-i", path,
+		"-vn", "-map", "0:a:0", "-t", "120", "-ac", "2", "-f", "chromaprint", "-fp_format", "base64", "-"}
+}
+
 func (c *Chromaprint) compute(ctx context.Context, path string) ([]uint32, error) {
 	cmd := exec.CommandContext(ctx, c.FFmpeg, FingerprintArgs(path)...)
 	var stdout, stderr bytes.Buffer
