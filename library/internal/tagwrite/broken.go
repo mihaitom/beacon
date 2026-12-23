@@ -82,7 +82,8 @@ func brokenChunks(r io.ReaderAt, size int64) bool {
 		if id := string(h[:4]); (id == "data" || id == "SSND") && to > end {
 			// Where the file ends or goes on in order after it, only the
 			// form is wrong.
-			return to > end+formSlack && to < size && !chunkAt(r, to+n%2, size)
+			next := to + n%2
+			return to > end+formSlack && next < size && !chunkAt(r, next, size) && !harmless(r, next, size)
 		}
 		odd = n%2 == 1
 		at = to + n%2
@@ -92,8 +93,10 @@ func brokenChunks(r io.ReaderAt, size int64) bool {
 
 func chunkAt(r io.ReaderAt, at, size int64) bool {
 	id := make([]byte, 4)
-	_, err := r.ReadAt(id, at)
-	return err == nil && at+8 <= size && chunkID(id)
+	if _, err := r.ReadAt(id, at); err != nil {
+		return true // unread is not damaged
+	}
+	return at+8 <= size && chunkID(id)
 }
 
 func chunkID(b []byte) bool {

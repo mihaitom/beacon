@@ -23,7 +23,7 @@ import (
 // Copies is what is done about a song that is there twice (duplicates.Job).
 type Copies interface {
 	// SameAudio compares by ear.
-	SameAudio(ctx context.Context, a, b store.DuplicateCandidate) bool
+	SameAudio(ctx context.Context, a, b store.DuplicateCandidate) (bool, error)
 	// Replace has a song take over an old one's history and place, and says
 	// where its file is then.
 	Replace(ctx context.Context, song, old string, whileIdle func(func() error) error) (string, error)
@@ -43,6 +43,8 @@ type There struct {
 	OtherCut bool
 	// Damaged is known once somebody looked at the album.
 	Damaged bool
+	// Unheard: whether it is damaged could not be found out.
+	Unheard bool
 	// Checking: it is still being listened to.
 	Checking bool
 
@@ -187,7 +189,10 @@ func (x *shelf) find(ctx context.Context, listen bool, as ...store.AlbumSong) (*
 	})
 	var found *There
 	for _, s := range near {
-		same, known := x.job.sameSong(ctx, listen, mine.DuplicateCandidate, s.DuplicateCandidate)
+		same, known, err := x.job.sameSong(ctx, listen, mine.DuplicateCandidate, s.DuplicateCandidate)
+		if err != nil {
+			return nil, err
+		}
 		if !known {
 			// Left out until that is known.
 			t := thereOf(mine, s)
@@ -247,8 +252,8 @@ func (j *Job) Present(ctx context.Context, albums []Album, closer bool) (map[int
 				}
 				t := *found
 				if closer && !t.Checking {
-					damaged, known := j.damaged(ctx, false, t.song.DuplicateCandidate, s.known.Duration)
-					t.Damaged, t.Checking = damaged, !known
+					damaged, known, err := j.damaged(ctx, false, t.song.DuplicateCandidate, s.known.Duration)
+					t.Damaged, t.Unheard, t.Checking = damaged, err != nil, !known && err == nil
 				}
 				out[lib.ID][s.ID] = t
 			}

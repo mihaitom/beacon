@@ -58,6 +58,11 @@ type env struct {
 	lib     store.Library
 	alike   bool // what comparing by ear says
 	heard   int
+	deaf    error // why nothing can be listened to
+}
+
+func (e *env) Heard(ctx context.Context, a, b store.DuplicateCandidate) (bool, error) {
+	return e.Match(ctx, a, b), e.deaf
 }
 
 func (e *env) Match(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) bool {

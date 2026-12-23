@@ -175,6 +175,20 @@ func (s *Store) RecordDeletion(ctx context.Context, songs []string, files []Tras
 	return tx.Commit()
 }
 
+// RecordBeside records one file put aside after its song.
+func (s *Store) RecordBeside(ctx context.Context, f TrashFile) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	f.Batch = NewID()
+	if err := recordTrashFiles(ctx, tx, []TrashFile{f}, time.Now()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func recordTrashFiles(ctx context.Context, tx *sql.Tx, files []TrashFile, at time.Time) error {
 	for _, f := range files {
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO trash_file (path, from_path, library_id, kind,

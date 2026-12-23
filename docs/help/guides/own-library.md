@@ -452,7 +452,8 @@ in the import folder as it was.
   for any other song too. The new file takes the old one's place, name,
   favourites, ratings, playlists and plays. The old one moves into
   `.beacon-duplicates` and is deleted after 30 days. A new file that is
-  damaged itself replaces nothing.
+  damaged itself replaces nothing. Lyrics that came with the new file replace
+  the old ones.
 - **Files a torrent client still shares** through a hard link stay where they
   are, and so does everything in a folder mounted read-only (`:ro`). They are
   copied, and not offered again.

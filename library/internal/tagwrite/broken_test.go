@@ -39,6 +39,8 @@ func TestBroken(t *testing.T) {
 		"zeros, then a picture":      {wav(0, format, data, zeros, jpeg), true},
 		"audio past the form":        {wav(400, format, data, jpeg), true},
 		"only the form wrong":        {wav(400, format, data, list), false},
+		"form wrong, then zeros":     {wav(400, format, data, zeros), false},
+		"form wrong, a bare tag":     {wav(400, format, data, []byte("ID3\x03\x00\x00\x00\x00\x00\x00")), false},
 		"padded with zeros":          {wav(0, format, data, zeros), false},
 		"more after the form":        {wav(whole, format, data, jpeg), false},
 		"a bare ID3 tag":             {wav(0, format, data, []byte("ID3\x03\x00\x00\x00\x00\x00\x00")), false},

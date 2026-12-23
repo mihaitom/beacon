@@ -12,6 +12,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // Folder is where a library's duplicates go, at the top of its own folder:
@@ -37,6 +38,7 @@ var (
 type Resolved struct {
 	Kept  store.DuplicateSong
 	Moved []string
+	To    []string // where their files are now
 }
 
 // Resolve keeps one copy of a group and moves the others' files into their
@@ -112,7 +114,11 @@ func (j *Job) keepOne(ctx context.Context, group string, kept store.DuplicateSon
 	for _, m := range moves {
 		j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
 	}
-	return Resolved{Kept: kept, Moved: ids}, nil
+	to := make([]string, len(moves))
+	for i, m := range moves {
+		to[i] = m.To
+	}
+	return Resolved{Kept: kept, Moved: ids, To: to}, nil
 }
 
 // Replace has song take an old one's place, without a search having found
@@ -126,6 +132,12 @@ func (j *Job) Replace(ctx context.Context, song, old string, whileIdle func(func
 			if err != nil {
 				return err
 			}
+			if song == old && len(both) > 0 {
+				// The old file went before the scan, which took the new one
+				// for it: the history is there already.
+				at = both[0].Path
+				return nil
+			}
 			if len(both) != 2 {
 				return ErrGone
 			}
@@ -133,14 +145,63 @@ func (j *Job) Replace(ctx context.Context, song, old string, whileIdle func(func
 				return err
 			}
 			kept := both[0]
-			if _, err := j.keepOne(ctx, "", kept, both[1:]); err != nil {
+			gone, err := j.keepOne(ctx, "", kept, both[1:])
+			if err != nil {
 				return err
 			}
-			at = j.rename(ctx, kept, strings.TrimSuffix(both[1].Path, path.Ext(both[1].Path))+path.Ext(kept.Path))
+			wanted := stem(both[1].Path) + path.Ext(kept.Path)
+			if at = j.rename(ctx, kept, wanted); at == wanted && at != kept.Path {
+				j.bringLyrics(ctx, kept, both[1], gone.To[0])
+			}
 			return nil
 		})
 	})
 	return at, err
+}
+
+func stem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
+
+// bringLyrics has the files named like the new song, which came in with it,
+// follow it to the old one's name. The old song's go where that went.
+func (j *Job) bringLyrics(ctx context.Context, kept, old store.DuplicateSong, aside string) {
+	from := ondisk.Path(kept.LibraryPath, path.Dir(kept.Path))
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		j.log.Warn("the lyrics of a new song were not looked for", "path", kept.Path, "err", err)
+		return
+	}
+	for _, e := range entries {
+		// ".lrc", ".en.lrc"
+		kind, named := strings.CutPrefix(tags.NFC(e.Name()), path.Base(stem(kept.Path))+".")
+		if !named || !e.Type().IsRegular() {
+			continue
+		}
+		to := ondisk.Path(old.LibraryPath, stem(old.Path)+"."+kind)
+		if _, err := os.Lstat(to); err == nil {
+			away := strings.TrimSuffix(aside, filepath.Ext(aside)) + "." + kind
+			if err := j.setAside(ctx, old, to, away); err != nil {
+				j.log.Warn("an old song's lyrics stay in use", "path", to, "err", err)
+				continue
+			}
+		}
+		if err := fsmove.NoReplace(filepath.Join(from, e.Name()), to); err != nil {
+			j.log.Warn("a new song's lyrics keep their name", "path", e.Name(), "err", err)
+		}
+	}
+}
+
+// setAside puts a file beside an old song into the duplicates folder, on
+// record first, so that it goes for good with the song.
+func (j *Job) setAside(ctx context.Context, old store.DuplicateSong, from, to string) error {
+	f := store.TrashFile{Path: to, From: from, LibraryID: old.LibraryID, Kind: store.TrashDuplicate, SongID: old.ID}
+	if err := j.store.RecordBeside(ctx, f); err != nil {
+		return err
+	}
+	err := fsmove.NoReplace(from, to)
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		err = errors.Join(err, j.store.ForgetTrashFiles(ctx, []string{to}))
+	}
+	return err
 }
 
 // rename gives a song's file the name it should have; it keeps its own

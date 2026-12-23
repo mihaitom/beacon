@@ -847,6 +847,8 @@ export default {
     failedMany: "Un album n'a pas été ajouté | {n} albums n'ont pas été ajoutés",
     failedManyHint: 'La raison est indiquée sous Outils > Importer.',
     bench: {
+      unheard:
+        'Beacon n’a pas pu écouter le fichier de la bibliothèque pour le moment et ne peut pas dire s’il est endommagé.',
       listening: 'Beacon écoute le fichier de la bibliothèque...',
       damaged: 'Le fichier de la bibliothèque est endommagé',
       otherCut: 'Autre montage : {here} ici, {there} dans la bibliothèque',
@@ -873,6 +875,8 @@ export default {
       queued: "L'album est en cours d'ajout.",
     },
     refused: {
+      unheard:
+        'Beacon n’a pas pu écouter un des fichiers et ne sait donc pas si la bibliothèque a déjà ce titre. Réessayez plus tard, ou ouvrez l’album et choisissez vous-même les titres.',
       damaged:
         'Ce fichier est lui-même endommagé et ne remplace donc pas celui de la bibliothèque. Écartez-le ou ajoutez-le sans remplacer.',
       no_library: "Il n'y a aucune bibliothèque où l'ajouter.",

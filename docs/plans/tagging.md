@@ -279,6 +279,8 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   is set aside as a resolved duplicate (`import_replace` remembers that over a
   restart). Whether the old file is damaged is found by decoding it, once
   somebody opens the album. A damaged new file replaces nothing.
+  The page sends the id of the song it showed, and another one is refused. A
+  file that cannot be read is "unheard", never damaged and never another song.
 - **A power cut** can lose a new name while the original is gone already. So
   the target folders are synced before the first original is removed, and
   without that the originals stay. A copy left in `.beacon-import/` is only

@@ -236,6 +236,8 @@ export default {
           const before = this.thereOf
           this.files = files
           // Another song after all: it is as new as the rest.
+          // A tick is for the song that was shown.
+          this.replacing = this.replacing.filter((id) => this.thereOf[id]?.id === before[id]?.id)
           const free = Object.keys(before).filter((id) => !this.thereOf[id])
           if (free.length) this.leftOut = this.leftOut.filter((id) => !free.includes(id))
         } catch (error) {
@@ -280,7 +282,11 @@ export default {
           library: this.library,
           matched: false,
           files: songs,
-          replace: this.replacing.filter((id) => songs.includes(id)),
+          replace: Object.fromEntries(
+            this.replacing
+              .filter((id) => songs.includes(id) && this.thereOf[id])
+              .map((id) => [id, this.thereOf[id]!.id]),
+          ),
           // The cover is the album's: a song without values of its own has
           // no change.
           changes: request.changes.filter(({ fields }) => Object.keys(fields).length > 0),

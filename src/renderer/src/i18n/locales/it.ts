@@ -841,6 +841,8 @@ export default {
     failedMany: 'Un album non è stato aggiunto | {n} album non sono stati aggiunti',
     failedManyHint: 'Il motivo è in Strumenti > Importa.',
     bench: {
+      unheard:
+        'Al momento Beacon non è riuscito ad ascoltare il file nella libreria e non può dire se è danneggiato.',
       listening: 'Beacon sta ascoltando il file nella libreria...',
       damaged: 'Il file nella libreria è danneggiato',
       otherCut: 'Un altro montaggio: {here} qui, {there} nella libreria',
@@ -866,6 +868,8 @@ export default {
       queued: "L'album viene aggiunto.",
     },
     refused: {
+      unheard:
+        'Beacon non è riuscito ad ascoltare uno dei file e quindi non sa se la libreria ha già quel brano. Riprova più tardi, oppure apri l’album e scegli tu i brani.',
       damaged:
         'Questo file è a sua volta danneggiato e quindi non sostituisce quello nella libreria. Lascialo fuori o aggiungilo senza sostituire.',
       no_library: "Non c'è una libreria a cui aggiungerlo.",

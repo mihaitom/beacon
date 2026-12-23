@@ -854,6 +854,8 @@ export default {
     failedMany: 'Ein Album wurde nicht hinzugefügt | {n} Alben wurden nicht hinzugefügt',
     failedManyHint: 'Warum, steht unter Werkzeuge > Import.',
     bench: {
+      unheard:
+        'Beacon konnte sich die Datei in der Bibliothek gerade nicht anhören und kann nicht sagen, ob sie beschädigt ist.',
       listening: 'Beacon hört sich die Datei in der Bibliothek noch an...',
       damaged: 'Die Datei in der Bibliothek ist beschädigt',
       otherCut: 'Andere Schnittfassung: hier {here}, in der Bibliothek {there}',
@@ -879,6 +881,8 @@ export default {
       queued: 'Das Album wird hinzugefügt.',
     },
     refused: {
+      unheard:
+        'Beacon konnte sich eine der Dateien nicht anhören und weiß deshalb nicht, ob die Bibliothek den Song schon hat. Versuche es später noch einmal oder öffne das Album und wähle die Songs selbst aus.',
       damaged:
         'Diese Datei ist selbst beschädigt und ersetzt deshalb nicht die in der Bibliothek. Lass sie weg oder füge sie hinzu, ohne zu ersetzen.',
       no_library: 'Es gibt keine Bibliothek, in die es könnte.',

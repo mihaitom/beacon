@@ -93,6 +93,8 @@ export interface ImportFolder {
 /** The song a library has already. */
 export interface ImportThere {
   library: number
+  /** The song's id, '' until a scan has read it: not to be replaced yet. */
+  id: string
   path: string
   format: string
   /** kbit/s */
@@ -105,6 +107,8 @@ export interface ImportThere {
   otherCut: boolean
   /** It does not play to its end. */
   damaged: boolean
+  /** Whether it is damaged could not be found out. */
+  unheard: boolean
   /** Still being listened to: whether it is damaged, or the same song at
    * all, is not known yet. */
   checking: boolean
@@ -131,8 +135,8 @@ export interface ImportTake {
   matched: boolean
   /** Null for every song the library does not have yet. */
   files: string[] | null
-  /** Those of `files` that take the place of the library's own. */
-  replace: string[]
+  /** The library's song each of these files takes the place of, by id. */
+  replace: Record<string, string>
   changes: TagChangeRequest[]
   /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
   cover: string
@@ -209,8 +213,8 @@ export function songsToTake(album: ImportAlbum, library: number): number {
 }
 
 /** Whether Beacon suggests taking the new file for the old one. */
-export function isUpgrade({ damaged, quality, otherCut, checking }: ImportThere): boolean {
-  return !checking && (damaged || (quality === 'better' && !otherCut))
+export function isUpgrade({ id, damaged, quality, otherCut, checking }: ImportThere): boolean {
+  return !!id && !checking && (damaged || (quality === 'better' && !otherCut))
 }
 
 type Translate = (key: string, named: Record<string, unknown>) => string
@@ -226,6 +230,7 @@ const REFUSALS = [
   'nothing',
   'cover_gone',
   'damaged',
+  'unheard',
 ]
 
 /** Why an album was not taken in, in words. */

@@ -39,9 +39,9 @@ type Take struct {
 	// Songs are the ids to take, there or not; nil for all that can be read
 	// and are not there.
 	Songs []string
-	// Replace are those of Songs that take the place of the one the library
-	// has.
-	Replace []string
+	// Replace names the library's song that one of Songs takes the place of:
+	// the one shown, by its id.
+	Replace map[string]string
 	Changes []tagging.Change
 	// Cover is the id tagging.KeepCover gave, "" for none.
 	Cover        string
@@ -58,7 +58,7 @@ type plan struct {
 	matched bool
 	cover   []byte
 	missing bool
-	replace map[string]bool
+	replace map[string]string
 }
 
 // Take has an album taken in after those asked for before, or says why not.
@@ -135,7 +135,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 
 func (j *Job) planned(t Take, a *Album) (plan, error) {
 	p := plan{lib: t.Library, chosen: t.Songs != nil, matched: t.Matched, missing: t.CoverMissing || t.Matched,
-		fields: map[string]map[string][]string{}, replace: map[string]bool{}}
+		fields: map[string]map[string][]string{}, replace: t.Replace}
 	byID := map[string]*song{}
 	for _, s := range a.songs {
 		byID[s.ID] = s
@@ -158,11 +158,10 @@ func (j *Job) planned(t Take, a *Album) (plan, error) {
 	if len(p.songs) == 0 {
 		return p, ErrNothing
 	}
-	for _, id := range t.Replace {
-		if !slices.Contains(t.Songs, id) {
+	for id, old := range t.Replace {
+		if !slices.Contains(t.Songs, id) || old == "" {
 			return p, tagwrite.ErrChanged
 		}
-		p.replace[id] = true
 	}
 	if t.Matched {
 		for _, s := range p.songs {
@@ -321,21 +320,22 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 		if err != nil {
 			return Taken{}, &tagging.FileError{Path: s.shown, Err: err}
 		}
-		there, err := x.find(ctx, true, s.known, songAs(s, r.track))
-		if err != nil {
-			return Taken{}, err
-		}
-		switch {
-		case there != nil && !p.chosen:
-			left++
-		case there != nil && p.replace[s.ID] && !replaced[there.Path]:
-			if err := j.mayReplace(ctx, r, there); err != nil {
+		there := false
+		if old := p.replace[s.ID]; old != "" && !replaced[old] {
+			if r.old, err = j.toReplace(ctx, x, p, r, old); err != nil {
 				return Taken{}, err
 			}
-			replaced[there.Path] = true
-			r.old = &there.song
-			songs = append(songs, r)
-		default:
+			replaced[old] = true
+		} else if !p.chosen {
+			found, err := x.find(ctx, true, s.known, songAs(s, r.track))
+			if err != nil {
+				return Taken{}, &tagging.FileError{Path: s.shown, Err: err}
+			}
+			there = found != nil
+		}
+		if there {
+			left++
+		} else {
 			songs = append(songs, r)
 		}
 		j.mu.Lock()
@@ -357,6 +357,7 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 			songs[i].target = stem(s.old.Path) + strings.ToLower(path.Ext(s.of.rel))
 		}
 	}
+	withLyrics(root, p, songs)
 	beside, err := j.besides(ctx, root, p, songs)
 	items = append(items, beside...) // cleared away also after an error
 	if err != nil {
@@ -395,10 +396,58 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	return out, nil
 }
 
+// toReplace is the library's song with this id, once it is sure that it is
+// the one shown for r: found as for the page, not by tags edited since.
+func (j *Job) toReplace(ctx context.Context, x *shelf, p plan, r readied, id string) (*store.AlbumSong, error) {
+	shown, err := x.find(ctx, true, p.album.described(r.of)...)
+	if err == nil && (shown == nil || shown.SongID != id) {
+		err = tagwrite.ErrChanged
+	}
+	if err != nil {
+		return nil, &tagging.FileError{Path: r.of.shown, Err: err}
+	}
+	return &shown.song, j.mayReplace(ctx, r, shown.song)
+}
+
+// withLyrics gives a song that replaces another a name of its own for now
+// where its lyrics would meet the old one's: they are found by the song's
+// name. Both get the old name once the old song is set aside.
+func withLyrics(root string, p plan, songs []readied) {
+	var files []*file
+	for _, s := range songs {
+		files = append(files, s.of.file)
+	}
+	for i, s := range songs {
+		if s.old == nil {
+			continue
+		}
+		var kinds []string
+		for _, f := range p.album.beside {
+			if songNamedLike(f, files) == s.of.file {
+				kinds = append(kinds, strings.TrimPrefix(tags.NFC(f.rel), tags.NFC(stem(s.of.rel))))
+			}
+		}
+		meets := func(base string) bool {
+			return slices.ContainsFunc(kinds, func(kind string) bool {
+				_, err := os.Lstat(ondisk.Path(root, base+kind))
+				return !errors.Is(err, os.ErrNotExist)
+			})
+		}
+		base, suffix := stem(s.target), path.Ext(s.target)
+		free := base
+		for n := 1; n < 100 && meets(free); n++ {
+			free = fmt.Sprintf("%s_%d", base, n)
+			if n == 1 {
+				kinds = append(kinds, suffix) // the song has to fit there too
+			}
+		}
+		songs[i].target = free + suffix
+	}
+}
+
 // mayReplace: the old file is the one that was looked at, and the new one is
 // whole. An old one is given up for nothing less.
-func (j *Job) mayReplace(ctx context.Context, r readied, there *There) error {
-	old := there.song
+func (j *Job) mayReplace(ctx context.Context, r readied, old store.AlbumSong) error {
 	fi, err := os.Lstat(ondisk.Path(old.LibraryPath, old.Path))
 	if old.ID == "" || err != nil || fi.Size() != old.Size || fi.ModTime().Unix() != old.Mtime {
 		return &tagging.FileError{Path: old.Path, Err: tagwrite.ErrChanged}

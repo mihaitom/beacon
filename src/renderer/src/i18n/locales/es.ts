@@ -848,6 +848,8 @@ export default {
     failedMany: 'No se añadió un álbum | No se añadieron {n} álbumes',
     failedManyHint: 'El motivo está en Herramientas > Importar.',
     bench: {
+      unheard:
+        'Beacon no ha podido escuchar ahora el archivo de la biblioteca, así que no puede decir si está dañado.',
       listening: 'Beacon está escuchando el archivo de la biblioteca...',
       damaged: 'El archivo de la biblioteca está dañado',
       otherCut: 'Otro montaje: {here} aquí, {there} en la biblioteca',
@@ -873,6 +875,8 @@ export default {
       queued: 'El álbum se está añadiendo.',
     },
     refused: {
+      unheard:
+        'Beacon no ha podido escuchar uno de los archivos y no sabe si la biblioteca ya tiene esa canción. Inténtalo más tarde, o abre el álbum y elige tú las canciones.',
       damaged:
         'Este archivo también está dañado, así que no reemplaza al de la biblioteca. Déjalo fuera o añádelo sin reemplazar.',
       no_library: 'No hay ninguna biblioteca a la que añadirlo.',

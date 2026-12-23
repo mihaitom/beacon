@@ -830,6 +830,8 @@ export default {
     failedMany: 'One album was not added | {n} albums were not added',
     failedManyHint: 'Tools > Import says why.',
     bench: {
+      unheard:
+        'Beacon could not listen to the file in the library just now, so it cannot say whether that is damaged.',
       listening: 'Beacon is listening to the file in the library...',
       damaged: 'The file in the library is damaged',
       otherCut: 'Another cut: {here} here, {there} in the library',
@@ -855,6 +857,8 @@ export default {
       queued: 'The album is being added.',
     },
     refused: {
+      unheard:
+        'Beacon could not listen to one of the files, so it cannot tell whether the library has that song. Try again later, or open the album and pick the songs yourself.',
       damaged:
         'This file is damaged itself, so it does not replace the one in the library. Leave it out or add it without replacing.',
       no_library: 'There is no library to add it to.',

@@ -67,6 +67,7 @@ function file(id: string, change: Partial<ImportFile> = {}): ImportFile {
 function there(change: Partial<ImportThere> = {}): ImportThere {
   return {
     library: 1,
+    id: 'old',
     path: 'Band/a.flac',
     format: 'MP3',
     bitrate: 320,
@@ -74,6 +75,7 @@ function there(change: Partial<ImportThere> = {}): ImportThere {
     quality: 'same',
     otherCut: false,
     damaged: false,
+    unheard: false,
     checking: false,
     ...change,
   }
@@ -244,8 +246,8 @@ describe('replacing what the library has', () => {
 
   it('suggests better files and damaged ones, not another cut', async () => {
     answer([
-      file('a', { there: [there({ quality: 'better' })] }),
-      file('b', { there: [there({ damaged: true, quality: 'worse' })] }),
+      file('a', { there: [there({ id: 'old-a', quality: 'better' })] }),
+      file('b', { there: [there({ id: 'old-b', damaged: true, quality: 'worse' })] }),
       file('c', { there: [there({ quality: 'better', otherCut: true })] }),
       file('d', { there: [there()] }),
       file('e'),
@@ -253,14 +255,14 @@ describe('replacing what the library has', () => {
     await toReview()
     await click(replaceAll(2))
     await click(t('importing.add'))
-    expect(sent()).toMatchObject({ files: ['a', 'b', 'e'], replace: ['a', 'b'] })
+    expect(sent()).toMatchObject({ files: ['a', 'b', 'e'], replace: { a: 'old-a', b: 'old-b' } })
   })
 
   it('replaces nothing by itself', async () => {
     answer([file('a', { there: [there({ quality: 'better' })] }), file('b')])
     await toReview()
     await click(t('importing.add'))
-    expect(sent()).toMatchObject({ files: ['b'], replace: [] })
+    expect(sent()).toMatchObject({ files: ['b'], replace: {} })
   })
 
   it('a song left out again replaces nothing either', async () => {
@@ -275,7 +277,7 @@ describe('replacing what the library has', () => {
       .click()
     await flushPromises()
     await click(t('importing.add'))
-    expect(sent()).toMatchObject({ files: ['b'], replace: [] })
+    expect(sent()).toMatchObject({ files: ['b'], replace: {} })
   })
 
   it('waits for what is still listened to, and keeps the ticks', async () => {
@@ -297,7 +299,31 @@ describe('replacing what the library has', () => {
       vi.useRealTimers()
     }
     await click(t('importing.add'))
-    expect(sent()).toMatchObject({ files: ['b'], replace: ['b'] })
+    expect(sent()).toMatchObject({ files: ['b'], replace: { b: 'old' } })
+  })
+
+  it('forgets a tick when another song is shown there', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const other = file('b', { there: [there({ checking: true })] })
+      answer([file('a', { there: [there()] }), other])
+      await toReview()
+      tickReplace().click()
+      await flushPromises()
+      answer([file('a', { there: [there({ id: 'another' })] }), file('b')])
+      await vi.advanceTimersByTimeAsync(3000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await click(t('importing.add'))
+    expect(sent().replace).toEqual({})
+  })
+
+  it('offers no replacing of a song no scan has read yet', async () => {
+    answer([file('a', { there: [there({ id: '', quality: 'better' })] }), file('b')])
+    await toReview()
+    expect(tickReplace()).toBeNull()
+    expect(button(replaceAll(1))).toBeUndefined()
   })
 
   it('takes in a song that turns out to be another one', async () => {

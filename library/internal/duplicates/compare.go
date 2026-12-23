@@ -31,9 +31,14 @@ func SameLength(a, b store.DuplicateCandidate) bool {
 }
 
 // SameAudio tells whether two songs of other lengths are one recording, cut
-// differently. It reads both files.
-func (j *Job) SameAudio(ctx context.Context, a, b store.DuplicateCandidate) bool {
-	return j.fp != nil && j.fp.Match(ctx, a, b)
+// differently. It reads both files; an error is one that cannot be read now.
+func (j *Job) SameAudio(ctx context.Context, a, b store.DuplicateCandidate) (bool, error) {
+	if h, ok := j.fp.(interface {
+		Heard(ctx context.Context, a, b store.DuplicateCandidate) (bool, error)
+	}); ok {
+		return h.Heard(ctx, a, b)
+	}
+	return j.fp != nil && j.fp.Match(ctx, a, b), nil
 }
 
 // Quality is 1 where a is of better quality than b, -1 where it is of worse,

@@ -29,7 +29,7 @@ Only songs on the same album count. A song you have on a best-of is still added 
 
 ## Does Beacon see that my new file is better, or that the old one is damaged?
 
-Yes, once you open the album. It compares format and bitrate, lossless before lossy, and plays the library's file through in the background to find out whether it breaks off early. That takes a few seconds per song. Where the new file is better or the old one is damaged, Beacon suggests replacing it. It never does so by itself, and "Add all clear ones" replaces nothing.
+Yes, once you open the album. It compares format and bitrate, lossless before lossy, and plays the library's file through in the background to find out whether it breaks off early. That takes a few seconds per song. Where the new file is better or the old one is damaged, Beacon suggests replacing it. It never does so by itself, and "Add all clear ones" replaces nothing. If it cannot read the file at that moment, for example because a network share is away, it says so and tries again later.
 
 A crackle or a skip in the middle of a file is not found, only a file that ends too soon or cannot be played at all, and a WAV or AIFF file whose end another program wrote over.
 

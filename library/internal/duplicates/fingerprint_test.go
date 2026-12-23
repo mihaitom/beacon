@@ -218,3 +218,39 @@ func TestARememberedFingerprintMatchesOnlyAsItWasKept(t *testing.T) {
 		t.Errorf("%d fingerprints kept, want the three there were", len(c.cache))
 	}
 }
+
+// A file that is away for a moment is no other song for good. A stand-in for
+// ffmpeg prints the file as its fingerprint, so that this runs everywhere.
+func TestAFileThatCannotBeReadIsAskedAgain(t *testing.T) {
+	dir := t.TempDir()
+	ff := filepath.Join(dir, "ffmpeg")
+	script := `#!/bin/sh
+case "$*" in *-muxers*) echo " E chromaprint Chromaprint"; exit;; esac
+while [ "$1" != "-i" ]; do shift; done
+exec cat "$2"
+`
+	if err := os.WriteFile(ff, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	print := make([]byte, 4*300)
+	for i := range print {
+		print[i] = byte(rand.IntN(256))
+	}
+	at, away := filepath.Join(dir, "b.flac"), filepath.Join(dir, "away")
+	for _, p := range []string{filepath.Join(dir, "a.flac"), at} {
+		if err := os.WriteFile(p, print, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := store.DuplicateCandidate{ID: "a", LibraryPath: dir, Path: "a.flac", Duration: 30, Size: 1}
+	b := store.DuplicateCandidate{ID: "b", LibraryPath: dir, Path: "b.flac", Duration: 33, Size: 1}
+	c := &Chromaprint{FFmpeg: ff, Log: slog.New(slog.DiscardHandler)}
+	os.Rename(at, away)
+	if _, err := c.Heard(t.Context(), a, b); err == nil {
+		t.Error("no word that it could not be read")
+	}
+	os.Rename(away, at)
+	if same, err := c.Heard(t.Context(), a, b); !same || err != nil {
+		t.Errorf("%v %v", same, err)
+	}
+}

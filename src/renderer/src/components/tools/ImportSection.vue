@@ -175,7 +175,7 @@ export default {
             library: this.library,
             matched,
             files: null,
-            replace: [],
+            replace: {},
             changes: [],
             cover: '',
             coverMode: 'missing',

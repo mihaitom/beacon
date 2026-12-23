@@ -88,11 +88,16 @@ func TestAnotherLengthIsListenedTo(t *testing.T) {
 func (e *env) replace() {
 	e.t.Helper()
 	a := e.only()
+	there := e.there(false)
 	var ids []string
+	replace := map[string]string{}
 	for _, s := range a.Songs() {
 		ids = append(ids, s.ID)
+		if t, has := there[s.Path]; has {
+			replace[s.ID] = t.SongID
+		}
 	}
-	e.take(Take{ID: a.ID, Revision: a.Revision, Songs: ids, Replace: ids})
+	e.take(Take{ID: a.ID, Revision: a.Revision, Songs: ids, Replace: replace})
 }
 
 func (e *env) scan() {
@@ -408,4 +413,162 @@ func TestAWAVWithItsEndOverwrittenIsDamaged(t *testing.T) {
 		t.Errorf("%+v", a)
 	}
 	e.holds(e.root, "x.mp3")
+}
+
+// ── the review of 2026-12-23 ────────────────────────────────────────────────
+
+// The old file is deleted by hand before the scan, which then takes the new
+// one for it and gives it its id.
+func TestTheNewSongStaysWhenTheOldFileWentFirst(t *testing.T) {
+	e := newEnv(t)
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	id := e.songs()["x.mp3"]
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	e.replace()
+	os.Remove(filepath.Join(e.root, "x.mp3"))
+	e.scan()
+	if e.songs()["x.flac"] != id {
+		t.Fatalf("not the case meant: %v", e.songs())
+	}
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, "x.flac")
+	if open, _ := e.store.ImportReplacements(e.ctx); len(open) != 0 {
+		t.Errorf("%v", open)
+	}
+}
+
+func TestTheSongShownIsReplacedWhateverTheTagsBecome(t *testing.T) {
+	e := newEnv(t)
+	e.have("song.mp3", tagged("Song", "A", "Tide", 1, ""))
+	e.have("other.mp3", tagged("Other", "A", "Tide", 2, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	// By the new tags alone the other one would be nearer.
+	if _, err := e.store.DB().Exec(`UPDATE song SET duration = duration + 1 WHERE path = 'song.mp3'`); err != nil {
+		t.Fatal(err)
+	}
+	a := e.only()
+	s := a.Songs()[0]
+	shown := e.there(false)["drop/a.flac"]
+	take := Take{ID: a.ID, Revision: a.Revision, Songs: []string{s.ID}, Replace: map[string]string{s.ID: shown.SongID},
+		Changes: []tagging.Change{{ID: s.ID, Revision: s.Revision, Fields: map[string][]string{"title": {"Other"}, "track": {"2"}}}}}
+	e.take(take)
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, ".beacon-duplicates/song.mp3", "other.mp3", "song.flac")
+}
+
+func TestAnotherSongThanTheOneShownIsNotReplaced(t *testing.T) {
+	e := newEnv(t)
+	e.have("song.mp3", tagged("Song", "A", "Tide", 1, ""))
+	e.have("other.mp3", tagged("Other", "A", "Tide", 2, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	a := e.only()
+	id := a.Songs()[0].ID
+	e.take(Take{ID: a.ID, Revision: a.Revision, Songs: []string{id}, Replace: map[string]string{id: e.songs()["other.mp3"]}})
+	if a := e.job.Status().Albums[0]; a.Error != tagging.KeyChanged {
+		t.Errorf("%+v", a)
+	}
+	e.holds(e.root, "other.mp3", "song.mp3")
+	e.holds(e.in, "drop/a.flac")
+}
+
+// A share that drops out says nothing about the file, and is asked again.
+func TestAFileThatCannotBeReadIsNotDamaged(t *testing.T) {
+	e := newEnv(t)
+	e.have("x.flac", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	a := e.only()
+	clock := e.job.now()
+	e.job.now = func() time.Time { return clock }
+	look := func() There {
+		all, err := e.job.Present(e.ctx, []Album{a}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[e.lib.ID][a.Songs()[0].ID]
+	}
+	at, away := filepath.Join(e.root, "x.flac"), filepath.Join(e.root, "away")
+	look()
+	os.Rename(at, away)
+	e.listen()
+	if got := look(); got.Damaged || !got.Unheard || got.Checking {
+		t.Errorf("%+v", got)
+	}
+	os.Rename(away, at)
+	clock = clock.Add(2 * listenAgain)
+	if got := look(); !got.Checking {
+		t.Errorf("not asked again: %+v", got)
+	}
+	e.listen()
+	if got := look(); got.Damaged || got.Unheard || got.Checking {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestASongThatCannotBeComparedNowIsNotTakenForAnother(t *testing.T) {
+	e := newEnv(t)
+	e.deaf = errors.New("the share is away")
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	if _, err := e.store.DB().Exec(`UPDATE song SET duration = 200`); err != nil {
+		t.Fatal(err)
+	}
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/b.flac", tagged("New", "A", "Tide", 2, ""))
+	a := e.only()
+	e.there(false)
+	e.listen()
+	if got := e.there(false)["drop/a.flac"]; !got.Checking {
+		t.Errorf("%+v", got)
+	}
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	if a := e.job.Status().Albums[0]; a.Error != "unheard" {
+		t.Errorf("%+v", a)
+	}
+	e.holds(e.root, "x.mp3")
+	e.holds(e.in, "drop/a.flac", "drop/b.flac")
+}
+
+func TestNewLyricsComeWithTheNewSong(t *testing.T) {
+	for _, suffix := range []string{"mp3", "flac"} {
+		t.Run(suffix, func(t *testing.T) {
+			e := newEnv(t)
+			e.have("Old/x."+suffix, tagged("Song", "A", "Tide", 1, ""))
+			write(t, e.root, "Old/x.lrc", "old words")
+			testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+			write(t, e.in, "drop/a.lrc", "new words")
+			e.replace()
+			// Until the old song goes, each has its own.
+			e.holds(e.root, "Old/x."+suffix, "Old/x.lrc", "Old/x_1.flac", "Old/x_1.lrc")
+			e.scan()
+			e.job.settleOpen(e.ctx)
+			e.holds(e.root, ".beacon-duplicates/Old/x.lrc", ".beacon-duplicates/Old/x."+suffix, "Old/x.flac", "Old/x.lrc")
+			if b, _ := os.ReadFile(filepath.Join(e.root, "Old/x.lrc")); string(b) != "new words" {
+				t.Errorf("%s", b)
+			}
+			due, err := e.store.DueTrash(e.ctx, 0, true)
+			if err != nil || len(due) != 2 {
+				t.Errorf("not both go for good later: %v %v", due, err)
+			}
+		})
+	}
+}
+
+// An ffmpeg that fails at everything says nothing about a song; one that
+// works, and finds no sound, does.
+func TestWithoutAWorkingFFmpegNothingIsDamaged(t *testing.T) {
+	testmusic.Require(t)
+	dir := t.TempDir()
+	noise := filepath.Join(dir, "a.mp3")
+	write(t, dir, "a.mp3", strings.Repeat("no sound at all ", 500))
+	if damaged, err := damagedFile(t.Context(), noise, "mp3", 100, 100); !damaged || err != nil {
+		t.Errorf("no sound: %v %v", damaged, err)
+	}
+	broken := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\necho no such format >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FFMPEG_PATH", broken)
+	if damaged, err := damagedFile(t.Context(), noise, "mp3", 100, 100); damaged || !errors.Is(err, ErrUnheard) {
+		t.Errorf("no ffmpeg to speak of: %v %v", damaged, err)
+	}
 }

@@ -198,6 +198,7 @@ type Job struct {
 	// What the sound said, and what is still to be listened to.
 	answers   map[string]bool
 	asked     map[string]bool
+	unheard   map[string]failure
 	questions []question
 
 	// The looker's own: every file as it was last seen.
@@ -209,7 +210,7 @@ type Job struct {
 func New(root string, s *store.Store, t *tagging.Job, m Matcher, written func(), scannedAt func() time.Time, log *slog.Logger) *Job {
 	return &Job{root: root, store: s, tagging: t, matcher: m, log: log, written: written, scannedAt: scannedAt,
 		now: time.Now, free: takein.FreeSpace, settle: settleAfter, pause: 1500 * time.Millisecond,
-		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{}, answers: map[string]bool{}, asked: map[string]bool{},
+		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{}, answers: map[string]bool{}, asked: map[string]bool{}, unheard: map[string]failure{},
 		lookNow: make(chan struct{}, 1), askNow: make(chan struct{}, 1), takeNow: make(chan struct{}, 1),
 		listenNow: make(chan struct{}, 1), whileIdle: func(f func() error) error { return f() }}
 }
@@ -324,6 +325,8 @@ func ErrorKey(err error) string {
 		return "busy"
 	case errors.Is(err, ErrNothing):
 		return "nothing"
+	case errors.Is(err, ErrUnheard):
+		return "unheard"
 	case errors.Is(err, ErrDamaged):
 		return "damaged"
 	case errors.Is(err, tagging.ErrNoCover):

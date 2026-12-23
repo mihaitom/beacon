@@ -11,6 +11,9 @@
     <p v-else :class="better ? 'import-there__better' : 'text-medium-emphasis'">
       {{ $t(`importing.bench.quality.${there.quality}`) }}
     </p>
+    <p v-if="there.unheard" class="text-medium-emphasis">
+      {{ $t('importing.bench.unheard') }}
+    </p>
     <p v-if="there.otherCut && !there.checking" class="text-warning">
       {{
         $t('importing.bench.otherCut', {
@@ -19,7 +22,10 @@
         })
       }}
     </p>
-    <label v-if="file.locked !== 'unreadable' && !there.checking" class="import-there__replace">
+    <label
+      v-if="there.id && file.locked !== 'unreadable' && !there.checking"
+      class="import-there__replace"
+    >
       <v-checkbox-btn
         :model-value="replace"
         color="primary"

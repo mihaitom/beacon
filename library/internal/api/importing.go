@@ -141,6 +141,7 @@ type ImportFile struct {
 // ImportThere is where a library has the song.
 type ImportThere struct {
 	Library  int64   `json:"library"`
+	ID       string  `json:"id"` // "" until a scan has read it
 	Path     string  `json:"path"`
 	Format   string  `json:"format"`
 	Bitrate  int     `json:"bitrate"`
@@ -150,6 +151,8 @@ type ImportThere struct {
 	// OtherCut: the same recording, but longer or shorter.
 	OtherCut bool `json:"otherCut"`
 	Damaged  bool `json:"damaged"`
+	// Unheard: whether it is damaged could not be found out.
+	Unheard bool `json:"unheard"`
 	// Checking: whether it is damaged, or the same song, is not known yet.
 	Checking bool `json:"checking"`
 }
@@ -177,7 +180,7 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 		}
 		for library, there := range present {
 			if t, has := there[song.ID]; has {
-				f.There = append(f.There, ImportThere{Library: library, Path: t.Path, Format: t.Format, Bitrate: t.Bitrate,
+				f.There = append(f.There, ImportThere{Library: library, ID: t.SongID, Unheard: t.Unheard, Path: t.Path, Format: t.Format, Bitrate: t.Bitrate,
 					Duration: t.Duration, Quality: qualities[t.Quality], OtherCut: t.OtherCut, Damaged: t.Damaged, Checking: t.Checking})
 			}
 		}
@@ -201,8 +204,9 @@ type ImportTakeRequest struct {
 		Library  int64    `json:"library"`
 		Matched  bool     `json:"matched"`
 		Files    []string `json:"files"`
-		// Replace are those of Files that take the place of the library's.
-		Replace []string `json:"replace"`
+		// Replace names the library's song one of Files takes the place of,
+		// both by id.
+		Replace map[string]string `json:"replace"`
 		Changes []struct {
 			ID       string              `json:"id"`
 			Revision string              `json:"revision"`
