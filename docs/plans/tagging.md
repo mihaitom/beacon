@@ -1,0 +1,188 @@
+# Plan: tagging, renaming and importing music
+
+Status: planned, nothing built. This is phase 9 of `own-library.md`, worked
+out in more detail and widened by renaming and an import folder.
+
+For Beacon's own library only, for administrators, in the desktop shell only,
+like everything else that manages the music. Built on `feature/tagging`.
+
+## Decided
+
+2026-12-18:
+
+- **Songs and albums in the first version.** One song is edited in the info
+  dialog, an album in a dialog of its own, matched with MusicBrainz.
+- **MusicBrainz replaces what is there**, genres included. Every field can be
+  unticked, and a value MusicBrainz does not have leaves the old one.
+- **Covers are embedded.** An image file already in the album's folder is
+  replaced with it, since it would win over the embedded one; where there is
+  none, none is made.
+- **AcoustID is part of it**, for files whose tags are no help.
+- **Undo for 30 days**, as long as deleted songs are kept.
+- **The usual fields in the info dialog, the rest folded away.** Shown: title,
+  artist, album, album artist, numbers, year, genres. Folded: sort names,
+  label, ISRC, MusicBrainz ids, comment.
+- **The import folder is emptied by moving**, and nothing goes into the
+  library before an administrator confirms it.
+- **File names from a pattern of the user's own**, set per library.
+- **Renaming only when asked for**, never as a side effect of tagging.
+
+## Three packages
+
+A tagging, B renaming, C importing. Each is usable without the next, and
+after each one it is decided whether to go on. C needs A and B.
+
+Tagging starts with a dialog that only reads: how good the matches are shows
+before anything can be written.
+
+## A: Tagging
+
+### A1. The album dialog, preview only
+
+- Searched by the MusicBrainz ids the files have, otherwise by artist, album,
+  number of songs and lengths. A pasted release link works too.
+- The administrator picks the edition, checks which file is which track, and
+  sees old and new values for every file.
+- Files are paired in a fixed order: the administrator's own choice, the
+  recording AcoustID heard, disc and track number, then title and length.
+  A number whose title and length both disagree is not trusted. Doubtful
+  pairs are marked.
+- A preferred edition (original year, format, country) only orders the list.
+  It never makes a doubtful match look certain.
+- Requests go through connect's `mb_get` (`core/recommendations.py`), which
+  keeps to MusicBrainz' one request a second already. The privacy dialog
+  gets an entry.
+
+### A2. Writing, the risky part
+
+`tagwrite` writes one value per field and knows only ReplayGain and BPM: any
+other key would land in a free-text field of an MP3 or M4A. Extending it to
+every field, several values, removing values and pictures, in every format,
+would be a tag library of our own.
+
+- **go-taglib writes into a copy** beside the original instead. It is what
+  the library reads with already. Measured values stay with `tagwrite`.
+- **The copy is checked before it takes the original's place:** all its tags
+  are the old ones with the change applied, its pictures are the expected
+  ones, and its audio has the same hash as before.
+- **Swapped in by `tagwrite`'s rename**, with its journal and its rules for
+  SMB, hardlinks, ownership and files somebody else changed (`own-library.md`,
+  "Writing files safely").
+- **All files of an album are checked before the first is replaced.** If one
+  cannot be written, or its copy fails the check, the album stays as it was.
+- **Every name a field goes by is changed**, `ALBUM ARTIST` beside
+  `ALBUMARTIST` for one, or the old value stays in effect.
+- **To find out first:** what go-taglib cannot write. Expected are several
+  values in WMA and Picard's lowercase `originaldate` in M4A. The dialog says
+  so instead of failing on it. ID3v2.3 tags with an extended header, which
+  TagLib misreads, are refused, as in `tagwrite`.
+
+The price is that every tagged file is written anew, so a snapshot or a
+backup keeps the old one in full. Measuring avoids that because it touches a
+whole library; tagging goes album by album.
+
+Afterwards the files are read in again and albums regrouped, without a full
+scan.
+
+### A3. History and undo
+
+- Old and new values per file, embedded covers and folder images are kept
+  for 30 days. A cover shared by an album is kept once.
+- Undo puts a value back only where the file still holds what Beacon wrote.
+  Anything changed since is left alone and named.
+- The MusicBrainz ids go back together or not at all, so no file ends up
+  with ids of two releases.
+- An undo can be undone.
+
+The next migration was 0031 on 2026-12-23; check every worktree before
+taking a number.
+
+### A4. Favourites and ratings
+
+Song ids do not depend on the tags. Album and artist ids can change
+(`carryID` in `store/regroup.go`):
+
+- Two albums that become one get a new id, since their songs come from two.
+  The favourite and the rating stay with the old albums.
+- An artist who gets a MusicBrainz id can get a new one, if another library
+  still lists them without it.
+
+Both are to be solved before the first write. The dialog also warns before
+saving when an album would fall apart or merge with another one. An album
+tagged only in part does fall apart, as the release id decides the grouping.
+
+### A5. One song, in the info dialog
+
+A pencil turns the rows into fields. Saving shows only what changed, and
+goes through the same writing and history.
+
+### A6. AcoustID
+
+- The fingerprint comes from the duplicate search's chromaprint, but has to
+  be brought into the form AcoustID takes.
+- From 2027-01-01 a lookup needs two keys: the application's, which ships
+  with Beacon, and one of the user's own
+  (<https://acoustid.org/webservice>). The administrator approves Beacon
+  through AcoustID's link, or pastes a key.
+- At most three requests a second. Free for non-commercial use.
+- Beacon has to be registered at acoustid.org first, by the maintainer.
+
+### Covers
+
+From the Cover Art Archive, 1200 pixels, with the choice to fill in only
+where one is missing, replace, or leave them.
+
+## B: Renaming
+
+- A pattern per library with a live example. The default is what downloads
+  from linked servers use today, album artist / album (year) / disc-track
+  title, and downloads follow the pattern from then on.
+- Placeholders, "the first of these that has a value", and parts left out
+  when empty. No scripting language.
+- An option in the album dialog, and a tool for a whole library. Both show
+  old and new paths first.
+- Never over an existing file. Lyrics go with their song, covers and
+  booklets with the whole album, and folders left empty are removed.
+- The path in the database changes with the file, so the song keeps its id
+  without the scan having to recognise it.
+- Undone like tags, for 30 days.
+
+## C: Importing
+
+- A mount of its own, `/import`, apart from `/music` and never part of a
+  library. Without it the page does not show.
+- Beacon waits until files have arrived in full, groups them into albums and
+  looks for matches in the background.
+- An "Import" tab on the tools page: check the match, pick the library,
+  confirm. Clear matches can be confirmed together, and an album can be taken
+  in without MusicBrainz.
+- A doubtful match says why, "only 7 of 12 songs are here" for one.
+- Songs already in the library are recognised as downloads do it, shown, and
+  not overwritten.
+- Separate mounts allow no rename: copy, check, tag, file, and only then
+  remove the original. Hardlinked files, often still seeded, stay where they
+  are.
+
+## Left out
+
+- Writing without a confirmation, tagging during a scan, matching a whole
+  library in one go, uploading through the browser.
+- Discogs, Deezer or iTunes as a source of tags.
+
+Maybe later: a list on the tools page of what is worth fixing, such as albums
+that fell apart or songs without a number.
+
+## Testing
+
+- Real files in every format, read back, with several values, removed values
+  and pictures.
+- The first live test runs on copies on an SMB share: a measuring run lost
+  files on one on 2026-12-13.
+- Before A1, an existing tagger on copies of about 20 albums, well and badly
+  tagged, shows how much of this is needed at all.
+
+## Open
+
+- Whether to do that trial first, or start with A1. Recommended: first.
+- Whether writing every tagged file anew is acceptable. Recommended: yes.
+- A folder used as an inbox below `/music` today has to move out of it for C.

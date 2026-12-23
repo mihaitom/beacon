@@ -565,15 +565,10 @@ ffmpeg:
 
 ### Tags from MusicBrainz (later)
 
-- **Found by fingerprint and ids**: AcoustID (chromaprint, an AcoustID key
-  needed), the MusicBrainz ids a file already has, then the tags. Matched
-  per album, since a release is what MusicBrainz describes.
-- **Nothing without a look.** The admin sees each album's proposal against
-  its current tags and takes it, edits it or leaves it.
-- **Written into the files**, by the same rules as above. The song keeps
-  its id, since the id does not depend on the tags.
-- **MusicBrainz' rules**: at most one request a second, and a User-Agent that
-  names the application, never the user.
+Planned in `tagging.md`, with editing by hand, renaming and an import folder.
+What holds from here: nothing is written without a look at old and new values,
+matching goes by album, and a song keeps its id, since the id does not depend
+on the tags.
 
 ## Duplicates
 
@@ -916,7 +911,8 @@ Each one ends in something usable and a decision whether to go on.
    server, downloaded into the own library as files, where that server
    allows downloads (see "Downloading from other servers", asked for
    2026-12-14).
-9. **Tags from MusicBrainz.** Proposals per album, written into the files.
+9. **Tags from MusicBrainz.** Proposals per album, written into the files,
+   then renaming and importing; see `tagging.md`.
 
 ### Phase 1 so far
 
