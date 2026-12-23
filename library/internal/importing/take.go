@@ -129,6 +129,10 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	if now.State == Queued || now.State == Taking {
 		return ErrBusy
 	}
+	if !j.takingLocked() {
+		j.through, j.inLine = 0, 0
+	}
+	j.inLine++
 	next := *now
 	next.State, next.Error, next.Detail, next.Done, next.Total = Queued, "", "", 0, len(p.songs)
 	j.albums[t.ID] = &next
@@ -238,6 +242,7 @@ func (j *Job) take(ctx context.Context, p plan) {
 		j.log.Warn("an album was not taken in", "album", p.album.Name, "library", p.lib.Name, "err", err)
 		j.mu.Lock()
 		j.change(p.album.ID, func(a *Album) { a.State, a.Error, a.Detail = Failed, ErrorKey(err), ErrorDetail(err) })
+		j.through++
 		j.mu.Unlock()
 	} else {
 		j.log.Info("album taken in", "album", t.Name, "library", p.lib.Name, "songs", t.Songs, "already there", t.Left)
@@ -246,6 +251,7 @@ func (j *Job) take(ctx context.Context, p plan) {
 		j.taken = slices.Insert(j.taken, 0, t)
 		j.taken = j.taken[:min(len(j.taken), keptTaken)]
 		j.changes++
+		j.through++
 		j.unscanned = true
 		j.mu.Unlock()
 	}
@@ -281,6 +287,7 @@ func (j *Job) Stop() {
 	for _, p := range j.queue {
 		j.change(p.album.ID, func(a *Album) { a.State, a.Done, a.Total = Ready, 0, 0 })
 	}
+	j.inLine -= len(j.queue)
 	j.queue = nil
 	j.arrange(j.albums)
 	taking := j.takingLocked()

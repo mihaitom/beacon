@@ -936,6 +936,7 @@ export default {
     searching:
       'Beacon is still looking for one on MusicBrainz; it can be added after that. | Beacon is still looking for {n} on MusicBrainz; they can be added after that.',
     underway: 'One album is being added | {n} albums are being added',
+    addingAlbums: 'Adding albums: {done} of {n}',
     nothingElse: 'Nothing else is waiting',
     stop: 'Stop',
     pick: 'Select {name}',

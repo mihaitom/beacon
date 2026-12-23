@@ -182,8 +182,11 @@ type Status struct {
 	// Read is how many of the ToRead songs have been read by this look; both
 	// are 0 with none to read.
 	Read, ToRead int
-	Albums       []Album
-	Taken        []Taken
+	// Through is how many of the InLine albums being taken in are done, those
+	// that failed as well, since the line was last empty.
+	Through, InLine int
+	Albums          []Album
+	Taken           []Taken
 }
 
 // Job is the import folder.
@@ -225,6 +228,8 @@ type Job struct {
 	changes int // albums taken in: what was seen before one is out of date
 	taken   []Taken
 	queue   []plan
+	// Status's.
+	through, inLine int
 	// unscanned: songs were put in place since a scan was last asked for.
 	unscanned bool
 	scanAsked time.Time
@@ -341,7 +346,7 @@ func (j *Job) Status() Status {
 		j.looked = j.now() // not once more for every ask until it is done
 		wake(j.lookNow)
 	}
-	st := Status{State: j.state, Removes: j.removes, Kept: j.kept, Looking: j.looking, Read: j.have, ToRead: j.toRead, Taken: slices.Clone(j.taken)}
+	st := Status{State: j.state, Removes: j.removes, Kept: j.kept, Looking: j.looking, Read: j.have, ToRead: j.toRead, Through: j.through, InLine: j.inLine, Taken: slices.Clone(j.taken)}
 	for _, a := range j.albums {
 		st.Albums = append(st.Albums, *a)
 	}

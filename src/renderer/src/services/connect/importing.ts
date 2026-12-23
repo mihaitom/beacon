@@ -106,6 +106,9 @@ export interface ImportFolder {
   /** So many of the `toRead` songs are read; both 0 with none to read. */
   read?: number
   toRead?: number
+  /** So many of the `inLine` albums being added are done, or failed. */
+  through?: number
+  inLine?: number
   albums: ImportAlbum[]
   /** Newest first. */
   taken: ImportTaken[]

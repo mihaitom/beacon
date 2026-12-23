@@ -319,6 +319,15 @@ describe('how far Beacon is', () => {
     expect(tab('new')).toBeTruthy()
   })
 
+  it('counts the albums being added against all that were asked for', async () => {
+    const taking = album('a', { state: 'taking', done: 5, total: 10 })
+    await show({ albums: [taking, album('b', { state: 'queued' })], through: 2, inLine: 4 })
+    const panel = wrapper.find('.import-section__underway')
+    expect(panel.text()).toContain(t('importing.addingAlbums', { done: '2', n: '4' }))
+    // Two and a half of four.
+    expect(panel.findComponent({ name: 'VProgressLinear' }).props('modelValue')).toBe(62.5)
+  })
+
   it('counts the albums looked up, until all are', async () => {
     await show({ albums: [album('a'), album('b', { matching: 'waiting' })] })
     expect(step().text()).toContain(t('importing.progress.step2'))

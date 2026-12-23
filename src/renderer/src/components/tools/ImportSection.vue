@@ -16,7 +16,7 @@
       <section v-if="underway.length" class="beacon-panel import-section__underway">
         <div class="import-section__text" role="status">
           <h2 class="text-title-medium">
-            {{ $t('importing.underway', { n: $n(underway.length) }, underway.length) }}
+            {{ adding.title }}
           </h2>
           <p v-if="current" class="text-body-small text-medium-emphasis">
             {{ current.name || current.folder || $t('tagging.unnamed') }} ·
@@ -33,6 +33,15 @@
         >
           {{ $t('importing.stop') }}
         </v-btn>
+        <v-progress-linear
+          v-if="adding.percent !== null"
+          :model-value="adding.percent"
+          color="primary"
+          rounded
+          height="4"
+          class="import-section__bar"
+          aria-hidden="true"
+        />
       </section>
 
       <section v-if="progress" class="beacon-panel import-section__progress">
@@ -219,6 +228,21 @@ export default {
     },
     /** What Beacon does with the folder by itself: always one of the same two
      * steps, and always counted in albums. */
+    /** Of all that were asked for together, not only of those left. */
+    adding(): { title: string; percent: number | null } {
+      const { through = 0, inLine = 0 } = this.folder ?? {}
+      const { done, total } = this.current ?? { done: 0, total: 0 }
+      const n = this.underway.length
+      return {
+        title:
+          inLine > 1
+            ? this.$t('importing.addingAlbums', { done: this.$n(through), n: this.$n(inLine) })
+            : this.$t('importing.underway', { n: this.$n(n) }, n),
+        // The songs of the one at hand count, or a few long albums would
+        // seem to stand still.
+        percent: inLine ? (100 * (through + (total ? done / total : 0))) / inLine : null,
+      }
+    },
     progress(): { title: string; line: string; percent: number | null } | null {
       const { looking, albums = [] } = this.folder ?? {}
       const count = (is: (album: ImportAlbum) => boolean) => albums.filter(is).length
@@ -455,6 +479,10 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
+}
+
+.import-section__bar {
+  flex-basis: 100%;
 }
 
 .import-section__progress {

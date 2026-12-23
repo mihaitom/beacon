@@ -966,6 +966,7 @@ export default {
     searching:
       'Eines sucht Beacon noch auf MusicBrainz, danach lässt es sich hinzufügen. | {n} sucht Beacon noch auf MusicBrainz, danach lassen sie sich hinzufügen.',
     underway: 'Ein Album wird hinzugefügt | {n} Alben werden hinzugefügt',
+    addingAlbums: 'Alben werden hinzugefügt: {done} von {n}',
     nothingElse: 'Sonst wartet nichts',
     stop: 'Anhalten',
     pick: '{name} auswählen',

@@ -641,6 +641,41 @@ func TestADamagedBetterSongDoesNotKeepItsAlbumOut(t *testing.T) {
 	e.holds(e.in, "drop/a.flac")
 }
 
+func TestALineIsCountedUntilItIsEmpty(t *testing.T) {
+	e := newEnv(t)
+	albums := e.threeAlbums()
+	is := func(through, inLine int) {
+		t.Helper()
+		if st := e.job.Status(); st.Through != through || st.InLine != inLine {
+			t.Errorf("%d of %d, want %d of %d", st.Through, st.InLine, through, inLine)
+		}
+	}
+	next := func() {
+		p, _ := e.job.nextTake()
+		e.job.take(e.ctx, p)
+	}
+	ask := func(a Album) {
+		t.Helper()
+		if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask(albums[0])
+	ask(albums[1])
+	next()
+	ask(albums[2]) // one more joins those
+	is(1, 3)
+	if err := os.Remove(filepath.Join(e.in, "Y/1.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	next() // one that fails is done with as well
+	is(2, 3)
+	e.job.Stop()
+	is(2, 2)
+	ask(e.job.Status().Albums[1])
+	is(0, 1)
+}
+
 func (e *env) threeAlbums() []Album {
 	for _, n := range []string{"X", "Y", "Z"} {
 		testmusic.Write(e.t, e.in, n+"/1.mp3", tagged("One", "A", n, 1, ""))
