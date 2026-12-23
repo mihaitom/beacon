@@ -16,7 +16,8 @@ import type { Album } from '@/types/library'
 const CardStub = defineComponent({
   props: { album: { type: Object, required: true } },
   setup(props) {
-    return () => h('div', { style: 'width: 160px; height: 200px' }, props.album.id)
+    return () =>
+      h('div', { class: 'album-card', style: 'width: 160px; height: 200px' }, props.album.id)
   },
 })
 
@@ -79,5 +80,82 @@ describe('AlbumShelf when its list changes', () => {
     await frame()
 
     expect(row.scrollLeft).toBeGreaterThan(before)
+  })
+})
+
+// Which cards are drawn follows from the scroll position and what fits
+// beside each other, and what is left out must not change the page's length.
+describe('AlbumShelf with thousands of albums', () => {
+  const COUNT = 2257
+  let wrapper: VueWrapper | null = null
+  let scroller: HTMLElement
+
+  afterEach(() => {
+    wrapper?.unmount()
+    scroller.remove()
+  })
+
+  async function mountLong(wrap: boolean) {
+    scroller = document.createElement('div')
+    scroller.style.cssText = 'width: 640px; height: 500px; overflow: auto'
+    const host = document.createElement('div')
+    scroller.appendChild(host)
+    document.body.appendChild(scroller)
+    wrapper = mount(AlbumShelf, {
+      attachTo: host,
+      props: {
+        title: 'Shelf',
+        albums: albums(...Array.from({ length: COUNT }, (_, i) => `no ${i}.`)),
+        wrap,
+      },
+      global: {
+        plugins: [createVuetify({ components, directives }), i18n],
+        stubs: { AlbumCard: CardStub },
+      },
+    })
+    await frame()
+    return wrapper.find('.album-shelf-row').element as HTMLElement
+  }
+
+  const inView = (row: HTMLElement) => {
+    const box = scroller.getBoundingClientRect()
+    return [...row.querySelectorAll('.album-card')]
+      .filter((card) => {
+        const at = card.getBoundingClientRect()
+        return (
+          at.right > box.left && at.left < box.right && at.bottom > box.top && at.top < box.bottom
+        )
+      })
+      .map((card) => card.textContent)
+  }
+
+  it('draws the part of the row in view', async () => {
+    const row = await mountLong(false)
+    expect(row.scrollWidth).toBe(COUNT * 180 - 20)
+    row.scrollLeft = 1000 * 180
+    await frame()
+    expect(inView(row)).toContain('no 1001.')
+    row.scrollLeft = row.scrollWidth
+    await frame()
+    expect(inView(row)).toContain(`no ${COUNT - 1}.`)
+    expect(row.scrollWidth).toBe(COUNT * 180 - 20)
+    expect(row.querySelectorAll('.album-card').length).toBeLessThan(30)
+  })
+
+  it('draws the part of the grid in view, whatever scrolls around it', async () => {
+    const row = await mountLong(true)
+    // 640 pixels less the scrollbar hold three cards.
+    const height = Math.ceil(COUNT / 3) * 220 - 20
+    const own = () => Math.round(row.getBoundingClientRect().height)
+    expect(Math.abs(own() - height)).toBeLessThan(10)
+    const long = own()
+    scroller.scrollTop = 300 * 220
+    await frame()
+    expect(inView(row)).toContain('no 900.')
+    scroller.scrollTop = scroller.scrollHeight
+    await frame()
+    expect(inView(row)).toContain(`no ${COUNT - 1}.`)
+    expect(own()).toBe(long)
+    expect(row.querySelectorAll('.album-card').length).toBeLessThan(60)
   })
 })

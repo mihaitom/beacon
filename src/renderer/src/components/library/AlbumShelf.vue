@@ -71,11 +71,23 @@
       class="album-shelf-row"
       :class="{ 'album-shelf-row--fit': fitToScreen, 'album-shelf-row--wrap': wrap }"
     >
+      <div
+        v-if="drawn.before"
+        class="album-shelf-room"
+        :style="roomFor(drawn.before)"
+        aria-hidden="true"
+      />
       <album-card
         v-for="album in displayedAlbums"
         :key="album.id"
         :album="album"
         :play-on-click="playOnClick"
+      />
+      <div
+        v-if="drawn.after"
+        class="album-shelf-room"
+        :style="roomFor(drawn.after)"
+        aria-hidden="true"
       />
     </div>
     <div v-else class="text-body-small text-medium-emphasis">{{ $t('home.nothingToShow') }}</div>
@@ -86,6 +98,12 @@
 import AlbumCard from './AlbumCard.vue'
 import type { Album } from '@/types/library'
 import { cardsAcross, observeCardsAcross, skeletonsAcross } from './cardRowFit'
+import {
+  measureCardWindow,
+  unmeasuredWindow,
+  WINDOW_THRESHOLD,
+  type CardWindow,
+} from './cardWindow'
 import {
   observeShelfEdges,
   SHELF_EDGES_UNMEASURED,
@@ -172,6 +190,8 @@ export default {
       edges: { ...SHELF_EDGES_UNMEASURED },
       edgeWatch: null as ReturnType<typeof observeShelfEdges> | null,
       edgeWatchEl: null as HTMLElement | null,
+      /** What of a long shelf is in view; null until it was measured. */
+      measured: null as CardWindow | null,
     }
   },
   computed: {
@@ -188,8 +208,17 @@ export default {
       return !this.wrap && shelfFitsWithoutScrolling(this.edges)
     },
     displayedAlbums(): Album[] {
-      if (!this.fitToScreen) return this.albums
-      return this.albums.slice(0, this.visibleCount)
+      if (this.fitToScreen) return this.albums.slice(0, this.visibleCount)
+      if (!this.long) return this.albums
+      return this.albums.slice(this.drawn.first, this.drawn.end)
+    },
+    /** Too many albums to draw them all (cardWindow.ts). */
+    long(): boolean {
+      return !this.fitToScreen && this.albums.length > WINDOW_THRESHOLD
+    },
+    drawn(): CardWindow {
+      if (!this.long) return { first: 0, end: this.albums.length, before: 0, after: 0 }
+      return this.measured ?? unmeasuredWindow(this.albums.length)
     },
     skeletonCount(): number {
       return this.skeletonsFitting
@@ -212,17 +241,36 @@ export default {
     this.resizeObserver = observeCardsAcross(this.$el as Element, (width) => {
       this.visibleCount = cardsAcross(width)
       this.skeletonsFitting = skeletonsAcross(width)
+      this.measureWindow()
     })
+    // Captured: whichever part of the page scrolls, or the row itself.
+    document.addEventListener('scroll', this.measureWindow, { capture: true, passive: true })
+    window.addEventListener('resize', this.measureWindow, { passive: true })
+    this.measureWindow()
     this.syncEdgeWatch()
   },
   updated() {
     this.syncEdgeWatch()
+    this.measureWindow()
   },
   beforeUnmount() {
     this.resizeObserver?.disconnect()
     this.edgeWatch?.stop()
+    document.removeEventListener('scroll', this.measureWindow, { capture: true })
+    window.removeEventListener('resize', this.measureWindow)
   },
   methods: {
+    measureWindow(): void {
+      const row = this.$refs.row as HTMLElement | undefined
+      if (!this.long || !row) return
+      const next = measureCardWindow(row, this.albums.length, this.wrap)
+      // Only on a real change: this also runs after every render.
+      if (!next || JSON.stringify(next) === JSON.stringify(this.measured)) return
+      this.measured = next
+    },
+    roomFor(size: number) {
+      return this.wrap ? { width: '100%', height: `${size}px` } : { width: `${size}px` }
+    },
     /** (Re)points the edge watch at whichever row is on screen now — the
      * element changes when a shelf swaps its placeholders for real cards,
      * and disappears entirely while there is nothing to show. */
@@ -281,6 +329,10 @@ export default {
 .album-shelf-row > * {
   flex: 0 0 auto;
   scroll-snap-align: start;
+}
+
+.album-shelf-row > .album-shelf-room {
+  scroll-snap-align: none;
 }
 
 .album-shelf-row--fit {

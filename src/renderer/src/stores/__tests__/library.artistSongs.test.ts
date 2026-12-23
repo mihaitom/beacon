@@ -111,4 +111,34 @@ describe('fetchAllSongsForArtist', () => {
     expect(songs.map((s) => s.id)).toEqual(['guest'])
     expect(client.search3).not.toHaveBeenCalled()
   })
+
+  it('takes the songs of their albums from the catalogue, whoever sings them', async () => {
+    const store = seedCatalogue([
+      makeSong('1', { albumId: 'a1', artist: 'Someone', artistId: 'x' }),
+      makeSong('2', { albumId: 'a2', artist: 'Someone', artistId: 'x' }),
+    ])
+    const fetchAlbum = vi.spyOn(store, 'fetchAlbum')
+
+    const songs = await store.fetchAllSongsForArtist(artist({ albums: [album('a1'), album('a2')] }))
+
+    expect(songs.map((s) => s.id)).toEqual(['1', '2'])
+    expect(fetchAlbum).not.toHaveBeenCalled()
+  })
+
+  it('asks for an album the catalogue does not have in full', async () => {
+    const store = seedCatalogue([
+      makeSong('1', { albumId: 'a1' }),
+      makeSong('2', { albumId: 'a2', artist: 'Someone', artistId: 'x' }),
+    ])
+    const longer = { ...album('a2'), songCount: 2 }
+    const songsOf = ['2', '3'].map((id) => makeSong(id, { albumId: 'a2' }))
+    const fetchAlbum = vi
+      .spyOn(store, 'fetchAlbum')
+      .mockResolvedValue({ ...longer, songs: songsOf })
+
+    const songs = await store.fetchAllSongsForArtist(artist({ albums: [album('a1'), longer] }))
+
+    expect(songs.map((s) => s.id).sort()).toEqual(['1', '2', '3'])
+    expect(fetchAlbum.mock.calls).toEqual([['a2']])
+  })
 })

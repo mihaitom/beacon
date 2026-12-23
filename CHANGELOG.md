@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: a song file with a back cover before the front cover shows the front one
 - Own library: when two albums become one, or an artist's tags are corrected, their favourites, ratings and plays stay
 - Own library: an album in disc folders (`Album/CD1`, `Album/CD2`) with its cover image in the folder above shows that cover when nothing else has one
+- The page of an artist with very many albums, such as "Various Artists", opens quickly, and its most played songs show up
 - Settings > Library no longer says Navidrome does the scanning when it is Beacon's own library
 
 ## [2.1.0] - 2026-12-22

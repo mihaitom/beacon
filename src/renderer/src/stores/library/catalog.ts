@@ -22,6 +22,7 @@ import { hasMain, mergeAlbumLists, type AlbumListType } from '@/services/library
 import { pickRediscoverSongs } from '@/services/library/rediscover'
 import { sameItems } from '@/services/library/sameItems'
 import { serverOf } from '@/services/serverIds'
+import { mapLimited } from '@/services/mapLimited'
 import type { Album, Artist, Song } from '@/types/library'
 import type { LibraryContext } from './context'
 
@@ -36,6 +37,9 @@ export const TOP_SONGS_LIMIT = 10
 // the same moment; without this they'd each see allSongsLoaded still false
 // and kick off their own redundant parallel fetch of the whole catalog.
 let fetchAllSongsPromise: Promise<void> | null = null
+
+/** Albums asked for at once where a view needs the songs of many. */
+const ALBUM_REQUESTS = 6
 
 export interface CatalogActions {
   fetchAlbums(force?: boolean): Promise<void>
@@ -196,14 +200,6 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
     })
   },
 
-  /** Every song by `artist`, across all their albums. `artist.albums` only
-   * has real content when `artist` came from fetchArtist() (getArtist.view
-   * nests full album summaries) — getArtists()' index/list form leaves it
-   * empty, so a caller starting from a plain list-view Artist (e.g.
-   * ArtistsView.vue's play-random) needs to fetchArtist() first. Fetches
-   * each album's full song list via the same cache as fetchAlbum(), since
-   * neither Subsonic endpoint returns song-level data for an artist
-   * directly. */
   /**
    * Every song this artist is on, not only the ones on albums that are
    * *theirs*.
@@ -214,7 +210,11 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
    * completely empty - no albums, and a song table that never rendered.
    * The same gap hid a guest appearance on somebody else's record.
    *
-   * The second source is the loaded catalogue, sifted by creditsArtist().
+   * Both come from the loaded catalogue: the albums' songs by their album,
+   * the rest sifted by creditsArtist(). Only an album the catalogue does
+   * not have in full (added since it was loaded) is asked for: a "Various
+   * Artists" with 2,257 albums was 2,257 requests otherwise.
+   *
    * Deliberately not a search against the server: this client already
    * holds every track (App.vue asks for the catalogue on startup, and it
    * is cached in IndexedDB), so filtering locally costs no request, has
@@ -223,14 +223,19 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
    * Jellyfin, whose bridge measures ~9ms per item it returns.
    */
   async fetchAllSongsForArtist(artist: Artist): Promise<Song[]> {
-    const [fromAlbums] = await Promise.all([
-      Promise.all(artist.albums.map((album) => this.fetchAlbum(album.id))).then((albums) =>
-        albums.flatMap((album) => album.songs),
-      ),
-      // Deduped and cached - usually finished, or already in flight,
-      // long before anyone opens an artist.
-      this.fetchAllSongs(),
-    ])
+    // Deduped and cached - usually finished, or already in flight, long
+    // before anyone opens an artist.
+    await this.fetchAllSongs()
+    const byAlbum = new Map<string, Song[]>(artist.albums.map((album) => [album.id, []]))
+    for (const song of this.allSongs) byAlbum.get(song.albumId)?.push(song)
+    const incomplete = artist.albums.filter(
+      (album) => byAlbum.get(album.id)!.length < album.songCount,
+    )
+    const fetched = await mapLimited(incomplete, ALBUM_REQUESTS, (album) =>
+      this.fetchAlbum(album.id),
+    )
+    for (const album of fetched) byAlbum.set(album.id, album.songs)
+    const fromAlbums = [...byAlbum.values()].flat()
     // A server where somebody else has this name keeps its songs.
     const own = new Set(
       [artist, ...entriesOf(artist.id, this.artists)].map((entry) => serverOf(entry.id)),
