@@ -595,6 +595,12 @@ async def move_in_state(session: SessionState = Depends(require_authenticated_se
     return _job_answer(_jobs.get(session.session_id))
 
 
+def _seconds_for(method: str, path: str) -> float:
+    """Reading or planning tags opens every file of an album, which takes
+    its time over a network share. As long as nginx waits."""
+    return 300 if method == "POST" and path.startswith("tagging/") else 15
+
+
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
 async def own_library_api(
     path: str, request: Request, session: SessionState = Depends(require_authenticated_session)
@@ -607,7 +613,12 @@ async def own_library_api(
         raise HTTPException(status_code=413, detail="too_large")
     try:
         response = await asyncio.to_thread(
-            media.own_library_request, request.method, path, body, dict(request.query_params)
+            media.own_library_request,
+            request.method,
+            path,
+            body,
+            dict(request.query_params),
+            _seconds_for(request.method, path),
         )
     except Exception as e:
         logger.warning(f"[own-library] {request.method} /{path} failed: {e}")

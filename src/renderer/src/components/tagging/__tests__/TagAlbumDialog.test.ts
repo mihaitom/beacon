@@ -123,7 +123,7 @@ beforeEach(() => {
   vi.mocked(readTags)
     .mockReset()
     .mockResolvedValue([file('a', { title: ['1'], genre: ['Pop'] }), file('b', { title: ['2'] })])
-  vi.mocked(previewTags).mockReset().mockResolvedValue({ files: 1, warnings: [] })
+  vi.mocked(previewTags).mockReset().mockResolvedValue({ files: 1, warnings: [], fitted: [] })
   vi.mocked(loadRelease).mockReset().mockResolvedValue(match())
   vi.mocked(fetchReleaseCover).mockReset().mockResolvedValue(null)
   save = vi.fn().mockResolvedValue(DONE)
@@ -201,8 +201,18 @@ describe('matching', () => {
     )
     await click(t('common.save'))
     expect(sent().changes).toEqual([
-      { id: 'a', revision: 'rev-a', fields: { title: ['One'], genre: ['Rock'] } },
-      { id: 'b', revision: 'rev-b', fields: { title: ['Two'], genre: ['Rock'] } },
+      {
+        id: 'a',
+        revision: 'rev-a',
+        fields: { title: ['One'], genre: ['Rock'] },
+        loose: ['title', 'genre'],
+      },
+      {
+        id: 'b',
+        revision: 'rev-b',
+        fields: { title: ['Two'], genre: ['Rock'] },
+        loose: ['title', 'genre'],
+      },
     ])
   })
 
@@ -238,7 +248,9 @@ describe('matching', () => {
     await flushPromises()
     expect(loadRelease).toHaveBeenLastCalledWith(expect.objectContaining({ chosen: { b: 't1' } }))
     await click(t('common.save'))
-    expect(sent().changes).toEqual([{ id: 'b', revision: 'rev-b', fields: { title: ['One'] } }])
+    expect(sent().changes).toEqual([
+      { id: 'b', revision: 'rev-b', fields: { title: ['One'] }, loose: ['title'] },
+    ])
   })
 
   it('marks the doubtful pairs with the reason and can show only them', async () => {
@@ -258,7 +270,9 @@ describe('matching', () => {
     await click(t('nav.back'))
     await click(t('tagging.review'))
     await click(t('common.save'))
-    expect(sent().changes).toEqual([{ id: 'a', revision: 'rev-a', fields: { title: ['Typed'] } }])
+    expect(sent().changes).toEqual([
+      { id: 'a', revision: 'rev-a', fields: { title: ['Typed'] }, loose: [] },
+    ])
   })
 
   it('stays with the form when the release answers after going back to it', async () => {
@@ -365,6 +379,7 @@ describe('saving', () => {
   it('asks before albums are regrouped, and only then writes', async () => {
     vi.mocked(previewTags).mockResolvedValue({
       warnings: [{ kind: 'split', album: 'Album', songs: 1 }],
+      fitted: [],
     } as never)
     await toReview()
     await click(t('common.save'))
@@ -378,11 +393,45 @@ describe('saving', () => {
     expect(sent().confirm).toEqual(['split'])
   })
 
+  it('says beforehand what the files cannot hold', async () => {
+    vi.mocked(previewTags).mockResolvedValue({
+      files: 1,
+      warnings: [],
+      fitted: [
+        { song: 'a', field: 'genre', values: ['Rock'] },
+        { song: 'b', field: 'genre', values: ['Rock'] },
+        { song: 'a', field: 'albumversion', values: null },
+      ],
+    })
+    await toReview()
+    await click(t('common.save'))
+    const text = document.body.textContent
+    expect(text).toContain(t('tagging.warning.shortened', { fields: t('tagging.fields.genre') }))
+    expect(text).toContain(
+      t('tagging.warning.dropped', { fields: t('tagging.fields.albumversion') }),
+    )
+    expect(save).not.toHaveBeenCalled()
+    await click(t('tagging.warning.confirm'))
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('offers to write a hardlinked folder image once it is refused for that', async () => {
+    save.mockRejectedValueOnce(new ConnectApiError('x', { detail: 'hardlinked' }))
+    await toReview()
+    expect(document.body.textContent).not.toContain(t('tagging.hardlinksHint'))
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.hardlinksHint'))
+  })
+
   it('asks once more when the library finds more to ask', async () => {
     save.mockRejectedValueOnce(new ConnectApiError('x', { detail: 'confirm' }))
     vi.mocked(previewTags)
-      .mockResolvedValueOnce({ files: 1, warnings: [] })
-      .mockResolvedValueOnce({ warnings: [{ kind: 'merge', album: 'Album', songs: 1 }] } as never)
+      .mockResolvedValueOnce({ files: 1, warnings: [], fitted: [] })
+      .mockResolvedValueOnce({
+        warnings: [{ kind: 'merge', album: 'Album' }],
+        fitted: [],
+        files: 1,
+      })
     await toReview()
     await click(t('common.save'))
     await click(t('tagging.warning.confirm'))
@@ -403,7 +452,7 @@ describe('saving', () => {
     await click(t('tagging.readAgain'))
     await click(t('common.save'))
     expect(save.mock.calls[1]![0].changes).toEqual([
-      { id: 'a', revision: 'rev-2', fields: { title: ['New'] } },
+      { id: 'a', revision: 'rev-2', fields: { title: ['New'] }, loose: [] },
     ])
   })
 
@@ -429,13 +478,13 @@ describe('saving', () => {
   })
 
   it('starts nothing once it was closed while still checking', async () => {
-    let checked!: (answer: { files: number; warnings: [] }) => void
+    let checked!: (answer: { files: number; warnings: []; fitted: [] }) => void
     vi.mocked(previewTags).mockReturnValue(new Promise((resolve) => (checked = resolve)) as never)
     await toReview()
     await click(t('common.save'))
     await click(t('common.cancel'))
     await click(t('tagging.discard.confirm'))
-    checked({ files: 1, warnings: [] })
+    checked({ files: 1, warnings: [], fitted: [] })
     await flushPromises()
     expect(save).not.toHaveBeenCalled()
   })

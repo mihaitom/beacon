@@ -82,8 +82,9 @@ would be a tag library of our own.
 - **Every name a field goes by is changed**, `ALBUM ARTIST` beside
   `ALBUMARTIST` for one, or the old value stays in effect.
 - **To find out first:** what go-taglib cannot write. Expected are several
-  values in WMA and Picard's lowercase `originaldate` in M4A. The dialog says
-  so instead of failing on it. ID3v2.3 tags with an extended header, which
+  values in WMA and Picard's lowercase `originaldate` in M4A. The dialog
+  says so before saving and stores what fits; only a value typed by hand is
+  refused. ID3v2.3 tags with an extended header, which
   TagLib misreads, are refused, as in `tagwrite`.
 
 The price is that every tagged file is written anew, so a snapshot or a

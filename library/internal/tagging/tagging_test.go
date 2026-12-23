@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -256,8 +258,8 @@ func TestTearingAnAlbumApartOrJoiningTwoAsksFirst(t *testing.T) {
 		if !errors.As(err, &confirm) || confirm.Warnings[0].Kind != kind {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		if _, w, err := e.job.Preview(e.ctx, req); err != nil || len(w) == 0 {
-			t.Errorf("the preview does not say: %v %v", w, err)
+		if p, err := e.job.Preview(e.ctx, req); err != nil || len(p.Warnings) == 0 {
+			t.Errorf("the preview does not say: %v %v", p, err)
 		}
 		req.Confirm = []string{WarnSplit, WarnMerge}
 		if c := e.save(req); c.State != store.TagDone {
@@ -549,5 +551,159 @@ func TestUndoPutsAnOldGIFBack(t *testing.T) {
 	}
 	if now, _ := tagedit.FrontCover(e.path("One/b.mp3")); !bytes.Equal(now, gif) {
 		t.Error("the old picture did not come back")
+	}
+}
+
+func TestAFoldersImageIsCheckedBeforeAnySongIsWritten(t *testing.T) {
+	e := newEnv(t)
+	old := jpegOf(t, 10)
+	os.WriteFile(e.path("One/cover.jpg"), old, 0o644)
+	e.scan()
+	seed := filepath.Join(t.TempDir(), "seed.jpg")
+	if err := os.Link(e.path("One/cover.jpg"), seed); err != nil {
+		t.Skip("no hardlinks here:", err)
+	}
+	id, _ := e.job.KeepCover(jpegOf(t, 200))
+	f := e.files()
+	req := Request{Cover: id, Changes: []Change{change(f["a"], both), change(f["b"], both), change(f["c"], both)}}
+	var file *FileError
+	if _, err := e.job.Save(e.ctx, e.guarded, req); !errors.Is(err, tagwrite.ErrHardlinked) || !errors.As(err, &file) || file.Path != "One/cover.jpg" {
+		t.Fatalf("not refused: %v", err)
+	}
+
+	// Becoming one only while the copies are made: still before the songs.
+	req.Hardlinks = true
+	steps, images, err := e.job.planSave(e.ctx, req)
+	if err != nil || len(images) != 1 {
+		t.Fatal(images, err)
+	}
+	e.store.BeginTagChange(e.ctx, store.TagChange{ID: "x", Kind: store.TagSave})
+	e.job.write(e.ctx, "x", steps, images, false)
+	if c, _ := e.store.TagChangeByID(e.ctx, "x"); c.State != store.TagFailed || c.Error != KeyHardlinked {
+		t.Errorf("%+v", c)
+	}
+	if got := e.value("One/a.flac", "ALBUM"); got[0] != "One" {
+		t.Errorf("a song was written: %v", got)
+	}
+	e.noLeftovers()
+
+	if p, err := e.job.Preview(e.ctx, req); err != nil || p.Files != 4 {
+		t.Errorf("the preview counts %d (%v)", p.Files, err)
+	}
+	if c := e.save(req); c.State != store.TagDone || c.Written != 4 {
+		t.Errorf("allowed: %+v", c)
+	}
+	// The second name keeps what it had, as the dialog says.
+	if now, _ := os.ReadFile(seed); !bytes.Equal(now, old) {
+		t.Error("the second name changed too")
+	}
+}
+
+func TestAnUndoThatGotHalfwayCanBeTriedAgain(t *testing.T) {
+	e := newEnv(t)
+	f := e.files()
+	saved := e.save(Request{Changes: []Change{change(f["a"], both), change(f["b"], both), change(f["c"], both)}})
+	steps, images, err := e.job.planUndo(e.ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only one of the three gets written before it stops.
+	half := store.TagChange{ID: "half", Kind: store.TagUndo, TargetID: saved.ID}
+	e.store.BeginTagChange(e.ctx, half)
+	e.job.write(e.ctx, half.ID, steps[:1], images, true)
+	e.store.EndTagChange(e.ctx, half.ID, store.TagPartial, KeyInterrupted, "")
+	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); c.Undone {
+		// write() ended it as done; set back as a stop would have left it.
+		e.store.DB().Exec(`UPDATE tag_change SET undone = 0 WHERE id = ?`, saved.ID)
+	}
+	if again := e.undo(saved.ID); again.State != store.TagDone || again.Written != 2 {
+		t.Errorf("%+v", again)
+	}
+	for _, rel := range []string{"One/a.flac", "One/b.mp3", "One/c.m4a"} {
+		if got := e.value(rel, "ALBUM"); got[0] != "One" {
+			t.Errorf("%s: %v", rel, got)
+		}
+	}
+	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); !c.Undone {
+		t.Error("not marked as taken back")
+	}
+}
+
+func TestOnlyADoneUndoTakesItsTargetBack(t *testing.T) {
+	e := newEnv(t)
+	saved := e.save(Request{Changes: []Change{change(e.files()["d"], map[string][]string{"title": {"d2"}})}})
+	e.store.BeginTagChange(e.ctx, store.TagChange{ID: "u", Kind: store.TagUndo, TargetID: saved.ID})
+	e.store.EndTagChange(e.ctx, "u", store.TagPartial, "", "")
+	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); c.Undone {
+		t.Error("undone although only half of it was")
+	}
+	e.store.EndTagChange(e.ctx, "u", store.TagDone, "", "")
+	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); !c.Undone {
+		t.Error("after done: not undone")
+	}
+}
+
+// The dialog's question before an undo says what happens to the marks.
+func TestUndoingAMergeAsksFirst(t *testing.T) {
+	e := newEnv(t)
+	merged := e.save(Request{Confirm: []string{WarnMerge}, Changes: []Change{change(e.files()["d"], map[string][]string{"album": {"One"}})}})
+	var confirm *ConfirmError
+	if _, err := e.job.Undo(e.ctx, e.guarded, merged.ID, nil); !errors.As(err, &confirm) {
+		t.Errorf("not asked: %v", err)
+	}
+}
+
+func TestMatchedValuesAreWrittenAsFarAsTheFormatGoes(t *testing.T) {
+	e := newEnv(t)
+	if out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-metadata", "title=w",
+		"-metadata", "artist=X", "-metadata", "album=One", "-metadata", "track=4", e.path("One/w.wma")).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+	e.scan()
+	f := e.files()
+	c := change(f["w"], both)
+	if _, err := e.job.Preview(e.ctx, Request{Changes: []Change{c}}); !errors.Is(err, tagedit.ErrField) {
+		t.Fatalf("typed values are not refused: %v", err)
+	}
+	c.Loose = []string{"album", "genre"}
+	req := Request{Changes: []Change{c, change(f["a"], both), change(f["b"], both), change(f["c"], both)}}
+	p, err := e.job.Preview(e.ctx, req)
+	if err != nil || len(p.Fitted[f["w"].ID]) != 1 || p.Fitted[f["w"].ID][0].Field != "genre" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if c := e.save(req); c.State != store.TagDone || c.Written != 4 {
+		t.Errorf("%+v", c)
+	}
+	if got := e.value("One/w.wma", "GENRE"); !slices.Equal(got, []string{"Rock"}) {
+		t.Errorf("genre: %v", got)
+	}
+}
+
+func TestWhatTheAppIsToldAboutAnError(t *testing.T) {
+	for want, err := range map[string]error{
+		"a: b/c.wma\ngenre\nmore than one value": &FileError{"a: b/c.wma", &tagedit.FieldError{Field: "genre", Reason: "more than one value"}},
+		"c.m4a\n\na fragmented MP4 file":         &FileError{"c.m4a", fmt.Errorf("%w: a fragmented MP4 file", tagwrite.ErrUnsupported)},
+		"c.m4a\n\n":                              &FileError{"c.m4a", tagwrite.ErrChanged},
+		"c.m4a: disk full":                       &FileError{"c.m4a", errors.New("disk full")},
+	} {
+		if got := Detail(err); got != want {
+			t.Errorf("%q instead of %q", got, want)
+		}
+	}
+}
+
+func TestABackCoverAloneIsNoCover(t *testing.T) {
+	e := newEnv(t)
+	if err := taglib.WriteImageOptions(e.path("One/b.mp3"), jpegOf(t, 10), 0, "Back Cover", "", "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	f := e.files()["b"]
+	if f.HasCover {
+		t.Error("counted as a cover")
+	}
+	id, _ := e.job.KeepCover(jpegOf(t, 200))
+	if c := e.save(Request{Cover: id, CoverMissing: true, Changes: []Change{change(f, nil)}}); c.Written != 1 {
+		t.Errorf("not filled in: %+v", c)
 	}
 }

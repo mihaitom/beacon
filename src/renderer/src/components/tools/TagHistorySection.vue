@@ -113,6 +113,7 @@ import {
   followTagChange,
   getTagChange,
   listTagChanges,
+  tagFieldLabel,
   type TagChange,
   type TagChangedFile,
   type TagChangeList,
@@ -196,10 +197,7 @@ export default {
     },
     skippedOf(file: TagChangedFile): string {
       if (file.skipped.includes('song')) return this.$t('tools.tags.skippedSong')
-      const names = file.skipped.map((name) => {
-        const key = name === 'cover' ? 'tagging.cover.title' : `tagging.fields.${name}`
-        return this.$te(key, 'en') ? this.$t(key) : name
-      })
+      const names = file.skipped.map((name) => tagFieldLabel(name, this.$t))
       return this.$t('tools.tags.skipped', { fields: names.join(', ') })
     },
     async load(): Promise<void> {
@@ -264,7 +262,7 @@ export default {
           const ask = this.$refs.ask as InstanceType<typeof AskDialog>
           const yes = await ask.ask({
             title: this.$t('tagging.undoRegroupsTitle'),
-            lines: [this.$t('tagging.undoRegroups')],
+            lines: [this.$t('tagging.undoRegroups'), this.$t('tagging.undoKeepsMarks')],
             confirm: this.$t('tagging.undoAnyway'),
             cancel: this.$t('common.cancel'),
           })

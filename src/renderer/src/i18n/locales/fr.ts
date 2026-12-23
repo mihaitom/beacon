@@ -534,7 +534,7 @@ export default {
     hardlinks:
       'Écrire aussi le fichier à lien physique | Écrire aussi {n} fichiers à liens physiques',
     hardlinksHint:
-      'Ces fichiers existent aussi sous un second nom, souvent dans le dossier d’un client de téléchargement, et y changent également.',
+      'Ces fichiers existent aussi sous un second nom, souvent dans le dossier d’un client de téléchargement. Ils y restent tels quels, et les deux occupent ensuite de la place.',
     writing: 'Écriture du fichier {done} sur {total}',
     preparing: 'Préparation...',
     writingHint: 'Vous pouvez fermer cette fenêtre, l’écriture continue.',
@@ -550,6 +550,8 @@ export default {
       'Beacon a perdu la trace de cette modification. Outils > Tags montre comment elle s’est terminée.',
     undoRegroupsTitle: 'Annuler et regrouper les albums ?',
     undoRegroups: 'Avec les anciens tags, des albums se séparent ou fusionnent à nouveau.',
+    undoKeepsMarks:
+      'Un album qui se sépare à nouveau ne récupère pas son favori, sa note ni ses écoutes : ils restent à l’album avec lequel il avait fusionné.',
     undoAnyway: 'Annuler quand même',
     failed: 'Cela n’a pas fonctionné : {error}',
     discard: {
@@ -562,6 +564,10 @@ export default {
       title: 'Cela regroupe des albums autrement',
       split: '« {album} » se sépare en plusieurs albums.',
       merge: '« {album} » fusionne avec un autre album.',
+      fittedTitle: 'Tout ne tient pas dans ces fichiers',
+      shortened:
+        'Leur format n’enregistre qu’une valeur, seule la première est donc gardée : {fields}',
+      dropped: 'Leur format ne peut pas enregistrer ceci : {fields}',
       confirm: 'Enregistrer quand même',
     },
     problem: {

@@ -70,13 +70,18 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		}
 		if f.SongID == "" && f.Cover && len(f.Before) == 0 {
 			i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
+			if i < 0 || f.CoverBefore == "" {
+				continue
+			}
 			img, same, err := imageAt(libs[i], f.Path, f.CoverAfter)
 			if err != nil || !same {
 				continue // gone or replaced since: theirs now
 			}
-			if img.data, err = j.covers.load(f.CoverBefore); err != nil {
+			old, err := j.covers.load(f.CoverBefore)
+			if err != nil {
 				return nil, nil, err
 			}
+			img.cover = tagedit.Cover{Data: old, Undo: true}
 			images = append(images, img)
 			continue
 		}

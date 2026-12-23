@@ -320,12 +320,20 @@ change would split an album or join it with another one. Good to know:
   written, none is.
 - Every file is written anew, so a backup or a snapshot stores it again in full.
 - A file changed by another program in the meantime is not written; open the
-  dialog again. A hardlinked file is only written if you allow it.
+  dialog again.
+- A hardlinked file is only written if you allow it. Its second name, in a
+  download client's folder for example, keeps the old version, so both take up
+  space from then on.
+- WMA and M4A hold less than other formats: WMA has room for only one genre, for
+  example. Beacon says so before saving, and stores as much of MusicBrainz'
+  values as fits.
 - A few files are refused rather than damaged: FLAC inside Ogg (`.oga`),
   fragmented MP4, and files with rare tags that would get lost. The message
   says which and why.
 - MP3 tags are written as ID3v2.4, whatever version they had.
-- Favourites, ratings, plays and playlists stay with their songs.
+- Favourites, ratings, plays and playlists stay with their songs. When two
+  albums become one, what was marked on the albums themselves goes to that one,
+  and an undo does not divide it up again.
 - **Undo** is on the Tools page, for 30 days. It puts back only what still is
   as Beacon wrote it, and says what it left alone. An undo can be undone too.
 

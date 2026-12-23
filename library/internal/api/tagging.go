@@ -85,6 +85,7 @@ type TagRequest struct {
 		ID       string              `json:"id"`
 		Revision string              `json:"revision"`
 		Fields   map[string][]string `json:"fields"`
+		Loose    []string            `json:"loose"`
 	} `json:"changes"`
 	Cover     string   `json:"cover"`
 	CoverMode string   `json:"coverMode"`
@@ -108,7 +109,7 @@ func tagRequest(r *http.Request) (tagging.Request, error) {
 			return tagging.Request{}, badBody("a song twice")
 		}
 		seen[c.ID] = true
-		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields})
+		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose})
 	}
 	return out, nil
 }
@@ -119,20 +120,34 @@ type TagWarning struct {
 	Album string `json:"album"`
 }
 
+// TagFitted is a field nobody typed that a song's format does not hold as it
+// is: what is written instead, null where the field stays as it was.
+type TagFitted struct {
+	Song   string   `json:"song"`
+	Field  string   `json:"field"`
+	Values []string `json:"values"`
+}
+
 func (s *Server) tagsPreview(r *http.Request, _ *caller) (any, error) {
 	req, err := tagRequest(r)
 	if err != nil {
 		return nil, err
 	}
-	files, warnings, err := s.tagging.Preview(r.Context(), req)
+	preview, err := s.tagging.Preview(r.Context(), req)
 	if err != nil {
 		return nil, tagRefusal(err)
 	}
-	out := make([]TagWarning, len(warnings))
-	for i, w := range warnings {
-		out[i] = TagWarning(w)
+	warnings := make([]TagWarning, len(preview.Warnings))
+	for i, w := range preview.Warnings {
+		warnings[i] = TagWarning(w)
 	}
-	return map[string]any{"files": files, "warnings": out}, nil
+	fitted := []TagFitted{}
+	for id, fields := range preview.Fitted {
+		for _, f := range fields {
+			fitted = append(fitted, TagFitted{Song: id, Field: f.Field, Values: f.Values})
+		}
+	}
+	return map[string]any{"files": preview.Files, "warnings": warnings, "fitted": fitted}, nil
 }
 
 // TagStarted answers a save or an undo: written in the background, asked
@@ -214,7 +229,11 @@ func tagRefusal(err error) error {
 		return conflict(KeyNoCover, "")
 	}
 	if key := tagging.ErrorKey(err); key != tagging.KeyFailed {
-		return conflict(key, err.Error())
+		var file *tagging.FileError
+		if errors.As(err, &file) {
+			return conflict(key, tagging.Detail(err))
+		}
+		return conflict(key, "")
 	}
 	return err
 }

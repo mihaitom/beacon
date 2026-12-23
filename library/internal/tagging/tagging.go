@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/ondisk"
@@ -66,6 +65,31 @@ type FileError struct {
 
 func (e *FileError) Error() string { return e.Path + ": " + e.Err.Error() }
 func (e *FileError) Unwrap() error { return e.Err }
+
+// Detail is what the app tells beside an error's key: where one has words
+// of its own there, the file, the field and the reason on a line each,
+// either of the last two possibly empty. Else the error as it is.
+func Detail(err error) string {
+	var file *FileError
+	if !errors.As(err, &file) || ErrorKey(err) == KeyFailed {
+		return err.Error()
+	}
+	var field *tagedit.FieldError
+	name, reason := "", ""
+	if errors.As(err, &field) {
+		name, reason = field.Field, field.Reason
+	} else {
+		reason = file.Err.Error()
+		for _, known := range []error{tagwrite.ErrUnsupported, tagedit.ErrCheck, tagwrite.ErrChanged, tagwrite.ErrHardlinked, tagwrite.ErrReadOnly} {
+			reason = strings.TrimPrefix(strings.TrimPrefix(reason, known.Error()), ": ")
+		}
+	}
+	lines := []string{file.Path, name, reason}
+	for i := range lines {
+		lines[i] = strings.ReplaceAll(lines[i], "\n", " ")
+	}
+	return strings.Join(lines, "\n")
+}
 
 // Job saves and takes back changes, one at a time.
 type Job struct {
@@ -136,7 +160,7 @@ func (j *Job) readOne(r store.TagSong, readOnly bool) File {
 		f.Revision = revision(fi)
 		var read tagedit.File
 		if read, err = tagedit.Read(abs); err == nil {
-			f.Fields, f.HasCover = read.Fields, len(read.Images) > 0
+			f.Fields, f.HasCover = read.Fields, read.HasFront()
 		}
 	}
 	switch {
@@ -147,15 +171,10 @@ func (j *Job) readOne(r store.TagSong, readOnly bool) File {
 		f.Locked = LockedReadOnly
 	case !tagedit.Supported(r.Path):
 		f.Locked = LockedUnsupported
-	case hardlinked(fi):
+	case tagwrite.Links(fi) > 1:
 		f.Locked = LockedHardlinked
 	}
 	return f
-}
-
-func hardlinked(fi os.FileInfo) bool {
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && st.Nlink > 1
 }
 
 // Change is what to do to one song's file.
@@ -163,6 +182,10 @@ type Change struct {
 	ID       string
 	Revision string
 	Fields   map[string][]string
+	// Loose are the fields nobody typed, from MusicBrainz or following from
+	// a typed one: written as far as the file's format holds them, where a
+	// typed one it cannot hold is refused.
+	Loose []string
 }
 
 // Request is one saving.
@@ -189,6 +212,8 @@ type step struct {
 	after   map[string][]string
 	changes bool
 	skipped []string
+	// What Loose fields became, see tagedit.Fit.
+	fitted []tagedit.Fitted
 	// An undo of a file with nothing to put back is kept for its skipped.
 	idle bool
 }
@@ -231,11 +256,12 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 		if err != nil {
 			return nil, &FileError{song.Path, err}
 		}
+		s.edit.Fields, s.fitted = tagedit.Fit(s.abs, read.Tags, c.Fields, c.Loose)
 		if s.after, err = tagedit.Result(s.abs, read.Tags, s.edit); err != nil {
 			return nil, &FileError{song.Path, err}
 		}
 		s.changes = !sameTags(read.Tags, s.after)
-		if cover != nil && (!req.CoverMissing || len(read.Images) == 0) {
+		if cover != nil && (!req.CoverMissing || !read.HasFront()) {
 			old, err := tagedit.FrontCover(s.abs)
 			if err != nil {
 				return nil, &FileError{song.Path, err}
@@ -245,11 +271,22 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 				s.changes = true
 			}
 		}
-		if s.changes {
+		if s.changes || len(s.fitted) > 0 {
+			s.idle = !s.changes
 			steps = append(steps, s)
 		}
 	}
 	return steps, nil
+}
+
+// planSave is plan with the folders' images.
+func (j *Job) planSave(ctx context.Context, req Request) ([]step, []picture, error) {
+	steps, err := j.plan(ctx, req)
+	if err != nil || req.Cover == "" || req.CoverMissing {
+		return steps, nil, err
+	}
+	images, err := j.folderImages(ctx, req)
+	return steps, images, err
 }
 
 func sameTags(a, b map[string][]string) bool {
@@ -287,15 +324,32 @@ func (j *Job) warnings(ctx context.Context, steps []step) ([]Warning, error) {
 	return out, nil
 }
 
-// Preview says how many files a request would write, and what it would do
-// to the albums. It writes nothing.
-func (j *Job) Preview(ctx context.Context, req Request) (int, []Warning, error) {
-	steps, err := j.plan(ctx, req)
+// Preview is what a request would do.
+type Preview struct {
+	Files    int
+	Warnings []Warning
+	// Fitted are the fields a song's format does not hold as asked, by its
+	// id.
+	Fitted map[string][]tagedit.Fitted
+}
+
+// Preview writes nothing.
+func (j *Job) Preview(ctx context.Context, req Request) (Preview, error) {
+	steps, images, err := j.planSave(ctx, req)
 	if err != nil {
-		return 0, nil, err
+		return Preview{}, err
 	}
-	w, err := j.warnings(ctx, steps)
-	return len(steps), w, err
+	p := Preview{Files: len(images), Fitted: map[string][]tagedit.Fitted{}}
+	for _, s := range steps {
+		if !s.idle {
+			p.Files++
+		}
+		if len(s.fitted) > 0 {
+			p.Fitted[s.song.ID] = s.fitted
+		}
+	}
+	p.Warnings, err = j.warnings(ctx, steps)
+	return p, err
 }
 
 // Progress is how far a change being written is; false for any other.
@@ -325,15 +379,9 @@ type Guard func(func() error) error
 func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error) {
 	return j.start(ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Hardlinks,
 		func() ([]step, []picture, error) {
-			steps, err := j.plan(ctx, req)
-			if err != nil {
-				return nil, nil, err
-			}
-			var images []picture
-			if req.Cover != "" && !req.CoverMissing {
-				images, err = j.folderImages(ctx, req)
-			}
-			return steps, images, err
+			steps, images, err := j.planSave(ctx, req)
+			// Only an undo lists the files it leaves alone.
+			return slices.DeleteFunc(steps, func(s step) bool { return s.idle }), images, err
 		})
 }
 
@@ -401,7 +449,7 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 	end := func(state string, err error) {
 		key, detail := "", ""
 		if err != nil {
-			key, detail = errorKey(err), err.Error()
+			key, detail = errorKey(err), Detail(err)
 			j.log.Warn("tags not written as asked", "change", id, "state", state, "err", err)
 		}
 		// Also when the service stops: the change would otherwise wait for
@@ -411,7 +459,8 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		}
 	}
 
-	prepared := make([]*tagedit.Prepared, len(steps))
+	// The images' after the songs'.
+	prepared := make([]*tagedit.Prepared, len(steps)+len(images))
 	defer func() {
 		for _, p := range prepared {
 			if p == nil {
@@ -448,16 +497,16 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		}
 		files = append(files, file)
 	}
-	for i := range images {
-		img := &images[i]
-		before, err := os.ReadFile(img.abs)
+	for i, img := range images {
+		p, err := tagedit.PrepareImage(ctx, j.store.Journal(), img.abs, img.expect, img.cover, tagedit.Options{Hardlinks: hardlinks})
 		if err != nil {
 			end(store.TagFailed, &FileError{img.path, err})
 			return
 		}
+		prepared[len(steps)+i] = p
 		file := store.TagChangeFile{LibraryID: img.library.ID, Path: img.path, Title: path.Base(img.path),
-			Before: map[string][]string{}, After: map[string][]string{}, Cover: true, CoverAfter: idOf(img.data)}
-		if file.CoverBefore, err = j.covers.keep(before); err != nil {
+			Before: map[string][]string{}, After: map[string][]string{}, Cover: true, CoverAfter: idOf(img.cover.Data)}
+		if file.CoverBefore, err = j.covers.keep(p.CoverBefore); err != nil {
 			end(store.TagFailed, err)
 			return
 		}
@@ -521,7 +570,7 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 		if failure != nil {
 			break
 		}
-		if _, err := tagedit.ReplaceImage(ctx, j.store.Journal(), img.abs, img.expect, img.data); err != nil {
+		if _, err := prepared[len(steps)+i].Commit(ctx); err != nil {
 			failure = &FileError{img.path, err}
 			break
 		}
@@ -622,7 +671,8 @@ type picture struct {
 	path    string
 	abs     string
 	expect  tagwrite.Expect
-	data    []byte
+	links   uint64
+	cover   tagedit.Cover
 }
 
 // folderImages are the images that would win over the new embedded cover.
@@ -673,7 +723,10 @@ func (j *Job) folderImages(ctx context.Context, req Request) ([]picture, error) 
 				return nil, &FileError{rel, err}
 			}
 			if !same {
-				img.data = data
+				if img.links > 1 && !req.Hardlinks {
+					return nil, &FileError{rel, tagwrite.ErrHardlinked}
+				}
+				img.cover.Data = data
 				out = append(out, img)
 			}
 		}
@@ -689,6 +742,7 @@ func imageAt(lib store.Library, rel, id string) (picture, bool, error) {
 		return img, false, err
 	}
 	img.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
+	img.links = tagwrite.Links(fi)
 	now, err := os.ReadFile(img.abs)
 	return img, idOf(now) == id, err
 }

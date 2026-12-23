@@ -174,6 +174,24 @@ def test_listening(client, own_library, library_api, heard):
     assert json.loads(calls[1]["content"]) == {"songs": ["s1", "s2"]}
 
 
+def test_listening_to_more_songs_than_the_library_takes_at_once(
+    client, own_library, library_api, heard
+):
+    calls, answers = library_api
+    acoustid._save(own_library.account_server_url, {"key": "user-key", "state": "linked"})
+    ids = [f"s{i}" for i in range(450)]
+    songs = [{"id": id, "fingerprint": "", "duration": 100} for id in ids]
+    answers += [httpx.Response(200, json={})]
+    answers += [httpx.Response(200, json={"songs": songs[i : i + 200]}) for i in (0, 200, 400)]
+
+    r = client.post(f"{URL}/listen", json={"songs": ids})
+
+    assert list(r.json()["recordings"]) == ids
+    asked = [json.loads(call["content"])["songs"] for call in calls[1:]]
+    assert [len(some) for some in asked] == [200, 200, 50]
+    assert [id for some in asked for id in some] == ids
+
+
 def test_listening_needs_a_key_before_the_library_works(client, own_library, library_api, heard):
     r = client.post(f"{URL}/listen", json={"songs": ["s1"]})
     assert (r.status_code, r.json()["detail"]) == (409, "acoustid_key_needed")

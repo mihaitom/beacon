@@ -264,6 +264,16 @@ export interface TagEdits {
   unticked: ReadonlySet<string>
 }
 
+/** What is taken from the match for a file. An empty list is a value
+ * MusicBrainz lacks, not one to remove. */
+function takenFields(file: TagFile, edits: TagEdits): TagFields {
+  return Object.fromEntries(
+    Object.entries(edits.matched[file.id] ?? {}).filter(
+      ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
+    ),
+  )
+}
+
 /** A file's new values. What MusicBrainz has goes over what was typed; a
  * field it lacks, or that was unticked, keeps the typed value or the old. */
 export function fileChanges(
@@ -272,13 +282,7 @@ export function fileChanges(
   knownArtists: ReadonlyMap<string, string>,
 ): TagFields {
   const typed = withCredits(file.fields, { ...edits.album, ...edits.songs[file.id] }, knownArtists)
-  const taken = Object.fromEntries(
-    Object.entries(edits.matched[file.id] ?? {}).filter(
-      // An empty list is a value MusicBrainz lacks, not one to remove.
-      ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
-    ),
-  )
-  return changedFields(file.fields, { ...typed, ...taken })
+  return changedFields(file.fields, { ...typed, ...takenFields(file, edits) })
 }
 
 /** Whether a file is written: nothing is in the way, or only a second name
@@ -290,6 +294,8 @@ export function isWritable(file: TagFile, hardlinks: boolean): boolean {
 export interface FileChange {
   file: TagFile
   fields: TagValueChange[]
+  /** The fields nobody typed, see TagChangeRequest. */
+  loose: string[]
 }
 
 /** The files that would change, with old and new values. */
@@ -305,8 +311,11 @@ export function albumChanges(
     const changed = fileChanges(file, edits, knownArtists)
     const names = inFieldOrder(Object.keys(changed))
     if (!names.length) continue
+    const taken = takenFields(file, edits)
+    const typed = { ...edits.album, ...edits.songs[file.id] }
     out.push({
       file,
+      loose: names.filter((name) => name in taken || !(name in typed)),
       fields: names.map((name) => ({
         name,
         before: file.fields[name] ?? [],
@@ -371,6 +380,7 @@ export function saveRequest(
       Object.fromEntries(fields.map(({ name: field, after }) => [field, after])),
     ]),
   )
+  const looseOf = new Map(changes.map(({ file, loose }) => [file.id, loose]))
   // A cover is for every song, the ones whose tags stay as they are too.
   const written = files.filter(
     (file) => fieldsOf.has(file.id) || (!!cover && isWritable(file, hardlinks)),
@@ -381,6 +391,7 @@ export function saveRequest(
       id: file.id,
       revision: file.revision,
       fields: fieldsOf.get(file.id) ?? {},
+      loose: looseOf.get(file.id) ?? [],
     })),
     cover: cover?.id ?? '',
     coverMode: cover?.mode ?? 'missing',

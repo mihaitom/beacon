@@ -530,7 +530,7 @@ export default {
       'Un file non può essere scritto e resta com’è. | {n} file non possono essere scritti e restano come sono.',
     hardlinks: 'Scrivi anche il file con hard link | Scrivi anche {n} file con hard link',
     hardlinksHint:
-      'Questi file esistono anche con un secondo nome, spesso nella cartella di un programma di download, e cambiano anche lì.',
+      'Questi file esistono anche con un secondo nome, spesso nella cartella di un programma di download. Lì restano come sono, e da quel momento entrambi occupano spazio.',
     writing: 'Scrittura del file {done} di {total}',
     preparing: 'Preparazione...',
     writingHint: 'Puoi chiudere questa finestra, la scrittura continua.',
@@ -545,6 +545,8 @@ export default {
     lostTrack: 'Beacon ha perso di vista questa modifica. Strumenti > Tag mostra com’è andata.',
     undoRegroupsTitle: 'Annullare e raggruppare di nuovo gli album?',
     undoRegroups: 'Con i vecchi tag alcuni album si dividono di nuovo o si uniscono.',
+    undoKeepsMarks:
+      'Un album che si divide di nuovo non riottiene preferito, valutazione e ascolti: restano all’album con cui si era unito.',
     undoAnyway: 'Annulla comunque',
     failed: 'Non ha funzionato: {error}',
     discard: {
@@ -557,6 +559,9 @@ export default {
       title: 'Questo raggruppa gli album in modo diverso',
       split: '"{album}" si divide in più album.',
       merge: '"{album}" si unisce a un altro album.',
+      fittedTitle: 'Non tutto entra in questi file',
+      shortened: 'Il loro formato salva un solo valore, quindi resta solo il primo: {fields}',
+      dropped: 'Il loro formato non può salvare questo: {fields}',
       confirm: 'Salva comunque',
     },
     problem: {

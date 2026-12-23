@@ -367,7 +367,7 @@ func planCover(path string, fam family, pictures []picture, c Cover) (coverPlan,
 	}
 
 	mime := imageType(c.Data)
-	if mime != "image/jpeg" && mime != "image/png" && !(c.Undo && mime != "") {
+	if mime != "image/jpeg" && mime != "image/png" && !c.Undo {
 		return refuse("neither JPEG nor PNG")
 	}
 	p.data, p.kind = c.Data, frontCover
@@ -393,6 +393,9 @@ func planCover(path string, fam family, pictures []picture, c Cover) (coverPlan,
 	switch fam {
 	case mp4: // knows neither
 		written.Type, written.Description = "", ""
+		if mime == "" {
+			written.MIMEType = "image/" // how a kind it does not know reads back
+		}
 	case ape:
 		written.MIMEType = ""
 	}
@@ -474,43 +477,50 @@ func (p *Prepared) Discard(ctx context.Context) error {
 	return nil
 }
 
-// ReplaceImage swaps an existing image file's content, as safely as a song.
-func ReplaceImage(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, data []byte) (tagwrite.Result, error) {
+// PrepareImage is Prepare for an existing image file: its next content in
+// a checked copy, to be put in its place by Commit.
+func PrepareImage(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, c Cover, o Options) (*Prepared, error) {
 	fi, err := look(path, expect)
 	if err != nil {
-		return tagwrite.Result{}, err
+		return nil, err
 	}
-	if imageType(data) == "" {
-		return tagwrite.Result{}, &FieldError{"cover", "not a picture"}
-	}
-	if tagwrite.Links(fi) > 1 {
-		return tagwrite.Result{}, tagwrite.ErrHardlinked
+	if len(c.Data) == 0 || imageType(c.Data) == "" && !c.Undo {
+		return nil, &FieldError{"cover", "not a picture"}
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		if errors.Is(err, syscall.EROFS) {
-			return tagwrite.Result{}, tagwrite.ErrReadOnly
+			return nil, tagwrite.ErrReadOnly
 		}
-		return tagwrite.Result{}, err
+		return nil, err
 	}
 	old, err := io.ReadAll(f)
 	f.Close()
 	if err != nil {
-		return tagwrite.Result{}, err
+		return nil, err
 	}
-	if bytes.Equal(old, data) {
-		return tagwrite.Result{ModTime: fi.ModTime(), Size: fi.Size()}, nil
+	p := &Prepared{path: path, expect: expect, opts: o, Before: map[string][]string{}, After: map[string][]string{}}
+	if bytes.Equal(old, c.Data) {
+		return p, nil
 	}
-	c, tmp, err := tagwrite.NewCopy(ctx, j, path, "")
+	p.Changed, p.CoverChanged, p.CoverBefore = true, true, old
+	if tagwrite.Links(fi) > 1 && !o.Hardlinks {
+		return nil, tagwrite.ErrHardlinked
+	}
+	copied, tmp, err := tagwrite.NewCopy(ctx, j, path, "")
 	if err != nil {
-		return tagwrite.Result{}, err
+		return nil, err
 	}
-	if _, err = tmp.Write(data); err == nil {
-		err = c.Finish(tmp, fi, int64(len(data)))
+	if _, err = tmp.Write(c.Data); err == nil {
+		err = copied.Finish(tmp, fi, int64(len(c.Data)))
+	}
+	if err == nil {
+		_, err = look(path, expect) // what was read is what is replaced
 	}
 	if err != nil {
 		tmp.Close()
-		return tagwrite.Result{}, errors.Join(err, c.Discard(context.WithoutCancel(ctx)))
+		return nil, errors.Join(err, copied.Discard(context.WithoutCancel(ctx)))
 	}
-	return swap(ctx, c, path, expect, false)
+	p.copy = copied
+	return p, nil
 }

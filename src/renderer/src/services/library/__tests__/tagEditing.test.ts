@@ -306,6 +306,21 @@ describe('albumChanges', () => {
     expect(changes[0]!.fields).toEqual([{ name: 'date', before: ['1999'], after: ['2000'] }])
   })
 
+  // The library refuses a typed value a format cannot hold, and shortens
+  // the others.
+  it('tells what was typed from what was not', () => {
+    const change = edits({
+      album: { artist: ['A; B'], genre: ['Typed'], label: ['L'] },
+      matched: { a: { genre: ['Rock', 'Pop'], media: ['CD'], label: ['M'] } },
+      unticked: new Set(['label']),
+    })
+    const [only] = albumChanges([file('a')], change, false, NOBODY)
+    expect(only!.fields.map(({ name }) => name).sort()).toEqual(
+      ['artist', 'artists', 'genre', 'label', 'media'].sort(),
+    )
+    expect([...only!.loose].sort()).toEqual(['artists', 'genre', 'media'])
+  })
+
   it('leaves files alone that cannot be written, or not yet', () => {
     const files = [
       file('a', {}, { locked: 'unsupported' }),
@@ -362,7 +377,7 @@ describe('saveRequest', () => {
   it('sends the changed files with the state they were read in', () => {
     expect(saveRequest('Album', files, changes, { hardlinks: false })).toEqual({
       name: 'Album',
-      changes: [{ id: 'a', revision: 'rev-a', fields: { title: ['x'] } }],
+      changes: [{ id: 'a', revision: 'rev-a', fields: { title: ['x'] }, loose: [] }],
       cover: '',
       coverMode: 'missing',
       hardlinks: false,

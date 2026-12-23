@@ -533,7 +533,7 @@ export default {
     hardlinks:
       'Escribir también el archivo con enlace duro | Escribir también {n} archivos con enlaces duros',
     hardlinksHint:
-      'Estos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas, y allí también cambian.',
+      'Estos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas. Allí se quedan como están y, a partir de entonces, ambos ocupan espacio.',
     writing: 'Escribiendo el archivo {done} de {total}',
     preparing: 'Preparando...',
     writingHint: 'Puedes cerrar esta ventana; la escritura continúa.',
@@ -548,6 +548,8 @@ export default {
     lostTrack: 'Beacon perdió de vista este cambio. Herramientas > Etiquetas muestra cómo terminó.',
     undoRegroupsTitle: '¿Deshacer y reagrupar álbumes?',
     undoRegroups: 'Con las etiquetas anteriores hay álbumes que vuelven a dividirse o a unirse.',
+    undoKeepsMarks:
+      'Un álbum que vuelve a separarse no recupera su favorito, su valoración ni sus reproducciones: se quedan en el álbum con el que se había unido.',
     undoAnyway: 'Deshacer de todos modos',
     failed: 'No ha funcionado: {error}',
     discard: {
@@ -560,6 +562,9 @@ export default {
       title: 'Esto reagrupa álbumes',
       split: '"{album}" se divide en varios álbumes.',
       merge: '"{album}" se une con otro álbum.',
+      fittedTitle: 'No todo cabe en estos archivos',
+      shortened: 'Su formato solo guarda un valor, así que se guarda el primero: {fields}',
+      dropped: 'Su formato no puede guardar esto: {fields}',
       confirm: 'Guardar de todos modos',
     },
     problem: {

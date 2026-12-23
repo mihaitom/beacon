@@ -48,6 +48,9 @@ export interface TagChangeRequest {
   revision: string
   /** Only what changes; an empty list removes the field. */
   fields: TagFields
+  /** Those of them nobody typed: written as far as the format goes, where
+   * a typed value it cannot hold is refused. */
+  loose: string[]
 }
 
 export type TagWarningKind = 'split' | 'merge'
@@ -55,6 +58,14 @@ export type TagWarningKind = 'split' | 'merge'
 export interface TagWarning {
   kind: TagWarningKind
   album: string
+}
+
+/** A field nobody typed that a song's format does not hold as it is. */
+export interface TagFitted {
+  song: string
+  field: string
+  /** What is written instead, null where the field stays as it was. */
+  values: string[] | null
 }
 
 export interface TagSaveRequest {
@@ -72,7 +83,7 @@ export interface TagSaveRequest {
 
 export function previewTags(
   request: TagSaveRequest,
-): Promise<{ warnings: TagWarning[]; files: number }> {
+): Promise<{ warnings: TagWarning[]; fitted: TagFitted[]; files: number }> {
   return fetchConnect('/own-library/tagging/preview', { method: 'POST', body: request })
 }
 
@@ -396,11 +407,25 @@ const REFUSALS = [
 
 type Translate = (key: string, named: Record<string, unknown>) => string
 
-/** A refusal's key, or a failed change's, in words. */
+/** A field's name; one this app does not know yet stands for itself. */
+export function tagFieldLabel(field: string, t: Translate): string {
+  const key = field === 'cover' ? 'tagging.cover.title' : `tagging.fields.${field}`
+  const label = t(key, {})
+  return label === key ? field : label
+}
+
+/** A refusal's key, or a failed change's, in words. About one file, the
+ * detail is its path, the field and the reason, a line each (Detail() in
+ * library/internal/tagging). The reason is the library's, in English. */
 export function describeTagRefusal(key: string, detail: string, t: Translate): string {
-  return (REFUSALS as readonly string[]).includes(key)
-    ? t(`tagging.refused.${key}`, {})
-    : t('tagging.failed', { error: detail || key })
+  if (!(REFUSALS as readonly string[]).includes(key)) {
+    return t('tagging.failed', { error: detail || key })
+  }
+  const words = t(`tagging.refused.${key}`, {})
+  const [path = '', field = '', reason = ''] = detail.split('\n')
+  if (!detail.includes('\n')) return words
+  const about = [path.slice(path.lastIndexOf('/') + 1), field && tagFieldLabel(field, t), reason]
+  return `${words} (${about.filter(Boolean).join(': ')})`
 }
 
 /** What went wrong with a call, in words. */

@@ -85,7 +85,7 @@ beforeEach(() => {
     coverArtUrl: () => '',
   } as unknown as SubsonicClient)
   vi.mocked(readTags).mockReset().mockResolvedValue([FILE])
-  vi.mocked(previewTags).mockReset().mockResolvedValue({ files: 1, warnings: [] })
+  vi.mocked(previewTags).mockReset().mockResolvedValue({ files: 1, warnings: [], fitted: [] })
   save = vi.fn().mockResolvedValue({ id: 'c', state: 'done' })
   useTaggingStore().save = save as never
   wrapper = mount(SongInfoDialog, {
@@ -123,6 +123,7 @@ describe('editing in the song sheet', () => {
         id: 's1',
         revision: 'rev',
         fields: { artist: ['New feat. Guest'], artists: ['New', 'Guest'], mb_artist: [] },
+        loose: ['artists', 'mb_artist'],
       },
     ])
     expect(editor().exists()).toBe(false)
@@ -153,7 +154,7 @@ describe('editing in the song sheet', () => {
     await click(t('tagging.readAgain'))
     await click(t('common.save'))
     expect(save.mock.calls[1]![0].changes).toEqual([
-      { id: 's1', revision: 'rev-2', fields: { title: ['Two'] } },
+      { id: 's1', revision: 'rev-2', fields: { title: ['Two'] }, loose: [] },
     ])
   })
 

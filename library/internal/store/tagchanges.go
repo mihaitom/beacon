@@ -136,15 +136,16 @@ type TagChangeFile struct {
 	Written                 bool
 }
 
-// BeginTagChange records a change and all its files before the first of
-// them is touched, so a crash halfway can still be undone.
+// BeginTagChange records that a change has started; its files follow with
+// PlanTagChange.
 func (s *Store) BeginTagChange(ctx context.Context, c TagChange) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO tag_change (id, kind, target_id, name, created_at, state)
 		VALUES (?, ?, nullif(?, ''), ?, ?, ?)`, c.ID, c.Kind, c.TargetID, c.Name, c.CreatedAt, TagRunning)
 	return err
 }
 
-// PlanTagChange records what a change is about to do to its files.
+// PlanTagChange records what a change is about to do to its files, before
+// the first of them is replaced, so a crash halfway can still be undone.
 func (s *Store) PlanTagChange(ctx context.Context, id string, files []TagChangeFile) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -170,9 +171,9 @@ func (s *Store) TagFileWritten(ctx context.Context, id string, position int) err
 	return err
 }
 
-// EndTagChange records how a change ended. One that wrote something and
-// takes another back marks that one undone; taking back an undo makes
-// what it had undone count again.
+// EndTagChange records how a change ended. An undo that is done marks its
+// target undone, and taking back an undo makes what it had undone count
+// again. One that got halfway marks nothing: it can simply be tried again.
 func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -183,7 +184,7 @@ func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string)
 		state, key, detail, id); err != nil {
 		return err
 	}
-	if state == TagDone || state == TagPartial {
+	if state == TagDone {
 		if _, err := tx.ExecContext(ctx, `UPDATE tag_change SET undone = 1
 			WHERE id = (SELECT target_id FROM tag_change WHERE id = ?)`, id); err != nil {
 			return err

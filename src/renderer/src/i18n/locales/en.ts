@@ -526,7 +526,7 @@ export default {
       'One file cannot be written and stays as it is. | {n} files cannot be written and stay as they are.',
     hardlinks: 'Also write the file with a hardlink | Also write {n} files with hardlinks',
     hardlinksHint:
-      "These files also exist under a second name, often in a download client's folder, and that copy changes with them.",
+      "These files also exist under a second name, often in a download client's folder. That copy stays as it is, and from then on both take up space.",
     writing: 'Writing file {done} of {total}',
     preparing: 'Preparing...',
     writingHint: 'You can close this window; writing goes on.',
@@ -541,6 +541,8 @@ export default {
     lostTrack: 'Beacon lost track of this change. Tools > Tags shows how it went.',
     undoRegroupsTitle: 'Undo and regroup albums?',
     undoRegroups: 'With the old tags, albums split up or merge again.',
+    undoKeepsMarks:
+      'An album that splits off again does not get back its own favourite, rating and plays: they stay with the album it had merged into.',
     undoAnyway: 'Undo anyway',
     failed: 'That did not work: {error}',
     discard: {
@@ -553,6 +555,9 @@ export default {
       title: 'This regroups albums',
       split: '"{album}" splits into several albums.',
       merge: '"{album}" merges with another album.',
+      fittedTitle: 'Not everything fits these files',
+      shortened: 'Their format holds only one value, so only the first is stored: {fields}',
+      dropped: 'Their format cannot store this: {fields}',
       confirm: 'Save anyway',
     },
     problem: {

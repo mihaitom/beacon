@@ -40,6 +40,8 @@ _MAX_FILES = 500
 _MAX_TEXT = 500
 # The library decodes two minutes of every song for them.
 _FINGERPRINT_SECONDS = 300
+# As many as the library takes at once (api/tagging.go).
+_FINGERPRINTS_AT_ONCE = 200
 _COVER_SECONDS = 60
 
 
@@ -186,14 +188,17 @@ async def listen(req: ListenRequest, session: SessionState = Depends(_administra
     try:
         # Before the library works on fingerprints nobody could look up.
         await acoustid.usable_key(library)
-        answer = await _ask_library(
-            session,
-            "POST",
-            "tagging/fingerprints",
-            json.dumps({"songs": req.songs}).encode(),
-            _FINGERPRINT_SECONDS,
-        )
-        songs = [s for s in answer.get("songs") or [] if isinstance(s, dict) and s.get("id")]
+        songs = []
+        for start in range(0, len(req.songs), _FINGERPRINTS_AT_ONCE):
+            some = req.songs[start : start + _FINGERPRINTS_AT_ONCE]
+            answer = await _ask_library(
+                session,
+                "POST",
+                "tagging/fingerprints",
+                json.dumps({"songs": some}).encode(),
+                _FINGERPRINT_SECONDS,
+            )
+            songs += [s for s in answer.get("songs") or [] if isinstance(s, dict) and s.get("id")]
         heard = await acoustid.listen(library, songs)
     except acoustid.KeyNeeded as e:
         raise HTTPException(status_code=409, detail="acoustid_key_needed") from e

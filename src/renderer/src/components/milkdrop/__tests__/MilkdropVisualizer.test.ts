@@ -423,7 +423,9 @@ describe('MilkdropVisualizer coming back', () => {
   })
 
   it('starts afresh when the parked one would need another audio context', async () => {
-    const analyser = (context: object) => () => ({ context }) as unknown as AnalyserNode
+    // A frame may be drawn before the test is over.
+    const analyser = (context: object) => () =>
+      ({ context, fftSize: 1024, getByteTimeDomainData: () => {} }) as unknown as AnalyserNode
     const props = { playing: true, preset: 'builtin:other' }
     const first = mount(MilkdropVisualizer, { props: { ...props, analyser: analyser({}) } })
     await flushPromises()

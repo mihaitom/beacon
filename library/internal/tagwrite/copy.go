@@ -128,8 +128,7 @@ func (c *Copy) Swap(ctx context.Context, expect Expect) error {
 			// Both stay, and the entry: the next start sorts them out.
 			return errors.Join(err, fmt.Errorf("left for the next start to put back (%s): %w", backup, backErr))
 		}
-		os.Remove(c.temp)
-		return errors.Join(err, c.j.Done(ctx, c.id))
+		return errors.Join(err, c.drop(ctx))
 	}
 	syncDir(dir)
 	if rmErr := os.Remove(backup); rmErr != nil {
@@ -139,22 +138,21 @@ func (c *Copy) Swap(ctx context.Context, expect Expect) error {
 	return c.j.Done(ctx, c.id)
 }
 
-// drop removes the copy and its entry.
+// drop removes the copy and its entry. One that cannot be removed keeps
+// the entry, so the next start clears it.
 func (c *Copy) drop(ctx context.Context) error {
-	os.Remove(c.temp)
+	if err := os.Remove(c.temp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return c.j.Done(ctx, c.id)
 }
 
-// Discard gives the copy up: safe after Swap, and more than once. A copy
-// that cannot be removed keeps its entry, so the next start clears it.
+// Discard gives the copy up: safe after Swap, and more than once.
 func (c *Copy) Discard(ctx context.Context) error {
 	if c.settled {
 		return nil
 	}
-	if err := os.Remove(c.temp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := c.j.Done(ctx, c.id); err != nil {
+	if err := c.drop(ctx); err != nil {
 		return err
 	}
 	c.settled = true

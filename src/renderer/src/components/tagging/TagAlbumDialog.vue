@@ -172,6 +172,8 @@ function fresh() {
     coverState: '' as '' | 'loading' | 'failed',
     coverMode: 'missing' as CoverMode,
     hardlinks: false,
+    /** A folder's image has a second name, which only a save finds out. */
+    imageHardlinked: false,
     asking: false,
     saving: false,
     failure: '',
@@ -261,7 +263,8 @@ export default {
       return !this.saving && (this.typed || Object.keys(this.chosen).length > 0)
     },
     hardlinked(): number {
-      return this.files.filter((file) => file.locked === 'hardlinked').length
+      const songs = this.files.filter((file) => file.locked === 'hardlinked').length
+      return songs + (this.imageHardlinked ? 1 : 0)
     },
     /** Files nothing here can write, a second name apart. */
     unwritable(): number {
@@ -444,6 +447,8 @@ export default {
         if (!still()) return
         this.failure = describeTagError(error, this.$t)
         this.stale = ownLibraryErrorKey(error) === 'changed'
+        // No song with a second name is sent unless that is allowed.
+        if (ownLibraryErrorKey(error) === 'hardlinked') this.imageHardlinked = true
       } finally {
         if (still()) {
           this.saving = false

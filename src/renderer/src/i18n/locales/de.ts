@@ -534,7 +534,7 @@ export default {
     hardlinks:
       'Auch die Datei mit Hardlink beschreiben | Auch {n} Dateien mit Hardlinks beschreiben',
     hardlinksHint:
-      'Diese Dateien gibt es zusätzlich unter einem zweiten Namen, oft im Ordner eines Download-Programms, und dort ändern sie sich mit.',
+      'Diese Dateien gibt es zusätzlich unter einem zweiten Namen, oft im Ordner eines Download-Programms. Dort bleiben sie, wie sie sind, und belegen danach doppelt Platz.',
     writing: 'Datei {done} von {total} wird geschrieben',
     preparing: 'Wird vorbereitet...',
     writingHint: 'Du kannst das Fenster schließen, das Schreiben läuft weiter.',
@@ -551,6 +551,8 @@ export default {
       'Beacon hat diese Änderung aus den Augen verloren. Wie sie ausging, steht unter Werkzeuge > Tags.',
     undoRegroupsTitle: 'Rückgängig machen und Alben neu gruppieren?',
     undoRegroups: 'Mit den alten Tags zerfallen Alben wieder oder werden zu einem.',
+    undoKeepsMarks:
+      'Ein Album, das sich wieder abspaltet, bekommt Favorit, Bewertung und Wiedergaben nicht zurück: Sie bleiben beim Album, mit dem es zusammengelegt war.',
     undoAnyway: 'Trotzdem rückgängig machen',
     failed: 'Das hat nicht geklappt: {error}',
     discard: {
@@ -563,6 +565,9 @@ export default {
       title: 'Das gruppiert Alben neu',
       split: '"{album}" zerfällt in mehrere Alben.',
       merge: '"{album}" wird mit einem anderen Album zu einem.',
+      fittedTitle: 'Nicht alles passt in diese Dateien',
+      shortened: 'Ihr Format speichert nur einen Wert, daher bleibt nur der erste: {fields}',
+      dropped: 'Ihr Format kann das nicht speichern: {fields}',
       confirm: 'Trotzdem speichern',
     },
     problem: {

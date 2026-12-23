@@ -154,6 +154,16 @@ describe('asking elsewhere', () => {
 })
 
 describe('describeTagError', () => {
+  it('names the file, the field and the reason', () => {
+    const reason = 'One/w.wma\ngenre\nmore than one value'
+    const error = new ConnectApiError('x', { detail: 'field', reason })
+    expect(describeTagError(error, (key) => key)).toBe(
+      'tagging.refused.field (w.wma: genre: more than one value)',
+    )
+    const changed = new ConnectApiError('x', { detail: 'changed', reason: 'One/w.wma\n\n' })
+    expect(describeTagError(changed, (key) => key)).toBe('tagging.refused.changed (w.wma)')
+  })
+
   it('words a refusal it knows', () => {
     const error = new ConnectApiError('x', { detail: 'changed' })
     expect(describeTagError(error, t)).toContain('tagging.refused.changed')

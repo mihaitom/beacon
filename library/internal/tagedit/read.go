@@ -35,6 +35,9 @@ func Read(path string) (File, error) {
 	return File{Tags: raw, Fields: FieldsOf(path, raw), Images: images}, nil
 }
 
+// HasFront is whether there is a front cover; a back cover alone is none.
+func (f File) HasFront() bool { return frontIndex(f.Images) >= 0 }
+
 // FrontCover is the picture of the front cover, nil without one.
 func FrontCover(path string) ([]byte, error) {
 	images, err := readImageDescs(path)

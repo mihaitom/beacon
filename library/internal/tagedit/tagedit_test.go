@@ -805,13 +805,21 @@ func TestAttributesStay(t *testing.T) {
 	}
 }
 
+func replaceImage(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, data []byte) (tagwrite.Result, error) {
+	p, err := PrepareImage(ctx, j, path, expect, Cover{Data: data}, Options{})
+	if err != nil {
+		return tagwrite.Result{}, err
+	}
+	return p.Commit(ctx)
+}
+
 func TestReplaceImage(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cover.jpg")
 	old, new := picJPEG(t, 10), picJPEG(t, 30)
 	os.WriteFile(path, old, 0o640)
 	j := newJournal()
-	res, err := ReplaceImage(ctx, j, path, expectOf(t, path), new)
+	res, err := replaceImage(ctx, j, path, expectOf(t, path), new)
 	if err != nil || !res.Written {
 		t.Fatalf("%v %v", res, err)
 	}
@@ -824,18 +832,18 @@ func TestReplaceImage(t *testing.T) {
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o640 {
 		t.Errorf("mode %v", fi.Mode())
 	}
-	if res, err := ReplaceImage(ctx, j, path, expectOf(t, path), new); err != nil || res.Written {
+	if res, err := replaceImage(ctx, j, path, expectOf(t, path), new); err != nil || res.Written {
 		t.Errorf("the same again: %v %v", res, err)
 	}
-	if _, err := ReplaceImage(ctx, j, path, expectOf(t, path), []byte("<html>")); !errors.Is(err, ErrField) {
+	if _, err := replaceImage(ctx, j, path, expectOf(t, path), []byte("<html>")); !errors.Is(err, ErrField) {
 		t.Errorf("no picture: %v", err)
 	}
-	if _, err := ReplaceImage(ctx, j, path, tagwrite.Expect{}, old); !errors.Is(err, tagwrite.ErrChanged) {
+	if _, err := replaceImage(ctx, j, path, tagwrite.Expect{}, old); !errors.Is(err, tagwrite.ErrChanged) {
 		t.Errorf("changed: %v", err)
 	}
 	wantAlone(t, j, path)
 	os.Link(path, filepath.Join(t.TempDir(), "x"))
-	if _, err := ReplaceImage(ctx, j, path, expectOf(t, path), old); !errors.Is(err, tagwrite.ErrHardlinked) {
+	if _, err := replaceImage(ctx, j, path, expectOf(t, path), old); !errors.Is(err, tagwrite.ErrHardlinked) {
 		t.Errorf("hardlinked: %v", err)
 	}
 	if got, _ := os.ReadFile(path); !bytes.Equal(got, new) {

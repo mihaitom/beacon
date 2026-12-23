@@ -2,7 +2,9 @@ import type { Question } from '@/components/AskDialog.vue'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   previewTags,
+  tagFieldLabel,
   type TagChange,
+  type TagFitted,
   type TagSaveRequest,
   type TagTarget,
   type TagWarning,
@@ -12,16 +14,28 @@ import { useTaggingStore } from '@/stores/tagging'
 
 type Translate = (key: string, named?: Record<string, unknown>) => string
 
-function question(warnings: readonly TagWarning[], t: Translate): Question {
+function question(
+  warnings: readonly TagWarning[],
+  fitted: readonly TagFitted[],
+  t: Translate,
+): Question {
+  const lines = warnings.map(({ kind, album }) => t(`tagging.warning.${kind}`, { album }))
+  const named = (some: readonly TagFitted[]): string =>
+    [...new Set(some.map(({ field }) => tagFieldLabel(field, t)))].join(', ')
+  const shortened = named(fitted.filter(({ values }) => values?.length))
+  const dropped = named(fitted.filter(({ values }) => !values?.length))
+  if (shortened) lines.push(t('tagging.warning.shortened', { fields: shortened }))
+  if (dropped) lines.push(t('tagging.warning.dropped', { fields: dropped }))
   return {
-    title: t('tagging.warning.title'),
-    lines: warnings.map(({ kind, album }) => t(`tagging.warning.${kind}`, { album })),
+    title: t(warnings.length ? 'tagging.warning.title' : 'tagging.warning.fittedTitle'),
+    lines,
     confirm: t('tagging.warning.confirm'),
     cancel: t('common.cancel'),
   }
 }
 
-/** Saves after asking about albums that would fall apart or become one.
+/** Saves after asking about albums that would fall apart or become one,
+ * and about values a file's format cannot hold.
  * `started` is called once nothing more is asked. False when it was called
  * off, null when the save is no longer followed; rejects when it is
  * refused. */
@@ -40,9 +54,11 @@ export async function saveTagsAsking(
   // Again when the library finds more to ask than the preview did: another
   // change may have come in between.
   for (let attempt = 1; ; attempt += 1) {
-    const { warnings } = await previewTags(request)
+    const { warnings, fitted } = await previewTags(request)
     if (!options.wanted()) return false
-    if (warnings.length && !(await options.ask(question(warnings, options.t)))) return false
+    if (warnings.length || fitted.length) {
+      if (!(await options.ask(question(warnings, fitted, options.t)))) return false
+    }
     warnings.forEach(({ kind }) => confirmed.add(kind))
     options.started()
     try {
