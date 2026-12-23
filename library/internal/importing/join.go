@@ -612,12 +612,13 @@ func (j *Job) join(parts []*Album, was map[string]*Album) *Album {
 	a.key, a.said = key, said
 	switch {
 	case proven:
+		v.match.describe(a.songs)
 		a.Matching, a.Match, a.found = MatchFound, v.match, v.match.release()
 		a.Revision = revisionOf(a.files, a.found.ID)
 	case old != nil && old.files == a.files:
 		a.carry(old)
 	}
-	return a
+	return j.recalled(a)
 }
 
 // carry has what was found for the same files hold on.
@@ -699,10 +700,25 @@ func (j *Job) answeredTogether(q inquiry, parts []*Album, match *Match, err erro
 // forgetAnswers drops those about files that are no longer there or are
 // others; with j.mu held, and the folder read in full.
 func (j *Job) forgetAnswers() {
-	at := map[string]*Album{}
+	if len(j.albums) == 0 {
+		return // maybe a share that is not mounted
+	}
+	at, still := map[string]*Album{}, map[string]bool{}
 	for _, a := range j.albums {
+		// Not known yet which albums there are, or not all of their songs.
+		if a.State == Arriving || a.State == Reading || slices.ContainsFunc(a.songs, func(s *song) bool { return s.again }) {
+			return
+		}
+		still[keyOf([]*Album{a})] = true
 		for _, p := range a.each() {
 			at[p.ID] = p
+			still[keyOf([]*Album{p})] = true
+		}
+	}
+	for key := range j.matched {
+		if !still[key] {
+			delete(j.matched, key)
+			j.forgotten = append(j.forgotten, key)
 		}
 	}
 	for key, v := range j.verdicts {
@@ -714,6 +730,9 @@ func (j *Job) forgetAnswers() {
 		}
 		if len(now) != len(v.parts) || keyOf(now) != key {
 			delete(j.verdicts, key)
+			if v.answered() {
+				j.forgotten = append(j.forgotten, key)
+			}
 		}
 	}
 	maps.DeleteFunc(j.proven, func(_, key string) bool { return j.verdicts[key] == nil })

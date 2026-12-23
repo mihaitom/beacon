@@ -17,7 +17,7 @@ If the tab is there but says that the folder is part of the library, the import 
 
 Beacon waits until nothing in its folder has changed for a minute and no unfinished download (`.part`, `.crdownload` and the like) lies there. A download that broke off keeps the album waiting: finish it, or remove the unfinished file. While the Import page is open Beacon looks every half minute, otherwise every few minutes.
 
-Then Beacon reads the tags, with "Being read" beside the album. With thousands of albums, above all on a network share, this takes a while. The page shows how many albums are read, and those that are done can be added meanwhile. After a restart Beacon reads the folder again.
+Then Beacon reads the tags, with "Being read" beside the album. With thousands of albums, above all on a network share, this takes a while. The page shows how many albums are read, and those that are done can be added meanwhile. After a restart or an update Beacon reads the folder again, but does not ask MusicBrainz again about albums whose files are the same. Albums you had added that were still waiting for their turn have to be added again.
 
 ## Can I join two big libraries this way?
 

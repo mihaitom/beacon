@@ -11,14 +11,11 @@
 package tagbulk
 
 import (
-	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -324,17 +321,7 @@ func row(a *album, f *found) (store.BulkAlbum, error) {
 	if err != nil || f == nil {
 		return out, err
 	}
-	plain, err := json.Marshal(f)
-	if err != nil {
-		return out, err
-	}
-	// The values are much alike from song to song.
-	var packed bytes.Buffer
-	w := gzip.NewWriter(&packed)
-	_, err = w.Write(plain)
-	if err = errors.Join(err, w.Close()); err == nil {
-		out.Found = packed.Bytes()
-	}
+	out.Found, err = store.Pack(f)
 	return out, err
 }
 
@@ -344,15 +331,7 @@ func (j *Job) found(ctx context.Context, id string) (found, error) {
 	if err != nil || len(packed) == 0 {
 		return f, err
 	}
-	r, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		return f, err
-	}
-	plain, err := io.ReadAll(r)
-	if err != nil {
-		return f, err
-	}
-	return f, json.Unmarshal(plain, &f)
+	return f, store.Unpack(packed, &f)
 }
 
 // put replaces albums, in the database first. changing is held. In memory

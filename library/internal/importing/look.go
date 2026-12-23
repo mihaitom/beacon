@@ -128,6 +128,10 @@ func (j *Job) look(ctx context.Context) {
 		j.log.Error("which albums in the import folder were joined is not known", "err", err)
 		return
 	}
+	if err := j.recall(ctx); err != nil {
+		j.log.Error("what was found for the albums in the import folder is not known", "err", err)
+		return
+	}
 	w := &walker{job: j, hidden: hidden, files: map[string]*file{}, unfinished: map[string]bool{}}
 	if err := w.walk(ctx, "."); err != nil {
 		if ctx.Err() == nil {
@@ -141,8 +145,14 @@ func (j *Job) look(ctx context.Context) {
 	j.seen = w.files
 	folders := j.group(w)
 	show := func(read, toRead int) bool { return j.show(folders, removes, kept, changes, read, toRead) }
-	if j.readAll(ctx, folders, show) {
-		show(0, 0)
+	if j.readAll(ctx, folders, show) && show(0, 0) {
+		j.mu.Lock()
+		gone := j.forgotten
+		j.forgotten = nil
+		j.mu.Unlock()
+		if err := j.store.ForgetImportAnswers(ctx, gone...); err != nil {
+			j.log.Warn("answers about albums that left the import folder stay for now", "err", err)
+		}
 	}
 }
 
@@ -183,6 +193,9 @@ func (j *Job) show(folders []*folder, removes bool, kept, changes, read, toRead 
 				}
 				a.carry(old)
 			}
+			if a.State == Ready {
+				a = j.recalled(a)
+			}
 			next[a.ID] = a
 		}
 	}
@@ -191,6 +204,7 @@ func (j *Job) show(folders []*folder, removes bool, kept, changes, read, toRead 
 			j.failedStill(id, a, next)
 		}
 	}
+	j.recallParts(next)
 	j.state, j.removes, j.kept, j.albums, j.looked = OK, removes, kept, next, j.now()
 	j.arrange(was)
 	if toRead == 0 {

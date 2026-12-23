@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Every change, renamed files included, is listed there too and can be undone for 30 days. Values another program changed since stay as they are
   - Beacon asks first when a change would split an album or join it with another one
 - **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists the albums that arrive there. Beacon looks them up at MusicBrainz, and once you confirm, tags them, names the files and moves them into the library of your choice
-  - Thousands of albums can be added at once, for example to join two libraries, with the tags from MusicBrainz or the ones they have. Beacon sorts them into new ones, better ones, ones that need a look and ones you already have, and the rest can be stopped at any time
+  - Thousands of albums can be added at once, for example to join two libraries, with the tags from MusicBrainz or the ones they have. Beacon sorts them into new ones, better ones, ones that need a look and ones you already have, and the rest can be stopped at any time. What MusicBrainz found is kept over a restart or an update
   - Songs of one album in several folders are put together where one edition holds them all, and you can separate them again
   - The headphones play a short excerpt of a waiting song or album, and of the library's own copy to compare
   - Where something does not fit, Beacon says what, for example that songs are missing, and you can choose another edition or edit the tags by hand

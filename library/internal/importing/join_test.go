@@ -357,6 +357,7 @@ func TestJoiningByHandHoldsAndIsAskedForTogether(t *testing.T) {
 		t.Errorf("asked %d together, %d alone", together, alone)
 	}
 	e.answers(true, nil)
+	e.now = e.now.Add(noneKept + time.Hour)
 	e.restart()
 	e.matcher.asked = nil
 	if a := e.only(); a.ID != id || a.Matching != MatchFound || len(e.matcher.asked) != 1 {

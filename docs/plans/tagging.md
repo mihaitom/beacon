@@ -277,7 +277,9 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   several albums, each is one of its own, so a pile of loose files works too.
 - **Matches** are asked for by the library, through connect, with the
   library's own token. Clear is a match with a score of 90 or more, as many
-  songs as the edition has, and every song paired without a doubt.
+  songs as the edition has, and every song paired without a doubt. Answers are
+  kept over a restart (`import_answer`, migration 0042) as long as the files
+  are the same: 30 days, or 7 where nothing was found.
 - **One album goes in as a whole or not at all.** Every song is copied beside
   the library's music (`.beacon-import/`), read back, tagged and named before
   the first gets its place; the originals go only when all have theirs. A

@@ -134,8 +134,18 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	if err != nil {
 		j.log.Info("no answer about an album in the import folder yet", "album", a.Name, "err", err)
 	}
+	// Not where nobody was asked: that costs nothing to find out again.
+	keeps := err == nil && (match != nil || j.asks(a))
+	if keeps && q.key != "" {
+		j.keepAnswer(ctx, q.key, idsOf(a.each()), match)
+	} else if keeps {
+		j.keepAnswer(ctx, keyOf([]*Album{a}), nil, match)
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if keeps && q.key == "" && j.matched != nil {
+		j.matched[keyOf([]*Album{a})] = match
+	}
 	if q.key != "" {
 		j.answeredTogether(q, a.parts, match, err)
 		j.arrange(j.albums)
@@ -152,13 +162,8 @@ func (j *Job) matchNext(ctx context.Context) bool {
 		next.Matching, next.awayAt = MatchUnavailable, j.now()
 	case match == nil && len(a.songs) > MaxMatched:
 		next.Matching = MatchTooMany
-	case match == nil:
-		next.Matching = MatchNone
 	default:
-		r := match.release()
-		next = *now.withFound(r)
-		next.Matching, next.Match = MatchFound, match
-		next.Revision = revisionOf(next.files, r.ID)
+		next = *now.answered(match)
 	}
 	j.albums[a.ID] = &next
 	if match != nil {
@@ -231,6 +236,17 @@ func TagPreferences(ctx context.Context, s *store.Store) (json.RawMessage, error
 	return json.RawMessage(kept), err
 }
 
+// asks: MusicBrainz can be asked about an album.
+func (j *Job) asks(a *Album) bool {
+	n := 0
+	for _, s := range a.songs {
+		if s.Locked != tagging.LockedUnreadable {
+			n++
+		}
+	}
+	return j.matcher != nil && n > 0 && n <= MaxMatched
+}
+
 func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) {
 	req := MatchRequest{Together: together}
 	named := false
@@ -242,7 +258,7 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 		named = named || one(f, "album") != ""
 		req.Files = append(req.Files, MatchFileOf(s.ID, f, s.Duration))
 	}
-	if j.matcher == nil || len(req.Files) == 0 || len(req.Files) > MaxMatched {
+	if !j.asks(a) {
 		return nil, nil
 	}
 	if !named {
@@ -256,15 +272,23 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	if err != nil || m == nil {
 		return nil, err
 	}
+	m.describe(a.songs)
+	return m, nil
+}
+
+// describe works out what the songs' tags would be, unless that is known.
+func (m *Match) describe(songs []*song) {
+	if m == nil || m.as != nil {
+		return
+	}
 	m.as = map[string]store.AlbumSong{}
-	for _, s := range a.songs {
+	for _, s := range songs {
 		if fields := m.Fields[s.ID]; len(fields) > 0 && s.Locked == "" {
 			if after, err := tagedit.Result(s.abs, s.raw, tagedit.Edit{Fields: fitted(s, fields)}); err == nil {
 				m.as[s.ID] = songAs(s, tags.Parse(after))
 			}
 		}
 	}
-	return m, nil
 }
 
 // fitted are a match's fields as far as the song's format holds them.

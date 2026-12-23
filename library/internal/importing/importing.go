@@ -248,7 +248,12 @@ type Job struct {
 	// Answers about parts asked for together (keyOf), and the last one that
 	// showed a part to belong with others.
 	verdicts map[string]*verdict
-	proven   map[string]string
+	// matched are the answers about single albums, by keyOf them, nil for not
+	// found; the map itself is nil until they were read (recall). forgotten
+	// are keys to be dropped from the database.
+	matched   map[string]*Match
+	forgotten []string
+	proven    map[string]string
 	// Of the last arrange: what was worked out, what to ask together, and
 	// which albums wait with being asked for.
 	groupings map[string]*grouping
