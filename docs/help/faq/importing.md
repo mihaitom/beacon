@@ -43,7 +43,7 @@ Yes. The headphones beside a song or an album play a short excerpt, and so does 
 
 ## Why does an album need a look?
 
-Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: there are more songs than the edition has, or a song could be another one. Missing songs alone are no reason, as long as those that are there surely belong to the album. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
+Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: there are more songs than the edition has, a song could be another one, or the files name no artist. Missing songs alone are no reason, as long as those that are there surely belong to the album. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
 
 ## The library already has a song. What happens to the new file?
 

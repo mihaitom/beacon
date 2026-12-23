@@ -115,6 +115,15 @@ describe('writing', () => {
     expect(calls.write).toHaveBeenCalledWith(on ? ['a', 'b'] : ['a'], 'missing')
   })
 
+  it('says that songs are missing where there is nothing to leave out', async () => {
+    await show([bulkAlbum('a', { clear: false, incomplete: true })])
+    await click(many('write', 1))
+    expect(document.querySelector('.v-dialog input[type="checkbox"]')).toBeNull()
+    expect(document.body.textContent).toContain(many('areIncomplete', 1))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
   it('writes nothing when that is called off', async () => {
     await show([bulkAlbum('a')])
     await click(many('write', 1))

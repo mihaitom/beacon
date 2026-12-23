@@ -649,6 +649,7 @@ export default {
       join: 'Réunir en un album | Réunir en {n} albums',
       write: 'Appliquer à un album | Appliquer à {n} albums',
       incomplete: 'Reprendre aussi l’album incomplet | Reprendre aussi les {n} albums incomplets',
+      areIncomplete: 'Il manque des morceaux à un album. | Il manque des morceaux à {n} albums.',
       writePicked: 'Appliquer à la sélection',
       retry: 'Réessayer un album | Réessayer {n} albums',
       settle: 'Mettre de côté',

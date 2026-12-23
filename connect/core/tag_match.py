@@ -394,7 +394,7 @@ def wanted(files: list[File], artist: str = "", album: str = "") -> Wanted:
     if not artist:
         artist, times = _most_common([f.artist for f in files])
         # Everybody somebody else: a compilation, whatever it is called.
-        if times * 2 < len(files):
+        if artist and times * 2 < len(files):
             artist, various = "", True
         # A guest on the song is rarely one on the album.
         artist = _FEATURING.sub("", artist).strip() or artist
@@ -421,8 +421,11 @@ def _artist_score(release: dict, want: Wanted) -> float | None:
     credit = _credit(release)
     if want.various:
         return 1.0 if _is_various(release) else 0.3
-    if not want.artist or not credit:
+    if not credit:
         return None
+    # Unknown counts half: too little to be sure without somebody looking.
+    if not want.artist:
+        return 0.5
     artist = deezer.plain(want.artist)
     names = [_credit_name(p) for p in credit]
     names += [(p.get("artist") or {}).get("name") or "" for p in credit]
@@ -559,7 +562,10 @@ def candidate(release: dict, points: int, own: bool) -> dict:
 
 
 def _own_releases(files: list[File]) -> set[str]:
-    return {id for f in files if (id := mbid(f.mb_release))}
+    """The releases the files name, also by the id one has now if it was
+    merged into another and asked for a moment ago."""
+    named = {id for f in files if (id := mbid(f.mb_release))}
+    return named | {release["id"] for id in named if (release := _kept(id))}
 
 
 def _heard_on(found: list[dict], heard: dict[str, list[str]]) -> dict[str, tuple[dict, float]]:
@@ -613,7 +619,23 @@ def _words(text: str) -> str:
     )
 
 
+# The search for a few songs' album starts with what was just asked.
+_KEPT_SEARCHES = 8
+_searches: dict[tuple, tuple[float, list[dict]]] = {}
+
+
 async def _by_name(want: Wanted) -> list[dict]:
+    key = (want.artist, want.album, want.various)
+    at, found = _searches.pop(key, (0.0, None))
+    if found is None or time.monotonic() - at >= _KEPT_SECONDS:
+        at, found = time.monotonic(), await _search(want)
+    _searches[key] = (at, found)
+    while len(_searches) > _KEPT_SEARCHES:
+        del _searches[next(iter(_searches))]
+    return list(found)
+
+
+async def _search(want: Wanted) -> list[dict]:
     album = deezer.without_edition(want.album).strip() or want.album
     if not album:
         return []
@@ -1026,13 +1048,13 @@ def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
 
 def _verdict(release: dict, files: list[File], want: Wanted) -> dict | None:
     """A release for files nobody has looked at yet, None for one that is
-    more likely another album. `incomplete` is an album of which songs are
+    more likely another album; one the files name is never that. `incomplete` is an album of which songs are
     missing, but those there are fit it without a doubt."""
     shown = matched(release, files, want=want)
     points = shown["release"]["score"]
     # How many songs are there says nothing against the album.
     fitting = score(release, files, replace(want, count=0))
-    if max(points, fitting) < _LIKELY_SCORE:
+    if not shown["release"]["own"] and max(points, fitting) < _LIKELY_SCORE:
         return None
     against = doubts(release, pair(release, files), points)
     kinds = {doubt["kind"] for doubt in against}
@@ -1055,16 +1077,21 @@ async def best(
     looked at yet. `artist` and `album` are for files that name neither."""
     found = await candidates(files, artist, album, preferences=preferences)
     likely = None
-    if found:
-        release = await fetch_release(found[0]["id"])
+    release = await _still_there(found[0]["id"]) if found else None
+    if release:
         likely = await asyncio.to_thread(_verdict, release, files, wanted(files, artist, album))
         # The edition the files name is never exchanged for another.
         if found[0]["own"] or (likely and (likely["clear"] or likely["incomplete"])):
             return likely
+    return await _part_of(files, artist, album, preferences) or likely
+
+
+async def _still_there(id: str) -> dict | None:
+    """The release, None if it was removed since the search listed it."""
     try:
-        return await _part_of(files, artist, album, preferences) or likely
+        return await fetch_release(id)
     except ReleaseNotFound:
-        return likely
+        return None
 
 
 # ── the album a few songs are from ──────────────────────────────────────────
@@ -1098,13 +1125,11 @@ async def _surely_on(
     unnumbered = [replace(f, track="", disc="") for f in files]
     for group in groups:
         async for release, _ in _holding_all(group, files, set(), preferences, by_number=True):
-            verdict = await asyncio.to_thread(_verdict, release, files, want)
-            if verdict and (verdict["clear"] or verdict["incomplete"]):
-                return verdict
-            # Another edition may count differently.
-            verdict = await asyncio.to_thread(_verdict, release, unnumbered, want)
-            if verdict and verdict["incomplete"]:
-                return verdict
+            # Titles and lengths decide: another edition may count differently.
+            for listed in (files, unnumbered):
+                verdict = await asyncio.to_thread(_verdict, release, listed, want)
+                if verdict and (verdict["clear"] or verdict["incomplete"]):
+                    return verdict
     return None
 
 
@@ -1124,11 +1149,12 @@ async def _groups_with(files: list[File], want: Wanted, preferences: Preferences
     """The artist's own albums with these songs, for files that name none.
     Compilations are left out: a song belongs on the album it came out on."""
     artist = want.artist
-    if not artist or not all(f.title.strip() and f.duration > 0 for f in files):
+    sought = [f for f in files if f.title.strip() and f.duration > 0][:_MAX_SOUGHT]
+    if not artist:
         return []
     by_id: dict[str, dict] = {}
     common: set[str] | None = None
-    for file in files[:_MAX_SOUGHT]:
+    for file in sought:
         entries = [
             release
             for recording in await _recordings_named(file, artist)
@@ -1141,6 +1167,10 @@ async def _groups_with(files: list[File], want: Wanted, preferences: Preferences
             if id not in by_id or _date(entry) < _date(by_id[id]):
                 by_id[id] = entry
         ids = {entry["release-group"]["id"] for entry in entries}
+        # One not found may be written differently: all are compared with the
+        # album in the end.
+        if not ids:
+            continue
         common = ids if common is None else common & ids
         if not common:
             return []
@@ -1148,7 +1178,8 @@ async def _groups_with(files: list[File], want: Wanted, preferences: Preferences
     def order(id: str) -> tuple:
         entry = by_id[id]
         avoided = any(t in preferences.avoid_types for t in _types(entry))
-        return avoided, _type_rank(entry), _date(entry), id
+        preferred = _rank(preferences.types, _types(entry))
+        return avoided, -preferred, _type_rank(entry), _date(entry), id
 
     return sorted(common or (), key=order)[:_MAX_GROUPS]
 
@@ -1292,9 +1323,9 @@ async def _holding_all(
 
     editions = await _editions(group)
     for id in (await asyncio.to_thread(holding, editions))[:_MAX_HOLDING]:
-        release = await fetch_release(id)
-        listed = await asyncio.to_thread(_all_on, release, files)
-        if listed is not None:
+        release = await _still_there(id)
+        listed = release and await asyncio.to_thread(_all_on, release, files)
+        if release and listed:
             yield release, listed
 
 

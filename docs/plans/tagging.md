@@ -287,7 +287,9 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   for where the likeliest release does not surely fit. The edition the files
   name is never exchanged. Otherwise an edition that counts as the files do
   comes first, then the preferences, then the one with the fewest other songs.
-  Files without an album name are looked for by title, artist and length, and
+  Numbers that differ are no doubt where titles and lengths all agree. Files
+  without an artist are found by the album's name, but never surely. Files
+  without an album name are looked for by title, artist and length, and
   only on the artist's own albums, EPs and singles: never a compilation, a live
   album or one by various artists.
 - **One album goes in as a whole or not at all.** Every song is copied beside

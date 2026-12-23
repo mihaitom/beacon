@@ -426,6 +426,7 @@ def musicbrainz(monkeypatch):
     """Answers by path, or by path and a part of the query; notes each
     request. An exception is raised, and what is not there is not found."""
     tag_match._releases.clear()
+    tag_match._searches.clear()
     monkeypatch.setattr(tag_match, "_BUSY_PAUSES", (0, 0, 0))
     asked: list[tuple[str, dict]] = []
     answers: dict = {}
@@ -442,6 +443,7 @@ def musicbrainz(monkeypatch):
     monkeypatch.setattr(recommendations, "mb_get", mb_get)
     yield asked, answers
     tag_match._releases.clear()
+    tag_match._searches.clear()
 
 
 def hit(id, title="Low Tide", tracks=4, **more):
@@ -732,6 +734,7 @@ def edition(n, *, types=("Album",), countries=(), **more):
 
 
 async def listed(musicbrainz, editions, files=None, **preferences):
+    tag_match._searches.clear()
     musicbrainz[1]["release"] = {"releases": editions}
     chosen = tag_match.Preferences(**{k: tuple(v) for k, v in preferences.items()})
     found = await tag_match.candidates(files or album_files(), preferences=chosen)

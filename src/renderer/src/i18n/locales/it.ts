@@ -647,6 +647,7 @@ export default {
       join: 'Unisci in un album | Unisci in {n} album',
       write: 'Applica a un album | Applica a {n} album',
       incomplete: 'Applica anche all’album incompleto | Applica anche ai {n} album incompleti',
+      areIncomplete: 'A un album mancano brani. | A {n} album mancano brani.',
       writePicked: 'Applica ai selezionati',
       retry: 'Riprova un album | Riprova {n} album',
       settle: 'Metti da parte',

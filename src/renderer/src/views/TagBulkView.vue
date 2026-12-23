@@ -301,7 +301,7 @@ export default {
       const incomplete = albums.length - complete.length
       // Those tried again were chosen before.
       if (this.group !== 'clear' || !incomplete || !complete.length) {
-        if (await this.ask(this.question(albums, mode))) await send(albums)
+        if (await this.ask(this.question(albums, mode, incomplete))) await send(albums)
         return
       }
       const on = await this.choose({
@@ -310,13 +310,17 @@ export default {
       })
       if (on !== null) await send(on ? albums : complete)
     },
-    question(albums: BulkAlbum[], mode: BulkMode): Question {
+    /** `incomplete`: how many are, where no switch says so. */
+    question(albums: BulkAlbum[], mode: BulkMode, incomplete = 0): Question {
       const back = albums.filter(({ retry }) => retry === 'undo').length
       const written = albums.filter(({ retry }) => retry !== 'undo' && retry !== 'search')
       const songs = written.reduce((sum, album) => sum + album[mode].songs, 0)
       return {
         title: `${this.actionLabel(albums.length)}?`,
         lines: [
+          incomplete
+            ? this.$t('tagging.bulk.areIncomplete', { n: this.$n(incomplete) }, incomplete)
+            : '',
           songs ? this.$t('tagging.bulk.willWrite', { n: this.$n(songs) }, songs) : '',
           back ? this.$t('tagging.bulk.takesBack', { n: this.$n(back) }, back) : '',
           written.length ? this.$t(`tagging.bulk.will.${mode}`) : '',

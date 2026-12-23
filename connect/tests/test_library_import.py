@@ -240,7 +240,8 @@ async def test_an_edition_merged_into_another_is_still_the_files_own(musicbrainz
     editions(answers, edition(BARE, SONGS), edition(DELUXE, [*SONGS, ("Afterglow", 222)]))
     answers[f"release/{old}"] = answers[f"release/{DELUXE}"]
     files = [replace(f, mb_release=old) for f in album_files()[:2]]
-    assert (await tag_match.best_together(files))["release"]["id"] == DELUXE
+    found = await tag_match.best_together(files)
+    assert (found["release"]["id"], found["release"]["own"]) == (DELUXE, True)
 
 
 async def test_a_folders_names_count_to_the_end(musicbrainz):
@@ -283,6 +284,7 @@ def shelf(monkeypatch, *releases):
 
     monkeypatch.setattr(tag_match.recommendations, "mb_get", get)
     monkeypatch.setattr(tag_match, "_releases", {})
+    monkeypatch.setattr(tag_match, "_searches", {})
     return asked
 
 
@@ -395,3 +397,76 @@ async def test_the_album_comes_before_singles_that_came_out_first(monkeypatch):
     # A song that only came out as one is still found.
     shelf(monkeypatch, single(0))
     assert (await tag_match.best(nameless(2)))["clear"]
+
+
+async def test_files_without_an_artist_are_found_but_not_sure(monkeypatch):
+    asked = shelf(monkeypatch, edition(BARE, SONGS))
+    files = [replace(f, artist="", albumartist="") for f in album_files()]
+    for some in (files, files[:2]):
+        found = await tag_match.best(some)
+        assert found["release"]["id"] == BARE
+        assert not found["clear"] and not found["incomplete"]
+    assert not any(tag_match.VARIOUS_ARTISTS in params.get("query", "") for _, params in asked)
+
+
+async def test_an_edition_removed_since_leaves_the_next_one(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS), edition(DELUXE, [*SONGS, ("Afterglow", 222)]))
+    found = tag_match.fetch_release
+
+    async def removed(id):
+        if id == BARE:
+            raise tag_match.ReleaseNotFound(id)
+        return await found(id)
+
+    monkeypatch.setattr(tag_match, "fetch_release", removed)
+    files = album_files()[:2]
+    assert (await tag_match.best(files))["release"]["id"] == DELUXE
+    assert (await tag_match.best_together(files))["release"]["id"] == DELUXE
+
+
+async def test_a_whole_album_that_counts_differently_is_clear(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    files = [replace(f, track=str(int(f.track) + 20)) for f in album_files()]
+    found = await tag_match.best(files)
+    assert found["clear"] and found["fields"]["1"]["track"] == ["1"]
+
+
+async def test_a_song_not_found_by_itself_is_compared_with_the_others_album(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    first, second, third = nameless(1, 2, 3)
+    for odd in (replace(first, title="Harbuor"), replace(first, duration=0)):
+        assert (await tag_match.best([odd, second, third]))["release"]["id"] == BARE
+    other = replace(first, title="Something Else", duration=30)
+    assert await tag_match.best([other, second, third]) is None
+
+
+async def test_a_preferred_type_counts_for_songs_without_an_album(monkeypatch):
+    ep = edition(DELUXE, SONGS[:3], title="Ebb", **{"release-group": of_group(DELUXE, "EP")})
+    shelf(monkeypatch, edition(BARE, SONGS), ep)
+    wanted = tag_match.Preferences(types=("EP",))
+    assert (await tag_match.best(nameless(2)))["release"]["id"] == BARE
+    assert (await tag_match.best(nameless(2), preferences=wanted))["release"]["id"] == DELUXE
+
+
+async def test_the_edition_the_files_name_is_shown_however_little_fits(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    odd = [file(n, f"Unrelated {n}", "", 1000, album="Zzz", artist="Qqq") for n in range(9)]
+    assert await tag_match.best(odd) is None
+    found = await tag_match.best([replace(f, mb_release=BARE) for f in odd])
+    assert found["release"]["id"] == BARE
+    assert not found["clear"] and "score" in {d["kind"] for d in found["doubts"]}
+
+
+async def test_the_search_by_name_is_asked_once(monkeypatch):
+    asked = shelf(monkeypatch, edition(BARE, SONGS))
+    await tag_match.best([replace(album_files()[0], track="9")])
+    assert sum("query" in params for path, params in asked if path == "release") == 1
+
+
+async def test_only_songs_that_can_be_told_by_length_are_looked_for(monkeypatch):
+    asked = shelf(monkeypatch, edition(BARE, SONGS))
+    files = nameless(1, 2, 3, 4)
+    files[0] = replace(files[0], duration=0)
+    assert (await tag_match.best(files))["release"]["id"] == BARE
+    sought = [params["query"] for path, params in asked if path == "recording"]
+    assert len(sought) == 3 and not any("Harbour" in query for query in sought)

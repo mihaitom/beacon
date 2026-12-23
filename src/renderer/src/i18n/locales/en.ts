@@ -640,6 +640,7 @@ export default {
       join: 'Join into one album | Join into {n} albums',
       write: 'Apply to one album | Apply to {n} albums',
       incomplete: 'Take over the incomplete album too | Take over the {n} incomplete albums too',
+      areIncomplete: 'One album lacks songs. | {n} albums lack songs.',
       writePicked: 'Apply to selected',
       retry: 'Try one album again | Try {n} albums again',
       settle: 'Put aside',

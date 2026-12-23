@@ -647,6 +647,7 @@ export default {
       write: 'Aplicar a un álbum | Aplicar a {n} álbumes',
       incomplete:
         'Aplicar también el álbum incompleto | Aplicar también los {n} álbumes incompletos',
+      areIncomplete: 'A un álbum le faltan canciones. | A {n} álbumes les faltan canciones.',
       writePicked: 'Aplicar a los seleccionados',
       retry: 'Reintentar un álbum | Reintentar {n} álbumes',
       settle: 'Apartar',

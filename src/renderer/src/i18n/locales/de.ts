@@ -657,6 +657,7 @@ export default {
       write: 'Ein Album übernehmen | {n} Alben übernehmen',
       incomplete:
         'Auch das unvollständige Album übernehmen | Auch die {n} unvollständigen Alben übernehmen',
+      areIncomplete: 'Bei einem Album fehlen Songs. | Bei {n} Alben fehlen Songs.',
       writePicked: 'Ausgewählte übernehmen',
       retry: 'Ein Album noch einmal versuchen | {n} Alben noch einmal versuchen',
       settle: 'Weglegen',
